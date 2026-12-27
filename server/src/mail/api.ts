@@ -40,7 +40,7 @@ const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;")
 const textPage = (t: string) => `<pre style="white-space:pre-wrap;word-break:break-word;font:inherit">${escapeHtml(t)}</pre>`;
 
 /** 列表只要摘要: 去掉内联 HTML, 正文另取 (GET /mail/{id}/body)。 */
-function slim(ev: Envelope): Envelope {
+export function slim(ev: Envelope): Envelope {
   if (ev.kind !== "event" || ev.data.html === undefined) return ev;
   const { html: _h, ...data } = ev.data;
   return { ...ev, data };
@@ -55,7 +55,7 @@ export async function mailsOf(c: ReqCtx, ids: string[]): Promise<Envelope[]> {
   return svc ? svc.envelopes(c.core, ids) : (await Promise.all(ids.map(async (id) => (await c.core.store.get(id)) ?? []))).flat().filter((ev) => !ev.deleted);
 }
 
-async function list(c: ReqCtx): Promise<Response> {
+export async function list(c: ReqCtx): Promise<Response> {
   const q = c.url.searchParams;
   const limit = clampInt(q.get(QUERY_LIMIT), MAIL_PAGE_DEFAULT, MAIL_PAGE_MAX);
   // 索引在 D1; 新信 (ml_) 从插件后端取, 改前的旧信回 Hub 的 ev, 已删的取不到直接丢 (#1594)
@@ -73,7 +73,7 @@ async function list(c: ReqCtx): Promise<Response> {
 }
 
 /** 完整正文: 内联 HTML, 或 R2 里的原文 / 长文本 (文本转成可显示的 HTML)。 */
-async function body(c: ReqCtx): Promise<Response> {
+export async function body(c: ReqCtx): Promise<Response> {
   const [ev] = await mailsOf(c, [decodeURIComponent(c.params[0] ?? "")]);
   if (!ev || ev.kind !== "event" || !ev.data.mail) return fail(404, ERR_NO_BODY, CODE_NOT_FOUND);
   const { html, file, mail } = ev.data;
@@ -83,7 +83,7 @@ async function body(c: ReqCtx): Promise<Response> {
 }
 
 /** 删一封存在插件后端的信 (#1594); 旧信仍走按 seq 撤回。 */
-async function remove(c: ReqCtx): Promise<Response> {
+export async function remove(c: ReqCtx): Promise<Response> {
   const id = decodeURIComponent(c.params[0] ?? "");
   const svc = mailSvc(c);
   const [doc] = isDoc(id) ? await svc.envelopes(c.core, [id]) : [];

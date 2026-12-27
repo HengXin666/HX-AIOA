@@ -17,6 +17,8 @@ export class KeepTally {
   private readonly byHour = new Map<number, Map<string, number>>();
   // 同一段空档按持有者 (#1789): 当时挂着的定时器 / 出站 I/O, 没有挂起的记 idle
   private readonly holdHour = new Map<number, Map<string, number>>();
+  // 出站 I/O 持有者再按调用链细分 (#1985): 键 "fetch:主机 @ 调用链", 只是 hold 里 fetch 项的拆分, 不改 hold
+  private readonly siteHour = new Map<number, Map<string, number>>();
   // 链式空档与边际可省 (#1800)
   private readonly chain = new ChainTally();
 
@@ -27,7 +29,10 @@ export class KeepTally {
     if (this.inflight++ !== 0 || !this.lastEnd || t0 <= this.lastEnd) return;
     const end = Math.min(t0, this.lastEnd + KEEP_CAP_MS);
     this.add(this.byHour, this.lastEntry, this.lastEnd, end);
-    for (const s of this.holds.split(this.lastEnd, end)) this.add(this.holdHour, s.label, s.t0, s.t1);
+    for (const s of this.holds.split(this.lastEnd, end)) {
+      this.add(this.holdHour, s.label, s.t0, s.t1);
+      if (s.site) this.add(this.siteHour, `${s.label} @ ${s.site}`, s.t0, s.t1);
+    }
   }
 
   /** 一个入口跑完 (名字按改名后的)。 */
@@ -66,8 +71,16 @@ export class KeepTally {
         hold[e] = (hold[e] ?? 0) + n;
       }
     }
+    for (const [at, m] of this.siteHour) {
+      const site = ((hours[at] ??= { at, wakes: 0, rowsRead: 0, rowsWritten: 0, entries: {}, rows: [] }).holdSite ??= {});
+      for (const [e0, n] of m) {
+        const e = site[e0] !== undefined || Object.keys(site).length < MAX_KEEP ? e0 : CF_SQL_OTHER;
+        site[e] = (site[e] ?? 0) + n;
+      }
+    }
     this.byHour.clear();
     this.holdHour.clear();
+    this.siteHour.clear();
   }
 }
 

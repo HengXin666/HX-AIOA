@@ -34,6 +34,7 @@ import { EXTERNAL, TXT_LOAD_MORE } from "../../core/constants";
 import { shortTime } from "../ChatList";
 import { KitBlock, KitLoading, type Tone, TONE, KitSegment } from "../kit";
 import { useOnce } from "./useOnce";
+import { extTitles } from "../../core/ext-links";
 import { DevBoard } from "../overview/Dev";
 import { GH_QUOTA_SEG, GhQuotaBrief, GhQuotaPage } from "./GhQuota";
 import { Trend } from "../overview/DevTrend";
@@ -86,6 +87,15 @@ function RepoDetail({ repo }: { repo: string }) {
     ghApi<GithubRepoDetail>(fill(PATH_GITHUB_REPO, owner ?? "", name ?? "")),
   );
   const r = d.data?.repo;
+  // 已经拿到的 PR / issue / 运行标题顺手记进本机 (#1852), 聊天里同一条链接的胶囊带上标题; 不为它多发请求
+  useEffect(() => {
+    if (!d.data) return;
+    extTitles.learn([
+      ...d.data.prs.map((p) => ({ url: p.url, title: p.title, state: "open" })),
+      ...d.data.issues.map((p) => ({ url: p.url, title: p.title, state: "open" })),
+      ...d.data.runs.map((x) => ({ url: x.url, title: x.workflow, sub: x.workflow })),
+    ]);
+  }, [d.data]);
   const tz = encodeURIComponent(localTimeZone());
   const trend = useOnce(`trend-${repo}`, () =>
     api<GithubTrendResult>(
@@ -291,6 +301,7 @@ function History({ owner, name }: { owner: string; name: string }) {
       const r = await api<GithubHistoryResult>(
         `${fill(PATH_GITHUB_HISTORY, owner, name)}?${q}`,
       );
+      extTitles.learn(r.items.map((x) => ({ url: x.url, title: x.title, state: x.state })));
       setItems((old) => {
         const all = before ? [...old, ...r.items] : r.items;
         return [...new Map(all.map((x) => [x.id, x])).values()];

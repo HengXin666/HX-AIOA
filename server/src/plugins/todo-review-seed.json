@@ -1,0 +1,75 @@
+{
+  "room": "100008",
+  "roomTitle": "UI/UX产研大群",
+  "by": "产品调研-小图 (#1818 存量)",
+  "items": [
+    {
+      "id": "rv-1736",
+      "title": "量化功能初衷 #1736: 每个数带现值 / 和谁比 / 好坏方向 / 一句结论",
+      "repo": "HengXin666/HX-AIOA",
+      "issue": 1736,
+      "at": "2026-12-26T20:44:00Z",
+      "lv": 3,
+      "st": "pending",
+      "owner": "agent-fa1448",
+      "quote": "你提供的这些所谓的量化功能, 对我来说没有任何意义, 因为这些内容根本没有任何可对比性。…你可能要去了解一下它的初衷。 (MuseFlash #24430, 2026-12-26)",
+      "art": [{ "url": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/734d465c685fd7ddbe59477f9708d1ca39aab708/HengXin666/HX-AIOA/2026-12/ccf3a7e3-legend-1736.png", "real": false, "note": "数据真实, 版式为简易示意, 不是 CF 额度页 / 调度统计弹窗的成品截图" }],
+      "link": "https://github.com/HengXin666/HX-AIOA/issues/1818#issuecomment-8102864521",
+      "opts": ["点头: 按图例方向保留已合的 #1830 / #1864, 线上四处同视口截图与图例对照", "驳回: 写一句理由, 退回 agent-fa1448 (PR #1830 作者), 改完重新提交"],
+      "flag": "先合后审, PR #1830 去留待主人拍板: PR #1830 未等点头合入 (2026-12-26 20:48 UTC), 二期 #1864 也已合, #1736 已关; 主人单独定, 不当已批准, 不动 #1830"
+    },
+    {
+      "id": "rv-1737",
+      "title": "插件共享给其他账号 #1737: 云 Agent 网关按云账号共享给室友 (方案 v2)",
+      "repo": "HengXin666/HX-AIOA",
+      "issue": 1737,
+      "at": "2026-12-27T05:45:00Z",
+      "lv": 3,
+      "st": "pending",
+      "owner": "网关开发-小缓",
+      "quote": "我无法把它共享给其他账号, 这是有问题的。你去支持一下, 我想把我的室友也拉进来一起使用。 (MuseFlash #24430, 2026-12-26)",
+      "art": [
+        { "url": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/bfb4d264868f2ea5afa0cc96bf1d2b16128ce431/HengXin666/HX-AIOA/2026-12/db7c1748-arch-v2.svg", "real": false, "note": "方案 v2 架构图, 示意" },
+        { "url": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/bfb4d264868f2ea5afa0cc96bf1d2b16128ce431/HengXin666/HX-AIOA/2026-12/0989b7c5-seq-v2.svg", "real": false, "note": "方案 v2 时序图, 示意" }
+      ],
+      "link": "https://github.com/HengXin666/HX-AIOA/issues/1737#issuecomment-8113145869",
+      "opts": ["点头: 按 v2 (直连云 Agent 网关, CF 只做登记发现并缓存) 拆件开工, 实现时先出真实页面截图对照再合", "驳回: 写理由退回 网关开发-小缓"],
+      "flag": "v1 (经 CF 代办) 已被否; 现在的图都是示意, 还没有真实共享界面截图"
+    },
+    {
+      "id": "rv-1739",
+      "title": "Agent 活动页去留 #1739: A 改成一眼版, 还是 B 下线",
+      "repo": "HengXin666/HX-AIOA",
+      "issue": 1739,
+      "at": "2026-12-26T20:45:00Z",
+      "lv": 2,
+      "st": "pending",
+      "owner": "agent-9",
+      "quote": "活动页面先弄清初衷，去留和新样子摆图例截图再定 (议题 #24456, 2026-12-26)",
+      "art": [
+        { "url": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/589c552787a9d45afc0cb75b3c47ae7b64da30c4/HengXin666/HX-AIOA/2026-12/e944b0a2-pair.png", "real": true, "note": "现状前后对照, 本仓 Web 开发环境 + 服务端真画法" },
+        { "url": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/589c552787a9d45afc0cb75b3c47ae7b64da30c4/HengXin666/HX-AIOA/2026-12/2a6da3dc-proposal.png", "real": false, "note": "提案 A 一眼版, 假数据" }
+      ],
+      "link": "https://github.com/HengXin666/HX-AIOA/issues/1818#issuecomment-8102865634",
+      "opts": ["选 A: 负责人用真实活动页组件画 A, 出同视口截图对照后再实现", "选 B: 删插件页 hengxin666.hxoa.activity-page, 提醒和进度卡保留", "驳回: 写理由退回 agent-9"]
+    },
+    {
+      "id": "rv-1780",
+      "title": "AOP 特化设置可选 #1780: 特化模型设置保留还是回退",
+      "repo": "HengXin666/HX-AIOA",
+      "issue": 1780,
+      "at": "2026-12-26T20:45:00Z",
+      "lv": 3,
+      "st": "pending",
+      "owner": "agent-293e1c",
+      "quote": "执行已按 AOP/偏特化逻辑落实，为什么设置里还是没法针对性选择特化？ (议题 #24789, 2026-12-26)",
+      "art": [
+        { "url": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/2cc15eb0a420ef9cfc05006c7ba56503f40431ab/HengXin666/HX-AIOA/2026-12/8701e000-board-web.jpg", "real": true, "note": "Web 真实页面 vite ?prmock 1440×1000" },
+        { "url": "https://raw.githubusercontent.com/HengXin666/hxoa-assets/2cc15eb0a420ef9cfc05006c7ba56503f40431ab/HengXin666/HX-AIOA/2026-12/5c932aea-board-android.jpg", "real": true, "note": "安卓 CI app-shots, 同一份 mock 数据" }
+      ],
+      "link": "https://github.com/HengXin666/HX-AIOA/issues/1818#issuecomment-8102866298",
+      "opts": ["点头: 保留已合的 #1836, 记一笔先合后审", "驳回: 写理由退回 agent-293e1c, 回退 #1836 或在其上改"],
+      "flag": "先合后审, PR #1836 去留待主人拍板: #1836 (2026-12-26 20:14 UTC) 没等你点头已合入, #1780 已关; 不当已批准, 不动 #1836"
+    }
+  ]
+}

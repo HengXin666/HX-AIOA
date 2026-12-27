@@ -4,20 +4,22 @@ import type { CtxBridgeState } from "./ctx-bridges";
 // 人员池 (#1251): Agent 都是通用的, 派活先复用已接入且桥接空闲的; 一行同时看清它在哪个议题, 在干什么, 额度
 
 /** 一个网关 Agent 现有的桥接令牌 (同一 Agent 有多把时取在跑的, 否则最近活动的)。 */
-// noWorkspace (#1821): 旧接入没带工作区 (连不上工作区); 派活时自动收回重接, 人员池标出, 也可 hxaioa ctx reconnect 一句话重开
-export type CtxAgentBridge = { id: string; name: string; room: string; topic?: number; state: CtxBridgeState; reason?: string; lastActive: number; noWorkspace?: true };
-/** 复用回执: 原来在哪个议题 (在群里待命时没有)。 */
-export type CtxBridgeReused = { from?: number };
+// wsBlock (#2024): 工作区不通的原因 (wsBlockOf, 自检没过或接入没带工作区); 不可派, 不算在干活, 带工作区再派时自动收回重接, 也可 hxaioa ctx reconnect 一句话重开
+export type CtxAgentBridge = { id: string; name: string; room: string; topic?: number; state: CtxBridgeState; reason?: string; lastActive: number; wsBlock?: string };
+/** 复用回执: 原来在哪个议题 (在群里待命时没有); name / state (#1853): 同议题已有别人接着 (空闲, 在干, 待报到), 复用它没接新人。 */
+export type CtxBridgeReused = { from?: number; name?: string; state?: CtxBridgeState };
 
 /** 桥接上这些状态的不能派: 在跑, 待报到, 超时没回, 异常 (后两种交给 ctx swap)。 */
 export const POOL_BLOCKED: readonly CtxBridgeState[] = ["working", "pending", "timeout", "error"];
 /** 忙: 有回合在跑或待报到 (报到时限内; 过了时限是超时未回复, 不算忙), 不派第二件。 */
 export const POOL_BUSY: readonly CtxBridgeState[] = ["working", "pending"];
-/** 在干活: 只算回合真在跑的; 待报到 (接入说明送到了还没报到) 是忙, 但没开工, 不算在干活 (#1795)。 */
+/** 在干活: 只算回合真在跑的; 待报到 (接入说明送到了还没报到) 是忙, 但没开工, 不算在干活 (#1795); 工作区不通的不算 (#2024)。 */
 export const POOL_WORKING: readonly CtxBridgeState[] = ["working"];
 
+/** 同议题已有这些状态的接入就不再接新人 (#1853): 空闲, 在干, 待报到 (报到时限内; 过时限是超时, 不算)。 */
+export const POOL_HELD: readonly CtxBridgeState[] = ["idle", "working", "pending"];
 export const bridgeBlocked = (b: CtxAgentBridge | undefined): boolean => !!b && POOL_BLOCKED.includes(b.state);
-export const bridgeWorking = (b: CtxAgentBridge | undefined): boolean => !!b && POOL_WORKING.includes(b.state);
+export const bridgeWorking = (b: CtxAgentBridge | undefined): boolean => !!b && POOL_WORKING.includes(b.state) && !b.wsBlock;
 export const bridgeBusy = (b: CtxAgentBridge | undefined): boolean => !!b && POOL_BUSY.includes(b.state);
 
 /** 复用不铸新令牌时, 令牌至少还要剩这么久, 否则照旧接新的。 */

@@ -9,9 +9,12 @@ import { fileData } from "./files/data";
 import { driveWorker } from "./drive/worker";
 import { cleanupTempMail, MAIL_CLEANUP_CRON } from "./mail-cleanup";
 import { handleEmail } from "./mail/email";
+import { mailViaHold } from "./mail/hold";
 import { Hub } from "./hub";
 import { mainHub } from "./bus/hub-bus";
 import { toHub } from "./bus/worker-hub";
+import { HEADER_HOOK_FETCH, HEADER_HOOK_HITS } from "./cloud-agent/hook-worker";
+import { HEADER_HANDOFF_ASK, HEADER_HANDOFF_REACH } from "./ctx/handoff-vps";
 import { HxoaWatcher } from "./hxoa/watcher";
 import { HEADER_HXOA_NEXT } from "./hxoa/push-live";
 import { meterHub } from "./sql-meter";
@@ -37,14 +40,15 @@ export default {
     if (drive) return drive;
     // 内部转发头只能由主 Hub 加, 外部传入的一律剥掉
     const headers = new Headers(req.headers);
-    for (const h of [HEADER_INTERNAL_USER, HEADER_GW_PLAN, HEADER_GW_FILL, HEADER_GW_LATER, HEADER_GW_USED, HEADER_GW_NEXT, HEADER_CTX_HELD, HEADER_HXOA_NEXT, CLOUD_AGENT_HOOK_VPS_HEADER]) headers.delete(h);
+    for (const h of [HEADER_INTERNAL_USER, HEADER_GW_PLAN, HEADER_GW_FILL, HEADER_GW_LATER, HEADER_GW_USED, HEADER_GW_NEXT, HEADER_CTX_HELD, HEADER_HXOA_NEXT, HEADER_HANDOFF_ASK, HEADER_HANDOFF_REACH, CLOUD_AGENT_HOOK_VPS_HEADER, HEADER_HOOK_FETCH, HEADER_HOOK_HITS]) headers.delete(h);
     // 人员池的网关等待 (#1569), 列工作区读各台状态 (#1590) 与 /ctx/listen 的长轮询在 Worker 里等, 不算 DO 时长; 部署时 Hub 重置由 hubStub 换存根重试 (#1612)
-    return toHub(env.HUB, req, url, headers, (p) => ctx.waitUntil(p));
+    return toHub(env.HUB, req, url, headers, (p) => ctx.waitUntil(p), env.TOKEN_SECRET || env.AUTH_TOKEN);
   },
   // CF 邮件路由投到本 Worker 的信: 解析后交给 Hub 进邮件群
   async email(msg: ForwardableEmailMessage, env: Env): Promise<void> {
     const hub = mainHub(env);
-    await handleEmail(msg, async (input) => void (await hub.mailIn(input)));
+    // 收信先在主人 VPS 合批再进 Hub (#2021), 不成照原路逐封进
+    await handleEmail(msg, (input) => mailViaHold(hub, input, { db: env.TEMP_MAIL_DB, secret: env.TOKEN_SECRET || env.AUTH_TOKEN }));
   },
   async scheduled(ctrl: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     if (ctrl.cron === MAIL_CLEANUP_CRON) {

@@ -16,6 +16,7 @@ import { topics, useTopics } from "../../../core/topics";
 import { useChatBots } from "../../../core/ctx";
 import { Composer } from "../../Composer";
 import { LIVE_ACT, MessageItem, PendingItem, type MessageActions } from "../../MessageItem";
+import { threadConvs } from "../BridgeConv";
 import { ChatAgentRail, ChatScroll, startsRun, useChatScroll, type RowAction } from "../../chat-view";
 import { AgentIcon, KitBlock, KitConfirm, KitError, KitFold, KitInlineEdit, KitLoading, KitTopicTag, KitQuiet, KitRow, KitRowGroup, kitToast, TopicDoneIcon } from "../../kit";
 import { CHAT_COLUMN } from "../../chat-view/model";
@@ -104,6 +105,10 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
   const pinOpen = useTopicPinOpen();
   const pres = usePresence(channel);
   const bots = useChatBots(channel);
+  // 只 @ 一个 Agent 的那条收进它的回合卡卡顶 (#28146, 切点 ui.chat.message.fold-into-card, 同群流): 不再单画
+  const asks = useMemo(() => threadConvs(msgs, me?.id, bots).asks, [msgs, me?.id, bots]);
+  const shown = useMemo(() => msgs.filter((m) => ![...asks.values()].includes(m.seq)), [msgs, asks]);
+  const bySeq = useMemo(() => new Map(msgs.map((m) => [m.seq, m])), [msgs]);
   const myId = me ? `user:${me.id}` : "";
   const people = t ? topicPeople(t, []) : [];
   // 只列议题里的 Agent (参与者) 在做什么; 议题外的活在群聊页
@@ -176,8 +181,8 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
                 议题里还没有消息。
               </KitQuiet>
             )}
-            {msgs.map((m, i) => {
-              const prev = msgs[i - 1];
+            {shown.map((m, i) => {
+              const prev = shown[i - 1];
               const head = startsRun(prev && { sender: prev.source.id, ts: prev.ts, broken: prev.deleted !== undefined, card: isCard(prev) }, { sender: m.source.id, ts: m.ts, card: isCard(m) });
               return (
                 <Fragment key={m.id}>
@@ -193,6 +198,7 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
                     name={(m.source.type === CTX_SOURCE_TYPE && bots?.find((b) => b.id === m.source.id)?.name) || faces.name(m)}
                     tag={agentTag(m.source, meta?.agents, listening, bots)}
                     picks={[]}
+                    ask={bySeq.get(asks.get(m.seq) ?? 0)}
                   />
                 </Fragment>
               );
@@ -385,6 +391,8 @@ function PinnedCard({ topic: t, edits, people, channel, save }: { topic: Topic; 
                 <Button key={l.url} size="xs" variant="outline" className="max-w-80" asChild>
                   <a href={l.url} target="_blank" rel="noreferrer">
                     <span className="truncate">{linkLabel(l)}</span>
+                    {/* 带标题时标题盖住了站点, 后面跟灰字真实域名 (#1991) */}
+                    {l.title && hostOf(l.url) && <span className="shrink-0 font-normal text-muted-foreground">{hostOf(l.url)}</span>}
                   </a>
                 </Button>
               ))}
@@ -430,3 +438,11 @@ function PinnedCard({ topic: t, edits, people, channel, save }: { topic: Topic; 
     </KitBlock>
   );
 }
+
+const hostOf = (url: string): string | undefined => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return undefined;
+  }
+};

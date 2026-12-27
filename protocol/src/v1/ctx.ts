@@ -111,10 +111,10 @@ export type CtxGrant = {
   feed?: boolean;
   // 主人在接入面板写的任务原话 (#693), 网页指引与直送的接入说明原样嵌进去
   task?: string;
-  // 接入时选了同时接入工作区 (#612, #749): 有它才给 hxoa 登录, 不从关联的连接令牌数推
-  workspace?: boolean;
+  // 接入时选了同时接入工作区 (#612, #749): 有它才给 hxoa 登录, 不从关联的连接令牌数推; wsCheck 是报到自检的结果 (#2024), 能不能干活只看 wsBlockOf
+  workspace?: boolean; wsCheck?: import("./ws-ready").CtxWsCheck;
   // 结议题时回到群里 (#881): 谁, 何时, 从哪个议题; 之后新开上游对话的初始化说明它现在在群里
-  released?: { by: string; at: number; topic: number };
+  released?: { by: string; at: number; topic: number }; inits?: string[]; // inits: 收过初始化说明 (接入说明直送或 agent-init) 的上游对话 (#2061): projectId, 发到 Agent 当前对话记 "@current"; 没收过的送活前先补原文
   // 自助接入 (#877): 分组 (切点 agent.register.group) 与接它进来的父令牌 id
   group?: CtxAgentGroup;
   parent?: string;
@@ -212,8 +212,8 @@ export type CtxAgentPatchReq = { name?: string; group?: string; create?: boolean
 // quotaOut / quotaResetAt (#1158 P3): 读数剩 0 或派活收到过 402 就是额度用完, 恢复时刻毫秒 (402 没带时先按 CTX_QUOTA_OUT_HOLD_MS 算); 见 server/src/ctx/quota-out.ts
 export type CtxAgents = { agents: CtxGatewayAgent[]; quotaFill?: CtxQuotaFill[]; pick?: CtxGatewayAgent[]; stats?: DispatchStats; groups?: Array<{ gateway: string; id: string; name: string; parentId?: string; count: number }>; errors?: Array<{ gateway: string; error: string }>; fails?: Record<import("./dispatch-fail").DispatchFailKind, number> };
 // 发活: 默认发到 Agent 当前对话; projectId 发到那个对话; fresh 在它的账号下新开对话 (title 是对话标题); cid 是去重键 (#880), 同一令牌同一 cid 10 分钟内只发一次
-// workspace (#1636) 默认带, 只读看看要 workspace: false 加 readonly: true; name 必填 (#906): 调度接入强制改名 "业务职位-小名", 如 网关开发-白泽 (复用已有令牌时不改, #1251); cid (#998): 去重键, 同一令牌同一 cid 10 分钟内只接一次, 重复回原结果带 dup
-export type CtxDispatchBridgeReq = { gateway: string; agentId: string; room: string; topic?: number; name: string; workspace?: boolean; readonly?: true; cid?: string; reconnect?: true };
+// workspace (#1636) 默认带, 只读看看要 workspace: false 加 readonly: true; name 必填 (#906): 调度接入强制改名 "业务职位-小名", 如 网关开发-白泽 (复用已有令牌时不改, #1251); cid (#998): 去重键, 同一令牌同一 cid 10 分钟内只接一次, 重复回原结果带 dup; auto (#1929): 系统自己挑的人 (dispatch auto, 自动换人), 接前按 pickBlock 核额度, 可转给议题里已有的人; 不带是点名, 只认这一个人
+export type CtxDispatchBridgeReq = { gateway: string; agentId: string; room: string; topic?: number; name: string; workspace?: boolean; readonly?: true; cid?: string; reconnect?: true; auto?: true };
 // placed: 接入前移到的分组路径 (AIOA使用中/<平台>/调度中) 与改成的名字; 劝导重复调度时没有
 // workspaceReport: --workspace 时颁发的逐项结果 (#926), 有跳过项时调度方据此知道哪项没进工作区
 export type CtxDispatchBridged = { grant: CtxGrant; delivered: true; nudged?: number; placed?: CtxAgentPlaced; workspaceReport?: CtxWsItem[]; dup?: true; reused?: CtxBridgeReused };
@@ -440,7 +440,7 @@ export const CTX_FULL_CHARS = 0;
 export const CTX_BUDGET_CHARS = 24_000;
 export const CTX_QUOTE_CHARS = 20;
 export const CTX_CONTEXT_COUNT = 30;
-export const CTX_DEFAULT_WAIT_S = 25;
+export const CTX_DEFAULT_WAIT_S = 55; // listen 不带 wait 挂满上限 (#2003): 空等一轮进主 DO 3 次, 轮长 25 → 55 s 约减半; 有触发照旧马上回
 export const CTX_MAX_WAIT_S = 55;
 export const CTX_TTL_DEFAULT_DAYS = 90;
 export const CTX_TTL_MAX_DAYS = 365;
@@ -474,7 +474,7 @@ export type CtxPage = { messages: CtxMsg[]; cursor?: number; omitted?: number };
 
 // workspaces: 范围映射的全部工作区 (#700), 不含令牌; 按任务自己挑
 // cli (#973): 服务端钉死的命令行版本 (CLI_VERSION), 外接令牌 Agent 的 hxaioa update 照它装; 旧服务端没有
-export type CtxMe = { id: string; name: string; scope: CtxScope; perms: CtxPerm[]; triggers: CtxTrigger[]; expires: number; head: number; workspaces?: CtxWorkspace[]; cli?: string };
+export type CtxMe = { id: string; name: string; scope: CtxScope; perms: CtxPerm[]; triggers: CtxTrigger[]; expires: number; head: number; workspaces?: CtxWorkspace[]; cli?: string; relay?: import("./ctx-relay").CtxRelayReply };
 export type CtxRoom = { room: string; name: string; members: number; active: number; head: number };
 // denied (#723): 范围内但这次任务不能读的群与原因
 export type CtxRooms = { rooms: CtxRoom[]; denied?: { room: string; name: string; reason: string }[] };
@@ -605,7 +605,7 @@ export type CtxFilters = { filters: CtxFilter[] };
 // product: 主人点的产品 (#586), 头像按它画品牌, 名字比较时按 label (不带颁发者前缀的令牌名)
 // topic: 议题范围 (#844) 的议题 id, 只在这个议题里能 @; joined: 令牌已被 Agent 用上 (#661), 没接入的只给颁发人列, 不占名, 不能 @; face: 服务端解析好的头像 (#711), 两端只画它; canEdit: 调用者能不能改它的名字与头像 (切点 agent.grant.profile, core 只有创建者); card: 它在本群最新一张未完成的进度卡 (切点 agent.work.card, #779); progress: 没有卡时它在 hxoa 里此刻的进度 (同一切点, #807)
 // reach: 桥接 Agent 的网关连通 (#861, 切点 agent.gateway.online), 只在内存, 判定看 ctxOnlineOf
-export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; canEdit?: boolean; joined: boolean; topic?: number; mode?: CtxAgentMode; target?: CtxGrantTarget; archive?: boolean; feed?: boolean; card?: ProgressCard; progress?: AgentProgress; reach?: CtxReach; group?: CtxAgentGroup };
+export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; canEdit?: boolean; joined: boolean; topic?: number; mode?: CtxAgentMode; target?: CtxGrantTarget; archive?: boolean; feed?: boolean; card?: ProgressCard; progress?: AgentProgress; reach?: CtxReach; group?: CtxAgentGroup; ws?: string };
 // 本群定时巡群的云 Agent 只读名单 (#601): 成员拿不到 ChatMeta.agents, 这里只给展示要的字段, 不给 keyId, 可读群, 任务, 触发器, 活跃时间
 // taskTitle (#754): 只在接了网关账号 (@ 马上转进它的任务对话) 时给任务标题, 两端据此写 即时收 @ 与临时窗口说明; 不给 target
 export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "plugin"> & { face: AgentFace; taskTitle?: string };

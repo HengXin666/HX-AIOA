@@ -61,7 +61,8 @@ function peopleOf(core: Core, t: Topic, rows: TopicStatRow[], joined: readonly C
 // 人读与外接令牌读都取写时累计的汇总 (#1418 #1450); mention 给了再按汇总标 mine
 function statsOf(core: Core, list: Topic[], mention?: string): { id: number; row: TopicStatRow }[] {
   const room = list[0]?.room;
-  return core.chats.topics.stats(list.map((t) => t.id), mention, room !== undefined && list.every((t) => t.room === room) ? room : undefined);
+  const settled = new Set(list.filter((t) => !OPEN.includes(t.status)).map((t) => t.id)); // 不在进行中的议题待并冷读时并进汇总 (#21337)
+  return core.chats.topics.stats(list.map((t) => t.id), mention, room !== undefined && list.every((t) => t.room === room) ? room : undefined, settled);
 }
 
 /** 补上读时现算的 count (发进来的 + 收进来的), last (最近一条消息或改卡) 与参与者; mention 给了 (外接令牌读) 再标 mine。 */
@@ -120,12 +121,12 @@ export async function createTopic(core: Core, room: string, req: TopicCreate, wh
   return { topic: fresh(core, t) };
 }
 
-/** 切点 topic.list.order: 默认只取进行中的, hidden 是没列出的个数。 */
-export async function listTopics(core: Core, room: string, viewer: string, all: boolean, mention?: string): Promise<TopicList> {
+/** 切点 topic.list.order: 默认只取进行中的, hidden 是没列出的个数; hidden 传 false 时不数 (#2000: 定时对账只要进行中的, 不为 "已结 N 个" 每轮数一遍本群议题), 返回 0。 */
+export async function listTopics(core: Core, room: string, viewer: string, all: boolean, mention?: string, hidden = true): Promise<TopicList> {
   await core.chats.topics.warm(room); // 冷实例先接上边缘存的这群议题读缓存 (#23965)
   const raw = withStats(core, core.chats.topics.list(room, all ? undefined : OPEN), mention);
   const { topics } = await orderTopics(core, { room, viewer, all, topics: raw });
-  return { topics, hidden: all ? 0 : core.chats.topics.countOther(room, OPEN) };
+  return { topics, hidden: all || !hidden ? 0 : core.chats.topics.countOther(room, OPEN) };
 }
 
 export async function topicPage(core: Core, t: Topic, before: number, limit: number, mention?: string): Promise<{ topic: Topic; messages: Envelope[]; tomb: boolean }> {

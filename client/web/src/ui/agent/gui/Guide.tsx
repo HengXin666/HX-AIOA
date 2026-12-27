@@ -1,4 +1,4 @@
-import type { HostCard } from "@hx-aioa/protocol";
+import { AG_INSTANCE_PRESETS, type HostCard } from "@hx-aioa/protocol";
 import { Alert, AlertDescription, AlertTitle } from "@hx/ui/ui/alert";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
@@ -22,12 +22,7 @@ export type GuideStep = "install" | "enable" | "scope" | "pair" | "route" | "log
 const UA = "hx-aioa-agent/1";
 // 已装主机开启 Agent: install.sh 不带 --key 时沿用已装的 env
 export const enableCommand = (sudo = false): string => `curl -fsSL -A ${UA} ${location.origin}/install.sh | ${sudo ? "sudo " : ""}sh -s -- --agent`;
-const LOGINS: { name: string; cmd: string; note: string }[] = [
-  { name: "Claude Code", cmd: "claude", note: "进去后输入 /login" },
-  { name: "Codex", cmd: "codex login", note: "" },
-  { name: "DSH", cmd: "dsh", note: "先在终端里能正常对话 (登录或配好 key)" },
-  { name: "OMP", cmd: "omp", note: "进去后输入 /login, 或在 ~/.omp 配好 key; 自带 ACP, 不用下载适配器" },
-];
+const LOGINS = Object.values(AG_INSTANCE_PRESETS).map((p) => ({ name: p.name, cmd: p.login.cmd, note: p.login.note }));
 
 const agentOn = (h: HostCard): boolean => Boolean(h.info.agent) && (h.info.agent as AgentDenied).denied !== "scope";
 

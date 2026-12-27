@@ -1,4 +1,4 @@
-import { ctxWorkOf, type CtxWork } from "./ctx";
+import { ctxWorkOf, type CtxChatBots, type CtxWork } from "./ctx";
 
 // 网关接入的云 Agent 在线判定 (#861): 能连上网关就是在线 · 待命, 工作中另标, 连不上或出口被拦才离线并带原因; 安卓 proto GatewayOnline.kt 同表
 // 切点 agent.gateway.online: (令牌, 群, 现在) → { reach? }; core 不认识网关, 给空; 云 Agent 插件按最近一次对网关的请求或 /health 探测给
@@ -14,6 +14,9 @@ export const CTX_REACH_FRESH_MS = 5 * 60_000;
 export const CTX_REACH_FRAME = "ctx_reach";
 export const CTX_REACH_PUSH_MS = CTX_REACH_FRESH_MS / 2;
 export type CtxReachFrame = { t: typeof CTX_REACH_FRAME; channel: string; bot: string; reach: CtxReach };
+// 本群在读变了 (派活颁令牌, 报到, 收回, #1913): 服务端按各人视图推整份在读, 端上就地换, 不再整份重读 GET chats/{群}/ctx
+export const CTX_BOTS_FRAME = "ctx_bots";
+export type CtxBotsFrame = { t: typeof CTX_BOTS_FRAME; channel: string; view: CtxChatBots };
 /** 右栏下一次要重读在读 (让服务端补探) 的时刻: 最早一个连通结论过半个新鲜期时; 一个结论都没有给 null (等推送, 不空转)。 */
 export function reachDueAt(reaches: readonly (CtxReach | undefined)[]): number | null {
   const ats = reaches.flatMap((r) => (r ? [r.at + CTX_REACH_PUSH_MS] : []));
@@ -36,9 +39,11 @@ export function reachOf(status: number | null, at: number, cause = ""): CtxReach
 /**
  * 一个 Agent 现在算哪种 (#861): typing 是它在在线状态 typing 里的条目 (没有 work 的是读写 Agent 自报的处理中), 还在干活就是工作中;
  * 长连或拉取在听, 或 reach 在新鲜期内连得上, 是在线 · 待命; 连不上带原因离线, 连通结论过期写很久没连上, 什么都不知道就是离线。
+ * ws (#2024): 工作区不通的整句 (wsBlockLine, 服务端按 wsBlockOf 给), 有它就离线带原因, 哪怕回合在跑, 不显示成能干活。
  */
-export function ctxOnlineOf(x: { typing?: { work?: CtxWork } | null; listening?: boolean; reach?: CtxReach | null }, now: number): CtxOnline {
+export function ctxOnlineOf(x: { typing?: { work?: CtxWork } | null; listening?: boolean; reach?: CtxReach | null; ws?: string | null }, now: number): CtxOnline {
   const at = (state: CtxOnlineState, reason?: string): CtxOnline => ({ state, label: CTX_ONLINE_LABEL[state], ...(reason ? { reason } : {}) });
+  if (x.ws) return at("offline", x.ws);
   if (x.typing && ctxWorkOf(x.typing, now).state === "working") return at("working");
   if (x.listening) return at("standby");
   const r = x.reach;

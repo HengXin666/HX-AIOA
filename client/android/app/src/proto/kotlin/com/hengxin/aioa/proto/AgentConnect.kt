@@ -102,7 +102,7 @@ object AgentConnect {
 
     /** 同协议 connectOptionsOf: 接工作区时去掉有效期; Hark 权限固定 (读与归档用的发), 接不接都去掉权限与谁能 @ (#635); 范围按群所在的层级 (#723)。 */
     fun options(k: AgentKind, product: AgentProduct?, workspace: Boolean, place: Place = Place()): List<Option> {
-        val drop = (if (workspace) setOf("ttl") else emptySet()) + (if (ConnectWs.manual(product)) setOf("perms", "mention") else emptySet())
+        val drop = (if (workspace) setOf("ttl") else emptySet()) + AgentAdapters.of(product).connectDrop()
         val base = if (drop.isEmpty()) options(k) else options(k).filterNot { it.id in drop }
         val choices = SCOPE.choices.filter { it.first == "room" || place.of(it.first) != null }
         val notes = choices.mapNotNull { (k, _) -> place.note(k)?.takeIf { k != "room" }?.let { k to it } }.toMap()
@@ -164,14 +164,10 @@ object AgentConnect {
     ): TokenAsk {
         val all = values(k, v)
         val ws = workspace && ConnectWs.offers(k, ConnectWorkspace.ONLINE)
-        val manual = k == AgentKind.CLOUD_USER && ConnectWs.manual(product)
         val tgt = target?.takeIf { ConnectRoutes.of(k).gateway }
-        val perms = when {
-            manual && tgt != null -> listOf("read")
-            manual -> ConnectWs.MANUAL_PERMS
-            else -> PERM_LABEL.keys.filter { it in all.getValue("perms") }
-        }
-        return TokenAsk(name.trim(), perms, if (manual) "self" else all.getValue("mention").first(), if (ws) null else all.getValue("ttl").first().toIntOrNull(), ws, tgt, all.getValue("scope").first())
+        // 权限与谁能 @ 按产品的适配器收紧 (同协议 connectTokenBody, #1167)
+        val scope = ConnectWs.adapterOf(k, product).grantScope(PERM_LABEL.keys.filter { it in all.getValue("perms") }, all.getValue("mention").first(), tgt != null)
+        return TokenAsk(name.trim(), scope.perms, scope.mention, if (ws) null else all.getValue("ttl").first().toIntOrNull(), ws, tgt, all.getValue("scope").first())
     }
 
     data class PollAsk(val name: String, val mode: String, val task: String, val target: CtxGrantTarget? = null)
@@ -187,12 +183,8 @@ object ConnectRoutes {
         LOCAL("local", false, false), CLOUD_USER("cloud-user", true, false), CLOUD_POLL("cloud-poll", true, true), CLOUD_PUSH("cloud-push", true, true),
     }
 
-    /** 种类与接法 -> 接法表的行 (同协议 connectRoute): 定时巡群按 mode 分完整接入与仅推送。 */
-    fun of(k: AgentKind, mode: String? = null): Route = when (k) {
-        AgentKind.LOCAL -> Route.LOCAL
-        AgentKind.CLOUD_USER -> Route.CLOUD_USER
-        AgentKind.CLOUD_POLL -> if (mode == "push") Route.CLOUD_PUSH else Route.CLOUD_POLL
-    }
+    /** 种类与接法 -> 接法表的行 (同协议 connectRoute): 拿群密钥的按 mode 分完整接入与仅推送, 其余与种类同名。 */
+    fun of(k: AgentKind, mode: String? = null): Route = if (k.key && mode == "push") Route.CLOUD_PUSH else Route.entries.first { it.wire == k.wire }
 
     data class TaskField(val label: String, val hint: String, val required: Boolean)
     val POLL_TASK = TaskField("每轮做什么", "比如: 看 linux.do 最新帖子, 挑出福利, 开源项目和 AI 资讯发到本群, 跳过广告; 没有新的就不出声", true)
@@ -254,7 +246,7 @@ object ConnectTemplates {
 
     /** 选中后的高级设置: 定时巡群按模板切干活方式 (cloud-push 是仅推送), 其余原样。 */
     fun values(t: AgentTemplate, k: AgentKind, v: Map<String, List<String>>): Map<String, List<String>> =
-        if (k == AgentKind.CLOUD_POLL) v + ("mode" to listOf(if (route(t, k) == PUSH_ROUTE) "push" else "full")) else v
+        if (k.key) v + ("mode" to listOf(if (route(t, k) == PUSH_ROUTE) "push" else "full")) else v
 
     /** 填进任务框的原话: 被 @ 干活的是 once, 定时的是 "节奏: <cadence>。" + task; {群名} 换成当前群名, 没有时写 本群。 */
     fun task(t: AgentTemplate, k: AgentKind, room: String): String {
@@ -304,7 +296,7 @@ object ConnectWs {
     fun quotaWarn(q: ConnectQuota?): String = if (q == null) "" else when {
         q.state == ConnectQuota.State.ERROR -> QUOTA_ERROR // 同协议 connectQuotaWarn: 出错, 读不出 (不当可用, #1795), 偏低时提醒, 只提醒不拦
         q.state == ConnectQuota.State.MISSING || q.state == ConnectQuota.State.EMPTY -> QUOTA_UNKNOWN
-        q.state == ConnectQuota.State.OK && q.left != null && q.left <= ConnectQuota.WARN -> "这个账号额度只剩 ${q.left}%, 可能干到一半用完; 换一个账号, 或先去云 Agent 里看看"
+        q.state == ConnectQuota.State.OK && q.left != null && q.left <= ConnectQuota.WARN -> if (q.left < 15) "这个账号已用 ${100 - q.left}%, 超过 85% 不算可用, 自动派不会选它; 换一个账号, 或先去云 Agent 里看看" else "这个账号额度只剩 ${q.left}%, 可能干到一半用完; 换一个账号, 或先去云 Agent 里看看" // 15 / 85 同协议 PICK_LEFT_MIN / PICK_USED_MAX (#1929)
         else -> ""
     }
     const val JOINING = "正在接入"
@@ -338,15 +330,15 @@ object ConnectWs {
     const val DEFAULT = true
     const val USER_NOTE = "接入后在群里 @ 它下指令"
     const val TOPIC_NOTE = "接入后在议题里 @ 它下指令"
-    // 同协议 mapping.ts MANUAL_PRODUCTS / MANUAL_PERMS: 只在自己对话里派活, 读群, 发只用来归档每轮回复
-    val MANUAL_PRODUCTS = setOf("hark")
+    // 同协议 mapping.ts MANUAL_PERMS: 只在自己对话里派活, 读群, 发只用来归档每轮回复 (哪些产品由 AgentAdapter.manual 声明)
     val MANUAL_PERMS = listOf("read", "send")
     private val ERRORS = mapOf(
         502 to "工作区服务 (hxoad) 没连上, 连接令牌没建成, 什么也没留下; 启动 hxoad 后再生成, 或关掉「同时接入工作区」",
         409 to "这里已经没有工作区映射 (可能刚被删), 「同时接入工作区」已收起; 直接生成只接本群, 要接工作区先在项目, 域或群的设置里建一条映射",
     )
 
-    fun manual(p: AgentProduct?): Boolean = p != null && p.wire in MANUAL_PRODUCTS
+    /** 产品的适配器只管接网关账号的种类 (用户触发的云 Agent); 本地与定时巡群用基类 (同协议 adapterOfKind)。 */
+    fun adapterOf(k: AgentKind, p: AgentProduct?): AgentAdapter = if (k.bridged) AgentAdapters.of(p) else AgentAdapters.BASE
     fun manualLine(name: String): String = "在 $name 对话里发需求, 它在那里回复"
 
     /** 已接入的网关折成候选 (同协议 connectTargetsOf): value 是 网关/Agent, target 只带非空字段。 */
@@ -374,19 +366,17 @@ object ConnectWs {
 
     fun targetLabel(t: ConnectTarget): String = t.label + targetStatusLabel(t.status).let { if (it.isEmpty()) "" else " · $it" } + (t.quota?.let { " · $it" } ?: "")
 
-    /** 只有用户触发的云 Agent 经映射接工作区。 */
-    fun offers(k: AgentKind, ws: ConnectWorkspace): Boolean = k == AgentKind.CLOUD_USER && ws != ConnectWorkspace.NONE
+    /** 种类能经映射接工作区 (同协议 offersWorkspace, 现在只有用户触发的云 Agent)。 */
+    fun offers(k: AgentKind, ws: ConnectWorkspace): Boolean = k.workspace && ws != ConnectWorkspace.NONE
 
     /** 只在自己对话里派活的产品 (Hark): 说明画成名称上方的提示条 (同协议 connectNoteIsLimit, #630)。 */
-    fun noteIsLimit(k: AgentKind, p: AgentProduct?): Boolean = k == AgentKind.CLOUD_USER && manual(p)
+    fun noteIsLimit(k: AgentKind, p: AgentProduct?): Boolean = adapterOf(k, p).manual
 
     /** 同协议 connectNoteOf: 选中产品后紧跟的一句 (名称上方): Hark 写在 Hark 对话里发需求, 选了账号改为接入说明发到新对话; 其他用户触发与本地 Agent 写在群里 @ 它 (没有任务框, #779)。 */
     // topic: 范围选了本议题 (#844), 写在议题里 @ 它
     fun noteOf(k: AgentKind, p: AgentProduct?, picked: Boolean = false, topic: Boolean = false): String = when {
-        k == AgentKind.CLOUD_POLL -> if (picked) ConnectRoutes.TARGET_POLL_NOTE else ""
-        k == AgentKind.LOCAL -> if (topic) TOPIC_NOTE else USER_NOTE
-        manual(p) -> if (picked) TARGET_NOTE else manualLine(AgentConnect.baseName(k, p))
-        else -> if (topic) TOPIC_NOTE else USER_NOTE
+        k.key -> if (picked) ConnectRoutes.TARGET_POLL_NOTE else ""
+        else -> adapterOf(k, p).connectNote(if (topic) TOPIC_NOTE else USER_NOTE, picked, TARGET_NOTE, AgentConnect.baseName(k, p))
     }
 
     /** 接工作区时颁发失败的就地说明 (502 / 409); 别的状态照服务端原话。 */

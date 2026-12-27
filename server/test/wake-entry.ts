@@ -60,7 +60,7 @@ export class ProbeHub extends Hub {
     const leave = meter.leave.bind(meter);
     meter.leave = (now?: number) => ((rows = snap()), (meter.leave = leave), leave(now));
     this.d1Log.length = 0;
-    const id = await this.mailIn(input);
+    const { id } = await this.mailIn(input);
     // 切面里的 D1 写在 mailIn 返回前都已等完
     const hub = rows.map((r) => {
       const b = before.get(r.stmt);

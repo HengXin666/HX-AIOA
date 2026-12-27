@@ -1,3 +1,4 @@
+import { ApiFail } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CONTENT_TYPE_JSON, ERR_BAD_JSON, HEADER_CONTENT_TYPE } from "./constants";
 
 const CORS_HEADERS: Record<string, string> = {
@@ -52,16 +53,8 @@ export async function readJson(req: Request): Promise<unknown> {
 
 export const badJson = () => fail(400, ERR_BAD_JSON);
 
-// 业务层抛出的可预期错误, 由路由统一转成 HTTP 响应或 err 帧
-export class ApiFail extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    text: string,
-  ) {
-    super(text);
-  }
-}
+// 业务层抛出的可预期错误, 由路由统一转成 HTTP 响应或 err 帧; 定义在协议 (客户端直连与协议里的归一函数同用)
+export { ApiFail };
 
 /** 路径参数解码; 编码不合法时按 400 拒绝。 */
 export function pathParam(params: string[], i: number): string {

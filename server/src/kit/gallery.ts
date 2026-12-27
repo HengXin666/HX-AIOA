@@ -76,6 +76,8 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
   KitQuiet: () => [ui.empty("还没有内容, 点上面的添加")],
   KitTopicRef: () => [ui.text(`${HOST_ONLY} (消息正文里 议题#号: 分类 + 短标题, 外观里可换分类点, #号 + 标题, 紧凑与文字链)`, { tone: "muted", size: "s" })],
   KitTopicRefCard: () => [ui.text(`${HOST_ONLY} (议题引用的悬停 / 长按卡: 分类, 状态, 所在群, 完整标题, 内容按设置, 不发请求)`, { tone: "muted", size: "s" })],
+  KitExtLink: () => [ui.text(`${HOST_ONLY} (消息正文里的外部链接: 图标 + 本机拆出的短名 + 本机已有的标题, 外观里可换紧凑, 文字链与原样网址, 不发请求)`, { tone: "muted", size: "s" })],
+  KitExtLinkCard: () => [ui.text(`${HOST_ONLY} (外部链接的悬停 / 长按详情卡: 站点, 类型, 仓库或路径, 本机标题与来源, 不发请求)`, { tone: "muted", size: "s" })],
   KitSteps: () => [ui.progress(2, 5, { label: "正在查第 2 项", tone: "primary", live: true })],
   KitActions: () => [ui.actions([ui.action("demo", "添加", { args: { what: "主按钮" }, tone: "primary", icon: "plus" }), ui.action("demo", "刷新", { args: { what: "次按钮" }, icon: "refresh-cw" }), ui.action("demo", "清空", { args: { what: "危险按钮" }, tone: "danger", confirm: "清空全部? (示例, 不会真清)" })])],
   KitForm: () => [

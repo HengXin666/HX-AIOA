@@ -28,13 +28,13 @@ function put(extra: Partial<Envelope>): number {
   return rowsOf(sql, id);
 }
 
-test("ev 每种形状插一次写几行: 群流 4, 议题里 5, 带 cid / 去重键各 +1", () => {
+test("ev 每种形状插一次写几行: 群流 4, 议题里 5, 去重键 +1, cid 不加 (#1895 不建 ev_cid)", () => {
   const stream = put({});
   const inTopic = put({ topic: 7 });
   assert.equal(stream, 4);
   assert.equal(inTopic, stream + 1);
-  assert.equal(put({ cid: "c1" }), stream + 1);
-  assert.equal(put({ topic: 7, cid: "c1" }), inTopic + 1);
+  assert.equal(put({ cid: "c1" }), stream);
+  assert.equal(put({ topic: 7, cid: "c1" }), inTopic);
   assert.equal(put({ dedupeKey: "k" }), stream + 1);
 });
 

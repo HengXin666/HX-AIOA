@@ -1,4 +1,4 @@
-import { MAPPING_TOKEN_EXPIRES, OTHER_PRODUCT, hxoaBindProfiles, hxoaLabelOf, type CtxGrant, type CtxWsItem, type Mapping, type PromptId, type TokenAgentKind, type WsBind } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, MAPPING_TOKEN_EXPIRES, OTHER_PRODUCT, hxoaBindProfiles, hxoaLabelOf, type CtxGrant, type CtxWsItem, type Mapping, type PromptId, type WsBind } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { scopeText } from "../ctx/access";
@@ -21,9 +21,9 @@ const ERR_WS_SCOPE = "范围是整个工作区, 里面看得到的群都没有�
 const ERR_NOT_OWNER = "这里的工作区映射不在调度令牌颁发人名下";
 const UNPROCESSABLE = 422;
 const NOT_FOUND = 404;
+const HANDOVER = "handover";
 const LOGIN_PROMPT: PromptId = "agent-setup-hxoa";
 // 本地 Agent 本来就在本机目录里, 只拿外接令牌
-const MAPPED_KIND: TokenAgentKind = "cloud-user";
 const DISPATCH = "dispatch";
 // Agent 名可带空格与中文 (Hark 2), hxoad 的身份名不收: 换成它认的写法, 一个字不剩用产品名, 都没有才叫 agent; 重名由 issueToken 加后缀
 export const labelOf = (g: CtxGrant) => hxoaLabelOf(g.name, hxoaLabelOf(g.product === OTHER_PRODUCT ? "" : (g.product ?? "")));
@@ -131,7 +131,7 @@ export function directAtIssue(hub: HxoaHub, grant: CtxGrant, binds: readonly WsB
  */
 function bridgeWorks(core: Core, hub: HxoaHub, by: CtxGrant, id: string): CtxGrant | null {
   const g = core.ctx.store.grant(id);
-  const place = g?.kind === MAPPED_KIND ? grantPlace(core, g.scope) : null;
+  const place = !!g && AGENT_KIND_CAPS[g.kind].workspace ? grantPlace(core, g.scope) : null;
   const m = place ? hub.mappings.resolve(place)?.mapping : undefined;
   if (!g || !m || m.owner !== g.uid || !by.perms.includes(DISPATCH)) return null;
   const more = !g.perms.includes(DISPATCH) && kindPermsOk(core, g.uid, g.kind, [...g.perms, DISPATCH]);
@@ -156,7 +156,7 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
   "agent.grant.issue": async (hub, jp, next, ctx) => {
     const x = jp.input;
     if (!x.workspace) return next();
-    if (x.req.kind !== MAPPED_KIND) throw new ApiFail(400, CODE_BAD_REQUEST, ERR_KIND);
+    if (!AGENT_KIND_CAPS[x.req.kind].workspace) throw new ApiFail(400, CODE_BAD_REQUEST, ERR_KIND);
     const core = ctx.core();
     // #1774 w: 范围自己不挂映射: 按它看得到各群的映射接, 只接颁发人名下的 (不替它接别人的机器); 群, 域, 项目照旧一条
     const whole = !grantPlace(core, x.req.scope);
@@ -209,7 +209,8 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
   },
   "agent.grant.revoke": async (hub, jp, next) => {
     const out = await next();
-    hub.grantWs.drop(jp.input.grant.id);
+    // 换令牌 (#1899) 时直授行留给 agent.grant.handover 搬到新令牌, 连接令牌照收
+    if (jp.input.cause !== HANDOVER) hub.grantWs.drop(jp.input.grant.id);
     const links = hub.mappings.linksByGrant(jp.input.grant.id);
     if (!links.length) return out;
     let pending = false;
@@ -217,6 +218,17 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     hub.mappings.unlink(jp.input.grant.id);
     hub.mappings.endSession(jp.input.grant.id, Date.now());
     return pending ? { ...out, pending } : out;
+  },
+  // 换令牌 (#1899): 同一颁发人时旧令牌的直授并给新令牌并开工作区标记, 新令牌下次查清单按直授当场签发自己的连接令牌; 没有新令牌或颁发人不同只清旧行
+  "agent.grant.handover": async (hub, jp, next, ctx) => {
+    const out = await next();
+    const { from, to } = jp.input;
+    if (!to || to.uid !== from.uid || to.id === from.id) return (hub.grantWs.drop(from.id), out);
+    const carried = hub.grantWs.carry(from.id, to.id);
+    const core = ctx.core();
+    const g = carried.length ? core.ctx.store.grant(to.id) : null;
+    if (g && !g.workspace) core.ctx.store.update({ ...g, workspace: true });
+    return { carried: [...out.carried, ...carried] };
   },
   // 全部工作区一段 (各自的登录), 密钥用外接令牌明文解; 一把都解不开 (令牌对不上) 就不给这一段
   "agent.grant.login": async (hub, jp, next, ctx) => {

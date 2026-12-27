@@ -14,7 +14,7 @@ import { joinOnSend } from "../projects/sync";
 export const NS_TURNS = "cloud-agent.turns";
 // DO 醒来拉不到后端, 这么久内不再试 (期间新回合照 core 写 ev)
 const RETRY_MS = 30_000;
-// 后端里的卡超过这么久没更新当作没人收尾 (实例崩在落定前), 醒来拉回时删掉
+// 后端里的卡超过这么久没更新当作没人收尾 (实例崩在落定前), 醒来拉回时先把最新版写回 ev 再删 (#28146)
 const STALE_MS = 24 * 3_600_000;
 const PAGE = 500;
 
@@ -26,6 +26,21 @@ const cardOf = (ev: Envelope): MsgCard | null => {
   const c = ev.kind === "event" ? parseMsgCard(ev.data.card) : null;
   return c && typeof c !== "string" ? c : null;
 };
+
+/**
+ * 过期卡删副本前先把后端里的最新版写回 ev (#28146, 聊天记录不留一截只在 VPS): 首段插过的那一行还是进行中就原地写 (durable, seq 不变, 不删不插);
+ * 那一行已落定, 撤回或清群 (库里比它新) 不写; 还没插进 ev 但有正文的 (拆出的 #2, 首段前崩的) 只插一行。写不进返回 false, 副本留着下次醒来再试。
+ */
+async function writeBack(core: Core, ev: Envelope, card: MsgCard, now: number): Promise<boolean> {
+  try {
+    if (ev.seq > 0) await core.store.rewriteGoing(ev);
+    else if (card.parts.length && !(await core.store.byDedupe(`${ev.source.id}|${ev.dedupeKey}`))) await core.store.put(ev, now, true);
+    return true;
+  } catch (e) {
+    console.warn("过期回合卡写回 ev 失败, 副本留到下次:", e instanceof Error ? e.message : String(e));
+    return false;
+  }
+}
 
 /** 进行中回合卡的 DO 内存副本 + 插件后端 (主人 VPS); 键与 ev 去重列同形 `<来源 id>|<dedupeKey>`。 */
 export class LiveTurns {
@@ -52,8 +67,10 @@ export class LiveTurns {
           const v = x.value as Rec | null;
           const card = v?.ev ? cardOf(v.ev) : null;
           const k = v?.ev?.dedupeKey ? `${v.ev.source.id}|${v.ev.dedupeKey}` : "";
-          if (!v || !card || !k || now - v.at > STALE_MS) stale.push(x.key);
-          else if (!this.turns.has(k)) this.turns.set(k, { room: v.room, ev: v.ev, card, mine: false, at: v.at });
+          if (!v || !card || !k) stale.push(x.key);
+          else if (now - v.at > STALE_MS) {
+            if (await writeBack(core, v.ev, card, now)) stale.push(x.key);
+          } else if (!this.turns.has(k)) this.turns.set(k, { room: v.room, ev: v.ev, card, mine: false, at: v.at });
         }
         more = !!r.more && !!r.records?.length;
       }

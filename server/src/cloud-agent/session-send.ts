@@ -5,7 +5,7 @@ import { sendSession, type GrantAdvices } from "../ctx/grant-points";
 import { ApiFail } from "../http";
 import { createProject, watchAccount } from "./account-ops";
 import { gwJobDefer, gwJobOpen } from "./gw-prefetch";
-import { assertNotLocalLocked } from "./workspace";
+import { assertNotLocalLocked } from "@hx-aioa/protocol";
 import { preWatchBridge } from "./bridge-watch";
 import { notePending } from "./bridge-runs";
 import { recordItems } from "./render";

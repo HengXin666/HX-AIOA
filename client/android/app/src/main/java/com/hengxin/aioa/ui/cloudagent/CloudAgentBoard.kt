@@ -58,6 +58,8 @@ import com.hengxin.aioa.proto.DispatchStats
 import com.hengxin.aioa.proto.ReceiptStats
 import com.hengxin.aioa.ui.chat.ChatPresence
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -138,8 +140,8 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
         session = projectId
         keep = projectId != null
     }
-    suspend fun loadGws() {
-        runCatching { api.gateways() }.onSuccess { l ->
+    suspend fun loadGws(force: Boolean = false) {
+        runCatching { api.gateways(force) }.onSuccess { l ->
             gws = l
             if (l.none { it.id == gw }) pickGw(l.firstOrNull()?.id.orEmpty())
         }.onFailure { e -> if ((e as? CloudAgentApi.CaError)?.code in HIDDEN) off = true else { gws = gws ?: emptyList(); toastOf(context, e.message) } }
@@ -148,10 +150,14 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
         if (gw.isEmpty()) return
         runCatching { api.accounts(gw) }.onSuccess { list = it }.onFailure { list = list ?: CaAccountList(emptyList(), emptyList()); toastOf(context, it.message) }
     }
+    // 进行中 (#1737 P3): 直连发送本机记 ([CaRuns]), 事件流推导落定; 服务端的 (经代理的发送, 桥接行) 只在打开, 手动刷新, 事件流断开, 或落定的账号有服务端在跑的行时取
+    var serverRuns by remember(gw) { mutableStateOf<List<CaRun>>(emptyList()) }
+    fun showLocal() { if (gw.isNotEmpty()) runs = CaRuns.merge(CaRuns.list(context, gw), serverRuns) }
     suspend fun fetchRuns() {
         if (gw.isEmpty()) return
         val before = runs.associate { it.messageId to it.status }
-        val next = runCatching { api.runs(gw) }.getOrNull() ?: return
+        serverRuns = runCatching { api.serverRuns(gw) }.getOrNull() ?: return
+        val next = CaRuns.merge(CaRuns.list(context, gw), serverRuns)
         runs = next
         // 某个账号的回复落定 (回调写回) 就刷新它的额度, 列表里的剩余跟着变
         next.filter { it.accountId != null && before[it.messageId] == RUN_RUNNING && it.status != RUN_RUNNING }.mapNotNull { it.accountId }.toSet()
@@ -176,7 +182,11 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
         // 一条回复落定 (message 事件或逐字最后一帧): 上游常不再补一个 "空闲" 状态, 这里收起该账号的忙, 否则列表与对话一直显示工作中
         settledAccount(e, list?.accounts.orEmpty())?.let { id -> live[id]?.takeIf { it.busy }?.let { l -> live = live + (id to idleLive(l)) } }
         events.tryEmit(e)
-        if (e is CaEvent.Done) scope.launch { loadRuns() }
+        settledAccount(e, list?.accounts.orEmpty())?.let { owner ->
+            CaRuns.onEvent(context, gw, e, list?.accounts.orEmpty())
+            showLocal()
+            if (serverRuns.any { it.status == RUN_RUNNING && it.accountId == owner }) scope.launch { loadRuns() }
+        }
     }
 
     // 在忙但没有具体动态的账号: 请云端盯它正在工作的会话, 列表里就能显示 "思考 / 调用工具" 这类实时动态
@@ -223,13 +233,17 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
         live = emptyMap()
         loadList()
     }
-    LaunchedEffect(gw, visible) {
-        if (gw.isEmpty() || !visible) return@LaunchedEffect
+    // 打开时取一次服务端的; 事件流连着时不轮询, 断开时按 30 秒轮询 (回调写回的落定)
+    LaunchedEffect(gw, visible) { if (gw.isNotEmpty() && visible) loadRuns() }
+    LaunchedEffect(gw, visible, stream) {
+        if (gw.isEmpty() || !visible || stream == StreamState.Live) return@LaunchedEffect
         while (true) {
-            loadRuns()
+            if (stream == StreamState.Off) loadRuns()
             delay(RUNS_POLL_MS)
         }
     }
+    // 退后台: 还在跑的直连发送交服务端登记一次, 后台提醒照旧由网关回调发
+    LaunchedEffect(gw, visible) { if (gw.isNotEmpty() && !visible) withContext(NonCancellable) { api.handOffRuns(gw) } }
     // 账号列表先出; 额度按列表顺序逐个补, 20 分钟内不重取 (#861, #23241); 发出与落定的账号失效后 3 秒重取
     val order = list?.let(::sidebarOrder).orEmpty()
     LaunchedEffect(gw, order.isNotEmpty(), visible) {
@@ -266,8 +280,8 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
                 api, gw, queue.entries[account.id], runs, live[account.id], events, stream, current?.notify, keep, visible = visible,
                 onNotify = { v -> gws = gws?.map { if (it.id == gw) it.copy(notify = v) else it } },
                 onBack = { pick(null) }, onInfo = { info = true },
-                onSent = { scope.launch { loadRuns() } },
-                onSettled = { scope.launch { loadRuns(); queue.fetchOne(account.id) } },
+                onSent = { if (stream == StreamState.Live) showLocal() else scope.launch { loadRuns() } },
+                onSettled = { if (stream == StreamState.Live) showLocal() else scope.launch { loadRuns() }; scope.launch { queue.fetchOne(account.id) } },
             )
             CloudAgentChat(host, account, session, { session = it; keep = false }, modifier)
         }
@@ -290,7 +304,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
                             HOST_DISPATCH_STATS -> TopBarRound(a.icon ?: "chart-column", false, a.title) { stats = true }
                             HOST_RECEIPT_STATS -> TopBarRound(a.icon ?: "bell-ring", false, a.title) { receipts = true }
                         }
-                        TopBarRound("refresh-cw", false) { scope.launch { loadGws(); loadList(); loadRuns() } }
+                        TopBarRound("refresh-cw", false) { scope.launch { loadGws(force = true); loadList(); loadRuns() } }
                         HxButton("管理接入", { manage = true }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "settings")
                     }
                     val l = list

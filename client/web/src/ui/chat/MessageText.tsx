@@ -4,6 +4,7 @@ import { createContext, memo, useContext, useMemo, type ComponentProps } from "r
 import { remarkSoftBreaks } from "../../agentgui/softbreaks";
 import { MENTION_RE } from "../MessageParts";
 import { TOPIC_REF_TEXT, TopicRefText } from "./TopicRefText";
+import { ExtAnchor, ExtLinkOn } from "./ExtLinkText";
 
 // 群消息正文按 Markdown 画 (对照安卓 chat/Markdown.kt MarkdownText); @ 提及加粗着色, 代码与链接里的不算
 const MENTION_CLASS = "aioa-mention font-medium text-brand [.bg-primary_&]:text-current [.bg-primary_&]:underline";
@@ -73,19 +74,22 @@ function Span({ node: _node, ...p }: ComponentProps<"span"> & { node?: unknown }
   if (TOPIC_REF_TEXT.test(text)) return <TopicRefText text={text} />;
   return /^[@＠]/.test(text) ? <span {...p} className={MENTION_CLASS} data-point={POINT_MESSAGE_MENTION} /> : <span {...p} />;
 }
-const COMPONENTS = { span: Span };
+// 外部链接 (#1852, 切点 ui.chat.message.link): a 换成 ExtAnchor, 按 外观 → 外部链接 画胶囊, 原样网址时与改前一样
+const COMPONENTS = { span: Span, a: ExtAnchor };
 
 /** 一条消息 @ 到的名字, MessageItem 给它下面的卡片 (回合卡, 聚合卡) 里的正文段用 (#1781)。 */
 export const MentionNames = createContext<readonly string[] | undefined>(undefined);
 
 // names: 这条消息 @ 到的名字 (按 mentions 查), 让含空格的名字整段高亮; 不给就用外层 MentionNames
-export const MessageText = memo(function MessageText({ text, names }: { text: string; names?: readonly string[] }) {
+// extLinks: 外链画不画胶囊 (#1852 分期), 第二期的入口 (云 Agent 对话) 传 false 照旧画原文
+export const MessageText = memo(function MessageText({ text, names, extLinks = true }: { text: string; names?: readonly string[]; extLinks?: boolean }) {
   const outer = useContext(MentionNames);
   const key = (names ?? outer)?.join("\n") ?? "";
   const plugins = useMemo(() => (key ? [remarkSoftBreaks, () => remarkMentions(key.split("\n"))] : PLUGINS), [key]);
-  return (
+  const md = (
     <Markdown size="sm" codeTheme="auto" remarkPlugins={plugins} components={COMPONENTS} className="aioa-msg-md min-w-0 [.bg-primary_&]:text-current">
       {text}
     </Markdown>
   );
+  return extLinks ? md : <ExtLinkOn.Provider value={false}>{md}</ExtLinkOn.Provider>;
 });

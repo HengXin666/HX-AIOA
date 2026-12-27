@@ -54,7 +54,7 @@ type Bucket = { count: number; title: string; rule?: string; subject?: string; c
 type Origin = { source: SourceRef; sourceInfo?: SourceInfo | null; cid?: string; by?: string };
 // durable (#1350): 进行中的卡这一步也要落库 (原地 UPDATE 1 行); 只给没有源头可重建又加了内容的一步, 默认只发实时帧
 // settle (#1463): 回合卡落定这一步原地写 (seq 不变, 记 rev), 库里已不是进行中 (撤回, 清群, 已落定) 就丢弃, 不退回 put
-// fill (#1567 议题卡开张): 刚落库的这条补上字段与去重键, 原地写不换 seq (省一删一插); 群, 议题, cid 变了照常 put
+// fill (#1567 议题卡开张): 刚落库的这条补上字段与去重键, 原地写不换 seq (省一删一插); 群, 议题, cid 变了照常 put; 去重键没变不再写那一列 (#1910, 省一个索引行)
 // fresh (#22166 回合存储的插件实现落定): 库里没有这条 (同 id, 同去重键都没有) 时只 INSERT, 不发 DELETE; 有上一版照常 put。id 是插件给的消息 id (临时卡与落定那条同 id)
 export type IngestOpt = { durable?: boolean; settle?: boolean; fill?: boolean; fresh?: boolean; id?: string };
 
@@ -185,7 +185,7 @@ export class Pipeline {
   private async commit(ev: Envelope, sets: RuleSets, now: number, durable = false, fill: Envelope | null = null, fresh = false): Promise<Envelope> {
     // 要持久的进行中一步原地改正文 (#1342 #1350), 不删不插; fill 原地补字段; 其余 (新消息, 落定) 照常 put 换新 seq; fresh 库里没有上一版, 只插
     const at = fill ? ({ ...ev, seq: fill.seq, ts: fill.ts } as Envelope) : null;
-    const saved = (at && await this.store.rewrite(at, true) ? at : null) ?? (durable ? await this.store.rewriteGoing(ev) : null) ?? await this.store.put(ev, now, fresh);
+    const saved = (at && await this.store.rewrite(at, EventStore.dedupeOf(fill!) !== EventStore.dedupeOf(at)) ? at : null) ?? (durable ? await this.store.rewriteGoing(ev) : null) ?? await this.store.put(ev, now, fresh);
     return this.publish(saved, sets);
   }
 

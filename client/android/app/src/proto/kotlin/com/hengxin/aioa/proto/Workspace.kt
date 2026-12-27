@@ -120,9 +120,6 @@ object Workspace {
         MappingLevel.ROOM -> "本群"
     } + "映射"
 
-    /** 只在自己对话里派活的产品 (协议 MANUAL_PRODUCTS): 不在群里领单。 */
-    val MANUAL_PRODUCTS = setOf("hark")
-
     val STATE_LABEL = linkedMapOf("working" to "在做", "waiting" to "等待", "idle" to "空闲", "ended" to "已结束")
     val SESSION_LABEL = linkedMapOf("ready" to "已初始化", "pending" to "待初始化", "stale" to "待补说明")
     val MANUAL_LINE = linkedMapOf("init" to "在同一个对话里发这段", "reset" to "新开一个对话, 发这段初始化提示", "reuse" to "在原对话里发这句")
@@ -190,14 +187,14 @@ object Workspace {
     /** 同协议 manualDispatchLine: Hark 行的标注。 */
     fun manualLine(productName: String) = "在 $productName 对话里发需求, 它在那里回复"
 
-    /** 产品认不出时按名字认 (名字默认就是产品名)。 */
-    fun isManual(a: MappedAgent): Boolean = (a.product ?: a.name).lowercase() in MANUAL_PRODUCTS
+    /** 这一行的产品适配器; 产品认不出时按名字认 (名字默认就是产品名)。 */
+    fun adapterOf(a: MappedAgent): AgentAdapter = AgentAdapters.of(a.product ?: a.name)
 
     fun resetTitle(name: String) = "重置 $name 的会话?"
 
     /** 重置确认的后果: 网关接入的 AIOA 自己新开对话; Hark 这类手动产品要主人自己在它那边新开。 */
     fun resetNote(a: MappedAgent): String =
-        if (isManual(a)) "第几轮加一; 你需要在 ${a.name} 里新开一个对话并发初始化提示, 旧对话保留。" else RESET_NOTE
+        if (adapterOf(a).manual) "第几轮加一; 你需要在 ${a.name} 里新开一个对话并发初始化提示, 旧对话保留。" else RESET_NOTE
 
     /** hxoad 离线时重置停用的原因, 用接入名说是哪台。 */
     fun resetOff(conn: String?) = "${conn ?: "hxoa"} 离线, 恢复后才能重置会话"
@@ -247,7 +244,7 @@ object Workspace {
 
     /** 行的次行, 每段一行不省略: Hark 标注, 离线前的状态, 进度, 分支与第几轮。 */
     fun agentLines(a: MappedAgent, stale: Boolean, now: Long): List<String> = listOfNotNull(
-        if (isManual(a)) manualLine(a.name) else null,
+        if (adapterOf(a).manual) manualLine(a.name) else null,
         if (stale) staleLine(a, now) else null,
         // 重置后新一轮还没初始化: 活动里的计划是上一件活的, 不挂在新一轮上
         if (a.session == "pending" && (a.gen ?: 0) > 1) NEW_ROUND else progressLine(a),

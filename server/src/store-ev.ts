@@ -76,9 +76,47 @@ class Stamps {
   }
 }
 
+// 去重键查无与回合原消息 (#1945): 回执观测每次对窗口里每个落定回合按去重键查回执 (每回合 3 个键, 多半查无) 并读漏发回合的原消息, 线上每次约 2,100 句 590 行;
+// 查无的键记住 (经门面的写带这个键就作废), 原消息按 seq 记住 (同 Stamps: 经门面的写按 id 作废, 清群与清墓碑全丢); gen 防读库期间有写把旧值记进来
+const MEMO_MAX = 8192;
+const dedupeOf = (ev: Pick<Envelope, "source" | "dedupeKey">): string | null => (ev.dedupeKey ? `${ev.source.id}|${ev.dedupeKey}` : null); // 同 EventStore.dedupeOf
+class Memo {
+  private readonly miss = new Set<string>();
+  private readonly refs = new Map<number, Envelope | null>();
+  private readonly seqOf = new Map<string, number>();
+  gen = 0;
+  missed = (key: string): boolean => this.miss.has(key);
+  ref = (seq: number): Envelope | null | undefined => this.refs.get(seq);
+  noteMiss(key: string, gen: number): void {
+    if (gen !== this.gen) return;
+    if (this.miss.size >= MEMO_MAX) this.miss.clear();
+    this.miss.add(key);
+  }
+  noteRef(seq: number, ev: Envelope | null, gen: number): void {
+    if (gen !== this.gen) return;
+    if (this.refs.size >= MEMO_MAX) (this.refs.clear(), this.seqOf.clear());
+    this.refs.set(seq, ev);
+    if (ev) this.seqOf.set(ev.id, seq);
+  }
+  forget(ev: Envelope): void {
+    this.gen++;
+    const k = dedupeOf(ev);
+    if (k) this.miss.delete(k);
+    const seq = this.seqOf.get(ev.id);
+    if (seq !== undefined) (this.refs.delete(seq), this.seqOf.delete(ev.id));
+    if (ev.seq) this.refs.delete(ev.seq);
+  }
+  clear(): void {
+    this.gen++;
+    this.refs.clear();
+    this.seqOf.clear(); // 清群与清墓碑只删行: 查无的键照样查无
+  }
+}
+
 /** 群消息存储门面: 方法与参数同 EventStore 但都异步 (切点可挂网络后端), 每个都经 store.ev.* 切点, core: 查 EV_CORE 表; Hub 还没挂上 core (构造期) 与单测里没有 core 时直接跑 core:。 */
 export class EvStore {
   private readonly stamps = new Stamps();
+  private readonly memo = new Memo();
 
   constructor(
     private readonly raw: EventStore,
@@ -127,34 +165,42 @@ export class EvStore {
 
   async put(ev: Envelope, now = Date.now(), fresh = false): Promise<Envelope> {
     this.stamps.forget(ev.id);
+    this.memo.forget(ev);
     return (await this.run("store.ev.put", { ev, now, fresh })).ev;
   }
   async hold(ev: Envelope, prev: Envelope | null): Promise<Envelope | null> {
     this.stamps.forget(ev.id);
+    this.memo.forget(ev);
     return (await this.run("store.ev.hold", { ev, prev })).ev;
   }
   async pendOpen(ev: Envelope): Promise<Envelope | null> {
     this.stamps.forget(ev.id);
+    this.memo.forget(ev);
     return (await this.run("store.ev.pendOpen", { ev })).ev;
   }
   async rewriteGoing(ev: Envelope): Promise<Envelope | null> {
     this.stamps.forget(ev.id);
+    this.memo.forget(ev);
     return (await this.run("store.ev.rewriteGoing", { ev })).ev;
   }
   async settleInPlace(ev: Envelope): Promise<Envelope | null> {
     this.stamps.forget(ev.id);
+    this.memo.forget(ev);
     return (await this.run("store.ev.settleInPlace", { ev })).ev;
   }
   async rewrite(ev: Envelope, dedupe = false): Promise<boolean> {
     this.stamps.forget(ev.id);
+    this.memo.forget(ev);
     return (await this.run("store.ev.rewrite", { ev, dedupe })).ok;
   }
   async clearGroup(key: string, before: number): Promise<number> {
     this.stamps.clear();
+    this.memo.clear();
     return (await this.run("store.ev.clearGroup", { key, before })).n;
   }
   async pruneTombstones(cutoff: number): Promise<number> {
     this.stamps.clear();
+    this.memo.clear();
     return (await this.run("store.ev.pruneTombstones", { cutoff })).n;
   }
   async lost(id: string): Promise<boolean> {
@@ -217,6 +263,23 @@ export class EvStore {
   }
   async byDedupe(key: string): Promise<Envelope | null> {
     return (await this.run("store.ev.byDedupe", { key })).ev;
+  }
+  /** 同 byDedupe, 查无的键记住 (#1945): 经门面的写带这个键才作废; 回执观测这类反复查同一批多半没有的键用。 */
+  async byDedupeOnce(key: string): Promise<Envelope | null> {
+    if (this.memo.missed(key)) return null;
+    const gen = this.memo.gen;
+    const ev = await this.byDedupe(key);
+    if (!ev) this.memo.noteMiss(key, gen);
+    return ev;
+  }
+  /** 同 bySeq, 结果按 seq 记住 (#1945): 经门面的写按 id 作废, 清群与清墓碑全丢; 回执观测读回合原消息用。 */
+  async bySeqOnce(seq: number): Promise<Envelope | null> {
+    const hit = this.memo.ref(seq);
+    if (hit !== undefined) return hit;
+    const gen = this.memo.gen;
+    const ev = await this.bySeq(seq);
+    this.memo.noteRef(seq, ev, gen);
+    return ev;
   }
   async byDedupePrefix(prefix: string): Promise<Envelope[]> {
     return (await this.run("store.ev.byDedupePrefix", { prefix })).evs;

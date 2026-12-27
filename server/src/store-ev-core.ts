@@ -1,5 +1,6 @@
 import type { EventStore } from "./store";
 import type { EvPoints } from "./store-ev";
+import { pageRoom, pageTopic } from "./store-rev";
 
 type Core = { [P in keyof EvPoints]: (raw: EventStore, x: EvPoints[P]["in"]) => EvPoints[P]["out"] | Promise<EvPoints[P]["out"]> };
 
@@ -16,19 +17,19 @@ export const EV_CORE: Core = {
   "store.ev.lost": (s, x) => ({ lost: s.lost(x.id) }),
   "store.ev.get": (s, x) => ({ ev: s.get(x.id) }),
   "store.ev.inChannel": (s, x) => ({ evs: s.inChannel(x.channel, x.since, x.limit, x.groupOnly) }),
-  "store.ev.repliesTo": (s, x) => ({ evs: s.repliesTo(x.room, x.seq, x.scan) }),
+  "store.ev.repliesTo": async (s, x) => (await s.warmReplies(x.room), { evs: s.repliesTo(x.room, x.seq, x.scan) }), // 冷实例先接上边缘存的回复段 (#1957)
   "store.ev.inChannelSince": (s, x) => ({ evs: s.inChannelSince(x.channel, x.cursor, x.limit, x.groupOnly) }),
   "store.ev.lastBy": (s, x) => ({ seq: s.lastBy(x.grp, x.sourceId) }),
   "store.ev.lastBefore": (s, x) => ({ seq: s.lastBefore(x.grp, x.ts) }),
-  "store.ev.topicBefore": (s, x) => ({ evs: s.topicBefore(x.topic, x.before, x.limit) }),
-  "store.ev.groupBefore": (s, x) => ({ evs: s.groupBefore(x.key, x.before, x.limit, x.groupOnly) }),
+  "store.ev.topicBefore": async (s, x) => (await s.warmPage(pageTopic(x.topic)), { evs: s.topicBefore(x.topic, x.before, x.limit) }), // 冷实例先接上边缘存的最新页 (#1964)
+  "store.ev.groupBefore": async (s, x) => (x.groupOnly && (await s.warmPage(pageRoom(x.key))), { evs: s.groupBefore(x.key, x.before, x.limit, x.groupOnly) }),
   "store.ev.scanBefore": async (s, x) => (await s.warmRuns(x.key), { evs: s.scanBefore(x.key, x.before, x.limit) }), // 冷实例先接上边缘存的段 (#1687)
   "store.ev.unreadBetween": (s, x) => ({ n: s.unreadBetween(x.key, x.after, x.before, x.me, x.cap, x.groupOnly) }),
   "store.ev.floor": (s) => ({ seq: s.floor() }),
   "store.ev.withCards": (s, x) => ({ evs: s.withCards(x.evs, x.since, x.grps) }),
   "store.ev.bySeq": (s, x) => ({ ev: s.bySeq(x.seq) }),
   "store.ev.bySeqs": (s, x) => ({ evs: s.bySeqs(x.seqs) }),
-  "store.ev.byCid": (s, x) => ({ evs: s.byCid(x.cid, x.since) }),
+  "store.ev.byCid": async (s, x) => ({ evs: await s.byCid(x.cid, x.since) }),
   "store.ev.byDedupe": (s, x) => ({ ev: s.byDedupe(x.key) }),
   "store.ev.byDedupePrefix": (s, x) => ({ evs: s.byDedupePrefix(x.prefix) }),
   "store.ev.since": (s, x) => ({ evs: s.since(x.seq, x.limit, x.kind) }),

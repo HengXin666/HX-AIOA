@@ -1,5 +1,5 @@
 import type { CfSeen, CfSqlHour, CfSqlReport, CfSqlRow } from "@hx-aioa/protocol";
-import { EDGE_URL, PERSIST_ROWS, due, edgePair, meterCall, stmtKey, type MeterEdge, type Saved, edgeGet, edgePut, gapsWith, newer, otherByEntry, pluginUse, progress, restored, seenWith, stamp } from "./sql-meter-day";
+import { EDGE_URL, PERSIST_ROWS, due, edgeFrozen, edgePair, unfrozen, meterCall, stmtKey, type MeterEdge, type Saved, edgeGet, edgePut, gapsWith, newer, otherByEntry, pluginUse, progress, restored, seenWith, stamp } from "./sql-meter-day";
 export { PERSIST_ROWS, stmtKey, type MeterEdge, type Saved, gapsWith, mergeSeen, otherByEntry, pathKey, frameKey, pluginUse, seenWith } from "./sql-meter-day";
 export { meterHub } from "./sql-meter-hub";
 export { pruneBatch } from "./sql-meter-prune";
@@ -87,7 +87,7 @@ export class SqlMeter {
   /** persistMs / persistRows (#1663): 离上次落库多久, 或累计行读写涨多少后, 入口结束时再落一次。 */
   constructor(
     private readonly persistMs = PERSIST_MS,
-    private readonly edge: MeterEdge = edgePair({ get: edgeGet, put: edgePut }),
+    private readonly edge: MeterEdge = edgeFrozen(edgePair({ get: edgeGet, put: edgePut }), { get: edgeGet, put: edgePut }),
     private readonly persistRows = PERSIST_ROWS,
   ) {}
 
@@ -339,7 +339,7 @@ export class SqlMeter {
       // 边缘缓存不一致, 可能给出别的或更旧的一支 (#1396): 总读库, 库的进度或时间更新就从库接
       const store = (await this.storage?.get<Saved>(KEY_DAY)) ?? null;
       this.selfIO(`kv.get ${KEY_DAY}`, 1, 0);
-      const live = edge?.day === day ? edge : null;
+      const live = edge?.day === day ? unfrozen(edge, store) : null;
       const stale = !!live && store?.day === day && (progress(store) > progress(live) || stamp(store) > stamp(live));
       if (live && !stale) cur = restored(live, "edge");
       else if (store?.day === day) {
@@ -347,7 +347,7 @@ export class SqlMeter {
         cur = restored(store, "store");
         if (stale) cur.restores = { ...cur.restores!, stale: (cur.restores?.stale ?? 0) + 1 };
         cur.gaps = gapsWith(cur.gaps ?? [], { from: stamp(store) || store.since, to: now });
-      } else old = newer([edge, store].filter((x): x is Saved => !!x && x.day < day));
+      } else old = newer([edge && unfrozen(edge, store), store].filter((x): x is Saved => !!x && x.day < day));
     }
     if (!cur && old) {
       // 先并 (第一次并时还读得到更早那天的 KEY_PREV), 再换前一天

@@ -4,9 +4,10 @@ package com.hengxin.aioa.proto
 enum class MentionKind { All, Cloud, Local, Agent, Member }
 
 // 三种 Agent (#534), 照 protocol/src/v1/agent-kinds.ts 的 AGENT_KINDS 一张表移植; 改说法或加种类只动这里, 单测逐字核对协议
-enum class AgentFamily(val wire: String, val label: String, val line: String) {
-    LOCAL("local", AgentKinds.LOCAL, "你电脑上的 Claude Code, Codex 等"),
-    CLOUD("cloud", AgentKinds.CLOUD, "云端容器里的个人助理, 发消息指挥它"),
+// mention: 这一边的机器人在 @ 选择里进哪一组
+enum class AgentFamily(val wire: String, val label: String, val line: String, val mention: MentionKind) {
+    LOCAL("local", AgentKinds.LOCAL, "你电脑上的 Claude Code, Codex 等", MentionKind.Local),
+    CLOUD("cloud", AgentKinds.CLOUD, "云端容器里的个人助理, 发消息指挥它", MentionKind.Cloud),
 }
 
 enum class CloudMode(val wire: String, val tab: String) {
@@ -14,11 +15,17 @@ enum class CloudMode(val wire: String, val tab: String) {
     POLL("poll", "定时巡群"),
 }
 
-/** token: 拿外接令牌 (hxc_), 否则拿群密钥 (hxk_); perms 是这种 Agent 的权限上限 (CtxPerm 的 wire)。 */
-enum class AgentKind(val wire: String, val family: AgentFamily, val mode: CloudMode?, val line: String, val token: Boolean, val perms: List<String>) {
-    LOCAL("local", AgentFamily.LOCAL, null, "被 @ 时干活, 用你电脑上的命令行", true, listOf("read", "listen", "send", "dispatch", "register", "provision")),
-    CLOUD_USER("cloud-user", AgentFamily.CLOUD, CloudMode.USER, "被 @ 才干活, 范围内的群都能用", true, listOf("read", "listen", "send", "dispatch", "register", "provision")),
-    CLOUD_POLL("cloud-poll", AgentFamily.CLOUD, CloudMode.POLL, "长期定时看群, 自己接活处理", false, listOf("read", "send"));
+/**
+ * token: 拿外接令牌 (hxc_), 否则拿群密钥 (hxk_); perms 是这种 Agent 的权限上限 (CtxPerm 的 wire);
+ * workspace: 能经映射接工作区 (同协议 AGENT_KIND_CAPS, #1144): 页面与接入表读这些字段, 不按种类名写分支。
+ */
+enum class AgentKind(val wire: String, val family: AgentFamily, val mode: CloudMode?, val line: String, val token: Boolean, val perms: List<String>, val workspace: Boolean) {
+    LOCAL("local", AgentFamily.LOCAL, null, "被 @ 时干活, 用你电脑上的命令行", true, listOf("read", "listen", "send", "dispatch", "register", "provision"), false),
+    CLOUD_USER("cloud-user", AgentFamily.CLOUD, CloudMode.USER, "被 @ 才干活, 范围内的群都能用", true, listOf("read", "listen", "send", "dispatch", "register", "provision"), true),
+    CLOUD_POLL("cloud-poll", AgentFamily.CLOUD, CloudMode.POLL, "长期定时看群, 自己接活处理", false, listOf("read", "send"), false);
+
+    /** 拿群密钥 (定时巡群, 同协议 keyKind): 接入走 /chat/agents, 有推送 / 全量两种接法, 接入后有任务框。 */
+    val key: Boolean get() = !token
 
     /** 接网关账号, 群里交给它的事转到那个账号的对话 (同协议 AGENT_KINDS 的 bridged, #1167): 管理里才有 接的账号 / 归档 / 信息流。 */
     val bridged: Boolean get() = mode == CloudMode.USER
@@ -28,7 +35,9 @@ enum class AgentKind(val wire: String, val family: AgentFamily, val mode: CloudM
 
     companion object {
         fun of(wire: String?): AgentKind? = entries.firstOrNull { it.wire == wire }
-        fun cloud(m: CloudMode): AgentKind = if (m == CloudMode.USER) CLOUD_USER else CLOUD_POLL
+        fun cloud(m: CloudMode): AgentKind = of(AgentFamily.CLOUD, m)
+        /** 哪一边 + 云端模式 -> 种类 (同协议 kindOfFamily): 本地不看模式。 */
+        fun of(f: AgentFamily, m: CloudMode): AgentKind = entries.first { it.family == f && (it.mode ?: m) == m }
     }
 }
 
@@ -101,7 +110,10 @@ enum class CloudProduct(override val wire: String, override val title: String) :
 }
 
 /** 这一类 Agent 的全部产品 (协议 FAMILY_PRODUCTS): 分类推导与旧记录靠它, 不删 id。 */
-val AgentFamily.products: List<AgentProduct> get() = if (this == AgentFamily.LOCAL) CtxProduct.entries else CloudProduct.entries
+val AgentFamily.products: List<AgentProduct> get() = when (this) {
+    AgentFamily.LOCAL -> CtxProduct.entries
+    AgentFamily.CLOUD -> CloudProduct.entries
+}
 
 /**
  * 接入弹窗与头像单独展示的产品 (#589): 实例设置 connectFeatured, 服务端随本群在读下发; 回应里缺这个字段时按协议默认 DEFAULT (#603)。
@@ -111,7 +123,10 @@ val AgentFamily.products: List<AgentProduct> get() = if (this == AgentFamily.LOC
 data class AgentFace(val avatar: String? = null, val product: String? = null, val seed: String? = null)
 
 data class AgentFeatured(val local: List<String>, val cloud: List<String>) {
-    fun wires(f: AgentFamily): List<String> = if (f == AgentFamily.LOCAL) local else cloud
+    fun wires(f: AgentFamily): List<String> = when (f) {
+        AgentFamily.LOCAL -> local
+        AgentFamily.CLOUD -> cloud
+    }
     fun of(f: AgentFamily): List<AgentProduct> = f.products.featured(wires(f))
 
     companion object {
@@ -207,11 +222,7 @@ object AgentKinds {
     }
 
     /** 外接机器人在 @ 选择里的组: 按种类分云 Agent / 本地 Agent, 认不出的进 Agent 组。 */
-    fun mentionKind(kind: AgentKind?): MentionKind = when (kind?.family) {
-        AgentFamily.CLOUD -> MentionKind.Cloud
-        AgentFamily.LOCAL -> MentionKind.Local
-        null -> MentionKind.Agent
-    }
+    fun mentionKind(kind: AgentKind?): MentionKind = kind?.family?.mention ?: MentionKind.Agent
 
     /** @ 候选与在读行的备注: 组头已写种类, 只写谁接入 (#711, 同 Web 候选与消息头的 "X 接入")。 */
     fun issuedBy(issuer: String): String = "$issuer 接入"
@@ -258,4 +269,84 @@ object AgentKinds {
         SOURCE_CTX -> AgentKind.of(kind)?.takeIf { it.token }
         else -> null
     }
+}
+
+// 按产品多态的 Agent 适配器, 同协议 agent-adapter.ts / agent-adapter-hark.ts / agent-adapters.ts (#1167, #1144 第 3 轮):
+// 产品间可能不同的行为只放这里, 调用方经 AgentAdapters.of(产品) 取, 不按产品名写分支; 新的特例产品加一个子类并登记在 AgentAdapters.ALL。
+
+/** 颁发前收紧后的权限与谁能 @ (同协议 AdapterScopeOut)。 */
+data class AdapterScope(val perms: List<String>, val mention: String)
+
+/** 非特例产品 (其他云网关, 本地 Agent) 的默认行为。 */
+open class AgentAdapter {
+    /** 认领的产品; 基类不认领。 */
+    open val product: String? = null
+    /** 只在主人自己对话里派活 (#612): 权限固定, 不在群里领单, 接入窗口用提示条。 */
+    open val manual: Boolean = false
+    /** 本产品自己出的进度卡记的 origin (#807)。 */
+    open val cardOrigin: String? = null
+
+    /** 同协议 grantScope: target 为选了网关账号 (#640)。 */
+    open fun grantScope(perms: List<String>, mention: String, target: Boolean): AdapterScope = AdapterScope(perms, mention)
+    /** 接入窗口要去掉的高级设置项。 */
+    open fun connectDrop(): Set<String> = emptySet()
+    /** 选中产品后名称上方那一句。 */
+    open fun connectNote(at: String, picked: Boolean, targetNote: String, name: String): String = at
+    /** 网关回的 messageId 去掉产品的来源前缀 (#880)。 */
+    open fun bareMessageId(id: String): String = id
+    /** 上游原话说出口 IP 被拦 (#1055)。 */
+    open fun ipRefused(text: String): Boolean = IP_403.containsMatchIn(text)
+    /** 进度卡上多出的几行。 */
+    open fun cardFacts(): List<FaceCell> = emptyList()
+
+    private companion object {
+        val IP_403 = Regex("\\b403\\b")
+    }
+}
+
+/** Hark (#612 "Hark 的边界"): 安卓全仓只有这个类写 Hark 的特例。 */
+class HarkAgentAdapter : AgentAdapter() {
+    override val product = "hark"
+    override val manual = true
+    override val cardOrigin = "hark"
+
+    /** 手动贴的只留读与归档用的发, 只有我能 @; 接了网关账号的是桥接 (#672), 只留读, 群里谁都能 @。 */
+    override fun grantScope(perms: List<String>, mention: String, target: Boolean): AdapterScope {
+        val keep = if (target) READ_ONLY else ConnectWs.MANUAL_PERMS
+        return AdapterScope(perms.filter { it in keep || it in ANY_MODE }, if (target) "all" else "self")
+    }
+    override fun connectDrop(): Set<String> = DROP
+    override fun connectNote(at: String, picked: Boolean, targetNote: String, name: String): String = if (picked) targetNote else ConnectWs.manualLine(name)
+    override fun bareMessageId(id: String): String = id.removePrefix(ID_PREFIX)
+    override fun ipRefused(text: String): Boolean = IP_REFUSED.containsMatchIn(text) || super.ipRefused(text)
+    override fun cardFacts(): List<FaceCell> = listOf(FaceCell(LABEL, ONLY))
+
+    companion object {
+        const val LABEL = "Hark"
+        const val ONLY = "在 Hark 对话里发需求, 它在那里回复"
+        private const val ID_PREFIX = "hark_"
+        private val IP_REFUSED = Regex("hark_forbidden|Hark API error 403|Hark 拒绝了请求", RegexOption.IGNORE_CASE)
+        private val READ_ONLY = listOf("read")
+        // 同协议 CTX_PERMS_ANY_MODE: 与在群里怎么干活无关, 按产品收窄时保留 (#1212)
+        private val ANY_MODE = listOf("provision")
+        private val DROP = setOf("perms", "mention")
+    }
+}
+
+/** 内置适配器登记表 (同协议 agent-adapters.ts): 没登记的产品用 BASE。 */
+object AgentAdapters {
+    val BASE = AgentAdapter()
+    val ALL: List<AgentAdapter> = listOf(HarkAgentAdapter())
+    private val byProduct = ALL.mapNotNull { a -> a.product?.let { it to a } }.toMap()
+
+    fun of(product: String?): AgentAdapter = product?.let { byProduct[it.lowercase()] } ?: BASE
+    fun of(product: AgentProduct?): AgentAdapter = of(product?.wire)
+    /** 只在自己对话里派活的产品 (原 MANUAL_PRODUCTS): 从登记表推导。 */
+    val manualProducts: List<String> get() = ALL.filter { it.manual }.mapNotNull { it.product }
+    /** 不知道产品时: 任一适配器认得的来源前缀都去掉。 */
+    fun bareMessageId(id: String): String = ALL.fold(id) { x, a -> a.bareMessageId(x) }
+    /** 不知道产品时: 任一适配器认作出口 IP 被拦。 */
+    fun ipRefusedText(text: String): Boolean = (listOf(BASE) + ALL).any { it.ipRefused(text) }
+    /** 进度卡 origin 对应的适配器多出的几行。 */
+    fun cardFactsOf(origin: String): List<FaceCell> = ALL.firstOrNull { it.cardOrigin == origin }?.cardFacts().orEmpty()
 }

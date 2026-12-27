@@ -102,7 +102,7 @@ internal fun Header(title: String, online: Boolean, onBack: (() -> Unit)? = null
         if (onBack != null) BackButton(onBack)
         Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Box(Modifier.padding(start = 8.dp).size(8.dp).background(if (online) Aioa.colors.success else Aioa.colors.warning, CircleShape))
-        KitText(stringResource(if (online) R.string.status_online else R.string.status_offline), MaterialTheme.colorScheme.outline, 12, Modifier.padding(start = 4.dp).weight(1f), maxLines = Int.MAX_VALUE)
+        KitText(stringResource(if (online) R.string.status_online else R.string.status_offline), MaterialTheme.colorScheme.outline, 12, Modifier.padding(start = 4.dp).weight(1f), maxLines = 1)
         action?.invoke()
     }
 }

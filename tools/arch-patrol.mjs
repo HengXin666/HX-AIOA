@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { agentMetrics } from "./arch-patrol/agent.mjs";
 import { aopMetrics } from "./arch-patrol/aop.mjs";
+import { docsMetrics } from "./arch-patrol/docs.mjs";
 import { dupMetrics } from "./arch-patrol/dup.mjs";
 import { pluginMatrix, sizeMetrics } from "./arch-patrol/plugins.mjs";
 import { pollMetrics } from "./arch-patrol/poll.mjs";
@@ -12,13 +13,16 @@ import { diff, summary } from "./arch-patrol/report.mjs";
 import { Repo } from "./arch-patrol/repo.mjs";
 import { routeMetrics } from "./arch-patrol/routes.mjs";
 
-const SCHEMA = 1;
+// 2 (#1911): 断链认 hxoad 读副本, 死接口加仓外入口与安卓包装拼接, 产品代码排除生成物
+// 3 (#1144 文档面): 加 docs 组; routes.total 多认公开入口表的 GET, 路径常量认 `= 另一个常量;` 别名
+const SCHEMA = 4;
 // 每组的字段固定, 某组整个算不出来时这些键照样出现, 值为 null
 const GROUPS = {
   agent: [["productBranches", "kindBranches", "adapterRegistry"], (r) => ({ metrics: agentMetrics(r), notes: [] })],
   aop: [["points", "contracted", "runCalls", "coreMigrated", "ratchetDirect"], aopMetrics],
   poll: [["cliWaitOps", "web", "android", "pluginEverySec", "serverAlarmUpstream"], pollMetrics],
   routes: [["total", "dead", "e2eOnly", "broken", "mechanisms", "twins", "agentNotRunOp"], routeMetrics],
+  docs: [["apiStale", "apiUndocumented"], docsMetrics],
   dup: [["cliWebSockets", "legacyFiles", "pathConstCopies", "pragmaTableInfo", "kernelPluginIdFiles"], dupMetrics],
   size: [["over500", "near500"], (r) => ({ metrics: sizeMetrics(r), notes: [] })],
   plugins: [["matrix"], (r) => {

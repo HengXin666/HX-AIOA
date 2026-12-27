@@ -1,5 +1,6 @@
+import { spawnSync } from "node:child_process";
 import { ApiError } from "./http.mjs";
-import { PATH_CTX_WORKSPACES as PATH_WS, PATH_CTX_WORKSPACES_GRANT as PATH_WS_GRANT } from "./paths.gen.mjs";
+import { PATH_CTX_WORKSPACES as PATH_WS, PATH_CTX_WORKSPACES_GRANT as PATH_WS_GRANT, PATH_CTX_WS_CHECK as PATH_WS_CHECK } from "./paths.gen.mjs";
 
 // hxaioa workspaces (#749): 外接令牌能用的工作区, 同一仓库在几台机器上的合成一项, 服务端按主人设的机器顺序与在线挑好该连哪台
 // 开通要在那台机器上建目录, 建库 (clone), 等慢机器读完状态, 常常超过普通请求的 15 秒; 不是幂等的, 超时也不重发 (#1212 线上: 重发撞上前一次, 报 409 却留下半截)
@@ -56,8 +57,68 @@ async function grant(call, p, v, sub, to, names) {
   return v.json ? JSON.stringify(r, null, 2) : grantText(r);
 }
 
+// 自检 (#2024): 清单里每个带登录的工作区真连一遍, 过一个就算能干活; 结果回报服务端 (POST /ctx/workspaces/check), 人员池, 选人, 换人与两端右栏只认它
+// HXAIOA_HXOA 换 hxoa 命令 (同 next.mjs); 每步最多 STEP_TIMEOUT_MS, 卡住算没过
+const STEP_TIMEOUT_MS = 90_000;
+const LOGIN_RE = /--base\s+(\S+)\s+--login\s+(\S+)/;
+const WHY_MAX = 160;
+const tail = (r) => `${r.error?.code === "ETIMEDOUT" ? "超时" : ""}${String(r.stderr || r.stdout || r.error?.message || "").replace(/\s+/g, " ").trim()}`.slice(-WHY_MAX);
+
+/** 真连一个工作区: 登录, 读一行 AGENTS.md, 在工作区里 git ls-remote origin; 给 undefined (过) 或没过的那步与原话。 */
+export function checkOne(w, run = spawnSync) {
+  const m = LOGIN_RE.exec(w.login ?? "");
+  if (!m) return "清单没给登录串";
+  const bin = process.env.HXAIOA_HXOA || "hxoa";
+  const env = { ...process.env, HXOA_PROFILE: w.profile };
+  const step = (label, args) => {
+    const r = run(bin, args, { env, encoding: "utf8", timeout: STEP_TIMEOUT_MS });
+    if (r.error?.code === "ENOENT") return "本机没装 hxoa (照接入说明装上再跑 hxaioa workspaces selfcheck)";
+    return r.status === 0 ? undefined : `${label}没过: ${tail(r) || `退出码 ${r.status}`}`;
+  };
+  return step("登录", ["--base", m[1], "--login", m[2]]) ?? step("读代码", ["cat", "AGENTS.md", "1", "1"]) ?? step("拉代码 (git ls-remote origin)", ["exec", "--", "git ls-remote --exit-code origin HEAD"]);
+}
+
+/** 清单逐个自检; 一个都没登录串时用清单里的说明当原因。 */
+export function selfcheckOf(r, run = spawnSync) {
+  const list = r.workspaces ?? [];
+  if (!list.length) return { ok: false, why: "清单里没有工作区: 这把令牌的范围没有映射工作区, 也没有直授" };
+  if (!r.granted) return { ok: false, why: "接入时没开工作区, 清单不给登录" };
+  const tried = list.filter((w) => w.login);
+  if (!tried.length) return { ok: false, why: `都没给登录: ${list.map((w) => `${w.profile} ${w.note || "无说明"}`).join("; ")}`.slice(0, WHY_MAX * 2) };
+  const res = tried.map((w) => ({ w, why: checkOne(w, run) }));
+  const ok = res.filter((x) => !x.why).map((x) => x.w.profile);
+  return ok.length ? { ok: true, ws: ok } : { ok: false, why: res.map((x) => `${x.w.profile}: ${x.why}`).join("; ").slice(0, WHY_MAX * 2) };
+}
+
+/** hxaioa workspaces selfcheck: 自检并回报, 打印每项结果; 回报失败不影响退出码 0/1 只看自检。 */
+export async function selfcheck(call, p, v, run = spawnSync) {
+  const r = await call(p, "GET", PATH_WS);
+  const c = selfcheckOf(r, run);
+  const sent = await call(p, "POST", PATH_WS_CHECK, c).then(() => "已回报", (e) => `没回报上 (${e.message})`);
+  if (v.json) return JSON.stringify({ ...c, sent }, null, 2);
+  const text = c.ok ? `工作区自检过了: ${c.ws.join(", ")} 能登录, 能读代码, 能拉代码; ${sent}` : `工作区自检没过: ${c.why}; ${sent}\n修法: 请接入你的人在群资料里点 取消并重新接入 (或 hxaioa ctx reconnect <你的令牌 id>), 修好后再跑 hxaioa workspaces selfcheck`;
+  if (!c.ok) process.exitCode = 1;
+  return text;
+}
+
+/** 报到即自检 (#2024, ctx login 末尾): 接入时开了工作区且本机装了 hxoa 才跑 (没装时只提示, 不回报假失败); 给接在登录那行后的一段 (换行开头) 或空串, 出错不影响登录。 */
+export async function autoSelfcheck(call, p, run = spawnSync) {
+  const bin = process.env.HXAIOA_HXOA || "hxoa";
+  try {
+    const r = await call(p, "GET", PATH_WS);
+    if (!r.granted || !(r.workspaces ?? []).some((w) => w.login)) return "";
+    if (run(bin, ["help"], { encoding: "utf8", timeout: STEP_TIMEOUT_MS }).error?.code === "ENOENT") return "\n带了工作区: 装好 hxoa 后跑 hxaioa workspaces selfcheck 自检并回报, 不过的不算能干活";
+    const c = selfcheckOf(r, run);
+    await call(p, "POST", PATH_WS_CHECK, c);
+    return c.ok ? `\n工作区自检过了: ${c.ws.join(", ")}` : `\n工作区自检没过: ${c.why} (已回报; 修好后跑 hxaioa workspaces selfcheck)`;
+  } catch (e) {
+    return `\n工作区自检没跑成: ${e.message}`;
+  }
+}
+
 export async function workspaces(call, p, v, args = []) {
   const [sub, name, ...rest] = args;
+  if (sub === "selfcheck") return selfcheck(call, p, v);
   if (sub === "new" || sub === "check") return provision(call, p, v, sub, name);
   if (sub === "grant" || sub === "ungrant") return grant(call, p, v, sub, name, rest);
   const r = await call(p, "GET", `${PATH_WS}${v.prompt ? `?prompt=${encodeURIComponent(v.prompt)}` : ""}`);

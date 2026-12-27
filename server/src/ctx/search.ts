@@ -18,7 +18,8 @@ import { CODE_RATE_LIMITED, ERR_RATE } from "../constants";
 import { ApiFail, clampInt } from "../http";
 import { ctxRooms } from "./access";
 import { CTX_SEARCH_DAYS, CTX_SEARCH_PAGE_MAX, CTX_SEARCH_PAGE_MIN, CTX_SEARCH_PER_MIN, CTX_SEARCH_SCAN, DAY_MS, LIST_SEP, NEG } from "./constants";
-import { bad, guardedReader, noteRead, timeOf, topicsBefore } from "./read";
+import { bad, guardedReader, noteRead, timeOf } from "./read";
+import { topicNewest } from "./search-topic";
 import type { CtxReq } from "./route";
 import { outOf } from "./view";
 
@@ -101,6 +102,10 @@ async function* newest(c: CtxReq, rooms: string[], floor: number, st: Scanned): 
   }
 }
 
+async function* fresh(evs: AsyncGenerator<Envelope>, floor: number): AsyncGenerator<Envelope> {
+  for await (const e of evs) if (e.ts >= floor) yield e;
+}
+
 /** 最近 30 天从新往旧扫: 先过滤器, 再按 narrow 条件匹配, 凑够最新 limit 条就停。 */
 export async function search(c: CtxReq, now = Date.now()): Promise<Response> {
   if (!c.core.ctx.allow(RATE_KEY + c.grant.id, now, CTX_SEARCH_PER_MIN)) throw new ApiFail(429, CODE_RATE_LIMITED, ERR_RATE);
@@ -119,7 +124,7 @@ export async function search(c: CtxReq, now = Date.now()): Promise<Response> {
   // 议题范围只搜它的议题 (#844): 议题里的消息不在群流
   const only = rd.topicsOnly;
   const st: Scanned = { read: 0, budget: false, lanes: [] };
-  const scan = only ? (rooms.length ? (await topicsBefore(rd, only, Number.MAX_SAFE_INTEGER, CTX_SEARCH_SCAN)).filter((e) => e.ts >= floor).reverse() : []) : newest(c, rooms, floor, st);
+  const scan = only ? (rooms.length ? fresh(topicNewest(c.core, only, CTX_SEARCH_SCAN), floor) : []) : newest(c, rooms, floor, st); // 议题按页读, 命中够了就停 (#1957)
   for await (const ev of scan) {
     if (before !== undefined && ev.ts >= before) continue;
     const m = await rd.msg(ev);

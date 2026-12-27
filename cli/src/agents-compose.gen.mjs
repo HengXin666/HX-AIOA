@@ -1,4 +1,4 @@
-// 由 tools/gen-agents-compose.ts 从 protocol/src/v1/agents-mirror.ts 与 agent-swap.ts 打包 (pnpm run gen:agents), 不要手改; 与主 DO 合成人员池, 服务端自动换人是同一份代码 (#1803, #1853)
+// 由 tools/gen-agents-compose.ts 从 protocol/src/v1/agents-mirror.ts 与 agent-swap.ts 打包 (pnpm run gen:agents), 不要手改; 与主 DO 合成人员池与桥接监控, 服务端自动换人是同一份代码 (#1803, #1853, #2014)
 // protocol/src/v1/constants.ts
 var API_V1 = "/api/v1";
 
@@ -73,7 +73,7 @@ var POOL_BLOCKED = ["working", "pending", "timeout", "error"];
 var POOL_BUSY = ["working", "pending"];
 var POOL_WORKING = ["working"];
 var bridgeBlocked = (b) => !!b && POOL_BLOCKED.includes(b.state);
-var bridgeWorking = (b) => !!b && POOL_WORKING.includes(b.state);
+var bridgeWorking = (b) => !!b && POOL_WORKING.includes(b.state) && !b.wsBlock;
 var bridgeBusy = (b) => !!b && POOL_BUSY.includes(b.state);
 var CTX_BRIDGE_START_MS = 5 * 6e4;
 var BRIDGE_REASON = {
@@ -84,7 +84,7 @@ var BRIDGE_REASON = {
 };
 
 // protocol/src/v1/agent-pick.ts
-var PICK_TIER = { attachedAmple: 0, freshAmple: 1, attachedSmall: 2, freshSmall: 3 };
+var PICK_TIER = { attached: 0, fresh: 1 };
 var PICK_USED_MAX = 85;
 var PICK_LEFT_MIN = 100 - PICK_USED_MAX;
 var PICK_ROOM_MIN = 1e6;
@@ -94,11 +94,27 @@ function quotaRoom(a) {
 }
 var quotaAmple = (a) => (quotaRoom(a) ?? 0) >= PICK_ROOM_MIN;
 var quotaOutOf = (a) => a.quotaOut === true || a.quotaLeft === 0;
-var quotaEnough = (a) => !quotaOutOf(a) && typeof a.quotaLeft === "number" && a.quotaLeft >= PICK_LEFT_MIN;
+function quotaBlock(a) {
+  if (quotaOutOf(a)) return "额度用完";
+  if (typeof a.quotaLeft !== "number") return "额度读不出";
+  if (a.quotaLeft < PICK_LEFT_MIN) return `已用 ${100 - a.quotaLeft}%, 超过 ${PICK_USED_MAX}%`;
+  const room = quotaRoom(a);
+  if (room === void 0) return "额度总量读不出";
+  if (room < PICK_ROOM_MIN) return "额度总量太小";
+  return void 0;
+}
+function pickBlock(a) {
+  if (a.busy) return "忙";
+  if (a.localOnly) return "仅本地使用";
+  if (a.bridge?.wsBlock) return a.bridge.wsBlock;
+  if (a.refused) return "拒接过";
+  if (bridgeBlocked(a.bridge)) return "桥接在跑或卡住";
+  return quotaBlock(a);
+}
+var pickable = (a) => pickBlock(a) === void 0;
 function pickTier(a) {
-  if (a.busy || a.localOnly || !quotaEnough(a) || bridgeBlocked(a.bridge) || a.refused) return void 0;
-  if (quotaAmple(a)) return a.attached ? PICK_TIER.attachedAmple : PICK_TIER.freshAmple;
-  return a.attached ? PICK_TIER.attachedSmall : PICK_TIER.freshSmall;
+  if (!pickable(a)) return void 0;
+  return a.attached ? PICK_TIER.attached : PICK_TIER.fresh;
 }
 function rankDispatch(list) {
   const rows2 = list.flatMap((a, i) => {
@@ -108,19 +124,20 @@ function rankDispatch(list) {
   return rows2.sort((x, y) => x.tier - y.tier || y.room - x.room || y.left - x.left || x.i - y.i).map((r) => r.a);
 }
 function dispatchStats(list) {
-  const s = { total: list.length, attached: 0, idle: 0, idleWithQuota: 0, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, busy: 0, working: 0, pending: 0, reusable: 0 };
+  const s = { total: list.length, attached: 0, idle: 0, idleWithQuota: 0, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, quotaSmall: 0, busy: 0, working: 0, pending: 0, reusable: 0 };
   for (const a of list) {
     if (a.attached) s.attached++;
     if (quotaOutOf(a)) s.quotaOut++;
     else if (typeof a.quotaLeft !== "number") s.quotaUnknown++;
     else if (a.quotaLeft < PICK_LEFT_MIN) s.quotaLow++;
+    else if (!quotaAmple(a)) s.quotaSmall++;
     if (bridgeWorking(a.bridge)) s.working++;
     else if (a.bridge?.state === "pending") s.pending++;
     if (a.bridge?.state === "idle" && pickTier(a) !== void 0) s.reusable++;
     if (a.busy) s.busy++;
     else {
       s.idle++;
-      if (quotaEnough(a)) s.idleWithQuota++;
+      if (!quotaBlock(a)) s.idleWithQuota++;
     }
   }
   return s;
@@ -345,6 +362,33 @@ var QUOTA_ERROR_RE = /额度|配额|余额不足|quota|insufficient|credit|usage
 var quotaErrorLike = (err) => QUOTA_ERROR_RE.test(err);
 var quotaPick = (list) => list.filter((c) => c.left >= PICK_LEFT_MIN).reduce((best, c) => !best || c.left > best.left ? c : best, void 0);
 
+// protocol/src/v1/plugin-hxoa.ts
+var PATH_HXOA = `${API_V1}/hxoa`;
+var PATH_HXOA_ONE = `${API_V1}/hxoa/{id}`;
+var PATH_HXOA_STATE = `${API_V1}/hxoa/{id}/state`;
+var PATH_HXOA_BROWSE = `${API_V1}/hxoa/{id}/browse`;
+var PATH_HXOA_MKDIR = `${API_V1}/hxoa/{id}/mkdir`;
+var PATH_HXOA_WS = `${API_V1}/hxoa/{id}/workspaces`;
+var PATH_HXOA_WS_ONE = `${API_V1}/hxoa/{id}/workspaces/{ws}`;
+var PATH_HXOA_WS_TOKENS = `${API_V1}/hxoa/{id}/workspaces/{ws}/tokens`;
+var PATH_HXOA_WS_HOME = `${API_V1}/hxoa/{id}/workspaces/{ws}/home`;
+var PATH_HXOA_TOKEN = `${API_V1}/hxoa/{id}/tokens/{tok}`;
+var PATH_HXOA_TOKEN_PROMPT = `${API_V1}/hxoa/{id}/tokens/{tok}/prompt`;
+var PATH_HXOA_TOKEN_MERGE = `${API_V1}/hxoa/{id}/tokens/{tok}/merge`;
+
+// protocol/src/v1/plugin-hxoa-pick.ts
+var PATH_HXOA_ORDER = `${API_V1}/hxoa/order`;
+var PATH_CTX_WORKSPACES = `${PATH_CTX}/workspaces`;
+var PATH_CTX_WORKSPACES_GRANT = `${PATH_CTX_WORKSPACES}/grant`;
+var PATH_HXOA_AGENT_WS = `${API_V1}/hxoa/agent-ws/{gateway}/{account}`;
+var PATH_HXOA_GRANT_WS = `${API_V1}/hxoa/grant-ws/{id}`;
+
+// protocol/src/v1/ws-ready.ts
+var PATH_CTX_WS_CHECK = `${PATH_CTX_WORKSPACES}/check`;
+var WS_FIX_LABEL = "取消并重新接入";
+var wsFixCmd = (grantId) => `hxaioa ctx reconnect ${grantId}`;
+var wsBlockLine = (block, grantId) => `${block}; 一键修复: ${WS_FIX_LABEL}${grantId ? ` (${wsFixCmd(grantId)})` : ""}`;
+
 // protocol/src/v1/ctx-bridges.ts
 var PATH_CTX_BRIDGES = `${PATH_CTX}/bridges`;
 var WAIT_JOIN = "接入说明已送达, 还没报到";
@@ -355,6 +399,7 @@ var CTX_BRIDGE_JOIN_MS = 15 * MINUTE_MS;
 var JOIN_LATE_HEAD = "接入说明送达";
 var joinLate = (min) => `${JOIN_LATE_HEAD} ${min} 分钟没报到, 不算忙, 可换人 (hxaioa ctx swap)`;
 function ctxBridgeState(g, last, now) {
+  if (g.joined && g.wsFailed && g.wsBlock) return { state: "error", reason: wsBlockLine(g.wsBlock, g.id) };
   if (!g.joined) {
     if (!g.delivered || now - g.delivered < CTX_BRIDGE_JOIN_MS) return { state: "pending", reason: g.delivered ? WAIT_JOIN : WAIT_DELIVER };
     if (last?.state === "queued" || last && ctxBridgeTurnOpen(last, now)) return { state: "working", ...last.live ? { reason: last.live } : last.state === "queued" ? { reason: QUEUED } : {} };
@@ -518,11 +563,35 @@ function normalizeQuotaAccount(raw) {
   }
   return { accountId, ...label, meters: normalizeMeters(root.quota ?? raw) };
 }
+function normalizeQuotaReport(raw) {
+  const root = obj(raw);
+  const rows2 = Array.isArray(root.quotas) ? root.quotas : root.accountId ? [root] : root.quota !== void 0 || root.meters !== void 0 || Object.keys(root).some((key) => /used|limit/i.test(key)) ? [{ accountId: "default", quota: root.quota ?? root }] : [];
+  const accounts = rows2.map(normalizeQuotaAccount).filter((a) => a.accountId || a.error);
+  const totals = /* @__PURE__ */ new Map();
+  for (const account2 of accounts) {
+    for (const meter of account2.meters) {
+      const prev = totals.get(meter.id);
+      if (!prev) {
+        totals.set(meter.id, { ...meter });
+        continue;
+      }
+      if (meter.unit === "percent") {
+        if (meter.used > prev.used) totals.set(meter.id, { ...meter });
+        continue;
+      }
+      const used = prev.used + meter.used;
+      const limit = prev.limit + meter.limit;
+      totals.set(meter.id, { ...prev, used, limit, percent: limit > 0 ? Math.min(100, Math.round(used / limit * 100)) : void 0 });
+    }
+  }
+  return { accounts, totals: [...totals.values()] };
+}
 
 // protocol/src/v1/agents-rows.ts
 var FULL = 100;
 var [ATTACHED_ROOT, , IDLE_ROOT] = CLOUD_AGENT_ROOT_GROUPS;
 var norm = (v) => v.trim().toLowerCase();
+var QUOTA_PENDING = "额度还在取 (网关 /quota 慢), 稍后再查";
 var agentKey = (gateway, agentId) => `${gateway}\0${agentId}`;
 function groupPath(groups, id) {
   const byId = new Map(groups.map((g) => [g.id, g]));
@@ -564,11 +633,21 @@ function gatewayRowsOf(gw, ws, running, group2, platform) {
   const groups = ws.groups.map((g) => ({ gateway: gw.id, id: g.id, name: g.name, ...g.parentId ? { parentId: g.parentId } : {}, count: ws.agents.filter((a) => a.groupId === g.id).length }));
   return { rows: rows2, groups };
 }
+function ctxBridgesOf(list, now) {
+  const bridges = list.filter((g) => g.expires > now).map((g) => {
+    const l = g.last;
+    const { state, reason } = ctxBridgeState(g, l, now);
+    const lastActive = Math.max(g.used ?? 0, g.joined ?? 0, g.delivered ?? 0, l?.at ?? 0, l?.done ?? 0);
+    return { id: g.id, name: g.name, gateway: g.gateway, agentId: g.agentId, room: g.room, ...g.topic ? { topic: g.topic } : {}, state, ...reason ? { reason } : {}, ...l ? { task: { seq: l.seq ?? 0, at: l.at } } : {}, lastActive, expires: g.expires, ...g.wsBlock ? { wsBlock: g.wsBlock } : {} };
+  });
+  bridges.sort((a, b) => b.lastActive - a.lastActive);
+  return { bridges, now };
+}
 function agentBridgeOf(g, now) {
   const l = g.last;
   const { state, reason } = ctxBridgeState(g, l, now);
   const lastActive = Math.max(g.used ?? 0, g.joined ?? 0, g.delivered ?? 0, l?.at ?? 0, l?.done ?? 0);
-  return { id: g.id, name: g.name, room: g.room, ...g.topic ? { topic: g.topic } : {}, state, ...reason ? { reason } : {}, lastActive, ...g.noWorkspace ? { noWorkspace: true } : {} };
+  return { id: g.id, name: g.name, room: g.room, ...g.topic ? { topic: g.topic } : {}, state, ...reason ? { reason } : {}, lastActive, ...g.wsBlock ? { wsBlock: g.wsBlock } : {} };
 }
 var betterBridge = (x, y) => !y || bridgeBusy(x) && !bridgeBusy(y) || bridgeBusy(x) === bridgeBusy(y) && x.lastActive > y.lastActive;
 function withBridgesOf(rows2, bridges, refused) {
@@ -611,8 +690,8 @@ function markRowsOf(rows2, quotas, marked, now) {
   }
   return out;
 }
-function recycleFree(ws, groups, a, want, bridged, running) {
-  if (!want.has(a.id) || bridged.has(a.id) || cloudAgentBusy(a) || running.some((r) => r.agentId === a.id || !!a.accountId && r.accountId === a.accountId)) return void 0;
+function recycleFree(ws, groups, a, want, bridged, running, held = /* @__PURE__ */ new Set()) {
+  if (!want.has(a.id) || held.has(a.id) || bridged.has(a.id) || cloudAgentBusy(a) || running.some((r) => r.agentId === a.id || !!a.accountId && r.accountId === a.accountId)) return void 0;
   const path = groupPath(groups, a.groupId);
   const platform = platformLabel(ws.accounts.find((x) => x.id === a.accountId)?.platform);
   if (path[0] !== ATTACHED_ROOT.name && path[0] !== IDLE_ROOT.name) return void 0;
@@ -727,6 +806,13 @@ function booksOf(m, reads = []) {
   return out;
 }
 var NO_READING = "网关没给额度读数";
+function wholeInto(books, gw, raw, at) {
+  const map = new Map(raw === void 0 ? [] : normalizeQuotaReport(raw).accounts.filter((a) => a.accountId).map((a) => [a.accountId, a]));
+  const b = books.get(gw) ?? (books.set(gw, { ...EMPTY, rows: /* @__PURE__ */ new Map(), fails: /* @__PURE__ */ new Map(), tried: /* @__PURE__ */ new Map(), next: [], total: { ...EMPTY.total } }), books.get(gw));
+  const rows2 = b.rows;
+  for (const q of map.values()) if (cloudQuotaLeft(q) !== void 0 && (rows2.get(q.accountId)?.at ?? -1) < at) rows2.set(q.accountId, { q, at }), b.fails.delete(q.accountId);
+  return map;
+}
 var EMPTY = { rows: /* @__PURE__ */ new Map(), fails: /* @__PURE__ */ new Map(), tried: /* @__PURE__ */ new Map(), off: 0, next: [], total: { ok: 0, hard: 0, soft: 0, late: 0 } };
 function composeAgents(src, q, now, done = /* @__PURE__ */ new Set()) {
   const m = src.mirror;
@@ -752,14 +838,19 @@ function composeAgents(src, q, now, done = /* @__PURE__ */ new Set()) {
       markRowsOf(r.rows, /* @__PURE__ */ new Map(), marked, now);
       continue;
     }
-    if (bookOf(gw.id).off <= now) return { fallback: "whole" };
-    errors.push({ gateway: gw.id, error: QUOTA_WHOLE_OFF });
-    const out = markRowsOf(r.rows, backfillRows(r.rows, /* @__PURE__ */ new Map(), bookOf, now, true), marked, now);
+    let whole = /* @__PURE__ */ new Map();
+    if (bookOf(gw.id).off <= now) {
+      if (s.quotaError !== void 0 || s.quota === void 0 && !s.quotaPending) return { fallback: "whole" };
+      whole = wholeInto(books, gw.id, s.quota, s.quotaAt ?? now);
+      if (s.quotaPending) errors.push({ gateway: gw.id, error: QUOTA_PENDING });
+    } else errors.push({ gateway: gw.id, error: QUOTA_WHOLE_OFF });
+    const out = markRowsOf(r.rows, backfillRows(r.rows, whole, bookOf, now, true), marked, now);
     if (out.length) {
       const want = new Set(out);
       const bridged = new Set(m.targets.filter((g) => g.gateway === gw.id && g.expires > now).map((g) => g.agentId));
       const running = (m.runs[gw.id] ?? []).filter((x) => now <= x.until);
-      if (ws.agents.some((a) => recycleFree(ws, ws.groups, a, want, bridged, running))) return { fallback: "recycle" };
+      const held = new Set((m.recycled ?? []).filter((x) => x.gateway === gw.id && x.until > now).map((x) => x.agentId));
+      if (ws.agents.some((a) => recycleFree(ws, ws.groups, a, want, bridged, running, held))) return { fallback: "recycle" };
     }
   }
   const all = lists.flat();
@@ -813,7 +904,10 @@ function dispatchFailCore(x) {
 var SWAP_NONE = { candidate: "没有不忙, 额度够, 不在别的桥接里的", skip: "切点放弃换人", spent: `已自动换过 ${AUTO_SWAP_MAX} 次`, base: "服务刚重启还没收到过外接令牌请求, 下一轮对账再换" };
 export {
   composeAgents,
+  ctxBridgesOf,
   dispatchFailCore,
+  pickBlock,
+  pickTier,
   swapCandidates,
   swapCause
 };

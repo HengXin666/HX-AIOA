@@ -17,6 +17,25 @@ export function parse(row: Row): Envelope {
 export const olderRows = (sql: SqlStorage, before: number, need: number, why?: string): Envelope[] =>
   need <= 0 ? [] : (why === undefined ? sql.exec<Row>("SELECT seq, body FROM ev WHERE seq < ? ORDER BY seq DESC LIMIT ?", before, need) : sql.exec<Row>(`SELECT seq, body FROM ev ORDER BY seq DESC LIMIT ? /* tail ${why} */`, need)).toArray().map(parse).reverse();
 
+const CID_PAGE = 64; // cidHits: 尾巴盖不住窗口时往前一页读几行
+
+/**
+ * 重发去重 (#23241): tail 是内存尾巴 (升序)。带 cid 的行 ts 就是落库时刻, 它已在窗口外则 seq 比它小的都更早落库, 不用再往前看;
+ * 尾巴里有这样一行就只在尾巴里挑, 不读库; 没有 (窗口里的消息比尾巴多, 或别的行 ts 不是落库时刻) 从尾巴之前按 seq 一页页倒读到有这样一行或读完。
+ */
+export function cidHits(sql: SqlStorage, tail: Envelope[], cid: string, since: number, over: (l: Envelope[]) => Envelope[]): Envelope[] {
+  const hit = (ev: Envelope) => ev.cid === cid && ev.ts >= since;
+  const past = (ev: Envelope) => ev.cid !== undefined && ev.ts < since;
+  const out = tail.filter(hit);
+  if (tail.some(past)) return out;
+  for (let before = tail[0]?.seq ?? Number.MAX_SAFE_INTEGER; ; ) {
+    const page = olderRows(sql, before, CID_PAGE);
+    out.unshift(...over(page.filter(hit)));
+    if (page.length < CID_PAGE || page.some(past)) return out;
+    before = page[0]!.seq;
+  }
+}
+
 export function first(rows: Row[]): Envelope | null {
   const r = rows[0];
   return r ? parse(r) : null;

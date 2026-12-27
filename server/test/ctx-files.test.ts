@@ -4,7 +4,12 @@ import { ctxSourceId, type CtxScope, type Envelope, type Project } from "@hx-aio
 import { CtxService } from "../src/ctx/service";
 import { handleCtx } from "../src/ctx/route";
 import { FileStore } from "../src/files/store";
+import { checkTicket } from "../src/files/ticket";
 import { BASE, OWNER_UID, chatCore } from "./chat-core";
+
+// Workers 才有 timingSafeEqual, 测试里补一个
+const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual?: (a: ArrayBufferView, b: ArrayBufferView) => boolean };
+subtle.timingSafeEqual ??= (a, b) => Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) === 0;
 
 // 外接令牌传文件 (#1033 片3): 登记同 /files, 判权按令牌范围与 send 权限, 发消息带 file 挂上附件
 const WS = "w:team";
@@ -42,12 +47,16 @@ test("ctx 传文件: 登记拿上传地址, 传完后 send 带 file 挂进消息
   assert.match(made.body.upload, /^\/api\/v1\/files\/f_[^/]+\/data\?/);
   assert.equal(made.body.chunks, undefined);
   const id = made.body.file.id as string;
-  const row = t.files.row(id)!;
-  assert.deepEqual([row.grp, row.by, row.mime], [G1, ctxSourceId(g.grant.id), "image/png"]);
+  assert.equal(t.files.row(id), null, "登记不写库 (#1893), 元数据签在上传票据里");
+  const up = new URL(made.body.upload, BASE);
+  const tk = (await checkTicket(t.core.env, "up", id, up))!;
+  assert.deepEqual(tk.meta, { grp: G1, name: PNG.name, mime: "image/png", by: ctxSourceId(g.grant.id) });
   const early = await t.req(g.token, "/send", { room: G1, text: "[文件] 图.png", file: id });
   assert.equal(early.status, 400);
   assert.match(early.body.error, /还没传完/);
-  t.files.done(id, PNG.size);
+  assert.ok(t.files.done(id, PNG.size, undefined, { ...tk.meta!, store: tk.store }));
+  const row = t.files.row(id)!;
+  assert.deepEqual([row.grp, row.by, row.mime, row.done, row.refs], [G1, ctxSourceId(g.grant.id), "image/png", 1, 0]);
   const sent = await t.req(g.token, "/send", { room: G1, text: "[文件] 图.png", file: id });
   assert.equal(sent.status, 200, JSON.stringify(sent.body));
   const ev = t.store.bySeq(sent.body.seq) as Envelope & { kind: "event" };
@@ -72,7 +81,8 @@ test("ctx 分片提交只认上传它的令牌; 别的群的文件不能挂", as
   const t = setup();
   const a = await t.grant({ kind: "room", channel: G1 });
   const b = await t.grant({ kind: "room", channel: G1 });
-  const id = (await t.req(a.token, "/files", { room: G1, ...PNG })).body.file.id as string;
+  // 只有分片上传登记时建行 (#1893), 这里直接建一行 a 登记的分片
+  const id = t.files.create(G1, "big.bin", 4, "a/b", ctxSourceId(a.grant.id), "cfd").id;
   const other = await t.req(b.token, `/files/${id}/commit`, { receipts: ["r"] });
   assert.equal(other.status, 403);
   const far = t.files.create(G3, "外.txt", 1, "text/plain", "user:u_x");

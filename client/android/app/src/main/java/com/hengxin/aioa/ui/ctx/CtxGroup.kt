@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.ctx
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -10,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
+import kotlinx.coroutines.delay
 import com.hengxin.hxui.KitConfirm
 import com.hengxin.hxui.GlassGlyph
 import com.hengxin.hxui.HxButton
@@ -60,6 +62,8 @@ fun rememberConnectTargets(need: Boolean, key: Any? = null): Map<String, Connect
  * 群主关了外接读取时外接的不列, 写一行说明。key 变了 (群资料更新), 结束了一个, 或有 Agent 刚接入就重拉。
  */
 private const val RECONNECT = "重新接入"
+// 报到帧后等服务端推在读 (#1913) 的时长, 同 Web
+private const val PUSH_WAIT_MS = 1_500L
 
 @Composable
 // heard / busy: 本群在听与在干活的 id (presence), 行尾状态胶囊与额度同成员栏 (#877 盲审)
@@ -73,8 +77,19 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, o
     var managing by remember { mutableStateOf<CtxChatBot?>(null) }
     var changed by remember { mutableIntStateOf(0) }
     var folded by remember { mutableStateOf(emptySet<String>()) }
-    val room by produceState<CtxRoomBots?>(null, group, off, key, ended, changed, AgentJoins.version) {
-        value = api.room(group).getOrNull()
+    var room by remember(group) { mutableStateOf<CtxRoomBots?>(null) }
+    LaunchedEffect(group, off, key, ended, changed) { room = api.room(group).getOrNull() }
+    // 服务端推了在读 (#1913 派活, 报到, 收回): 就地换, 不重读
+    val pushed = CtxBotsPush.versionOf(group)
+    LaunchedEffect(group, pushed) { if (pushed > 0) CtxBotsPush.of(group)?.let { room = it } }
+    // 有 Agent 刚接入: 新服务端随后推 ctx_bots, 等一小会没推来 (旧服务端) 再重读; 别的群接入的不动本群
+    val joinedAt = remember(group) { AgentJoins.version }
+    LaunchedEffect(group, AgentJoins.version) {
+        val f = AgentJoins.last
+        if (AgentJoins.version == joinedAt || f == null || (f.channel.isNotEmpty() && f.channel != group)) return@LaunchedEffect
+        val was = CtxBotsPush.versionOf(group)
+        delay(PUSH_WAIT_MS)
+        if (CtxBotsPush.versionOf(group) == was) room = api.room(group).getOrNull()
     }
     val list = if (off) emptyList() else room?.bots.orEmpty()
     // 群资料行与 "接的账号" 共用同一张网关 / Agent 名字表 (#641): 有行接了账号才读, 读不到就省略

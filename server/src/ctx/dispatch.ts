@@ -1,13 +1,16 @@
-import { CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CAP_AGENT_GATEWAY, CLOUD_AGENT_CODE, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
 import { markCtx } from "./store-schema";
+import { initLead, noteInited, withInit } from "./bridge-init";
 import { bridgedSent, runsOf } from "../cloud-agent/bridge-runs";
 import { accountQuota, cachedAccountQuota } from "../cloud-agent/account-ops";
 import { QUOTA_PENDING, QUOTA_WHOLE_OFF, cloudAgentBusy, gatewayRowsOf, groupLocalLocked, groupPath, isLocalLockedAgent, matchGroups, normalizeQuotaReport, platformLabel, runningSet, withAgentQuota } from "@hx-aioa/protocol";
 export { QUOTA_PENDING, QUOTA_WHOLE_OFF, groupPath, matchGroups, platformLabel };
 import type { CloudAgentHub } from "../cloud-agent/plugin";
+import { capOn } from "../plugins/caps";
 import type { CloudAgentService } from "../cloud-agent/service";
 import { bareId } from "../cloud-agent/render";
-import { assertNotLocalLocked, findAgent, localLockedError, placePatch, restorePatch } from "../cloud-agent/workspace";
+import { seedWorkspace } from "../cloud-agent/ws-seed";
+import { assertNotLocalLocked, findAgent, localLockedError, placePatch, restorePatch } from "@hx-aioa/protocol";
 import { gwJobUndo, gwLate } from "../cloud-agent/gw-prefetch";
 import { laterQuota, laterStale } from "./quota-later";
 import { backfill, eachLimit, fillQuota, pickFill, rememberQuota } from "./quota-fill";
@@ -15,7 +18,7 @@ import { gwQuotaHits } from "../cloud-agent/gw-prefetch";
 import { noteWholeQuota, quotaFillView, wholeQuotaOff } from "../cloud-agent/quota-known";
 import { quotaSeen } from "./quota-watch";
 import { markRows, onQuotaFail, precheckQuota, recycle } from "./quota-out";
-import { agentGate, bridgeWs, dropStale, reuseBridge, wsLanded, withBridges } from "./pool";
+import { agentGate, autoGate, bridgeWs, dropStale, reuseBridge, topicHeldUsable, wsLanded, withBridges } from "./pool";
 import { CID_DEDUPE_MS, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { say } from "../prompts/book";
@@ -46,8 +49,9 @@ const idOk = (v: unknown): v is string => typeof v === "string" && v.trim().leng
 /** 颁发人的网关服务: 要 dispatch 权限, 颁发人开着云 Agent 插件。 */
 export function serviceOf(core: Core, g: CtxGrant): CloudAgentService {
   if (!g.perms.includes(PERM)) throw forbidden(errCtxPermMissing(PERM));
-  if (!core.l2a.on(CLOUD_AGENT_PLUGIN, g.uid)) throw forbidden(ERR_NO_GATEWAY);
-  return (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(g.uid);
+  const hub = capOn<CloudAgentHub>(core, CAP_AGENT_GATEWAY, g.uid);
+  if (!hub) throw forbidden(ERR_NO_GATEWAY);
+  return hub.of(g.uid);
 }
 
 async function mineOf(svc: CloudAgentService, gateway: string): Promise<void> {
@@ -196,6 +200,15 @@ export const patchCore =
   };
 
 /** ctx.dispatch.send 的 core: 经 agent.session.send 发 (被拒自动换 IP, #861 a1); 给 projectId 或 fresh 时按 Agent 的账号发。 */
+// #2061: 派给没正规接入的 Agent 会只收到一句转述, 没有初始化说明; 明确拦下, 不静默发
+export const ERR_NOT_CONNECTED = "这个 Agent 没有正规接入 (颁发人名下没有接它的接入令牌), 收不到初始化说明; 先用 hxaioa ctx dispatch 正规接入它 (接入说明直送它本人), 再在群里 @ 它派活; 这次没有发出去";
+
+/** 颁发人名下接这个网关 Agent 的有效接入令牌 (接入目标同网关同 Agent), 没有返回 null。 */
+function connectedGrant(core: Core, uid: string, gateway: string, agentId: string): CtxGrant | null {
+  const now = Date.now();
+  return core.ctx.store.grants(uid).find((g) => g.expires > now && g.target?.gateway === gateway && g.target.agentId === agentId) ?? null;
+}
+
 export const sendCore =
   (core: Core) =>
   async ({ grant, req }: P<"ctx.dispatch.send">["in"]) => {
@@ -203,6 +216,10 @@ export const sendCore =
     await mineOf(svc, req.gateway);
     const accountId = req.projectId || req.fresh ? (await svc.agent(req.gateway, req.agentId)).accountId || undefined : undefined;
     await assertNotLocalLocked(svc, req.gateway, { agentId: req.agentId, ...(accountId ? { accountId } : {}) });
+    // 收活的 Agent 要有正规接入 (#2061); 发到的对话没收过初始化说明 (新开的, 或从没初始化过的) 先带原文
+    const peer = connectedGrant(core, grant.uid, req.gateway, req.agentId);
+    if (!peer) throw new ApiFail(409, CODE_CONFLICT, ERR_NOT_CONNECTED);
+    const lead = await initLead(core, peer, { ...(accountId ? { accountId } : {}), ...(accountId && req.projectId ? { projectId: req.projectId } : {}) });
     const out = await sendSession(core, {
       uid: grant.uid,
       gateway: req.gateway,
@@ -210,9 +227,10 @@ export const sendCore =
       ...(accountId ? { accountId } : {}),
       ...(accountId && req.projectId ? { projectId: req.projectId } : {}),
       title: req.title || grant.name,
-      text: req.text,
+      text: withInit(lead, req.text),
     }).catch(onQuotaFail(core, grant, req.gateway, req.agentId));
     if (!out.messageId) throw new ApiFail(502, CLOUD_AGENT_CODE, ERR_NO_MESSAGE);
+    noteInited(core, peer.id, lead, out.projectId ?? (accountId ? req.projectId : undefined), accountId);
     return { messageId: out.messageId, gateway: req.gateway, agentId: req.agentId, ...(out.accountId ? { accountId: out.accountId } : {}), ...(out.projectId ? { projectId: out.projectId } : {}) };
   };
 
@@ -337,7 +355,7 @@ export function parseBridge(raw: unknown): CtxDispatchBridgeReq {
   const name = typeof b.name === "string" ? b.name.trim() : "";
   if (!CTX_AGENT_NAME_RE.test(name)) throw bad(`name 必填: ${CTX_AGENT_NAME_HINT}`);
   if (b.cid !== undefined && !(typeof b.cid === "string" && b.cid && b.cid.length <= CTX_CID_MAX)) throw bad(ERR_CTX_CID);
-  return { gateway: b.gateway.trim(), agentId: b.agentId.trim(), room: b.room.trim(), ...(typeof b.topic === "number" ? { topic: b.topic } : {}), name, ...bridgeWs(b), ...(typeof b.cid === "string" ? { cid: b.cid } : {}) };
+  return { gateway: b.gateway.trim(), agentId: b.agentId.trim(), room: b.room.trim(), ...(typeof b.topic === "number" ? { topic: b.topic } : {}), name, ...bridgeWs(b), ...(typeof b.cid === "string" ? { cid: b.cid } : {}), ...(b.auto === true ? { auto: true as const } : {}) };
 }
 
 /** ctx.dispatch.bridge 的 core: 以颁发人名义给网关 Agent 颁桥接令牌 (范围 = 群或议题), 接入说明 (含它自己的 ctx 令牌与工作区登录) 由服务端直送到它账号的新对话; 调度方拿不到令牌明文。送不到收回令牌, 502。 */
@@ -385,11 +403,12 @@ export const unplaceCore =
   (core: Core) =>
   async ({ grant }: P<"ctx.dispatch.unplace">["in"]): Promise<CtxAgentPlaced | null> => {
     const t = grant.target;
-    if (grant.kind !== BRIDGE_KIND || !t?.gateway || !t.agentId || !core.l2a.on(CLOUD_AGENT_PLUGIN, grant.uid)) return null;
+    const hub = AGENT_KIND_CAPS[grant.kind].bridged && t?.gateway && t.agentId ? capOn<CloudAgentHub>(core, CAP_AGENT_GATEWAY, grant.uid) : undefined;
+    if (!hub || !t?.gateway || !t.agentId) return null;
     const now = Date.now();
-    const alive = core.ctx.store.grants(grant.uid).some((g) => g.id !== grant.id && g.kind === BRIDGE_KIND && g.expires > now && g.target?.gateway === t.gateway && g.target.agentId === t.agentId);
+    const alive = core.ctx.store.grants(grant.uid).some((g) => g.id !== grant.id && AGENT_KIND_CAPS[g.kind].bridged && g.expires > now && g.target?.gateway === t.gateway && g.target.agentId === t.agentId);
     if (alive) return null;
-    const svc = (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(grant.uid);
+    const svc = hub.of(grant.uid);
     const ws = await svc.workspace(t.gateway);
     const a = ws.agents.find((x) => x.id === t.agentId);
     if (!a || groupPath(ws.groups, a.groupId)[0] !== CLOUD_AGENT_ROOT_GROUPS[0].name) return null;
@@ -424,20 +443,28 @@ export const bridgeCore =
     keepBase(core, url);
     const svc = serviceOf(core, grant);
     await mineOf(svc, req.gateway);
-    await assertNotLocalLocked(svc, req.gateway, { agentId: req.agentId });
+    // #2040: 本地锁定检查与找人共用一次整份读, 移组改名第一次提交也拿它当基线 (带 rev, 落后照旧重读)
+    let wsP: Promise<CloudAgentWorkspace> | undefined;
+    const wsOnce = () => (wsP ??= svc.workspace(req.gateway));
+    await assertNotLocalLocked(typeof svc.workspace === "function" ? { workspace: wsOnce } : svc, req.gateway, { agentId: req.agentId });
     // #1821: 带工作区接先收回没带工作区的旧接入并清 工作区没开 拒接; 取消重开 (reconnect) 照新接走, 不劝导不复用不过闸门
     await dropStale(core, grant.uid, req);
     const pending = req.reconnect ? undefined : unjoined(core, grant.uid, req, Date.now());
     if (pending) return { grant: pending, delivered: true, nudged: await nudge(core, pending, Date.now()) };
-    const was = await svc.workspace(req.gateway), before = findAgent(was, req.agentId) ?? (await svc.agent(req.gateway, req.agentId));
-    // #1266: 复用与新接都先预检额度 (用完 402) 再过选人闸门 (忙, 叫不醒, 拒绝接活 409), 调度方据此换人
-    await precheckQuota(core, grant, svc, req.gateway, before);
+    // #1853: 系统自己挑人 (auto) 时同议题已有空闲 / 在干 / 待报到且额度可派的别人就复用它, 不再接新人; 点名 (#1929) 只认点名的人
+    const held = req.auto ? await topicHeldUsable(core, grant, () => svc, req) : undefined;
+    if (held) return { grant: held.g, delivered: true, reused: { name: held.b.name, state: held.b.state } };
+    const was = await wsOnce(), before = findAgent(was, req.agentId) ?? (await svc.agent(req.gateway, req.agentId));
+    // #1266: 复用与新接都先预检额度 (用完 402) 再过选人闸门 (忙, 叫不醒, 拒绝接活 409), 调度方据此换人; auto 再按 pickBlock 核额度 (#1929)
+    const reading = await precheckQuota(core, grant, svc, req.gateway, before);
     if (!req.reconnect) agentGate(core, grant.uid, req.gateway, req.agentId, before);
+    if (req.auto) autoGate(before.name, reading);
     // #1251: 已接入且空闲的直接改到新议题, 不移组改名, 不铸新令牌
     const reused = req.reconnect ? null : reuseBridge(core, grant.uid, req);
     if (reused) return reused;
     const accountId = before.accountId || undefined;
     // 先移组改名 (#906), 失败就不桥接; 桥接失败再把组和名改回去 (原组变空被回收 #1098 就补建), 不留半成品
+    seedWorkspace(svc, req.gateway, was);
     const placed = await aop.run(core, "ctx.dispatch.place", { grant, gateway: req.gateway, agentId: req.agentId, name: req.name }, placeCore(core)).catch((e: unknown) => {
       throw new ApiFail(e instanceof ApiFail ? e.status : 502, CLOUD_AGENT_CODE, `${ERR_PLACE}: ${errText(e)}`);
     });

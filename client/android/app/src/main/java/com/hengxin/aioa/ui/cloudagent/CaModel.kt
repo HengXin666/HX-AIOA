@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.proto.AgentAdapters
 import java.util.Calendar
 import kotlin.math.max
 import kotlin.math.min
@@ -156,11 +157,12 @@ internal fun filterProjects(l: List<CaProject>, q: String, onlyWorking: Boolean)
     return sortProjects(l).filter { (!onlyWorking || it.working()) && (k.isEmpty() || it.titleText().lowercase().contains(k)) }
 }
 
-private val FORBIDDEN = Regex("hark_forbidden|Hark API error 403|Hark 拒绝了请求|出口 IP 被拦", RegexOption.IGNORE_CASE)
+// 出口 IP 被拦: 各产品的说法在适配器 ipRefused 里 (#1167), 加上本页自己的提示原话 (同 Web errors.tsx)
+private val ROTATE_SAID = Regex("出口 IP 被拦")
 internal const val FORBIDDEN_TEXT = "Hark 拒绝了请求 (403), 多半是这个账号的出口 IP 被拦了"
 
 /** Hark 上游的 403: 绝大多数是出口 IP 被拦, 换一个可用 IP 通常就好。 */
-internal fun isForbidden(msg: String?) = msg != null && FORBIDDEN.containsMatchIn(msg)
+internal fun isForbidden(msg: String?) = msg != null && (ROTATE_SAID.containsMatchIn(msg) || AgentAdapters.ipRefusedText(msg))
 
 /** 云端错误换成看得懂的一句。 */
 internal fun friendly(msg: String?): String = if (isForbidden(msg)) "$FORBIDDEN_TEXT, 换一个可用 IP 再试" else msg ?: "请求失败"
@@ -185,7 +187,7 @@ internal fun appendDelta(prev: String, next: String) = if (next.startsWith(prev)
 
 /** 逐字收尾后重取的列表里有没有这条回复: 只看最后一条自己发的之后的回复, id 相同 (上游逐字 id 带 hark_ 前缀, 列表里可能不带) 或正文相同 (对照 Web convo.ts landed)。 */
 internal fun landed(list: List<CaMessage>, messageId: String, text: String): Boolean {
-    val bare = messageId.removePrefix("hark_")
+    val bare = AgentAdapters.bareMessageId(messageId)
     val body = text.trim()
     return list.drop(list.indexOfLast { it.mine } + 1).any { !it.mine && (it.id == messageId || it.id == bare || (body.isNotEmpty() && it.text.trim() == body)) }
 }

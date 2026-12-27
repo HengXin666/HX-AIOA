@@ -114,3 +114,19 @@ test("init 跑完后还没打的标记: 查无此行只留内存, 打上标记�
   assert.equal(l.verWrites() - base, 0, "作废的只在内存, 重查到的随下一次必要的写落库");
   assert.equal(stable(l.wake(), "flag", Q, "n").length, 1);
 });
+
+test("作废后同一轮重查回一样的结果 (#1898): 整份和库里那行一样, 不重写 schema_ver", async () => {
+  const { l, sql, base } = await warm();
+  sql.exec("INSERT INTO flag (k) VALUES (?)", "y");
+  sql.exec("DELETE FROM flag WHERE k = ?", "y");
+  assert.equal(stable(sql, "flag", Q, "x").length, 1, "作废后重查");
+  await tick();
+  assert.equal(l.verWrites() - base, 0, "重查回的与库里一样, 不写");
+  const reads = l.reads();
+  assert.equal(stable(l.wake(), "flag", Q, "x").length, 1);
+  assert.equal(l.reads(), reads, "新唤醒照旧命中库里那行");
+  sql.exec("INSERT INTO flag (k) VALUES (?)", "z");
+  assert.equal(stable(sql, "flag", Q, "z").length, 1);
+  await tick();
+  assert.equal(l.verWrites() - base, 1, "真变了照写");
+});

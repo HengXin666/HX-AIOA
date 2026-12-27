@@ -64,6 +64,8 @@ export class SchemaVer {
   private snap: Snap | null = null;
   // 库里那一行现在有的键: 作废的记录不在里面 (只在内存的, 还没落库的) 就不用写库
   private stored = new Set<string>();
+  // 库里那一行的原文 (#1898): 存的时候整份序列化一样就不写 (冷唤醒作废后重查回同样结果, 原来照样整行重写)
+  private raw: string | undefined;
   // 新查到的结果攒到这一轮同步代码跑完再写一次 (#1416): 换部署后首唤醒原来一条缓存一次写; 作废仍当场写, 不会让旧结果留到下次唤醒
   private pending = false;
 
@@ -86,6 +88,7 @@ export class SchemaVer {
   private load(): Snap {
     if (this.snap) return this.snap;
     const v = this.row();
+    this.raw = v;
     let snap: Snap = {};
     try {
       if (v) snap = JSON.parse(v) as Snap;
@@ -149,7 +152,10 @@ export class SchemaVer {
     this.owed = false;
     const keep = Object.entries(this.snap ?? {}).filter(([, h]) => !h.m);
     this.stored = new Set(keep.map(([q]) => q));
-    this.sql.exec("INSERT INTO schema_ver (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", KEY, JSON.stringify(Object.fromEntries(keep)));
+    const v = JSON.stringify(Object.fromEntries(keep.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))));
+    if (v === this.raw) return;
+    this.sql.exec("INSERT INTO schema_ver (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", KEY, v);
+    this.raw = v;
   }
 
   /** 表 t 的记录作废 (dataOnly 时只作废稳定结果); 有记录被删才写库。later: 并进这一轮的那次写 (同一轮里重查补回的结果一起写, 一次而不是两次)。 */
@@ -249,12 +255,14 @@ export class SchemaVer {
   reset(): void {
     this.snap = {};
     this.stored = new Set();
+    this.raw = undefined;
     this.pending = false;
   }
 
   /** 事务回滚后内存里的记录可能比库新: 丢掉, 下次从库里那行重新读。 */
   reload(): void {
     this.snap = null;
+    this.raw = undefined;
     this.pending = false;
   }
 

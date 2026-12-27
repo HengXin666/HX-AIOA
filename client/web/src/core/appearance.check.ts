@@ -1,6 +1,6 @@
 // 用户外观的合成 (#230 #497): node --import tsx client/web/src/core/appearance.check.ts (不进应用包)
 import { THEME_ON_ACCENT } from "@hx-aioa/protocol";
-import { APPEARANCE_DEFAULT, chatLookOf, parseAppearance, themeVars, turnLayoutPref } from "./appearance-model";
+import { APPEARANCE_DEFAULT, chatLookOf, extLinkPrefsOf, parseAppearance, themeVars, turnLayoutPref } from "./appearance-model";
 import { APPEARANCE, THEME_VARS } from "./theme.gen";
 
 let n = 0;
@@ -37,6 +37,9 @@ ok(chatLookOf(APPEARANCE_DEFAULT) === "qq", "默认消息行是 QQ 左右气泡 
 ok(chatLookOf(parseAppearance({ chat: "multica" })) === "multica", "选了时间线保持时间线");
 ok(themeVars(undefined, true, { ...APPEARANCE_DEFAULT, chat: "qq" }).size === 0, "聊天样式不写主题变量");
 ok(same(parseAppearance(null), APPEARANCE_DEFAULT), "没存过按默认");
+ok(same(extLinkPrefsOf(APPEARANCE_DEFAULT), { look: "pill", title: true, card: true, site: true }), "外部链接默认胶囊, 三个开关都开 (#1852)");
+ok(same(parseAppearance({ extLink: "raw", extLinkTitle: false, extLinkCard: true, extLinkSite: false }), { ...APPEARANCE_DEFAULT, extLink: "raw", extLinkTitle: false, extLinkSite: false }), "外部链接版式读回, 开关只存关掉的");
+ok(parseAppearance({ extLink: "card" }).extLink === null, "外部链接非法版式按默认");
 ok(parseAppearance({ turn: "locate" }).turn === "locate" && parseAppearance({ turn: "x" }).turn === null, "云 Agent 消息版式只认 latest / locate (#1835)");
 ok(turnLayoutPref(APPEARANCE_DEFAULT) === "latest", "没选过是 顶到最新 (图例推荐, #1835)");
 

@@ -1,6 +1,9 @@
-import { CLOUD_AGENT_CODE, CLOUD_AGENT_GROUP_DEPTH_MAX, CLOUD_AGENT_LOCAL_LOCK_LEAF, CLOUD_AGENT_ROOT_IDS as ROOT_IDS, isLocalLockedAgent, migrateGroups, type CloudAgent, type CloudAgentGroup, type CloudAgentGroupChange, type CloudAgentGroupPatch, type CloudAgentWorkspace } from "@hx-aioa/protocol";
-import { ApiFail } from "../http";
+import { ApiFail } from "./api-fail";
+import { CLOUD_AGENT_ROOT_IDS as ROOT_IDS, isLocalLockedAgent, migrateGroups, platformOf } from "./cloud-agent-shape";
+import { CLOUD_AGENT_CODE, CLOUD_AGENT_GROUP_DEPTH_MAX, CLOUD_AGENT_LOCAL_LOCK_LEAF, CLOUD_AGENT_ROOT_GROUPS, type CloudAgent, type CloudAgentAgentPatch, type CloudAgentGroup, type CloudAgentGroupChange, type CloudAgentGroupPatch, type CloudAgentWorkspace } from "./plugin-cloud-agent";
+import { CLOUD_AGENT_UNGROUPED, CLOUD_AGENT_UNGROUPED_NAME, type CloudAccount, type CloudAccountList, type CloudProxy } from "./plugin-cloud-agent-account";
 
+// 网关工作区元数据 (分组树, 账号名称 / 分组 / 置顶) 的改法与账号列表归一 (#906 #975 #1098); 服务端代理与客户端直连 (#1737) 同一套
 type Obj = Record<string, unknown>;
 type MetaBot = { matchHandle: string; name: string; groupId: string; pinned?: boolean };
 export type MetaBody = { groups: CloudAgentGroup[]; bots: MetaBot[]; removeEmptyGroups: boolean };
@@ -175,4 +178,104 @@ export function restorePatch(current: CloudAgentWorkspace, was: CloudAgentGroup[
   const lost: CloudAgentGroup[] = [];
   for (let g = groupId ? byId.get(groupId) : undefined; g && !have.has(g.id); g = g.parentId ? byId.get(g.parentId) : undefined) lost.unshift(g);
   return { ...(lost.length ? { groups: [...current.groups, ...lost] } : {}), agents: [{ id: agentId, name, ...(groupId ? { groupId } : {}) }] };
+}
+
+const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
+const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+const rows = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(obj) : []);
+// 合成的 "未分组" 是叶子, 挂在 "未使用" 下 (#906)
+const UNGROUPED: CloudAgentGroup = { id: CLOUD_AGENT_UNGROUPED, name: CLOUD_AGENT_UNGROUPED_NAME, parentId: CLOUD_AGENT_ROOT_GROUPS[2].id };
+
+/**
+ * 云端账号列表 + 工作区 -> 按账号的列表。名称与分组取云端侧栏里绑着这个账号的那一项;
+ * 没有对应项或分组已不存在的归 "未分组"。邮箱 (handle) 是云端按账号匹配改动的依据。
+ */
+export function normalizeAccounts(rawAccounts: unknown, ws: CloudAgentWorkspace): CloudAccountList {
+  const groupIds = new Set(ws.groups.map((g) => g.id));
+  const byAccount = new Map(ws.agents.filter((a) => a.accountId).map((a) => [a.accountId, a]));
+  const known = new Map(ws.accounts.map((a) => [a.id, a]));
+  const seen = new Set<string>();
+  const accounts: CloudAccount[] = [];
+  const push = (id: string, email: string, display: string, status: string, botId?: string, platform?: string) => {
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    const agent = byAccount.get(id);
+    const groupId = agent && groupIds.has(agent.groupId) ? agent.groupId : CLOUD_AGENT_UNGROUPED;
+    accounts.push({
+      id,
+      email,
+      name: agent?.name || display || email || id,
+      status: agent?.status || status || "offline",
+      groupId,
+      ...(agent?.pinned !== undefined ? { pinned: agent.pinned } : {}),
+      ...(agent?.lastActivityAt !== undefined ? { lastActivityAt: agent.lastActivityAt } : {}),
+      ...(agent?.id || botId ? { botId: agent?.id || botId } : {}),
+      ...(agent?.sessionId ? { sessionId: agent.sessionId } : {}),
+      ...(agent?.sessionTitle ? { sessionTitle: agent.sessionTitle } : {}),
+      ...(agent?.status === "busy" ? { busy: true } : {}),
+      ...(agent?.activity ? { activity: agent.activity } : {}),
+      ...(agent?.avatarShape ? { avatarShape: agent.avatarShape } : {}),
+      ...(agent?.avatarColor ? { avatarColor: agent.avatarColor } : {}),
+      ...(platform ? { platform } : {}),
+    });
+  };
+  for (const raw of rows(obj(rawAccounts).accounts)) {
+    const id = str(raw.id);
+    const k = known.get(id);
+    push(id, str(raw.handle) || k?.handle || "", str(raw.displayName) || k?.name || "", str(raw.status), str(raw.botId) || undefined, platformOf(raw) || k?.platform);
+  }
+  for (const k of ws.accounts) push(k.id, k.handle, k.name, k.status, undefined, k.platform);
+  const groups = ws.groups.some((g) => g.id === CLOUD_AGENT_UNGROUPED) ? ws.groups : [...ws.groups, UNGROUPED];
+  return { groups, accounts };
+}
+
+/** 账号的改动 (名称 / 分组 / 置顶) -> 云端元数据接口要的整份: 全部分组 + 所有有邮箱的账号。 */
+export function accountMetaBody(list: CloudAccountList, accountId: string, change: CloudAgentAgentPatch): MetaBody {
+  const target = list.accounts.find((a) => a.id === accountId);
+  if (!target) throw new ApiFail(404, "not_found", "账号不存在");
+  if (!target.email) throw new ApiFail(409, "cloud_agent", "这个账号没有邮箱, 云端匹配不到它");
+  if (change.groupId && !list.groups.some((g) => g.id === change.groupId)) throw new ApiFail(409, "cloud_agent", "分组不存在");
+  if (change.groupId && (CLOUD_AGENT_ROOT_GROUPS.some((g) => g.id === change.groupId) || list.groups.some((g) => g.parentId === change.groupId))) throw new ApiFail(409, "cloud_agent", "Agent 只能放在最下一级分组里");
+  const bots = list.accounts.flatMap((a) => {
+    if (!a.email) return [];
+    const c = a.id === accountId ? change : {};
+    const pinned = c.pinned ?? a.pinned;
+    return [{ matchHandle: a.email, name: c.name ?? a.name, groupId: c.groupId ?? a.groupId, ...(pinned !== undefined ? { pinned } : {}) }];
+  });
+  // 空分组同步时回收 (#1098): 只留一级根, 有账号的分组与祖先, 其余空壳让网关删掉
+  // 按分组 localLocked / 「本地锁定」叶子 / localUsage 保留锁组与本地使用组
+  const groups = pruneEmptyGroups(list.groups, bots.map((b) => b.groupId), localLockKeepGroupIds(list.groups)).map(groupBody);
+  return { groups, bots, removeEmptyGroups: true };
+}
+
+/** 云端代理视图只留模式, 地址与端口。 */
+export function normalizeProxy(raw: unknown): CloudProxy {
+  const p = obj(raw);
+  const mode = str(p.mode) || "direct";
+  if (mode === "direct") return { mode };
+  return { mode, ...(str(p.host) ? { host: str(p.host) } : {}), port: num(p.port) ?? null };
+}
+
+// 写分组树的乐观并发 (#975, botark#77): 读到的 groupsRev 作 baseRev 带上, 远端回 409 stale_rev 说明别处在我们读后改过树
+
+/** 远端错误码: 基线 rev 落后 */
+export const STALE_REV = "stale_rev";
+
+/** 远端有 rev 才带 baseRev; 老 BotArk 没有就照旧不带, 它也不检查 */
+export const withBase = <T extends object>(body: T, rev: number | undefined): T & { baseRev?: number } => (rev === undefined ? body : { ...body, baseRev: rev });
+
+export const isStale = (e: unknown): boolean => e instanceof ApiFail && e.status === 409 && e.code === STALE_REV;
+
+/**
+ * 读-算-写包一层: 落后时重读, 同一改动在最新树上重算再写, 只重放一次;
+ * 再落后照原样抛 409, 不拿旧快照覆盖别人的改动。其它错误不重试。
+ */
+export async function retryStale<R>(attempt: () => Promise<R>): Promise<R> {
+  try {
+    return await attempt();
+  } catch (e) {
+    if (!isStale(e)) throw e;
+    return attempt();
+  }
 }

@@ -1,7 +1,9 @@
-import { CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_HOLD_MS, CTX_QUOTA_OUT_LEAF, markRowsOf, readingOut, recycleFree, type CloudAgentGroupPatch, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, CAP_AGENT_GATEWAY, CLOUD_AGENT_CODE, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_HOLD_MS, CTX_QUOTA_OUT_LEAF, CTX_RECYCLE_RETRY_MS, markRowsOf, readingOut, recycleFree, type CloudAgentGroupPatch, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
 import { cachedAccountQuota } from "../cloud-agent/account-ops";
+import { knownQuota } from "../cloud-agent/quota-known";
 import { bridgedRunning } from "../cloud-agent/bridge-runs";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
+import { capOn } from "../plugins/caps";
 import type { CloudAgentService } from "../cloud-agent/service";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
@@ -12,12 +14,26 @@ import { agentsTouch } from "./agents-touch";
 // 额度用完的记号与移出待命池 (#1158 P3): 读数剩 0 或派活收到 402 的 Agent 标 quotaOut, 不忙且没有有效桥接的移到 未使用/<平台>/额度用完
 // 记号只放内存 (同 quota-watch.ts 的 lastLeft): 全站一个 Hub DO, 换实例丢了, 下一次带额度查列表时读数补上
 const QUOTA_OUT = 402;
-const BRIDGE_KIND = "cloud-user";
 const IDLE_ROOT = CLOUD_AGENT_ROOT_GROUPS[2];
 
 // 颁发人 + 网关 + agentId → 恢复时刻 (毫秒)
 const marks = new Map<string, number>();
 const keyOf = (uid: string, gateway: string, agentId: string) => `${uid}\n${gateway}\n${agentId}`;
+
+// 移出待命池提交过的 (#2009): 颁发人 + 网关 + agentId → 到这一刻前不重移; 网关收了不保留或一直报 rev 落后时不再每次重写整份分组
+const recycled = new Map<string, number>();
+
+/** 颁发人近期提交过移出待命池的 (人员池镜像, 读副本据此不回落)。 */
+export const recycledOf = (uid: string, now = Date.now()): { gateway: string; agentId: string; until: number }[] =>
+  [...recycled].flatMap(([k, until]) => {
+    const [u, gateway, agentId] = k.split("\n");
+    return u === uid && until > now ? [{ gateway: gateway!, agentId: agentId!, until }] : [];
+  });
+
+/** 测试用: 清空移出待命池的提交记录。 */
+export const resetRecycled = (): void => recycled.clear();
+
+const heldOf = (uid: string, gateway: string, now: number): Set<string> => new Set(recycledOf(uid, now).filter((x) => x.gateway === gateway).map((x) => x.agentId));
 
 /** 记一次额度用完; until 不给按 CTX_QUOTA_OUT_HOLD_MS 算。 */
 export function markQuotaOut(uid: string, gateway: string, agentId: string, until?: number, now = Date.now()): void {
@@ -59,15 +75,22 @@ type Groups = CloudAgentWorkspace["groups"];
 export const recycleCore =
   (core: Core) =>
   async ({ grant, gateway, agentIds }: P<"ctx.dispatch.recycle">["in"]): Promise<P<"ctx.dispatch.recycle">["out"]> => {
-    if (!agentIds.length || !core.l2a.on(CLOUD_AGENT_PLUGIN, grant.uid)) return { moved: [] };
-    const { placePatch } = await import("../cloud-agent/workspace");
-    const { newGroupId } = await import("./dispatch");
-    const svc = (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(grant.uid);
     const now = Date.now();
-    const bridged = new Set(core.ctx.store.grants(grant.uid).flatMap((g) => (g.kind === BRIDGE_KIND && g.expires > now && g.target?.gateway === gateway && g.target.agentId ? [g.target.agentId] : [])));
+    const held = heldOf(grant.uid, gateway, now);
+    const ids = agentIds.filter((id) => !held.has(id));
+    const hub = ids.length ? capOn<CloudAgentHub>(core, CAP_AGENT_GATEWAY, grant.uid) : undefined;
+    if (!hub) return { moved: [] };
+    // 判过就记下 (移没移成都记): 网关收下不保留, 一直报 rev 落后, 或这次在跑不移时, 30 分钟内不再为它查网关重提, 读副本同判不回落
+    for (const [k, until] of recycled) if (until <= now) recycled.delete(k);
+    for (const id of ids) recycled.set(keyOf(grant.uid, gateway, id), now + CTX_RECYCLE_RETRY_MS);
+    agentsTouch();
+    const { placePatch } = await import("@hx-aioa/protocol");
+    const { newGroupId } = await import("./dispatch");
+    const svc = hub.of(grant.uid);
+    const bridged = new Set(core.ctx.store.grants(grant.uid).flatMap((g) => (AGENT_KIND_CAPS[g.kind].bridged && g.expires > now && g.target?.gateway === gateway && g.target.agentId ? [g.target.agentId] : [])));
     // 桥接转发不在发送表 (#1360): 在跑的并上 ctx_bridge 里等回调的
     const running = [...(await svc.runs(gateway)).filter((r) => r.status === "running"), ...await bridgedRunning(core, grant.uid, gateway, now)];
-    const want = new Set(agentIds);
+    const want = new Set(ids);
     const free = (c: CloudAgentWorkspace, groups: Groups, a: CloudAgentWorkspace["agents"][number]): string | undefined => recycleFree(c, groups, a, want, bridged, running);
     // 先看一眼, 没有要移的就不发写请求 (每次带额度查列表都会走到这里)
     const ws = await svc.workspace(gateway);
@@ -106,17 +129,30 @@ export const onQuotaFail = (core: Core, grant: CtxGrant, gateway: string, agentI
 const PRECHECK_MS = 6_000;
 export const quotaOutText = (name: string) => `${name} 额度用完 (派前预检), 已移出可派名单, 换一位`;
 
-/** 派活接人前预检: 记过额度用完, 或单查这个账号剩 0, 就按 402 走 onQuotaFail (记下, 移出待命池, 抛给调度方换人); 查不到不拦。 */
-export async function precheckQuota(core: Core, grant: CtxGrant, svc: CloudAgentService, gateway: string, a: { id: string; name: string; accountId?: string }, now = Date.now()): Promise<void> {
+/** 单查一个账号 (缓存优先), 最多等 PRECHECK_MS; 查不到给 undefined。 */
+async function freshReading(svc: CloudAgentService, gateway: string, accountId: string): Promise<CloudQuotaAccount | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((r) => (timer = setTimeout(() => r(undefined), PRECHECK_MS)));
+  const q = await Promise.race([cachedAccountQuota(svc, gateway, accountId).then((r) => r.q), late]).catch(() => undefined);
+  if (timer) clearTimeout(timer);
+  return q;
+}
+
+/** 议题里已有的人的额度读数 (#1929): 先读人员池读数簿 (同人员池口径, 不打网关), 没有再单查。 */
+export async function accountReading(svc: CloudAgentService, gateway: string, accountId: string | undefined): Promise<CloudQuotaAccount | undefined> {
+  if (!accountId) return undefined;
+  return knownQuota(svc.uid, gateway, accountId) ?? freshReading(svc, gateway, accountId);
+}
+
+/** 派活接人前预检: 记过额度用完, 或单查这个账号剩 0, 就按 402 走 onQuotaFail (记下, 移出待命池, 抛给调度方换人); 查不到不拦。返回读数 (auto 再按 pickBlock 核, #1929)。 */
+export async function precheckQuota(core: Core, grant: CtxGrant, svc: CloudAgentService, gateway: string, a: { id: string; name: string; accountId?: string }, now = Date.now()): Promise<CloudQuotaAccount | undefined> {
   let out = quotaOutUntil(grant.uid, gateway, a.id, now) !== undefined;
-  if (!out && a.accountId) {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<undefined>((r) => (timer = setTimeout(() => r(undefined), PRECHECK_MS)));
-    const q = await Promise.race([cachedAccountQuota(svc, gateway, a.accountId).then((r) => r.q), late]).catch(() => undefined);
-    if (timer) clearTimeout(timer);
+  const q = out || !a.accountId ? undefined : await freshReading(svc, gateway, a.accountId);
+  if (!out) {
     const until = readingOut(q);
     if (until !== undefined) markQuotaOut(grant.uid, gateway, a.id, until ?? undefined, now);
     out = until !== undefined;
   }
   if (out) await onQuotaFail(core, grant, gateway, a.id)(new ApiFail(QUOTA_OUT, CLOUD_AGENT_CODE, quotaOutText(a.name)));
+  return q;
 }

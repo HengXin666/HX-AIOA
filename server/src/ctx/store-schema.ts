@@ -49,6 +49,8 @@ export function ctxSchema(sql: SqlStorage): { marks: Map<string, string>; resnap
   sql.exec(`CREATE INDEX IF NOT EXISTS ctx_bridge_settled ON ctx_bridge (done) WHERE ${SETTLED}`);
   // 按令牌的开着的转发 (#1043 片6): 判坑位, 排队, 回调落定, 盯梢只碰这把令牌开着的几行, 不扫它一周的历史
   sql.exec(`CREATE INDEX IF NOT EXISTS ctx_bridge_gopen ON ctx_bridge (gid) WHERE ${OPEN}`);
+  // 近一段开着的按 seq (#1925): 冷装开着的行 (bridge-vps OPEN_RECENT_SQL) 不再递归枚举全部有转发的群; #1875 后库里只有叠层不可用时落下的行, 这个索引几乎不加写
+  sql.exec(`CREATE INDEX IF NOT EXISTS ctx_bridge_oseq ON ctx_bridge (seq) WHERE ${OPEN}`);
   // 跨群读 (#723): 为 task 群的任务读了 room 群 (或被拦, denied 是原因), 进那一回合的执行记录; 只记跨群的
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_read (gid TEXT NOT NULL, task TEXT NOT NULL, room TEXT NOT NULL, what TEXT NOT NULL, denied TEXT NOT NULL, at INTEGER NOT NULL)");
   sql.exec("CREATE INDEX IF NOT EXISTS ctx_read_task ON ctx_read (gid, task, at)");

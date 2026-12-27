@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_PLUGIN, type CloudAccount, type CloudAccountList, type CloudAgentGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, runsMerge, type CloudAccount, type CloudAccountList, type CloudRegistryGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Plus, RefreshCw, Settings2 } from "lucide-react";
@@ -21,6 +21,8 @@ import { refusedAccounts, useDispatchFails } from "./DispatchFails";
 import { DispatchFailsShared, SpaceActions } from "../space/SpaceActions";
 import { useGated } from "./gate";
 import { Gateways } from "./Gateways";
+import { caRegistry } from "../../core/ca-registry";
+import { caLocalRuns, caRunEvent, caRunsHandOff, onLocalRuns } from "../../core/ca-runs";
 import { useQuotaQueue } from "./quotaQueue";
 import { invalidateQuota } from "./quotaBus";
 import { useCloudStream } from "./stream";
@@ -42,7 +44,7 @@ const RUNS_GAP_MS = 3_000;
 export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?: () => void }) {
   const layout = useLayout();
   const visible = useVisible();
-  const [gws, setGws] = useState<CloudAgentGateway[] | null>(null);
+  const [gws, setGws] = useState<CloudRegistryGateway[] | null>(null);
   const [off, setOff] = useState(false);
   const [gw, setGw] = useState(() => localStorage.getItem(STORAGE_CA_GATEWAY) ?? "");
   const [list, setList] = useState<CloudAccountList | null>(null);
@@ -76,8 +78,9 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     setSession(projectId);
     localStorage.setItem(STORAGE_CA_ACCOUNT, id);
   };
-  const loadGws = () =>
-    void ca.caGateways().then(
+  // 接入清单读本机缓存 (#1737 P1): 24 小时内不发请求; 点刷新或重试带 rev 验一次
+  const loadGws = (force = false) =>
+    void caRegistry(force).then(
       (l) => {
         setGwFail("");
         setGws(l);
@@ -93,8 +96,10 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         (e) => (setList((l) => l ?? { groups: [], accounts: [] }), setListFail(msgOf(e))),
       )
     );
-  // 一阵 message 事件只重取一两次进行中
-  const runsNow = useGated(() => (gw ? ca.caRuns(gw).then(setRuns, () => undefined) : Promise.resolve()), RUNS_GAP_MS, gw);
+  // 进行中 (#1737 P3): 直连发送本机记 (core/ca-runs), 事件流推导落定; 服务端的 (经代理的发送, 桥接行) 只在打开, 手动刷新, 事件流断开, 或落定的账号有服务端在跑的行时取
+  const serverRuns = useRef<CloudRun[]>([]);
+  const showLocal = () => gw && setRuns(runsMerge(caLocalRuns(gw), serverRuns.current));
+  const runsNow = useGated(() => (gw ? ca.caServerRuns(gw).then((r) => ((serverRuns.current = r), setRuns(runsMerge(caLocalRuns(gw), r))), () => undefined) : Promise.resolve()), RUNS_GAP_MS, gw);
   const loadRuns = () => void runsNow();
 
   // 直连事件流: 快照里每个账号的 "正在工作中" 与当前会话实时更新侧栏; 一条消息落定就重取进行中
@@ -137,7 +142,10 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     // 落定后上游记账有延迟, 隔一会儿再取一次额度 (#861)
     if (owner && gw) invalidateQuota(gw, owner);
     events.emit(e);
-    if (e.type === "message") loadRuns();
+    if (owner && gw) {
+      caRunEvent(gw, e, (agentId) => list?.accounts.find((a) => a.botId === agentId)?.id);
+      if (serverRuns.current.some((r) => r.status === "running" && r.accountId === owner)) loadRuns();
+    }
   });
 
   // 在忙但没有具体动态的账号: 请云端盯它正在工作的会话, 侧栏就能显示 "思考 / 调用工具" 这类实时动态, 而不是只有 "正在工作"
@@ -160,7 +168,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     for (const id of done) invalidateQuota(gw, id);
   }, [runs]);
 
-  useEffect(loadGws, []);
+  useEffect(() => loadGws(), []);
   // 跳转目标 (core/nav.ts): 提醒点开 #/plugins/hengxin666.cloud-agent/<接入>/<账号>/<会话>, 直达那个会话
   useEffect(
     () =>
@@ -176,13 +184,25 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     setLive({});
     liveSig.current = "";
     prevRuns.current = [];
+    serverRuns.current = [];
     loadList();
     loadRuns();
   }, [gw]);
+  useEffect(() => onLocalRuns((g) => g === gw && showLocal()), [gw]);
+  // 事件流连着时不轮询服务端; 断开时取一次再按 30 秒轮询 (回调写回的落定)
   useEffect(() => {
-    if (!visible || !gw) return;
+    if (!visible || !gw || stream === "live") return;
+    if (stream === "off") loadRuns();
     const a = setInterval(loadRuns, CA_RUNS_POLL_MS);
     return () => clearInterval(a);
+  }, [visible, gw, stream]);
+  // 页面隐藏 / 关闭: 还在跑的直连发送交服务端登记一次, 后台提醒照旧由网关回调发
+  useEffect(() => {
+    if (!gw) return;
+    if (!visible) void caRunsHandOff(gw);
+    const hide = () => void caRunsHandOff(gw);
+    window.addEventListener("pagehide", hide);
+    return () => window.removeEventListener("pagehide", hide);
   }, [visible, gw]);
 
   const write = async (p: Promise<unknown>) => {
@@ -251,7 +271,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   );
   const actions = (
     <>
-      <Button size="icon-sm" variant="ghost" aria-label="刷新" onClick={() => (loadGws(), loadList(), loadRuns(), account && loadQuota(account.id))}>
+      <Button size="icon-sm" variant="ghost" aria-label="刷新" onClick={() => (loadGws(true), loadList(), loadRuns(), account && loadQuota(account.id))}>
         <RefreshCw />
       </Button>
       {/* 调度统计, 派活没接成, 回执监听: 插件在 space.action 挂的页头动作 (#1359) */}
@@ -314,7 +334,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     gws === null ? (
       <KitLoading />
     ) : gwFail && gws.length === 0 ? (
-      <KitError title="云 Agent 接入取不到" reason={gwFail} onRetry={loadGws} />
+      <KitError title="云 Agent 接入取不到" reason={gwFail} onRetry={() => loadGws(true)} />
     ) : gws.length === 0 ? (
       <KitQuiet
         action={
@@ -354,8 +374,8 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
                 onSession={setSession}
                 back={layout === "narrow" ? () => pick("") : undefined}
                 onInfo={wide ? undefined : () => setInfo(true)}
-                onSent={() => (loadRuns(), invalidateQuota(gw, account.id))}
-                onSettled={() => (loadRuns(), invalidateQuota(gw, account.id))}
+                onSent={() => (stream === "live" ? showLocal() : loadRuns(), invalidateQuota(gw, account.id))}
+                onSettled={() => (stream === "live" ? showLocal() : loadRuns(), invalidateQuota(gw, account.id))}
                 onRotate={() => rotateIp(account)}
               />
             </CaBoundary>
@@ -373,7 +393,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
       <div className="flex min-h-0 flex-1">{body}</div>
       {manage && (
         <CaBoundary title="接入管理画不出来">
-          <Gateways adding={manage === "add"} onClose={() => setManage("")} onChanged={loadGws} />
+          <Gateways adding={manage === "add"} onClose={() => setManage("")} onChanged={() => loadGws()} />
         </CaBoundary>
       )}
       {!wide && (

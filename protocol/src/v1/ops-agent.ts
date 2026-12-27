@@ -81,6 +81,8 @@ export const AGENT_OPS: readonly OpDef[] = [
   gateway("reconnect", "连不上工作区的 Agent 取消接入并带工作区重新接 (议题开着, 群里待命, 在跑都行)", DISPATCH, { cli: "hxaioa ctx reconnect <令牌id|名字> | --stale", http: "POST /api/v1/ctx/grants/{id}/reconnect", web: true }, { issue: "#1821", since: "0.9.59" }),
   gateway("bridges", "桥接 Agent 监控: 状态, 派活, 最后活动, 忙闲与额度", DISPATCH, { cli: "hxaioa ctx bridges [--json]", http: "GET /api/v1/ctx/bridges" }, { issue: I998 }),
   gateway("pool", "人员池一处看清: 谁在干活 (哪个议题), 谁可复用, 未接入可派, 额度", DISPATCH, { cli: "hxaioa ctx pool [--json]", http: "GET /api/v1/ctx/agents?pick=1" }, { issue: "#1251", since: "0.9.39" }),
+  gateway("idle", "无人干活对账送达簿: 最近几轮送了哪个群, 消息 seq, @ 了谁, 没送的原因", DISPATCH, { cli: "hxaioa ctx idle [--json]", http: "GET /api/v1/ctx/idle" }, { issue: "#1918", since: "0.9.66" }),
+  gateway("idle-run", "当场跑一轮无人干活对账 (--force 跳过 3 小时去重), 回这一轮送达与跳过", DISPATCH, { cli: "hxaioa ctx idle --run [--force]", http: "POST /api/v1/ctx/idle" }, { issue: "#1918", since: "0.9.66" }),
   gateway("receipts", "回执监听观测: 每个桥接 Agent 谁在听, 回执数, 省下的等待, 在线订阅", READ, { cli: "hxaioa ctx receipts [--json]", http: "GET /api/v1/ctx/receipts/stats" }, { issue: "#1209", since: "0.9.33" }),
   gateway("swap", "超时或异常时选接手人, --apply 收回原令牌", DISPATCH, { cli: "hxaioa ctx swap [--apply]", http: "GET /api/v1/ctx/bridges" }, { cost: { requests: 2 }, issue: I998 }),
   gateway("ask", "探活或问额度, 不用来派活", DISPATCH, { cli: "hxaioa ctx ask <Agent> <文字|-> [--project 对话id | --new] [--wait 秒]", http: "POST /api/v1/ctx/dispatch" }, { mode: WAIT, cost: COST_PUSH, issue: I1169 }),
@@ -91,6 +93,7 @@ export const AGENT_OPS: readonly OpDef[] = [
   workspace("handoff-set", "更新交接包, 换对话或换人时带给下一位", SEND, { cli: "hxaioa ctx handoff set --progress 文字 --conclusions 文字 --todos 文字", http: "PUT /api/v1/ctx/handoff" }),
   workspace("provision", "开通工作区: 建在已能用的工作区旁边, 直授给自己, 并进项目映射, 放行 GitHub 仓库, 逐项核验", "provision", { cli: "hxaioa workspaces new <名字> [--near 工作区] [--repo owner/name] [--project 项目]", http: "POST /api/v1/ctx/workspaces" }, { ...SENSITIVE, issue: "#1212" }),
   workspace("grant", "转授工作区: 把自己清单里, 颁发人机器上的工作区直授给同一颁发人颁发的另一把令牌 (或收回), 它再查清单当场带登录", "provision", { cli: "hxaioa workspaces grant|ungrant <令牌 id 或名字> <工作区...>", http: "POST /api/v1/ctx/workspaces/grant" }, { ...SENSITIVE, issue: "#1726" }),
+  workspace("check", "工作区自检: 清单里每个带登录的工作区真登录, 读一行代码, git ls-remote origin, 结果回报; 不过的人员池与两端写原因, 不可派", READ, { cli: "hxaioa workspaces selfcheck", http: "POST /api/v1/ctx/workspaces/check" }, { issue: "#2024" }),
   workspace("provision-check", "只核验开通的工作区各项配好没有, 不写", "provision", { cli: "hxaioa workspaces check <名字> [--repo owner/name] [--project 项目]", http: "POST /api/v1/ctx/workspaces" }, { issue: "#1212" }),
 
   patrol("login", "保存服务地址与群密钥并验证", KEY, { cli: "hxaioa login <服务地址> <密钥>", http: "GET /api/v1/chat-agent/me" }),

@@ -13,7 +13,11 @@ import {
   type IngestResult,
   type MailBodyKind,
   type MailInfo,
+  type MailBatchReply,
+  type MailHoldItem,
   type MailInput,
+  type MailInReply,
+  type MailReach,
   type MailVia,
   type SourceInfo,
   type SourceRef,
@@ -25,6 +29,7 @@ import { storageOf } from "../files/storage";
 import { claimFiles } from "../files/store";
 import { EventStore } from "../store";
 import { syncChat } from "../chat-sync";
+import { inMailScope } from "./scope";
 
 // 列表摘要与 HTML 卡片的上限, 与普通消息一致
 const MAX_SUMMARY = 500;
@@ -50,6 +55,60 @@ export async function mailIn(core: Core, input: MailInput, via: MailVia, who: Pr
   // 正文文件建行时预记引用, 入库认领 (#1884): 每封带正文文件的信少写一次 refs + 1
   const r = await claimFiles(core.files, () => aop.run(core, "ingest.mail", { input, via, dedupe, by, owner: !!who.owner }, (x) => writeMail(core, x.input, x.via, x.dedupe, who, seen)));
   return { id: r.id, delivered: r.delivered, ...(r.channel ? { channel: r.channel } : {}), ...(r.id && seen.warnings ? { warnings: seen.warnings } : {}) };
+}
+
+// 按投递 key 去重 (#2021): 走批与回落直进带同一个 key, 进过 (或正在进) 的直接回原结果
+const KEY_KEEP_MS = 10 * 60_000;
+const KEY_MAX = 512;
+const keyed = new WeakMap<Core, Map<string, { at: number; p: Promise<IngestResult> }>>();
+
+/** 同一个 key 10 分钟内只进一次; 进失败的忘掉 (下次重进)。没有 key 照常进。 */
+export function mailInOnce(core: Core, input: MailInput, via: MailVia, key?: string, now = Date.now()): Promise<IngestResult> {
+  if (!key) return mailIn(core, input, via);
+  let m = keyed.get(core);
+  if (!m) keyed.set(core, (m = new Map()));
+  const hit = m.get(key);
+  if (hit && now - hit.at < KEY_KEEP_MS) return hit.p;
+  const p = mailIn(core, input, via);
+  const seen = m;
+  seen.set(key, { at: now, p });
+  p.catch(() => (seen.get(key)?.p === p ? seen.delete(key) : undefined));
+  while (seen.size > KEY_MAX) seen.delete(seen.keys().next().value as string);
+  return p;
+}
+
+/**
+ * 一批收信 (#2021, hxoad 合批后由领头 Worker 一次交来): 按批内顺序逐封串行走 mailInOnce, 切点与存储都不变;
+ * 第一封时整批的旧信与转发记录一次取齐, 预览帧只发最后一帧。停在出错的那封, ids 只含已进的前几封。
+ */
+export async function mailBatchIn(core: Core, items: MailHoldItem[], via: MailVia): Promise<MailBatchReply> {
+  const dedupes = items.flatMap((x) => {
+    const k = typeof x.input.messageId === "string" ? x.input.messageId.trim() : "";
+    const d = k && typeof x.input.from === "string" ? EventStore.dedupeOf({ source: sourceOf(vendorOf(clean(x.input.from))), dedupeKey: k }) : null;
+    return d ? [d] : [];
+  });
+  const ids: string[] = [];
+  return inMailScope(core, dedupes, async () => {
+    try {
+      for (const x of items) ids.push((await mailInOnce(core, x.input, via, x.key)).id);
+      return { ids };
+    } catch (e) {
+      return { ids, err: e instanceof Error ? e.message : String(e) };
+    }
+  });
+}
+
+/** Hub RPC mailIn (Worker email 入口的原路): 按 key 去重进一封, ask 时顺带回直连地址 (#2021)。 */
+export async function mailInRpc(core: Core, input: MailInput, opt: { key?: string; ask?: boolean }): Promise<MailInReply> {
+  const id = (await mailInOnce(core, input, "cf", opt.key)).id;
+  const reach = opt.ask ? await mailReach(core) : undefined;
+  return reach ? { id, reach } : { id };
+}
+
+/** 主人 hxoad 的直连地址 (切点 store.vps.reach, 同交接包直连 #2001): Worker 收信经它合批; 没有给 undefined。 */
+export async function mailReach(core: Core): Promise<MailReach | undefined> {
+  const r = await aop.run(core, "store.vps.reach", { uid: core.users.ownerId() ?? "" }, async () => ({}) as { base?: string; token?: string }).catch(() => ({}) as { base?: string; token?: string });
+  return r.base && r.token ? { base: r.base, token: r.token } : undefined;
 }
 
 export const sourceOf = (vendor: string): SourceRef => ({ id: MAIL_SOURCE_PREFIX + vendor, name: vendor, type: "email", icon: MAIL_ICON });

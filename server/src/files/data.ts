@@ -1,10 +1,10 @@
-import { PATH_FILE_CHUNK, PATH_FILE_DATA } from "@hx-aioa/protocol";
+import { type FileStoreKind, PATH_FILE_CHUNK, PATH_FILE_DATA } from "@hx-aioa/protocol";
 import { mainHub } from "../bus/hub-bus";
 import type { Env } from "../env";
 import { json } from "../http";
 import { Drive, DriveError } from "./drive";
 import { driveName } from "./store";
-import { checkChunk, checkTicket } from "./ticket";
+import { checkChunk, checkTicket, type UpMeta } from "./ticket";
 import { compilePath } from "../route-table";
 
 const DATA_RE = compilePath(PATH_FILE_DATA);
@@ -40,11 +40,11 @@ async function upload(req: Request, env: Env, url: URL, id: string): Promise<Res
   if (len > t.size) return err(413, "比登记的大小大");
   const raw = req.headers.get("content-type")?.trim();
   const type = raw && raw.length <= 100 && MIME_RE.test(raw) ? raw.toLowerCase() : undefined;
-  if (t.store === "cfd") return toDrive(req.body, env, url, id, len, type);
+  if (t.store === "cfd") return toDrive(req.body, env, url, id, len, type, t.meta && { ...t.meta, store: t.store });
   if (!env.FILES) return err(503, "服务端还没绑定 R2 文件桶");
   const obj = await (env.FILES as R2Bucket).put(id, req.body, type ? { httpMetadata: { contentType: type } } : {});
   const hub = mainHub(env);
-  if (!(await hub.fileDone(id, obj.size))) {
+  if (!(await (t.meta ? hub.fileDone(id, obj.size, undefined, { ...t.meta, store: t.store }) : hub.fileDone(id, obj.size)))) {
     await (env.FILES as R2Bucket).delete(id);
     return err(410, "文件已被删除");
   }
@@ -81,7 +81,7 @@ async function chunk(req: Request, env: Env, url: URL, id: string): Promise<Resp
 }
 
 /** 登记到 Drive 的文件: 字节流式转给 Drive, 回报 Drive 节点 id; Drive 限流 / 忙时把状态码和 Retry-After 原样给客户端。 */
-async function toDrive(body: ReadableStream, env: Env, url: URL, id: string, len: number, type: string | undefined): Promise<Response> {
+async function toDrive(body: ReadableStream, env: Env, url: URL, id: string, len: number, type: string | undefined, meta?: UpMeta & { store: FileStoreKind }): Promise<Response> {
   const drive = Drive.from(env);
   if (!drive) return err(503, "服务端还没接入 HX-CF-Drive");
   let node: { id: string; size: number };
@@ -92,7 +92,7 @@ async function toDrive(body: ReadableStream, env: Env, url: URL, id: string, len
     return driveErr(e);
   }
   const hub = mainHub(env);
-  if (!(await hub.fileDone(id, node.size, node.id))) {
+  if (!(await (meta ? hub.fileDone(id, node.size, node.id, meta) : hub.fileDone(id, node.size, node.id)))) {
     await drive.remove(node.id);
     return err(410, "文件已被删除");
   }

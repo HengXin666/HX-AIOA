@@ -35,6 +35,7 @@ import {
   PATH_CLOUD_AGENT_PROJECTS,
   PATH_CLOUD_AGENT_PROJECT_MESSAGES,
   PATH_CLOUD_AGENT_QUOTA,
+  PATH_CLOUD_AGENT_REGISTRY,
   PATH_CLOUD_AGENT_REPLY,
   PATH_CLOUD_AGENT_WATCH,
   PATH_CLOUD_AGENT_WATCHES,
@@ -55,7 +56,7 @@ import { withBridged } from "./bridge-runs";
 import { baseOf } from "../api-chats";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NOT_FOUND, GET, PATCH, POST } from "../constants";
 import { type Handler, type ReqCtx, ROOM, type Route, route } from "../core";
-import { ApiFail, clampInt, fail, json, pathParam, readJson } from "../http";
+import { ApiFail, clampInt, etagged, fail, json, pathParam, readJson } from "../http";
 import { personOf } from "../plugins/who";
 import type { PluginContext } from "../plugins/sdk/types";
 import { quotaSeen } from "../ctx/quota-watch";
@@ -71,6 +72,8 @@ import { notifyRunning } from "./notify";
 import type { CloudAgentHub } from "./plugin";
 import { repliedRuns } from "./render";
 import { syncRun } from "./watch";
+import { notifyPending, registryOf } from "./registry";
+import { parseCloudAgentRunsIn, type CloudRunIn } from "@hx-aioa/protocol";
 
 /** 请求方账号自己的接入 (#200 起按账号独享); 启用门控由宿主统一做 (看调用者账号的启用)。 */
 // 会话卡上我那段与卡尾小字引用发出的话最多几个字, 与回调提醒一致
@@ -138,14 +141,18 @@ async function reminded<T extends { messageId?: string; accountId?: string; proj
     if (!svc.notifyState(w.gateway).enabled) await svc.setNotify(w.gateway, true, baseOf(c.url));
     svc.recordSent(w.gateway, { messageId: sent.messageId, agentId: w.agentId, accountId: sent.accountId, projectId: sent.projectId, text: w.text });
   }
-  // 开着回调提醒的: 先在通知群这个会话的卡上接一段 (不常驻, #1149 #1835), 回调落定时原地换成结果; 发不出提醒不影响发送
-  if (svc.notifyState(w.gateway).enabled) {
-    const link = { gateway: w.gateway, accountId: sent.accountId, projectId: sent.projectId };
-    await notifyRunning(c.core, svc.uid, { gateway: w.gateway, agentId: w.agentId ?? "", accountId: sent.accountId, projectId: sent.projectId, messageId: sent.messageId }, w.agentId || "云端", w.text.slice(0, RUN_QUOTE_MAX), link).catch((e) => console.error("云 Agent 进行中提醒失败:", e));
-    // 回调只覆盖上游认定的那一条回复 (#685): 定时跟进把这一轮后面的消息也收进卡片
-    await hubOf(c).arm();
-  }
+  if (svc.notifyState(w.gateway).enabled) await runningCards(c, svc, w.gateway, [{ ...sent, messageId: sent.messageId, agentId: w.agentId, text: w.text }]);
   return sent;
+}
+
+// 开着回调提醒的: 先在通知群这个会话的卡上接一段 (不常驻, #1149 #1835), 回调落定时原地换成结果; 发不出提醒不影响发送
+async function runningCards(c: ReqCtx, svc: CloudAgentService, gateway: string, runs: CloudRunIn[]): Promise<void> {
+  for (const r of runs) {
+    const link = { gateway, accountId: r.accountId, projectId: r.projectId };
+    await notifyRunning(c.core, svc.uid, { gateway, agentId: r.agentId ?? "", accountId: r.accountId, projectId: r.projectId, messageId: r.messageId }, r.agentId || "云端", r.text.slice(0, RUN_QUOTE_MAX), link).catch((e) => console.error("云 Agent 进行中提醒失败:", e));
+  }
+  // 回调只覆盖上游认定的那一条回复 (#685): 定时跟进把这一轮后面的消息也收进卡片
+  await hubOf(c).arm();
 }
 
 // 回调没到的运行 (#685): 用打开会话取到的这页消息重画卡片 (开着提醒时), 回完了就落定; 不然 "运行中" 一直挂到超时
@@ -173,6 +180,13 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
     await svc.ensureNotify(baseOf(c.url));
     return json({ gateways: await svc.list(c.url.searchParams.get("health") === "1") });
   }),
+  // 登记清单 (#1737 P1): 客户端缓存 24 小时, 过期带 If-None-Match 验, 没变 304; 只在有接入没订上回调时补注册
+  r(GET, PATH_CLOUD_AGENT_REGISTRY, async (c) => {
+    const svc = svcOf(c);
+    if (notifyPending(await svc.list())) await svc.ensureNotify(baseOf(c.url));
+    const reg = await registryOf(svc);
+    return etagged(c.req, reg.rev, () => reg);
+  }),
   r(POST, PATH_CLOUD_AGENT_GATEWAYS, async (c) => {
     const svc = svcOf(c);
     const added = await svc.add(await body(c, parseCloudAgentGateway));
@@ -181,6 +195,21 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
   }),
   // 桥接转发不在发送表 (#1360): 列表并上同窗口的 ctx_bridge 行
   r(GET, PATH_CLOUD_AGENT_RUNS, async (c) => json({ runs: await withBridged(c.core, svcOf(c), gw(c)) })),
+  // 主人写直连 (#1737 P3) 的发送不经 CF: 页面隐藏 / 应用退后台时把还在跑的交来登记一次, 回调照旧提醒与落定; 已登记的跳过
+  r(POST, PATH_CLOUD_AGENT_RUNS, async (c) => {
+    const id = gw(c);
+    const svc = svcOf(c);
+    const notify = svc.notifyState(id).enabled;
+    const { runs } = await body(c, parseCloudAgentRunsIn);
+    const fresh: CloudRunIn[] = [];
+    for (const r of runs) {
+      if (await svc.sentOf(id, r.messageId)) continue;
+      svc.recordSent(id, r, r.at);
+      fresh.push(r);
+    }
+    if (notify && fresh.length) await runningCards(c, svc, id, fresh);
+    return json({ ok: true, registered: fresh.length });
+  }),
   r(GET, PATH_CLOUD_AGENT_ACCOUNTS, async (c) => json(await listAccounts(svcOf(c), gw(c)))),
   r(PATCH, PATH_CLOUD_AGENT_ACCOUNT, async (c) => {
     const id = gw(c);
@@ -242,7 +271,9 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
   }),
   r(PATCH, PATH_CLOUD_AGENT_GATEWAY, async (c) => {
     const id = gw(c);
-    svcOf(c).rename(id, (await body(c, parseCloudAgentRename)).name);
+    const svc = svcOf(c);
+    svc.rename(id, (await body(c, parseCloudAgentRename)).name);
+    await svc.ensureNotify(baseOf(c.url));
     return json(OK);
   }),
   r(POST, PATH_CLOUD_AGENT_NOTIFY, async (c) => {

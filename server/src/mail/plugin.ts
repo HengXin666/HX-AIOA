@@ -1,6 +1,7 @@
 import { MAIL_CHANNEL, MAIL_PLUGIN } from "@hx-aioa/protocol";
 import manifest from "../../../plugins/hengxin666.mail/plugin.json";
 import { defineServerPlugin, type PluginRoute } from "../plugins/sdk/types";
+import { MAIL_ACTIONS } from "./actions";
 import { MAIL_ROUTES } from "./api";
 import { mailNet } from "./icon";
 import { applyRules, MAIL_RULE_ROUTES } from "./rules";
@@ -19,18 +20,21 @@ export const mailPlugin = defineServerPlugin({
   manifest,
   create: (ctx) => (mailNet.use(ctx.fetch), new MailService(ctx.env.TEMP_MAIL_DB, ctx.sql, ctx.core, ctx.timers)),
   routes: (): PluginRoute[] => [...MAIL_ROUTES, ...MAIL_RULE_ROUTES],
+  actions: MAIL_ACTIONS,
   aspects: {
     "ingest.mail": async (svc, jp, next, ctx) => {
-      const { dedupe } = jp.input;
-      // 规则转发过的信重投直接忽略 (转完删掉的也不复活)
-      if (dedupe && (await svc.forwarded(dedupe))) return SKIP;
+      const { dedupe, owner } = jp.input;
+      // 规则转发过的信重投直接忽略 (转完删掉的也不复活); 转发记录 (D1) 与 VPS 里的旧信一起等 (#1968)
+      const [fwd, got] = await Promise.all([dedupe ? svc.forwarded(dedupe) : false, owner ? svc.peek(dedupe) : null]);
+      if (fwd) return SKIP;
       const core = ctx.core();
       // 信存插件后端 (#1594), 群里只改聚合卡; VPS 不在, 或不是主人推的 (要过 key 的群白名单) 退回内核照旧写 ev
-      const kept = jp.input.owner ? await svc.ingest(core, { ...jp.input, who: OWNER_WHO }) : null;
-      const out = kept ?? (await next());
+      const kept = owner ? await svc.ingest(core, { ...jp.input, who: OWNER_WHO }, got) : null;
+      const { doc, ...out } = kept ?? { ...(await next()), doc: undefined };
       // 原样重投 (#1400) 一行没写, 索引也不动
       if (out.same || !out.id) return out;
-      const saved = kept ? (await svc.envelopes(core, [out.id]))[0] : await core.store.get(out.id);
+      // 存在后端的信用 ingest 刚存好的那封, 不再回 VPS 重读 (#1968)
+      const saved = kept ? doc : await core.store.get(out.id);
       if (!saved) return out;
       if (!kept) await svc.index(saved);
       if (out.fresh && (await applyRules(core, svc, saved)) && dedupe) await svc.markForwarded(dedupe);

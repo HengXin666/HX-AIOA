@@ -95,7 +95,7 @@ class ProgressCardShotTest {
         onNodeWithText("进度卡写成人话", substring = true).assertExists()
         onNodeWithText("跑了 pnpm -C client/web build", substring = true).assertExists()
         onNodeWithText("start").assertDoesNotExist()
-        onNodeWithText(ProgressCards.HARK_ONLY, substring = true).assertExists()
+        onNodeWithText(com.hengxin.aioa.proto.HarkAgentAdapter.ONLY, substring = true).assertExists()
     }
 
     @Test fun 进度卡_亮色() = shot(false, "08-progress-light")

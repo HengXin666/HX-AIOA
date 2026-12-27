@@ -183,7 +183,7 @@
 | POST | `/api/v1/plugin-view/{id}/{view}/fetched` | 界面要客户端用自己的网络取数时 (GET 带 `?net=1`), 客户端把回包 `{ key, ok, status, body }` 交回, 插件入库后回 `{ view?, toast? }` (#1097); 缺字段 400 |
 | GET | `/api/v1/plugin-view-diag/{id}` | 主账号在这个插件上最近的界面诊断 `{ plugin, items }` (#214), 别人 404 |
 | GET | `/api/v1/plugin-actions` | 本账号启用的插件里这把身份能用的动作 `{ actions }`; 外部接入 key 只列清单标了 `ext` 的 |
-| POST | `/api/v1/plugin-actions/{id}/{action}` | 执行一条动作, 体为入参 JSON 对象 (空正文当 `{}`): 过切点 `plugin.action.run`, 代调插件自己登记的路由, 权限照那条路由的 `need`; 没有这个动作或插件没启用 404, 只读密钥执行写动作 403。外接令牌版见 [ctx.md](ctx.md) |
+| POST | `/api/v1/plugin-actions/{id}/{action}` | 执行一条动作, 体为入参 JSON 对象 (空正文当 `{}`): 过切点 `plugin.action.run`, 写了 `call` 的代调插件自己登记的路由, 权限照那条路由的 `need`, 没写的由服务端插件代码 `actions` 实现并自己判权限 (网盘, 邮件, 主机照界面: 写只给主人本人, 主人账号下带 `events:read` 的 key 只读, #1912); 没有这个动作或插件没启用 404, 只读密钥执行写动作 403。外接令牌版见 [ctx.md](ctx.md) |
 | GET | `/api/v1/sense` | 手机感知 (#223): 本账号启用且清单权限含 `device.location` 的插件的要求 `{ items: [{ plugin, name, spec }] }`, 手机据此注册围栏 |
 | POST | `/api/v1/plugin-command/{id}/{command}` | 执行命令的 `run.api`: 服务端代理, 只放行该插件自己的 POST 接口 (服务端插件的路由或它自己的 pdata), 其它 403; 没有这条命令或插件没启用 404 |
 
@@ -228,7 +228,7 @@
 - 内置插件清单补 `"server": true` 后各升了一个补丁版本 (待办 2.1.1, GitHub 接入 1.0.1, GitHub 授权 2.0.1, hxoa 接入 1.0.1); 已迁移的部署快照还是旧版本, 管理员会看到 "可更新", 重新放行即可, 不放行也照常工作。
 - 升级迁移 (`server/src/plugins/builtins.ts`, 只针对插件化之前就有的待办, GitHub 接入, GitHub 授权; 新的服务端插件部署后要管理员放行): 第一次唤醒时若不在白名单, 用打包的清单放进白名单并为主人启用 (`by: "升级迁移"`), 只做一次, 之后撤销或停用都不会被改回。GitHub 授权只在升级前装过旧 base 插件 `gh` 时迁移, 并删掉旧安装记录。
 - cron 每 30 分钟一次 RPC (`Hub.halfHourly`, `server/src/cron.ts`) 做完 CF 额度检查, 再由宿主跑各启用插件的 `cron.halfHourly` (待办 issue 同步与 GitHub 授权到期检查归 `hengxin666.gh`, 回填归 `hengxin666.github`); 每天一次的跑 `cron.daily` (GitHub 热力图)。
-- 资源入口插件 (#1359, 只有清单, `"server": false`, 随部署 `BUNDLED`): `hengxin666.hosts` (主机) 挂 资源 下的 主机, 终端, Docker; `hengxin666.drive` (网盘) 挂 网盘; GitHub 入口归 `hengxin666.github`, CF 额度是宿主自己的。它们在 `contributes.mounts` 写 `host` (宿主原生页, `protocol/src/v1/host-pages.ts` 的 `HOST_PAGES`) 而不是 `view`; 升级迁移时放行, 为主人和现有成员启用并打开成员默认启用一次, 之后停用了资源下就不显示对应项。
+- 资源入口插件 (#1359, 随部署 `BUNDLED`): `hengxin666.hosts` (主机) 挂 资源 下的 主机, 终端, Docker; `hengxin666.drive` (网盘) 挂 网盘; 两者的服务端代码 (#1912, `"server": true`) 只带给 Agent 的动作 (主机 `list` `metrics`, 网盘 `list` `search` `stats` `mkdir`), 界面与接口仍在内核与 Worker; GitHub 入口归 `hengxin666.github`, CF 额度是宿主自己的。它们在 `contributes.mounts` 写 `host` (宿主原生页, `protocol/src/v1/host-pages.ts` 的 `HOST_PAGES`) 而不是 `view`; 升级迁移时放行, 为主人和现有成员启用并打开成员默认启用一次, 之后停用了资源下就不显示对应项。
 - 所有插件按账号独享 (#200): GitHub 数据是每个账号自己的 (自己的令牌, 主人没绑定时用 `GITHUB_TOKEN` 兜底); 每个账号自己启用, 自己配置。
 
 ## 开发模式

@@ -1,5 +1,6 @@
 import { MAIL_CARD_SOURCE, MAIL_CHANNEL, MAIL_TITLE, type Envelope, type EventData, type EventInput, type MailCardInfo, type RouteInfo, type SourceRef } from "@hx-aioa/protocol";
 import type { Core } from "../core";
+import { mailScope } from "./scope";
 
 // 邮件群的聚合卡 (#1594): 信存插件后端, 群里只有这一张卡; 主人读过它之后来的第一封才换新 seq (插 1 次), 其余原地改
 const CARD_KEY = "inbox";
@@ -47,12 +48,18 @@ function nextData(prev: MailEv | null, fresh: boolean, docs: MailEv[]): EventDat
 
 /** 几封新信 (旧到新) 落到卡上: 要新起就插一张, 否则封数加上原地改; 推送按算好的路由走。 */
 export async function bumpCard(core: Core, docs: MailEv[], route: RouteInfo): Promise<Envelope> {
+  // 落库这一版已含批里攒着的那几封, 之前留着的预览帧作废 (#2021)
+  const s = mailScope(core);
+  if (s) s.frame = undefined;
   const { prev, fresh } = await cardNow(core);
   const input: EventInput = { kind: "event", channel: MAIL_CHANNEL, priority: docs[docs.length - 1]!.priority, dedupeKey: CARD_KEY, data: nextData(prev, fresh, docs) };
   return core.pipeline.fromInput(input, { source: CARD_SOURCE, sourceInfo: null }, route, { fill: !fresh });
 }
 
-/** 窗口内攒着的信只给在线端发一帧改好的卡 (同 seq, 不写库), 邮件页照旧刷新; 落库等窗口到点。 */
+/** 窗口内攒着的信只给在线端发一帧改好的卡 (同 seq, 不写库), 邮件页照旧刷新; 落库等窗口到点。一批收信里只发最后一帧 (#2021)。 */
 export function previewCard(core: Core, prev: MailEv, docs: MailEv[]): void {
-  core.sockets.deliverEv({ ...prev, data: nextData(prev, false, docs) });
+  const send = () => core.sockets.deliverEv({ ...prev, data: nextData(prev, false, docs) });
+  const s = mailScope(core);
+  if (s) s.frame = send;
+  else send();
 }

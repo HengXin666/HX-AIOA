@@ -1,4 +1,4 @@
-import { HXOA_PUSH_EVENT_HEADER, HXOA_PUSH_EVERY_S, HXOA_PUSH_OFFLINE_MS, HXOA_PUSH_SIG_HEADER, PATH_HXOA_PUSH, parseHxoaPush, type HxoaHeartbeat, type HxoaPushMsg } from "@hx-aioa/protocol";
+import { HXOA_PUSH_EVENT_HEADER, HXOA_PUSH_EVERY_S, HXOA_PUSH_OFFLINE_MS, HXOA_PUSH_SIG_HEADER, PATH_HXOA_PUSH, parseHxoaPushBody, type HxoaHeartbeat, type HxoaPushBody, type HxoaPushMsg } from "@hx-aioa/protocol";
 import { safeEqual } from "../auth";
 import { POST } from "../constants";
 import type { HubStub } from "../ctx/agents-route";
@@ -49,10 +49,10 @@ const secretOf = (raw: string | null): string | null => {
   }
 };
 
-const parse = (raw: Uint8Array): HxoaPushMsg | null => {
+const parse = (raw: Uint8Array): HxoaPushBody | null => {
   try {
-    const m = parseHxoaPush(JSON.parse(new TextDecoder().decode(raw)));
-    return typeof m === "string" ? null : m;
+    const b = parseHxoaPushBody(JSON.parse(new TextDecoder().decode(raw)));
+    return typeof b === "string" ? null : b;
   } catch {
     return null;
   }
@@ -90,6 +90,17 @@ function absorb(k: Known, msg: HxoaPushMsg, now: number): boolean | "hold" | "re
   return true;
 }
 
+/**
+ * 一个推送体 (单条或合批, #1994) 能不能整个在 Worker 答: 按顺序逐条 absorb; 有一条要进 Hub 就整体照原路 (false, Hub 按顺序全处理, 已吞的重处理幂等),
+ * 否则有缓一拍的回 "hold", 全是重放回 "replay", 其余 true。
+ */
+function absorbAll(k: Known, msgs: HxoaPushMsg[], now: number): boolean | "hold" | "replay" {
+  const rs = msgs.map((m) => absorb(k, m, now));
+  if (rs.includes(false)) return false;
+  if (rs.includes("hold")) return "hold";
+  return rs.every((r) => r === "replay") ? "replay" : true;
+}
+
 const hold = (): Response => {
   const res = json({ ok: false, deferred: "online" }, HOLD_STATUS);
   res.headers.set(HEADER_RETRY_AFTER, String(HXOA_PUSH_EVERY_S));
@@ -99,18 +110,19 @@ const hold = (): Response => {
 /**
  * Worker 侧 POST /api/v1/hxoa/{id}/push (#1806, 切点 ingest.adapt 来源 hxoa 前面的传输层): 记着这台时自己验签 (pushSign), 解析, 挡重放,
  * 心跳可见指纹没变且 Hub 新鲜, connected / offline / bye 只动在线点的, 直接回 200 不进主 DO; 心跳只有在线点变了缓一拍回 429 (#1812); 验签不过, 格式不对, 指纹变了, 名单变了, 不新鲜照原路进 Hub。
+ * 合批体 (#1994) 验签一次逐条判, 有一条要进就整批原样进 Hub 一次; Worker 不攒不挂请求, 合批在 hxoad 发送端。
  */
 export async function hxoaPushViaWorker(hub: HubStub, req: Request, url: URL, headers: Headers, cache: PushWorkerCache = known, now = Date.now()): Promise<Response | null> {
   const m = req.method === POST && !req.headers.has(HEADER_UPGRADE) ? RE.exec(url.pathname) : null;
   if (!m) return null;
   const conn = decodeURIComponent(m[1] ?? "");
   const raw = new Uint8Array(await req.arrayBuffer());
-  const msg = raw.byteLength <= MAX_BODY ? parse(raw) : null;
+  const body = raw.byteLength <= MAX_BODY ? parse(raw) : null;
   const k = cache.get(conn);
-  if (k && msg && req.headers.get(HXOA_PUSH_EVENT_HEADER) === msg.type) {
+  if (k && body && req.headers.get(HXOA_PUSH_EVENT_HEADER) === body.type) {
     const sig = (req.headers.get(HXOA_PUSH_SIG_HEADER) ?? "").trim().toLowerCase();
     if (sig && safeEqual(sig, await pushSign(k.secret, raw))) {
-      const r = absorb(k, msg, now);
+      const r = absorbAll(k, body.msgs, now);
       if (r === "replay") return json({ ok: true, ignored: "replay" });
       if (r === "hold") return hold();
       if (r) return json({ ok: true });
@@ -123,7 +135,8 @@ export async function hxoaPushViaWorker(hub: HubStub, req: Request, url: URL, he
   if (!secret) cache.drop(conn);
   else {
     const prev = cache.get(conn);
-    const beat = msg?.type === "heartbeat" ? beatMark(msg) : prev && prev.secret === secret ? { sig: prev.sig, base: prev.base, held: prev.held, beatAt: prev.beatAt, keepaliveS: prev.keepaliveS } : {};
+    const msg = body?.msgs.filter((m): m is HxoaHeartbeat => m.type === "heartbeat").at(-1);
+    const beat = msg ? beatMark(msg) : prev && prev.secret === secret ? { sig: prev.sig, base: prev.base, held: prev.held, beatAt: prev.beatAt, keepaliveS: prev.keepaliveS } : {};
     cache.set(conn, { secret, hubAt: now, seen: prev?.seen ?? new Set(), ...beat } as Known);
   }
   if (!res.headers.has(HEADER_HXOA_NEXT)) return res;

@@ -6,14 +6,16 @@ data class ConvFold(val from: Int, val hidden: Int, val toggle: String?)
 // from: 发送者 id (外接 Agent 是 ctx:<令牌>); replySeq: 引用的那条
 open class ChainMsg(val from: String, val mentions: List<String> = emptyList(), val replySeq: Long? = null)
 
-class ConvMsg(val seq: Long, val ts: Long, val mine: Boolean, from: String, mentions: List<String> = emptyList(), replySeq: Long? = null, val deleted: Boolean = false) : ChainMsg(from, mentions, replySeq)
+// turn: 这条是桥接回合卡 (带 face, #687)
+class ConvMsg(val seq: Long, val ts: Long, val mine: Boolean, from: String, mentions: List<String> = emptyList(), replySeq: Long? = null, val deleted: Boolean = false, val turn: Boolean = false) : ChainMsg(from, mentions, replySeq)
 
 // 群流里的一个框 (#904): root 是框锚 (框里首条的 seq), replies 是框里的消息, 按 seq
 data class BridgeThread(val root: Long, val agent: String, val replies: List<Long>) { val key get() = "$root:$agent" }
 
 // 群流顺序 (#904): roots 是我 @ 桥接 Agent 的那条 -> 各 Agent 回了几条与框的位置
 data class RootReply(val agent: String, val anchor: Long, val n: Int)
-data class ChatConvs(val threads: Map<Long, List<BridgeThread>>, val hidden: Set<Long>, val roots: Map<Long, List<RootReply>>)
+// asks: 回合卡 -> 收进卡顶的那条 (#28146)
+data class ChatConvs(val threads: Map<Long, List<BridgeThread>>, val hidden: Set<Long>, val roots: Map<Long, List<RootReply>>, val asks: Map<Long, Long> = emptyMap())
 
 object MsgConv {
     const val FOLD_POINT = "ui.message.card.fold"
@@ -90,9 +92,31 @@ object MsgConv {
     fun rootReplyLine(name: String, n: Int, multi: Boolean): String = "${if (multi) "$name " else ""}已回复 $n 条"
 
     /**
+     * 我那条收进回合卡 (#28146, 同协议 turnAsks): 回合卡引用的那条是人发的, 且只 @ 了这一个 Agent 时, 不再单独占一行, 画在卡顶; 多 @ 或还 @ 了人照旧留气泡。
+     * 只是画法, 消息照常在 ev 里。返回 卡 -> 那条, 一条只收进最早引用它的那张卡。
+     */
+    fun turnAsks(list: List<ConvMsg>): Map<Long, Long> {
+        val sorted = list.filterNot { it.deleted }.sortedBy { it.seq }
+        val bySeq = sorted.associateBy { it.seq }
+        val out = LinkedHashMap<Long, Long>()
+        val taken = HashSet<Long>()
+        for (c in sorted) {
+            val r = c.replySeq ?: continue
+            if (!c.turn || r in taken) continue
+            val a = bySeq[r] ?: continue
+            val at = a.mentions.distinct()
+            if (a.turn || isCtx(a.from) || at.size != 1 || at[0] != c.from) continue
+            out[c.seq] = a.seq
+            taken += a.seq
+        }
+        return out
+    }
+
+    /**
      * 群流顺序 (#904, 切点 ui.chat.message.fold-into-card 的 core, 同协议 chatConvs): 主流严格按 seq, 消息不离开自己的时间位置, 折叠只在原地
      * - 桥接云 Agent: 一回合的回复收成框, 锚在首条回复 (threads 的键与 root 都是它), 其余回复只在框里画; 根与补充留原位, roots 给 "已回复 N 条"
      * - 非桥接 Agent (CLI 直发): 不进框, 每条在原位是普通消息 (#1056 #1059: 连发套框会画出贴边竖线)
+     * - 人: 只 @ 一个 Agent 的那条被它的回合卡引用时收进卡顶 (turnAsks, #28146)
      */
     fun chatConvs(list: List<ConvMsg>, isBridge: (String) -> Boolean): ChatConvs {
         val bridged = { id: String -> isCtx(id) && isBridge(id) }
@@ -111,6 +135,8 @@ object MsgConv {
             threads[anchor] = threads[anchor].orEmpty() + BridgeThread(anchor, turn.agent, replies)
             roots[root] = roots[root].orEmpty() + RootReply(turn.agent, anchor, replies.size)
         }
-        return ChatConvs(threads, hidden, roots)
+        val asks = turnAsks(list)
+        asks.values.forEach { hidden += it; roots.remove(it) }
+        return ChatConvs(threads, hidden, roots, asks)
     }
 }

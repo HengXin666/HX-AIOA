@@ -26,6 +26,7 @@ import { CTX_AROUND_DEFAULT, CTX_AROUND_MAX, CTX_BUNDLE_MAX, CTX_CHAIN_DEPTH, CT
 import type { CtxReq } from "./route";
 import { CtxReader, outOf, textRes } from "./view";
 import { topicReach } from "./topic-scope";
+import { relayReply } from "./relay";
 import { topicRows } from "../topic/points";
 
 const MAX_SEQ = Number.MAX_SAFE_INTEGER;
@@ -84,7 +85,7 @@ export function relayRoomHeader(rd: CtxReader, res: Response, room: string): Res
 export function noteRead(rd: CtxReader, room: string, what: string, denied = ""): void {
   const tasks = rd.guard?.tasks ?? [];
   if (tasks.includes(room)) return;
-  for (const t of tasks) rd.core.ctx.store.noteRead(rd.grant.id, t, room, what, denied);
+  for (const t of tasks) rd.core.ctx.readLog.note(rd.grant.id, t, room, what, denied);
 }
 
 /** 读不到的群: 被防泄漏拦下的给原因 (并记下), 其余照旧。 */
@@ -112,7 +113,9 @@ export async function lastOf(store: EvStore, room: string): Promise<Envelope | u
 export async function me(c: CtxReq): Promise<Response> {
   const g = c.grant;
   const workspaces = (await workspaceContext(c.core, { grant: g })).list.map(({ token: _t, ...w }) => w);
-  return json({ id: g.id, name: g.name, scope: g.scope, perms: g.perms, triggers: g.triggers, expires: g.expires, head: await c.core.store.head(), ...(workspaces.length ? { workspaces } : {}), cli: CLI_VERSION } satisfies CtxMe);
+  // 登录 (#1923): 命令行带 relay=1 时顺带回直连谁, 新配置档不再单独问一次 GET /ctx/relay
+  const relay = c.url.searchParams.get("relay") === "1" ? { relay: await relayReply(c.core, g) } : {};
+  return json({ id: g.id, name: g.name, scope: g.scope, perms: g.perms, triggers: g.triggers, expires: g.expires, head: await c.core.store.head(), ...(workspaces.length ? { workspaces } : {}), cli: CLI_VERSION, ...relay } satisfies CtxMe);
 }
 
 export async function rooms(c: CtxReq): Promise<Response> {

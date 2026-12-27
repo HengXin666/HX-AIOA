@@ -25,7 +25,7 @@ test("改卡改了两个字段也只写议题一行, 不再逐条插 topic_edit;
   const tp = topicOf(await t.api(ownerWho, "POST", `/api/v1/chats/${G}/topics`, { title: "白屏" }));
   const qs = topicWrites(t.sql);
   const p = await t.api(ownerWho, "PATCH", path(tp.id), { now: "查日志", goal: "不白屏" });
-  assert.deepEqual(qs, ["UPDATE topic SET body = ?, edits = ?, card = ? WHERE id = ?"], "状态没变: 一条 UPDATE, 不 SET status");
+  assert.deepEqual(qs, ["UPDATE topic SET body = ?, edits = ?, card = ?, hc = ? WHERE"], "状态没变: 一条 UPDATE, 不 SET status; 第一次有卡 SET hc (#1989)");
   const made = p.body.edits as TopicEdit[];
   assert.deepEqual(made.map((e) => [e.id, e.field]), [[1, "goal"], [2, "now"]]);
   await t.api(ownerWho, "POST", path(tp.id, `/edits/${made[1]!.id}/revert`));
@@ -33,6 +33,9 @@ test("改卡改了两个字段也只写议题一行, 不再逐条插 topic_edit;
   assert.deepEqual(all.map((e) => [e.id, e.field, e.reverted ?? 0]), [[1, "goal", 0], [2, "now", 0], [3, "now", 2]]);
   assert.equal(t.chats.topics.get(tp.id)?.card.now ?? "", "");
   assert.equal(t.cards(tp.id).length, 1, "群流里的议题卡照样原地更新");
+  qs.length = 0;
+  await t.api(ownerWho, "PATCH", path(tp.id), { now: "再查" });
+  assert.deepEqual(qs, ["UPDATE topic SET body = ?, edits = ?, card = ? WHERE id = ?"], "已有卡再改: 不 SET hc, 不动 topic_hc 索引 (#1989)");
 });
 
 test("改状态时才 SET status (放弃再重开), 列表跟着变", async () => {
@@ -40,7 +43,7 @@ test("改状态时才 SET status (放弃再重开), 列表跟着变", async () =
   const tp = topicOf(await t.api(ownerWho, "POST", `/api/v1/chats/${G}/topics`, { title: "白屏" }));
   const qs = topicWrites(t.sql);
   await t.api(ownerWho, "PATCH", path(tp.id), { status: "dropped" });
-  assert.deepEqual(qs, ["UPDATE topic SET status = ?, body = ?, edits = ?, card = ? W"]);
+  assert.deepEqual(qs, ["UPDATE topic SET status = ?, body = ?, edits = ?, card = ?, "], "第一次有卡顺带 SET hc (#1989)");
   assert.equal(((await t.api(ownerWho, "GET", `/api/v1/chats/${G}/topics`)).body.topics as unknown[]).length, 0);
   await t.api(ownerWho, "PATCH", path(tp.id), { status: "open" });
   assert.equal(((await t.api(ownerWho, "GET", `/api/v1/chats/${G}/topics`)).body.topics as unknown[]).length, 1);

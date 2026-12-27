@@ -16,6 +16,8 @@ const LIKE_ESCAPE = "\\";
 const likeOf = (q: string) => `%${q.toLowerCase().replace(/[\\%_]/g, (c) => LIKE_ESCAPE + c)}%`;
 // 一批里删的条数: IN 列表是字面量, 不占绑定参数 (D1 每条最多 100 个)
 const DROP_CHUNK = 200;
+// 一句里绑定的去重键个数 (D1 每条最多 100 个绑定参数)
+const IN_CHUNK = 90;
 
 // 主键即表 (WITHOUT ROWID): 一封新信写 1 行加 4 个索引
 const SCHEMA = [
@@ -162,6 +164,16 @@ export class MailD1 {
 
   async forwarded(dedupe: string): Promise<boolean> {
     return (await this.all(`SELECT 1 AS x FROM ${FWD_T} WHERE dedupe = ?`, dedupe)).length > 0;
+  }
+
+  /** 一批收信 (#2021) 的转发记录一次查: 返回其中转发过的去重键。 */
+  async forwardedMany(dedupes: string[]): Promise<Set<string>> {
+    const out = new Set<string>();
+    for (let i = 0; i < dedupes.length; i += IN_CHUNK) {
+      const part = dedupes.slice(i, i + IN_CHUNK);
+      for (const r of await this.all<{ dedupe: string }>(`SELECT dedupe FROM ${FWD_T} WHERE dedupe IN (${part.map(() => "?").join(", ")})`, ...part)) out.add(r.dedupe);
+    }
+    return out;
   }
 
   markForwarded(dedupe: string, now = Date.now()): Promise<unknown> {

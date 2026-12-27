@@ -1,7 +1,8 @@
-import { CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, type CloudAgentSendMedia, FILE_ID_PREFIX, FILE_MAX_BYTES, type Envelope, type FileRef, type FileStoreKind, type FileDirect, type FileUsage, FILES_TOTAL_MAX_BYTES, type StorageSettings } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, FILE_UPLOAD_TTL_MS, type CloudAgentSendMedia, FILE_ID_PREFIX, FILE_MAX_BYTES, type Envelope, type FileRef, type FileStoreKind, type FileDirect, type FileUsage, FILES_TOTAL_MAX_BYTES, type StorageSettings } from "@hx-aioa/protocol";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomId } from "../auth";
 import type { Drive } from "./drive";
+import type { UpMeta } from "./ticket";
 import { ensureColumns } from "../schema";
 
 // 一行文件算进 R2 总量的部分
@@ -85,6 +86,32 @@ const COLD_AT = "COALESCE(last_dl, created)";
 const UPSERT = "INSERT INTO file (id, grp, name, size, mime, by, created, store, ext, done, refs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET grp = excluded.grp, name = excluded.name, size = excluded.size, mime = excluded.mime, by = excluded.by, created = excluded.created, store = excluded.store, ext = excluded.ext, done = excluded.done, refs = refs + excluded.refs";
 // 预记引用 (#1884): 作用域里存的文件建行时 refs 先记 1, 消息入库的 track 认领就不再 +1; 作用域结束没被认领的退回 (成败都算)
 const claimScope = new AsyncLocalStorage<Map<string, number>>();
+// 主键即表 (#1893): WITHOUT ROWID 没有另一棵主键自动索引, 登记一行只写 1 行; 原来 rowid 表 + 自动索引 + file_grp + file_orphan 一条 INSERT 写 4 行
+const FILE_COLS = "id, grp, name, size, mime, by, created, done, refs, store, ext, up, last_dl";
+const FILE_TABLE = (t: string) =>
+  `CREATE TABLE IF NOT EXISTS ${t} (id TEXT PRIMARY KEY, grp TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, mime TEXT NOT NULL, by TEXT NOT NULL, created INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, refs INTEGER NOT NULL DEFAULT 0, store TEXT NOT NULL DEFAULT 'r2', ext TEXT, up TEXT, last_dl INTEGER) WITHOUT ROWID`;
+// 无引用候选的部分索引 (#1893): 只收 refs <= 0 的行, 建行即带引用的 (#1884) 与发出去的文件不进索引; sweep 的条件与它同一段
+const LOOSE = "refs <= 0";
+export const FILE_REBUILT_KEY = "file_norowid_v1";
+
+function fileIndexes(sql: SqlStorage): void {
+  // file_grp 只给清空群与一次性改群 id 用, 很少读, 每行却多写一条; file_orphan 每次 refs 变都要改
+  sql.exec("DROP INDEX IF EXISTS file_grp");
+  sql.exec("DROP INDEX IF EXISTS file_orphan");
+  sql.exec(`CREATE INDEX IF NOT EXISTS file_loose ON file (created) WHERE ${LOOSE}`);
+  // 冷迁移候选 (#1562): 只收 R2 上传完的, 按最后下载时间排; 每天清理 cron 数候选原来整表扫
+  sql.exec(`CREATE INDEX IF NOT EXISTS file_cold ON file (${COLD_AT}) WHERE ${IN_R2}`);
+}
+
+/** 旧 rowid 表一次性重建成 WITHOUT ROWID (#1893, Hub 启动迁移, 调用方包事务并打标记): 一行搬一次, 索引随后重建。 */
+export function rebuildFileTable(sql: SqlStorage): void {
+  sql.exec(FILE_TABLE("file_v2"));
+  sql.exec(`INSERT INTO file_v2 (${FILE_COLS}) SELECT ${FILE_COLS} FROM file`);
+  sql.exec("DROP TABLE file");
+  sql.exec("ALTER TABLE file_v2 RENAME TO file");
+  fileIndexes(sql);
+}
+
 /** 套一个预记引用的作用域 (#1884); 没挂文件库的 (单测的精简内核) 照常跑。 */
 export const claimFiles = <T>(files: FileStore | undefined, fn: () => Promise<T>): Promise<T> => (files ? files.claiming(fn) : fn());
 
@@ -92,25 +119,22 @@ export class FileStore {
   private readonly links = new Map<string, { url: string; at: number }>();
   // R2 上的总字节 (#1454): 每个实例第一次要时 SUM 一次, 之后文件增删改按已知大小当场加减; null 为没算或已作废
   private r2Total: number | null = null;
+  // 客户端上传登记了还没传完的 (#1893): 不建行, 只在内存占着 R2 额度, 传完一条 INSERT 建行; 过了上传票据有效期自动不算
+  private readonly reserved = new Map<string, Sized & { until: number }>();
 
   constructor(
     private readonly sql: SqlStorage,
     private readonly bucket: R2Bucket | undefined,
     readonly drive: Drive | undefined,
   ) {
-    sql.exec(
-      "CREATE TABLE IF NOT EXISTS file (id TEXT PRIMARY KEY, grp TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL, mime TEXT NOT NULL, by TEXT NOT NULL, created INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, refs INTEGER NOT NULL DEFAULT 0)",
-    );
+    sql.exec(FILE_TABLE("file"));
     ensureColumns(sql, "file", [
       ["store", "TEXT NOT NULL DEFAULT 'r2'"],
       ["ext", "TEXT"],
       ["up", "TEXT"],
       ["last_dl", "INTEGER"],
     ]);
-    sql.exec("CREATE INDEX IF NOT EXISTS file_grp ON file (grp)");
-    sql.exec("CREATE INDEX IF NOT EXISTS file_orphan ON file (refs, created)");
-    // 冷迁移候选 (#1562): 只收 R2 上传完的, 按最后下载时间排; 每天清理 cron 数候选原来整表扫
-    sql.exec(`CREATE INDEX IF NOT EXISTS file_cold ON file (${COLD_AT}) WHERE ${IN_R2}`);
+    fileIndexes(sql);
   }
 
   /** 有任何一个后端可用就算开了文件功能。 */
@@ -149,9 +173,14 @@ export class FileStore {
     return k;
   }
 
-  private r2Bytes(): number {
+  private r2Bytes(now = Date.now()): number {
     this.r2Total ??= this.sql.exec<{ b: number | null }>("SELECT SUM(size) AS b FROM file WHERE store = 'r2'").one().b ?? 0;
-    return this.r2Total;
+    let held = 0;
+    for (const [id, r] of this.reserved) {
+      if (r.until < now) this.reserved.delete(id);
+      else if (r.store === "r2") held += r.size;
+    }
+    return this.r2Total + held;
   }
 
   // 一行从 old 变成 next (null 为没有这行) 时调总量; 缓存没算时不用管
@@ -177,6 +206,22 @@ export class FileStore {
     this.sql.exec(UPSERT, id, grp, name, size, mime, by, now, store, null, 0, 0);
     this.shift(null, { size, store });
     return { id, name, size, mime };
+  }
+
+  /** 客户端上传登记 (#1893): 不写库, 只占内存额度; 元数据签进上传票据, 传完 done(..., meta) 一条 INSERT 建好传完的行。 */
+  reserve(size: number, store: FileStoreKind, now = Date.now()): string {
+    const id = randomId(FILE_ID_PREFIX);
+    this.reserved.set(id, { size, store, until: now + FILE_UPLOAD_TTL_MS });
+    return id;
+  }
+
+  /** 分片上传登记 (#1893): 先向 Drive 要上传票据, 再一条 INSERT 带上票据建行; 原来建行再 UPDATE up 两次写。 */
+  async createChunked(grp: string, name: string, size: number, mime: string, by: string): Promise<{ file: FileRef; ticket: string; chunkSize: number; chunkCount: number }> {
+    if (!this.drive) throw new Error("服务端还没接入 HX-CF-Drive");
+    const id = randomId(FILE_ID_PREFIX);
+    const t = await this.drive.init(await this.drive.dir(), driveName(id, name), size, mime);
+    this.sql.exec("INSERT INTO file (id, grp, name, size, mime, by, created, store, up) VALUES (?, ?, ?, ?, ?, ?, ?, 'cfd', ?)", id, grp, name, size, mime, by, Date.now(), t.ticket);
+    return { file: { id, name, size, mime }, ...t };
   }
 
   /** 字节已写好的文件一条 INSERT 登记 (#1884): 建行, 传完与作用域里预记的引用合写; 原来建行, 回报传完, 入库 +1 三次写。 */
@@ -278,24 +323,16 @@ export class FileStore {
     return { url, expires: now + LINK_TTL_MS };
   }
 
-  /** 分片上传: 向 Drive 申请上传票据并记在行上, 提交时用。 */
-  async startChunked(id: string, name: string, size: number, mime: string): Promise<{ ticket: string; chunkSize: number; chunkCount: number }> {
-    if (!this.drive) throw new Error("服务端还没接入 HX-CF-Drive");
-    const t = await this.drive.init(await this.drive.dir(), driveName(id, name), size, mime);
-    this.sql.exec("UPDATE file SET up = ? WHERE id = ?", t.ticket, id);
-    return t;
-  }
-
   /** 分片上传完成: 把回执交给 Drive, 记下节点。行已被删时把 Drive 里刚建的文件删掉, 返回 null。 */
   async commit(id: string, receipts: string[]): Promise<FileRef | null> {
     const r = this.row(id);
     if (!r?.up || !this.drive) return null;
     const node = await this.drive.commit(r.up, receipts);
-    if (!this.done(id, node.size, node.id)) {
+    // 传完与清票据一条 UPDATE (#1893)
+    if (this.sql.exec("UPDATE file SET done = 1, size = ?, ext = ?, up = NULL WHERE id = ?", node.size, node.id, id).rowsWritten === 0) {
       await this.drive.remove(node.id);
       return null;
     }
-    this.sql.exec("UPDATE file SET up = NULL WHERE id = ?", id);
     return { id, name: r.name, size: node.size, mime: r.mime };
   }
 
@@ -378,8 +415,18 @@ export class FileStore {
     return this.drive.manifest(ext);
   }
 
-  /** 字节写完后回报: 以后端实际大小为准; cfd 同时记下 Drive 节点 id。行已被删返回 false。 */
-  done(id: string, size: number, ext?: string): boolean {
+  /**
+   * 字节写完后回报: 以后端实际大小为准; cfd 同时记下 Drive 节点 id。行已被删返回 false。
+   * 带票据里的登记元数据 (#1893) 时登记时没建行, 这里一条 INSERT 建好传完的行 (引用 0, 发消息时 track 再 +1)。
+   */
+  done(id: string, size: number, ext?: string, meta?: UpMeta & { store: FileStoreKind }): boolean {
+    if (meta) {
+      const old = this.sized(id);
+      this.reserved.delete(id);
+      this.sql.exec(UPSERT, id, meta.grp, meta.name, size, meta.mime, meta.by, Date.now(), meta.store, ext ?? null, 1, 0);
+      this.shift(old, { size, store: meta.store });
+      return true;
+    }
     const old = this.sized(id);
     const ok = this.sql.exec("UPDATE file SET done = 1, size = ?, ext = COALESCE(?, ext) WHERE id = ?", size, ext ?? null, id).rowsWritten > 0;
     if (ok && old) this.shift(old, { size, store: old.store });
@@ -416,7 +463,7 @@ export class FileStore {
 
   /** 定时清理: 没被任何消息引用且超过一天的 (上传失败, 传了没发, 上次 Drive 没删成功的)。 */
   async sweep(now = Date.now()): Promise<number> {
-    return this.drop(this.sql.exec<FileRow>("SELECT * FROM file WHERE refs <= 0 AND created < ?", now - ORPHAN_MS).toArray());
+    return this.drop(this.sql.exec<FileRow>(`SELECT * FROM file WHERE ${LOOSE} AND created < ?`, now - ORPHAN_MS).toArray());
   }
 
   /**

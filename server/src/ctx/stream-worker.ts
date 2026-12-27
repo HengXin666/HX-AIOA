@@ -2,7 +2,7 @@ import { CTX_STREAM_DEFAULT_WAIT_S, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q, PATH_CT
 import { GET } from "../constants";
 import { clampInt, json } from "../http";
 import type { HubStub } from "./agents-route";
-import { CTX_REVOKED_CODE, HEADER_UPGRADE, SECOND_MS, UPGRADE_WS } from "./constants";
+import { CTX_REVOKED_CODE, HEADER_UPGRADE, HELD_NO_WS_MS, SECOND_MS, UPGRADE_WS } from "./constants";
 import { openHeld, type HeldSocket } from "./listen-worker";
 
 // /ctx/stream 与 /ctx/dispatch/{id} 带 wait 的长轮询在 Worker 里等 (#1837, 照 listen-worker.ts): 先问一次不等的, 没有就开一条可休眠 WS 到 DO 等第一帧, 再问一次不等的出回应; DO 全程可休眠
@@ -53,10 +53,10 @@ function hubReq(url: URL, headers: Headers, q: Record<string, string | null>, up
   return new Request(to, { method: GET, headers: h });
 }
 
-/** 开一条到 DO 的可休眠 WS 等 hit 的第一帧; 连不上就睡到点 (不在 DO 里等)。 */
+/** 开一条到 DO 的可休眠 WS 等 hit 的第一帧; 连不上就最多睡 25 秒 (#2003, 不随 wait 拉长) 当到点 (不在 DO 里等)。 */
 async function hold(hub: HubStub, req: Request, ms: number, hit: (f: Frame) => boolean): Promise<Woke> {
   const ws = await openHeld(hub, req);
-  if (!ws) return sleep(ms).then(() => "timeout");
+  if (!ws) return sleep(Math.min(ms, HELD_NO_WS_MS)).then(() => "timeout");
   return wake(ws, ms, hit);
 }
 

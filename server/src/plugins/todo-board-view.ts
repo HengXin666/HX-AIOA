@@ -1,4 +1,4 @@
-import { BOARD_CALL, TODO_BOARD_COLS, TODO_PLUGIN, TODO_SHARE_AREA, boardApply, boardEnded, boardStateOf, boardTarget, todoAreaOf, todoBoardView, type BoardRow, type BoardSource, type PluginView, type TodoBoardState, type TodoState, type ViewReply } from "@hx-aioa/protocol";
+import { BOARD_CALL, TODO_BOARD_COLS, TODO_PLUGIN, TODO_SHARE_AREA, boardApply, boardEnded, boardStateOf, boardTarget, todoAreaOf, todoBoardView, type BoardRow, type BoardSource, type PluginView, type TodoBoardState, type TodoState, type ViewReply, todoItemHref } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN } from "../constants";
 import { ApiFail } from "../http";
 import { syncTodos } from "./api-todos";
@@ -10,6 +10,7 @@ import type { TodoSvc } from "./todo-svc";
 const STATE_KEY = "todo.board.v1";
 const CHAT_PREFIX = "chat/";
 const ROLE_RO = "read";
+export const REVIEW_NOT_CHECK = "评审件要在详情里点头或驳回, 勾选和移列不算评审";
 
 const bad = (msg: string) => new ApiFail(400, CODE_BAD_REQUEST, msg);
 const quote = (s: string) => `\u2018${s}\u2019`;
@@ -87,7 +88,8 @@ export async function actBoard(svc: TodoSvc, uid: string, call: string, args: Vi
   const r = src.rows.find((x) => x.key === str(args.id));
   if (!r) throw bad("这条待办已经不在了, 刷新看看");
   let toast: string;
-  if (call === BOARD_CALL.open) return { toast: `${quote(r.t.title)}: 在待办详情里可以改状态, 优先级, 分区与截止` };
+  if (call === BOARD_CALL.open) return r.t.review ? { go: todoItemHref({ channel: r.grp, id: r.t.id }) } : { toast: `${quote(r.t.title)}: 在待办详情里可以改状态, 优先级, 分区与截止` };
+  if (r.t.review && call !== BOARD_CALL.wipe) throw bad(REVIEW_NOT_CHECK);
   if (call === BOARD_CALL.check) {
     const reopen = boardEnded(r.t);
     write(svc, uid, ctx, src, r, { state: reopen ? "open" : "done" });

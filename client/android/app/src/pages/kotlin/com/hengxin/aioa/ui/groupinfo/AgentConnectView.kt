@@ -134,7 +134,7 @@ data class ConnectView(
     // 选中的是 消息推送 页签 (#747)
     val push: Boolean = false,
 ) {
-    val kind: AgentKind get() = if (family == AgentFamily.LOCAL) AgentKind.LOCAL else AgentKind.cloud(if (canPoll) mode else CloudMode.USER)
+    val kind: AgentKind get() = AgentKind.of(family, if (canPoll) mode else CloudMode.USER)
     // 接法表 (#693): 能不能直送, 任务框文案与是否必填
     val route: ConnectRoutes.Route get() = ConnectRoutes.of(kind, AgentConnect.values(kind, values)["mode"]?.firstOrNull())
     val viaNow: String get() = via ?: ConnectRoutes.viaDefault(route, targets?.size ?: 0)
@@ -149,7 +149,7 @@ data class ConnectView(
     val fits: List<AgentTemplate>? get() = templates?.let { ConnectTemplates.fits(it, kind) }
     val templateNow: String? get() = template?.takeIf { id -> fits?.any { it.id == id } == true }
     val targetReady: Boolean get() = !route.gateway || (targets != null && (shownTargets.isEmpty() || target != null))
-    val ready: Boolean get() = product != null && AgentConnect.nameError(name, taken).isEmpty() && (ConnectRoutes.task(route)?.required != true || task.isNotBlank()) && !(kind == AgentKind.CLOUD_USER && wsReading) && targetReady
+    val ready: Boolean get() = product != null && AgentConnect.nameError(name, taken).isEmpty() && (ConnectRoutes.task(route)?.required != true || task.isNotBlank()) && !(kind.workspace && wsReading) && targetReady
 }
 
 /** 名称与默认收起的高级设置 (#586, 同 Web ConnectSettings): afterName 紧贴名称下面 (同时接入工作区那一行, 不随产品与开关挪位, #630), 高级设置一律在它下面; 项目照 AgentConnect.options 画, 接工作区时少几项, 一项不剩就不出折叠段。 */
@@ -374,7 +374,7 @@ fun AgentConnectView(
                         line()
                     }
                 }
-                if (v.family == AgentFamily.CLOUD) {
+                if (kind.mode != null) {
                     if (v.canPoll) KitSegment(CloudMode.entries, v.mode, { it.tab }, onMode)
                     KitText(kind.line, color = c.textSecondary)
                 }

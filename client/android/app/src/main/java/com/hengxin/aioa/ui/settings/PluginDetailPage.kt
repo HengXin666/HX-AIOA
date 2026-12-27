@@ -177,7 +177,7 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
         ListGroup {
             Column(Modifier.padding(16.dp)) {
                 if (d.html) HtmlCard(d.readme, maxHeight = README_MAX)
-                else MarkdownText(d.readme, MdColors(c.text, c.textSecondary, c.accent, c.surfaceAlt))
+                else MarkdownText(d.readme, MdColors(c.text, c.textSecondary, c.accent, c.surfaceAlt), extLinks = false)
             }
         }
         // 危险操作 (#925 安卓片 A3, 对齐 Web 详情页与 hxoa 面板的 border-destructive 区块): 撤掉 / 撤销放行 / 卸载集中在页底一组, 各自的确认照旧

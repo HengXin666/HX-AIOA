@@ -144,9 +144,19 @@ const restName = (e) => (e === OTHER ? "其他 (淘汰的轻入口)" : e);
 const restText = (rest) =>
   Object.entries(rest)
     .sort((a, b) => b[1].w - a[1].w || b[1].r - a[1].r)
-    .slice(0, OTHER_TOP)
-    .map(([e, x]) => `${restName(e)} 读 ${fmt(x.r)} 写 ${fmt(x.w)} (最重 ${x.stmt}${x.plugin ? ` [${x.plugin}]` : ""} 写 ${fmt(x.sw)})`)
+    .filter(([e], i) => i < OTHER_TOP || e === OTHER) // 其他 (#1983) 总列出, 它的按入口拆在后面
+    .map(([e, x]) => `${restName(e)} 读 ${fmt(x.r)} 写 ${fmt(x.w)} (最重 ${x.stmt}${x.plugin ? ` [${x.plugin}]` : ""} 写 ${fmt(x.sw)})${byText(x)}`)
     .join(", ");
+
+// 「其他」按入口 (#1983): 读最重的前 OTHER_BY_TOP 个, 与按入口拆得开的读占其他多少
+const OTHER_BY_TOP = 8;
+const byText = (x) => {
+  const by = Object.entries(x.by ?? {});
+  if (!by.length) return "";
+  const got = by.reduce((n, [, v]) => n + v[1], 0);
+  const top = by.sort((a, b) => b[1][1] - a[1][1] || b[1][2] - a[1][2]).slice(0, OTHER_BY_TOP).map(([e, v]) => `${e} 读 ${fmt(v[1])} 写 ${fmt(v[2])}`);
+  return ` [按入口 ${by.length} 个, 读覆盖 ${x.r ? ((got / x.r) * 100).toFixed(1) : "100.0"}%: ${top.join("; ")}]`;
+};
 
 // 满载推算 (#1511): 全账号按小时账单, 已结算峰值小时 × 24 对红线 (免费额度 10%), 差额正数是超; lost / outside 单列, 不进任何入口
 const amountOf = (n, unit) => (unit === "GB-s" ? `${(n ?? 0).toFixed(1)} ${unit}` : `${fmt(n)} ${unit}`);

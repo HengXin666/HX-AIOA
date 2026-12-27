@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { dataDir } from "./config.mjs";
-import { block } from "./format.mjs";
+import { block, foldedInto } from "./format.mjs";
 import { call, enc } from "./http.mjs";
 
 const PAGE = 200;
@@ -68,6 +68,8 @@ export async function syncHistory(cfg, channel, want = DEFAULT_WANT) {
   }
   const all = [...map.values()].sort((a, b) => a.seq - b.seq).slice(-MAX_KEEP);
   writeFileSync(`${base}.jsonl`, all.map((ev) => JSON.stringify(ev)).join("\n") + "\n", { mode: 0o600 });
-  writeFileSync(`${base}.txt`, all.map(block).join("\n") + "\n", { mode: 0o600 });
+  // 收进回合卡卡顶的那条 (#28146) 照常写, 只在行首后标 [收进回合卡 #卡]
+  const into = foldedInto(all);
+  writeFileSync(`${base}.txt`, all.map((ev) => block(ev, into.get(ev.seq))).join("\n") + "\n", { mode: 0o600 });
   return { file: `${base}.txt`, json: `${base}.jsonl`, count: all.length, first: all[0]?.seq ?? 0, last: all.at(-1)?.seq ?? 0, fetched };
 }

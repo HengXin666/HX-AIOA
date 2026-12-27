@@ -4,8 +4,8 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 
 ## 直连谁
 
-- `GET /api/v1/ctx/relay` (任何权限的外接令牌), 切点 `ctx.relay.hosts`, core: 颁发人推送已登记总览公钥的 hxoad 接入 (同总览直连的主机口径)。回 `CtxRelayReply { hosts: [{ name, base }], ttlS }`, 只读内存, 不读行。副本答不了的不给 (#1730): 令牌没有 `read` 回空; 没有 `listen` 只给最近一次心跳报的版本不低于 `HXOA_RELAY_RO_SINCE` 的 hxoad; 这次服务启动后还没收到某台的心跳时那台不给, `ttlS` 回 600 让 CLI 早点再问。
-- CLI 存在本档 ctx.json 的 `relay` (`{ hosts, at, ttlS, miss?, skip? }`), 过期 (`ttlS`, 默认 1 天) 或所有主机都连不上才再问; 空主机就全走 CF。连上了但答 `relay_down` / `relay_unauthorized` 的主机没变, 不重问, 记进 `skip` 10 分钟内不试 (跨进程), 其间读直接走 CF, 回落原因记 `backoff` (#1678)。
+- `GET /api/v1/ctx/relay` (任何权限的外接令牌), 切点 `ctx.relay.hosts`, core: 颁发人推送已登记总览公钥的 hxoad 接入 (同总览直连的主机口径)。回 `CtxRelayReply { hosts: [{ name, base }], ttlS }`, 只读内存, 不读行。副本答不了的不给 (#1730): 令牌没有 `read` 回空; 没有 `listen` 只给最近一次心跳报的版本不低于 `HXOA_RELAY_RO_SINCE` 的 hxoad; 这次服务启动后还没收到某台的心跳时那台不给, `ttlS` 回 600 让 CLI 早点再问。 登录时 `GET /ctx/me?relay=1` 顺带回同一份 (#1923), 新配置档登录后不再单独问这一次。
+- CLI 存在本档 ctx.json 的 `relay` (`{ hosts, at, ttlS, miss?, skip? }`), 过期 (`ttlS`, 默认 1 天) 或所有主机都连不上才再问; 空主机就全走 CF。连上了但答 `relay_down` / `relay_unauthorized` 的主机没变, 不重问, 记进 `skip` 一段时间不试 (跨进程; `relay_down` 60 秒, `relay_unauthorized` 10 分钟), 其间读直接走 CF, 回落原因记 `backoff` (#1678)。
 
 ## Hub → hxoad: relay 流连接
 
@@ -30,7 +30,7 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 
 | 端点 | 副本怎么答 |
 | --- | --- |
-| `GET /v1/aioa/ctx/listen?cursor&wait&format` | 触发环里 cursor 之后第一条; 没有就挂起到 wait 秒 (触发一到即回), 回 204 / `{idle, cursor}`; 文本模式回 `text` 并带 `X-Ctx-Cursor` `X-Ctx-Room` (`X-Ctx-Gap`) |
+| `GET /v1/aioa/ctx/listen?cursor&wait&format` | 触发环里 cursor 之后第一条; 没有就挂起到 wait 秒 (0 到 55, 不给按 55, #2003; 触发一到即回; 上游连上过又断着时最多等 25 秒回 relay_down, 不随 wait 拉长), 回 204 / `{idle, cursor}`; 文本模式回 `text` 并带 `X-Ctx-Cursor` `X-Ctx-Room` (`X-Ctx-Gap`) |
 | `GET /v1/aioa/ctx/stream?cursor&wait[&room&topic&from&kind&mention&limit]` | 消息环里 cursor 之后的批 `{events, cursor, head}`; 没有就挂起。带过滤 (#21337) 只在 hello 的 `matchCore` 为真时照 `ctxStreamMatches` 答, 过滤掉的也算扫过, 批游标跟上; `agent` 只收窄操作状态, 不影响消息 |
 | `GET /v1/aioa/ctx/board` `topics?room=` `bridges` `messages?room=` | 第一次去 Hub 取 (miss) 存起, 之后命中; `room` 的消息 (流里那个群有新消息), `ctx_relay_dirty` 与 `ctx_op` (bridges) 作废 (带 seq / topic 时只作废装着它的, #1680); 最长存 10 分钟 |
 | `GET /v1/aioa/ctx/me` (群议题 #22727) | 第一次去 Hub 取 (miss) 存起, 之后命中; 命中时 `head` 补成 max(存的, 流游标, 触发游标), 其余字节原样。Hub 写到 ctx/me 取自的表 (令牌行 `ctx_grant`, 直授工作区, 映射, 连接令牌) 时推 `ctx_relay_dirty me`, `scope` 与重连也作废; 最长存 10 分钟。旧 hxoad 没有这个接口回带副本头的 404 `relay_not_found`, CLI 只这一次回落 CF, 不记 miss 不跳过这台 |
@@ -53,7 +53,7 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 
 `ctx await` 用 `hxaioa ctx login` 存进本档的令牌 id 认 "自己发的", 不再每次问 ctx/me (环境变量 `AIOA_CTX_TOKEN` 换了令牌时照旧问); `ctx login` 本身直问 CF (新令牌或新服务地址, 本档旧的副本主机不一定对得上)。
 
-副本答不了时回落: 404 (不带副本头: 这台没有副本接口, CLI 6 小时不再试; 带副本头且 code 为 `relay_not_found`: 这台没有这一个接口, 只这一次回落), 409 (游标早于副本起点, 或 listen 带了 `max_chars`, 或流带过滤而 `matchCore` 不为真 `relay_cut`, 过滤参数副本判不了 `relay_filter`), 503 (上游从没连上过且 4 秒内连不上; 连上过又断 (Hub 部署, DO 重启) 时 hxoad 在重连: 普通读等它最多 10 秒, listen / stream / ops / ask 等待在这次请求的 wait 窗口里等它连上, 连上后照常答 (触发与流事件按游标续上, ops / ask 代号变了照下文), 窗口到了还没连上才 503, 不把断线期间说成没有; #1867, 原来一断就 503, CLI 把这台记 skip 10 分钟全走 CF), 401 (上游说令牌失效, 原样)。CLI 遇到 404/409/503/超时/连不上当次改走 CF 现有接口, 行为不变; 写操作一律走 CF。
+副本答不了时回落: 404 (不带副本头: 这台没有副本接口, CLI 6 小时不再试; 带副本头且 code 为 `relay_not_found`: 这台没有这一个接口, 只这一次回落), 409 (游标早于副本起点, 或 listen 带了 `max_chars`, 或流带过滤而 `matchCore` 不为真 `relay_cut`, 过滤参数副本判不了 `relay_filter`), 503 (上游从没连上过且 4 秒内连不上; 连上过又断 (Hub 部署, DO 重启) 时 hxoad 在重连: 普通读等它最多 10 秒, listen / stream / ops / ask 等待在这次请求的 wait 窗口里等它连上, 连上后照常答 (触发与流事件按游标续上, ops / ask 代号变了照下文), 窗口到了还没连上才 503, 不把断线期间说成没有; #1867, 原来一断就 503, CLI 把这台记 skip 10 分钟全走 CF), 401 (上游说令牌失效, 原样)。CLI 遇到 404/409/503/超时/连不上当次改走 CF 现有接口, 行为不变; 写操作一律走 CF。CLI 把答 503 `relay_down` / 401 `relay_unauthorized` 的这台记进本档 `relay.skip` (跨进程); 本档同时记每台最近一次答成的时刻 `relay.ok` (每台每分钟最多写一次), 答 `relay_down` 的只跳 60 秒 (#1922 答成过的, #2054 起没答成过的也是; 原来没答成过的跳 10 分钟, 其间读全进主 Hub), `relay_unauthorized` 跳 10 分钟; 跳过期间回落带 `backoff`。
 
 ## 边界
 
@@ -81,14 +81,18 @@ hxoad 按文本回给 CLI (`prefix + text`, `X-Ctx-Cursor`), 本地按窗口照 
 只走读副本, 不迁群消息存储; 忙闲与额度的时效同 Worker 代取 (每次现取网关工作区, 单账号额度照 Worker 的超时与等待), 不新增轮询。
 
 - hxoad 拨 relay 流时多带 `agents=1`; 令牌有 `dispatch` 时 Hub 给这条连接打人员池标签, 连上与之后颁发人的调度状态变了 (桥接令牌与转发行, 在跑的发送, 额度记号, 拒接, 读数簿, 整份熔断, 下一次代取清单, 接入表) 在事件末重算镜像, 和上次推给这条连接的不同才推 `ctx_relay_agents { mirror: AgentsMirror | null, gw?: [{ id, base, token }], ts }` (`protocol/src/v1/agents-mirror.ts`)。`mirror` 为 null 是这把令牌此刻不能调度; `gw` 是网关直连地址与令牌, 只留在 hxoad 内存, 不给 CLI。
-- `GET /v1/aioa/ctx/agents/src`: 镜像 + 现取的各网关 `/workspace` 原样回包 (取不到给 `wsError`) + 还没交回 Hub 的补读 (`reads`, 留 15 分钟)。镜像没到回 409 `agents_wait`, 不能调度回 409 `agents_none`。
+- `GET /v1/aioa/ctx/agents/src`: 镜像 + 现取的各网关 `/workspace` 原样回包 (取不到给 `wsError`) + 还没交回 Hub 的补读 (`reads`, 留 15 分钟)。镜像没到回 409 `agents_wait`, 不能调度回 409 `agents_none`。 带 `quota=1` (#1766) 再照主 DO 取各网关整份 `/quota`: 30 秒内取过的直接用, 同一网关同时一个在飞, 最多等 8 秒; 给 `quota` (原样) 与 `quotaAt`, 没等到标 `quotaPending` (`quota` 是上一份), 取不到给 `quotaError`; 取到的整份连同 `额度用完` 分组里的 Agent (`out`) 随下一批 `ctx_relay_quota` 的 `whole` 交回 Hub (同一份只交一次), Hub 照自己取到整份时一样记读数, 判越线, 解除整份熔断。CLI 合成带额度的人员池时用它, 不再因主 DO 要取整份回落 `agents_whole`; 旧 hxoad 不带就照旧回落。
+- 桥接监控 (#2014): CLI 的 `GET /ctx/bridges` 先取上面的 `agents/src` (不带 quota), 用镜像的 `bridges` (颁发人没过期的桥接令牌与各自最近一回合) 照协议 `ctxBridgesOf` 合成, 与主 DO 同一份代码, 状态按 CLI 此刻判; 派活状态变了 (`ctx_op`) 不再因副本 `/ctx/bridges` 被作废回落 Hub。镜像没到或不能调度当次回落 (原因 `agents_<原因>`), 再照旧读副本 `/ctx/bridges`。
+- 只要镜像 (#2019): 桥接监控取 `agents/src?ws=0`, hxoad 只回镜像与补读, 不为它现取各网关 `/workspace` (原来每次桥接轮询都取一份约 360KB 的工作区); 旧 hxoad 不认 `ws=0` 照取, 合成结果一样。
+- 镜像落盘 (#2019, hxoad): 收到的 `ctx_relay_agents` (镜像 + `gw`) 按令牌哈希存进 hxoad 数据目录 `aioa-relay-agents.json` (0600, 原子写, 变了才写, 最多 64 把令牌); Hub 没推镜像 (hxoad 重启后的头几秒) 或上游没连上时 `agents/src` 与 `fill` 照落盘的那份直连网关答, 回应头 `X-Aioa-Relay: disk`, 包里带 `diskAt`; 镜像只用 10 分钟内的 (调度状态按时刻判), 超了照旧回 `agents_wait` / `relay_down`; 上游没连上时直取的整份额度不交回 Hub; 令牌吊销 (4401) 连落盘一起删。网关令牌仍不给 CLI。
+- 人员池回落的计量入口再带命令行版本 (#2019, 如 `· 回落 agents_whole · 0.9.61`): 认出没带 `quota=1` 的旧命令行, 按版本推升级。
 - `GET /v1/aioa/ctx/agents/fill?wait=<毫秒>&id=<网关>:<账号>` (可多个, 最多 64): 照 Worker 的取法直取单账号额度 (`/accounts/<id>/quota`, 超时 30 秒, 同时 4 个), 等到 wait (最多 10 秒) 回已到的 `{ reads: AgentsRead[] }`, 晚到的记着。网关回错照 Hub `callWith` 的文字 (PASS 状态用原文, 其余 `云端接口返回 <状态>`), 超时与连不上不带 q 也不带 error。
 - 补读结果攒一批 (最多 60 秒, 一帧最多 200 条) 经 relay 连接上行 `ctx_relay_quota { reads }`; Hub 只认有 dispatch 的令牌与颁发人自己的网关, 照 Worker 代取送回读进读数簿 (读到记读数, 网关回错记失败退避, 都算排过), 交回的账号从下一次代取清单去掉。
 - CLI 用与 Hub 同一份协议代码 (`composeAgents`, 打包成 `cli/src/agents-compose.gen.mjs`, `pnpm run gen:agents`) 合成: 有该补读的 (Hub 排下的与到期的, 每网关最多 24) 先 fill 一轮 (等 8 秒), 选人回填后仍无人可派先单查前 3 个 (等 6 秒), 读完再合成。Hub 这次要做副本做不了的事时回落 CF, 原因 `agents_<原因>`: `whole` (整份 /quota 没在熔断里, Hub 会取整份并判越线预警), `recycle` (要移出待命池), `aop` (切点有非 core 切面), `ws` (网关工作区取不到); 副本本身答不了的原因同上 (`agents_wait` `agents_none` `relay_down` ...)。
 
 ## 等待挂在副本上 (#1837)
 
-`ctx sub` (等回合落定), `ctx dispatch --confirm` (等报到与操作状态), `ctx ask --wait` / `ctx reply --wait` / MCP `gateway_ask` (等回复到) 有副本时先长轮询 hxoad, 不再每次到主 DO 开一条 `/ctx/stream` WS 再断开; 副本答不了当次回落 CF WS 并带 `X-Aioa-Relay-Fallback`, 和 `ctx await` 同一套。`ctx watch` 常驻 WS 不改。协议类型在 `protocol/src/v1/ctx-relay.ts` (`CTX_RELAY_OPS` `CTX_RELAY_DISPATCH`)。
+`ctx sub` (等回合落定), `ctx dispatch --confirm` (等报到与操作状态), `ctx ask --wait` / `ctx reply --wait` / MCP `gateway_ask` (等回复到) 有副本时先长轮询 hxoad, 不再每次到主 DO 开一条 `/ctx/stream` WS 再断开; 副本答不了当次回落 CF WS 并带 `X-Aioa-Relay-Fallback`, 和 `ctx await` 同一套。`ctx watch` 从 CLI 0.9.65 起也先挂副本 (#1922, 见下)。协议类型在 `protocol/src/v1/ctx-relay.ts` (`CTX_RELAY_OPS` `CTX_RELAY_DISPATCH`)。
 
 - relay 连接的 hello 多两项: `ops: true` (这条连接连上先收在跑回合快照 `ctx_op_snap`, 之后 `ctx_op` 与 `ctx_ask`; 旧 Hub 没有, 副本两个接口回带副本头的 404 `relay_not_found`), `opCore` (切点 `ctx.stream.op` 与 `ctx.stream.ask` 对这把令牌只有 core)。Hub 不为此加写库, 不加闹钟, 只在 hello 多算两次 `aop.bare`。
 - hxoad 只存 Hub 已按令牌范围与切点放行推来的帧 (内存, 进程重启即丢), 不存消息: 在跑回合表 (快照替换, 之后的 `ctx_op` 按 `done` / `failed` 删、其余写入), 重连时的那份快照, 最近 500 条 `ctx_op` 的短环 (每条一个单调序号), 每条 ask 的回复到帧数 (按 `bareId` 认, 留最近 500 条)。连接代号 `gen` 每收到一次 hello 加一, 快照到前不答 (连着时等到 4 秒, 正在重连时等到这次请求的 wait 窗口, 不到回 503)。
@@ -103,4 +107,5 @@ CLI 一侧:
 - `ctx dispatch --confirm` (`streamWait` 带 `onOp`): 消息走副本的 `ctx/stream` (带 room / topic, 要 `matchCore`), 操作状态走 `ctx/ops` (带 room), 两条长轮询同时挂; 任一答不了就都停, 从已推进的游标改开 CF 的 WS。
 - `ask --wait`: 先去 CF 取一次 (同 WS 连上时的对账), 还 pending 就长轮询副本的 `ctx/dispatch/<id>`, 回 `asked` 再去 CF 取一次, 到点照旧返回 pending; 副本答不了改开 CF 的 WS。
 - CF 的 `/ctx/stream?wait=` 与 `/ctx/dispatch/<id>?wait=` 长轮询 (WS 连不上时的回退) 由 Worker 代等 (`server/src/ctx/stream-worker.ts`, 照 `listen-worker.ts`), DO 只收不等的请求与一条可休眠 WS。
+- `ctx watch` (#1922): 有副本时消息走 `ctx/stream` (过滤原样带上), 操作状态走 `ctx/ops` (只带 room), 两条长轮询常驻, 同 `ctx dispatch --confirm`; 第一次从现在开始 (没存游标) 先问一次 `wait=0` 的 `ctx/stream` 拿起点存下 (同 WS hello)。副本答不了才开 CF 的 WS (带回落原因与 `watch`), 开着 WS 时每 10 分钟看一次副本能不能用, 能用就关 WS 按游标换回副本 (游标不大于已交出的不重复交)。`--poll` 照旧走 CF 长轮询。
 - 开 CF 流 WS 或取回复时带 `X-Aioa-Caller: sub|confirm|ask|await|watch` (`CTX_WAIT_CALLER_HEADER`), 计量入口名多一段 `· <调用方>`, 认不出的不记。

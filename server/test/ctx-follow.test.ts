@@ -7,7 +7,7 @@ import { handleCtx } from "../src/ctx/route";
 import { boardSettled } from "../src/plugins/todo-board-follow";
 import { todoL2a } from "./todo-board-l2a";
 import { agentGate, withBridges } from "../src/ctx/pool";
-import { noteFail } from "../src/ctx/dispatch-fail";
+import { failRows, noteFail } from "../src/ctx/dispatch-fail";
 import { precheckQuota, quotaOutUntil } from "../src/ctx/quota-out";
 import { ApiFail } from "../src/http";
 import { PDataStore } from "../src/plugins/pdata";
@@ -164,10 +164,11 @@ test("存量误判 (#1328): 报计数被记成工作区没开的那条清掉, �
   const rows: CtxGatewayAgent[] = [{ gateway: "gw", gatewayName: "VPS", agentId: "a1", name: "写手", busy: false, attached: true }, { gateway: "gw", gatewayName: "VPS", agentId: "a2", name: "审稿", busy: false, attached: true }];
   withBridges(t.core, OWNER_UID, rows);
   assert.equal(rows[0]!.refused, undefined, "误判那条已清");
-  assert.equal(rows[1]!.refused?.kind, "no_workspace", "真没开照记");
+  assert.equal(rows[1]!.refused, undefined, "#2024: 本人说没开也只是字眼, 照记次数, 不进不再派");
+  assert.equal(failRows(t.core, OWNER_UID).find((r) => r.agentId === "a2")?.kind, "no_workspace", "次数照记");
   assert.equal(t.ctx.store.bridgeOf(g.id, 9)?.state, "replied");
   agentGate(t.core, OWNER_UID, "gw", "a1", { name: "写手" });
-  assert.throws(() => agentGate(t.core, OWNER_UID, "gw", "a2", { name: "审稿" }), (e: unknown) => e instanceof ApiFail && e.status === 409 && /工作区没开.*不再派/.test(e.message));
+  agentGate(t.core, OWNER_UID, "gw", "a2", { name: "审稿" });
 });
 
 // 网关对账 (#1840) 线上 29 条 "已拒接 · 不再派" 原话里挑的样本: 交付, 停手回执, 回问, 进度不是拒接; 宿主策略不接是策略拒接; 真连不上工作区照记
@@ -220,7 +221,7 @@ test("存量复核 (#1840): 交付被记成工作区没开的清掉, 宿主策�
   withBridges(t.core, OWNER_UID, rows);
   assert.equal(rows[0]!.refused, undefined, "交付那条已清, 能再派");
   assert.equal(rows[1]!.refused?.kind, "policy_refused", "宿主策略不接并到策略拒接");
-  assert.equal(rows[2]!.refused?.kind, "no_workspace", "真没开照记");
+  assert.equal(rows[2]!.refused, undefined, "#2024: 说连不上工作区不进不再派, 能不能派看自检");
   assert.equal(t.ctx.store.bridgeOf(g.id, 9)?.state, "replied");
 });
 

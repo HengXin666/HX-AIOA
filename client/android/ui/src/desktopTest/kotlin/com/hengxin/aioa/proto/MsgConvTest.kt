@@ -11,6 +11,8 @@ import kotlin.test.assertTrue
 private val FX = JSONObject(File("../../../protocol/fixtures/msg-card/convs.json").readText())
 // 群流顺序 (#904): 与 Web msg-conv.check.ts 读同一份样例
 private val ORDER = JSONArray(File("../../../protocol/fixtures/msg-card/order.json").readText())
+// 我那条收进回合卡 (#28146): 与 Web msg-conv.check.ts 读同一份样例
+private val ASKS = JSONArray(File("../../../protocol/fixtures/msg-card/turn-asks.json").readText())
 
 private fun objs(a: JSONArray) = (0 until a.length()).map(a::getJSONObject)
 private fun strs(a: JSONArray?) = a?.let { (0 until it.length()).map(it::getString) }.orEmpty()
@@ -72,5 +74,17 @@ class MsgConvTest {
     fun 根下已回复几条() {
         assertEquals("已回复 3 条", MsgConv.rootReplyLine("Hark", 3, false))
         assertEquals("Hark 已回复 3 条", MsgConv.rootReplyLine("Hark", 3, true))
+    }
+
+    @Test
+    fun 只艾特一个才收进回合卡() = objs(ASKS).forEach { c ->
+        val name = c.getString("name")
+        val msgs = objs(c.getJSONArray("msgs")).map { ConvMsg(it.getLong("seq"), it.getLong("ts"), it.getBoolean("mine"), it.getString("from"), strs(it.optJSONArray("mentions")), replyOf(it), it.optBoolean("deleted"), it.optBoolean("turn")) }
+        val want = c.getJSONArray("asks").let { a -> (0 until a.length()).map { a.getJSONArray(it).let { p -> p.getLong(0) to p.getLong(1) } } }
+        assertEquals(want, MsgConv.turnAsks(msgs).toList(), name)
+        val r = MsgConv.chatConvs(msgs) { true }
+        assertEquals(want, r.asks.toList(), "$name: chatConvs 带上")
+        assertEquals(longs(c.getJSONArray("hidden")), r.hidden.sorted(), "$name: 群流不再单画")
+        r.asks.values.forEach { assertTrue(it !in r.roots, "$name: 收进卡的那条不画已回复") }
     }
 }

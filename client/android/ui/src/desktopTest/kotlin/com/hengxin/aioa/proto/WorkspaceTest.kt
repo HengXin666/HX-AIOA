@@ -97,8 +97,8 @@ class WorkspaceTest {
         assertEquals(listOf("第 1 轮"), Workspace.agentLines(MappedAgent("t", "x", "idle", grant = "g"), false, 0), "经映射接入没派过活也写第几轮")
         assertEquals("离线前: 在做 · 2 分钟前", Workspace.staleLine(a, 1765500090000 + 2 * 60_000))
         assertEquals(listOf("在 Hark 对话里发需求, 它在那里回复", "第 1 轮"), Workspace.agentLines(MappedAgent("t", "Hark", "idle", grant = "g"), false, 0))
-        assertTrue(Workspace.isManual(MappedAgent("t", "我的助手", "idle", product = "hark")), "有 product 先认 product")
-        assertFalse(Workspace.isManual(MappedAgent("t", "Hark", "idle", product = "codex")))
+        assertTrue(Workspace.adapterOf(MappedAgent("t", "我的助手", "idle", product = "hark")).manual, "有 product 先认 product")
+        assertFalse(Workspace.adapterOf(MappedAgent("t", "Hark", "idle", product = "codex")).manual)
         assertEquals("在做" to false, Workspace.chip(a), "会话已初始化不另出标签")
         assertEquals("待补说明" to true, Workspace.chip(a.copy(state = "waiting", session = "stale")), "等待 + 待补说明只出一个")
         assertEquals("工作区 0a1b2c3d", Workspace.fallbackName("0a1b2c3d4e5f"))
@@ -125,7 +125,7 @@ class WorkspaceTest {
         assertTrue(src.contains("manualDispatchLine = (productName: string): string => `在 ${'$'}{productName} 对话里发需求, 它在那里回复`"), "Hark 标注同协议")
         // #1167: 手动产品由协议的产品适配器声明 (agent-adapter-hark.ts)
         val hark = File(root(), "protocol/src/v1/agent-adapter-hark.ts").readText()
-        Workspace.MANUAL_PRODUCTS.forEach { p -> assertTrue(hark.contains("override readonly product: AgentProduct = \"$p\"") && hark.contains("override readonly manual = true"), "手动产品 $p 同协议") }
+        AgentAdapters.manualProducts.forEach { p -> assertTrue(hark.contains("override readonly product: AgentProduct = \"$p\"") && hark.contains("override readonly manual = true"), "手动产品 $p 同协议") }
     }
 
     @Test

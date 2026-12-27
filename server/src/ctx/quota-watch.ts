@@ -1,5 +1,5 @@
 import {
-  CLOUD_AGENT_PLUGIN,
+  CAP_AGENT_GATEWAY,
   HANDOFF_PARTS,
   QUOTA_LOW_PERCENT,
   QUOTA_OUT_PERCENT,
@@ -28,13 +28,14 @@ import { senderUid } from "../bots";
 import { cachedAccountQuota } from "../cloud-agent/account-ops";
 import { markQuotaOut } from "./quota-out";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
+import { capOn } from "../plugins/caps";
 import type { Core } from "../core";
 import { eventText } from "../event-text";
 import { ctxRooms } from "./access";
 import { type GrantPoints, forwardMention } from "./grant-points";
 import { aop } from "../aop/run";
 import { agentsTouch } from "./agents-touch";
-import { handoffOf, saveCore } from "./register";
+import { handoffNow, saveCore } from "./register";
 import { homeTopic, topicReachStrict } from "./topic-scope";
 
 // 云 Agent 额度预警与同组切换 (#894, #877 第 2 期): 额度读数 (右栏 / 调度列额度时取到的) 与回合失败都过这里, 在群里发一行系统提示
@@ -122,8 +123,9 @@ async function leftOf(core: Core, g: CtxGrant, now: number, fresh: boolean): Pro
   const key = acctKey(g.uid, t.gateway, t.accountId);
   const hit = lastLeft.get(key);
   if ((hit && now - hit.at < STALE_MS) || !fresh) return hit?.left;
-  if (!core.l2a?.on?.(CLOUD_AGENT_PLUGIN, g.uid)) return hit?.left;
-  const svc = (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(g.uid);
+  const hub = capOn<CloudAgentHub>(core, CAP_AGENT_GATEWAY, g.uid);
+  if (!hub) return hit?.left;
+  const svc = hub.of(g.uid);
   const q = await cachedAccountQuota(svc, t.gateway, t.accountId).then((r) => r.q, () => undefined);
   const r = quotaReading(q);
   if (!r) return hit?.left;
@@ -145,7 +147,7 @@ async function candidatesOf(core: Core, g: CtxGrant, room: string, now: number, 
 /** 交接包带给接手的: 只填它那边空着的段, 不盖它自己的; 超长等存不进就算了。 */
 async function carry(core: Core, from: CtxHandoff | null, to: CtxGrant, now: number): Promise<void> {
   if (!from || handoffBlank(from)) return;
-  const mine = handoffOf(core, to);
+  const mine = await handoffNow(core, to);
   const patch: CtxHandoffPatch = {};
   for (const p of HANDOFF_PARTS) if (from[p].trim() && !mine?.[p].trim()) patch[p] = from[p];
   if (!Object.keys(patch).length) return;
@@ -157,7 +159,7 @@ type Stuck = { seq: number; by: string; text: string };
 
 /** 用完: 经 agent.quota.switch 定接手的与那一行; 交接包存服务端 (没写进度时记下卡点), 有接手的就带上交接包并把卡住的那条转给它。 */
 async function exhausted(core: Core, g: CtxGrant, room: string, cause: QuotaCause, stuck: Stuck | undefined, now: number): Promise<void> {
-  const handoff = handoffOf(core, g);
+  const handoff = await handoffNow(core, g);
   const task = quotaTaskLine(stuck?.text ?? handoff?.progress ?? "");
   // 不像额度用完的失败只用记下的读数, 不为它现查网关
   const candidates = await candidatesOf(core, g, room, now, cause.kind === "reading" || quotaErrorLike(cause.error));

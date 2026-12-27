@@ -289,4 +289,26 @@ export const AOP_POINTS_GRANT = {
     core: "core:conflict (server/src/ctx/workspaces.ts grantWorkspace: 没启用 hxoa, 409)",
     issue: "#1726",
   },
+  // 换令牌 (#1899): 自动换人 (#1853) 与取消重开 (#1821) 时旧令牌的授权跟到新令牌; to 缺省是新令牌没接成, 只清旧的。hxoa 把同一颁发人记下的直授搬过去并开工作区标记
+  "agent.grant.handover": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "from.uid", reach: REACH_DEPLOY,
+    input: { from: ctx("CtxGrant"), to: ctx("CtxGrant?") },
+    output: { carried: list("string[]") },
+    core: "core:none (server/src/ctx/workspaces.ts handoverGrant: 什么都不搬)",
+    issue: "#1899",
+  },
+  // 工作区自检回报 (#2024, POST /ctx/workspaces/check, 要 read): Agent 报到后真连工作区的结果记进它自己的令牌 wsCheck, 能不能干活只看 wsBlockOf; 过了清掉以前因回复字眼记的工作区没开
+  "agent.workspace.check": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_DEPLOY,
+    input: { grant: ctx("CtxGrant"), check: ctx("CtxWsCheck") },
+    output: { grant: ctx("CtxGrant") },
+    core: "core:store (server/src/ctx/workspaces.ts checkWorkspace: 写调用者令牌的 wsCheck)",
+    issue: "#2024",
+  },
 } as const satisfies Record<string, AopPointDef>;

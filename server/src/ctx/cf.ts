@@ -5,7 +5,7 @@ import { CODE_FORBIDDEN } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
 import { meterAll } from "./cf-cover";
-import { fullLoad } from "./cf-full";
+import { fullLoad, fullTimeline } from "./cf-full";
 import { errCtxPermMissing } from "./constants";
 import { aop } from "../aop/run";
 import { capOn } from "../deploy-caps";
@@ -32,16 +32,19 @@ async function prevUsage(core: Core, now: number): Promise<CfUsage> {
 /** core:cf-issuer-read: 颁发人账号能登录读 /cf/sql, 令牌就能读同一份; 用量查不到只缺 usage。 */
 async function load(core: Core, x: { grant: CtxGrant; prev: boolean; now: number }): Promise<{ report?: CtxCfReport; deny?: string }> {
   const on = await capOn(core, CAP_CF_QUOTA);
-  const usage = await (!on ? Promise.resolve({ configured: false as const }) : x.prev ? prevUsage(core, x.now) : cfUsage(core.env, x.now, core.dbSize())).then(
+  // #1906: 用量, 满载曲线与计量对账互不依赖, 一起发出去再等 (原来四段依次等, 主 Hub 在每段网络等待里都算时长); 每段照旧实时取, 数字不变旧
+  const usageP = (!on ? Promise.resolve({ configured: false as const }) : x.prev ? prevUsage(core, x.now) : cfUsage(core.env, x.now, core.dbSize())).then(
     (u) => ({ usage: u }),
     (e) => ({ usageError: errOf(e) }),
   );
+  const fullOn = !!(on && core.env.CF_API_TOKEN && core.env.CF_ACCOUNT_ID);
+  const tl = fullOn ? fullTimeline(core.env, x.prev, x.now) : undefined;
+  tl?.catch(() => undefined); // 失败在 fullLoad 里接住, 这里只防未处理的拒绝
   const own = core.meter ? await core.meter.report(x.now, x.prev) : undefined;
   const all = own ? await meterAll(core, own, x.prev, x.now) : undefined;
   // 满载推算 (#1511): 只在用量开着且配了 CF 令牌时算, 查不到只缺 full
-  const full = on && core.env.CF_API_TOKEN && core.env.CF_ACCOUNT_ID
-    ? await fullLoad(core.env, x.prev, x.now, all?.cover).then((f) => ({ full: f }), (e) => ({ fullError: errOf(e) }))
-    : {};
+  const full = fullOn ? await fullLoad(core.env, x.prev, x.now, all?.cover, tl).then((f) => ({ full: f }), (e) => ({ fullError: errOf(e) })) : {};
+  const usage = await usageP;
   return { report: { prev: x.prev, ...usage, ...(all ?? {}), ...full } };
 }
 

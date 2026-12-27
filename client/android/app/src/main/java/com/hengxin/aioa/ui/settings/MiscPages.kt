@@ -38,7 +38,7 @@ private val CHECK_DP = 18.dp
 private const val NAME_SP = 20
 private val ART_MAX = 320.dp
 
-/** 外观: 聊天样式 (#797), 强调色, 圆角, 密度与恢复默认 (组件库编辑器), 议题引用版式 (#1782), 云 Agent 消息版式 (#1835)。 */
+/** 外观: 聊天样式 (#797), 强调色, 圆角, 密度与恢复默认 (组件库编辑器), 议题引用版式 (#1782), 外部链接版式 (#1852), 云 Agent 消息版式 (#1835)。 */
 @Composable
 fun AppearancePage(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, onBack: (() -> Unit)?) {
     SettingsPageFrame(SettingsPage.APPEARANCE.title, onBack) {
@@ -48,6 +48,7 @@ fun AppearancePage(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, 
             }
         }
         TopicRefLookSection(prefs, setPrefs)
+        ExtLinkSection(prefs, setPrefs)
         TurnLayoutSection(prefs, setPrefs)
         SettingsGroup("背景", "卡片和栏是半透明玻璃, 壁纸会透出来。") { WallpaperSection(prefs, setPrefs) }
     }
@@ -81,6 +82,21 @@ fun AboutPage(onBack: (() -> Unit)?) {
             RowDivider(false)
             InfoRow("仓库", stringResource(R.string.about_repo))
         }
+    }
+}
+
+/** 外观 → 外部链接 (#1852, 同 Web 外观): 四种版式选一个 (默认胶囊), 三个开关 (默认都开), 下面按选中的预览; 选回默认就不存。 */
+@Composable
+private fun ExtLinkSection(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit) {
+    val now = com.hengxin.aioa.kit.ExtLinkLook.of(prefs.extLink)
+    SettingsGroup("外部链接", "聊天里的网址画成胶囊, 全在本机算, 不发请求; 消息里存的仍是原网址, 点了照旧进内置浏览器。") {
+        com.hengxin.aioa.kit.ExtLinkLook.entries.forEach { l ->
+            ChoiceRow("link", l.label, l == now) { setPrefs(prefs.copy(extLink = l.key.takeIf { l != com.hengxin.aioa.kit.ExtLinkLook.DEFAULT })) }
+        }
+        SwitchRow(com.hengxin.aioa.kit.ExtLinkSwitch.TITLE, prefs.extLinkTitle) { setPrefs(prefs.copy(extLinkTitle = it)) }
+        SwitchRow(com.hengxin.aioa.kit.ExtLinkSwitch.CARD, prefs.extLinkCard) { setPrefs(prefs.copy(extLinkCard = it)) }
+        SwitchRow(com.hengxin.aioa.kit.ExtLinkSwitch.SITE, prefs.extLinkSite) { setPrefs(prefs.copy(extLinkSite = it)) }
+        com.hengxin.aioa.kit.KitExtLinkPreview(prefs.extLinkPrefs(), Modifier.fillMaxWidth().padding(16.dp))
     }
 }
 

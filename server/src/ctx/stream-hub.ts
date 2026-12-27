@@ -7,7 +7,7 @@ import {
   CTX_RELAY_READ_Q_MAX,
   CTX_RELAY_READ_ROOMS_MAX,
   CTX_RELAY_QUOTA_MAX,
-  CLOUD_AGENT_PLUGIN,
+  CAP_AGENT_GATEWAY,
   type AgentsRead,
   type CtxRelayQuota,
   ctxOpSnapWanted,
@@ -31,7 +31,8 @@ import type { Core } from "../core";
 import { attOf, sendFrame } from "../sockets";
 import { AgentsMirrorPush } from "./agents-mirror";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
-import { applyRelayReads } from "./quota-fill";
+import { capOn } from "../plugins/caps";
+import { applyRelayReads, applyRelayWhole } from "./quota-fill";
 import { groupOf } from "../store";
 import { ctxRooms } from "./access";
 import { CTX_REVOKED_CODE, ERR_CTX_TOKEN } from "./constants";
@@ -214,17 +215,19 @@ export class StreamHub {
   }
 
   /** 读副本作废通知 (#1409): pdata 只给同一颁发人的 relay 连接, 带 room 的只给读得到那个群的; 不读行 (订阅读者已缓存)。 */
-  // 每把令牌最近一次推过 tasks 时的任务群 (#1557): 只有真变了才推, 免得每次触发都让副本作废
-  private readonly taskSets = new Map<string, string>();
-
-  /** 任务群可能变了 (转发行写入, 触发落库): 和上次比, 变了才给这把令牌的副本推 tasks。到期由回应里的 until 兜住。 */
+  /** 任务群可能变了 (转发行写入, 触发落库): 和副本连接附件里的基线比 (#1557, 醒来照认 #2033), 变了记新基线; 旧基线建的缓存还对 (relay.ts tasksStale) 不推。 */
   async tasksMaybe(gid: string, now = Date.now()): Promise<void> {
-    if (!this.host?.getWebSockets(CTX_RELAY_TAG).length) return; // 没有副本连着, 不算
-    const core = this.core();
-    const key = (await core.ctx.store.activeRooms(gid, now, (seq) => core.store.tsAt(seq))).sort().join(",");
-    if (this.taskSets.get(gid) === key) return;
-    this.taskSets.set(gid, key);
-    this.dirty("tasks", { grant: gid });
+    const socks = (this.host?.getWebSockets(CTX_RELAY_TAG) ?? []).filter((ws) => attOf(ws).ctx === gid);
+    if (!socks.length) return; // 没有副本连着, 不算
+    const core = this.core(), { tasksKey, tasksStale } = await import("./relay");
+    const key = await tasksKey(core, gid, now), g = core.ctx.store.grant(gid);
+    for (const ws of socks) {
+      const att = attOf(ws);
+      if (att.tasks === key) continue;
+      ws.serializeAttachment({ ...att, tasks: key });
+      if (g && att.tasks !== undefined && !(await tasksStale(core, g, att.tasks, key))) continue;
+      sendFrame(ws, { t: "ctx_relay_dirty", what: "tasks", ts: Date.now() } satisfies CtxRelayDirty);
+    }
   }
 
   /** 已有消息的正文改了 (#1680): 带 seq 与议题, 副本只作废装着它的缓存。 */
@@ -327,7 +330,11 @@ export class StreamHub {
       if (sub === null) return (close(ws), null);
       if (typeof sub === "string") return (close(ws, ERR_STREAM_SUB), null);
       // 读副本 (#1529): 令牌读得到的群变了 (改范围, 进出群, 群主关读), 只让变了的群作废 (#1794)
-      if (cached && att.relay) for (const f of scopeDirty(cached.sub, sub)) sendFrame(ws, f);
+      // 新订阅的读防护按需补群 (widen): 先把旧订阅判过的群补进来再比, 否则每次重算都把推过的群当成读不到了
+      if (cached && att.relay) {
+        await rewiden(cached.sub, sub);
+        for (const f of scopeDirty(cached.sub, sub)) sendFrame(ws, f);
+      }
       this.subs.set(ws, (cached = { sub, at: Date.now() }));
     }
     return cached.sub;
@@ -400,7 +407,7 @@ export class StreamHub {
     const rooms = new Set(ctxRooms(core, sub.grant));
     for (const room of f.rooms.slice(0, CTX_RELAY_READ_ROOMS_MAX)) {
       if (typeof room !== "string" || !rooms.has(room) || tasks.includes(room)) continue;
-      for (const t of tasks) core.ctx.store.noteRead(sub.grant.id, t, room, what, "");
+      for (const t of tasks) core.ctx.readLog.note(sub.grant.id, t, room, what, "");
     }
   }
 
@@ -410,11 +417,13 @@ export class StreamHub {
     const sub = await this.grantSubOf(ws);
     const g = sub?.grant;
     const core = this.core();
-    if (!g || !g.perms.includes("dispatch") || !core.l2a?.on(CLOUD_AGENT_PLUGIN, g.uid)) return;
-    const mine = new Set((await (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(g.uid).list()).map((x) => x.id));
+    const hub = g?.perms.includes("dispatch") ? capOn<CloudAgentHub>(core, CAP_AGENT_GATEWAY, g.uid) : undefined;
+    if (!g || !hub) return;
+    const mine = new Set((await hub.of(g.uid).list()).map((x) => x.id));
     const now = Date.now();
     const reads = f.reads.slice(0, CTX_RELAY_QUOTA_MAX).filter((r): r is AgentsRead => !!r && typeof r.gateway === "string" && mine.has(r.gateway) && typeof r.accountId === "string" && !!r.accountId && typeof r.at === "number" && r.at <= now && (r.error === undefined || typeof r.error === "string"));
     applyRelayReads(g.uid, reads);
+    if (Array.isArray(f.whole)) await applyRelayWhole(core, g.uid, f.whole, mine, now);
   }
 }
 
@@ -436,6 +445,11 @@ const reachKey = (s: StreamSub): string => {
   const r = isGrantSub(s) ? s.rd.reach : null;
   return r ? `${r.stream ? 1 : 0}|${[...r.topics].map(([id, got]) => `${id}:${got.size}`).sort().join(",")}` : "";
 };
+// 旧订阅判过的群 (读得到的与被读防护拒的) 在新订阅里重判一遍; 全量建的订阅没有 widen, 不用补
+async function rewiden(was: StreamSub, now: StreamSub): Promise<void> {
+  if (!isGrantSub(was) || !isGrantSub(now) || !now.widen || !was.rd.guard) return;
+  for (const room of new Set([...was.rd.guard.only, ...was.rd.guard.denied.keys()])) await now.widen(room);
+}
 const reachRoom = (s: StreamSub): string | null => (isGrantSub(s) && s.grant.scope.kind === "room" ? s.grant.scope.channel : null);
 
 /**

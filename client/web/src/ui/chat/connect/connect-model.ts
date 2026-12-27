@@ -1,5 +1,5 @@
 import type { ChatAgent, ConnectProgressIn, CtxGrant, CtxGrantTarget } from "@hx-aioa/protocol";
-import { kindOfFamily, CLOUD_PRODUCT_TITLE, type AgentFace, CTX_PRODUCT_TITLE, pickProducts, type AgentFeatured, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type CtxProduct } from "@hx-aioa/protocol";
+import { kindOfFamily, CLOUD_PRODUCT_TITLE, type AgentFace, CTX_PRODUCT_TITLE, pickProducts, type AgentFeatured, type AgentKind, type AgentProduct, type CloudMode } from "@hx-aioa/protocol";
 import { BRANDS, type BrandId } from "../../../agentgui/brands";
 import type { Face } from "../../kit";
 
@@ -19,8 +19,9 @@ export const slotOf = (kind: AgentKind, product: AgentProduct | null): Slot | nu
 export const kindOfSlot = (s: Slot): AgentKind => s.slice(0, s.indexOf(":")) as AgentKind;
 export const productOfSlot = (s: Slot): AgentProduct => s.slice(s.indexOf(":") + 1) as AgentProduct;
 /** 这一类可点的产品与名字: 只有单独展示的 (#589, 实例设置 connectFeatured, 没设是协议默认), other 在最后兜底。 */
+const PRODUCT_TITLE: Record<Family, Partial<Record<AgentProduct, string>>> = { local: CTX_PRODUCT_TITLE, cloud: CLOUD_PRODUCT_TITLE };
 export const productTags = (f: Family, featured?: AgentFeatured): { value: AgentProduct; label: string }[] =>
-  pickProducts(f, featured).map((p) => ({ value: p, label: f === "local" ? CTX_PRODUCT_TITLE[p as CtxProduct] : CLOUD_PRODUCT_TITLE[p as CloudProduct] }));
+  pickProducts(f, featured).map((p) => ({ value: p, label: PRODUCT_TITLE[f][p] ?? p }));
 
 // 产品与品牌标不同名的: DSH 用 DeepSeek 的标, ChatGPT 用 OpenAI 的标 (同 Codex), Meta Muse 用 Meta 的标
 const BRAND_OF: Partial<Record<AgentProduct, BrandId>> = { dsh: "deepseek", chatgpt: "codex", muse: "meta" };

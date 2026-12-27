@@ -20,3 +20,10 @@ test("计量入口按 User-Agent 标客户端: 浏览器不标, 安卓 / 命令�
   assert.equal(routeKey("GET /api/v1/chats/{channel}/ctx", req("curl/8.5")), "GET /api/v1/chats/{channel}/ctx · 接口 curl");
   assert.equal(routeKey("GET /api/v1/chats/{channel}/ctx", req("Mozilla/5.0")), "GET /api/v1/chats/{channel}/ctx");
 });
+
+test("#2019 人员池回落再带命令行版本 (认出旧命令行), 别的回落与副本不带", () => {
+  const r = (ua: string, why: string) => new Request("https://x/api/v1/ctx/agents", { headers: { "User-Agent": ua, "X-Aioa-Relay-Fallback": why } });
+  assert.equal(routeKey("GET /api/v1/ctx/agents", r("hx-aioa-agent/1 hxaioa-cli/0.9.61", "agents_whole")), "GET /api/v1/ctx/agents · cli · 回落 agents_whole · 0.9.61");
+  assert.equal(routeKey("GET /api/v1/ctx/bridges", r("hx-aioa-agent/1 hxaioa-cli/0.9.61", "backoff")), "GET /api/v1/ctx/bridges · cli · 回落 backoff");
+  assert.equal(routeKey("GET /api/v1/ctx/agents", r("hxoad-relay/2.31.35", "agents_whole")), "GET /api/v1/ctx/agents · 副本 · 回落 agents_whole");
+});

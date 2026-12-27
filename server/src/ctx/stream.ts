@@ -153,11 +153,29 @@ export async function eventOf(core: Core, sub: StreamSub, ev: Envelope, relay = 
   return relay ? { ...(r.event ?? event), msg: m } : (r.event ?? event);
 }
 
+// 按群扫的上限: 订阅可确定的群不多于这么多时逐群走 (grp, seq), 多了照旧全局扫 (每群至少一次索引查找)
+const SCAN_ROOMS_MAX = 8;
+const plain = (p: string) => !p.includes("*");
+
+/**
+ * 订阅只可能收到哪几个群 (#1924): 单群令牌 (ctx.see 非 core 切面只能收紧, 范围外的群本来收不到), 指定 rooms 且 ctx.stream.match 只有 core (core 按 rooms 过滤),
+ * 群密钥白名单全是确定群名; 都不是 (域, 项目, 工作区范围, 带通配, 群太多) 给 null, 调用方照旧扫全部群 (算群列表要整表读群位置, #21443)。
+ */
+export function scanRooms(core: Core, sub: StreamSub): string[] | null {
+  const want = sub.filter.rooms;
+  if (want?.length && want.length <= SCAN_ROOMS_MAX && matchBare(core, sub)) return [...new Set(want)];
+  if (isGrantSub(sub)) return sub.grant.scope.kind === "room" ? [sub.grant.scope.channel] : null;
+  const reads = sub.key.reads;
+  return reads.length && reads.length <= SCAN_ROOMS_MAX && reads.every(plain) ? [...new Set(reads)] : null;
+}
+
 /** 从 cursor 之后扫一批: 积压超过 CTX_STREAM_SCAN 跳到最近的并标 gap; 批的 cursor 是扫到的最后一条, 扫到 head 时就是 head。 */
 export async function scan(core: Core, sub: StreamSub, cursor: number, limit = CTX_STREAM_BATCH): Promise<CtxStreamBatch> {
   const head = await core.store.head();
   const from = head - cursor > CTX_STREAM_SCAN ? head - CTX_STREAM_SCAN : cursor;
-  const evs = await core.store.since(from, limit);
+  // 订阅可确定的群逐群扫增量 (#1924): 单群令牌原来按全部群 seq 与 rev 扫尾巴, 读出别的群的消息再丢
+  const rooms = scanRooms(core, sub);
+  const evs = rooms ? await core.store.sinceIn(rooms, from, limit) : await core.store.since(from, limit);
   // 这批涉及的群的群资料一次取齐 (#1531): 判群, 群名都只读这几行
   core.chats.preload(evs.map((ev) => groupOf(ev) ?? ""));
   const events: CtxStreamEvent[] = [];

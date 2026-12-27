@@ -77,3 +77,32 @@ test("开通与核验: 等得久且不重发 (#1212 线上: 15 秒超时重发�
   assert.ok(PROVISION_TIMEOUT_MS >= 120_000);
   assert.equal(seen[1].body.check, true);
 });
+
+// #2024 自检: 清单里带登录的逐个真连 (登录, 读一行代码, ls-remote), 过一个算能干活; 结果回报服务端
+import { checkOne, selfcheckOf } from "../src/workspaces.mjs";
+const W = (profile, extra = {}) => ({ key: profile, name: profile, profile, pick: { conn: "c", host: "vps", ws: "w", name: profile, path: "/p", online: true }, candidates: [], login: `HXOA_PROFILE=${profile} hxoa --base https://fs.example.com --login hx_${profile}`, ...extra });
+const fakeRun = (fail = {}) => {
+  const calls = [];
+  const run = (bin, args, opt) => {
+    calls.push([opt.env.HXOA_PROFILE, ...args].join(" "));
+    const bad = Object.entries(fail).find(([k]) => `${opt.env.HXOA_PROFILE} ${args[0]}` === k);
+    return bad ? { status: 1, stderr: bad[1] } : { status: 0, stdout: "" };
+  };
+  return { run, calls };
+};
+
+test("自检: 登录, 读代码, git ls-remote 三步都过才算这个工作区通; 过一个就能干活", () => {
+  const { run, calls } = fakeRun({ "b cat": "denied: 越界" });
+  assert.equal(checkOne(W("a"), run), undefined);
+  assert.deepEqual(calls, ["a --base https://fs.example.com --login hx_a", "a cat AGENTS.md 1 1", "a exec -- git ls-remote --exit-code origin HEAD"]);
+  assert.match(checkOne(W("b"), run), /^读代码没过: denied: 越界/);
+  assert.deepEqual(selfcheckOf({ granted: true, workspaces: [W("a"), W("b")] }, run), { ok: true, ws: ["a"] });
+});
+
+test("自检没过的原因照实写: 没开工作区, 清单空, 都没给登录, 本机没装 hxoa", () => {
+  assert.match(selfcheckOf({ granted: false, workspaces: [W("a")] }).why, /接入时没开工作区/);
+  assert.match(selfcheckOf({ granted: true, workspaces: [] }).why, /清单里没有工作区/);
+  assert.match(selfcheckOf({ granted: true, workspaces: [W("a", { login: undefined, note: "没直授给你" })] }).why, /都没给登录: a 没直授给你/);
+  const missing = () => ({ error: { code: "ENOENT" } });
+  assert.match(selfcheckOf({ granted: true, workspaces: [W("a")] }, missing).why, /本机没装 hxoa/);
+});

@@ -131,3 +131,6 @@ export function topicRefScenario({ ev, ch, me, lin, helper }: { ev: Ev; ch: stri
     ev(me, "收到, 我先接 议题#25407, 再看 议题#25914", 0.5),
   ];
 }
+
+// 外部链接胶囊的假数据 (#1852) 也从这里给群聊假数据入口
+export { extLinkScenario } from "./extlink-mock";

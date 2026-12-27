@@ -4,7 +4,7 @@ import { json } from "../http";
 import { listTopics } from "../topic/service";
 import { aop } from "../aop/run";
 import { bad, guardedReader } from "./read";
-import { handoffOf } from "./register";
+import { handoffNow } from "./register";
 import type { CtxReq } from "./route";
 import { topicReach, type TopicReach } from "./topic-scope";
 import { CtxReader } from "./view";
@@ -57,8 +57,8 @@ async function pickHits(core: Core, rd: CtxReader, rooms: readonly string[], ter
   return out;
 }
 
-function handoffHits(core: Core, g: CtxGrant, terms: readonly string[]): KbHit[] {
-  const h = handoffOf(core, g);
+async function handoffHits(core: Core, g: CtxGrant, terms: readonly string[]): Promise<KbHit[]> {
+  const h = await handoffNow(core, g);
   if (!h) return [];
   const parts: [string, string][] = [["关键结论", h.conclusions], ["长期记忆", h.memory]];
   return parts.flatMap(([title, body]) => {
@@ -72,7 +72,7 @@ const searchCore = (core: Core, reach: TopicReach | null, rd: CtxReader) => asyn
   const terms = kbTerms(x.q);
   const hits = [
     ...(x.sources.includes("topic") ? await topicHits(core, x.grant, x.rooms, terms, reach) : []),
-    ...(x.sources.includes("handoff") ? handoffHits(core, x.grant, terms) : []),
+    ...(x.sources.includes("handoff") ? await handoffHits(core, x.grant, terms) : []),
     ...(x.sources.includes("pick") ? await pickHits(core, rd, x.rooms, terms, reach) : []),
   ];
   return { hits: kbRank(hits, x.limit) };

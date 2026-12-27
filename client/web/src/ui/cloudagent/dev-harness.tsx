@@ -160,6 +160,7 @@ function route(path: string, method: string, body?: unknown): unknown {
   const p = path.replace(/^.*\/cloud-agent/, "");
   // lab 账号模拟 Hark 的 403 (出口 IP 被拦)
   if (p.includes("/accounts/acc_3/projects")) throw Object.assign(new Error("Hark API error 403"), { status: 403 });
+  if (p === "/registry") return { rev: NOTIFY.on ? "r1" : "r0", ttl: 86_400, gateways: [{ id: GW, name: "VPS", base: "https://botark.example.com", role: "owner", ...(NOTIFY.on ? { notify: true } : {}) }] };
   if (p === "/gateways") return { gateways: [{ id: GW, name: "VPS", base: "https://botark.example.com", at: NOW, notify: { enabled: NOTIFY.on, id: "wh_1" } }] };
   if (p.endsWith("/notify") && method === "POST") return { enabled: (NOTIFY.on = !NOTIFY.on), id: "wh_1" };
   if (p.endsWith("/accounts"))
