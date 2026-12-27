@@ -115,7 +115,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
     // 上次的项目没了 (被移出, 删掉) 落到私聊
     val project = view.landing(last)
     val clock = produceState(System.currentTimeMillis()) { while (true) { delay(TICK_MS); value = System.currentTimeMillis() } }
-    val live: (String) -> String? = remember(g, chat) { { key -> if (chat.online) g.presence.line(key, clock.value) else null } }
+    val live: (String) -> String? = remember(g, chat) { { key -> if (chat.online && g.presence.has(key)) g.presence.line(key, clock.value) else null } }
     val rows = g.rows()
     val scoped = rows.filter { view.inScope(project, it.key) }
     val entered = view.project(project)?.takeIf { it.id != DM_PROJECT_ID }

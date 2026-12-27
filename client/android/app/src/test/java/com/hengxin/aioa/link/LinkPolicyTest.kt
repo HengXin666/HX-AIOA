@@ -2,8 +2,11 @@ package com.hengxin.aioa.link
 
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.link.LinkPolicy.Wake
+import com.hengxin.aioa.proto.Frames
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -133,5 +136,21 @@ class LinkPolicyTest {
         assertFalse("补拉的早过了 1.5 秒", LinkPolicy.needsAck(ringing = true, replayed = true, quiet = false, rulesKnown = true))
         assertFalse("按提醒设置不提醒, 服务端没等", LinkPolicy.needsAck(ringing = true, replayed = false, quiet = true, rulesKnown = true))
         assertTrue("提醒设置还没拿到: 宁可多 ack", LinkPolicy.needsAck(ringing = true, replayed = false, quiet = true, rulesKnown = false))
+    }
+
+    // 后台安静 (#2224): 界面全走了才让服务端停发界面帧, 第一个界面回来立刻恢复, 中间增减不重复发
+    @Test fun quietTurnsOnlyAtEdges() {
+        assertEquals(true, LinkPolicy.quietTurn(1, 0))
+        assertEquals(false, LinkPolicy.quietTurn(0, 1))
+        assertNull(LinkPolicy.quietTurn(1, 2))
+        assertNull(LinkPolicy.quietTurn(2, 1))
+        assertNull(LinkPolicy.quietTurn(0, 0))
+    }
+
+    @Test fun quietFrameMatchesProtocol() {
+        val on = JSONObject(Frames.quiet(true))
+        assertEquals("quiet", on.getString("t"))
+        assertTrue(on.getBoolean("on"))
+        assertFalse(JSONObject(Frames.quiet(false)).getBoolean("on"))
     }
 }
