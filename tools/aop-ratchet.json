@@ -831,7 +831,9 @@
     "server/src/mail/actions.ts": "plugin.action.run",
     "protocol/src/v1/plugin-cloud-agent-registry.ts": "cloud-agent.registry.cache",
     "server/src/cloud-agent/registry.ts": "cloud-agent.registry.cache",
-    "client/web/src/core/ca-registry.ts": "cloud-agent.registry.cache"
+    "client/web/src/core/ca-registry.ts": "cloud-agent.registry.cache",
+    "protocol/src/v1/cloud-agent-runs.ts": "cloud-agent.runs.store",
+    "client/web/src/core/ca-runs.ts": "cloud-agent.runs.store"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",
