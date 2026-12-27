@@ -67,7 +67,7 @@ async function setup(withMirror: boolean, trendAt = T0 + 86_400_000) {
   const svc = new GithubService({ TOKEN_SECRET: "s" } as never, m.sql, kv.storage, { sources: () => [] } as never, () => OWNER);
   await svc.secrets.put(OWNER, "tok", "me", ["repo"]);
   await kv.storage.put(KV_GITHUB_PICKS, { picks: ["o/r"], hidden: [] });
-  await kv.storage.put("githubTrend", { cmtDone: true, iDone: true, pDone: true, at: trendAt });
+  await kv.storage.put("githubTrend", { cmtDone: true, iDone: true, pDone: true, v: 1, at: trendAt });
   // 同 Hub 的 init (#1751): 启用了的账号先补齐表, 之后同步不碰表结构
   svc.schema([OWNER], [OWNER]);
   const t = chatCore();

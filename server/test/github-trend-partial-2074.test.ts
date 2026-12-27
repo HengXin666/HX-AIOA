@@ -39,7 +39,7 @@ test("走势部分失败: 拿到的照写, star 不被当成取消删掉, 没拿
   const store = new TrendStore(kv.storage, sql);
   // 上一轮好好拉到过的 star
   await store.put([{ k: "star:x/y", kind: "star", ts: NOW - 50 * HOUR, body: { repo: "x/y", url: "s", d: "", s: 1 } }], true, NOW - 50 * HOUR);
-  const st: TrendState = { at: NOW - 4 * HOUR, cmtDone: true, ia: "I1", iDone: false, pDone: false };
+  const st: TrendState = { at: NOW - 4 * HOUR, cmtDone: true, ia: "I1", iDone: false, pDone: false, v: 1 };
   const asked: TrendVars[] = [];
   await trendStep(store, "t", st, NOW, 4, async (_t, v) => (asked.push(v), { data: { viewer: VIEWER }, errors: ERRORS }));
   assert.equal(asked.length, 1, "有部分失败就不再往下翻");
@@ -125,4 +125,35 @@ test("协议 githubTrendSync: none / ok / stale / partial (partial 压过 stale)
   assert.equal(githubTrendSyncLabel(githubTrendSync({ syncedAt: t }, t + 3 * HOUR), fmt), "停在 12-27 17:34 · 落后 3 小时");
   assert.equal(githubTrendSyncLabel(githubTrendSync({ syncedAt: t, errors: [{ part: "comments", message: "x" }] }, t), fmt), "同步失败 (评论) · 上次成功 12-27 17:34");
   assert.equal(githubTrendSyncLabel(githubTrendSync({}, t)), "还没同步过");
+});
+
+test("断档补齐: 离上次超过 6 小时或旧状态, Issue / PR / 评论从最新重翻到上次之前一天, 翻完清掉 backTo; 首次与连续的不重翻", async () => {
+  const { TREND_STATE_V, needsRefill } = await import("../src/github/trend");
+  const done = { cmtDone: true, iDone: true, pDone: true };
+  assert.equal(needsRefill({ cmtDone: false }, NOW), false, "从没拉过: 走首次回补");
+  assert.equal(needsRefill({ ...done, at: NOW - HOUR, v: TREND_STATE_V }, NOW), false, "连续拉: 不重翻");
+  assert.equal(needsRefill({ ...done, at: NOW - HOUR }, NOW), true, "修好前的旧状态补一次");
+  assert.equal(needsRefill({ ...done, at: NOW - 7 * HOUR, v: TREND_STATE_V }, NOW), true, "断了 7 小时");
+  const store = new TrendStore(memKv().storage, memSql());
+  const last = NOW - 50 * HOUR;
+  const st: TrendState = { ...done, at: last, v: TREND_STATE_V, ia: "old", pa: "old", before: "old" };
+  const asked: TrendVars[] = [];
+  const page = (oldest: number) => ({
+    ...VIEWER,
+    back: {
+      issueContributions: { pageInfo: { endCursor: "I2", hasNextPage: true }, nodes: [{ occurredAt: new Date(oldest).toISOString(), issue: item("I_gap", new Date(oldest).toISOString()) }] },
+      pullRequestContributions: { pageInfo: { endCursor: "P2", hasNextPage: true }, nodes: [{ occurredAt: new Date(oldest).toISOString(), pullRequest: item("PR_gap", new Date(oldest).toISOString(), { mergedAt: null }) }] },
+    },
+    recent: { pageInfo: { startCursor: "C2", hasPreviousPage: true }, nodes: [{ id: "IC_gap", createdAt: new Date(oldest).toISOString(), url: "c", pullRequest: null, repository: { nameWithOwner: "a/b" } }] },
+    older: { pageInfo: { startCursor: "C3", hasPreviousPage: true }, nodes: [{ id: "IC_old", createdAt: new Date(oldest).toISOString(), url: "c", pullRequest: null, repository: { nameWithOwner: "a/b" } }] },
+  });
+  // 第一页还在断档里, 第二页翻过了上次之前一天
+  await trendStep(store, "t", st, NOW, 4, async (_t, v) => (asked.push(v), { data: { viewer: page(asked.length === 1 ? NOW - 20 * HOUR : last - 30 * HOUR) } }));
+  assert.equal(asked[0].ia, undefined, "Issue 从最新一页重翻, 不接旧游标");
+  assert.equal(asked[0].bi && asked[0].bp, true);
+  assert.equal(asked[1].older, true, "评论往前翻");
+  assert.equal(asked.length, 2, "翻过上次之前一天就停");
+  assert.deepEqual([st.iDone, st.pDone, st.cmtDone, st.backTo], [true, true, true, undefined]);
+  const ids = (await store.since(0)).map((r) => r.k);
+  assert.ok(ids.includes("I_gap") && ids.includes("PR_gap") && ids.includes("IC_gap"), "断档里的 Issue / PR / 评论补进来了");
 });

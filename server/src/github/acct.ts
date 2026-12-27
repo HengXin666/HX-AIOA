@@ -28,7 +28,7 @@ import { type HeatState, HeatYears, KV_HEAT_STATE, backfillOf, backfillStep, emp
 import { type LegacyHeat, commitsByDate, dateIn, heatDates } from "./heatmap";
 import { HistoryFail, fetchHistory, historyTtl } from "./history";
 import { calendarStep } from "./calendar";
-import { type TrendState, TrendStore, emptyTrend, footprintOf, seriesOf, trendDone, trendOf, trendSince, trendStep } from "./trend";
+import { type TrendState, TrendStore, emptyTrend, footprintOf, seriesOf, needsRefill, trendDone, trendOf, trendSince, trendStep } from "./trend";
 import { GithubStore, emptyMeta, repoKey } from "./store";
 import type { Kv } from "./ns";
 import { HookFresh } from "./hook-fresh";
@@ -260,7 +260,7 @@ export class GithubAcct {
   /** 走势该不该拉: 手动, 没补完历史, 或离上次超过 TREND_SNAP_MS。 */
   async trendDue(force: boolean, now: number): Promise<{ st: TrendState; due: boolean }> {
     const st = (await this.storage.get<TrendState>(KV_TREND)) ?? emptyTrend();
-    return { st, due: force || !trendDone(st) || now - (st.at ?? 0) >= TREND_SNAP_MS };
+    return { st, due: force || !trendDone(st) || needsRefill(st, now) || now - (st.at ?? 0) >= TREND_SNAP_MS };
   }
 
   /**

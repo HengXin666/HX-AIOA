@@ -40,6 +40,8 @@ Hub 的 `cron halfHourly` 用总览令牌问账号的 hxoad `GET /v1/github/dail
 
 两端判断快照新不新鲜用协议 `githubTrendSync` / `githubTrendSyncLabel` (`protocol/src/v1/github.ts`, 切点 `github.trend.sync` 的 `core:`): 超过 `GITHUB_TREND_STALE_MS` (2 小时) 为 `stale` ("停在 12-27 17:34 · 落后 5 小时"), 走势带 `errors` 为 `partial` ("同步失败 (评论) · 上次成功 12-27 17:34", 压过 `stale`), 没有 `syncedAt` 为 `none`; 服务端每日动态与单仓库走势视图只在 `stale` / `partial` 时把这句写进提交柱的说明。
 
+- 断档补齐 (#2074): 走势平时只看最近 50 条我开的 Issue / PR 与最近 100 条评论; 离上次拉超过 6 小时 (`TREND_GAP_MS`), 或 #2074 之前停更的旧状态 (没有 `v`, 往回 7 天), 从最新一页把我开的 Issue / PR 与评论重翻到上次之前一天 (`backTo`), 每 30 分钟一轮接着翻, 翻完照旧 3 小时一刷。
+
 ## 签名读关注清单 (#1376)
 
 hxoad 读 Hub 的关注仓库清单, 口径照 hxoad v2.31.0 已发版的实现, hxoad 不改。服务端 `server/src/hxoa/tracked.ts`, 协议 `githubTrackedSignText` / `GithubTrackedResult` (`protocol/src/v1/github.ts`), `HXOA_TS_HEADER` (`protocol/src/v1/plugin-hxoa-push.ts`)。
