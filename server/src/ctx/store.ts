@@ -124,7 +124,7 @@ export class CtxStore {
   }
 
   /** 排着队的转发, 先来先到。 */
-  queued(gid: string): Bridge[] { return this.opens(gid).filter((r) => r.state === "queued"); }
+  queued(gid: string): Bridge[] { return this.bm.all(this.bo.opensOf(gid)).filter((r) => r.state === "queued"); } // 按令牌装 (#1910), 同 opens(gid)
 
   /** 有排队的令牌: 坑位空出来时逐把放。 */
   queuedGrants(): string[] { return [...new Set(this.bo.opens().filter((r) => r.state === "queued").map((r) => r.gid))]; }
@@ -147,12 +147,12 @@ export class CtxStore {
   bridgeByMid(gateway: string, mid: string): Bridge | null { return mid ? this.bm.over(this.bo.byMid(gateway, mid) ?? this.ov(this.fr((r) => r.gateway === gateway && r.mid === mid)[0] ?? this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gateway = ? AND mid = ? AND mid != ''", gateway, mid).toArray()[0])) : null; }
 
   /** 这次回复要一起回的最早那次转发 (同一令牌同一网关同一群, 还没回, 不晚于 b); 网关把插话并成一回合时从它起收回复 (#674); 别的群是别的对话 (#723)。 */
-  bridgeFirst(b: Bridge): Bridge { return this.opens(b.gid).find((r) => r.gateway === b.gateway && r.room === b.room && r.state === "forwarded" && r.at <= b.at && r.mid !== "") ?? b; }
+  bridgeFirst(b: Bridge): Bridge { return this.bm.all(this.bo.opensOf(b.gid)).find((r) => r.gateway === b.gateway && r.room === b.room && r.state === "forwarded" && r.at <= b.at && r.mid !== "") ?? b; }
 
   /** 回复落定: 这一次与同一令牌在同一群在它之前还没回的转发一起标 (网关会把插话并成一条回复)。 */
   bridgeDone(b: Bridge, state: BridgeState, reason: string, now = Date.now(), hold = false): void {
     // 记叠层 (#1648 盯梢, #1869 落定与出错也记): 同改前 UPDATE 命中的几行 (内存里开着的, 同令牌同网关同群, 等回调, 不晚于 b), 不写库
-    if (this.vp.can(now)) return void (this.held(this.vp.hold(this.bo.opens(now).filter((r) => r.gid === b.gid && r.gateway === b.gateway && r.room === b.room && r.state === "forwarded" && r.at <= b.at), b, state, now, reason)), state === "watching" && this.bm.watched(b.gid, b.gateway, b.mid, now));
+    if (this.vp.can(now)) return void (this.held(this.vp.hold(this.bo.opensOf(b.gid, now).filter((r) => r.gid === b.gid && r.gateway === b.gateway && r.room === b.room && r.state === "forwarded" && r.at <= b.at), b, state, now, reason)), state === "watching" && this.bm.watched(b.gid, b.gateway, b.mid, now));
     this.vp.land((r) => this.wrote(writeBridge(this.sql, undefined, r)!), (r) => r.gid === b.gid); // 只在内存的占坑先进库, 同改前按状态的写一起命中
     if (hold && state === "watching") return void (this.hd.hold(b, state, now), this.bm.watched(b.gid, b.gateway, b.mid, now), this.onTasks?.(b.gid));
     this.wrote((this.flushHeld(), this.sql).exec<Bridge>(`UPDATE ${GOPEN} SET state = ?, reason = ?, done = ?, turn = ? WHERE gid = ? AND ${OPEN} AND gateway = ? AND room = ? AND state = 'forwarded' AND at <= ?${this.vp.notIn(b.gid)} RETURNING *`, state, reason, now, b.mid, b.gid, b.gateway, b.room, b.at, ...this.vp.notInArg(b.gid)));

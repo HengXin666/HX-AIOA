@@ -145,9 +145,9 @@ export class BridgeOpen {
     return [...opens, ...settled.filter((r) => r.at > at || r.done > done)].sort((a, b) => a.at - b.at);
   }
 
-  /** 回调按网关消息 id 找: 开着的与刚落定的里找, 找不到返回 undefined (调用方回库里读)。 */
-  byMid(gateway: string, mid: string, now = Date.now()): Bridge | undefined {
-    for (const r of this.load(now).values()) if (r.gateway === gateway && r.mid === mid) return r;
+  /** 回调按网关消息 id 找: 开着的与刚落定的里找, 找不到返回 undefined (调用方回库里读); 整表没装时只看按令牌装过的, 不为一次回调整表装 (#1910), 调用方按 (gateway, mid) 读一行。 */
+  byMid(gateway: string, mid: string): Bridge | undefined {
+    for (const r of this.open?.values() ?? [...this.byGid.values()].flatMap((m) => [...m.values()])) if (r.gateway === gateway && r.mid === mid) return r;
     for (const r of this.settled.values()) if (r.gateway === gateway && r.mid === mid) return r;
     return undefined;
   }
