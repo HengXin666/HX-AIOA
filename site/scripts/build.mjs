@@ -5,7 +5,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { page } from "../src/layout.mjs";
 import { home } from "../src/home.mjs";
-import { features, plugins, docs, changelog, community, download } from "../src/pages.mjs";
+import { features } from "../src/features.mjs";
+import { plugins, docs, changelog, community, download } from "../src/pages.mjs";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = join(SITE, "dist");
@@ -22,8 +23,8 @@ const DESC = "一个人的 All In One App: 消息总线 + Agent, 万物皆插件
 
 const ROUTES = [
   { path: "", cur: "home", title: "HX-AIOA · 一条长连接, 一个入口", body: (b) => home(b, c) },
-  { path: "features/", cur: "features", title: "能力 · HX-AIOA", body: () => features() },
-  { path: "plugins/", cur: "plugins", title: "插件市场 · HX-AIOA", body: () => plugins(c) },
+  { path: "features/", cur: "features", title: "能力 · HX-AIOA", body: (b) => features(b, c) },
+  { path: "plugins/", cur: "plugins", title: "插件市场 · HX-AIOA", body: (b) => plugins(b, c) },
   { path: "docs/", cur: "docs", title: "文档 · HX-AIOA", body: () => docs() },
   { path: "changelog/", cur: "changelog", title: "更新日志 · HX-AIOA", body: () => changelog(c) },
   { path: "community/", cur: "community", title: "社区 · HX-AIOA", body: () => community(c) },
@@ -32,19 +33,20 @@ const ROUTES = [
 
 rmSync(DIST, { recursive: true, force: true });
 mkdirSync(join(DIST, "assets"), { recursive: true });
-copyFileSync(join(SITE, "src", "style.css"), join(DIST, "assets", "style.css"));
-const link = `<link rel="stylesheet" href="${base}assets/style.css">`;
+const CSS = ["tokens.gen.css", "style.css"];
+for (const f of CSS) copyFileSync(join(SITE, "src", f), join(DIST, "assets", f));
+const link = CSS.map((f) => `<link rel="stylesheet" href="${base}assets/${f}">`).join("");
 for (const r of ROUTES) {
   const out = join(DIST, r.path, "index.html");
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, page({ base, cur: r.cur, title: r.title, desc: DESC, body: r.body(base), meta, css: link }));
 }
 writeFileSync(join(DIST, "404.html"), page({ base, cur: "", title: "找不到页面 · HX-AIOA", desc: DESC, meta, css: link,
-  body: `<div class="wrap final"><h1>404</h1><p class="lead" style="margin:0 auto">这一页走丢了。</p><div class="cta"><a class="btn primary" href="${base}">回首页</a></div></div>` }));
+  body: `<section class="final"><div class="wrap"><h1>404</h1><p class="lead">这一页走丢了。</p><div class="cta"><a class="btn default" href="${base}">回首页</a></div></div></section>` }));
 
 // 单文件预览: 链接写成 #/路由/锚点, 小脚本按 hash 切换段落
 const pb = "#/";
-const css = `<style>${readFileSync(join(SITE, "src", "style.css"), "utf8")}</style>`;
+const css = `<style>${CSS.map((f) => readFileSync(join(SITE, "src", f), "utf8")).join("\n")}</style>`;
 const mains = ROUTES.map((r) => `<div data-route="${r.path}" hidden>${r.body(pb)}</div>`).join("\n");
 const router = `<script>
 (()=>{const show=()=>{const h=decodeURIComponent(location.hash.slice(2));const i=h.indexOf('#');const p=i<0?h:h.slice(0,i);const a=i<0?'':h.slice(i+1);
