@@ -137,6 +137,7 @@ export * from "./v1/agent-gui";
 export * from "./v1/ctx";
 export * from "./v1/mention-batch";
 export * from "./v1/gateway-online";
+export * from "./v1/msg-reveal";
 export * from "./v1/agent-board";
 export * from "./v1/agent-handoff";
 export * from "./v1/kb";

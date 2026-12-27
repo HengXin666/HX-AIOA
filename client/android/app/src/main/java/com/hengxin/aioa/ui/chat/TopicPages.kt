@@ -27,6 +27,8 @@ import com.hengxin.aioa.kit.ChatRoomState
 import com.hengxin.aioa.kit.Who
 import com.hengxin.aioa.kit.WhoKind
 import com.hengxin.aioa.proto.Reactions
+import com.hengxin.aioa.proto.RevealLocal
+import com.hengxin.aioa.proto.RevealPlace
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ChatPage
@@ -42,7 +44,10 @@ import com.hengxin.hxui.KitLoading
 import com.hengxin.hxui.PageAction
 import com.hengxin.hxui.PageFrame
 import com.hengxin.hxui.TextDialog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 // 议题列表页与议题内页 (#833): 取数在 TopicState, 画法在 pages 的 TopicViews / TopicRoomViews, 消息行复用群聊的 GroupRoom / GroupHandler / GroupBody
@@ -89,6 +94,7 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
     var topic by remember(id) { mutableStateOf(tps.lists[group]?.firstOrNull { it.id == id }) }
     var loaded by remember(id) { mutableStateOf<List<ServerFrame.Msg>>(emptyList()) }
     var head by remember(id) { mutableStateOf(false) }
+    var ready by remember(id) { mutableStateOf(false) }
     var error by remember(id) { mutableStateOf<String?>(null) }
     var edits by remember(id) { mutableStateOf<List<TopicEdit>?>(null) }
     var panelOpen by rememberSaveable(id) { mutableStateOf(true) }
@@ -98,10 +104,24 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
     // 谁贴了 (#999): 消息序号与点开的那种表情
     var whoFor by remember { mutableStateOf<Pair<Long, String>?>(null) }
     val reload: suspend () -> Unit = {
-        tps.page(group, id).onSuccess { (t, msgs) -> topic = t; loaded = msgs; head = msgs.isEmpty(); error = null }.onFailure { error = it.message }
+        tps.page(group, id).onSuccess { (t, msgs) -> topic = t; loaded = msgs; head = msgs.isEmpty(); error = null; ready = true }.onFailure { error = it.message }
         tps.edits(group, id).onSuccess { edits = it }
     }
     LaunchedEffect(id) { reload() }
+    // 定位 (#2126, 切点 ui.chat.message.reveal, 同 Web): 打开议题时带的 seq 或议题里点的引用; 没加载就往前取, 在别处换过去, 取不到给原因
+    LaunchedEffect(tps.focus, ready) {
+        val seq = tps.focus?.takeIf { ready } ?: return@LaunchedEffect
+        tps.focus = null
+        val local = { RevealLocal(loaded.any { it.seq == seq }, !head, loaded.firstOrNull()?.seq) }
+        val end = runReveal(RevealPlace(group, id), seq, local, { withContext(Dispatchers.IO) { ChatHistory(context).probe(seq) } }) { limit ->
+            tps.page(group, id, loaded.firstOrNull()?.seq, limit).onSuccess { (_, older) -> head = older.size < limit; loaded = (older + loaded).distinctBy { it.seq } }
+        }
+        when (end) {
+            RevealEnd.Here -> repeat(FOCUS_TRIES) { gr.idOfSeq(seq)?.let { room.focus(it); return@LaunchedEffect }; delay(FOCUS_POLL_MS) }
+            is RevealEnd.Elsewhere -> g.revealAt(end.to, seq)
+            is RevealEnd.Miss -> revealMiss(end) { tps.focus = seq }
+        }
+    }
     // 进行中的回合卡在插件后端时不在消息里 (#22166): 打开议题时取一次这个群的, 之后跟长连接的临时帧
     LaunchedEffect(group, id) { g.live.load(group) }
     // reaction 帧 (#999): 群流那份由 GroupReactions 换, 议题自己拉的 loaded 在这里换
@@ -178,7 +198,7 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
             if (head) return
             scope.launch { tps.page(group, id, first).onSuccess { (_, older) -> head = older.isEmpty(); loaded = (older + loaded).distinctBy { it.seq } } }
         }
-        override fun onQuote(quoted: String) { seqOf(quoted)?.let(::toGroup) }
+        override fun onQuote(quoted: String) { seqOf(quoted)?.let { tps.focus = it } }
     }
     val t = topic
     val now = rememberNow()
@@ -232,3 +252,7 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
         KitConfirm(true, "删除这条消息?", onConfirm = { g.remove(m, MessageDb.LOCAL_MODE); removing = null }, onDismiss = { removing = null }, description = "只从本机删除, 议题里其他人仍能看到。", action = "删除", danger = true)
     }
 }
+
+// 拉到原消息后等议题列表重排出那一行再滚过去
+private const val FOCUS_TRIES = 20
+private const val FOCUS_POLL_MS = 30L

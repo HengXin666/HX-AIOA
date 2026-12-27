@@ -1,16 +1,13 @@
 import { useEffect, type RefObject } from "react";
-import { PATH_EVENTS_BY_SEQS, QUERY_SEQS, type EventsBySeqs } from "@hx-aioa/protocol";
+import { PATH_EVENTS_BY_SEQS, QUERY_SEQS, REVEAL_TEXT, revealStep, type EventsBySeqs, type RevealLocal, type RevealPlace as Place } from "@hx-aioa/protocol";
 import { nav } from "../../app/router";
 import { api } from "../../core/auth";
 import { chats, groupOf, type Message } from "../../core/chats";
 import { topics } from "../../core/topics";
 import { kitToast } from "../kit";
 import { goToMsg } from "./BridgeConv";
-import { REVEAL_TEXT, revealStep, type Local, type Place } from "./reveal-model";
 
-// 往前一次取多少条, 连取几次 (#2118): 不在本地的引用一般就在前几十条, 一次 100 条 (服务端默认页大小) 少来回; 10 次 (约 1000 条群流) 还没到就停下给 "继续加载"
-const JUMP_PAGE = 100;
-const JUMP_MAX = 10;
+// 往前一次取多少, 连取几次, 什么时候算找不到都在协议 revealStep (#2126, 与安卓同一份样例): 一次按差值取到目标, 每次最多到服务端上限
 const TOAST_ID = "aioa-reveal";
 const WAIT_MS = 250;
 
@@ -27,17 +24,17 @@ async function placeOf(seq: number): Promise<Place | null> {
   return at;
 }
 
-function localOf(p: Place, seq: number): Local & { oldest: number | undefined } {
+function localOf(p: Place, seq: number): RevealLocal {
   if (p.topic !== undefined) {
     const d = topics.detail(p.topic);
     return { has: Boolean(d?.messages.some((m) => m.seq === seq)), more: d ? d.more : true, oldest: d?.messages[0]?.seq };
   }
   const t = chats.thread(p.channel);
-  return { has: Boolean(t?.items.some((m) => m.seq === seq)), more: t ? !t.synced || t.more : true, oldest: t?.cursor ?? t?.items[0]?.seq };
+  return { has: Boolean(t?.items.some((m) => m.seq === seq)), more: t ? !t.synced || t.more : true, oldest: t?.cursor ?? t?.items[0]?.seq, cleared: chats.meta(p.channel)?.cleared || undefined };
 }
 
-const pageOf = (p: Place, oldest: number | undefined): Promise<void> =>
-  p.topic !== undefined ? topics.open(p.channel, p.topic, oldest, JUMP_PAGE) : chats.loadThread(p.channel, JUMP_PAGE);
+const pageOf = (p: Place, oldest: number | undefined, limit: number): Promise<void> =>
+  p.topic !== undefined ? topics.open(p.channel, p.topic, oldest, limit) : chats.loadThread(p.channel, limit);
 
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -67,7 +64,7 @@ export async function revealMsg(here: Place, seq: number): Promise<void> {
   }
   for (let pages = 0; ; pages++) {
     const local = localOf(here, seq);
-    const step = revealStep(here, at, local, pages, JUMP_MAX);
+    const step = revealStep(here, at, local, seq, pages);
     if (step.kind === "go") {
       kitToast.dismiss(TOAST_ID);
       const to = step.to;
@@ -79,7 +76,7 @@ export async function revealMsg(here: Place, seq: number): Promise<void> {
       return;
     }
     if (step.kind === "gone") {
-      kitToast(REVEAL_TEXT.gone, { id: TOAST_ID });
+      kitToast(REVEAL_TEXT[step.why], { id: TOAST_ID });
       return;
     }
     if (step.kind === "limit") {
@@ -88,7 +85,7 @@ export async function revealMsg(here: Place, seq: number): Promise<void> {
     }
     if (pages === 0) kitToast.loading(REVEAL_TEXT.loading, { id: TOAST_ID });
     try {
-      await pageOf(here, local.oldest);
+      await pageOf(here, local.oldest, step.limit);
     } catch (e) {
       kitToast.error(`${REVEAL_TEXT.failed}: ${(e as Error).message}`, { id: TOAST_ID, retry: () => revealMsg(here, seq) });
       return;
@@ -96,6 +93,11 @@ export async function revealMsg(here: Place, seq: number): Promise<void> {
     // 同一页已在取 (另一处触发的翻页) 时先等它落地
     if (localOf(here, seq).oldest === local.oldest) await wait(WAIT_MS);
   }
+}
+
+/** 点去 href 定位 seq 的链接时 (#2126): 地址变了由那页的 useRevealFocus 定位, 已在这个地址 (地址不变不会再触发) 就在这里走 revealMsg */
+export function revealOnSame(href: string, here: Place, seq: number): void {
+  if (location.hash === href) requestAnimationFrame(() => void revealMsg(here, seq));
 }
 
 /** 消息所在的地方: 议题里的消息是那个议题, 其余是它的群流 */

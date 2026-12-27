@@ -177,6 +177,9 @@ test("ctx watch --poll 长轮询: 带游标与过滤取批, 空批跟上服务�
     assert.equal(polls[1].query.cursor, "3");
     assert.equal(savedCursor(dir), 9);
     assert.equal(wsReqs(srv).length, 0);
+    // 显式 --poll 的长轮询带回落原因 poll 与调用方 (#2130)
+    assert.equal(polls[0].headers["x-aioa-relay-fallback"], "poll");
+    assert.equal(polls[0].headers["x-aioa-caller"], "watch");
   } finally {
     await srv.close();
   }
@@ -190,6 +193,45 @@ test("ctx watch 服务端没有全局流: WS 握手失败退回长轮询, 也是
     assert.match(r.stderr, /WS 连不上, 改用长轮询/);
     assert.match(r.stderr, /服务端还没有全局消息流/);
     assert.equal(r.stdout, "");
+  } finally {
+    await srv.close();
+  }
+});
+
+test("ctx watch WS 握手失败回落长轮询 (#2130): 长轮询带 ws_down 与调用方, 到期回去再试 WS, 连上后不再长轮询", async () => {
+  const { srv, dir } = await setup(
+    async ({ path, query }) => {
+      if (path !== STREAM) return undefined;
+      await new Promise((r) => setTimeout(r, 100));
+      return { json: { events: [], cursor: Number(query.cursor ?? 0), head: HEAD } };
+    },
+    (s, _n, q) => replay(s, q.query),
+  );
+  // 第一次握手回 404 (部署 / 重启那一刻), 之后照常升级
+  const [orig] = srv.srv.listeners("upgrade");
+  srv.srv.removeAllListeners("upgrade");
+  let first = true;
+  srv.srv.on("upgrade", (req, socket) => {
+    if (!first) return orig(req, socket);
+    first = false;
+    srv.reqs.push({ method: "WS", path: new URL(req.url, "http://x").pathname, query: {}, headers: req.headers });
+    socket.end("HTTP/1.1 503 Service Unavailable\r\n\r\n");
+  });
+  try {
+    const r = await run(dir, srv.base, ["ctx", "watch", "--timeout", "3"], { HXAIOA_WS_RETRY_MS: "800" });
+    assert.equal(r.code, 2, r.stderr);
+    assert.match(r.stderr, /改用长轮询, .* 分钟后再试 WS/);
+    assert.deepEqual(lines(r.stdout).map((e) => e.cursor), [1, 2, 3]);
+    const polls = srv.reqs.filter((q) => q.method === "GET" && q.path === STREAM);
+    assert.ok(polls.length > 0);
+    for (const q of polls) {
+      assert.equal(q.headers["x-aioa-relay-fallback"], "ws_down");
+      assert.equal(q.headers["x-aioa-caller"], "watch");
+    }
+    const ws = wsReqs(srv);
+    assert.equal(ws.length, 2);
+    // 第二次 WS 连上之后没有再长轮询
+    assert.ok(srv.reqs.lastIndexOf(polls.at(-1)) < srv.reqs.indexOf(ws[1]));
   } finally {
     await srv.close();
   }

@@ -1,0 +1,21 @@
+{
+  "说明": "跳到原消息 (#2118 #2126, 切点 ui.chat.message.reveal) 的共用用例: 协议 revealStep, Web reveal.check.ts 与安卓 MsgRevealTest 读同一份; 每条的 in 盖在 base 上, out 是下一步; 群 100014 与议题 29530 是议题#29530 的现场",
+  "base": { "here": { "channel": "100014" }, "at": { "channel": "100014" }, "local": { "has": false, "more": true }, "target": 28757, "pages": 0 },
+  "cases": [
+    { "name": "已在本地就高亮", "in": { "local": { "has": true, "more": true } }, "out": { "kind": "flash" } },
+    { "name": "在本群但没加载: 往前取, 不报不在记录里", "in": { "local": { "has": false, "more": true, "oldest": 28779 } }, "out": { "kind": "page", "limit": 100 } },
+    { "name": "差得多: 一次取到目标再多 20 条", "in": { "local": { "has": false, "more": true, "oldest": 29057 } }, "out": { "kind": "page", "limit": 320 } },
+    { "name": "差得更多: 一次最多取服务端上限 500", "in": { "local": { "has": false, "more": true, "oldest": 40000 } }, "out": { "kind": "page", "limit": 500 } },
+    { "name": "线程还是空的先取一页", "in": {}, "out": { "kind": "page", "limit": 100 } },
+    { "name": "议题里同样往前取, 上限是议题的 200", "in": { "here": { "channel": "100014", "topic": 29530 }, "at": { "channel": "100014", "topic": 29530 }, "local": { "has": false, "more": true, "oldest": 30000 }, "pages": 2 }, "out": { "kind": "page", "limit": 200 } },
+    { "name": "连取 10 页还没到: 停下给继续加载", "in": { "local": { "has": false, "more": true, "oldest": 40000 }, "pages": 10 }, "out": { "kind": "limit" } },
+    { "name": "第 9 页还可以接着取", "in": { "local": { "has": false, "more": true, "oldest": 40000 }, "pages": 9 }, "out": { "kind": "page", "limit": 500 } },
+    { "name": "翻到头也没有才说找不到", "in": { "local": { "has": false, "more": false }, "pages": 3 }, "out": { "kind": "gone", "why": "gone" } },
+    { "name": "原消息在议题里: 换到议题, 不在群流里白翻", "in": { "at": { "channel": "100014", "topic": 29530 } }, "out": { "kind": "go", "to": { "channel": "100014", "topic": 29530 } } },
+    { "name": "议题里引用群消息: 回群流定位", "in": { "here": { "channel": "100014", "topic": 29530 } }, "out": { "kind": "go", "to": { "channel": "100014" } } },
+    { "name": "别的群的消息: 换过去", "in": { "at": { "channel": "100008" } }, "out": { "kind": "go", "to": { "channel": "100008" } } },
+    { "name": "取不到: 撤回 / 删除 / 读不到", "in": { "at": null }, "out": { "kind": "gone", "why": "gone" } },
+    { "name": "取不到且在清空点之前: 说清是清空了", "in": { "at": null, "local": { "has": false, "more": true, "cleared": 29000 } }, "out": { "kind": "gone", "why": "cleared" } },
+    { "name": "清空点在原消息之前不算清空", "in": { "at": null, "local": { "has": false, "more": true, "cleared": 20000 } }, "out": { "kind": "gone", "why": "gone" } }
+  ]
+}

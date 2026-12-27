@@ -10,7 +10,7 @@ import { link } from "../../app/router";
 import { chats } from "../../core/chats";
 import { onPush } from "../../core/push-sync";
 import { mentionStore } from "../../core/mention-deliveries";
-import { goToMsg } from "./BridgeConv";
+import { revealOnSame } from "./reveal";
 import { KitNotice, KitOverlay, KitQuiet } from "../kit";
 import { TargetChat } from "./connect/ConnectLive";
 import { pollNote } from "./Mentions";
@@ -106,7 +106,7 @@ export function AgentChat({ channel, bot, poll, name, status, quote, at, onClose
           <>
             {seq !== undefined && (
               <Button asChild variant="ghost" size="sm">
-                <NavLink href={link("chat", channel, String(seq))} onClick={() => (onClose(), requestAnimationFrame(() => goToMsg(seq)))} data-agent-chat-locate="">
+                <NavLink href={link("chat", channel, String(seq))} onClick={onClose} onNav={() => revealOnSame(link("chat", channel, String(seq)), { channel }, seq)} data-agent-chat-locate="">
                   <LocateFixed />
                   在群里查看
                 </NavLink>

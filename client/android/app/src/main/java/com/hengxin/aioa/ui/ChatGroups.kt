@@ -22,6 +22,7 @@ import com.hengxin.aioa.ui.chat.ChatMeta
 import com.hengxin.aioa.ui.chat.GroupRoom
 import com.hengxin.aioa.ui.chat.OpenRead
 import com.hengxin.aioa.ui.chat.pageUnread
+import com.hengxin.aioa.ui.chat.revealIn
 import com.hengxin.aioa.ui.chat.plainPreview
 import com.hengxin.aioa.ui.chat.takeIn
 import kotlinx.coroutines.CoroutineScope
@@ -103,9 +104,10 @@ class ChatGroups(
     fun notify(msg: String) { error = msg }
     var syncing by mutableStateOf(false)
         private set
-    private var loadingOlder = false
+    var loadingOlder = false
+        private set
     private var cloudEnd = false
-    private val history = ChatHistory(context)
+    internal val history = ChatHistory(context)
     var onCleared: ((String, Long) -> Unit)? = null // 某个群被清空到 seq 时通知外层 (总览的今日消息等内存列表一起删)
     var onSettings: (JSONObject) -> Unit = {} // 账号设置下发时交给外层 (首页标签, #139)
 
@@ -252,24 +254,25 @@ class ChatGroups(
     }
 
     /** 上滑到顶时向前翻一页群流 (#1326, OLDER_PAGE 条): 先读本地库, 本地不够一页再向云端只要群流并落库。 */
-    fun loadOlder() {
+    /** 往前取 limit 条 (平时一页; 定位原消息时按 MsgReveal.limit 一次取到目标, #2126)。 */
+    fun loadOlder(limit: Int = Constants.OLDER_PAGE) {
         val key = open ?: return
         val first = messages.firstOrNull()?.seq ?: Long.MAX_VALUE
         if (loadingOlder || !hasMore) return
         loadingOlder = true
         scope.launch {
             val list = withContext(Dispatchers.IO) {
-                val local = db.inStream(key, Constants.OLDER_PAGE, first)
-                if (local.size >= Constants.OLDER_PAGE) return@withContext local
-                val remote = history.before(key, local.firstOrNull()?.seq ?: first, Constants.OLDER_PAGE - local.size)
+                val local = db.inStream(key, limit, first)
+                if (local.size >= limit) return@withContext local
+                val remote = history.before(key, local.firstOrNull()?.seq ?: first, limit - local.size)
                 remote.forEach { db.insert(it) }
                 // 云端也翻到头了才算没有更多
-                cloudEnd = remote.size < Constants.OLDER_PAGE - local.size
+                cloudEnd = remote.size < limit - local.size
                 remote.filter { it.deleted != MessageDb.DELETE_MODE && !db.isHidden(it.seq) } + local
             }
             if (open == key) {
                 messages.addAll(0, com.hengxin.aioa.ui.chat.GroupReactions.refetched(this@ChatGroups, list).filter { m -> messages.none { it.seq == m.seq } })
-                hasMore = !cloudEnd || list.size >= Constants.OLDER_PAGE
+                hasMore = !cloudEnd || list.size >= limit
             }
             loadingOlder = false
         }
@@ -319,18 +322,10 @@ class ChatGroups(
         }
     }
 
-    /** 点引用跳到原消息: 不在当前页就往前翻, 最多翻几页。 */
+    /** 点引用与各处定位跳到原消息 (#2126, 切点 ui.chat.message.reveal, 同 Web): 见 chat/RevealJump.kt 的 revealIn。 */
     fun jumpTo(seq: Long) {
-        scope.launch {
-            var tries = 0
-            while (messages.none { it.seq == seq } && hasMore && tries < MAX_JUMP_PAGES) {
-                loadOlder()
-                while (loadingOlder) kotlinx.coroutines.delay(JUMP_POLL_MS)
-                tries++
-            }
-            jump = if (messages.any { it.seq == seq }) seq else null
-            if (jump == null) error = "原消息已不在本地"
-        }
+        val key = open ?: return
+        scope.launch { revealIn(key, seq) }
     }
 
     /** 往前翻页直到已读位置之后的第一条在本地 (或翻完), 最多 pages 页。 */
@@ -505,7 +500,6 @@ class ChatGroups(
         const val GET = "GET"
         const val REPLY_EXCERPT = 200
         const val BUNDLE_TEXT = "[聊天记录] "
-        const val MAX_JUMP_PAGES = 5
         const val JUMP_POLL_MS = 30L
         const val OPEN_WAIT_TRIES = 40
     }
