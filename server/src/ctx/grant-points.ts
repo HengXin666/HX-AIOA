@@ -111,6 +111,8 @@ export type GrantPoints = TurnPoints & EvPoints & NoticePoints & DispatchPoints 
   "agent.read.guard": { in: { grant: CtxGrant; tasks: string[]; rooms: string[] }; out: { rooms: string[]; denied: { room: string; reason: string }[] } };
   // 议题范围 (#844): 只在议题里接入的令牌能读哪些议题, 能不能读群流; core 只它那个议题, 不读群流 (协议 ctxTopicReachCore)
   "agent.topic.reach": { in: { grant: CtxGrant; topic: Topic }; out: CtxTopicReach };
+  // 议题里 @ 调去别的议题的桥接 Agent (#2075): spoke 是它在这个议题发过言, idle 是它哪儿都没在跑; core 两者都真才跟回来 (协议 ctxTopicFollowCore)
+  "agent.topic.follow": { in: { grant: CtxGrant; topic: Topic; by: string; spoke: boolean; idle: boolean }; out: { follow: boolean } };
   // 外接令牌开 / 改 / 结议题 (#862): mine 是议题里有消息 @ 了它; core: 有 send 放行, 只读的只能改 @ 过它的议题的卡且不改状态 (协议 ctxTopicWriteCore)
   "agent.topic.write": { in: { grant: CtxGrant; room: string; op: TopicWriteOp; topic?: Topic; patch?: TopicPatch; mine: boolean }; out: { allow: boolean } };
   // 结议题时议题里的 Agent 删除或回到群里 (#881): issuer 是接入人在操作, owner 是群主; core 只放行这两者 (协议 topicReleaseCore)

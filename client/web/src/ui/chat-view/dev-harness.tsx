@@ -1,4 +1,4 @@
-import { MENTION_REASON, QUERY_BEFORE, QUERY_LIMIT, QUERY_STREAM, QUERY_UNREAD_AFTER, quotaLowText, quotaStuckText, quotaSwitchText, quotaTaskLine, registerNoticeText, type CtxChatBot, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
+import { MENTION_REASON, mentionTopicReason, QUERY_BEFORE, QUERY_LIMIT, QUERY_STREAM, QUERY_UNREAD_AFTER, quotaLowText, quotaStuckText, quotaSwitchText, quotaTaskLine, registerNoticeText, type CtxChatBot, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
 import { useTheme } from "@hx/ui/theme";
 import { KitToaster } from "../kit/feedback";
 import { TooltipProvider } from "@hx/ui/ui/tooltip";
@@ -189,7 +189,7 @@ if (CONV !== null) {
 }
 // &mention (#661 #672, 同安卓 MentionShotTest; #1295 排第 7 的 NeKo-PM 以前要输前缀才露出来): 我接入的 Grok 与 Hark 接了网关账号, 是桥接 (#861: Grok 网关连通是待命, Hark 网关被拦是离线并写原因) (进候选, @ 经网关转给它, 回复发回群); Claude Code (小明, 离线) 与 Codex (小红) 收 @; 我接入还没接入成功的 Gemini;
 // 我 @ 它们的消息下面有投递状态 (Grok 已送达, Codex 读不到这条, Claude Code 等它来取), 点开是临时对话
-const MENTION = Q.has("mention");
+const MENTION = Q.has("mention"), MENTION_TOPIC = Q.get("mention") === "topic", FIXED = Q.get("fix") !== "0"; // &mention=topic (#2075): 议题里 @ 被调去别的议题的 Agent, &fix=0 看修前
 const GROK_TARGET = { gateway: "abcd1234", agentId: "a_grok", accountId: "acc_g", projectId: "p_g" };
 const CLOUD_BOTS: typeof MOCK_BOTS = [
   { id: "ctx:ctx_grok", name: "Grok", label: "Grok", kind: "cloud-user", face: { product: "grok" }, product: "grok", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "bridge", target: GROK_TARGET, reach: { ok: true, at: NOW } },
@@ -221,7 +221,7 @@ if (MENTION) {
     ev(me, "@Hark 登录页报错帮看下原因", 0.8, { mentions: ["ctx:ctx_hark"] }),
     ev(src("ctx:ctx_hark", "Hark", "ctx"), "看了, 是登录接口返回 401 时没清旧令牌, 改 auth.ts 里的重试即可。", 0.5, { reply: { seq: 0, id: "e-hark", src: "HX", text: "@Hark 登录页报错帮看下原因" } }),
     // #752: 定时巡群 构建机器人 接了网关账号, @ 它马上转进它建定时任务的对话, 记为已处理 (已送达)
-    ev(me, "@构建机器人 今晚的构建先跑一遍", 0.3, { mentions: ["agent:k1"] }),
+    ev(me, "@构建机器人 今晚的构建先跑一遍", 0.3, { mentions: ["agent:k1"] }), ...(MENTION_TOPIC ? [ev(me, "@安卓开发-小推 自动分类就是填卡时自己填分类", 0.2, { mentions: ["ctx:ctx_xt"] }), ev(me, "@Codex 这边也看下", 0.1, { mentions: ["ctx:ctx_codex"] })] : []),
   );
 }
 const DELIVERY: Record<string, { id: string; name: string; state: string; reason?: string }[]> = {
@@ -231,7 +231,7 @@ const DELIVERY: Record<string, { id: string; name: string; state: string; reason
   ],
   "e-wait": [{ id: "ctx:ctx_claude", name: "Claude Code", state: "waiting", reason: MENTION_REASON.waiting }],
   "e-hark": [{ id: "ctx:ctx_hark", name: "Hark", state: "replied", reason: MENTION_REASON.replied }],
-  "e-patrol": [{ id: "agent:k1", name: "构建机器人", state: "delivered" }],
+  "e-patrol": [{ id: "agent:k1", name: "构建机器人", state: "delivered" }], "e-topic": [FIXED ? { id: "ctx:ctx_xt", name: "安卓开发-小推", state: "forwarded", reason: MENTION_REASON.forwarded } : { id: "ctx:ctx_xt", name: "安卓开发-小推", state: "failed", reason: MENTION_REASON.topic }], "e-topic2": [{ id: "ctx:ctx_codex", name: "Codex", state: "failed", reason: FIXED ? mentionTopicReason({ id: 28649, title: "推送头像" }) : MENTION_REASON.topic }],
   // &conv: 根下挂着谁的回复, 谁就是已回复 (没有 "送达失败" 底下却有回复的自相矛盾)
   "e-conv": [
     { id: "ctx:ctx_grok", name: "Grok", state: "replied", reason: MENTION_REASON.replied },
@@ -336,10 +336,10 @@ function route(url: URL, init?: RequestInit): unknown {
   if (topicHit !== undefined) return topicHit;
   if (path.endsWith(`/chats/${CH}`) && init?.method === "PATCH") return { chat: { channel: CH, title: "AIOA 开发群", members: 5, role: "owner", updated: NOW, ...JSON.parse(String(init.body)) } };
   if (path.endsWith(`/chats/${CH}/ctx`)) return { bots: BOTS, polls: [{ name: "构建机器人", sourceId: "agent:k1", ...(MENTION ? { taskTitle: "每晚跑一遍构建并报结果" } : {}) }] };
-  const status = /\/chats\/[^/]+\/mentions\/(\d+)$/.exec(path);
+  const status = /\/chats\/[^/]+\/mentions(?:\/(\d+))?$/.exec(path); // 批量问 (?seqs=) 与旧的单条问都认
   if (status) {
-    const m = MESSAGES.find((x) => x.seq === Number(status[1])) as { data: { title: string } } | undefined;
-    return { items: DELIVERY[CONV !== null ? "e-conv" : m?.data.title.includes("@Grok") ? "e-grok" : m?.data.title.includes("@Hark") ? "e-hark" : m?.data.title.includes("@构建机器人") ? "e-patrol" : "e-wait"] ?? [] };
+    const of = (seq: number) => { const m = MESSAGES.find((x) => x.seq === seq) as { data: { title: string } } | undefined; return DELIVERY[CONV !== null ? "e-conv" : m?.data.title.includes("@安卓开发-小推") ? "e-topic" : m?.data.title.includes("这边也看下") ? "e-topic2" : m?.data.title.includes("@Grok") ? "e-grok" : m?.data.title.includes("@Hark") ? "e-hark" : m?.data.title.includes("@构建机器人") ? "e-patrol" : "e-wait"] ?? []; };
+    return status[1] ? { items: of(Number(status[1])) } : { at: Object.fromEntries((url.searchParams.get("seqs") ?? "").split(",").filter(Boolean).map((x) => [x, of(Number(x))])) };
   }
   if (/\/events\/seq\/\d+\/reactions$/.test(path)) return {};
   if (path.includes("/cloud-agent")) return caRoute(path);
