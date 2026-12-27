@@ -429,9 +429,9 @@ export const bridgeCore =
     const svc = serviceOf(core, grant);
     await mineOf(svc, req.gateway);
     // #2040: 本地锁定检查与找人共用一次整份读, 移组改名第一次提交也拿它当基线 (带 rev, 落后照旧重读)
-    const wsP = svc.workspace(req.gateway);
-    wsP.catch(() => undefined);
-    await assertNotLocalLocked({ workspace: () => wsP }, req.gateway, { agentId: req.agentId });
+    let wsP: Promise<CloudAgentWorkspace> | undefined;
+    const wsOnce = () => (wsP ??= svc.workspace(req.gateway));
+    await assertNotLocalLocked(typeof svc.workspace === "function" ? { workspace: wsOnce } : svc, req.gateway, { agentId: req.agentId });
     // #1821: 带工作区接先收回没带工作区的旧接入并清 工作区没开 拒接; 取消重开 (reconnect) 照新接走, 不劝导不复用不过闸门
     await dropStale(core, grant.uid, req);
     const pending = req.reconnect ? undefined : unjoined(core, grant.uid, req, Date.now());
@@ -439,7 +439,7 @@ export const bridgeCore =
     // #1853: 系统自己挑人 (auto) 时同议题已有空闲 / 在干 / 待报到且额度可派的别人就复用它, 不再接新人; 点名 (#1929) 只认点名的人
     const held = req.auto ? await topicHeldUsable(core, grant, () => svc, req) : undefined;
     if (held) return { grant: held.g, delivered: true, reused: { name: held.b.name, state: held.b.state } };
-    const was = await wsP, before = findAgent(was, req.agentId) ?? (await svc.agent(req.gateway, req.agentId));
+    const was = await wsOnce(), before = findAgent(was, req.agentId) ?? (await svc.agent(req.gateway, req.agentId));
     // #1266: 复用与新接都先预检额度 (用完 402) 再过选人闸门 (忙, 叫不醒, 拒绝接活 409), 调度方据此换人; auto 再按 pickBlock 核额度 (#1929)
     const reading = await precheckQuota(core, grant, svc, req.gateway, before);
     if (!req.reconnect) agentGate(core, grant.uid, req.gateway, req.agentId, before);
