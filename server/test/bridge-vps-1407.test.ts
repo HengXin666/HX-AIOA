@@ -330,3 +330,63 @@ test("hxoa 切面: 只交给推送开着且在线的接入, 老版本 404 换下
   assert.deepEqual(await run(), {}, "都不行交给下一层");
   assert.deepEqual(tried, ["c2", "c3"]);
 });
+
+test("#1974 兜底按 hxoad 最后回音顺延: 20 分钟时回调一次, 31 分钟那次不醒; 之后没回音, 回音后 31 分钟照旧兜底取一轮", async () => {
+  const env = fresh();
+  const { a, hark } = await begin(env, onC1);
+  const T0 = Date.now();
+  await pre(a, T0 + 100);
+  add(env, "m1", "user", { text: "转发" });
+  add(env, "r1", "assistant", { text: "段0" });
+  const T1 = T0 + 30_000;
+  await a.hook(T1);
+  assert.equal(a.store.list()[0]?.vpsUntil, T1 + CTX_BRIDGE_TIMEOUT_MS);
+  add(env, "r2", "assistant", { text: "段1" });
+  const T2 = T1 + 20 * 60_000;
+  assert.deepEqual(await a.post(T2), { ok: true });
+  assert.equal(a.store.list()[0]?.vpsUntil, T2 + CTX_BRIDGE_TIMEOUT_MS, "顺延到回音后 31 分钟");
+  add(env, "r3", "assistant", { text: "段2" });
+  assert.equal(await a.alarm(), T2 + CTX_BRIDGE_TIMEOUT_MS, "31 分钟那次不醒 (至多白醒对齐), 兜底在回音后 31 分钟");
+  assert.deepEqual(texts(cardOf((await cards(a, hark))[0])), ["段0", "段1", "段2"], "兜底照旧取到新回复");
+  assert.equal(env.fires, 1);
+});
+
+test("#1974 冷行接回 hxoad: 回收后 hxoad 回调叫醒一次重建卡并重交, 之后的回调当场接, 只留 31 分钟兜底; hxoad 离线照旧 60 秒轮询", async () => {
+  for (const online of [true, false]) {
+    const env = fresh();
+    const { a, hark } = await begin(env, onC1);
+    const T0 = Date.now();
+    await pre(a, T0 + 100);
+    add(env, "m1", "user", { text: "转发" });
+    add(env, "r1", "assistant", { text: "段0" });
+    const T1 = T0 + 30_000;
+    await a.hook(T1);
+    assert.equal(env.handed.length, 1);
+    // DO 回收: 同一个库起新实例, 盯梢表从开着的回合推出冷行 (没有 vps)
+    const b = instance(env, online ? onC1 : () => null);
+    add(env, "r2", "assistant", { text: "段1" });
+    const T2 = T1 + 5 * 60_000;
+    await b.post(T2);
+    assert.equal(b.store.list()[0]?.cold, true, "回调先叫醒一次 (冷行还没重建)");
+    assert.equal(await b.alarm(), T2);
+    assert.equal(env.handed.length, 2, "重建后重交一次");
+    const w = b.store.list()[0]!;
+    if (!online) {
+      assert.equal(w.vps, undefined, "没人接: 留在轮询");
+      assert.equal(env.storage.alarm(), T2 + 60_000);
+      continue;
+    }
+    assert.equal(w.vps, "c1");
+    assert.equal(w.vpsUntil, T2 + CTX_BRIDGE_TIMEOUT_MS);
+    assert.equal(env.storage.alarm(), T2 + CTX_BRIDGE_TIMEOUT_MS, "只留兜底, 不再按节奏取");
+    const fires = env.fires;
+    add(env, "r3", "assistant", { text: "段2" });
+    assert.deepEqual(await b.post(T2 + 60_000), { ok: true });
+    assert.deepEqual(texts(cardOf((await cards(b, hark))[0])).slice(-1), ["段2"], "回调当场接上");
+    add(env, "u2", "user", { text: "下一句" });
+    assert.deepEqual(await b.post(T2 + 120_000), { ok: true, watching: false });
+    assert.equal(env.fires, fires, "接回后闹钟一次没响");
+    assert.equal(cardOf((await cards(b, hark))[0]).state, "done");
+    assert.deepEqual(texts(cardOf((await cards(b, hark))[0])), ["段0", "段1", "段2"]);
+  }
+});

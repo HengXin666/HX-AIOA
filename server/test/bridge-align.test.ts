@@ -50,15 +50,15 @@ test("几个回合在盯: 下次都落在同一刻度, 一次唤醒取完, 同�
   await r.watch("m3", T + 41_000, "p2");
   const due = r.store.list().map((w) => w.next);
   assert.deepEqual(due, [T + 7_000 + BRIDGE_POLL_MS, T + 2 * WAKE_GRID_MS, T + 2 * WAKE_GRID_MS], "第二个起对齐 (最多晚 60 秒)");
-  // 第一个回合先醒一次, 之后也落到刻度上
+  // 第一个回合先醒一次; 60 秒内到期的 m2, m3 这次一起走 (#1974), 之后都落到同一刻度上
   await fireBridge(() => r.svc, r.store, r.ctx, T + 67_000);
-  assert.equal(r.store.list().find((w) => w.mid === "m1")!.next, T + 3 * WAKE_GRID_MS);
+  assert.equal(r.seen.calls, 2, "m1 一次, m2 与 m3 同一会话只取一次");
+  assert.deepEqual(new Set(r.store.list().map((w) => w.next)), new Set([T + 3 * WAKE_GRID_MS]));
+  assert.equal(r.alarms["cloud-agent:bridge"], T + 3 * WAKE_GRID_MS, "原来 m2, m3 那一刻 (T + 2 刻度) 不用再醒");
   r.seen.calls = 0;
   r.seen.max = 0;
-  await fireBridge(() => r.svc, r.store, r.ctx, T + 2 * WAKE_GRID_MS);
-  assert.equal(r.seen.calls, 1, "m2, m3 同一会话只取一次");
   await fireBridge(() => r.svc, r.store, r.ctx, T + 3 * WAKE_GRID_MS);
-  assert.equal(r.seen.calls, 3, "三个回合同一刻醒: p1 与 p2 各取一次");
+  assert.equal(r.seen.calls, 2, "三个回合同一刻醒: p1 与 p2 各取一次");
   assert.deepEqual(new Set(r.store.list().map((w) => w.next)), new Set([T + 4 * WAKE_GRID_MS]));
   assert.equal(r.alarms["cloud-agent:bridge"], T + 4 * WAKE_GRID_MS);
 });
