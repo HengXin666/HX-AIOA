@@ -41,6 +41,8 @@ export class BridgeOpen {
   // #1943 二: 没有底时只装开着的; 装时叠层判成落定的先记着, 近 KEEP 内落定的那份头一次真要时 (全部群工作状态) 才扫, 按原顺序接上
   private overSettled: Bridge[] = [];
   // 整表落定的没装时按群装过的 (在线状态帧只问一个群), 同样靠 put 跟上写入
+  // 拉回叠层重装前装全的落定的 (#1943 三): 库里的行没变 (之后的写入靠 put 跟上), 重装时重新叠上叠层照用, 不再整读第二遍
+  private prev: { from: number; rows: Map<string, Bridge> } | null = null;
   private byRoom = new Map<string, { from: number; open: Map<string, Bridge>; settled: Map<string, Bridge> }>();
 
   // over: 库里读出的行叠上桥接叠层 (#1648, 库里 forwarded 实际已落定的); held: 叠层里叠好的整行 (落定的不在 ctx_bridge_settled 里, 按它补)
@@ -108,7 +110,11 @@ export class BridgeOpen {
     if (this.from !== Infinity) return;
     this.from = now - SETTLED_KEEP_MS;
     const later = this.settled;
-    this.settled = new Map(this.sql.exec<Bridge>(SETTLED_SQL, this.from).toArray().map((r) => [keyOf(r), { ...r }]));
+    const prev = this.prev && this.prev.from <= this.from ? this.prev : null;
+    this.prev = null;
+    this.settled = prev
+      ? new Map([...prev.rows.values()].map(this.over).filter((r) => !isOpen(r) && r.done > this.from && !open.has(keyOf(r))).map((r) => [keyOf(r), { ...r }]))
+      : new Map(this.sql.exec<Bridge>(SETTLED_SQL, this.from).toArray().map((r) => [keyOf(r), { ...r }]));
     for (const r of this.overSettled) if (r.done > this.from && !open.has(keyOf(r))) this.settled.set(keyOf(r), r);
     for (const [k, r] of later) this.settled.set(k, r);
     this.overSettled = [];
@@ -167,6 +173,7 @@ export class BridgeOpen {
       else if (m) (m.open.delete(keyOf(r)), m.settled.set(keyOf(r), { ...r }));
     }
     if (this.long) for (const r of rows) if (isOpen(r) || r.done <= this.long.from) this.long.rows.delete(keyOf(r)); else this.long.rows.set(keyOf(r), { ...r });
+    if (this.prev) for (const r of rows) if (isOpen(r)) this.prev.rows.delete(keyOf(r)); else this.prev.rows.set(keyOf(r), { ...r });
     if (!this.open) return;
     for (const r of rows) this.top = Math.max(this.top, r.seq);
     this.save();
@@ -190,12 +197,13 @@ export class BridgeOpen {
       const edge = this.edge;
       if (edge) this.q = this.q.then(() => edge.drop()).catch(() => undefined);
     }
+    this.prev = keepEdge && this.from !== Infinity ? { from: this.from, rows: this.settled } : keepEdge ? this.prev : null;
     this.open = null;
     this.byGid.clear();
     this.byRoom.clear();
     this.overSettled = [];
     this.long = null;
-    this.settled.clear();
+    this.settled = new Map();
     this.from = Infinity;
   }
 
