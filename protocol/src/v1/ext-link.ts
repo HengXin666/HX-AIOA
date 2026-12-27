@@ -135,18 +135,26 @@ export const EXT_LINK_RULES: ExtLinkRule[] = [site, github, doc, web];
 
 /** 拆一条外部链接 (只认 http / https); self 是本站域名 (host, 含端口), 用来认本站群与议题。 */
 export function extLinkOf(url: string, self: readonly string[] = [], rules: readonly ExtLinkRule[] = EXT_LINK_RULES): ExtLink | null {
+  const raw = url.startsWith("www.") ? `https://${url}` : url;
   let u: URL;
   try {
-    u = new URL(url.startsWith("www.") ? `https://${url}` : url);
+    u = new URL(raw);
   } catch {
     return null;
   }
   if (u.protocol !== "http:" && u.protocol !== "https:") return null;
   for (const r of rules) {
     const hit = r.match(u, self);
-    if (hit) return hit;
+    // url 留消息里的原文 (打开与复制都用它), 规范化只用来拆字段
+    if (hit) return { ...hit, url: raw };
   }
   return null;
+}
+
+/** 名字后面要跟的灰字真实域名 (#1991): 作者写了链接文字 (本站群 / 议题除外), 或文档站 (短名由路径拼出), 防止文字把站点伪装掉; 其余不给。 */
+export function extLinkHostHint(link: ExtLink, label?: string): string | undefined {
+  if (link.kind === "site-chat" || link.kind === "site-topic") return undefined;
+  return label || link.kind === "doc" ? link.host : undefined;
 }
 
 /** 胶囊里的标题: 去掉约定式前缀, 最多 EXT_LINK_TITLE_MAX 字。 */

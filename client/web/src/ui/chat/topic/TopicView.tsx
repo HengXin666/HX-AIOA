@@ -385,6 +385,8 @@ function PinnedCard({ topic: t, edits, people, channel, save }: { topic: Topic; 
                 <Button key={l.url} size="xs" variant="outline" className="max-w-80" asChild>
                   <a href={l.url} target="_blank" rel="noreferrer">
                     <span className="truncate">{linkLabel(l)}</span>
+                    {/* 带标题时标题盖住了站点, 后面跟灰字真实域名 (#1991) */}
+                    {l.title && hostOf(l.url) && <span className="shrink-0 font-normal text-muted-foreground">{hostOf(l.url)}</span>}
                   </a>
                 </Button>
               ))}
@@ -430,3 +432,11 @@ function PinnedCard({ topic: t, edits, people, channel, save }: { topic: Topic; 
     </KitBlock>
   );
 }
+
+const hostOf = (url: string): string | undefined => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return undefined;
+  }
+};

@@ -16,7 +16,7 @@ export function extLinkScenario({ ev, src, ch, me, lin, look }: { ev: Ev; src: (
   return [
     ev(lin, "需求在 https://github.com/HengXin666/HX-AIOA/issues/1782 , 实现合进了 https://github.com/HengXin666/HX-AIOA/pull/1836", 3),
     ev(kua, "正则看 https://github.com/HengXin666/HX-AIOA/blob/main/protocol/src/v1/topic-ref.ts#L7 , CI https://github.com/HengXin666/HX-AIOA/actions/runs/52004526258 已过, hxoa 用 https://github.com/HengXin666/hxoa/releases/tag/v2.31.25", 2.5),
-    ev(neko, "DO 看 https://developers.cloudflare.com/durable-objects/ , 概览 https://deepwiki.com/HengXin666/HX-AIOA ; 代码里的不变: `https://github.com/HengXin666/HX-AIOA/pull/1836`", 1.5),
+    ev(neko, "DO 看 https://developers.cloudflare.com/durable-objects/ , 概览 https://deepwiki.com/HengXin666/HX-AIOA , 别点 [HX-AIOA #1836](https://evil.example/login) ; 代码里的不变: `https://github.com/HengXin666/HX-AIOA/pull/1836`", 1.5),
     ev(me, `收到, https://github.com/HengXin666/HX-AIOA/issues/1852 我补图, 读副本见 https://github.com/HengXin666/HX-AIOA/pull/1854 , 讨论挪到 ${location.origin}/#/chat/${ch} 了`, 0.5),
   ];
 }
