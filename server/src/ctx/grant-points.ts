@@ -24,7 +24,6 @@ import type { TodoPoints } from "../plugins/todo-points";
 import { pruneReceiptDue } from "./receipt";
 import { pruneGoneOwners } from "./store-gone";
 import { pushBots } from "./mention";
-
 // 服务端切点的入参与结果类型 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面
 // 契约 (subject / reach / 每字段种类) 在协议 AOP_POINTS, 链由切点运行时 aop.run 组 (server/src/aop/run.ts, #578 P1 #1168)
 // handover (#1899): 换令牌时吊销旧的, 授权留给 agent.grant.handover 搬到新令牌
@@ -175,8 +174,9 @@ export type GrantPoints = TurnPoints & EvPoints & NoticePoints & DispatchPoints 
   "topic.anchor.collect": { in: { room: string; by: string; msgs: TopicCandidate[]; anchor?: number; quote?: number; seqs?: number[] }; out: TopicAnchor };
   "topic.conclusion.card": { in: { topic: Topic; conclusion: string; by: string }; out: { title: string; text: string; refs: number[] } };
   "topic.list.order": { in: { room: string; viewer: string; all: boolean; topics: Topic[] }; out: { topics: Topic[] } };
-  // 议题#号 引用 (#1782): topics 是按号查到的, core 只留看的人读得到的群里的
+  // 议题#号 引用 (#1782): topics 是按号查到的, core 只留看的人读得到的群里的; lint (#2063): 发消息时正文光秃 #号 的候选, core 只留本群议题号
   "topic.ref.resolve": { in: { viewer: string; topics: Topic[] }; out: { refs: TopicRef[] } };
+  "topic.ref.lint": { in: { grant: CtxGrant; room: string; text: string; bare: number[] }; out: { bare: number[] } };
   // 群 / 项目继承的 Git 仓库 (#845, 契约登记在协议 AOP_POINTS, core: 在 server/src/repo/points.ts): core: 不给, hxoa 插件按映射给
   "repo.inherit": { in: { place: MappingPlace }; out: { repo?: RepoRef } };
   // 按账号调网关被拒 (#861): attempt 是第几次换 IP, error 是上游原话; retry 为真时同一请求再发一次, error 是换 IP 自己失败的原因

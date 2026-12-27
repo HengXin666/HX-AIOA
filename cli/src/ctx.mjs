@@ -24,7 +24,7 @@ import { FILE_USAGE, file } from "./ctx-file.mjs";
 import { mcp } from "./ctx-mcp.mjs";
 import { PATH_CTX, PATH_CTX_WORKING, listen } from "./ctx-listen.mjs";
 import { streamWatch } from "./ctx-watch.mjs";
-import { ago } from "./format.mjs";
+import { ago, bareHint } from "./format.mjs";
 import { ApiError, call, enc, longPollTimeout } from "./http.mjs";
 import { CTX_FULL_CHARS, PATH_CTX_FILES, PATH_CTX_FILE_COMMIT, TOPIC_FIELD_TEXT, TOPIC_STATUS_TEXT } from "./proto.mjs";
 import { autoSelfcheck, workspaces } from "./workspaces.mjs";
@@ -382,7 +382,7 @@ const SUB = {
     if (files.length) return sendFiles(ready(p), v, body, files);
     const r = await call(ready(p), "POST", `${PATH_CTX}/send`, body);
     if (v.json) return json({ ...r, cid: body.cid });
-    out(`已发送 #${r.seq}${topic ? ` 到议题 #${topic}` : ""}${body.reply ? ` (引用 #${body.reply})` : ""}${mentions.length ? ` @ ${mentions.join(" ")}` : ""}${r.at?.length ? ` 正文认出 ${r.at.map((n) => `@${n}`).join(" ")}` : ""}${receipt({ ...r, cid: body.cid }, "发")}`);
+    out(`已发送 #${r.seq}${topic ? ` 到议题 #${topic}` : ""}${body.reply ? ` (引用 #${body.reply})` : ""}${mentions.length ? ` @ ${mentions.join(" ")}` : ""}${r.at?.length ? ` 正文认出 ${r.at.map((n) => `@${n}`).join(" ")}` : ""}${receipt({ ...r, cid: body.cid }, "发")}`), bareHint(r.bare);
   },
   async working(p, v) {
     const room = need(v.room, " --room 群");
