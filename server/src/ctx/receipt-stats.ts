@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, PATH_RECEIPT_STATS, QUANT_DAY_MS, RECEIPT_DAY_WIDTH, type Envelope, RECEIPT_SINCE, RECEIPT_STATS_WINDOW_MS, type CtxGrant, quantHourFloor, quantSum, receiptDayBody, receiptPrevOf, receiptQuant, receiptTotals, type ReceiptAgentStats, type ReceiptListener, type ReceiptStats, type ReceiptTurn } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, CTX_MENTION_PREFIX, PATH_RECEIPT_STATS, QUANT_DAY_MS, RECEIPT_DAY_WIDTH, type Envelope, RECEIPT_SINCE, RECEIPT_STATS_WINDOW_MS, type CtxGrant, quantHourFloor, quantSum, receiptDayBody, receiptPrevOf, receiptQuant, receiptTotals, type ReceiptAgentStats, type ReceiptListener, type ReceiptStats, type ReceiptTurn } from "@hx-aioa/protocol";
 import { CODE_FORBIDDEN, GET } from "../constants";
 import { type Core, ROOM, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
@@ -71,7 +71,6 @@ function prevOf(core: Core, x: { since: number; now: number }): Record<string, n
   const rooms = new Set(days.flatMap((d) => Object.keys(d.body)));
   return Object.fromEntries([...rooms].map((room) => [room, quantSum(days, from, to, RECEIPT_DAY_WIDTH, (r) => r === room)]));
 }
-const BRIDGE_KIND = "cloud-user";
 
 // 一回合: 回调落定的那条 (mid 等于 turn) 是回执引用的, 没有就取最后一条
 function turnsOf(rows: readonly Row[]): Row[][] {
@@ -133,7 +132,7 @@ export async function receiptStatsLoad(core: Core, x: { uid: string; since: numb
     l.receipts++;
     a.who.set(to, l);
   }
-  const bridges = core.ctx.store.live(x.now).filter((g) => g.kind === BRIDGE_KIND && !!g.target && g.scope.kind === "room");
+  const bridges = core.ctx.store.live(x.now).filter((g) => AGENT_KIND_CAPS[g.kind].bridged && !!g.target && g.scope.kind === "room");
   for (const s of await core.ctx.stream.listening()) {
     for (const g of bridges) {
       const room = g.scope.kind === "room" ? g.scope.channel : "";

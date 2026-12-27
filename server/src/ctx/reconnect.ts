@@ -1,4 +1,4 @@
-import { PATH_CTX_GRANT_RECONNECT, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantReconnected } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, PATH_CTX_GRANT_RECONNECT, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantReconnected } from "@hx-aioa/protocol";
 import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, POST } from "../constants";
 import { ROOM, type Core, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
@@ -15,7 +15,6 @@ import type { CtxReq } from "./route";
 // 取消重开 (#1821): 连不上工作区的桥接 Agent (多是没带工作区的存量旧接入), 一句话收回旧令牌, 同一网关 Agent 按原群 / 议题 / 名字带工作区重新接。
 // 不看议题开没开, 不看它在群里待命还是在跑: 旧令牌先收回 (它马上读不到群), 新令牌照新接的走 (移组改名, 铸令牌, 签工作区登录, 接入说明直送它本人)。
 const DISPATCH = "dispatch";
-const BRIDGE_KIND = "cloud-user";
 const ERR_GONE = "外接令牌不存在 (已取消或已重开过; hxaioa ctx bridges 看它现在的令牌)";
 const ERR_NOT_BRIDGE = "它不是经网关调度接进来的 Agent (没有网关账号), 没法自动重新接; 结束后按原方式重新接入";
 const ERR_NOT_ROOM = "它不是接在群或议题里的 Agent";
@@ -27,7 +26,7 @@ type Room = Extract<CtxGrant["scope"], { kind: "room" }>;
 /** 取消重开: by 是调度身份 (要有 dispatch; 网页 / 安卓入口用接入人自己的身份现给), 只碰 by.uid 自己接入的。 */
 export async function reconnect(core: Core, url: URL, by: CtxGrant, old: CtxGrant | undefined): Promise<CtxGrantReconnected> {
   if (!old || old.uid !== by.uid) throw new ApiFail(404, CODE_NOT_FOUND, ERR_GONE);
-  if (old.kind !== BRIDGE_KIND || !old.target?.gateway || !old.target.agentId) throw new ApiFail(409, CODE_CONFLICT, ERR_NOT_BRIDGE);
+  if (!AGENT_KIND_CAPS[old.kind].bridged || !old.target?.gateway || !old.target.agentId) throw new ApiFail(409, CODE_CONFLICT, ERR_NOT_BRIDGE);
   if (old.scope.kind !== "room") throw new ApiFail(409, CODE_CONFLICT, ERR_NOT_ROOM);
   const s = old.scope as Room;
   const t = old.target;

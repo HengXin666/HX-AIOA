@@ -1,4 +1,4 @@
-import { BOARD_GROUP, BOARD_STALE_REASON, BRIDGE_REASON, CTX_BRIDGE_START_MS, MAX_TODO_NOTE, TODO_PLUGIN, boardFollowNote, boardItemOf, boardWhoIs, bridgeBusy, type BoardItem, type CtxGrant, type TodoInput, type TodoItem } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, BOARD_GROUP, BOARD_STALE_REASON, BRIDGE_REASON, CTX_BRIDGE_START_MS, MAX_TODO_NOTE, TODO_PLUGIN, boardFollowNote, boardItemOf, boardWhoIs, bridgeBusy, type BoardItem, type CtxGrant, type TodoInput, type TodoItem } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { aop } from "../aop/run";
 import { liveBridges } from "../ctx/pool";
@@ -7,7 +7,6 @@ import { syncTodos } from "./api-todos";
 import type { TodoSvc } from "./todo-svc";
 
 // 任务面板的对账与跟随 (#1358): 待办插件自己的事, 数据在插件自己的 pdata 集合; 内核只在回合落定与读面板时过通用切点, 不再替它读写
-const BRIDGE_KIND = "cloud-user";
 const WHO_SPLIT = /[\s,，、;；/]+/;
 type Settle = { grant: CtxGrant; state: "done" | "error"; reason: string; items: TodoItem[] };
 
@@ -29,7 +28,7 @@ function followGroup(rows: TodoItem[], g: CtxGrant, state: "done" | "error", rea
 function staleGroups(core: Core, uid: string, rows: TodoItem[], now: number, skip: ReadonlySet<string>): Settle[] {
   const doing = rows.filter((t) => t.state === "doing" && t.who && !skip.has(t.id) && now - (t.updated ?? 0) >= CTX_BRIDGE_START_MS);
   if (!doing.length || !core.ctx?.store) return [];
-  const bridges = core.ctx.store.grants(uid).filter((g) => g.kind === BRIDGE_KIND);
+  const bridges = core.ctx.store.grants(uid).filter((g) => AGENT_KIND_CAPS[g.kind].bridged);
   const live = liveBridges(core, uid, now);
   const groups = new Map<string, Settle>();
   for (const t of doing) {

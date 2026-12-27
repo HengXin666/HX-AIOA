@@ -1,4 +1,4 @@
-import { bridgeGrantOf, ctxBridgesOf, type CtxGrant } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, bridgeGrantOf, ctxBridgesOf, type CtxGrant } from "@hx-aioa/protocol";
 import { CODE_FORBIDDEN } from "../constants";
 import { ApiFail, json } from "../http";
 import { errCtxPermMissing } from "./constants";
@@ -7,9 +7,8 @@ import type { CtxReq } from "./route";
 // 桥接 Agent 监控 (#998 片5): 有 dispatch 的令牌列出颁发人调度出去的桥接 Agent (没过期的), 状态按 ctxBridgeState 判; 只读, 不碰网关
 // 合成是协议 ctxBridgesOf (#2014), 读副本用人员池镜像的 bridges 照同一份代码答
 const PERM = "dispatch";
-const BRIDGE_KIND = "cloud-user";
 
-const watched = (g: CtxGrant, now: number) => g.kind === BRIDGE_KIND && !!g.target && g.expires > now && g.scope.kind === "room";
+const watched = (g: CtxGrant, now: number) => AGENT_KIND_CAPS[g.kind].bridged && !!g.target && g.expires > now && g.scope.kind === "room";
 
 export async function bridges(c: CtxReq): Promise<Response> {
   if (!c.grant.perms.includes(PERM)) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing(PERM));

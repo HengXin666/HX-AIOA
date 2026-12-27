@@ -107,6 +107,11 @@ export function selfTest() {
       "protocol/src/v1/ctx.ts": "", "protocol/src/v1/agent-gui.ts": "",
       "client/web/src/x.tsx": 'import type { AgentKind } from "p";\nif (kindOfSlot(c.slot) === "cloud-poll") a();\nif (keyKind(kindOfSlot(c.slot))) b();\n',
     })).kindBranches.value === 1],
+    ["种类分支: 存进常量再比 (两边任一边) 也算并单列 viaAlias, 种类名写左边也算, 常量只赋值不算", ((m) => m.value === 4 && m.viaAlias === 2 && [...m.items].sort().join() === "server/src/a.ts:3,server/src/a.ts:4,server/src/a.ts:6,server/src/b.ts:2")(agentMetrics(mem({
+      "protocol/src/v1/ctx.ts": "", "protocol/src/v1/agent-gui.ts": "",
+      "server/src/a.ts": 'const BRIDGE_KIND = "cloud-user";\nconst MAPPED: TokenAgentKind = "cloud-user";\nif (g.kind === BRIDGE_KIND) a();\nif (MAPPED !== x.req.kind) b();\nissue({ kind: BRIDGE_KIND });\nif ("cloud-poll" === g.kind) c();\n',
+      "server/src/b.ts": 'import type { AgentKind } from "p";\nif (g.kind !== "local") d();\nif (AGENT_KIND_CAPS[g.kind].bridged) e();\n',
+    })).kindBranches)],
     ["没有 AgentAdapter 时为 0", agent.adapterRegistry.value === 0],
     ["按模型/公司名与安卓产品写死 (schema 4): 协议产品表的名字比较算, other/custom 与适配器子类不算, 安卓定义行不算", ((m) => m.value === 3 && m.byName === 1 && m.android === 2 && m.inAdapters === 1 && [...m.items].sort().join() === "client/android/app/src/main/java/C.kt:1,client/android/app/src/proto/W.kt:2,client/web/src/a.tsx:2")(agentMetrics(mem({
       "protocol/src/v1/ctx.ts": 'export const CTX_PRODUCTS = ["claude", "codex", "other"] as const;\n',

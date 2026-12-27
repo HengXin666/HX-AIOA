@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CAP_AGENT_GATEWAY, CLOUD_AGENT_CODE, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CAP_AGENT_GATEWAY, CLOUD_AGENT_CODE, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
 import { markCtx } from "./store-schema";
 import { bridgedSent, runsOf } from "../cloud-agent/bridge-runs";
 import { accountQuota, cachedAccountQuota } from "../cloud-agent/account-ops";
@@ -387,10 +387,10 @@ export const unplaceCore =
   (core: Core) =>
   async ({ grant }: P<"ctx.dispatch.unplace">["in"]): Promise<CtxAgentPlaced | null> => {
     const t = grant.target;
-    const hub = grant.kind === BRIDGE_KIND && t?.gateway && t.agentId ? capOn<CloudAgentHub>(core, CAP_AGENT_GATEWAY, grant.uid) : undefined;
+    const hub = AGENT_KIND_CAPS[grant.kind].bridged && t?.gateway && t.agentId ? capOn<CloudAgentHub>(core, CAP_AGENT_GATEWAY, grant.uid) : undefined;
     if (!hub || !t?.gateway || !t.agentId) return null;
     const now = Date.now();
-    const alive = core.ctx.store.grants(grant.uid).some((g) => g.id !== grant.id && g.kind === BRIDGE_KIND && g.expires > now && g.target?.gateway === t.gateway && g.target.agentId === t.agentId);
+    const alive = core.ctx.store.grants(grant.uid).some((g) => g.id !== grant.id && AGENT_KIND_CAPS[g.kind].bridged && g.expires > now && g.target?.gateway === t.gateway && g.target.agentId === t.agentId);
     if (alive) return null;
     const svc = hub.of(grant.uid);
     const ws = await svc.workspace(t.gateway);
