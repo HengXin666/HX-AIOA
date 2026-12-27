@@ -10,7 +10,7 @@ import { ApiFail } from "../http";
 import { HxoaDown } from "./service";
 import { agentBook, say } from "../prompts/book";
 import { grantPlace, roomPlace, scopeMappings, withSnapshot } from "./mapping-api";
-import type { LinkRow } from "./mapping";
+import type { LinkInput, LinkRow } from "./mapping";
 import type { HxoaHub } from "./plugin";
 import { Serial, timing } from "./session";
 
@@ -91,6 +91,8 @@ async function topUp(core: Core, hub: HxoaHub, m: Mapping, grant: CtxGrant, toke
     // 只补颁发人本人直授的 (#1327 #1383): 映射解析来的与记在别人名下的不给登录, 补了也给不出去
     const todo = m.binds.filter((b) => !linkFor(links, b, m.binds[0]!) && m.owner === grant.uid && hub.grantWs.has(grant.id, grant.uid, b));
     // 各绑定并行签发, 每次按 issueMs (#1660 续): 以前逐个串着各等默认 20 秒, 两个绑定都挂住就是 40 秒起
+    // 签成的几把收齐一次记 (#2217): link_all 与 conn_tok 只写一遍
+    const rows: LinkInput[] = [];
     await Promise.all(
       todo.map(async (b) => {
         const t = await svc.issueToken(b.conn, b.ws, labelOf(grant), timing.issueMs).catch((e: unknown) => {
@@ -98,10 +100,11 @@ async function topUp(core: Core, hub: HxoaHub, m: Mapping, grant: CtxGrant, toke
           return null;
         });
         if (!t) return;
-        hub.mappings.link({ grant: grant.id, conn: b.conn, tok: t.id, ws: b.ws, base: t.base, sealed: token ? await seal(token, t.secret) : "" }, m.owner);
+        rows.push({ grant: grant.id, conn: b.conn, tok: t.id, ws: b.ws, base: t.base, sealed: token ? await seal(token, t.secret) : "" });
         out.set(bindKey(b), t.secret);
       }),
     );
+    hub.mappings.linkMany(rows, m.owner);
     if (out.size) hub.status.drop(m);
     return out;
   });
@@ -185,7 +188,8 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
       if (r.e instanceof HxoaDown) later.push(r.b);
       report.push({ name: bindName(r.b), state: "skipped", reason: r.e instanceof HxoaDown ? `${ERR_ISSUE_DOWN}: ${text}` : `${ERR_ISSUE_REFUSED}: ${text}` });
     }
-    for (const t of issued) hub.mappings.link({ grant: out.grant.id, conn: t.b.conn, tok: t.id, ws: t.b.ws, base: t.base, sealed: await seal(out.token, t.secret) }, m.owner);
+    // 各绑定的令牌收齐一次记 (#2217): 以前每把各重写一遍 link_all 与 conn_tok
+    hub.mappings.linkMany(await Promise.all(issued.map(async (t) => ({ grant: out.grant.id, conn: t.b.conn, tok: t.id, ws: t.b.ws, base: t.base, sealed: await seal(out.token, t.secret) }))), m.owner);
     if (!issued.length && !later.length) return { ...out, grant: dropWsMark(core, out.grant), workspaceReport: report };
     // #20336 颁发人是机器主人, 接入时选了同时接入工作区, 且是干活的接入: 当场记成直授, 新接进来的不用再等人手动勾。
     // 干活 = 给了派活权限, 或主人自己手动派活的会话 (Hark 这类: 适配器把权限收窄到 read,send, 活在主人对话里派);
