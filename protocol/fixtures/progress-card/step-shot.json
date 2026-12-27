@@ -24,330 +24,95 @@
    },
    {
     "t": "group",
-    "title": "HX-AIOA",
-    "icon": "folder",
-    "count": "5 个 Agent",
+    "title": "在做",
+    "icon": "activity",
+    "count": "5 个",
     "nodes": [
      {
-      "t": "cards",
-      "items": [
+      "t": "list",
+      "rows": [
        {
         "id": "c1:t0:a1",
-        "prefix": "进度开发-青栀/",
-        "title": "Hark",
-        "state": "doing",
-        "fresh": {
-         "text": "新 3 检查点 · 6 改动",
-         "tone": "primary"
+        "title": "进度开发-青栀/Hark",
+        "subtitle": "第 7/7 步 · 合入部署并截图",
+        "note": "刚开始这一步",
+        "time": {
+         "at": 1765499940000,
+         "fmt": "ago"
         },
-        "series": 3,
-        "plan": {
-         "i": 6,
-         "n": 7,
-         "step": "合入部署并截图"
-        },
-        "ckpt": {
-         "label": "验证",
-         "text": "工作中弹层与活动页并排截图",
-         "time": {
-          "at": 1765499880000,
-          "fmt": "ago"
-         }
-        },
-        "now": {
-         "text": "还没有操作",
-         "tone": "muted"
-        },
-        "facts": [
+        "badges": [
          {
-          "label": "开始",
-          "time": {
-           "at": 1765496400000,
-           "fmt": "clock"
-          }
-         },
-         {
-          "label": "改了",
-          "value": "0 个文件"
-         },
-         {
-          "label": "操作",
-          "value": "40 次"
-         }
-        ],
-        "actions": [
-         {
-          "call": "seen",
-          "label": "标为已看",
-          "args": {
-           "conn": "c1",
-           "lane": "t0:a1"
-          },
-          "icon": "eye"
-         }
-        ],
-        "fold": "原始操作流",
-        "detail": [
-         {
-          "t": "rail",
-          "items": [],
-          "empty": "还没有操作"
+          "text": "在跑",
+          "tone": "success",
+          "live": true
          }
         ]
        },
        {
         "id": "c1:t1:a2",
-        "prefix": "插件市场-云栖/",
-        "title": "Codex",
-        "state": "doing",
-        "fresh": {
-         "text": "新 4 检查点 · 7 改动",
-         "tone": "primary"
+        "title": "插件市场-云栖/Codex",
+        "subtitle": "第 2/4 步 · 对齐插件首页呈现",
+        "note": "刚开始这一步",
+        "time": {
+         "at": 1765499940000,
+         "fmt": "ago"
         },
-        "series": 2,
-        "plan": {
-         "i": 1,
-         "n": 4,
-         "step": "对齐插件首页呈现"
-        },
-        "ckpt": {
-         "label": "实现",
-         "text": "卡片换成 KitEntityCard",
-         "time": {
-          "at": 1765499880000,
-          "fmt": "ago"
-         }
-        },
-        "now": {
-         "text": "还没有操作",
-         "tone": "muted"
-        },
-        "facts": [
+        "badges": [
          {
-          "label": "开始",
-          "time": {
-           "at": 1765496100000,
-           "fmt": "clock"
-          }
-         },
-         {
-          "label": "改了",
-          "value": "0 个文件"
-         },
-         {
-          "label": "操作",
-          "value": "47 次"
-         }
-        ],
-        "actions": [
-         {
-          "call": "seen",
-          "label": "标为已看",
-          "args": {
-           "conn": "c1",
-           "lane": "t1:a2"
-          },
-          "icon": "eye"
-         }
-        ],
-        "fold": "原始操作流",
-        "detail": [
-         {
-          "t": "rail",
-          "items": [],
-          "empty": "还没有操作"
+          "text": "在跑",
+          "tone": "success",
+          "live": true
          }
         ]
        },
        {
         "id": "c1:t2:a3",
-        "prefix": "知识库-墨竹/",
-        "title": "Claude",
-        "state": "doing",
-        "fresh": {
-         "text": "新 5 检查点 · 8 改动",
-         "tone": "primary"
+        "title": "知识库-墨竹/Claude",
+        "subtitle": "第 1/4 步 · 抽取正文二级标题",
+        "note": "刚开始这一步",
+        "time": {
+         "at": 1765499940000,
+         "fmt": "ago"
         },
-        "series": 0,
-        "plan": {
-         "i": 0,
-         "n": 4,
-         "step": "抽取正文二级标题"
-        },
-        "ckpt": {
-         "label": "调研",
-         "text": "读 markdown 渲染管线",
-         "time": {
-          "at": 1765499880000,
-          "fmt": "ago"
-         }
-        },
-        "now": {
-         "text": "还没有操作",
-         "tone": "muted"
-        },
-        "facts": [
+        "badges": [
          {
-          "label": "开始",
-          "time": {
-           "at": 1765495800000,
-           "fmt": "clock"
-          }
-         },
-         {
-          "label": "改了",
-          "value": "0 个文件"
-         },
-         {
-          "label": "操作",
-          "value": "54 次"
-         }
-        ],
-        "actions": [
-         {
-          "call": "seen",
-          "label": "标为已看",
-          "args": {
-           "conn": "c1",
-           "lane": "t2:a3"
-          },
-          "icon": "eye"
-         }
-        ],
-        "fold": "原始操作流",
-        "detail": [
-         {
-          "t": "rail",
-          "items": [],
-          "empty": "还没有操作"
+          "text": "在跑",
+          "tone": "success",
+          "live": true
          }
         ]
        },
        {
         "id": "c1:t3:a4",
-        "prefix": "推送链路-白露/",
-        "title": "Codex",
-        "state": "doing",
-        "fresh": {
-         "text": "新 6 检查点 · 9 改动",
-         "tone": "primary"
+        "title": "推送链路-白露/Codex",
+        "subtitle": "第 4/5 步 · 跑压测",
+        "note": "刚开始这一步",
+        "time": {
+         "at": 1765499940000,
+         "fmt": "ago"
         },
-        "series": 1,
-        "plan": {
-         "i": 3,
-         "n": 5,
-         "step": "跑压测"
-        },
-        "ckpt": {
-         "label": "测试",
-         "text": "跑唤醒压测",
-         "time": {
-          "at": 1765499880000,
-          "fmt": "ago"
-         }
-        },
-        "now": {
-         "text": "还没有操作",
-         "tone": "muted"
-        },
-        "facts": [
+        "badges": [
          {
-          "label": "开始",
-          "time": {
-           "at": 1765495500000,
-           "fmt": "clock"
-          }
-         },
-         {
-          "label": "改了",
-          "value": "0 个文件"
-         },
-         {
-          "label": "操作",
-          "value": "61 次"
-         }
-        ],
-        "actions": [
-         {
-          "call": "seen",
-          "label": "标为已看",
-          "args": {
-           "conn": "c1",
-           "lane": "t3:a4"
-          },
-          "icon": "eye"
-         }
-        ],
-        "fold": "原始操作流",
-        "detail": [
-         {
-          "t": "rail",
-          "items": [],
-          "empty": "还没有操作"
+          "text": "在跑",
+          "tone": "success",
+          "live": true
          }
         ]
        },
        {
         "id": "c1:t4:a5",
-        "prefix": "待办看板-秋棠/",
-        "title": "Grok",
-        "state": "doing",
-        "fresh": {
-         "text": "新 7 检查点 · 10 改动",
-         "tone": "primary"
+        "title": "待办看板-秋棠/Grok",
+        "subtitle": "第 5/6 步 · Web 缓存先画",
+        "note": "刚开始这一步",
+        "time": {
+         "at": 1765499940000,
+         "fmt": "ago"
         },
-        "series": 2,
-        "plan": {
-         "i": 4,
-         "n": 6,
-         "step": "Web 缓存先画"
-        },
-        "ckpt": {
-         "label": "实现",
-         "text": "IndexedDB 先画再拉",
-         "time": {
-          "at": 1765499880000,
-          "fmt": "ago"
-         }
-        },
-        "now": {
-         "text": "还没有操作",
-         "tone": "muted"
-        },
-        "facts": [
+        "badges": [
          {
-          "label": "开始",
-          "time": {
-           "at": 1765495200000,
-           "fmt": "clock"
-          }
-         },
-         {
-          "label": "改了",
-          "value": "0 个文件"
-         },
-         {
-          "label": "操作",
-          "value": "68 次"
-         }
-        ],
-        "actions": [
-         {
-          "call": "seen",
-          "label": "标为已看",
-          "args": {
-           "conn": "c1",
-           "lane": "t4:a5"
-          },
-          "icon": "eye"
-         }
-        ],
-        "fold": "原始操作流",
-        "detail": [
-         {
-          "t": "rail",
-          "items": [],
-          "empty": "还没有操作"
+          "text": "在跑",
+          "tone": "success",
+          "live": true
          }
         ]
        }
