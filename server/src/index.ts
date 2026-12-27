@@ -9,6 +9,7 @@ import { fileData } from "./files/data";
 import { driveWorker } from "./drive/worker";
 import { cleanupTempMail, MAIL_CLEANUP_CRON } from "./mail-cleanup";
 import { handleEmail } from "./mail/email";
+import { mailViaHold } from "./mail/hold";
 import { Hub } from "./hub";
 import { mainHub } from "./bus/hub-bus";
 import { toHub } from "./bus/worker-hub";
@@ -46,7 +47,8 @@ export default {
   // CF 邮件路由投到本 Worker 的信: 解析后交给 Hub 进邮件群
   async email(msg: ForwardableEmailMessage, env: Env): Promise<void> {
     const hub = mainHub(env);
-    await handleEmail(msg, async (input) => void (await hub.mailIn(input)));
+    // 收信先在主人 VPS 合批再进 Hub (#2021), 不成照原路逐封进
+    await handleEmail(msg, (input) => mailViaHold(hub, input, { db: env.TEMP_MAIL_DB, secret: env.TOKEN_SECRET || env.AUTH_TOKEN }));
   },
   async scheduled(ctrl: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     if (ctrl.cron === MAIL_CLEANUP_CRON) {
