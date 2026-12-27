@@ -328,9 +328,6 @@ class ChatGroups(
         scope.launch { revealIn(key, seq, id) }
     }
 
-    /** 点引用时那条引用快照里原消息的 id (#2143), 原消息换了新 seq 时靠它找。 */
-    fun replyIdOf(seq: Long): String? = messages.firstNotNullOfOrNull { m -> m.reply?.takeIf { it.seq == seq }?.id }
-
     /** 往前翻页直到已读位置之后的第一条在本地 (或翻完), 最多 pages 页。 */
     suspend fun reach(read: Long, pages: Int) {
         var tries = 0

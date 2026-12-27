@@ -64,6 +64,9 @@ internal suspend fun ChatGroups.revealIn(key: String, seq: Long, id: String? = n
     }
 }
 
+/** 点引用时引用快照里原消息的 id (#2143), 原消息换了新 seq 时靠它找。 */
+internal fun ChatGroups.replyIdOf(seq: Long): String? = messages.firstNotNullOfOrNull { m -> m.reply?.takeIf { it.seq == seq }?.id }
+
 private const val POLL_MS = 30L
 
 /** 原消息在别处: 议题里就打开那个议题并交给它定位, 群流里就回群 (或换群) 再定位。 */
