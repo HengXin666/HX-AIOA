@@ -1,5 +1,8 @@
 import { KV_TIMERS } from "./constants";
 
+// 往后推的闹钟改写合批 (#1961): 旧闹钟离到点不到这么久时, 请求收尾按此刻最早到期补写一次
+export const SETTLE_MS = 30_000;
+
 // DO 只有一个闹钟: 多个定时任务 (兜底推送, 聚合窗口, 确认超时) 共用, 闹钟总是设在最早的到期时间
 // 软定时 (#1367): 插件声明的名字只记内存不进定时表, 实例回收就丢; 到期任务由插件从自己的源头推导, 闹钟本体照常触发
 export class Timers {
@@ -14,6 +17,8 @@ export class Timers {
   run: ((name: string) => Promise<void>) | null = null;
   private q: Promise<void> = Promise.resolve();
   private kicked = false;
+  // 闹钟比需要的早 (#1961): 最早到期往后推时不改写, 记下现在闹钟的时刻, 等 settle 或它到点时再对齐
+  private early: number | null = null;
 
   constructor(private readonly storage: DurableObjectStorage) {}
 
@@ -33,7 +38,7 @@ export class Timers {
   }
 
   // 定时表变了才写 (#1043); 闹钟时间没变不重设; 一次闹钟处理中不设, 处理完统一设一次 (#1367)
-  private async save(map: Record<string, number>, changed = true): Promise<void> {
+  private async save(map: Record<string, number>, changed = true, force = false): Promise<void> {
     if (this.batch) {
       this.batch.changed ||= changed;
       return;
@@ -42,17 +47,26 @@ export class Timers {
       if (Object.keys(map).length) await this.storage.put(KV_TIMERS, map);
       else await this.storage.delete(KV_TIMERS);
     }
-    if (!this.draining) await this.sync(map);
+    if (!this.draining) await this.sync(map, force);
   }
 
-  private async sync(map: Record<string, number>): Promise<void> {
+  // 闹钟只提前不推后 (#1961): 最早到期比现在的闹钟晚就先不写 (早醒只会白醒一次, 不会误点), 留给 settle 或闹钟到点合成一次; force 是对齐到真正的最早到期
+  private async sync(map: Record<string, number>, force = false): Promise<void> {
     let next = Math.min(...Object.values(map), ...this.soft.values());
     const cur = await this.storage.getAlarm();
     // 冷实例里还有软定时没报到: 闹钟只许提前不许推后, 免得把它的那次弄丢 (最多多醒一次)
     if (cur !== null && [...this.softNames].some((n) => !this.heard.has(n))) next = Math.min(next, cur);
+    this.early = null;
     if (Number.isFinite(next)) {
-      if (cur !== next) await this.storage.setAlarm(next);
+      if (cur !== null && cur < next && !force) this.early = cur;
+      else if (cur !== next) await this.storage.setAlarm(next);
     } else if (cur !== null) await this.storage.deleteAlarm();
+  }
+
+  /** 请求收尾 (#1961): 闹钟早于需要且再过 SETTLE_MS 就到点时, 按此刻的最早到期补写一次, 省掉那次白醒; 其余时候不读不写。 */
+  async settle(now = Date.now()): Promise<void> {
+    if (this.early === null || this.draining || this.early - now > SETTLE_MS) return;
+    await this.sync(await this.load(), true);
   }
 
   async get(name: string): Promise<number | undefined> {
@@ -131,7 +145,7 @@ export class Timers {
     } finally {
       this.batch = null;
       this.draining = false;
-      await this.save(batch.map, batch.changed);
+      await this.save(batch.map, batch.changed, true);
     }
   }
 }

@@ -78,7 +78,7 @@ import { chatSend } from "./chat-send";
 import type { Env } from "./env";
 import { halfHourly, heatmapDaily, majorRemind } from "./cron";
 import { onlineChanged, onlineSnapshot } from "./online";
-import { agentsAfter, releaseWs } from "./hub-release";
+import { agentsAfter, releaseWs, requestAfter } from "./hub-release";
 import { buildOverview } from "./group";
 import { ChatStore } from "./chat-store";
 import { ApiFail, fail } from "./http";
@@ -278,10 +278,10 @@ export class Hub extends DurableObject<Env> {
 
   // 每次事件末重算人员池镜像, 变了才推给读副本 (#1803)
   override fetch(req: Request): Promise<Response> {
-    return this.serve(req).finally(() => agentsAfter(this.core));
+    return this.serve(req).finally(() => requestAfter(this.core, this.timers));
   }
   override webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
-    return this.onMessage(ws, data).finally(() => agentsAfter(this.core));
+    return this.onMessage(ws, data).finally(() => requestAfter(this.core, this.timers));
   }
 
   private async serve(req: Request): Promise<Response> {
