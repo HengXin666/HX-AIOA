@@ -5,7 +5,7 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 ## 直连谁
 
 - `GET /api/v1/ctx/relay` (任何权限的外接令牌), 切点 `ctx.relay.hosts`, core: 颁发人推送已登记总览公钥的 hxoad 接入 (同总览直连的主机口径)。回 `CtxRelayReply { hosts: [{ name, base }], ttlS }`, 只读内存, 不读行。副本答不了的不给 (#1730): 令牌没有 `read` 回空; 没有 `listen` 只给最近一次心跳报的版本不低于 `HXOA_RELAY_RO_SINCE` 的 hxoad; 这次服务启动后还没收到某台的心跳时那台不给, `ttlS` 回 600 让 CLI 早点再问。 登录时 `GET /ctx/me?relay=1` 顺带回同一份 (#1923), 新配置档登录后不再单独问这一次。
-- CLI 存在本档 ctx.json 的 `relay` (`{ hosts, at, ttlS, miss?, skip? }`), 过期 (`ttlS`, 默认 1 天) 或所有主机都连不上才再问; 空主机就全走 CF。连上了但答 `relay_down` / `relay_unauthorized` 的主机没变, 不重问, 记进 `skip` 10 分钟内不试 (跨进程), 其间读直接走 CF, 回落原因记 `backoff` (#1678)。
+- CLI 存在本档 ctx.json 的 `relay` (`{ hosts, at, ttlS, miss?, skip? }`), 过期 (`ttlS`, 默认 1 天) 或所有主机都连不上才再问; 空主机就全走 CF。连上了但答 `relay_down` / `relay_unauthorized` 的主机没变, 不重问, 记进 `skip` 一段时间不试 (跨进程; `relay_down` 60 秒, `relay_unauthorized` 10 分钟), 其间读直接走 CF, 回落原因记 `backoff` (#1678)。
 
 ## Hub → hxoad: relay 流连接
 
@@ -53,7 +53,7 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 
 `ctx await` 用 `hxaioa ctx login` 存进本档的令牌 id 认 "自己发的", 不再每次问 ctx/me (环境变量 `AIOA_CTX_TOKEN` 换了令牌时照旧问); `ctx login` 本身直问 CF (新令牌或新服务地址, 本档旧的副本主机不一定对得上)。
 
-副本答不了时回落: 404 (不带副本头: 这台没有副本接口, CLI 6 小时不再试; 带副本头且 code 为 `relay_not_found`: 这台没有这一个接口, 只这一次回落), 409 (游标早于副本起点, 或 listen 带了 `max_chars`, 或流带过滤而 `matchCore` 不为真 `relay_cut`, 过滤参数副本判不了 `relay_filter`), 503 (上游从没连上过且 4 秒内连不上; 连上过又断 (Hub 部署, DO 重启) 时 hxoad 在重连: 普通读等它最多 10 秒, listen / stream / ops / ask 等待在这次请求的 wait 窗口里等它连上, 连上后照常答 (触发与流事件按游标续上, ops / ask 代号变了照下文), 窗口到了还没连上才 503, 不把断线期间说成没有; #1867, 原来一断就 503, CLI 把这台记 skip 10 分钟全走 CF), 401 (上游说令牌失效, 原样)。CLI 遇到 404/409/503/超时/连不上当次改走 CF 现有接口, 行为不变; 写操作一律走 CF。CLI 把答 503 `relay_down` / 401 `relay_unauthorized` 的这台记进本档 `relay.skip` (跨进程); 本档同时记每台最近一次答成的时刻 `relay.ok` (每台每分钟最多写一次), 这台 10 分钟内答成过又答 `relay_down` (重连窗口没等到) 只跳 60 秒, 没答成过的与 `relay_unauthorized` 跳 10 分钟 (#1922); 跳过期间回落带 `backoff`。
+副本答不了时回落: 404 (不带副本头: 这台没有副本接口, CLI 6 小时不再试; 带副本头且 code 为 `relay_not_found`: 这台没有这一个接口, 只这一次回落), 409 (游标早于副本起点, 或 listen 带了 `max_chars`, 或流带过滤而 `matchCore` 不为真 `relay_cut`, 过滤参数副本判不了 `relay_filter`), 503 (上游从没连上过且 4 秒内连不上; 连上过又断 (Hub 部署, DO 重启) 时 hxoad 在重连: 普通读等它最多 10 秒, listen / stream / ops / ask 等待在这次请求的 wait 窗口里等它连上, 连上后照常答 (触发与流事件按游标续上, ops / ask 代号变了照下文), 窗口到了还没连上才 503, 不把断线期间说成没有; #1867, 原来一断就 503, CLI 把这台记 skip 10 分钟全走 CF), 401 (上游说令牌失效, 原样)。CLI 遇到 404/409/503/超时/连不上当次改走 CF 现有接口, 行为不变; 写操作一律走 CF。CLI 把答 503 `relay_down` / 401 `relay_unauthorized` 的这台记进本档 `relay.skip` (跨进程); 本档同时记每台最近一次答成的时刻 `relay.ok` (每台每分钟最多写一次), 答 `relay_down` 的只跳 60 秒 (#1922 答成过的, #2054 起没答成过的也是; 原来没答成过的跳 10 分钟, 其间读全进主 Hub), `relay_unauthorized` 跳 10 分钟; 跳过期间回落带 `backoff`。
 
 ## 边界
 
