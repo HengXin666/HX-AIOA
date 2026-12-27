@@ -69,9 +69,3 @@ export function ago(ts, now = Date.now()) {
   if (d < 30 * DAY_MS) return `${Math.floor(d / DAY_MS)} 天前`;
   return new Date(ts).toLocaleDateString("zh-CN");
 }
-
-/** ctx send 回包的 bare (#2063): 正文光秃 #号 而它是本群议题, 提示写 议题#N 才画胶囊 (stderr, 不拦)。 */
-export function bareHint(bare) {
-  if (!bare?.length) return;
-  process.stderr.write(`提示: ${bare.map((n) => `#${n}`).join(" ")} 是本群议题, 光写 #号 两端画不成胶囊; 指议题请写 ${bare.map((n) => `议题#${n}`).join(" ")} (光秃号只当消息号)\n`);
-}

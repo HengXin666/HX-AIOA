@@ -512,7 +512,7 @@ export type CtxAckFrame = { t: "ctx_ack"; cursor: number };
 export type CtxSendRequest = { room: string; text: string; reply?: number; cause?: number; mentions?: string[]; cid?: string; topic?: number; file?: string };
 export const CTX_CID_MAX = 128;
 // dup (#998): 同 cid 重发, 回原来那条的 seq, 没有再落库
-export type CtxSendResult = { seq: number; ts: number; dup?: true; at?: string[]; bare?: number[] }; // at: 正文手写 "@名字" 认出的人的显示名 (#1781), 回显用; bare: 正文光秃 #号 而它是本群议题 (#2063), 回显提示写 议题#N
+export type CtxSendResult = { seq: number; ts: number; dup?: true; at?: string[]; fixed?: number[] }; // at: 正文手写 "@名字" 认出的人的显示名 (#1781), 回显用; fixed: 正文光秃 #号 是本群议题, 落库前已改写成 议题#N 的号 (#2104), 回显用
 // 处理中 (#321): 触发包送达监听即在群里标记机器人在处理, on=false 清除, 机器人在该群回帖也清除; ttl 单位秒, 关掉时为 0
 export const CTX_WORKING_TTL_S = 120;
 export type CtxWorkingRequest = { room: string; on?: boolean };

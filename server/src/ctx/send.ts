@@ -132,9 +132,11 @@ export async function sendAs(c: CtxReq, body: CtxSendRequest, extra?: Pick<Event
   const ev = await core.pipeline.fromInput(input, { source, ...(body.cid ? { cid: body.cid } : {}) }, shared ? ROUTE_ROOM : ROUTE_SELF);
   core.presence.sent(body.room, source.id);
   const heard = (ev.mentions ?? []).filter((id) => !at.mentions.includes(id)).map((id) => core.users.get(id)?.display || id);
-  // 切点 topic.ref.lint (#2063): 正文光秃 #号 是本群议题的, 回包带回去提示写 议题#N; 不拦不改正文
-  const lint = aop.runSync(core, "topic.ref.lint", { grant: g, room: body.room, text: body.text, bare: bareTopicNums(body.text) }, (x) => ({ bare: x.bare.filter((n) => core.chats.topics.get(n)?.room === x.room) }));
-  return { seq: ev.seq, ts: ev.ts, ...(heard.length ? { at: heard } : {}), ...(lint.bare.length ? { bare: lint.bare } : {}) };
+  // 光秃议题号落库前已改写 (#2104, bot-mentions 切点 topic.ref.fix): 回包带改了哪些号, 回显用; 不用重发
+  const saved = ev.kind === "event" ? (ev.data.summary ?? ev.data.title ?? "") : "";
+  const left = new Set(bareTopicNums(saved));
+  const fixed = bareTopicNums(body.text).filter((n) => !left.has(n));
+  return { seq: ev.seq, ts: ev.ts, ...(heard.length ? { at: heard } : {}), ...(fixed.length ? { fixed } : {}) };
 }
 
 /** 以授权的身份往群里发一条 (#641 网关回复归档, hxoa 会话转发, feed 是桥接回复里拆出的信息流 #705, reply 是引用的那条): 服务端内部用, 不查 send 权限, 群要在授权范围里。 */
