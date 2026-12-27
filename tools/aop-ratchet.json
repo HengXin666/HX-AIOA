@@ -93,9 +93,7 @@
       "server/src/hxoa/plugin.ts": 1,
       "server/src/hxoa/watch.ts": 2
     },
-    "STUCK_MS": {
-      "server/src/hxoa/activity-view.ts": 1
-    },
+    "STUCK_MS": {},
     "halfHourly": {
       "server/src/hub.ts": 2
     },

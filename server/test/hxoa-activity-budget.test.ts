@@ -7,7 +7,7 @@ const { HxoaHub } = await import("../src/hxoa/plugin");
 const { renderActivity } = await import("../src/hxoa/activity-view");
 const { expectView } = await import("./expect-view");
 
-// 活动页的字节与节点预算 (p16): Agent 多或文本长时也不能超出插件界面上限
+// 活动页的字节与节点预算 (p16, #1739 一眼版): Agent 多或文本长时也不能超出插件界面上限, 先裁每行展开里的东西, 最后才少列行
 const env = { TOKEN_SECRET: "s3cret" } as never;
 const OWNER = "u-owner";
 const TOKEN = "hxadm_abcdefgh12345678";
@@ -69,53 +69,49 @@ const walk = (v: View) => {
   go(v.nodes);
   return out;
 };
-const cardsOf = (v: View) => walk(v).filter((n) => n.t === "cards").flatMap((n) => n.items as { id: string; fold?: string; detail?: { t: string; items: unknown[]; title?: string }[] }[]);
+type Row = { id: string; note?: string; detail?: { t: string; items?: unknown[]; rows?: unknown[] }[] };
+const rowsOf = (v: View) => walk(v).filter((n) => n.t === "list" && Array.isArray(n.rows) && (n.rows as Row[]).some((r) => r.id.includes(":t"))).flatMap((n) => n.rows as Row[]);
 
-test("活动页预算: 60 个满配 Agent 不超过字节与节点上限, 协议校验通过, 卡片都在", async () => {
+test("活动页预算: 60 个满配 Agent 不超过字节与节点上限, 协议校验通过, 每个一行", async () => {
   const v = await page(Array.from({ length: 60 }, (_, i) => full(i)));
   assert.ok(JSON.stringify(v).length <= MAX_VIEW_BYTES, `界面 ${JSON.stringify(v).length} 字节`);
   assert.deepEqual(checkPluginView(v), []);
   expectView(v, { slot: "app.page" });
-  assert.equal(cardsOf(v).length, 60);
+  assert.equal(rowsOf(v).length, 60);
 });
 
-test("活动页预算: 400 个满配 Agent 时把放不下的卡折成一行, 需要你看只列一部分, 仍然合法", async () => {
+test("活动页预算: 400 个满配 Agent 时每组只列最近的, 写明还有几个, 仍然合法", async () => {
   const v = await page(Array.from({ length: 400 }, (_, i) => full(i)));
   assert.ok(JSON.stringify(v).length <= MAX_VIEW_BYTES, `界面 ${JSON.stringify(v).length} 字节`);
   assert.deepEqual(checkPluginView(v), []);
   expectView(v, { slot: "app.page" });
-  const json = JSON.stringify(v);
-  assert.match(json, /还有 \d+ 个 Agent/, "放不下的 Agent 折成一行");
-  const attn = walk(v).find((n) => n.t === "attention") as { title: string; rows: { target?: string }[] };
-  assert.match(attn.title, /还有 \d+ 条/, "需要你看也写明只列了一部分");
-  const ids = new Set(cardsOf(v).map((c) => c.id));
-  assert.ok(attn.rows.every((r) => !r.target || ids.has(r.target)), "折掉的卡片不再当跳转目标");
+  assert.match(JSON.stringify(v), /还有 \d+ 个 · 界面放不下/);
+  assert.ok(rowsOf(v).length < 400);
 });
 
-test("活动页预算: 20 个满配 Agent 先裁时间线与文件片, 卡片一张不少, 收起标题写明只留几条", async () => {
-  const v = await page(Array.from({ length: 20 }, (_, i) => full(i)));
+test("活动页预算: 80 个满配 Agent 先裁展开里的操作流与文件片, 行一个不少", async () => {
+  const v = await page(Array.from({ length: 80 }, (_, i) => full(i)));
   assert.ok(JSON.stringify(v).length <= MAX_VIEW_BYTES);
   expectView(v, { slot: "app.page" });
-  const cs = cardsOf(v);
-  assert.equal(cs.length, 20, "先裁卡片里的东西, 不丢卡片");
-  const rail = cs[0]!.detail?.find((d) => d.t === "rail");
-  assert.ok(!rail || rail.items.length < 15, "时间线被裁");
-  assert.match(cs[0]!.fold ?? "", /最近 \d+ 条|放不下/);
+  const rs = rowsOf(v);
+  assert.equal(rs.length, 80, "先裁行里的东西, 不丢行");
+  const rail = rs[0]!.detail?.find((d) => d.t === "rail");
+  assert.ok(!rail || (rail.items?.length ?? 0) < 15, "操作流被裁");
 });
 
 test("活动页预算: 少量 Agent 不裁, 长文件路径截断留文件名", async () => {
   const v = await page([full(1)]);
   expectView(v, { slot: "app.page" });
-  const c = cardsOf(v)[0]!;
-  assert.equal(c.fold, "原始操作流", "放得下时不加裁剪说明");
-  const chips = c.detail!.find((d) => d.t === "chips") as { items: string[] };
+  const r = rowsOf(v)[0]!;
+  assert.equal((r.detail!.find((d) => d.t === "rail")!.items ?? []).length, 15);
+  const chips = r.detail!.find((d) => d.t === "chips") as unknown as { items: string[] };
   assert.equal(chips.items.length, 20);
   assert.ok(chips.items.every((p) => p.length <= 120 && /file\d+\.ts$/.test(p)), "路径从头截, 文件名留着");
 });
 
-test("活动页预算: 同一个工作区 250 个 Agent 也不超过一组卡片的上限", async () => {
+test("活动页预算: 同一组 250 个 Agent 也不超过一张列表的上限", async () => {
   const v = await page(Array.from({ length: 250 }, (_, i) => ({ ...full(i, 40), ws: "HX-AIOA", attention: [] })));
   expectView(v, { slot: "app.page" });
-  assert.ok(cardsOf(v).length <= 200);
-  assert.match(JSON.stringify(v), /还有 \d+ 个 Agent/);
+  assert.ok(rowsOf(v).length <= 200);
+  assert.match(JSON.stringify(v), /还有 \d+ 个/);
 });
