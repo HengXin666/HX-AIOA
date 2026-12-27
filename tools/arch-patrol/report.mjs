@@ -1,7 +1,7 @@
 // 巡检尺子的输出: 中文表格摘要, 两轮 JSON 的逐项对比
 // 每个指标越小越好还是越大越好: 对比时据此标 "变好 / 变差"
 export const LABELS = {
-  "agent.productBranches": ["按产品 (Hark) 写死分支", "down"],
+  "agent.productBranches": ["按产品/模型/公司写死分支", "down"],
   "agent.kindBranches": ["按 Agent 种类写死分支", "down"],
   "agent.adapterRegistry": ["按产品多态的 AgentAdapter 类型", "up"],
   "aop.points": ["切点总数", "up"],

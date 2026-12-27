@@ -102,7 +102,7 @@ object AgentConnect {
 
     /** 同协议 connectOptionsOf: 接工作区时去掉有效期; Hark 权限固定 (读与归档用的发), 接不接都去掉权限与谁能 @ (#635); 范围按群所在的层级 (#723)。 */
     fun options(k: AgentKind, product: AgentProduct?, workspace: Boolean, place: Place = Place()): List<Option> {
-        val drop = (if (workspace) setOf("ttl") else emptySet()) + (if (ConnectWs.manual(product)) setOf("perms", "mention") else emptySet())
+        val drop = (if (workspace) setOf("ttl") else emptySet()) + AgentAdapters.of(product).connectDrop()
         val base = if (drop.isEmpty()) options(k) else options(k).filterNot { it.id in drop }
         val choices = SCOPE.choices.filter { it.first == "room" || place.of(it.first) != null }
         val notes = choices.mapNotNull { (k, _) -> place.note(k)?.takeIf { k != "room" }?.let { k to it } }.toMap()
@@ -164,14 +164,10 @@ object AgentConnect {
     ): TokenAsk {
         val all = values(k, v)
         val ws = workspace && ConnectWs.offers(k, ConnectWorkspace.ONLINE)
-        val manual = k == AgentKind.CLOUD_USER && ConnectWs.manual(product)
         val tgt = target?.takeIf { ConnectRoutes.of(k).gateway }
-        val perms = when {
-            manual && tgt != null -> listOf("read")
-            manual -> ConnectWs.MANUAL_PERMS
-            else -> PERM_LABEL.keys.filter { it in all.getValue("perms") }
-        }
-        return TokenAsk(name.trim(), perms, if (manual) "self" else all.getValue("mention").first(), if (ws) null else all.getValue("ttl").first().toIntOrNull(), ws, tgt, all.getValue("scope").first())
+        // 权限与谁能 @ 按产品的适配器收紧 (同协议 connectTokenBody, #1167)
+        val scope = ConnectWs.adapterOf(k, product).grantScope(PERM_LABEL.keys.filter { it in all.getValue("perms") }, all.getValue("mention").first(), tgt != null)
+        return TokenAsk(name.trim(), scope.perms, scope.mention, if (ws) null else all.getValue("ttl").first().toIntOrNull(), ws, tgt, all.getValue("scope").first())
     }
 
     data class PollAsk(val name: String, val mode: String, val task: String, val target: CtxGrantTarget? = null)
@@ -338,15 +334,15 @@ object ConnectWs {
     const val DEFAULT = true
     const val USER_NOTE = "接入后在群里 @ 它下指令"
     const val TOPIC_NOTE = "接入后在议题里 @ 它下指令"
-    // 同协议 mapping.ts MANUAL_PRODUCTS / MANUAL_PERMS: 只在自己对话里派活, 读群, 发只用来归档每轮回复
-    val MANUAL_PRODUCTS = setOf("hark")
+    // 同协议 mapping.ts MANUAL_PERMS: 只在自己对话里派活, 读群, 发只用来归档每轮回复 (哪些产品由 AgentAdapter.manual 声明)
     val MANUAL_PERMS = listOf("read", "send")
     private val ERRORS = mapOf(
         502 to "工作区服务 (hxoad) 没连上, 连接令牌没建成, 什么也没留下; 启动 hxoad 后再生成, 或关掉「同时接入工作区」",
         409 to "这里已经没有工作区映射 (可能刚被删), 「同时接入工作区」已收起; 直接生成只接本群, 要接工作区先在项目, 域或群的设置里建一条映射",
     )
 
-    fun manual(p: AgentProduct?): Boolean = p != null && p.wire in MANUAL_PRODUCTS
+    /** 产品的适配器只管接网关账号的种类 (用户触发的云 Agent); 本地与定时巡群用基类 (同协议 adapterOfKind)。 */
+    fun adapterOf(k: AgentKind, p: AgentProduct?): AgentAdapter = if (k == AgentKind.CLOUD_USER) AgentAdapters.of(p) else AgentAdapters.BASE
     fun manualLine(name: String): String = "在 $name 对话里发需求, 它在那里回复"
 
     /** 已接入的网关折成候选 (同协议 connectTargetsOf): value 是 网关/Agent, target 只带非空字段。 */
@@ -378,15 +374,13 @@ object ConnectWs {
     fun offers(k: AgentKind, ws: ConnectWorkspace): Boolean = k == AgentKind.CLOUD_USER && ws != ConnectWorkspace.NONE
 
     /** 只在自己对话里派活的产品 (Hark): 说明画成名称上方的提示条 (同协议 connectNoteIsLimit, #630)。 */
-    fun noteIsLimit(k: AgentKind, p: AgentProduct?): Boolean = k == AgentKind.CLOUD_USER && manual(p)
+    fun noteIsLimit(k: AgentKind, p: AgentProduct?): Boolean = adapterOf(k, p).manual
 
     /** 同协议 connectNoteOf: 选中产品后紧跟的一句 (名称上方): Hark 写在 Hark 对话里发需求, 选了账号改为接入说明发到新对话; 其他用户触发与本地 Agent 写在群里 @ 它 (没有任务框, #779)。 */
     // topic: 范围选了本议题 (#844), 写在议题里 @ 它
     fun noteOf(k: AgentKind, p: AgentProduct?, picked: Boolean = false, topic: Boolean = false): String = when {
         k == AgentKind.CLOUD_POLL -> if (picked) ConnectRoutes.TARGET_POLL_NOTE else ""
-        k == AgentKind.LOCAL -> if (topic) TOPIC_NOTE else USER_NOTE
-        manual(p) -> if (picked) TARGET_NOTE else manualLine(AgentConnect.baseName(k, p))
-        else -> if (topic) TOPIC_NOTE else USER_NOTE
+        else -> adapterOf(k, p).connectNote(if (topic) TOPIC_NOTE else USER_NOTE, picked, TARGET_NOTE, AgentConnect.baseName(k, p))
     }
 
     /** 接工作区时颁发失败的就地说明 (502 / 409); 别的状态照服务端原话。 */

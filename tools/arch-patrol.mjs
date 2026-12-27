@@ -15,7 +15,7 @@ import { routeMetrics } from "./arch-patrol/routes.mjs";
 
 // 2 (#1911): 断链认 hxoad 读副本, 死接口加仓外入口与安卓包装拼接, 产品代码排除生成物
 // 3 (#1144 文档面): 加 docs 组; routes.total 多认公开入口表的 GET, 路径常量认 `= 另一个常量;` 别名
-const SCHEMA = 3;
+const SCHEMA = 4;
 // 每组的字段固定, 某组整个算不出来时这些键照样出现, 值为 null
 const GROUPS = {
   agent: [["productBranches", "kindBranches", "adapterRegistry"], (r) => ({ metrics: agentMetrics(r), notes: [] })],

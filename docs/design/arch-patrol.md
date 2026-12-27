@@ -22,13 +22,13 @@
 | `--root <目录>` | 扫别的副本 (默认当前目录) |
 | `--self-test` | 每条规则一个小样本断言 (`tools/arch-patrol/selftest.mjs`) |
 
-JSON 顶层: `meta` (`schema: 3`, 生成时间, git HEAD, 列文件方式), `metrics` (分组固定), `notes` (算不出的项写原因, 该项为 `null`)。文件列表用 `git ls-files --cached --others --exclude-standard`, 拿不到时遍历目录, 都跳过 `node_modules` `dist`; "产品代码" 不含测试, 自测, mock, harness 与生成物 (`.gen.` 等, 是别处的副本, #1911)。
+JSON 顶层: `meta` (`schema: 4`, 生成时间, git HEAD, 列文件方式), `metrics` (分组固定), `notes` (算不出的项写原因, 该项为 `null`)。文件列表用 `git ls-files --cached --others --exclude-standard`, 拿不到时遍历目录, 都跳过 `node_modules` `dist`; "产品代码" 不含测试, 自测, mock, harness 与生成物 (`.gen.` 等, 是别处的副本, #1911)。
 
 ## 指标与测法
 
 | 字段 | 含义 | 测法 (完整一句见 JSON 的 `how`) |
 | --- | --- | --- |
-| `agent.productBranches` | 按产品 (Hark) 写死的分支 | src 去注释后按行数 `sessionViaOf(` `harkClassOf(` `isManual(` `MANUAL_PRODUCTS` `origin` 与 `"hark"` `hark_forbidden` `^hark_` 与 `via` 和 manual/gateway 比较; 去掉定义行, import 与生成物 (三项 agent 指标都不扫 `.gen.`) |
+| `agent.productBranches` | 按产品 / 模型 / 公司写死的分支 | src 去注释后按行数 `sessionViaOf(` `harkClassOf(` `isManual(` `MANUAL_PRODUCTS` `origin` 与 `"hark"` `hark_forbidden` `^hark_` 与 `via` 和 manual/gateway 比较; `kind` `product` `instance` `brand` 与协议产品表里的名字比较 (`byName`); 安卓 proto/main/pages 的同类写法 (`android`); 去掉定义行, import 与生成物 (三项 agent 指标都不扫 `.gen.`) |
 | `agent.kindBranches` | 按 Agent 种类写死的分支 | TS `(kind\|k) === "local\|cloud-user\|cloud-poll"` 与 `family ===` (只认看得到种类的文件, 不与上项重复); 安卓 main/java 的 `AgentKind.X` 与 `family == AgentFamily.` |
 | `agent.adapterRegistry` | 按产品多态的 adapter | `AgentAdapter` 接口 / 实现类 / `abstract class *Agent*` 个数 |
 | `aop.points` `aop.contracted` | 切点总数, 带协议契约的数与比例 | 协议 `AOP_POINTS`, 服务端 `GrantPoints`, CLI `POINT_*` 取并集; 契约 = 在 `AOP_POINTS` (含按域拆出的 `protocol/src/v1/aop-points-*.ts` 块) |
@@ -55,6 +55,7 @@ JSON 顶层: `meta` (`schema: 3`, 生成时间, git HEAD, 列文件方式), `met
 
 ## schema 变更
 
+- schema 4 (#1144 接口面, 2026-12-27): `agent.productBranches` 多认两类, 分别记 `byName` 与 `android`: TS 里 `kind` `product` `instance` `brand` 与协议产品表 (`CTX_PRODUCTS` `CLOUD_PRODUCTS` `AG_INSTANCE_KINDS`, 不含 other custom) 里的名字直接比较; 安卓 proto/main/pages 的 `MANUAL_PRODUCTS` `isManual(` `manual(p)` `"hark_` `hark_forbidden` `ORIGIN_HARK` 与 `== "hark"` (安卓适配器子类 `: AgentAdapter()` 所在文件单列 `inAdapters`)。`agent.adapterRegistry` 多一个 `android` (安卓 `open class AgentAdapter` 与子类个数), `value` 仍只数 TS。
 - schema 3 (#1144 文档面, 2026-12-27): 加 `docs` 组 (`apiStale` `apiUndocumented`); `routes.total` 多认公开入口表 `PUBLIC_ROUTES` 里的 `GET /github/tracked` (写死分发 14 → 15 条), 路径常量认 `export const A = B;` 别名 (原来解析不出的 `PATH_CLOUD_AGENT_ACCOUNT_PROJECTS` 现在能解析)。
 
 ## 每轮怎么比
