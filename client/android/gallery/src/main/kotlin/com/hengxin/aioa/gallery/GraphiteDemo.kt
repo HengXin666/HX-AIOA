@@ -68,7 +68,7 @@ fun GraphiteDemo() {
                 Spacer(Modifier.width(6.dp))
                 Text("元", c.textSecondary, 15, Modifier.padding(bottom = 6.dp))
                 Spacer(Modifier.weight(1f))
-                SoftTag("↓ 12%", c.success)
+                SoftTag("日均 67.2 元 (30 天)", c.textSecondary)
             }
             LineChart(SPEND.mapIndexed { i, v -> Point("${i + 1} 日", v) }, " 元", height = 132.dp, showExtremes = false)
         }
@@ -88,7 +88,7 @@ fun GraphiteDemo() {
                 UsageBar("磁盘", 1.2f, 2f, "TB", pal.teal, segments = 16)
             }
         }
-        StatCard("gauge", "请求 / 小时", 412f, "次", delta = "比昨天多 8%", trend = REQS)
+        StatCard("gauge", "请求 / 小时", 412f, "次", delta = "每回合 3.4 次 (412 / 121)", trend = REQS)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("全部 5", "运行中 2", "已完成 3").forEachIndexed { i, t -> Chip(t, lens == i) { lens = i } }
         }

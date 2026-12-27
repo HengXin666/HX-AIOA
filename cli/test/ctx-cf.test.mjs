@@ -1,7 +1,7 @@
 // hxaioa ctx cf (#1106): 假服务端测 GET /ctx/cf, --prev 带 prev=1, 文字先列用量再列语句明细
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PATH_CF, alarmVerdict, cfText } from "../src/ctx-cf.mjs";
+import { PATH_CF, QUANT_MIN_DEN, QUANT_SAME_LOAD, alarmVerdict, cfText, perCall } from "../src/ctx-cf.mjs";
 import { fakeServer, home, run } from "./helpers.mjs";
 
 const ME = { id: "ctx_ab12", name: "澈明", scope: { kind: "room", channel: "g1" }, perms: ["read", "send"], triggers: [], expires: 1_800_000_000_000, head: 1 };
@@ -173,7 +173,10 @@ test("cfText (#1493): 溢出按入口与最重语句 (当天与最新一小时),
   assert.match(t, /「其他」按入口与语句: ws save 读 3 写 300 \(最重 INSERT INTO t VALUES \(\?\) 写 200\), GET \/c 读 50 写 1 \(最重 SELECT c 写 1\)/);
   assert.match(t, /「其他」拆 \(最新一小时 03:00\): ws save 读 3 写 40 \(最重 INSERT INTO t VALUES \(\?\) \[p1\] 写 30\), GET \/c/);
   assert.match(t, /计量自耗 \(最近 2 小时\): 读 1 写 1, 占计量写 1\.0%/);
-  assert.match(t, /写涨得多的入口: ws save \+35, init \+9/);
+  // 只有两小时 (最新一小时没收完), 调用次数没记: 不归一, 不再写总量差
+  assert.match(t, /每次调用的行写, 同一入口 03:00 对 02:00 UTC \(最新一小时没收完; 调用次数差 20% 以上不可比, 不到 20 次样本太少\):/);
+  assert.match(t, /0 个入口能比, 每次调用的行写都没涨 5% 以上; 4 个没记到调用次数, 不归一 \(如 ws save\)/);
+  assert.doesNotMatch(t, /写涨得多的入口|\+35/);
   // 没有 rest 的老服务端不打
   assert.doesNotMatch(cfText({ prev: false, sql: SQL }), /「其他」按入口与语句|「其他」拆/);
 });
@@ -243,4 +246,35 @@ test("「系统」剩多少与原因 (#1639): 占比按今天合计读, 每个�
   assert.match(s, /init 读 200 \(冷启动载入共享状态, 谁唤醒都要读\)/);
   assert.match(s, /meter 读 30 写 4 \(计量自身落库\)/);
   assert.match(s, /GET \/x 读 20 \(鉴权前或无主请求\)/);
+});
+
+test("cfText (#2041 第二刀): 每入口每次调用的行写, 分子分母同屏, 调用次数差得多不可比, 太少不下结论", () => {
+  const at = Date.UTC(2026, 11, 27, 6);
+  const H = 3_600_000;
+  const row = (entry, w) => ({ entry, stmt: "s", n: 1, r: 0, w });
+  const hour = (a, rows, entries) => ({ at: a, wakes: 1, rowsRead: 0, rowsWritten: rows.reduce((n, r) => n + r.w, 0), entries, rows });
+  const hours = [
+    hour(at, [row("ws save", 200), row("alarm", 50), row("GET /c", 10), row("init", 30)], { "ws save": 100, alarm: 100, "GET /c": 5, init: 30 }),
+    hour(at + H, [row("ws save", 300), row("alarm", 40), row("GET /c", 30), row("init", 90)], { "ws save": 100, alarm: 50, "GET /c": 6, init: 30 }),
+    hour(at + 2 * H, [row("ws save", 999)], { "ws save": 3 }),
+  ];
+  const t = cfText({ prev: false, sql: { ...SQL, hours } });
+  assert.match(t, /每次调用的行写, 同一入口 07:00 对 06:00 UTC \(最近两个完整小时;/);
+  assert.match(t, /init 3 行写\/次 \(90 行写 \/ 30 次调用\), 06:00 1 行写\/次 \(30 行写 \/ 30 次调用\), 多 200\.0%, 变差/);
+  assert.match(t, /ws save 3 行写\/次 \(300 行写 \/ 100 次调用\), 06:00 2 行写\/次 \(200 行写 \/ 100 次调用\), 多 50\.0%, 变差/);
+  assert.match(t, /2 个入口能比, 每次调用写涨 5% 以上的前 2 个在上面; 1 个调用次数不同, 不可比 \(如 alarm 50 对 100 次调用\); 1 个样本太少, 不下结论 \(如 GET \/c 6 对 5 次调用\)/);
+  // 没收完的那一小时 (ws save 999 行写 / 3 次) 不进对照
+  assert.doesNotMatch(t, /999 行写/);
+});
+
+test("perCall: 阈值与协议 quant.ts 同值", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const q = await readFile(new URL("../../protocol/src/v1/quant.ts", import.meta.url), "utf8");
+  assert.match(q, new RegExp(`QUANT_SAME_LOAD = ${QUANT_SAME_LOAD};`));
+  assert.match(q, new RegExp(`QUANT_MIN_DEN = ${QUANT_MIN_DEN};`));
+  assert.equal(perCall({ w: 40, n: 20 }, { w: 20, n: 20 }).cmp, "ok");
+  assert.equal(perCall({ w: 40, n: 20 }, { w: 20, n: 26 }).cmp, "load");
+  assert.equal(perCall({ w: 40, n: 19 }, { w: 20, n: 19 }).cmp, "sample");
+  assert.equal(perCall({ w: 40, n: 0 }, { w: 20, n: 30 }).cmp, "one");
+  assert.equal(perCall({ w: 40, n: 0 }, { w: 20, n: 0 }).cmp, "none");
 });

@@ -91,7 +91,7 @@ fun PgReport() {
                 CountUp(6, 34, c.text); Text("小时", c.textSecondary, 15, Modifier.padding(bottom = 8.dp))
                 CountUp(42, 34, c.text); Text("分", c.textSecondary, 15, Modifier.padding(bottom = 8.dp))
             }
-            Text("前台时长 · 比上周 -12%", c.textSecondary, 13)
+            Text("前台时长 · 平均每天 104 分 (312 分 / 3 天)", c.textSecondary, 13)
         }
         RSection("03 我和谁聊得多") {
             listOf("衡" to 86, "codex" to 54, "claude" to 31).forEachIndexed { i, (n, k) ->

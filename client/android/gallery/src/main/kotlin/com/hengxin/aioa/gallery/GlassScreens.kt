@@ -89,7 +89,7 @@ private fun BoxScope.OverviewScreen(g: GlassBackdrop) {
         Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("本月 API 花费", c.textSecondary, AppleType.SUBHEAD, weight = FontWeight.Medium)
             Text("¥2,017", c.text, HUGE_SP, weight = FontWeight.Light)
-            Text("比上月少 12%", c.success, AppleType.FOOTNOTE, weight = FontWeight.SemiBold)
+            Text("日均 ¥67.2 (¥2,017 / 30 天)", c.textSecondary, AppleType.FOOTNOTE, weight = FontWeight.SemiBold)
         }
         Column(Modifier.padding(horizontal = EDGE).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(GAP)) {
             Row(Modifier.height(CELL_H), horizontalArrangement = Arrangement.spacedBy(GAP)) {

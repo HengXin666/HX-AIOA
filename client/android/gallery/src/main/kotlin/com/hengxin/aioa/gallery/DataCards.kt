@@ -66,7 +66,7 @@ fun DataCardsDemo() {
         }
         DataCard("memory-stick", "内存", "", meta = "最近", loading = true) {}
         DataCard("hard-drive", "磁盘", "", meta = "最近", empty = "探针还没上报磁盘") {}
-        DataCard("activity", "DO 请求", "3.2k", unit = "次", meta = "每小时 · 次", delta = "↑ 6%", deltaTone = c.success, caption = "这一小时比上一小时多 180 次", accent = pal.chart5) {
+        DataCard("activity", "DO 请求", "3.2k", unit = "次", meta = "每小时 · 次", caption = "这一小时 (没收完) · 总量随调度量变, 不比上一小时", accent = pal.chart5) {
             FocusBars(listOf(2.1f, 2.6f, 1.8f, 3.0f, 2.9f, 2.4f, 3.2f), it, labels = listOf("10", "", "12", "", "14", "", "16"), target = 2.5f, fmt = { "%.1f".format(it) })
         }
         SourceLinesDemo()
