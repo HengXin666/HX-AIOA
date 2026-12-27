@@ -25,7 +25,7 @@
 | 文件 | 主题 | 条目 | 来源 |
 |---|---|---|---|
 | [entries/2026-12-kanban-bot-panel.md](entries/2026-12-kanban-bot-panel.md) | Agent 看板: 等我确认, 降噪, 并发, 工时 | K1-K10 | BV1FqStzxEZE, BV1FCU2zgE1U, OtherWow/orca-bot-attendance |
-| [entries/2026-12-dispatch-org.md](entries/2026-12-dispatch-org.md) | 调度与并行协作: 怎么分活, 汇报线, 错峰学习 | D1-D9 | BV1nZUCzAEGZ, BV13cUmzZEoZ, BV1dVUZzbEMf, BV1FCU2zgE1U |
+| [entries/2026-12-dispatch-org.md](entries/2026-12-dispatch-org.md) | 调度与并行协作: 怎么分活, 汇报线, 错峰学习 | D1-D14 | BV1nZUCzAEGZ, BV13cUmzZEoZ, BV1dVUZzbEMf, BV1FCU2zgE1U, BV1TjSYzLE8y |
 | [entries/2026-12-control-plugins.md](entries/2026-12-control-plugins.md) | 总控台三件: 交接关系图与汇报层级, 定时任务热力与撞车, 决策卡防超时 | P1-P9 | BV1P7SgzLE81, Regia, Automation Control, Decision Gate |
 | [entries/2026-12-octopus-collab.md](entries/2026-12-octopus-collab.md) | 跨项目派活协议与隔离模式 | O1-O5 | BV1HX1nz4EVo, AIDotNet/Octopus |
 
@@ -33,4 +33,4 @@
 
 | 批次 | 日期 | 新增 | 已落 | 备注 |
 |---|---|---|---|---|
-| 1 | 2026-12-28 | K1-K10, D1-D9, P1-P9, O1-O5 | K1-K5 (#2181/#2185), D3 (#2127), D6 (#769) | 载体建立; 5 个视频转写 + 5 个开源仓库 README |
+| 1 | 2026-12-28 | K1-K10, D1-D14, P1-P9, O1-O5 | K1-K5 (#1324/#2181), D3 (#2127), D6 (#769), D11 (#752/#754) | 载体建立; 6 个视频转写 + 5 个开源仓库 README |
