@@ -167,3 +167,4 @@
 - `PUT /api/v1/chats/{channel}/context` `{ level, text, reason }`: 保存一层, 理由必填; 判权只经切点 `context.write.allow` (`core:` 群层群里的人都能改, 项目 / 域层只有主账号); 被上层锁定的节 403; 正文没变回 `changed: false` 不写
 - `GET /api/v1/chats/{channel}/context/diff?level=&rev=`: 某一版相对上一版的增删行
 - `POST /api/v1/chats/{channel}/context/ack` `{ rev, sha, mode: full|delta|same }`: 装载回执, 同版同方式不重写
+- `GET /api/v1/chats/{channel}/context/skill` (#2191): 生效版导出成标准 skill 包 `ContextSkillBundle` (SKILL.md 带 frontmatter + manifest.json 每节出处), 放进任意 Agent 的 skills 目录就能装; 同一版逐字节相同, 只读不回执。群文件 → 共享上下文 页的 "导出 skill 包" 用它

@@ -9,6 +9,10 @@ import {
   PATH_CHAT_CONTEXT_DIFF,
   PATH_CTX_CONTEXT,
   PATH_CTX_CONTEXT_ACK,
+  PATH_CHAT_CONTEXT_SKILL,
+  PATH_CTX_CONTEXT_SKILL,
+  contextSkill,
+  type ContextSkillBundle,
   type ContextAckReply,
   type ContextSaveReply,
   type ContextUser,
@@ -96,11 +100,24 @@ async function userAck(c: ReqCtx): Promise<Response> {
   return json({ ok: true, ...ackLoad(c.core, grp, actor, a.rev, a.sha, a.mode) } satisfies ContextAckReply);
 }
 
+/** 生效版导出成 skill 包 (#2191): 两扇门共用, 只读, 不回执 (回执由真正装载的一方交)。 */
+async function skillOf(core: Core, room: string): Promise<ContextSkillBundle> {
+  const slots = slotsOf(core, room);
+  const sha = shaOf(slots);
+  const { text, sections } = sha ? await composeOf(core, slots) : { text: "", sections: [] };
+  return contextSkill({ room, rev: revOf(slots), sha, text, sections });
+}
+
+async function userSkill(c: ReqCtx): Promise<Response> {
+  return json(await skillOf(c.core, roomOf(c)));
+}
+
 export const CONTEXT_ROUTES: Route[] = [
   route(GET, PATH_CHAT_CONTEXT, ROOM, userGet),
   route(PUT, PATH_CHAT_CONTEXT, ROOM, userPut),
   route(GET, PATH_CHAT_CONTEXT_DIFF, ROOM, userDiff),
   route(POST, PATH_CHAT_CONTEXT_ACK, ROOM, userAck),
+  route(GET, PATH_CHAT_CONTEXT_SKILL, ROOM, userSkill),
 ];
 
 // 外接令牌在群里的身份按颁发人: 主人是群主, 子号看成员表
@@ -130,6 +147,12 @@ async function ctxGet(c: CtxReq): Promise<Response> {
   return json({ ...base, same: false, text, sections: sections.map(({ blocked: _b, ...s }) => s) } satisfies CtxContextReply);
 }
 
+async function ctxSkill(c: CtxReq): Promise<Response> {
+  const room = c.url.searchParams.get(Q_ROOM) ?? "";
+  await seenRoom(c, room);
+  return json(await skillOf(c.core, room));
+}
+
 async function ctxAck(c: CtxReq): Promise<Response> {
   const a = parseAck(await readJson(c.req));
   await seenRoom(c, a.room);
@@ -150,6 +173,7 @@ async function ctxPut(c: CtxReq): Promise<Response> {
 
 export const CTX_CONTEXT_ROUTES: { method: string; path: string; op: string; run: (c: CtxReq) => Promise<Response> }[] = [
   { method: GET, path: PATH_CTX_CONTEXT, op: "read.context", run: ctxGet },
+  { method: GET, path: PATH_CTX_CONTEXT_SKILL, op: "read.context-skill", run: ctxSkill },
   { method: POST, path: PATH_CTX_CONTEXT_ACK, op: "read.context-ack", run: ctxAck },
   { method: PUT, path: PATH_CTX_CONTEXT, op: "msg.context-set", run: ctxPut },
 ];
