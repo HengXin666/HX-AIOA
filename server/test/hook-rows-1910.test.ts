@@ -79,5 +79,7 @@ test("冷实例按网关消息 id 找转发行不整表装", () => {
   assert.ok(mine.length > 0);
   assert.equal(bo.byMid("gw", mine[0]!.mid)?.seq, mine[0]!.seq, "按令牌装过的行里找得到");
   bo.opens(NOW);
-  assert.equal(bo.byMid("gw", "m1")?.seq, 2, "整表装着时同改前: 刚落定的也在内存");
+  assert.equal(bo.byMid("gw", "m1"), undefined, "只装开着的 (#1932): 刚落定的按需才装, 调用方按 (gateway, mid) 读一行");
+  bo.settledSince(0, NOW);
+  assert.equal(bo.byMid("gw", "m1")?.seq, 2, "落定的装着时同改前: 刚落定的也在内存");
 });

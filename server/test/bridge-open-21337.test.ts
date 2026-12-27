@@ -66,6 +66,7 @@ test("热实例里回调按 mid 找与重算工作状态不读 ctx_bridge; 按�
   const s = new CtxStore(sql);
   for (let i = 0; i < 30; i++) s.bridge({ gid: "g1", seq: i, room: "r1", gateway: "gw", mid: `m${i}`, state: i < 25 ? "watching" : "forwarded", reason: "", at: NOW - (30 - i) * MIN, done: NOW - (30 - i) * MIN });
   s.openTurns();
+  s.bridgeRoom("r1", NOW - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS, NOW - CTX_WORK_SHOW_MS); // 落定的那份按需装 (#1932), 热实例已装过
   reads.length = 0;
   for (let k = 0; k < 10; k++) {
     s.bridgeRoom("r1", NOW - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS, NOW - CTX_WORK_SHOW_MS);

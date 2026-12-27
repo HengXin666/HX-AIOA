@@ -64,7 +64,7 @@ export class CtxService {
   // 桥接 Agent 的工作状态 (#681): 群 -> 在线状态条目, 只在内存; gen 防旧的重算盖掉新的, warmed 表示 DO 起来后已按表重建
   private readonly works = new Map<string, PresenceEntry[]>();
   private readonly workGen = new Map<string, number>();
-  private warmed = false;
+  private warmed = false; private pumpedFresh = false; private readonly warmRooms = new Set<string>(); // 按群重建过的 (#1932): 帧只问一个群只重建它, 全部群 (workRooms) 才整表 warm
   // 桥接调度 (#723): 每把令牌判坑位串行, 放行排队同时只跑一个
   private readonly gates = new Map<string, Promise<unknown>>();
   private readonly pumping = new Set<string>();
@@ -372,15 +372,9 @@ export class CtxService {
   }
 
   /** 在线状态推帧时取本群桥接 Agent 的工作状态条目 (#681); DO 刚起来第一次取时按表重建, 重建完再推。 */
-  workEntries(room: string): PresenceEntry[] {
-    this.warm();
-    return this.works.get(room) ?? [];
-  }
+  workEntries(room: string): PresenceEntry[] { return (this.warmRoom(room), this.works.get(room) ?? []); }
 
-  workRooms(): string[] {
-    this.warm();
-    return [...this.works.keys()];
-  }
+  workRooms(): string[] { return (this.warm(), [...this.works.keys()]); }
 
   private warm(now = Date.now()): void {
     if (this.warmed) return;
@@ -390,6 +384,12 @@ export class CtxService {
     for (const gid of this.store.queuedGrants()) void this.pump(gid);
   }
 
+  // 只重建这个群 (#1932, 同 warm 对它做的); 排队的登记行 (内存) 照 warm 放一次, 库里的排队行等整表 warm 或下一次落定放
+  private warmRoom(room: string, now = Date.now()): void {
+    if (this.warmed || this.warmRooms.has(room)) return;
+    void (this.warmRooms.add(room), this.refreshWork(room, now).catch((e: unknown) => console.warn("桥接工作状态重建失败:", e)));
+    if (!this.pumpedFresh) for (const gid of ((this.pumpedFresh = true), this.store.queuedFresh())) void this.pump(gid);
+  }
   // 状态显示出错不影响转发与回发本身
   private async rework(room: string): Promise<void> {
     await this.refreshWork(room).catch((e: unknown) => console.warn("桥接工作状态重算失败:", e));
@@ -397,7 +397,7 @@ export class CtxService {
 
   /** 按转发记录经切点 agent.mention.work 重算本群桥接 Agent 的状态, 推一帧在线状态; 令牌没了的不显示。 */
   async refreshWork(room: string, now = Date.now()): Promise<void> {
-    this.warm(now);
+    if (!this.warmed) this.warmRooms.add(room);
     const gen = (this.workGen.get(room) ?? 0) + 1;
     this.workGen.set(room, gen);
     const core = this.core();
