@@ -4,8 +4,6 @@ import {
   CTX_ASK_KIND,
   CTX_LISTEN_PRESET,
   CTX_OP_KIND,
-  CTX_RELAY_READ_Q_MAX,
-  CTX_RELAY_READ_ROOMS_MAX,
   CTX_RELAY_QUOTA_MAX,
   CAP_AGENT_GATEWAY,
   type AgentsRead,
@@ -33,15 +31,12 @@ import { AgentsMirrorPush } from "./agents-mirror";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import { capOn } from "../plugins/caps";
 import { applyRelayReads, applyRelayWhole } from "./quota-fill";
+import { noteRelayReads } from "./relay-notes";
 import { groupOf } from "../store";
-import { ctxRooms } from "./access";
 import { CTX_REVOKED_CODE, ERR_CTX_TOKEN } from "./constants";
 import { keyMe, keyOfStreamId, subForKey } from "./key-stream";
 import { opSnapshot } from "./op-state";
-import { WHAT_READ } from "./read";
 import { receiptSaved } from "./receipt-stats";
-import { searchWhat } from "./search";
-import { WHAT_TOPIC } from "../topic/api";
 import type { WsHost } from "./service";
 import { CTX_STREAM_TAG, STREAM_TAG_PREFIX, eventOf, isGrantSub, matchBare, opBare, scan, streamAsk, streamOp, subFor, subSees, type GrantSub, type StreamSub } from "./stream";
 
@@ -385,8 +380,8 @@ export class StreamHub {
   }
 
   /**
-   * 读副本的上行帧 (#1529): 副本命中有任务群的搜索时发 ctx_relay_read, 照 CF 搜索的写法给每个任务群记跨群读。
-   * 任务群按此刻算 (同直接搜索); 只认这把令牌读得到的群, 条数与长度有上限; 不认的帧丢掉。
+   * 读副本的上行帧 (#1529): 旧副本命中有任务群的读每次发 ctx_relay_read, 新副本攒进 ctx_relay_quota.notes (#2109); 都经 relay-notes.ts 记跨群读。
+   * 不认的帧丢掉。
    */
   async relayIn(ws: WebSocket, data: string): Promise<void> {
     if (!isRelay(ws)) return;
@@ -397,25 +392,18 @@ export class StreamHub {
       return;
     }
     if ((f as { t?: string }).t === "ctx_relay_quota") return this.relayQuota(ws, f as Partial<CtxRelayQuota>);
-    const what = f.what === "search" && typeof f.q === "string" ? searchWhat(f.q) : f.what === "topic" ? WHAT_TOPIC : f.what === "messages" ? WHAT_READ : null;
-    if (f.t !== "ctx_relay_read" || !what || (f.q?.length ?? 0) > CTX_RELAY_READ_Q_MAX || !Array.isArray(f.rooms)) return;
+    if (f.t !== "ctx_relay_read") return;
     const sub = await this.grantSubOf(ws);
-    if (!sub) return;
-    const core = this.core();
-    const tasks = await core.ctx.store.activeRooms(sub.grant.id, Date.now(), (seq) => core.store.tsAt(seq));
-    const rooms = new Set(ctxRooms(core, sub.grant));
-    for (const room of f.rooms.slice(0, CTX_RELAY_READ_ROOMS_MAX)) {
-      if (typeof room !== "string" || !rooms.has(room) || tasks.includes(room)) continue;
-      for (const t of tasks) core.ctx.readLog.note(sub.grant.id, t, room, what, "");
-    }
+    if (sub) await noteRelayReads(this.core(), sub.grant, [f]);
   }
 
   /** 读副本交回的补读结果 (#1803): 只认有 dispatch 的令牌, 只记颁发人自己的网关, 照 Worker 代取送回同样读进读数簿。 */
   private async relayQuota(ws: WebSocket, f: Partial<CtxRelayQuota>): Promise<void> {
-    if (!Array.isArray(f.reads)) return;
     const sub = await this.grantSubOf(ws);
     const g = sub?.grant;
     const core = this.core();
+    if (g && Array.isArray(f.notes)) await noteRelayReads(core, g, f.notes); // 攒进这一帧的跨群读 (#2109)
+    if (!Array.isArray(f.reads)) return;
     const hub = g?.perms.includes("dispatch") ? capOn<CloudAgentHub>(core, CAP_AGENT_GATEWAY, g.uid) : undefined;
     if (!g || !hub) return;
     const mine = new Set((await hub.of(g.uid).list()).map((x) => x.id));
