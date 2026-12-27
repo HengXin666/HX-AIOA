@@ -28,6 +28,10 @@ ok(says(going) === mdN("going") && !going.includes("aioa-msg-bubble"), "Agent �
 ok(going.includes("工作中") && going.includes("正在执行 generate_image"), "进行中: 状态词与流光一行写上游此刻在做什么 (#712)");
 ok(order(going, ['data-slot="turn-tail"', 'data-slot="turn-meta"', "工作中", 'data-slot="turn-live"']), "卡尾一块首行: 状态词 · 此刻在做什么 · 时间 (#1835)");
 ok(!going.includes("执行记录") && !renderToStaticMarkup(<MsgCardView card={FX[0]!.card} />).includes("执行记录"), "执行记录已去掉 (#1835)");
+const convCard = { ...FX[1]!.card, face: { ...FX[1]!.card.face!, conv: { grant: "ctx_1", gateway: "gw", accountId: "acc", projectId: "p1" } } };
+const conv = renderToStaticMarkup(<MsgCardView card={convCard} channel="g1" seq={7} />);
+ok(order(conv, ['data-slot="turn-meta"', "data-turn-conv", "看对话"]) && conv.indexOf("data-turn-conv") < conv.indexOf("</p>", conv.indexOf('data-slot="turn-meta"')), "盖了会话的桥接卡, 卡尾首行右端有 看对话 (#2120 一)");
+ok(!renderToStaticMarkup(<MsgCardView card={convCard} />).includes("data-turn-conv") && !renderToStaticMarkup(<MsgCardView card={FX[1]!.card} channel="g1" />).includes("data-turn-conv"), "没盖会话 (CLI 直发, 旧卡) 或不在群里的不出 看对话");
 const tailed = renderToStaticMarkup(<MsgCardView card={{ ...FX[1]!.card, tail: [{ at: 1, text: "已告诉 派活助手: 已完成", tone: "success" }] }} />);
 ok(order(tailed, ['data-slot="turn-meta"', "已告诉 派活助手: 已完成"]), "并进来的通知是卡尾小字, 在状态行下面 (#1835)");
 ok(order(going, ["收到, 开始做", 'data-kit="album"', "群晖 DSM 7 桌面", "飞牛 fnOS 桌面"]), "首段在前, 两张带说明的图聚成一组宫格");
