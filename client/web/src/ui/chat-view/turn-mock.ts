@@ -29,6 +29,8 @@ export function turnScenario({ q, ev, now, lin, me }: { q: URLSearchParams; ev: 
       const x = fx.find((f) => f.name === name)!;
       const open = now - ago * MIN;
       const card = JSON.parse(JSON.stringify(x.card), (k, v) => (TURN_STAMPS.has(k) && typeof v === "number" ? open + (v - x.card.face.at) * TURN_STRETCH : v));
+      // 服务端盖的会话 (#2120 一): 卡尾首行右端出 看对话
+      card.face.conv = { grant: "ctx_hark", gateway: "gw", accountId: "acc", projectId: "p1" };
       if (name === "going" && q.has("ins")) {
         const text = "顺便把飞牛那张换成深色模式的截图";
         const sup = q.get("ins") === "moved" && me ? ev(me, text, ago * 0.8, { mentions: [hark.id] }) : null;

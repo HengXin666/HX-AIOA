@@ -219,7 +219,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
       {topic && tk ? <TopicCard m={m} topic={topic} kind={tk} folded={folded} /> : progress ? <ProgressCardView card={progress} /> : asked ? <FlowConfirmCardView run={asked.run} confirm={asked.confirm} /> : !fileOnly && !turn && <MessageText text={card ? d!.title : text} names={mentionNames} />}
       {card && (
         <MentionNames.Provider value={mentionNames}>
-          <MsgCardView card={card} {...(m.channel ? { where: { channel: m.channel, source: m.source.id } } : {})} />
+          <MsgCardView card={card} {...(m.channel ? { channel: m.channel } : {})} seq={m.seq} />
         </MentionNames.Provider>
       )}
       {d?.url && !d.open && (

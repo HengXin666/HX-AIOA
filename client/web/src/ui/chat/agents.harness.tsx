@@ -208,7 +208,7 @@ mockApi(ME, (path, init, url) => {
   if (tail === "presence") return { online: [MOCK_USERS[1]!.id], seen: {} };
   if (tail === "ctx") return { bots: BOTS, polls: [{ name: POLL.name, sourceId: POLL.sourceId }] };
   if (tail === "messages") return { messages: MESSAGES, head: seq };
-  if (/^turns\/\d+\/record$/.test(tail)) return { agent: BOTS[0]!.name, owner: "恒心", items: [], ...(MEMBER ? {} : { link: { gateway: "gw_hark", accountId: "acc_hark", projectId: "p_hark", mid: "m2" } }) };
+  if (/^turns\/\d+\/record$/.test(tail)) return { agent: BOTS[0]!.name, owner: "恒心", items: [] };
   return undefined;
 });
 

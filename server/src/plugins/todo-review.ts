@@ -9,6 +9,7 @@ import { ApiFail } from "../http";
 import { groupOf } from "../store";
 import { syncTodos } from "./api-todos";
 import type { TodoSvc } from "./todo-svc";
+import { followTopic } from "./todo-topic";
 
 // 评审件 (#2025): 登记, 完整性门禁, 流转各过一个具名切点 (协议 aop-points-review.ts), 这里是它们的 core: 与接线;
 // 数据是待办行上的 review 字段 (TodoStore.setReview), 队列与详情由待办插件界面出 (协议 todo-review-view.ts)
@@ -69,17 +70,17 @@ export async function reviewOnMessage(svc: TodoSvc, p: { id?: string; kind?: str
   const owner = core.users.ownerId();
   const m = await aop.run(core, "review.register.match", { room, seq: ev.seq, uid: owner, main, text, mentions: agentNames(core, ev) }, matchCore);
   if (!m.hit) return;
-  await register(svc, core, { room, seq: ev.seq, text: text.slice(0, 500), at: ev.ts }, m, owner);
+  await register(svc, core, { room, seq: ev.seq, text: text.slice(0, 500), at: ev.ts }, m, owner, ev.topic);
 }
 
 /** 登记一件: 同 issue 已有没点头的就追加原话; 否则新建一行待办 (原话 seq 当 src) 再写 review。 */
-async function register(svc: TodoSvc, core: Core, q: ReviewQuote, m: Out<"review.register.match">, owner: string): Promise<TodoItem | null> {
+async function register(svc: TodoSvc, core: Core, q: ReviewQuote, m: Out<"review.register.match">, owner: string, topic?: number): Promise<TodoItem | null> {
   const by = nameOf(core, owner);
   const same = svc.todos.all(owner).find(({ item }) => sameIssue(item, m.issue));
   if (same) return (await move(svc, core, owner, same.grp, same.item, "quote", {}, by, true, q.at, q)).item;
   const id = `${ID_PREFIX}${q.seq}`;
   if (svc.todos.get(q.room, id, owner)) return null;
-  const made = svc.todos.upsert(q.room, [{ id, title: titleOf(q.text), src: q.seq, ...(m.owner ? { who: m.owner } : {}) }], q.at, owner);
+  const made = svc.todos.upsert(q.room, [{ id, title: titleOf(q.text), src: q.seq, ...(m.owner ? { who: m.owner } : {}), ...(topic ? { topic } : {}) }], q.at, owner);
   if (typeof made === "string") return (console.warn("评审件没登记上:", made), null);
   return save(svc, core, owner, q.room, id, reviewNew(q, m.lv ?? 2, by, m.owner), q.at);
 }
@@ -116,6 +117,11 @@ export async function move(svc: TodoSvc, core: Core, acct: string, grp: string, 
   const next: TodoReview = call === "resubmit" ? { ...out.review, prev: { ver: cur.ver, art: cur.art, ...(cur.link ? { link: cur.link } : {}) } } : out.review;
   const item = save(svc, core, acct, grp, t.id, next, now);
   await notice(svc, acct, grp, item);
+  // 点头 (#2149): 同议题的待办与看板行跟着动 (切点 todo.topic.follow)
+  if (call === "approve" && item.topic) {
+    const tp = core.chats.topics.get(item.topic);
+    await followTopic(core, svc, { id: item.topic, room: tp?.room ?? grp, title: tp?.title ?? "" }, "approved", by, now).catch((e: unknown) => console.warn("待办跟着点头失败:", e));
+  }
   const to = REVIEW_STATE_LABEL[next.st];
   const toast = call === "reject" ? `已驳回, 退回 ${next.owner ?? "负责人"}` : `${REVIEW_CALL_LABEL[call]}: 现在是${to}`;
   return { item, toast };

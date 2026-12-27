@@ -1,21 +1,6 @@
 import { API_V1 } from "./constants";
 import type { AgentProduct, CtxGrant, CtxGrantTarget } from "./ctx";
 
-// 回合卡 打开对话 (#2153, 切点 ui.chat.turn.open-conv): 链接只由服务端按身份下发 (执行记录接口的 link, 只给接入人), 前端不自己拼
-export const POINT_TURN_OPEN_CONV = "ui.chat.turn.open-conv";
-export const TURN_OPEN_LABEL = "打开对话";
-export const turnOpenDenied = (owner: string): string => `对话在 ${owner || "接入人"} 的网关账号里, 只有接入人能打开`;
-export const TURN_CONV_GONE = "这一回合所在的对话已不在, 打开了它现在的对话";
-// 执行记录接口带 ?only=link 只取链接, 不拉网关消息
-export const TURN_RECORD_ONLY_Q = "only";
-export const TURN_RECORD_ONLY_LINK = "link";
-// 云 Agent 页地址 <网关>/<账号>/<会话>/m/<消息id>: 第 4 段是 m 时第 5 段是要定位高亮的那条
-export const TURN_CONV_MSG_SEG = "m";
-export const TURN_CONV_FLASH_MS = 2000;
-export type TurnConvLink = { gateway: string; accountId: string; projectId: string; mid?: string };
-export const turnConvPath = (l: TurnConvLink): string[] => [l.gateway, l.accountId, l.projectId, ...(l.mid ? [TURN_CONV_MSG_SEG, l.mid] : [])];
-export const turnConvFocus = (segs: readonly (string | undefined)[]): string | undefined => (segs[3] === TURN_CONV_MSG_SEG && segs[4] ? segs[4] : undefined);
-
 // 无损替换 (#2153, 切点 agent.replace.apply / ui.chat.agent.replace): 换的是钥匙和后面接的账号, 授权 id 不变, 所以身份与手上的活都不动
 export const PATH_CTX_GRANT_REPLACE = `${API_V1}/ctx-grants/{id}/replace`;
 export const POINT_AGENT_REPLACE = "ui.chat.agent.replace";

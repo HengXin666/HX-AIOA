@@ -3,6 +3,7 @@ import { checkPrompt, promptDef, promptSections, PROMPT_DEFS, type PromptDef, ty
 import { CONNECT_SPECS, type ConnectRoute } from "./connect-prompt";
 import { AGENT_FAMILY_LABEL, AGENT_KIND_CAPS, FEATURED_PRODUCTS, kindOfFamily, OTHER_PRODUCT, productName, type AgentFamily, type AgentKind, type AgentFeatured } from "./agent-kinds";
 import { CTX_PRODUCT_PROMPT, type AgentProduct, type CtxProduct } from "./ctx";
+import { agentAdapterOf } from "./agent-adapters";
 
 // 提示词特化模型 (#1780, 设计 docs/design/spec-model.md): 模型 = 对一组具名步骤每步选一份实现; 步骤是一份提示词整份, 或分节提示词的一节 (如 connect-parts 的 bot 节)
 // 默认模型全部 core; 内置预设 (只读) 与用户的 B 模型都 extends 一个父模型, 只存改了的步 (diff), 还原一步 = 删掉这步的 diff
@@ -227,13 +228,18 @@ const PARTS = "connect-parts";
 const BOT_PARTS = ["bot", "task", "setup", "listen", "keep"].map((s) => stepKey(PARTS, s));
 // 云 Agent (用户触发) 收到的: 网页指引与它拼的片段, 代发的接入说明, 劝导, 交接包, 转来的 @ 与派活, 初始化与版本补发, 两份指南
 const CLOUD_STEPS: readonly SpecStepKey[] = [CONNECT_SPECS["cloud-user"].prompts.new, ...BOT_PARTS, "agent-connect-deliver", "agent-connect-nudge", "agent-handoff", "agent-mention-forward", "agent-dispatch", "agent-init", "agent-init-delta", "agent-kb-guide", "agent-hark-guide"];
+// 映射了工作区的 Agent 都收的一段 (接入说明, 网页指引, 初始化): 按厂商取, 也就列在厂商下
+const WS_STEPS: readonly SpecStepKey[] = ["agent-workspaces", "agent-workspace-line"];
+// 给不给「与 Hark 交流的指南」由适配器定 (Hark 类不给, #1167): 收不到的不列, 不按厂商名写分支
+const getsGuide = (product: string): boolean => agentAdapterOf(product as AgentProduct).guide(() => "1") !== "";
 /** 这个厂商会收到的步: 本地按产品的接入语 (通用骨架带片段, 专用写法只嵌任务段), 云按用户触发的一套; 只列注册表里还在的。 */
 export function vendorSteps(key: string): SpecStepKey[] {
   const v = parseVendor(key);
   if (!v) return [];
   const own = CTX_PRODUCT_PROMPT[v.product as CtxProduct] ?? CTX_PRODUCT_PROMPT.other;
-  const keys = v.family === "cloud" ? CLOUD_STEPS : own === CONNECT_SPECS.local.prompts.new ? [own, ...BOT_PARTS, "agent-kb-guide"] : [own, stepKey(PARTS, "task"), "agent-kb-guide"];
-  return keys.filter((k) => !!specStep(k));
+  const cloud = [...CLOUD_STEPS.filter((k) => k !== "agent-hark-guide" || getsGuide(v.product)), "agent-setup-hxoa"];
+  const keys = v.family === "cloud" ? cloud : own === CONNECT_SPECS.local.prompts.new ? [own, ...BOT_PARTS, "agent-kb-guide"] : [own, stepKey(PARTS, "task"), "agent-kb-guide"];
+  return [...keys, ...WS_STEPS].filter((k) => !!specStep(k));
 }
 
 /** 这个厂商的模型链上改过的步 (默认模型之外), 与它是哪个模型改的。 */

@@ -8,7 +8,7 @@ import { adapterFor, workspaceContext, workspacesText, type GrantAdvices, type W
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
 import { HxoaDown } from "./service";
-import { say } from "../prompts/book";
+import { agentBook, say } from "../prompts/book";
 import { grantPlace, roomPlace, scopeMappings, withSnapshot } from "./mapping-api";
 import type { LinkRow } from "./mapping";
 import type { HxoaHub } from "./plugin";
@@ -238,9 +238,10 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     // 没直授的项也列名称 (#1327): 工作区一段照给, 只是不带登录, 别的说明 (归档, 派 issue) 不跟着丢
     if (!list.length || !wsGranted(core, jp.input.grant, hub.mappings.linksByGrant(jp.input.grant.id))) return out;
     const first = list.find((w) => w.token);
-    const workspaces = workspacesText(core.prompts, list);
+    const book = agentBook(core.prompts, jp.input.grant); // 按厂商取 (#2049)
+    const workspaces = workspacesText(book, list);
     const vars = { workspaces, hxoaBase: first?.base ?? "", hxoaToken: first?.token ?? "" };
-    return { logins: [...out.logins, say(core.prompts, LOGIN_PROMPT, { name: jp.input.grant.name, ...vars })], vars: { ...out.vars, ...vars } };
+    return { logins: [...out.logins, say(book, LOGIN_PROMPT, { name: jp.input.grant.name, ...vars })], vars: { ...out.vars, ...vars } };
   },
   // 群 (或授权范围) 映射的全部绑定, 不替 Agent 选; 看的是经映射接入的 Agent 时带它那把的地址, 有外接令牌明文时解出连接令牌
   "workspace.context": async (hub, jp, next, ctx) => {

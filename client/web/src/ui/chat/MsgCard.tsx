@@ -1,9 +1,9 @@
-import { POINT_TURN_THREAD, TURN_TAIL_POINT, turnAgo, msgCardSegs, type MsgCardTail, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardSeg, type MsgCardStep } from "@hx-aioa/protocol";
+import { POINT_TURN_THREAD, TURN_CONV_TITLE, TURN_TAIL_POINT, turnAgo, msgCardSegs, type MsgCardTail, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardSeg, type MsgCardStep } from "@hx-aioa/protocol";
 import { ToolCall, type ToolStatus } from "@hx/ui/agent";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
-import { Download, Loader2 } from "lucide-react";
+import { Download, ExternalLink, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { LOCALE } from "../../core/constants";
 import { openFile } from "../../core/files";
@@ -18,7 +18,7 @@ import { ConvView, type ConvSeg } from "./ConvView";
 import { CloudMediaView } from "../cloudagent/Messages";
 import { FileView, useMediaSrcs } from "../MessageParts";
 import { MessageText } from "./MessageText";
-import { TurnOpenConv, type TurnAt } from "./TurnOpen";
+import { TurnConvChat } from "./MentionDelivery";
 
 // 聚合卡片 (#685, 切点 ui.message.card): 一轮回复按顺序画: 正文, 折叠的操作, 图片与文件, 提示; 与安卓 chat/MsgCardView.kt 同排法
 // 带 face 的是回合卡 (#687): 整块画成 Agent 卡 (色条, 卡头状态, 常驻正文, 进行中一行, 小事实); 排序, 折叠, 状态与小事实都由服务端算好, 这里只读字段
@@ -261,8 +261,9 @@ function TailNotes({ tail, now }: { tail: readonly MsgCardTail[]; now: number })
  * 桥接回合 (#687, #15364 改): 群里 @ 桥接的 Agent 后它回的话和群里别的发言一样画进消息气泡 (QQ 排法是对方气泡, Multica 排法是正文, 由 MessageItem 的 ChatRow 给), 一眼看得见, 不收进卡;
  * 卡尾一块 (#1835, 切点 ui.chat.turn.tail): 首行 状态 · 此刻在做什么 · 时间, 下面是并进来的通知小字与小事实; 执行记录已去掉。时间与动态都是服务端盖的字段, 这里只读。
  */
-function TurnCardView({ card, face, where }: { card: MsgCard; face: MsgCardFace; where?: TurnAt }) {
+function TurnCardView({ card, face, channel, seq }: { card: MsgCard; face: MsgCardFace; channel?: string; seq?: number }) {
   const now = useNow(NOW_TICK_MS);
+  const [conv, setConv] = useState(false);
   const at = face.live ? (face.liveAt ?? face.upd ?? face.at) : (face.upd ?? face.at);
   return (
     <div className="flex min-w-0 max-w-full flex-col items-start gap-2" data-slot="turn-card" data-point={POINT_TURN_THREAD}>
@@ -283,7 +284,12 @@ function TurnCardView({ card, face, where }: { card: MsgCard; face: MsgCardFace;
           <time dateTime={new Date(at).toISOString()} className="tabular-nums" data-slot="turn-updated">
             {turnTime(at, now)}
           </time>
-          {where && face.src !== undefined && <TurnOpenConv at={where} src={face.src} />}
+          {channel && face.conv && (
+            <Button variant="ghost" size="xs" className="ml-auto h-auto px-1 py-0 text-xs font-normal text-sem-text-muted" onClick={() => setConv(true)} data-turn-conv="">
+              {TURN_CONV_TITLE}
+              <ExternalLink aria-hidden />
+            </Button>
+          )}
         </p>
         {card.tail && <TailNotes tail={card.tail} now={now} />}
         {face.facts.length > 0 && (
@@ -296,6 +302,7 @@ function TurnCardView({ card, face, where }: { card: MsgCard; face: MsgCardFace;
           </p>
         )}
       </div>
+      {conv && channel && face.conv && <TurnConvChat channel={channel} conv={face.conv} at={seq} onClose={() => setConv(false)} />}
     </div>
   );
 }
@@ -310,10 +317,9 @@ function SegTail({ tail }: { tail: readonly MsgCardTail[] }) {
   );
 }
 
-/** 桥接回合的引用块由消息行画在气泡里 (#15364); 卡尾小字见 TurnCardView / SegTail (#1835)。 */
-// where (#2153): 卡在哪个群, 谁发的; 有它回合卡卡尾才给 打开对话 (切点 ui.chat.turn.open-conv)
-export function MsgCardView({ card, where }: { card: MsgCard; where?: TurnAt }) {
-  if (card.face) return <TurnCardView card={card} face={card.face} {...(where ? { where } : {})} />;
+/** 桥接回合的引用块由消息行画在气泡里 (#15364); 卡尾小字见 TurnCardView / SegTail (#1835); channel 给了才有 看对话 (seq 是卡这条, 给 在群里查看)。 */
+export function MsgCardView({ card, channel, seq }: { card: MsgCard; channel?: string; seq?: number }) {
+  if (card.face) return <TurnCardView card={card} face={card.face} {...(channel ? { channel } : {})} {...(seq !== undefined ? { seq } : {})} />;
   const segs = msgCardSegs(card);
   if (segs)
     return (

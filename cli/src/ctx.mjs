@@ -20,6 +20,7 @@ import { EDIT_USAGE, edit, pathCtxEdit } from "./ctx-edit.mjs";
 import { PIN_USAGE, pin, pins, unpin } from "./ctx-pin.mjs";
 import { CONTEXT_USAGE, context } from "./ctx-context.mjs";
 import { BOARD_USAGE, board } from "./ctx-board.mjs";
+import { TODOS_USAGE, todos, todosQuery, todosText } from "./ctx-todos.mjs";
 import { CF_USAGE, cf } from "./ctx-cf.mjs";
 import { FILE_USAGE, file } from "./ctx-file.mjs";
 import { mcp } from "./ctx-mcp.mjs";
@@ -94,13 +95,12 @@ const USAGE = `用法:
 ${FILE_USAGE}\n${REACT_USAGE}
 ${VOTE_USAGE}\n${EDIT_USAGE}
 ${PIN_USAGE}\n${CONTEXT_USAGE}
-${BOARD_USAGE}
-${CF_USAGE}
+${BOARD_USAGE}\n${TODOS_USAGE}\n${CF_USAGE}
 ${LEGACY_USAGE}\n${IDLE_USAGE}
   hxaioa ctx topics <群> [--all]      本群议题: 进行中在前, 按最近动静从新到旧
   hxaioa ctx topic create <群> <标题> --tag <分类> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]
                                    开议题 (要 send 权限); --tag 主分类 (新增 / 改进 / 修复 / 调研, 或自定义最多 8 字), 每次都带; 给了 anchor / quote / seqs 就从群流收消息进议题
-  hxaioa ctx topic <id> [--before seq] [--limit n]   议题卡 + 议题里最近 30 条
+  hxaioa ctx topic <id> [--before seq] [--limit n]   议题卡 + 议题里最近 30 条, 末尾列关联待办
   hxaioa ctx topic <id> [--set-now 文字|-] [--set-story 文字|-] [--set-goal 文字|-] [--set-tag 分类|-] [--link url] [--close 结论]   改卡, 写 - 清掉该项
   hxaioa ctx topic <id> --edits | --revert <记录 id>   改卡记录 / 回退一项
   调度网关 Agent (令牌要有 dispatch 权限, 只能调颁发人自己网关里的):
@@ -316,6 +316,7 @@ async function topic(p, v, [raw, ...rest]) {
     const r = await get(p, v, path, { before: num(v.before), limit: num(v.limit) });
     show(r, v);
     if (!v.json && r.cursor) note(`更早的已省略: hxaioa ctx topic ${id} --before ${r.cursor}`);
+    if (!v.json) await call(p, "GET", todosQuery(undefined, id)).then((x) => x?.todos?.length && out(todosText(x)), () => undefined); // 关联待办 (#2149): 旧服务端没有这个接口或没启用待办时不打
     return;
   }
   const done = [];
@@ -415,8 +416,8 @@ const SUB = {
   unpin: (p, v, args) => unpin(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
   pins: (p, v, args) => pins(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
   context: (p, v, args) => context(call, ready(p), v, args, p.name), // 共享上下文 (#2127): 装载并回执, --set 改群层
-  // 任务看板 (#1062): 读整块板, 写自己那组
-  board: (p, v, args) => board(call, ready(p), v, args),
+  board: (p, v, args) => board(call, ready(p), v, args), // 任务看板 (#1062): 读整块板, 写自己那组
+  todos: (p, v, args) => todos(call, ready(p), v, args),
   // CF 计量 (#1106): 用量与 SQL 明细, 跑一次查一次
   cf: (p, v, args) => cf(call, ready(p), v, args),
   // 取群里的图片与文件 (#1047)
@@ -432,7 +433,6 @@ const SUB = {
 /** ctx 下的全部子命令名, 单测拿它对照 USAGE 与 docs/client/cli.md (漏写即红)。 */
 export const CTX_COMMANDS = Object.keys(SUB);
 export { USAGE as CTX_USAGE };
-
 // 带文件发 (#1033 片3): 第 i 条的去重键是 cid#i, 重跑沿用同一个 cid 不会重复落库
 async function sendFiles(cfg, v, body, files) {
   const upload = (f) => uploadFile(cfg, { create: PATH_CTX_FILES, commit: PATH_CTX_FILE_COMMIT }, { room: body.room }, f);

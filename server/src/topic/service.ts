@@ -7,7 +7,7 @@ import { ApiFail } from "../http";
 import { groupOf, type TopicStatRow } from "../store";
 import { textToEventData } from "../event-text";
 import { effectiveRepoUrl } from "../repo/points";
-import { collectAnchor, composeContext, conclusionCard, orderTopics, topicRows } from "./points";
+import { collectAnchor, composeContext, conclusionCard, orderTopics, topicRows, topicSettled } from "./points";
 
 // 议题的读写 (#830, 设计 docs/design/product/topic.md): 人与外接令牌共用, 权限由两边的入口先判
 export type TopicWho = { by: string; name: string };
@@ -176,6 +176,7 @@ export async function closeTopic(core: Core, t: Topic, req: TopicClose, who: Top
   const draft = { id: "", seq: 0, ts: now, kind: "event", source: SOURCE, channel: t.room, priority: defaultPriority("event", data), data, dedupeKey: topicEndKey(t.id), ...(card ? { reply: refOf(card) } : {}) } as Envelope;
   const end = await core.pipeline.ingest(draft, null);
   const saved = await save(core, t, { topic: { ...applied.topic, ...(end.seq ? { closedBy: end.seq } : {}) }, edits: applied.edits }, true);
+  if (saved.topic.status !== "open") await topicSettled(core, { topic: saved.topic, status: saved.topic.status, by: who.by, now });
   return { ...saved, ...(end.seq ? { conclusion: end.seq } : {}) };
 }
 

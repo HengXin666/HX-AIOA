@@ -1,6 +1,5 @@
 import { appearance } from "../../core/appearance";
-import { CLOUD_AGENT_PLUGIN, TURN_CONV_MSG_SEG, type SpaceWithState } from "@hx-aioa/protocol";
-import { deliverNavPath } from "../../core/nav";
+import type { SpaceWithState } from "@hx-aioa/protocol";
 import { useTheme } from "@hx/ui/theme";
 import { KitToaster } from "../kit/feedback";
 import { useEffect } from "react";
@@ -205,20 +204,6 @@ window.fetch = async (input, init) => {
 };
 localStorage.setItem(STORAGE_REFRESH, "mock");
 localStorage.setItem(STORAGE_CA_ACCOUNT, ACCOUNTS[0]!.id);
-// &focus (#2153): 像从回合卡 打开对话 进来, 地址第 4 段是 m, 定位主力号聊天对话里的 m2 并高亮; 截图要等页面画完, 高亮 2 秒后去掉时这里再盖回去; &focus=gone 是那段会话已不在
-const FOCUS = Q.get("focus");
-if (FOCUS !== null) {
-  deliverNavPath(CLOUD_AGENT_PLUGIN, [GW, ACCOUNTS[0]!.id, FOCUS === "gone" ? "p_gone" : "c_main", TURN_CONV_MSG_SEG, "m2"]);
-  // 产品打上 data-flash 之后才盖回 (证明是定位代码打的), 并按减少动效的画法停住高亮, 截图时刻不论早晚都看得到
-  let seen = false;
-  const hold = () => {
-    const el = document.getElementById("ca-m2");
-    if (el?.hasAttribute("data-flash")) seen = true;
-    else if (el && seen) el.setAttribute("data-flash", "");
-  };
-  if (FOCUS !== "gone") new MutationObserver(hold).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-flash"] });
-  document.head.append(Object.assign(document.createElement("style"), { textContent: ".aioa-msg[data-flash]{animation:none;background:color-mix(in oklab,var(--primary) 12%,transparent)}" }));
-}
 
 const SPACE = { id: "widgets:hengxin666.cloud-agent", title: "云 Agent", panels: [{ items: [{ type: "cloud_agent" }] }] } as unknown as SpaceWithState;
 

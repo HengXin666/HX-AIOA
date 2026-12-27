@@ -23,8 +23,6 @@ import {
   type ChatTurns,
   TURN_RECORD_DENIED,
   TURN_RECORD_LIMIT,
-  TURN_RECORD_ONLY_LINK,
-  TURN_RECORD_ONLY_Q,
   type TurnRecord,
   type TurnRecordItem,
   parseDispatch,
@@ -75,7 +73,6 @@ import { checkTarget, ctxRooms, scopeArg } from "./access";
 import { ERR_AVATAR_MISSING, ERR_CTX_MENTION, ERR_CTX_PERMS, ERR_CTX_PERMS_NARROWED } from "./constants";
 import { aop } from "../aop/run";
 import { replayTurns } from "./turn-store";
-import { turnSide } from "./replace-side";
 
 /** 颁发 / 修改时校验谁能 @; list 的账号要存在且非空, 去重。 */
 export function mentionArg(core: Core, v: unknown): CtxMention {
@@ -267,16 +264,10 @@ async function turnRecordOf(c: ReqCtx): Promise<Response> {
   const b = Number.isSafeInteger(seq) ? c.core.ctx.store.bridgeAt(channel, seq) : null;
   const g = b && c.core.ctx.store.grant(b.gid);
   if (!b || !g) throw new ApiFail(404, CODE_NOT_FOUND, "这一回合没有执行记录");
-  // 替换 (#2153) 之前的回合在旧账号的旧对话里: 按回合开始时刻取那一侧; only=link 只要打开对话的链接, 不拉网关消息
-  const side = turnSide(g, b.at, channel);
-  const session = side.session ?? c.core.ctx.store.session(g.id, channel);
-  const only = c.url.searchParams.get(TURN_RECORD_ONLY_Q) === TURN_RECORD_ONLY_LINK;
-  const out = await turnRecord(c.core, { grant: side.grant, channel, seq, by: uid, mid: b.mid, allowed: uid === g.uid || ctxMentionAllows(g, uid), limit: only ? 0 : TURN_RECORD_LIMIT, ...(session ? { session: { ...session } } : {}) });
+  const session = c.core.ctx.store.session(g.id, channel);
+  const out = await turnRecord(c.core, { grant: g, channel, seq, by: uid, mid: b.mid, allowed: uid === g.uid || ctxMentionAllows(g, uid), limit: TURN_RECORD_LIMIT, ...(session ? { session: { ...session } } : {}) });
   if (out.denied) throw new ApiFail(403, CODE_FORBIDDEN, TURN_RECORD_DENIED);
   const u = c.core.users.get(g.uid);
-  // 真对话的链接只给接入人 (#2153): 切面给了也在这里再挡一次, 别人拿不到任何网关账号 id
-  const link = uid === g.uid && out.link ? { link: out.link } : {};
-  if (only) return json({ agent: await botName(c.core, g, channel), owner: u ? u.display || u.name : "", items: [], ...link } satisfies TurnRecord);
   // 这一回合里读别的群 (#723) 并进记录, 按时间排
   const end = b.state === "replied" || b.state === "failed" ? b.done : Date.now();
   const reads = (await c.core.ctx.readLog.reads(g.id, channel, b.at, end)).map((r): TurnRecordItem => {
@@ -284,7 +275,7 @@ async function turnRecordOf(c: ReqCtx): Promise<Response> {
     return { id: `read:${r.at}:${r.room}`, role: "assistant", at: r.at, mine: true, text: r.denied ? `想读群「${name}」被拦: ${r.denied}` : `读了群「${name}」 (${r.what})`, steps: [{ name: READ_STEP, status: r.denied ? "error" : "done", summary: name }] };
   });
   const items = [...(out.items ?? []), ...reads].sort((a, z) => a.at - z.at);
-  return json({ agent: await botName(c.core, g, channel), owner: u ? u.display || u.name : "", items, ...(out.note && !reads.length ? { note: out.note } : {}), ...link } satisfies TurnRecord);
+  return json({ agent: await botName(c.core, g, channel), owner: u ? u.display || u.name : "", items, ...(out.note && !reads.length ? { note: out.note } : {}) } satisfies TurnRecord);
 }
 
 // 只改这几项时按切点 agent.grant.profile 放行 (core 只有创建者), 其余项只有颁发人

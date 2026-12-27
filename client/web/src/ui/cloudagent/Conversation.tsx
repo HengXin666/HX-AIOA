@@ -21,8 +21,7 @@ import type { ForwardMode } from "../chat/ForwardDialog";
 import { CaComposer } from "./CaComposer";
 import { splitQuote, toRows, withQuote, type CaQuote, type CaRow } from "./chatRows";
 import * as ca from "../../core/cloud-agent";
-import { KitNameDialog, KitNotice } from "../kit";
-import { useConvFocus, type ConvFocus } from "./conv-focus";
+import { KitNameDialog } from "../kit";
 import { CA_HISTORY, CA_LABEL_MAX, CA_NO_AGENT, TXT_CA_NO_OLDER, TXT_CA_STOPPING, TXT_CA_WORKING } from "./constants";
 import { ForbiddenNotice, friendly, isForbidden, isMissing, msgOf } from "./errors";
 import { isWorking, pickDefault } from "./SessionPicker";
@@ -65,7 +64,6 @@ export function Conversation({
   onSettled,
   onRotate,
   headless = false,
-  focus,
 }: {
   gateway: string;
   account: CloudAccount;
@@ -83,7 +81,6 @@ export function Conversation({
   onRotate: () => Promise<void>;
   // 嵌在接入窗口里 (#654): 页头由外面的账号条画, 这里不出会话下拉, 提醒铃与连接状态
   headless?: boolean;
-  focus?: ConvFocus | null; // 从回合卡 打开对话 进来要定位的那条 (#2153)
 }) {
   const visible = useVisible();
   const [projects, setProjects] = useState<CloudAgentProject[] | null>(null);
@@ -142,8 +139,8 @@ export function Conversation({
     setProjects(null);
     void loadProjects().then((l) => {
       if (!alive) return;
-      // 从回合卡 打开对话 进来 (#2153) 定的那段会话还在就用它; 否则正在工作且最新的优先, 其次上次看的, 再次最近更新的
-      const next = focus && l.some((p) => p.id === focus.project) ? focus.project : pickDefault(l, session);
+      // 正在工作且最新的优先, 其次上次看的, 再次最近更新的
+      const next = pickDefault(l, session);
       if (next && next !== session) onSession(next);
     });
     return () => {
@@ -389,7 +386,6 @@ export function Conversation({
   // 逐字变长也贴底 (只在本来就在底部时)
   const tick = `${live?.text.length ?? 0}|${live?.tools?.length ?? 0}`;
   const { box, stick, onScroll, away, toBottom } = useChatScroll(count, older, tick);
-  const gone = useConvFocus(focus, projects, session, count);
   const myName = me?.display || me?.name || "我";
   const act = useMemo<CaRowActions>(
     () => ({
@@ -427,7 +423,6 @@ export function Conversation({
   return (
     <div className="flex h-full min-h-0 flex-col">
       {!headless && <ConvoHeader {...{ gateway, account, quota, stream, projects, session, liveText, onSession, back, onInfo }} busy={busyHere} onDelete={remove} onNew={() => setCreating(true)} />}
-      {gone && <KitNotice tone="warning">{gone}</KitNotice>}
       {forbidden ? (
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <ForbiddenNotice rotating={rotating} onRotate={() => void rotate()} onRetry={() => (setLoadErr(""), setProjErr(""), void loadProjects(), void load())} />

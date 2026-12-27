@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_PLUGIN, turnConvFocus, runsMerge, type CloudAccount, type CloudAccountList, type CloudRegistryGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, runsMerge, type CloudAccount, type CloudAccountList, type CloudRegistryGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Plus, RefreshCw, Settings2 } from "lucide-react";
@@ -29,7 +29,6 @@ import { useCloudStream } from "./stream";
 import { kitToast } from "../kit/feedback";
 import { err } from "./util";
 import { CaBoundary, friendly, msgOf } from "./errors";
-import type { ConvFocus } from "./conv-focus";
 import { KitError, KitLoading, KitQuiet, KitConfirm } from "../kit";
 
 type Ask = { kind: "group"; account?: CloudAccount; parent?: CloudAgentGroup } | { kind: "drop"; group: CloudAgentGroup };
@@ -59,7 +58,6 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const events = useMemo(caEvents, []);
   const [manage, setManage] = useState<"" | "list" | "add">("");
   const [info, setInfo] = useState(false);
-  const [focus, setFocus] = useState<ConvFocus | null>(null);
   const fails = useDispatchFails();
   const [proxyRev, setProxyRev] = useState(0);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -174,13 +172,9 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   // 跳转目标 (core/nav.ts): 提醒点开 #/plugins/hengxin666.cloud-agent/<接入>/<账号>/<会话>, 直达那个会话
   useEffect(
     () =>
-      onNavPath(CLOUD_AGENT_PLUGIN, (segs) => {
-        const [g, acc, proj] = segs;
+      onNavPath(CLOUD_AGENT_PLUGIN, ([g, acc, proj]) => {
         if (g) pickGw(g);
         if (acc) pick(acc, proj ?? "");
-        // 回合卡 打开对话 (#2153): 第 4 段是 m 时定位第 5 段那条
-        const mid = turnConvFocus(segs);
-        setFocus((f) => (mid && proj ? { project: proj, mid, n: (f?.n ?? 0) + 1 } : null));
       }),
     [],
   );
@@ -374,7 +368,6 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
                 quota={quotas[account.id]}
                 runs={runs}
                 live={live[account.id]}
-                focus={focus}
                 events={events}
                 stream={stream}
                 session={session}
