@@ -40,6 +40,10 @@ const CLIENT_TAGS: readonly [RegExp, string][] = [[/hxaioa-cli\//, "cli"], [/hxo
 const API_TAG = "接口";
 const AGENTS_WHY = "agents_";
 const CLI_VER_RE = /hxaioa-cli\/(\d{1,3}\.\d{1,3}\.\d{1,3})/;
+const PUSH_WHY = "push_";
+// Worker 交 Hub 的内部头 (hxoa/push-worker.ts 设): 推送是哪个连接
+export const PUSH_CONN_HEADER = "X-Aioa-Push-Conn";
+const PUSH_CONN_RE = /^[\w-]{1,8}$/;
 // 认不出的客户端再带 UA 首个产品名 (#1669): 定频轮询能按程序认出来; 不带版本, 限长, 入口种类有界
 const UA_NAME_MAX = 24;
 const NO_UA = "无UA";
@@ -67,7 +71,9 @@ export function routeKey(key: string, req: Request): string {
   if (!CTX_RELAY_FALLBACK_RE.test(why)) return out;
   // 人员池回落 (#2019) 再带命令行版本: agents_whole 多是旧命令行 / 旧 hxoad 没直取整份, 按版本认出该升级谁; 版本只取数字点号, 入口种类有界
   const ver = why.startsWith(AGENTS_WHY) ? (req.headers.get("User-Agent") ?? "").match(CLI_VER_RE)?.[1] : undefined;
-  return `${out} · 回落 ${why}${ver ? ` · ${ver}` : ""}`;
+  // hxoad 推送进 Hub (#23241) 再带连接前 8 位: 按哪台 hxoad 撑醒拆; 连接数有界
+  const conn = why.startsWith(PUSH_WHY) ? (req.headers.get(PUSH_CONN_HEADER) ?? "").match(PUSH_CONN_RE)?.[0] : undefined;
+  return `${out} · 回落 ${why}${ver ? ` · ${ver}` : ""}${conn ? ` · ${conn}` : ""}`;
 }
 
 /** 入口记录并上一天的次数: 次数加, 最后一天取新的 (#1193)。不改入参。 */

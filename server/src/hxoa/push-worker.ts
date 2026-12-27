@@ -1,9 +1,10 @@
-import { HXOA_PUSH_EVENT_HEADER, HXOA_PUSH_EVERY_S, HXOA_PUSH_OFFLINE_MS, HXOA_PUSH_SIG_HEADER, PATH_HXOA_PUSH, parseHxoaPushBody, type HxoaHeartbeat, type HxoaPushBody, type HxoaPushMsg } from "@hx-aioa/protocol";
+import { CTX_RELAY_FALLBACK_HEADER, HXOA_PUSH_EVENT_HEADER, HXOA_PUSH_EVERY_S, HXOA_PUSH_OFFLINE_MS, HXOA_PUSH_SIG_HEADER, PATH_HXOA_PUSH, parseHxoaPushBody, type HxoaHeartbeat, type HxoaPushBody, type HxoaPushMsg } from "@hx-aioa/protocol";
 import { safeEqual } from "../auth";
 import { POST } from "../constants";
 import type { HubStub } from "../ctx/agents-route";
 import { HEADER_UPGRADE } from "../ctx/constants";
 import { json } from "../http";
+import { PUSH_CONN_HEADER } from "../sql-meter-day";
 import { compilePath } from "../route-table";
 import { HEADER_HXOA_NEXT, PUSH_SKEW_MS, TOKEN_SEEN_KEEP } from "./push-live";
 import { beatSig, pushSign } from "./push";
@@ -19,6 +20,10 @@ const ONLINE_ONLY = new Set(["connected", "offline", "bye"]);
 // 只有在线点变了的心跳缓一拍 (#1812): 回 429, hxoad 对没收下的心跳清空本地指纹, 下一拍一定重推当时的完整心跳
 const HOLD_STATUS = 429;
 const HEADER_RETRY_AFTER = "Retry-After";
+// 进 Hub 的原因与连接 (#23241): 计量入口按 "回落 <原因> · <连接>" 拆, 看是哪台 hxoad 因为什么撑醒主 Hub
+const CONN_LABEL_MAX = 8;
+/** Worker 不能替 Hub 答的原因; 计量入口名的一段, 取值有界。 */
+export type PushWhy = "push_miss" | "push_sig" | "push_body" | "push_unchained" | "push_changed" | "push_nokeep" | "push_stale" | "push_event";
 
 // base: 去掉在线点的指纹, 和 sig 一起比出 "只有在线点变了"; held: 本实例看到的上一拍是缓过的, 这一拍不再缓
 type Known = { secret: string; sig?: string; base?: string; held?: boolean; beatAt?: number; keepaliveS?: number; hubAt: number; seen: Set<string> };
@@ -72,19 +77,21 @@ const holdFresh = (k: Known, now: number) => now - k.hubAt <= (k.keepaliveS !== 
  * Worker 能不能替 Hub 答: true 吞掉回 200, "hold" 缓一拍回 429, "replay" 回重放, false 照原路进 Hub。和 Hub 的 handleHxoaPush 判 "没变" 是同一个指纹, 同一套重放。
  * 只有在线点变了且上一拍没缓过才缓: 下一拍落回本实例就放进 Hub, 落到别的实例时那边没看到上一拍 (差满两拍), 也照原路进, 在线点最多晚一拍。
  */
-function absorb(k: Known, msg: HxoaPushMsg, now: number): boolean | "hold" | "replay" {
+function absorb(k: Known, msg: HxoaPushMsg, now: number): true | "hold" | "replay" | PushWhy {
   if (Math.abs(now - msg.at) > PUSH_SKEW_MS) return "replay";
   if (msg.type === "heartbeat") {
     if (k.beatAt !== undefined && msg.at <= k.beatAt) return "replay";
     const chained = k.sig !== undefined && k.beatAt !== undefined && msg.at - k.beatAt < BEAT_CHAIN_MS;
-    const held = k.held === true;
-    const r = !chained ? false : k.sig === beatSig(msg) ? fresh(k, now) : !held && holdFresh(k, now) && k.base === baseSig(msg) ? "hold" : false;
-    if (r) Object.assign(k, { beatAt: msg.at, held: r === "hold" });
+    if (!chained) return "push_unchained";
+    const same = k.sig === beatSig(msg);
+    const r: true | "hold" | PushWhy = same ? (fresh(k, now) ? true : k.keepaliveS === undefined ? "push_nokeep" : "push_stale") : k.held !== true && holdFresh(k, now) && k.base === baseSig(msg) ? "hold" : "push_changed";
+    if (r === true || r === "hold") Object.assign(k, { beatAt: msg.at, held: r === "hold" });
     return r;
   }
   const key = `${msg.at}|${msg.event}|${msg.token.id}`;
   if (k.seen.has(key)) return "replay";
-  if (!hubFresh(k, now) || !ONLINE_ONLY.has(msg.event)) return false;
+  if (!hubFresh(k, now)) return "push_stale";
+  if (!ONLINE_ONLY.has(msg.event)) return "push_event";
   k.seen.add(key);
   if (k.seen.size > TOKEN_SEEN_KEEP) k.seen.delete(k.seen.values().next().value as string);
   return true;
@@ -94,9 +101,10 @@ function absorb(k: Known, msg: HxoaPushMsg, now: number): boolean | "hold" | "re
  * 一个推送体 (单条或合批, #1994) 能不能整个在 Worker 答: 按顺序逐条 absorb; 有一条要进 Hub 就整体照原路 (false, Hub 按顺序全处理, 已吞的重处理幂等),
  * 否则有缓一拍的回 "hold", 全是重放回 "replay", 其余 true。
  */
-function absorbAll(k: Known, msgs: HxoaPushMsg[], now: number): boolean | "hold" | "replay" {
+function absorbAll(k: Known, msgs: HxoaPushMsg[], now: number): true | "hold" | "replay" | PushWhy {
   const rs = msgs.map((m) => absorb(k, m, now));
-  if (rs.includes(false)) return false;
+  const why = rs.find((r): r is PushWhy => typeof r === "string" && r.startsWith("push_"));
+  if (why) return why;
   if (rs.includes("hold")) return "hold";
   return rs.every((r) => r === "replay") ? "replay" : true;
 }
@@ -119,17 +127,24 @@ export async function hxoaPushViaWorker(hub: HubStub, req: Request, url: URL, he
   const raw = new Uint8Array(await req.arrayBuffer());
   const body = raw.byteLength <= MAX_BODY ? parse(raw) : null;
   const k = cache.get(conn);
+  let why: PushWhy = !k ? "push_miss" : "push_body";
   if (k && body && req.headers.get(HXOA_PUSH_EVENT_HEADER) === body.type) {
     const sig = (req.headers.get(HXOA_PUSH_SIG_HEADER) ?? "").trim().toLowerCase();
     if (sig && safeEqual(sig, await pushSign(k.secret, raw))) {
       const r = absorbAll(k, body.msgs, now);
       if (r === "replay") return json({ ok: true, ignored: "replay" });
       if (r === "hold") return hold();
-      if (r) return json({ ok: true });
-    } else cache.drop(conn);
+      if (r === true) return json({ ok: true });
+      why = r;
+    } else {
+      cache.drop(conn);
+      why = "push_sig";
+    }
   }
   const ask = new Headers(headers);
   ask.set(HEADER_HXOA_NEXT, ON);
+  ask.set(CTX_RELAY_FALLBACK_HEADER, why);
+  ask.set(PUSH_CONN_HEADER, conn.replace(/[^\w-]/g, "").slice(0, CONN_LABEL_MAX));
   const res = await hub.fetch(new Request(url, { method: POST, headers: ask, body: raw }));
   const secret = res.ok ? secretOf(res.headers.get(HEADER_HXOA_NEXT)) : null;
   if (!secret) cache.drop(conn);

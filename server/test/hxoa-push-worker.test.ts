@@ -6,6 +6,7 @@ import { ApiFail } from "../src/http";
 import { handleHxoaPush } from "../src/hxoa/push";
 import { HEADER_HXOA_NEXT } from "../src/hxoa/push-live";
 import { PushWorkerCache, hxoaPushViaWorker } from "../src/hxoa/push-worker";
+import { fetchKey } from "../src/sql-meter-day";
 import { ORIGIN, T0, beat, setup, tokenEv } from "./hxoa-push-harness";
 
 // #1806: hxoad 推送在 Worker 先验签, 内容没变的心跳与只动在线点的令牌事件不进主 DO
@@ -18,11 +19,11 @@ const lane = (step: string) => ({ tok: "c3d4", label: "hark", agent: "impl", ws:
 async function rig() {
   const t = await setup();
   const cache = new PushWorkerCache();
-  const into: { ask: boolean; at: number }[] = [];
+  const into: { ask: boolean; at: number; key: string }[] = [];
   let clock = T0;
   const hub = {
     async fetch(req: Request): Promise<Response> {
-      into.push({ ask: req.headers.get(HEADER_HXOA_NEXT) === "1", at: clock });
+      into.push({ ask: req.headers.get(HEADER_HXOA_NEXT) === "1", at: clock, key: fetchKey(req) });
       try {
         return await handleHxoaPush(t.core as Core, req, t.conn, clock);
       } catch (e) {
@@ -191,4 +192,21 @@ test("不带保活的 hxoad 也缓一拍: Hub 两次收到之间不超过约 150
   const at = T0 + 3 * MIN + 40_000;
   assert.equal((await r.send(kbeat(at, [], ["c3d4", "e5e6"]), at)).status, 200, "带保活的 Hub 超过 180 秒没收到, 在线点变了当拍进");
   assert.equal(r.into.length, 2);
+});
+
+test("进 Hub 的推送按原因与连接记计量入口 (#23241): 冷实例 miss, 换步 changed, 旧 hxoad 不带保活 nokeep, 跨实例 unchained, 签名不对 sig", async () => {
+  const r = await rig();
+  const conn = r.conn.replace(/[^\w-]/g, "").slice(0, 8);
+  const why = () => r.into.at(-1)!.key.match(/回落 (push_\w+) · (\S+)$/)?.slice(1);
+  await r.send(kbeat(T0, [lane("1/3")]), T0);
+  assert.deepEqual(why(), ["push_miss", conn]);
+  await r.send(kbeat(T0 + MIN, [lane("2/3")]), T0 + MIN);
+  assert.deepEqual(why(), ["push_changed", conn]);
+  await r.send(kbeat(T0 + 4 * MIN, [lane("2/3")]), T0 + 4 * MIN);
+  assert.deepEqual(why(), ["push_unchained", conn]);
+  await r.send(beat(T0 + 5 * MIN, [lane("2/3")], ["c3d4"]), T0 + 5 * MIN);
+  await r.send(beat(T0 + 6 * MIN, [lane("2/3")], ["c3d4"]), T0 + 6 * MIN);
+  assert.deepEqual(why(), ["push_nokeep", conn]);
+  await r.send(kbeat(T0 + 7 * MIN), T0 + 7 * MIN, { secret: "x".repeat(64) });
+  assert.deepEqual(why(), ["push_sig", conn]);
 });
