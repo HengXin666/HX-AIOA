@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 const { CLOUD_AGENT_ROOT_GROUPS, CLOUD_AGENT_UNGROUPED, parseCloudAgentGroup, parseCloudAgentWorkspacePatch } = await import("@hx-aioa/protocol");
-const { addGroupPatch, applyPatch, metaBody, removeGroupPatch, renameGroupPatch } = await import("../src/cloud-agent/workspace");
+const { addGroupPatch, applyPatch, metaBody, removeGroupPatch, renameGroupPatch } = await import("@hx-aioa/protocol");
 const { migrateGroups, normalizeWorkspace } = await import("@hx-aioa/protocol");
-const { normalizeAccounts } = await import("../src/cloud-agent/accounts");
+const { normalizeAccounts } = await import("@hx-aioa/protocol");
 const { ApiFail } = await import("../src/http");
 
 const [AIOA, LOCAL, IDLE] = CLOUD_AGENT_ROOT_GROUPS.map((g) => g.id);
@@ -117,7 +117,7 @@ test("platformId 也认: 工作区与账号列表都读得出平台, 统一小�
 });
 
 test("空分组回收 (#1098): 空叶子与变空父组不提交, 一级根与有 Agent 的组保留, removeEmptyGroups=true", async () => {
-  const { accountMetaBody } = await import("../src/cloud-agent/accounts");
+  const { accountMetaBody } = await import("@hx-aioa/protocol");
   let ws = normalizeWorkspace(flatRaw());
   ws = applyPatch(ws, addGroupPatch(ws, "g_parent", "父", IDLE));
   ws = applyPatch(ws, addGroupPatch(ws, "g_leaf", "空叶", "g_parent"));

@@ -51,6 +51,7 @@ private const val RETRY_MAX_MS = 30_000L
 // 连续失败这么多次后显示 "回调", 改为慢重试
 private const val GIVE_UP = 3
 private const val SLOW_RETRY_MS = 60_000L
+private const val HTTP_UNAUTHORIZED = 401
 private const val DATA = "data:"
 private const val ID = "id:"
 private const val K_ACCOUNT = "accountId"
@@ -164,7 +165,10 @@ internal fun rememberCloudStream(api: CloudAgentApi, gateway: String, visible: B
             runCatching {
                 val d = api.direct(gateway)
                 listen(context, d.events, d.token, CaMediaAt(gateway, d.base), last[0], { last[0] = it }, { fails = 0; state = StreamState.Live }) { cb(it) }
-            }.onFailure { fails++ }
+            }.onFailure { fails++ }.exceptionOrNull()?.let { e ->
+                // 缓存的管理密钥失效 (#1737): 丢掉重取, 下一轮用新的
+                if (e.message?.endsWith(" $HTTP_UNAUTHORIZED") == true) runCatching { api.direct(gateway, true) }
+            }
             if (!isActive) break
             if (fails >= GIVE_UP) state = StreamState.Off
             delay(retryDelay(fails))

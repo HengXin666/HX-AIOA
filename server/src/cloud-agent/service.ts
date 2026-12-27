@@ -1,37 +1,9 @@
 import {
-  CLOUD_AGENT_CODE,
-  CLOUD_AGENT_EVENTS,
-  CLOUD_AGENT_HEALTH_MS,
-  CLOUD_AGENT_INVALID_EVENTS,
-  CLOUD_AGENT_MAX_GATEWAYS,
-  CLOUD_AGENT_MAX_MESSAGE_LIMIT,
-  CLOUD_AGENT_MESSAGE_LIMIT,
-  CLOUD_AGENT_TIMEOUT_MS,
-  cloudTimeoutText,
-  PATH_CLOUD_AGENT_HOOK,
-  type CloudAgent,
-  type CloudAgentAgentPatch,
-  type CloudAgentDirect,
-  type CloudAgentGateway,
-  type CloudAgentGatewayInput,
-  type CloudAgentGroup,
-  type CloudAgentGroupChange,
-  type CloudAgentGroupPatch,
-  type CloudAgentNotify,
-  type CloudAgentReply,
-  type CloudAgentSent,
-  type CloudAgentWorkspace,
-  type CloudMessage,
-  type CloudMessagePage,
-  cloudPageOf,
-  type CloudQuotaReport,
-  type CloudRun,
-  type CloudRunStatus,
-  CLOUD_AGENT_RUN_LIMIT,
-  CLOUD_AGENT_RUN_TIMEOUT_MS,
-  CLOUD_AGENT_RUN_WINDOW_MS,
-  QUOTA_STATUSES,
-  normalizeQuotaReport, normalizeWorkspace,
+  CLOUD_AGENT_CODE, CLOUD_AGENT_EVENTS, CLOUD_AGENT_HEALTH_MS, CLOUD_AGENT_MAX_GATEWAYS, CLOUD_AGENT_MAX_MESSAGE_LIMIT, CLOUD_AGENT_MESSAGE_LIMIT,
+  CLOUD_AGENT_TIMEOUT_MS, cloudTimeoutText, PATH_CLOUD_AGENT_HOOK, type CloudAgent, type CloudAgentAgentPatch, type CloudAgentDirect, type CloudAgentGateway,
+  type CloudAgentGatewayInput, type CloudAgentGroup, type CloudAgentGroupChange, type CloudAgentGroupPatch, type CloudAgentNotify, type CloudAgentReply,
+  type CloudAgentSent, type CloudAgentWorkspace, type CloudMessage, type CloudMessagePage, cloudPageOf, type CloudQuotaReport, type CloudRun,
+  type CloudRunStatus, CLOUD_AGENT_RUN_LIMIT, CLOUD_AGENT_RUN_TIMEOUT_MS, CLOUD_AGENT_RUN_WINDOW_MS, normalizeQuotaReport, normalizeWorkspace
 } from "@hx-aioa/protocol";
 import type { Env } from "../env";
 import { seal, unseal } from "../gh/crypto";
@@ -39,8 +11,8 @@ import { ApiFail } from "../http";
 import { matchReply, normalizerOf, replyTurn, stillRunning } from "./render";
 import { type ForbiddenRetry, type RotateClock, type RotateSwitch, withRotate } from "./rotate";
 import { registerHook, upgradeHook } from "./hook-events";
-import { retryStale, STALE_REV, withBase } from "./meta-rev"; import { takeSeed } from "./ws-seed";
-import { addGroupPatch, applyPatch, findAgent, metaBody, removeGroupPatch, renameGroupPatch } from "./workspace";
+import { addGroupPatch, cloudDirectFail, findAgent, mutateWorkspace, normalizeProjects, removeGroupPatch, renameGroupPatch, type CloudAgentProject } from "@hx-aioa/protocol";
+import { takeSeed } from "./ws-seed";
 import { ensureColumns } from "../schema";
 import { HubRuns, type RunRow, type RunsVia } from "./run-hub";
 import { RunStore } from "./run-store";
@@ -74,23 +46,14 @@ export type MessageScope = { accountId?: string; projectId?: string };
 const ID_BYTES = 4;
 const GROUP_BYTES = 3;
 export const PREFIX = "/api/v1";
-// 402 额度用完原样带回 (#1158), 不再记成 502 让调度方白重试一次
-const PASS = [400, 401, 403, 404, 409, ...QUOTA_STATUSES];
 const ERR_MAX = 200;
 const NO_GATEWAY = "没有这条云 Agent 接入";
 const HOOK_ROTATE_MS = 24 * 60 * 60_000;
 export { KEEP_MS, sentAtIndex } from "./run-hub";
 // 旧表要补的列: 新装由 CREATE TABLE 一次建好, 升级时逐列 ALTER
 const HOOK_COLUMNS: Array<[string, string]> = [
-  ["hook_id", "TEXT"],
-  ["hook_secret", "TEXT"],
-  ["hook_secret_prev", "TEXT"],
-  ["hook_prev_until", "INTEGER"],
-  ["hook_url", "TEXT"],
-  ["notify", "INTEGER NOT NULL DEFAULT 0"],
-  ["hook_at", "INTEGER"],
-  ["hook_last_at", "INTEGER"],
-  ["hook_last_status", "TEXT"],
+  ["hook_id", "TEXT"], ["hook_secret", "TEXT"], ["hook_secret_prev", "TEXT"], ["hook_prev_until", "INTEGER"], ["hook_url", "TEXT"],
+  ["notify", "INTEGER NOT NULL DEFAULT 0"], ["hook_at", "INTEGER"], ["hook_last_at", "INTEGER"], ["hook_last_status", "TEXT"],
   // 订上了 run.started / run.failed (#1055): 1 订上, 0 网关不支持, NULL 没问过 (#1055 前注册的)
   ["hook_run", "INTEGER"],
 ];
@@ -188,12 +151,8 @@ export class CloudAgentService {
       parsed = null;
     }
     if (!res.ok || !parsed || parsed.ok === false) {
-      const message = str(obj(parsed?.error).message) || str(parsed?.error) || text.slice(0, ERR_MAX);
-      const pass = PASS.includes(res.status);
-      const up = str(obj(parsed?.error).code);
-      // 上游的错误码只透传要据此分支的两种: 409 stale_rev, 400 invalid_events (旧网关不认运行事件, #1055)
-      const code = (res.status === 409 && up === STALE_REV) || (res.status === 400 && up === CLOUD_AGENT_INVALID_EVENTS) ? up : CLOUD_AGENT_CODE;
-      throw new ApiFail(pass ? res.status : 502, code, pass && message ? message : `云端接口返回 ${res.status}`);
+      // 上游的错误码只透传要据此分支的两种: 409 stale_rev, 400 invalid_events (旧网关不认运行事件, #1055); 与客户端直连同一套 (协议 cloudDirectFail)
+      throw cloudDirectFail(res.status, parsed, text);
     }
     return parsed;
   }
@@ -407,18 +366,9 @@ export class CloudAgentService {
     return normalizeWorkspace(await this.call(id, "GET", "/workspace"));
   }
 
-  /** 改分组 / Agent: 取快照叠改动并校验, 带基线 rev 提交; 落后重读重放一次 (#975); 返回叠好的快照, 不再回读。 */
+  /** 改分组 / Agent: 改法在协议 mutateWorkspace (客户端直连同用, #1737)。 */
   private mutate(id: string, build: (current: CloudAgentWorkspace) => CloudAgentGroupPatch): Promise<CloudAgentWorkspace> {
-    return retryStale(async () => {
-      const current = takeSeed(this, id) ?? (await this.workspace(id));
-      const patch = build(current);
-      const next = applyPatch(current, patch);
-      // 本次新建或改动的分组这次保留 (#1098), 没动的空分组同步时回收
-      const before = new Map(current.groups.map((g) => [g.id, g]));
-      const keep = next.groups.filter((g) => { const b = before.get(g.id); return !b || b.name !== g.name || b.parentId !== g.parentId || b.collapsed !== g.collapsed || b.order !== g.order; }).map((g) => g.id);
-      await this.call(id, "POST", "/workspace/metadata", withBase(metaBody(next, keep), current.rev));
-      return next;
-    });
+    return mutateWorkspace((m, p, b) => this.call(id, m, p, b), build, () => takeSeed(this, id));
   }
 
   updateWorkspace(id: string, patch: CloudAgentGroupPatch | ((current: CloudAgentWorkspace) => CloudAgentGroupPatch)): Promise<CloudAgentWorkspace> {
@@ -454,17 +404,8 @@ export class CloudAgentService {
     return findAgent(next, agentId)!;
   }
 
-  async projects(id: string, accountId: string): Promise<Array<Record<string, unknown>>> {
-    const body = await this.call(id, "GET", `/accounts/${enc(accountId)}/projects`);
-    return arr(body.projects).map((p) => ({
-      id: str(p.id),
-      kind: str(p.kind) || "project",
-      title: str(p.title),
-      ...(p.favorite === true ? { favorite: true } : {}),
-      // 云端新版给毫秒 activityMs; 旧版只有字符串 activityAt
-      ...(typeof p.activityMs === "number" && p.activityMs > 0 ? { activityAt: p.activityMs } : Number.isFinite(Date.parse(str(p.activityAt))) ? { activityAt: Date.parse(str(p.activityAt)) } : {}),
-      ...(str(p.status) ? { status: str(p.status).toLowerCase() } : {}),
-    }));
+  async projects(id: string, accountId: string): Promise<CloudAgentProject[]> {
+    return normalizeProjects(await this.call(id, "GET", `/accounts/${enc(accountId)}/projects`));
   }
 
   async projectMessages(id: string, accountId: string, projectId: string, limit = CLOUD_AGENT_MESSAGE_LIMIT, before?: string): Promise<CloudMessagePage> {
