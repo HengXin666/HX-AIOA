@@ -1,10 +1,11 @@
-import { CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CAP_AGENT_GATEWAY, CLOUD_AGENT_CODE, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
 import { markCtx } from "./store-schema";
 import { bridgedSent, runsOf } from "../cloud-agent/bridge-runs";
 import { accountQuota, cachedAccountQuota } from "../cloud-agent/account-ops";
 import { QUOTA_PENDING, QUOTA_WHOLE_OFF, cloudAgentBusy, gatewayRowsOf, groupLocalLocked, groupPath, isLocalLockedAgent, matchGroups, normalizeQuotaReport, platformLabel, runningSet, withAgentQuota } from "@hx-aioa/protocol";
 export { QUOTA_PENDING, QUOTA_WHOLE_OFF, groupPath, matchGroups, platformLabel };
 import type { CloudAgentHub } from "../cloud-agent/plugin";
+import { capOn } from "../plugins/caps";
 import type { CloudAgentService } from "../cloud-agent/service";
 import { bareId } from "../cloud-agent/render";
 import { assertNotLocalLocked, findAgent, localLockedError, placePatch, restorePatch } from "../cloud-agent/workspace";
@@ -46,8 +47,9 @@ const idOk = (v: unknown): v is string => typeof v === "string" && v.trim().leng
 /** 颁发人的网关服务: 要 dispatch 权限, 颁发人开着云 Agent 插件。 */
 export function serviceOf(core: Core, g: CtxGrant): CloudAgentService {
   if (!g.perms.includes(PERM)) throw forbidden(errCtxPermMissing(PERM));
-  if (!core.l2a.on(CLOUD_AGENT_PLUGIN, g.uid)) throw forbidden(ERR_NO_GATEWAY);
-  return (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(g.uid);
+  const hub = capOn<CloudAgentHub>(core, CAP_AGENT_GATEWAY, g.uid);
+  if (!hub) throw forbidden(ERR_NO_GATEWAY);
+  return hub.of(g.uid);
 }
 
 async function mineOf(svc: CloudAgentService, gateway: string): Promise<void> {
@@ -385,11 +387,12 @@ export const unplaceCore =
   (core: Core) =>
   async ({ grant }: P<"ctx.dispatch.unplace">["in"]): Promise<CtxAgentPlaced | null> => {
     const t = grant.target;
-    if (grant.kind !== BRIDGE_KIND || !t?.gateway || !t.agentId || !core.l2a.on(CLOUD_AGENT_PLUGIN, grant.uid)) return null;
+    const hub = grant.kind === BRIDGE_KIND && t?.gateway && t.agentId ? capOn<CloudAgentHub>(core, CAP_AGENT_GATEWAY, grant.uid) : undefined;
+    if (!hub || !t?.gateway || !t.agentId) return null;
     const now = Date.now();
     const alive = core.ctx.store.grants(grant.uid).some((g) => g.id !== grant.id && g.kind === BRIDGE_KIND && g.expires > now && g.target?.gateway === t.gateway && g.target.agentId === t.agentId);
     if (alive) return null;
-    const svc = (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(grant.uid);
+    const svc = hub.of(grant.uid);
     const ws = await svc.workspace(t.gateway);
     const a = ws.agents.find((x) => x.id === t.agentId);
     if (!a || groupPath(ws.groups, a.groupId)[0] !== CLOUD_AGENT_ROOT_GROUPS[0].name) return null;

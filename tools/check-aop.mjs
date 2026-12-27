@@ -3,6 +3,7 @@
 //   1. 直调: 默认实现 (名单 DIRECT) 在定义它的文件以外被导入并使用的次数, 每个文件只减不增
 //   2. 固定路由: 字面量写死的推送路由 (PATTERNS), 交给 pipeline 的 fixed 会跳过规则引擎与 push.route (盘点 H23)
 //   3. 新行为文件: 盘点涉及的目录里新增的文件要在棘轮 registered 写明切点 id 或 "写死: 理由"
+//   4. 内核点名插件 id (#1912): 插件自有目录以外引用协议插件 id 常量的 server/src 文件, 只减不增, 每个在 pluginIds 写理由 (check-aop-ids.mjs)
 // 上限永远取 base 分支 (默认 origin/main) 的棘轮, 不取本 PR 自己带的; base 还没有棘轮时按 base 的代码现算
 //   node tools/check-aop.mjs [--base <ref>]          核对 (CI 传 PR 的目标分支)
 //   node tools/check-aop.mjs --write [--base <ref>]  只往下收紧棘轮; 超过 base 的次数与没登记的新文件不写, 照样失败
@@ -13,6 +14,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { compareIds, kernelIdFiles, rewriteIds } from "./check-aop-ids.mjs";
 
 const RATCHET = "tools/aop-ratchet.json";
 const DEFAULT_BASE = "origin/main";
@@ -261,7 +263,7 @@ export function scan(files, read) {
     }
     calls[name] = per;
   }
-  return { calls, files: group(files.filter(isBehavior)) };
+  return { calls, files: group(files.filter(isBehavior)), ids: kernelIdFiles(files, read, stripNoise) };
 }
 
 function group(list) {
@@ -331,7 +333,8 @@ export function compare(base, pr, cur, present) {
     if (!known.has(f) && !(f in reg)) errors.push(`新行为文件 ${f} 没登记: 在 ${RATCHET} 的 registered 写 "${f}": "<切点 id>" 或 "写死: <理由>", 由主人放行`);
   }
   for (const f of known) if (!present.has(f)) notes.push(`${f} 已删除`);
-  return { errors, review, notes };
+  const ids = compareIds(base, pr, cur, RATCHET);
+  return { errors: [...errors, ...ids.errors], review: [...review, ...ids.review], notes: [...notes, ...ids.notes] };
 }
 
 /** --write: 只往下收紧。次数取 min(现在, 上限), 新文件只认 registered; 写不进去的列出来, 核对照样失败。 */
@@ -356,6 +359,7 @@ export function rewrite(base, pr, cur, present) {
   }
   const raise = Object.fromEntries(Object.entries(pr.raise ?? {}).filter(([, per]) => Object.keys(per).length));
   const out = { 说明: pr.说明 ?? base.说明, calls, files: group(files), registered };
+  if (pr.pluginIds) out.pluginIds = rewriteIds(pr, cur);
   if (Object.keys(raise).length) out.raise = raise;
   return { out, refused };
 }

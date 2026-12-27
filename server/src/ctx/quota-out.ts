@@ -1,7 +1,8 @@
-import { CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_HOLD_MS, CTX_QUOTA_OUT_LEAF, markRowsOf, readingOut, recycleFree, type CloudAgentGroupPatch, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
+import { CAP_AGENT_GATEWAY, CLOUD_AGENT_CODE, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_HOLD_MS, CTX_QUOTA_OUT_LEAF, markRowsOf, readingOut, recycleFree, type CloudAgentGroupPatch, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
 import { cachedAccountQuota } from "../cloud-agent/account-ops";
 import { bridgedRunning } from "../cloud-agent/bridge-runs";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
+import { capOn } from "../plugins/caps";
 import type { CloudAgentService } from "../cloud-agent/service";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
@@ -59,10 +60,11 @@ type Groups = CloudAgentWorkspace["groups"];
 export const recycleCore =
   (core: Core) =>
   async ({ grant, gateway, agentIds }: P<"ctx.dispatch.recycle">["in"]): Promise<P<"ctx.dispatch.recycle">["out"]> => {
-    if (!agentIds.length || !core.l2a.on(CLOUD_AGENT_PLUGIN, grant.uid)) return { moved: [] };
+    const hub = agentIds.length ? capOn<CloudAgentHub>(core, CAP_AGENT_GATEWAY, grant.uid) : undefined;
+    if (!hub) return { moved: [] };
     const { placePatch } = await import("../cloud-agent/workspace");
     const { newGroupId } = await import("./dispatch");
-    const svc = (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(grant.uid);
+    const svc = hub.of(grant.uid);
     const now = Date.now();
     const bridged = new Set(core.ctx.store.grants(grant.uid).flatMap((g) => (g.kind === BRIDGE_KIND && g.expires > now && g.target?.gateway === gateway && g.target.agentId ? [g.target.agentId] : [])));
     // 桥接转发不在发送表 (#1360): 在跑的并上 ctx_bridge 里等回调的

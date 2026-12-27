@@ -1,5 +1,5 @@
 import {
-  CLOUD_AGENT_PLUGIN,
+  CAP_AGENT_GATEWAY,
   HANDOFF_PARTS,
   QUOTA_LOW_PERCENT,
   QUOTA_OUT_PERCENT,
@@ -28,6 +28,7 @@ import { senderUid } from "../bots";
 import { cachedAccountQuota } from "../cloud-agent/account-ops";
 import { markQuotaOut } from "./quota-out";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
+import { capOn } from "../plugins/caps";
 import type { Core } from "../core";
 import { eventText } from "../event-text";
 import { ctxRooms } from "./access";
@@ -122,8 +123,9 @@ async function leftOf(core: Core, g: CtxGrant, now: number, fresh: boolean): Pro
   const key = acctKey(g.uid, t.gateway, t.accountId);
   const hit = lastLeft.get(key);
   if ((hit && now - hit.at < STALE_MS) || !fresh) return hit?.left;
-  if (!core.l2a?.on?.(CLOUD_AGENT_PLUGIN, g.uid)) return hit?.left;
-  const svc = (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(g.uid);
+  const hub = capOn<CloudAgentHub>(core, CAP_AGENT_GATEWAY, g.uid);
+  if (!hub) return hit?.left;
+  const svc = hub.of(g.uid);
   const q = await cachedAccountQuota(svc, t.gateway, t.accountId).then((r) => r.q, () => undefined);
   const r = quotaReading(q);
   if (!r) return hit?.left;

@@ -7,7 +7,7 @@ import {
   CTX_RELAY_READ_Q_MAX,
   CTX_RELAY_READ_ROOMS_MAX,
   CTX_RELAY_QUOTA_MAX,
-  CLOUD_AGENT_PLUGIN,
+  CAP_AGENT_GATEWAY,
   type AgentsRead,
   type CtxRelayQuota,
   ctxOpSnapWanted,
@@ -31,6 +31,7 @@ import type { Core } from "../core";
 import { attOf, sendFrame } from "../sockets";
 import { AgentsMirrorPush } from "./agents-mirror";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
+import { capOn } from "../plugins/caps";
 import { applyRelayReads } from "./quota-fill";
 import { groupOf } from "../store";
 import { ctxRooms } from "./access";
@@ -407,8 +408,9 @@ export class StreamHub {
     const sub = await this.grantSubOf(ws);
     const g = sub?.grant;
     const core = this.core();
-    if (!g || !g.perms.includes("dispatch") || !core.l2a?.on(CLOUD_AGENT_PLUGIN, g.uid)) return;
-    const mine = new Set((await (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(g.uid).list()).map((x) => x.id));
+    const hub = g?.perms.includes("dispatch") ? capOn<CloudAgentHub>(core, CAP_AGENT_GATEWAY, g.uid) : undefined;
+    if (!g || !hub) return;
+    const mine = new Set((await hub.of(g.uid).list()).map((x) => x.id));
     const now = Date.now();
     const reads = f.reads.slice(0, CTX_RELAY_QUOTA_MAX).filter((r): r is AgentsRead => !!r && typeof r.gateway === "string" && mine.has(r.gateway) && typeof r.accountId === "string" && !!r.accountId && typeof r.at === "number" && r.at <= now && (r.error === undefined || typeof r.error === "string"));
     applyRelayReads(g.uid, reads);

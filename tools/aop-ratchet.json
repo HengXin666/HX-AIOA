@@ -809,7 +809,22 @@
     "server/src/prompts/spec-api.ts": "prompt.model",
     "client/web/src/core/prompt-models.ts": "写死: #1780 特化模型的取数与改动接口 (同 core/prompts.ts), 正文解析全在服务端切点 prompt.model, 端里不另算",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/SpecModels.kt": "写死: #1780 特化模型接口与帧的解码 (同 proto/Prompts.kt), 正文解析全在服务端切点 prompt.model, 端里不另算",
-    "client/android/app/src/main/java/com/hengxin/aioa/data/StartTrace.kt": "写死: #1848 冷启动分段打点, 只在可调试包往 logcat 打距进程起来的毫秒数给安卓连接实测排时间线, 发布包不打, 没有用户可见或插件可改的判定"
+    "client/android/app/src/main/java/com/hengxin/aioa/data/StartTrace.kt": "写死: #1848 冷启动分段打点, 只在可调试包往 logcat 打距进程起来的毫秒数给安卓连接实测排时间线, 发布包不打, 没有用户可见或插件可改的判定",
+    "server/src/plugins/caps.ts": "写死: 内核按能力名查协议 L2A_CAPS 取插件服务 (#1912), 只是装配查找, 行为仍在各自切点上",
+    "server/src/drive/actions.ts": "plugin.action.run",
+    "server/src/drive/plugin.ts": "plugin.action.run",
+    "server/src/hosts/plugin.ts": "plugin.action.run",
+    "server/src/mail/actions.ts": "plugin.action.run"
+  },
+  "pluginIds": {
+    "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",
+    "server/src/ctx/board.ts": "外接令牌的看板接口读写待办插件数据, 待办还没把 ctx 路由挂进自己的 defineServerPlugin; 搬迁时去掉",
+    "server/src/ctx/idle-run.ts": "空闲巡检按颁发人开没开待办插件列看板项; 待办经能力登记 (L2A_CAPS) 或自挂切点后去掉",
+    "server/src/plugins/api-todos.ts": "待办插件自有的 HTTP 接口, 还在内核文件名下, 搬成 plugins/todo-* 时去掉",
+    "server/src/plugins/ext.ts": "外部接入 key 只开给待办 (原 MCP hx-aioa-todo), 默认群由待办插件 id 推出",
+    "server/src/plugins/registry.ts": "这次部署的服务端插件登记表本身, 按 id 登记是它的职责 (与协议 BUILTIN_L2A 成对)",
+    "server/src/plugins/seed.ts": "升级迁移判库里有没有旧待办 (pdata 按插件 id 查), 只在还没迁移时跑一次",
+    "server/src/plugins/todos.ts": "待办插件自有存储 (TodoStore), 还在内核文件名下, 搬成 plugins/todo-* 时去掉"
   },
   "raise": {
     "路由常量": {
