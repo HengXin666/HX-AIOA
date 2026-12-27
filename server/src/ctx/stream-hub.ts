@@ -34,7 +34,7 @@ import type { CloudAgentHub } from "../cloud-agent/plugin";
 import { capOn } from "../plugins/caps";
 import { applyRelayReads, applyRelayWhole } from "./quota-fill";
 import { groupOf } from "../store";
-import { ctxRooms, guardIgnoresTasks } from "./access";
+import { ctxRooms } from "./access";
 import { CTX_REVOKED_CODE, ERR_CTX_TOKEN } from "./constants";
 import { keyMe, keyOfStreamId, subForKey } from "./key-stream";
 import { opSnapshot } from "./op-state";
@@ -215,20 +215,19 @@ export class StreamHub {
   }
 
   /** 读副本作废通知 (#1409): pdata 只给同一颁发人的 relay 连接, 带 room 的只给读得到那个群的; 不读行 (订阅读者已缓存)。 */
-  // 每把令牌最近一次推过 tasks 时的任务群 (#1557): 只有真变了才推, 免得每次触发都让副本作废
-  private readonly taskSets = new Map<string, string>();
-
-  /** 任务群可能变了 (转发行写入, 触发落库): 和上次比, 变了才给这把令牌的副本推 tasks。到期由回应里的 until 兜住。 */
+  /** 任务群可能变了 (转发行写入, 触发落库): 和副本连接附件里的基线比 (#1557, 醒来照认 #2033), 变了记新基线; 旧基线建的缓存还对 (relay.ts tasksStale) 不推。 */
   async tasksMaybe(gid: string, now = Date.now()): Promise<void> {
-    if (!this.host?.getWebSockets(CTX_RELAY_TAG).length) return; // 没有副本连着, 不算
-    const core = this.core();
-    const key = (await core.ctx.store.activeRooms(gid, now, (seq) => core.store.tsAt(seq))).sort().join(",");
-    if (this.taskSets.get(gid) === key) return;
-    this.taskSets.set(gid, key);
-    // 单群令牌读防护只有 core 时原样放行 (readGuardCore), 任务群变了读得到的不变, 不让副本作废 (#2004)
-    const g = core.ctx.store.grant(gid);
-    if (g && guardIgnoresTasks(core, g)) return;
-    this.dirty("tasks", { grant: gid });
+    const socks = (this.host?.getWebSockets(CTX_RELAY_TAG) ?? []).filter((ws) => attOf(ws).ctx === gid);
+    if (!socks.length) return; // 没有副本连着, 不算
+    const core = this.core(), { tasksKey, tasksStale } = await import("./relay");
+    const key = await tasksKey(core, gid, now), g = core.ctx.store.grant(gid);
+    for (const ws of socks) {
+      const att = attOf(ws);
+      if (att.tasks === key) continue;
+      ws.serializeAttachment({ ...att, tasks: key });
+      if (g && att.tasks !== undefined && !(await tasksStale(core, g, att.tasks, key))) continue;
+      sendFrame(ws, { t: "ctx_relay_dirty", what: "tasks", ts: Date.now() } satisfies CtxRelayDirty);
+    }
   }
 
   /** 已有消息的正文改了 (#1680): 带 seq 与议题, 副本只作废装着它的缓存。 */
