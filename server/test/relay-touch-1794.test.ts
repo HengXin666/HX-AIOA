@@ -42,8 +42,9 @@ async function setup() {
     return (await handleCtx(t.core, new Request(url, { headers: { Authorization: `Bearer ${r.token}` } }), url)).text();
   };
   const ws = { frames: [] as Record<string, any>[] } as WebSocket & { frames: Record<string, any>[] };
-  Object.assign(ws, { send: (x: string) => void ws.frames.push(JSON.parse(x)), close() {}, deserializeAttachment: () => ({ ctx: r.grant.id, stream: {}, relay: true }) });
   const o = await relayOpen(t.core, r.grant, new URL(`${BASE}/api/v1/ctx/stream?relay=1`));
+  let att: object = { ...o.att, ctx: r.grant.id, stream: {}, relay: true };
+  Object.assign(ws, { send: (x: string) => void ws.frames.push(JSON.parse(x)), close() {}, deserializeAttachment: () => att, serializeAttachment: (x: object) => void (att = x) });
   host.acceptWebSocket(ws, [CTX_STREAM_TAG, STREAM_TAG_PREFIX + r.grant.id, ...o.relay!.tags]);
   const sub = await o.open({}, "ws");
   assert.ok(typeof sub !== "string");
