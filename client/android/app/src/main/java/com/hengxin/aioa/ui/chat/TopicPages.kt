@@ -97,7 +97,8 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
     var ready by remember(id) { mutableStateOf(false) }
     var error by remember(id) { mutableStateOf<String?>(null) }
     var edits by remember(id) { mutableStateOf<List<TopicEdit>?>(null) }
-    var panelOpen by rememberSaveable(id) { mutableStateOf(true) }
+    // 议题卡默认收成一行, 点了展开 (#30230, 同 Web TopicView 的 PinnedLine)
+    var panelOpen by rememberSaveable(id) { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
     var forwarding by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     var removing by remember { mutableStateOf<ServerFrame.Msg?>(null) }
