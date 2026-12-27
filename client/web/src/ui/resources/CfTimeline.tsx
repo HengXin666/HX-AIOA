@@ -45,7 +45,7 @@ export function projectionText(s: CfSeries): { text: string; danger: boolean } {
   return { text: `按满载, 预计全天 ${amount(p.endOfDay, s.unit)}`, danger: false };
 }
 
-/** 一张图的一句话 (#1736): 服务端给了可比行就先说 今天对昨天同时段 与 超红线的时段, 再接满载推算; 红只看可比行有没有变差, 不再因满载超红线一直亮。 */
+/** 一张图的一句话 (#1736, 口径 #2041): 服务端给了结论行就先说 每次操作的归一量 (昨天同时段分母差不多才比) 与 超红线的时段, 再接满载推算; 红只看结论行有没有变差, 不再因满载超红线一直亮。 */
 export function seriesText(s: CfSeries): { text: string; danger: boolean } {
   const p = projectionText(s);
   if (!s.quant?.length) return p;

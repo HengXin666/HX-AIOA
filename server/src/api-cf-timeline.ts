@@ -1,4 +1,4 @@
-import { cfSeriesQuant, type CfBucket, type CfSeries, type CfTimeline } from "@hx-aioa/protocol";
+import { CF_SERIES_PER, cfSeriesQuant, type CfBucket, type CfSeries, type CfTimeline } from "@hx-aioa/protocol";
 import { CF_LIMITS, CF_STORAGE_LIMIT, gql } from "./api-cf";
 import { CF_BUDGET } from "./cf-budget";
 import { STORAGE_LIMITS } from "./api-cf-storage";
@@ -65,7 +65,7 @@ async function load(env: Env, set: DataSet, bucket: CfBucket, vars: Record<strin
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** 由各数据集的结果 (或失败原因) 拼出时段序列; 纯函数, 单测直接喂。行里昨天的桶 (#1736) 进 prev, 增量类再带红线与可比的结论行。 */
+/** 由各数据集的结果 (或失败原因) 拼出时段序列; 纯函数, 单测直接喂。行里昨天的桶 (#1736) 进 prev, 增量类再带红线与归一后的结论行 (每次 DO 请求 / D1 查询 / Worker 请求)。 */
 export function buildTimeline(bucket: CfBucket, now: number, got: Partial<Record<DataSet, Raw[] | string>>): CfTimeline {
   const f = frameOf(bucket, now);
   const y = { ...f, start: f.start - DAY_MS, resetAt: f.start, now: f.start - 1, elapsed: f.count };
@@ -79,9 +79,12 @@ export function buildTimeline(bucket: CfBucket, now: number, got: Partial<Record
     // 昨天那次没查到 (没有落在昨天的行) 就不带 prev, 不当昨天是 0
     const had = rows.some((r) => Date.parse(r.t) < f.start);
     const s: CfSeries = { ...sumSeries(m, rows, f), ...(had ? { prev: sumBuckets(rows, y) } : {}), ...(ratio && m.limit ? { red: m.limit * ratio } : {}) };
-    return { ...s, quant: cfSeriesQuant(s, f) };
+    return s;
   });
-  return timelineOf(bucket, f, series);
+  // 结论行要同一张表里的分母那一项 (#1736 重做, CF_SERIES_PER), 所以等各项都拼好再算
+  const byKey = new Map(series.map((s) => [s.key, s]));
+  const den = (key: string) => byKey.get(CF_SERIES_PER[key]?.den ?? "");
+  return timelineOf(bucket, f, series.map((s) => (s.kind === "sum" && s.points ? { ...s, quant: cfSeriesQuant(s, f, den(s.key)) } : s)));
 }
 
 /** now 落在哪个 UTC 日就取那天 (前一天传那天日末前 1 毫秒, #1511), 缓存键带日子; 昨天整天另查一次 (#1736, 单次查询不跨 24 小时), 查不到只少昨天的对照。 */
