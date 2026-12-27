@@ -60,7 +60,7 @@ async function at<T>(now: number, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-type Env = { sql: SqlStorage; storage: ReturnType<typeof doStorage>; msgs: CloudMessage[]; raw: Record<string, unknown>[]; fetched: number; handed: WatchIn[]; fires: number };
+type Env = { sql: SqlStorage; storage: ReturnType<typeof doStorage>; msgs: CloudMessage[]; raw: Record<string, unknown>[]; fetched: number; handed: WatchIn[]; fires: number; idle: number };
 
 // vps: 切点 cloud-agent.bridge.watch 上的一层 (null = 交给下一层, 即 VPS 离线)
 function instance(env: Env, vps: Vps) {
@@ -87,11 +87,14 @@ function instance(env: Env, vps: Vps) {
   Object.assign(t.core, { ctx, files, config: { settings: async () => ({}) }, l2a: { on: () => true, get: () => hub, aspects: (p: string) => (p === "agent.session.send" ? [gateway] : p === "cloud-agent.bridge.watch" ? [watch] : []) } });
   Object.assign(t.core.pipeline, { senders: new SenderStore(t.sql), timers: { set: async () => undefined }, files });
   t.core.pipeline.onSaved = (ev) => ctx.onSaved(ev);
-  const alarm = async () => {
+  // 闹钟早于需要时 (#1961 往后推的不改写) 那次醒来没有到期的, 记作白醒, 接着等下一次
+  const alarm = async (): Promise<number> => {
     const now = env.storage.alarm()!;
     env.storage.fired();
+    let ran = false;
+    await at(now, () => timers.drain(now, async (name) => ((ran = true), name === TIMER_BRIDGE ? fireBridge(() => svc as never, store, pctx, now) : undefined)));
+    if (!ran && env.storage.alarm() !== null) return env.idle++, alarm();
     env.fires++;
-    await at(now, () => timers.drain(now, async (name) => (name === TIMER_BRIDGE ? fireBridge(() => svc as never, store, pctx, now) : undefined)));
     return now;
   };
   // 网关的首条回调 (同 1367)
@@ -125,7 +128,7 @@ async function begin(env: Env, vps: Vps) {
   return { a, hark: r.grant.id };
 }
 
-const fresh = (): Env => ({ sql: memSql(), storage: doStorage(), msgs: [], raw: [], fetched: 0, handed: [], fires: 0 });
+const fresh = (): Env => ({ sql: memSql(), storage: doStorage(), msgs: [], raw: [], fetched: 0, handed: [], fires: 0, idle: 0 });
 const add = (env: Env, id: string, role: "user" | "assistant", raw: Record<string, unknown>) => {
   const m = { id, role, createdAt: env.msgs.length + 1, ...raw };
   env.raw.push(m);
@@ -185,7 +188,7 @@ test("老网关 + VPS 在线: 交接 → 首条回调 → 8 次 hxoad 回调接�
   const w = a.store.list()[0]!;
   assert.equal(w.vps, "c1");
   assert.equal(w.vpsUntil, T1 + CTX_BRIDGE_TIMEOUT_MS);
-  assert.equal(env.storage.alarm(), T1 + CTX_BRIDGE_TIMEOUT_MS, "只留 31 分钟兜底");
+  assert.ok(env.storage.alarm()! <= T1 + CTX_BRIDGE_TIMEOUT_MS, "闹钟不晚于 31 分钟兜底 (开工确认那次往后推不改写, #1961)");
   const opened = env.storage.n.setAlarm;
   for (let i = 1; i <= 8; i++) {
     add(env, `r${i + 1}`, "assistant", { text: `段${2 * i - 1}` });
@@ -296,7 +299,7 @@ test("31 分钟兜底: 一直没有 hxoad 回调, 到点取一轮; 还没盯完�
   assert.equal(await a.alarm(), T1 + CTX_BRIDGE_TIMEOUT_MS);
   assert.deepEqual(texts(cardOf((await cards(a, hark))[0])), ["段0", "段1"], "兜底取到新回复");
   assert.equal(env.storage.alarm(), T1 + 2 * CTX_BRIDGE_TIMEOUT_MS, "还没盯完再续 31 分钟");
-  assert.equal(env.storage.n.setAlarm - opened, 1, "续一次只设一次");
+  assert.equal(env.storage.n.setAlarm - opened, 1 + env.idle, "续一次只设一次 (开工确认那次白醒对齐一次)");
   assert.equal(a.store.list()[0]?.vps, "c1");
   await a.alarm();
   assert.equal(cardOf((await cards(a, hark))[0]).state, "done", "30 分钟没新回复落定");

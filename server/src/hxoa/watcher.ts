@@ -55,7 +55,7 @@ export class HxoaWatcher extends DurableObject<Env> {
       const hub = mainHub(this.env);
       await hub.hxoaWatch(ops).catch((e: unknown) => console.error("hxoa 提醒交给 Hub 失败:", e));
     }
-    // 节奏同 Hub 里的轮询 (#1043 片7): 有事在做 30 秒, 空闲 5 分钟
-    await this.store.setAlarm(Date.now() + core.watch.nextIn());
+    // 节奏同 Hub 里的轮询 (#1043 片7): 有事在做 30 秒, 空闲 5 分钟; 这一轮后没有要盯的就不再续 (#1961, sync 来了再设)
+    if (core.size) await this.store.setAlarm(Date.now() + core.watch.nextIn());
   }
 }

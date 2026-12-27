@@ -1,4 +1,5 @@
 import type { Core } from "./core";
+import type { Timers } from "./timers";
 import { onlineChanged } from "./online";
 import { type Attachment, attOf } from "./sockets";
 
@@ -20,3 +21,7 @@ export function releaseWs(core: Core, ws: WebSocket): void {
 
 /** 事件末重算人员池镜像, 变了才推给读副本 (#1803); 推不出去不影响这次事件。 */
 export const agentsAfter = (core: Core): Promise<void> => (core.ctx?.stream.agents.poke() ?? Promise.resolve()).catch((e: unknown) => console.error("人员池镜像推送失败:", e));
+
+/** 请求收尾: 人员池推帧, 往后推过的闹钟到点前按最早到期补写一次 (#1961); 都不影响这次事件。 */
+export const requestAfter = (core: Core, timers: Pick<Timers, "settle">): Promise<void> =>
+  agentsAfter(core).then(() => timers.settle().catch((e: unknown) => console.error("闹钟补写失败:", e)));
