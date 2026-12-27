@@ -829,9 +829,17 @@
     "server/src/drive/plugin.ts": "plugin.action.run",
     "server/src/hosts/plugin.ts": "plugin.action.run",
     "server/src/mail/actions.ts": "plugin.action.run",
+    "protocol/src/v1/aop-points-review.ts": "写死: 评审件三个切点 (review.register.match / review.gate.check / review.transition) 的登记表, 纯数据 (#2025)",
+    "protocol/src/v1/todo-review.ts": "review.gate.check",
+    "protocol/src/v1/todo-review-view.ts": "写死: 评审件队列, 横幅与详情段拼成插件界面的纯函数, 只出通用节点; 借看板的 app.page 挂载, 可被别的插件 views 替换 (#2025)",
+    "server/src/plugins/todo-points.ts": "写死: 评审件三个切点的入参出参类型, 纯类型无行为 (#2025)",
+    "server/src/plugins/todo-review.ts": "review.register.match",
+    "server/src/plugins/todo-review-seed.ts": "写死: 存量四件 (#1736 #1737 #1739 #1780) 一次性种子, 只种进有 UI/UX产研大群 的部署, 写入走 setReview (#2025)",
     "protocol/src/v1/plugin-cloud-agent-registry.ts": "cloud-agent.registry.cache",
     "server/src/cloud-agent/registry.ts": "cloud-agent.registry.cache",
     "client/web/src/core/ca-registry.ts": "cloud-agent.registry.cache",
+    "protocol/src/v1/cloud-agent-runs.ts": "cloud-agent.runs.store",
+    "client/web/src/core/ca-runs.ts": "cloud-agent.runs.store",
     "server/src/cloud-agent/ws-seed.ts": "写死: 调度接入一次请求里同一份网关工作区快照的复用 (只读缓存, 15 秒只用一次), 不是提示词/操作/权限/推送/渲染; 改分组仍经 mutate 与 ctx.dispatch.place 切点"
   },
   "pluginIds": {

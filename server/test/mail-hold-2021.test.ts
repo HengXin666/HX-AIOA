@@ -4,7 +4,7 @@ import { MAIL_CARD_SOURCE, MAIL_HOLD_MS, type Envelope, type MailHoldItem, type 
 import { FileStore } from "../src/files/store";
 import { seal } from "../src/gh/crypto";
 import { CONF_T } from "../src/mail/d1";
-import { MailHoldCache, REACH_KEY, mailViaHold, urgentMail, type MailHub } from "../src/mail/hold";
+import { MAIL_HOLD_ON, MailHoldCache, REACH_KEY, mailViaHold, urgentMail, type MailHub } from "../src/mail/hold";
 import { mailBatchIn, mailIn, mailInOnce } from "../src/mail/ingest";
 import { Pipeline } from "../src/pipeline";
 import { SenderStore } from "../src/senders";
@@ -151,19 +151,30 @@ const warm = async () => {
 };
 const ok = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
 
+test("合批总开关默认关 (#2021 止血): 有直连地址也不挂 hxoad, 照改前 mailIn 一次, 不带 key 不问地址, 不碰 D1", async () => {
+  assert.equal(MAIL_HOLD_ON, false);
+  const f = fakeHub();
+  const n = fakeNet(() => ok({ ok: true }));
+  const db = new Proxy({}, { get: () => assert.fail("关着时不碰 D1") }) as unknown as D1Database;
+  await mailViaHold(f.hub, news(1), { db, secret: SECRET, net: n.net, cache: await warm(), now: TS, key: "a" });
+  assert.equal(n.calls.length, 0, "不挂 hxoad");
+  assert.equal(f.batches.length, 0);
+  assert.deepEqual(f.ins.map((x) => x.opt), [undefined]);
+});
+
 test("Worker 没有直连地址: 照原路 mailIn 带 key 并问地址, 记进内存与 D1; 下一封冷 isolate 从 D1 取到直接挂 hxoad", async () => {
   const d1 = fakeD1().d1;
   await d1.prepare(`CREATE TABLE IF NOT EXISTS ${CONF_T} (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID`).run();
   const f = fakeHub();
   const n = fakeNet(() => ok({ ok: true }));
   const c = new MailHoldCache();
-  await mailViaHold(f.hub, news(1), { db: d1, secret: SECRET, net: n.net, cache: c, now: TS, key: "a" });
+  await mailViaHold(f.hub, news(1), { on: true, db: d1, secret: SECRET, net: n.net, cache: c, now: TS, key: "a" });
   assert.deepEqual(f.ins.map((x) => x.opt), [{ key: "a", ask: true }]);
   assert.equal(n.calls.length, 0);
   assert.equal(c.reach?.base, BASE);
   const row = await d1.prepare(`SELECT v FROM ${CONF_T} WHERE k = ?`).bind(REACH_KEY).first<{ v: string }>();
   assert.equal(JSON.parse(row!.v).base, BASE);
-  await mailViaHold(f.hub, news(2), { db: d1, secret: SECRET, net: n.net, cache: new MailHoldCache(), now: TS, key: "b" });
+  await mailViaHold(f.hub, news(2), { on: true, db: d1, secret: SECRET, net: n.net, cache: new MailHoldCache(), now: TS, key: "b" });
   assert.equal(f.ins.length, 1, "第二封挂 hxoad 回 ok, 不进 Hub");
   assert.equal(n.calls[0]!.url, `${BASE}/v1/admin/mailhold`);
   assert.deepEqual(n.calls[0]!.body, { key: "b", input: news(2), now: false, window_ms: MAIL_HOLD_MS });
@@ -173,7 +184,7 @@ test("Worker 是领头: 整批一次 mailBatch, 报 done n, 自己那封在里�
   const f = fakeHub();
   const items = [{ key: "me", input: news(1) }, item(2)];
   const n = fakeNet((c) => (c.url.endsWith("/done") ? ok({ ok: true }) : ok({ lead: "7", items })));
-  await mailViaHold(f.hub, news(1), { secret: SECRET, net: n.net, cache: await warm(), now: TS, key: "me" });
+  await mailViaHold(f.hub, news(1), { on: true, secret: SECRET, net: n.net, cache: await warm(), now: TS, key: "me" });
   assert.deepEqual(f.batches, [items]);
   assert.equal(f.ins.length, 0);
   assert.deepEqual(n.calls[1], { url: `${BASE}/v1/admin/mailhold/done`, body: { id: "7", n: 2 } });
@@ -184,7 +195,7 @@ test("领头那批进不去: 报 done n=0 让其余回落, 自己照原路进一
     throw new Error("DO 忙");
   });
   const n = fakeNet((c) => (c.url.endsWith("/done") ? ok({ ok: true }) : ok({ lead: "8", items: [{ key: "me", input: news(1) }] })));
-  await mailViaHold(f.hub, news(1), { secret: SECRET, net: n.net, cache: await warm(), now: TS, key: "me" });
+  await mailViaHold(f.hub, news(1), { on: true, secret: SECRET, net: n.net, cache: await warm(), now: TS, key: "me" });
   assert.deepEqual(n.calls[1]!.body, { id: "8", n: 0 });
   assert.deepEqual(f.ins.map((x) => x.opt), [{ key: "me" }]);
 });
@@ -193,7 +204,7 @@ test("hxoad 回 fallback / 5xx / 连不上: 照原路进一次, 带同一个 key
   for (const reply of [() => ok({ fallback: true }), () => new Response("x", { status: 502 }), () => Promise.reject(new Error("ECONNREFUSED"))]) {
     const f = fakeHub();
     const n = fakeNet(reply as never);
-    await mailViaHold(f.hub, news(1), { secret: SECRET, net: n.net, cache: await warm(), now: TS, key: "z" });
+    await mailViaHold(f.hub, news(1), { on: true, secret: SECRET, net: n.net, cache: await warm(), now: TS, key: "z" });
     assert.deepEqual(f.ins.map((x) => x.opt), [{ key: "z" }]);
   }
 });
@@ -203,7 +214,7 @@ test("hxoad 3 秒内没回头: 不卡收信, 当场照原路", async () => {
   const n = fakeNet(() => new Promise<Response>(() => undefined));
   const net = ((url: string, init: RequestInit) => new Promise<Response>((_, rej) => (void n.net(url, init), init.signal?.addEventListener("abort", () => rej(new Error("aborted")))))) as unknown as typeof fetch;
   const t0 = Date.now();
-  await mailViaHold(f.hub, news(1), { secret: SECRET, net, cache: await warm(), now: TS, key: "slow", headMs: 50 });
+  await mailViaHold(f.hub, news(1), { on: true, secret: SECRET, net, cache: await warm(), now: TS, key: "slow", headMs: 50 });
   assert.ok(Date.now() - t0 < 1_000);
   assert.deepEqual(f.ins.map((x) => x.opt), [{ key: "slow" }]);
 });
@@ -212,14 +223,14 @@ test("hxoad 未升级 (404): 10 分钟内不再挂, 地址留着; 令牌失效 (
   const f = fakeHub();
   const n404 = fakeNet(() => new Response("", { status: 404 }));
   const c = await warm();
-  await mailViaHold(f.hub, news(1), { secret: SECRET, net: n404.net, cache: c, now: TS, key: "a" });
-  await mailViaHold(f.hub, news(2), { secret: SECRET, net: n404.net, cache: c, now: TS + 1000, key: "b" });
+  await mailViaHold(f.hub, news(1), { on: true, secret: SECRET, net: n404.net, cache: c, now: TS, key: "a" });
+  await mailViaHold(f.hub, news(2), { on: true, secret: SECRET, net: n404.net, cache: c, now: TS + 1000, key: "b" });
   assert.equal(n404.calls.length, 1);
   assert.equal(f.ins.length, 2);
   assert.ok(c.reach);
   const c2 = await warm();
   const n401 = fakeNet(() => new Response("", { status: 401 }));
-  await mailViaHold(f.hub, news(3), { secret: SECRET, net: n401.net, cache: c2, now: TS, key: "c" });
+  await mailViaHold(f.hub, news(3), { on: true, secret: SECRET, net: n401.net, cache: c2, now: TS, key: "c" });
   assert.equal(c2.reach, null);
 });
 

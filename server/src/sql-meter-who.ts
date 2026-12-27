@@ -16,7 +16,9 @@ export const WHO_SYSTEM = "";
 export const WHO_OWNER = "owner";
 
 type Acc = { n: number; r: number; w: number; ms: number; ent: Map<string, CfRW> };
-type Call = { who?: string };
+type Call = { who?: string; entry?: string };
+// 读副本回落入口 (#2033): 这类入口按谁记次数, 拆得到哪把令牌在回落
+const FALL = " · 回落 ";
 
 const heavy = (x: CfRW) => x.r + WRITE_W * x.w;
 const fresh = (): Acc => ({ n: 0, r: 0, w: 0, ms: 0, ent: new Map() });
@@ -27,6 +29,7 @@ export class WhoTally {
   cur = WHO_SYSTEM;
   private readonly names = new Map<string, string>();
   private acc = new Map<string, Acc>();
+  private falls = new Map<string, Map<string, number>>();
 
   private of(who: string): Acc {
     let a = this.acc.get(who);
@@ -71,6 +74,9 @@ export class WhoTally {
 
   ms(call: Call, ms: number): void {
     if (ms > 0) this.of(call.who ?? WHO_SYSTEM).ms += ms;
+    if (!call.entry?.includes(FALL)) return;
+    const m = this.falls.get(call.entry) ?? this.falls.set(call.entry, new Map()).get(call.entry)!;
+    m.set(call.who ?? WHO_SYSTEM, (m.get(call.who ?? WHO_SYSTEM) ?? 0) + 1);
   }
 
   /** 并进当天那份的 byWho 与当前小时桶的 who, 然后清空。 */
@@ -95,7 +101,17 @@ export class WhoTally {
         h.w += a.w;
       }
     }
+    if (hour) for (const [entry, m] of this.falls) {
+      const f = (hour.fall ??= {});
+      const ek = f[entry] || Object.keys(f).length < ENT_MAX ? entry : WHO_OTHER;
+      const o = (f[ek] ??= {});
+      for (const [who, n] of m) {
+        const k = o[who] !== undefined || Object.keys(o).length < HOUR_WHO_MAX ? who : WHO_OTHER;
+        o[k] = (o[k] ?? 0) + n;
+      }
+    }
     this.acc = new Map();
+    this.falls = new Map();
     return day;
   }
 }
@@ -136,6 +152,13 @@ export function mergeWho(into: Record<string, CfSqlWho>, from: Record<string, Cf
     else into[k] = { ...o, ...(x.name ? { name: x.name } : {}), n: o.n + x.n, r: o.r + x.r, w: o.w + x.w, ms: o.ms + x.ms, top: topWith(o.top, new Map(x.top.map((t) => [t.entry, t]))) };
   }
   return into;
+}
+
+/** 几个实例的同一小时桶: 按谁的读写与回落次数 (#2033) 并进 o。 */
+export function mergeHourInto(o: CfSqlHour, h: CfSqlHour): void {
+  const who = mergeHourWho(o.who, h.who);
+  if (who) o.who = who;
+  for (const [e, m] of Object.entries(h.fall ?? {})) for (const [k, n] of Object.entries(m)) (((o.fall ??= {})[e] ??= {})[k] = (o.fall[e]![k] ?? 0) + n);
 }
 
 /** 小时桶里的按谁相加。 */

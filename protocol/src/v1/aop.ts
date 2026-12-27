@@ -7,6 +7,7 @@ import { AOP_POINTS_MENTION } from "./aop-points-mention";
 import { AOP_POINTS_MSG } from "./aop-points-msg";
 import { AOP_POINTS_PROMPT } from "./aop-points-prompt";
 import { AOP_POINTS_REGISTER } from "./aop-points-register";
+import { AOP_POINTS_REVIEW } from "./aop-points-review";
 import { AOP_POINTS_STORE } from "./aop-points-store";
 import type { AopPointDef } from "./aop-def";
 
@@ -21,6 +22,7 @@ export const AOP_POINTS = {
   ...AOP_POINTS_MSG,
   ...AOP_POINTS_PROMPT,
   ...AOP_POINTS_REGISTER,
+  ...AOP_POINTS_REVIEW,
   ...AOP_POINTS_STORE,
 } as const satisfies Record<string, AopPointDef>;
 export type AopPointId = keyof typeof AOP_POINTS;

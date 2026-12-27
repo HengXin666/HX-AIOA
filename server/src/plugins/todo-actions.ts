@@ -1,4 +1,4 @@
-import { MAX_TODOS, parseTodoInput, type TodoItem, type TodoState } from "@hx-aioa/protocol";
+import { MAX_TODOS, REVIEW_STATE_LABEL, parseTodoInput, reviewMissing, type TodoItem, type TodoState } from "@hx-aioa/protocol";
 import { canRead } from "../api-chats";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, ERR_FORBIDDEN } from "../constants";
 import type { ReqCtx } from "../core";
@@ -8,6 +8,9 @@ import { DEFAULT_TODO_CHANNEL } from "./ext";
 import type { ActionFn } from "./sdk/types";
 import { dayOf, todosMarkdown } from "./todo-md";
 import type { TodoSvc } from "./todo-svc";
+import { move, reviewInputOf, type ReviewMove } from "./todo-review";
+
+const REVIEW_AGENT_CALLS: ReviewMove[] = ["submit", "resubmit", "retract", "assign"];
 
 // 待办的通用动作 (#1170, 清单 contributes.actions 不写 call 的三条): 原 MCP hx-aioa-todo 的三个工具搬到插件自己这里, 名字与入参不变
 const ACTIVE = "active";
@@ -50,7 +53,22 @@ function write(svc: TodoSvc, c: ReqCtx, a: Record<string, unknown>, fresh: boole
   return { id: input.id, text: fresh ? `已新增 ${input.id}` : out.rev ? `已更新 ${input.id}` : "没有变化" };
 }
 
+/** 评审件 (#2025): 负责人交图提交, 重提, 撤下, 换负责人, 看状态; 动作接口上 main 恒为假, 点头与驳回只能主人在界面上点。 */
+const reviewItem: ActionFn<TodoSvc> = async (svc, _uid, a, c) => {
+  const channel = channelOf(c, a, a.call !== "show");
+  const t = typeof a.id === "string" ? svc.todos.get(channel, a.id) : null;
+  if (!t?.review) throw bad(`没有评审件 ${String(a.id)}`);
+  if (a.call === "show") return { id: t.id, review: t.review, missing: reviewMissing(t.review), text: `${t.title}: ${REVIEW_STATE_LABEL[t.review.st]} · L${t.review.lv} · 第 ${t.review.ver} 版` };
+  if (!REVIEW_AGENT_CALLS.includes(a.call as ReviewMove)) throw bad(`call 只能是 show / ${REVIEW_AGENT_CALLS.join(" / ")}; 点头与驳回只有主人在界面上点`);
+  const inp = reviewInputOf(a);
+  if (typeof inp === "string") throw bad(inp);
+  const by = c.who.owner ? c.who.user?.display || c.who.user?.name || "主人" : c.who.key.name || "Agent";
+  const out = await move(svc, c.core, c.core.users.ownerId(), channel, t, a.call as ReviewMove, inp, by, false);
+  return { id: t.id, review: out.item.review, text: out.toast };
+};
+
 export const TODO_ACTIONS: Record<string, ActionFn<TodoSvc>> = {
+  review_item: reviewItem,
   list_todos: listTodos,
   add_todo: (svc, _uid, a, c) => write(svc, c, a, true),
   update_todo: (svc, _uid, a, c) => write(svc, c, a, false),

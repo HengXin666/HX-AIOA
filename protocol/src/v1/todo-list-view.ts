@@ -4,6 +4,7 @@ import { pluginChannel, TODO_BOARD_PAGE, TODO_PLUGIN } from "./plugin-todo";
 import { BoardIndex, boardArea, boardEnded, repoName, TODO_PRESET_AREAS, TODO_PRIO_LABEL, type BoardRow } from "./todo-board-model";
 import { boardCountdown, boardTreeItems, type GroupName } from "./todo-board-view";
 import { todoItemOf, todoItemPath, type TodoItemRef } from "./todo-item-model";
+import { REVIEW_STATE_LABEL } from "./todo-review";
 
 // 待办的精简列表 (space.panel, 存量的 todo 组件也按它显示), 重点卡 (overview.card) 与消息下挂的待办 (chat.message), #1311:
 // 原来两端各手写一份 (TodoCompact, TodoFocus, TodoChips), 现在只在这里拼, 由待办插件下发; 两端只按通用节点画
@@ -62,16 +63,20 @@ export function todoListView(rows: readonly BoardRow[], now: number, group?: Gro
   return { v: 1, nodes: [...body, { t: "link", label: `打开看板 (${live.length})`, url: todoPageHref() }], refresh: { data: true } };
 }
 
-/** 重点: 没完成的星标, 急, 24 小时内到期与已逾期; 截止近的在前, 再星标, 再优先级。 */
+// 评审件 (#2025) 等主人点头的排最前, 读过不消失
+const waiting = (r: BoardRow) => r.t.review?.st === "pending";
+
+/** 重点: 待我评审的评审件, 没完成的星标, 急, 24 小时内到期与已逾期; 截止近的在前, 再星标, 再优先级。 */
 export function todoFocusRows(rows: readonly BoardRow[], now: number): BoardRow[] {
   return rows
-    .filter((r) => !boardEnded(r.t) && (r.t.star || r.t.prio === 1 || (r.t.due !== undefined && r.t.due - now < DAY_MS)))
-    .sort((a, b) => (a.t.due ?? Infinity) - (b.t.due ?? Infinity) || Number(!a.t.star) - Number(!b.t.star) || a.t.prio - b.t.prio);
+    .filter((r) => !boardEnded(r.t) && (waiting(r) || r.t.star || r.t.prio === 1 || (r.t.due !== undefined && r.t.due - now < DAY_MS)))
+    .sort((a, b) => Number(waiting(b)) - Number(waiting(a)) || (a.t.due ?? Infinity) - (b.t.due ?? Infinity) || Number(!a.t.star) - Number(!b.t.star) || a.t.prio - b.t.prio);
 }
 
 function focusRow(idx: BoardIndex, r: BoardRow, now: number): ViewRow {
   const t = r.t;
   const badges: ViewBadge[] = [
+    ...(t.review ? [{ text: `${REVIEW_STATE_LABEL[t.review.st]} L${t.review.lv}`, tone: "warning" as const }] : []),
     ...(t.state === "doing" ? [{ text: "进行中", tone: "primary" as const, live: true }] : []),
     ...(t.star ? [{ text: "重点", tone: "warning" as const }] : []),
     ...(t.prio !== 2 ? [{ text: TODO_PRIO_LABEL[t.prio]!, tone: t.prio === 1 ? ("danger" as const) : ("muted" as const) }] : []),
@@ -85,7 +90,7 @@ function focusRow(idx: BoardIndex, r: BoardRow, now: number): ViewRow {
     { label: "分区", value: boardArea(t) },
   ];
   const [left, tone] = t.due !== undefined ? boardCountdown(t.due, now) : ["", undefined];
-  return { id: r.key, title: t.title, facts, ...(left ? { value: left } : {}), ...(tone ? { tone } : {}), ...(badges.length ? { badges } : {}), pin: true, actions: [{ ...flowActs.check, icon: "check", args: { id: r.key } }] };
+  return { id: r.key, title: t.title, facts, ...(left ? { value: left } : {}), ...(tone ? { tone } : {}), ...(badges.length ? { badges } : {}), pin: true, actions: [t.review ? { ...flowActs.open, icon: "eye", args: { id: r.key } } : { ...flowActs.check, icon: "check", args: { id: r.key } }] };
 }
 
 /** 总览的重点待办卡: 至多 5 条, 每条常显 "完成"。 */

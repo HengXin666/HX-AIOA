@@ -5,6 +5,8 @@ import type { ViewScalar } from "./plugin-view";
 
 // 待办看板 (#1309): 原来两端各写一份的看法, 筛选与父子树, 现在只在这里算一遍, 由待办插件拼成插件界面下发
 export const TODO_BOARD_AXES = [
+  // 评审件 (#2025): 主人等着点头的, 排第一
+  { id: "review", label: "待我评审" },
   { id: "next", label: "接下来" },
   { id: "lead", label: "派活方" },
   { id: "state", label: "看板" },

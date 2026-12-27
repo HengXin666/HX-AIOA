@@ -312,8 +312,8 @@ export class TopicStore {
     this.persist(retime(c, ev, ev.seq) ? new Map([[topic, c]]) : new Map(), [topic]);
   }
 
-  /** 列出的议题的汇总行 (#1450): 发进来的按发送者 (topic 为议题), 收进来的按发送者 (topic 为空); 冷读每议题 1 行加待并。mention 给了 (外接令牌读) 标 mine。 */
-  stats(ids: number[], mention?: string, room?: string): { id: number; row: TopicStatRow }[] {
+  /** 列出的议题的汇总行 (#1450): 发进来的按发送者 (topic 为议题), 收进来的按发送者 (topic 为空); 冷读每议题 1 行加待并。mention 给了 (外接令牌读) 标 mine。settled (结了的议题, #21337) 冷读装出的待并当场并进汇总写回, 之后冷读不再沿 ev_topic 重读。 */
+  stats(ids: number[], mention?: string, room?: string, settled?: ReadonlySet<number>): { id: number; row: TopicStatRow }[] {
     if (!ids.length) return [];
     if (!this.statReady) this.per.clear();
     const db = this.stat();
@@ -327,10 +327,12 @@ export class TopicStore {
     const out: { id: number; row: TopicStatRow }[] = [];
     for (const id of ids) {
       const c = this.per.get(id) ?? this.load(id);
-      loaded ||= !c.p;
+      const cold = !c.p;
+      loaded ||= cold;
       out.push(...rowsOf(id, c.s, this.pendOf(c, id), mention));
+      // 冷读才会装出待并; room 给了时下面整群回存边缘, 没给就按议题回存
+      if (cold && c.p!.length && settled?.has(id)) (fold(c.s, c.p!), (c.p = []), writeSum(db, id, c.s), room === undefined && this.touchTopic(id));
     }
-    if (room !== undefined && loaded) (miss.forEach((id) => this.roomOf.set(id, room)), this.save(room));
     return out;
   }
 

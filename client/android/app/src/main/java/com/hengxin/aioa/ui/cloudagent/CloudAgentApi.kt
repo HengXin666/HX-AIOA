@@ -33,6 +33,7 @@ private const val NO_AGENT = "_"
 internal const val UNGROUPED = "ungrouped"
 internal const val RUN_RUNNING = "running"
 internal const val PERCENT = 100.0
+private const val HTTP_NOT_FOUND = 404
 private const val GET = "GET"
 private const val POST = "POST"
 private const val PATCH = "PATCH"
@@ -186,6 +187,15 @@ internal class CloudAgentApi(private val context: Context) {
             proxy()
         }
     }
+    // 写直连 (#1737 P3): w 是带管理密钥调网关一次 (可带请求体)
+    private suspend fun <T> viaW(id: String, direct: suspend (w: suspend (String, String, JSONObject?) -> JSONObject) -> T, proxy: suspend () -> T): T {
+        val d = http.route(id) ?: return proxy()
+        return try {
+            direct { m, path, b -> http.call(id, d, m, path, b) }
+        } catch (e: CaDirectHttp.Off) {
+            proxy()
+        }
+    }
     private fun accPath(accountId: String, vararg tail: String) = (listOf("", ACCOUNTS, accountId) + tail).joinToString("/") { enc(it) }
     private fun acc(id: String, accountId: String, vararg tail: String) = gw(id, ACCOUNTS, accountId) + tail
 
@@ -200,7 +210,7 @@ internal class CloudAgentApi(private val context: Context) {
         try { call(PATCH, gw(id), JSONObject().put(K_NAME, name)) } finally { CaRegistry.drop(context) }
     }
     suspend fun remove(id: String) {
-        try { call(DELETE, gw(id)) } finally { CaRegistry.drop(context) }
+        try { call(DELETE, gw(id)) } finally { CaRegistry.drop(context); CaKeys.drop(context, id) }
     }
     /** 后台提醒开关: 打开或关闭这条接入的云端 webhook。 */
     suspend fun setNotify(id: String, enabled: Boolean) {
@@ -232,18 +242,30 @@ internal class CloudAgentApi(private val context: Context) {
     /** 单个账号的额度; 不要在进页面时打汇总的 /quota。 */
     suspend fun quota(id: String, accountId: String): CaQuotaAccount = via(id, { c, _ -> quotaOf(c(GET, accPath(accountId, QUOTA)), accountId) }) { parseQuotaAccount(call(GET, acc(id, accountId, QUOTA))) }
     suspend fun proxy(id: String, accountId: String) = parseProxy(via(id, { c, _ -> c(GET, accPath(accountId, PROXY)) }) { call(GET, acc(id, accountId, PROXY)) }.optJSONObject(PROXY))
-    suspend fun rotateProxy(id: String, accountId: String) = call(POST, acc(id, accountId, PROXY, "rotate")).let { CaRotated(parseProxy(it.optJSONObject(PROXY)), it.optInt("removed")) }
+    suspend fun rotateProxy(id: String, accountId: String) =
+        viaW(id, { w -> w(POST, accPath(accountId, PROXY, "rotate"), JSONObject()) }) { call(POST, acc(id, accountId, PROXY, "rotate")) }.let { CaRotated(parseProxy(it.optJSONObject(PROXY)), it.optInt("removed")) }
     suspend fun projects(id: String, accountId: String): List<CaProject> = via(id, { c, _ -> projectsOf(c(GET, accPath(accountId, PROJECTS))) }) { parseProjects(call(GET, acc(id, accountId, PROJECTS))) }
-    suspend fun newProject(id: String, accountId: String, title: String) = parseProject(call(POST, acc(id, accountId, PROJECTS), JSONObject().put(K_TITLE, title)))
+    suspend fun newProject(id: String, accountId: String, title: String): CaProject = viaW(id, { w ->
+        val body = { JSONObject().apply { if (title.isNotEmpty()) put(K_TITLE, title) } }
+        newProjectOf(withDirectRotate({ w(POST, accPath(accountId, PROJECTS), body()) }) { w(POST, accPath(accountId, PROXY, "rotate"), JSONObject()) }, title)
+    }) { parseProject(call(POST, acc(id, accountId, PROJECTS), JSONObject().put(K_TITLE, title))) }
     /** 删除一个项目对话 (云端不可恢复)。 */
     suspend fun deleteProject(id: String, accountId: String, projectId: String) {
-        call(DELETE, acc(id, accountId, PROJECTS, projectId))
+        viaW(id, { w -> w(DELETE, accPath(accountId, PROJECTS, projectId), null) }) { call(DELETE, acc(id, accountId, PROJECTS, projectId)) }
     }
     /** 请云端盯一个会话的实时动态 (思考 / 调用工具), 结果走事件流快照; 不给会话就盯正在工作的那个。 */
     suspend fun watch(id: String, accountId: String, projectId: String? = null) {
-        call(POST, acc(id, accountId, "watch"), JSONObject().apply { projectId?.let { put(K_PROJECT, it) } })
+        val b = { JSONObject().apply { projectId?.let { put(K_PROJECT, it) } } }
+        viaW(id, { w -> w(POST, accPath(accountId, "watch"), b()) }) { call(POST, acc(id, accountId, "watch"), b()) }
     }
-    suspend fun runs(id: String) = parseRuns(call(GET, gw(id, "runs")))
+    /** 服务端记的发送 (经代理的, 退后台交登记的, 桥接行); 只在打开, 手动刷新, 事件流断开时取, 与本机记的合并 (#1737 P3)。 */
+    suspend fun serverRuns(id: String) = parseRuns(call(GET, gw(id, "runs")))
+    suspend fun runs(id: String) = CaRuns.merge(CaRuns.list(context, id), runCatching { serverRuns(id) }.getOrDefault(emptyList()))
+    /** 应用退后台: 还在跑的直连发送交服务端登记一次, 后台提醒照旧由网关回调发; 没在跑的不发请求。 */
+    suspend fun handOffRuns(id: String) {
+        val body = CaRuns.handOff(context, id) ?: return
+        runCatching { call(POST, gw(id, "runs"), body) }.onFailure { CaRuns.handOffFailed(id, body) }
+    }
     suspend fun addGroup(id: String, name: String, parentId: String? = null) {
         call(POST, gw(id, GROUPS), JSONObject().put(K_NAME, name).apply { parentId?.let { put("parentId", it) } })
     }
@@ -274,13 +296,33 @@ internal class CloudAgentApi(private val context: Context) {
         }
     }
 
-    /** 发送; 完成情况看 runs (云端回调写回), 直连不可用时调用方拿 messageId 轮询 reply。 */
-    suspend fun send(t: CaChat, text: String): CaSent =
-        CaSent(call(POST, acc(t.gateway, t.accountId, PROJECTS, t.projectId, MESSAGES), JSONObject().put(K_TEXT, text)).s(K_MESSAGE))
+    /**
+     * 发送 (含运行中插话): 直连网关, 上游 403 换 IP 重试最多 3 次; 直连发出的本机记进行中 ([CaRuns]), 不经 CF 登记;
+     * 连不上才走旧代理 (服务端登记)。完成情况看事件流, 直连不可用时调用方拿 messageId 轮询 reply。
+     */
+    suspend fun send(t: CaChat, text: String): CaSent {
+        var direct = false
+        val id = viaW(t.gateway, { w ->
+            withDirectRotate({ w(POST, accPath(t.accountId, PROJECTS, t.projectId, MESSAGES), JSONObject().put(K_TEXT, text)) }) { w(POST, accPath(t.accountId, PROXY, "rotate"), JSONObject()) }
+                .s(K_MESSAGE).also { direct = true }
+        }) { call(POST, acc(t.gateway, t.accountId, PROJECTS, t.projectId, MESSAGES), JSONObject().put(K_TEXT, text)).s(K_MESSAGE) }
+        if (direct && id != null) CaRuns.sent(context, t.gateway, id, t.accountId, t.projectId, text)
+        return CaSent(id)
+    }
 
-    /** 停止一个会话正在跑的回复; 云端不支持时服务端回 unsupported。 */
-    suspend fun stop(t: CaChat): CaStop =
-        call(POST, acc(t.gateway, t.accountId, PROJECTS, t.projectId, "stop")).let { CaStop(it.optBoolean("ok"), it.optBoolean("unsupported")) }
+    /** 停止一个会话正在跑的回复; 云端还没有停止接口 (404) 时 unsupported, 只停本地等待; 停了本机记的进行中记成被中断。 */
+    suspend fun stop(t: CaChat): CaStop {
+        val r = viaW(t.gateway, { w ->
+            try {
+                w(POST, accPath(t.accountId, PROJECTS, t.projectId, "stop"), JSONObject())
+                CaStop(ok = true, unsupported = false)
+            } catch (e: CaError) {
+                if (e.code == HTTP_NOT_FOUND) CaStop(ok = false, unsupported = true) else throw e
+            }
+        }) { call(POST, acc(t.gateway, t.accountId, PROJECTS, t.projectId, "stop")).let { CaStop(it.optBoolean("ok"), it.optBoolean("unsupported")) } }
+        if (r.ok) CaRuns.stopped(context, t.gateway, t.accountId, t.projectId)
+        return r
+    }
 
     suspend fun reply(t: CaChat, messageId: String): CaReply {
         val q = mapOf(K_MESSAGE to messageId, K_ACCOUNT to t.accountId, K_PROJECT to t.projectId)

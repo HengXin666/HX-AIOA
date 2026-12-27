@@ -13,6 +13,8 @@ import { serveStream, stream, subFor, type StreamOpen, type Via } from "./stream
 import { CTX_RELAY_TAG } from "./stream-hub";
 import type { CtxReq } from "./route";
 import { CTX_AGENTS_TAG } from "./agents-mirror";
+import { ctxRooms } from "./access";
+import { readGuard } from "./grant-points";
 import { agentsTouch } from "./agents-touch";
 
 // 直连谁 (#1409): CLI 启动问一次, 缓存 CTX_RELAY_TTL_S; 只读内存里的接入与推送登记, 不读行
@@ -82,9 +84,28 @@ export async function relayOpen(core: Core, g: CtxGrant, url: URL): Promise<Stre
   const hx = relayHxoa(core, g, url.searchParams.get(CTX_STREAM_Q.hxoa));
   // 人员池镜像 (#1803): 只给有 dispatch 的令牌打标签
   if (url.searchParams.get(CTX_STREAM_Q.agents) === "1" && g.perms.includes("dispatch")) hx.tags.push(CTX_AGENTS_TAG), agentsTouch();
-  const base = { id: g.id, open: (f: CtxStreamFilter, via: Via) => subFor(core, g, f, via), ...(hx.att ? { att: hx.att } : {}) };
+  const base = { id: g.id, open: (f: CtxStreamFilter, via: Via) => subFor(core, g, f, via), att: { ...hx.att, tasks: await tasksKey(core, g.id) } };
   if (!listen) return { ...base, relay: { tags: [CTX_RELAY_TAG, ...hx.tags] } };
   const lsub = await listenSub(core, g, "ws");
   if (typeof lsub === "string") throw new ApiFail(403, CODE_FORBIDDEN, lsub);
   return { ...base, relay: { tags: [listenTag(g.id), CTX_RELAY_TAG, ...hx.tags], attach: (ws, cursor) => attachListen(core, ws, lsub, cursor, true) } };
+}
+
+/** 这把令牌此刻的任务群, 排序后逗号连 (读副本连接附件里记的基线, #2033)。 */
+export const tasksKey = async (core: Core, gid: string, now = Date.now()): Promise<string> => (await core.ctx.store.activeRooms(gid, now, (seq) => core.store.tsAt(seq))).sort().join(",");
+
+const roomsOf = (k: string): string[] => (k ? k.split(",") : []);
+const guardText = (r: { rooms: string[]; denied: { room: string; reason: string }[] }): string => JSON.stringify([[...r.rooms].sort(), r.denied.map((d) => `${d.room}\u0000${d.reason}`).sort()]);
+
+/**
+ * 任务群从 was 变成 now, 副本里按 was 建的缓存还对不对 (#2033): 两点都不变才算对。
+ * 一, 跨群读记录: 有任务群时读的群不在其中要记 (回应头带 notes, 副本命中照它上报); 变后要记而按 was 建时不用记的群 (now 非空, 群不在 now, was 空或群在 was) 就不对。
+ * 二, 读防护: 两组任务群各过一遍 agent.read.guard, 读得到的群与拒的原因要一样。单群令牌 core 原样放行, 总是对。
+ */
+export async function tasksStale(core: Core, g: CtxGrant, was: string, now: string): Promise<boolean> {
+  const a = roomsOf(was), b = roomsOf(now);
+  const rooms = ctxRooms(core, g);
+  if (b.length && rooms.some((r) => !b.includes(r) && (!a.length || a.includes(r)))) return true;
+  const [x, y] = await Promise.all([readGuard(core, { grant: g, tasks: a, rooms }), readGuard(core, { grant: g, tasks: b, rooms })]);
+  return guardText(x) !== guardText(y);
 }

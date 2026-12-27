@@ -1,6 +1,7 @@
-import { isCloudMediaHubUrl } from "@hx-aioa/protocol";
+import { isCloudMediaHubUrl, parseCloudMediaProxyUrl } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { accessToken, authChanged } from "./auth";
+import { directMedia } from "./ca-direct";
 
 // Hub 代理的附件 (云 Agent 消息 media 里以 "/" 开头的地址) 要带凭证, <img> 带不上: 取成 blob 地址;
 // 进程内只留最近几十个, 退出登录清空
@@ -19,6 +20,11 @@ export function hubBlob(url: string): Promise<string | null> {
   let p = cache.get(url);
   if (!p) {
     p = (async () => {
+      // 主人自己的网关附件直取 (#1737 P3), 取不到路由或连不上才走 Hub 代理
+      const at = parseCloudMediaProxyUrl(url);
+      const direct = at ? await directMedia(at.gateway, at.accountId, at.ref).catch(() => null) : null;
+      if (direct) return URL.createObjectURL(direct);
+      if (direct === false) return null;
       const token = await accessToken();
       if (!token) return null;
       const res = await fetch(url, { headers: { authorization: `Bearer ${token}` } }).catch(() => null);

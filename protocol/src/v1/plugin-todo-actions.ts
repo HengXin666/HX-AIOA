@@ -196,5 +196,64 @@ export const TODO_ACTIONS: Contribution[] = [
         "id"
       ]
     }
+  },
+  {
+    "id": "hengxin666.todo.review_item",
+    "title": "评审件",
+    "summary": "负责人交图提交评审, 驳回后重新提交 (带 diff), 撤下, 换负责人, 或看一件的状态; 点头与驳回只有主人在界面上点",
+    "write": true,
+    "ext": true,
+    "input": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "评审件的待办 id (主人话里登记的是 rv-<原话 seq>)"
+        },
+        "call": {
+          "type": "string",
+          "enum": [
+            "show",
+            "submit",
+            "resubmit",
+            "retract",
+            "assign"
+          ],
+          "description": "show 看状态, submit 交图提交评审, resubmit 驳回后重新提交, retract 撤下回待出图, assign 换负责人"
+        },
+        "art": {
+          "type": "string",
+          "description": "图链接, 一行一张, 每张末尾写 |实截 (对齐真实 UI 的截图) 或 |示意 (简易示意, 非权威)"
+        },
+        "link": {
+          "type": "string",
+          "description": "直接链接 (issue / PR / 评论)"
+        },
+        "owner": {
+          "type": "string",
+          "description": "负责人名字"
+        },
+        "opts": {
+          "type": "string",
+          "description": "决策选项, 一行一条, 点头 / 驳回各会怎样"
+        },
+        "diff": {
+          "type": "string",
+          "description": "重新提交时这一版改了什么"
+        },
+        "why": {
+          "type": "string",
+          "description": "撤下理由"
+        },
+        "channel": {
+          "type": "string",
+          "description": "群 id, 同改待办"
+        }
+      },
+      "required": [
+        "id",
+        "call"
+      ]
+    }
   }
 ];
