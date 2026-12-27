@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { contextCompose, contextDiff, contextSections, inheritCompose, inheritLockedFor, type ContextView } from "@hx-aioa/protocol";
+import { CONTEXT_ROUTES } from "../src/context/api";
+import type { Core, Principal } from "../src/core";
+import { FileStore } from "../src/files/store";
+import { ApiFail } from "../src/http";
+import { call, chatCore, memberWho, ownerWho } from "./chat-core";
+
+// 共享上下文 (#2127): 群层保存留修订, 没变不写, 远层锁定的节下层只读, 回执记版本与方式, 落后的算进影响
+const CH = "规章群";
+const PATH = `/api/v1/chats/${encodeURIComponent(CH)}/context`;
+
+function fakeBucket(): R2Bucket {
+  const m = new Map<string, string>();
+  return {
+    put: async (k: string, body: string) => (m.set(k, body), { size: body.length }),
+    get: async (k: string) => (m.has(k) ? { text: async () => m.get(k)!, arrayBuffer: async () => new TextEncoder().encode(m.get(k)!).buffer } : null),
+    delete: async (k: string) => void m.delete(k),
+  } as unknown as R2Bucket;
+}
+
+function room() {
+  const t = chatCore(["u_mem", "u_out"]);
+  t.rooms.add(CH, "u_mem", "member");
+  t.chats.replaceChat({ channel: CH, updated: 1, agents: [{ keyId: "k1", name: "巡群小助" }] } as never);
+  const files = new FileStore(t.sql, fakeBucket(), undefined);
+  Object.assign(t.core, { files, config: { settings: async () => ({}) }, ctx: { ...(t.core as { ctx?: object }).ctx, store: { live: () => [] } } });
+  return t;
+}
+
+async function req(core: Core, w: Principal, method: string, p: string, body?: unknown) {
+  try {
+    return await call(core, CONTEXT_ROUTES, w, method, p, body);
+  } catch (e) {
+    if (e instanceof ApiFail) return { status: e.status, etag: null, body: { error: e.message } as Record<string, unknown> };
+    throw e;
+  }
+}
+
+test("分节与合成: 近的层覆盖远的层, 远层锁定的节下层只读", () => {
+  assert.deepEqual(contextSections("导语\n## 能做\n- 读\n## 交付 (锁定)\n- PR").map((s) => [s.key, s.locked]), [["", false], ["能做", false], ["交付", true]]);
+  const r = contextCompose([
+    { level: "project", rev: 1, text: "## 交付 (锁定)\n- 带 PR 链接\n## 能做\n- 读代码" },
+    { level: "room", rev: 2, text: "## 能做\n- 改前端\n## 交付\n- 随便" },
+  ]);
+  assert.match(r.text, /带 PR 链接/);
+  assert.match(r.text, /改前端/);
+  assert.doesNotMatch(r.text, /随便/);
+  assert.deepEqual(r.sections.find((s) => s.key === "交付")?.blocked, ["room"]);
+  const layers = [{ level: "domain" as const, rev: 1, entries: [{ key: "a", value: 1, locked: true }] }];
+  assert.deepEqual([...inheritLockedFor(layers, "room", ["a", "b"])], [["a", "domain"]]);
+  assert.equal(inheritCompose(layers)[0]?.level, "domain");
+  assert.deepEqual(contextDiff("a\nb\n", "a\nc\n"), { added: ["c"], removed: ["b"] });
+});
+
+test("群成员保存群层: 修订一行带理由与增删行, 没变不写, 不在群里的 404", async () => {
+  const t = room();
+  const v0 = (await req(t.core, ownerWho, "GET", PATH)).body as unknown as ContextView;
+  assert.equal(v0.rev, 0);
+  assert.equal(v0.sha, "");
+  assert.deepEqual(v0.layers.map((l) => [l.level, l.editable]), [["room", true]]);
+  const noReason = await req(t.core, memberWho("u_mem"), "PUT", PATH, { level: "room", text: "## 能做\n- 读" });
+  assert.equal(noReason.status, 400);
+  const s1 = await req(t.core, memberWho("u_mem"), "PUT", PATH, { level: "room", text: "## 能做\n- 读\n- 写", reason: "首版" });
+  assert.equal(s1.status, 200, JSON.stringify(s1.body));
+  assert.equal(s1.body.changed, true);
+  const view = s1.body.view as ContextView;
+  assert.equal(view.rev, 1);
+  assert.ok(view.sha);
+  assert.equal(view.history[0]?.reason, "首版");
+  assert.equal(view.history[0]?.added, 3);
+  assert.deepEqual(view.last?.lines.added, ["## 能做", "- 读", "- 写"]);
+  assert.match(view.text, /## 能做/);
+  const same = await req(t.core, ownerWho, "PUT", PATH, { level: "room", text: "## 能做\n- 读\n- 写\n", reason: "再存" });
+  assert.equal(same.body.changed, false);
+  const s2 = await req(t.core, ownerWho, "PUT", PATH, { level: "room", text: "## 能做\n- 读\n- 部署", reason: "换一条" });
+  const v2 = s2.body.view as ContextView;
+  assert.equal(v2.rev, 2);
+  assert.deepEqual(v2.last?.lines, { added: ["- 部署"], removed: ["- 写"] });
+  const out = await req(t.core, memberWho("u_out"), "GET", PATH);
+  assert.equal(out.status, 404);
+  const proj = await req(t.core, memberWho("u_mem"), "PUT", PATH, { level: "project", text: "x", reason: "y" });
+  assert.equal(proj.status, 400, "不在项目里的群没有项目层");
+});
+
+test("回执: 记版本与方式, 同版同方式不重写; 落后与已装算进影响", async () => {
+  const t = room();
+  const s1 = await req(t.core, ownerWho, "PUT", PATH, { level: "room", text: "## 能做\n- 读", reason: "首版" });
+  const v1 = s1.body.view as ContextView;
+  assert.deepEqual(v1.impact, { agents: 1, acked: 0, behind: 1 });
+  const key: Principal = { owner: false, key: { id: "k1", userId: "", name: "巡群小助", scopes: ["events:read"], channels: [CH] } as never };
+  const a1 = await req(t.core, key, "POST", `${PATH}/ack`, { rev: v1.rev, sha: v1.sha, mode: "full" });
+  assert.deepEqual(a1.body, { ok: true, current: true, changed: true });
+  const a2 = await req(t.core, key, "POST", `${PATH}/ack`, { rev: v1.rev, sha: v1.sha, mode: "full" });
+  assert.equal(a2.body.changed, false);
+  const v = (await req(t.core, ownerWho, "GET", PATH)).body as unknown as ContextView;
+  assert.deepEqual(v.impact, { agents: 1, acked: 1, behind: 0 });
+  assert.deepEqual(v.acks.map((a) => [a.who, a.mode, a.current]), [["key:k1", "full", true]]);
+  const s2 = await req(t.core, ownerWho, "PUT", PATH, { level: "room", text: "## 能做\n- 写", reason: "改了" });
+  assert.deepEqual((s2.body.view as ContextView).impact, { agents: 1, acked: 0, behind: 1 });
+});
