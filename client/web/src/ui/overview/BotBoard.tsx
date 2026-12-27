@@ -6,7 +6,8 @@ import { groupOf } from "../../core/chats";
 import { DirectSource, useDirect, useTick } from "../../core/direct-source";
 import { LOCALE } from "../../core/constants";
 import { KitBlock, TONE } from "../kit";
-import { BotChart, type WaitItem } from "./BotChart";
+import { BotChart } from "./BotChart";
+import type { WaitItem } from "./BotWait";
 import { rowOf } from "./items";
 import { byPerson } from "./bot-who";
 

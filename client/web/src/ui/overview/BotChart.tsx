@@ -10,7 +10,6 @@ import {
   depth,
   fracOf,
   isRange,
-  ledger,
   partAt,
   probeLabel,
   RANGES,
@@ -24,6 +23,8 @@ import {
   type Range,
 } from "./bot-timeline";
 import type { BotRow } from "./BotBoard";
+import { Ledger, WAIT_COLOR, WaitCard, type WaitLane } from "./BotWait";
+
 
 // Agent 看板的时间轴 (#17938, 照 Orca「Bot 工作面板」): 左列成员, 右边一人一条紧凑轨道, 顶上刻度尺; 相邻时段在屏上连成一块, 每块都能点开看明细;
 // #2181 照 v1.5.6: 最上一行是「等我确认」琥珀轨 (叠得越多越深, 点块出卡片可打开或忽略, 轨尾恢复), 同时跑几路时绿点变数字, 轨道里重叠的时段叠一层深色, 明细卡写 有效 / 空档 / 并发。
@@ -34,13 +35,9 @@ const RULER_H = 22;
 const DRAG_PX = 6;
 const STATE_TEXT: Record<BotRow["state"], string> = { working: "在干活", idle: "歇着", quiet: "安静" };
 const STATE_COLOR: Record<BotRow["state"], string> = { working: TONE.success, idle: TONE.warning, quiet: TONE.muted };
-const WAIT_COLOR = TONE.amber;
 /** 并发层: 叠在块上的深色 (同一色相压暗, 明暗主题都看得出) */
 const MULTI_BG = "color-mix(in oklab, var(--sem-text) 45%, transparent)";
 
-/** 等我确认的一件事 (#2181): 从什么时候开始等我, 点了去哪; 由 BotBoard 从 "需要我" 算出来。 */
-export type WaitItem = { id: string; title: string; from: number; href?: string };
-export type WaitLane = { items: WaitItem[]; ignored: number; onIgnore: (id: string) => void; onRestore: () => void };
 
 export const partsOf = (r: BotRow, now: number): Part[] => [
   ...(r.days ?? []).filter((d) => d.day !== r.today.day).flatMap((d) => (d.segs ?? []).map(([a, b]) => ({ a: Date.parse(a), b: Date.parse(b) }))),
@@ -450,57 +447,3 @@ function Detail({ row, c, left, top, onClose }: { row: BotRow; c: Cluster; left:
   );
 }
 
-/** 分段卡的账 (#2181): 有效 (重叠只算一次) / 空档 / 并发, 为 0 的不写。 */
-function Ledger({ c }: { c: Cluster }) {
-  const l = ledger(c);
-  const chips = [
-    { text: `有效 ${span(l.work)}`, color: TONE.success, show: true },
-    { text: `空档 ${span(l.idle)}`, color: TONE.muted, show: l.idle >= 60_000 },
-    { text: `并发 ${span(l.multi)}`, color: TONE.info, show: l.multi >= 60_000 },
-  ].filter((x) => x.show);
-  return (
-    <div className="mb-1.5 flex flex-wrap gap-1">
-      {chips.map((x) => (
-        <span key={x.text} className="rounded-full px-1.5 py-px text-[11px] tabular-nums" style={{ color: x.color, background: `color-mix(in oklab, ${x.color} 14%, transparent)` }}>
-          {x.text}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-/** 点琥珀轨上的一块: 这段时间里在等我的事, 每件可打开或忽略 (忽略只存本机, 轨尾 "已忽略 N" 放回)。 */
-function WaitCard({ items, now, left, top, onIgnore, onClose }: { items: WaitItem[]; now: number; left: number; top: number; onIgnore: (id: string) => void; onClose: () => void }) {
-  return (
-    <div role="dialog" aria-label="等我确认" className="absolute z-20 w-64 rounded-lg border border-sem-border bg-sem-background p-2.5 text-xs shadow-lg" style={{ left, top }}>
-      <div className="mb-1 flex items-center gap-1.5">
-        <span className="size-2 rounded-full" style={{ background: WAIT_COLOR }} />
-        <strong className="min-w-0 flex-1 truncate text-sm">等我确认 {items.length}</strong>
-        <Button size="icon-xs" variant="ghost" aria-label="关闭" onClick={onClose} className="text-sem-text-muted">
-          <X />
-        </Button>
-      </div>
-      <ul className="flex flex-col gap-1">
-        {items.map((w) => (
-          <li key={w.id} className="flex items-center gap-1.5">
-            <span className="min-w-0 flex-1">
-              {w.href ? (
-                <a href={w.href} className="block truncate text-sem-text hover:underline">
-                  {w.title}
-                </a>
-              ) : (
-                <span className="block truncate">{w.title}</span>
-              )}
-              <span className="block tabular-nums text-sem-text-muted">
-                {clock(w.from)} 起 · 已等 {span(now - w.from)}
-              </span>
-            </span>
-            <Button size="xs" variant="ghost" className="shrink-0 text-sem-text-muted" onClick={() => onIgnore(w.id)}>
-              忽略
-            </Button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}

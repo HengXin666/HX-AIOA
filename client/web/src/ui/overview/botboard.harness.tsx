@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { KitBlock } from "../kit";
 import { BOT_BOARD_TITLE, BoardIcon, BotBoard, type BotRow } from "./BotBoard";
-import { BotChart, type WaitItem } from "./BotChart";
+import { BotChart } from "./BotChart";
+import type { WaitItem } from "./BotWait";
 import { bjMidnight } from "./bot-timeline";
 
 // ?mock=botboard#tok=<base64url 的 OverviewTokenReply>: 不登录看 Agent 看板, 用给的只读总览令牌真连 hxoad (#1115 截图实测), 生产包里剔除
