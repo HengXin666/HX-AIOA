@@ -90,7 +90,9 @@ export const CTX_RELAY_AGENTS_SRC = `${CTX_RELAY_PREFIX}/ctx/agents/src`;
 // CLI 让 hxoad 补读单账号额度: ?wait=<毫秒>&id=<网关>:<账号> (可多个); 回 { reads: AgentsRead[] } (等到的), 晚到的 hxoad 记着
 export const CTX_RELAY_AGENTS_FILL = `${CTX_RELAY_PREFIX}/ctx/agents/fill`;
 // 读副本攒一批补读结果经 relay 连接交回主 DO (上行帧); 一帧最多这么多条
-export type CtxRelayQuota = { t: "ctx_relay_quota"; reads: AgentsRead[]; whole?: AgentsWhole[] };
+// notes (#2109): 新副本把命中有任务群的读攒进这一帧 (每条带读的毫秒时刻), 不再每次一帧 ctx_relay_read; 旧副本不带
+export type CtxRelayNote = { what: CtxRelayReadWhat; q: string; rooms: string[]; at: number };
+export type CtxRelayQuota = { t: "ctx_relay_quota"; reads: AgentsRead[]; whole?: AgentsWhole[]; notes?: CtxRelayNote[] };
 export const CTX_RELAY_QUOTA_MAX = 200;
 
 // 等待挂在副本上 (#1837): CLI 的 ctx sub / dispatch --confirm 等操作状态, ask --wait 等回复到, 先长轮询 hxoad, 不再每次开 CF 的流 WS
