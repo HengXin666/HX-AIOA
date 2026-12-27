@@ -6,7 +6,7 @@ import { useState } from "react";
 import { usePresence } from "../../app/hooks";
 import { href, link } from "../../app/router";
 import { NavLink } from "../../app/nav-link";
-import { goToMsg } from "../chat/BridgeConv";
+import { revealOnSame } from "../chat/reveal";
 import { useChatBots } from "../../core/ctx";
 import { AgentChat } from "../chat/MentionDelivery";
 import { AgentFaceView } from "../chat/AgentFace";
@@ -67,7 +67,7 @@ function Topics({ channel, nodes, onOpen }: { channel: string; nodes: TopicNode[
               {t.title}
             </span>
           ) : (
-            <NavLink href={link("chat", channel, String(t.seq))} onClick={() => requestAnimationFrame(() => goToMsg(t.seq!))} className="truncate rounded-sm px-2 pt-1 text-[11px] text-muted-foreground hover:text-sidebar-foreground hover:underline" title={`${t.title} · 在群里查看进度卡`} data-topic-open={t.key}>
+            <NavLink href={link("chat", channel, String(t.seq))} onNav={() => revealOnSame(link("chat", channel, String(t.seq)), { channel }, t.seq!)} className="truncate rounded-sm px-2 pt-1 text-[11px] text-muted-foreground hover:text-sidebar-foreground hover:underline" title={`${t.title} · 在群里查看进度卡`} data-topic-open={t.key}>
               {t.title}
             </NavLink>
           )}

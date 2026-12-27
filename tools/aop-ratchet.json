@@ -849,7 +849,8 @@
     "server/src/ctx/relay-share-mark.ts": "写死: #2101 读副本回落读的计量标记 (有任务群 / 可共用), 只改本次入口名不改回应与读防护; 是计量口径, 不该给插件改",
     "server/src/ctx/relay-notes.ts": "写死: #2109 读副本上行的跨群读记账 (旧帧 ctx_relay_read 与攒进 ctx_relay_quota.notes 的) 照原时刻记, 判定与写入同改前 readLog.note, 只是上行帧合批, 不该给插件改",
     "client/web/src/ui/chat/reveal.ts": "ui.chat.message.reveal",
-    "client/web/src/ui/chat/reveal-model.ts": "ui.chat.message.reveal",
+    "protocol/src/v1/msg-reveal.ts": "ui.chat.message.reveal",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/MsgReveal.kt": "ui.chat.message.reveal",
     "client/web/src/ui/chat/reveal.check.ts": "ui.chat.message.reveal"
   },
   "pluginIds": {

@@ -31,6 +31,8 @@ class TopicState(private val context: Context) {
     /** 正在看的议题 (群, 议题 id); 换群后不再算数。 */
     var open by mutableStateOf<Pair<String, Long>?>(null)
         private set
+    /** 打开议题后要定位的消息 seq (#2126, 切点 ui.chat.message.reveal), 议题内页定位后置空。 */
+    var focus by mutableStateOf<Long?>(null)
     /** 每个群展开了哪些议题卡下的收进消息。 */
     val unfolded = mutableStateMapOf<String, Set<Long>>()
     /** 每个群的议题 (all=1 全量, 由 topic.list.order 排好), 列表页与群流的 "议题 N" 共用。 */
@@ -65,8 +67,8 @@ class TopicState(private val context: Context) {
         .onSuccess(::upsertOrAdd)
 
     /** 议题与议题里 before 之前最近的消息 (按 seq 升序)。 */
-    suspend fun page(group: String, id: Long, before: Long? = null): Result<Pair<Topic, List<ServerFrame.Msg>>> =
-        call(GET, group, listOf(TOPICS, id.toString()), query = before?.let { mapOf("before" to it.toString()) }.orEmpty()) { o ->
+    suspend fun page(group: String, id: Long, before: Long? = null, limit: Int? = null): Result<Pair<Topic, List<ServerFrame.Msg>>> =
+        call(GET, group, listOf(TOPICS, id.toString()), query = before?.let { mapOf("before" to it.toString()) }.orEmpty() + limit?.let { mapOf("limit" to it.toString()) }.orEmpty()) { o ->
             val t = Topics.parse(o.optJSONObject("topic")) ?: error(FAILED)
             val a = o.optJSONArray("messages")
             t to (0 until (a?.length() ?: 0)).mapNotNull { i -> a?.optJSONObject(i)?.let { runCatching { V1Decode.envelope(it).toMsg() }.getOrNull() } }.sortedBy { it.seq }

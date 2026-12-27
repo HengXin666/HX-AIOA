@@ -2,8 +2,10 @@ package com.hengxin.aioa.ui.chat
 
 import android.content.Context
 import com.hengxin.aioa.Constants
+import com.hengxin.aioa.data.groupKey
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.proto.ApiPaths
+import com.hengxin.aioa.proto.RevealPlace
 import com.hengxin.aioa.proto.SeenItem
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.proto.Unread
@@ -32,6 +34,14 @@ class ChatHistory(private val context: Context) {
         return body.optInt(UNREAD_BEFORE) + if (edge != null && Unread.isUnread(SeenItem(edge.seq, edge.mine, edge.deleted != null), read)) 1 else 0
     }
 
+    /** 原消息在哪 (#2126, GET /events/seq, 服务端按读权限过滤, 撤回删除的不回): 所在群与议题; 取不到为 null, 请求失败为 failure。 */
+    fun probe(seq: Long): Result<RevealPlace?> {
+        val r = Api.call(context, GET, listOf(EVENTS_SEQ), query = mapOf(QUERY_SEQS to seq.toString()))
+        val arr = r.body?.optJSONArray(EVENTS) ?: return Result.failure(Exception(r.error ?: FAILED))
+        val m = (0 until arr.length()).firstNotNullOfOrNull { i -> runCatching { V1Decode.envelope(arr.getJSONObject(i)).toMsg() }.getOrNull()?.takeIf { it.seq == seq } }
+        return Result.success(m?.let { RevealPlace(it.groupKey(), it.topic) })
+    }
+
     /** mode: recall (自己发的, 随时可撤) 或 delete; 成功返回墓碑。 */
     fun remove(seq: Long, mode: String): Result<ServerFrame.Msg> {
         val r = Api.call(context, DELETE, listOf(EVENTS_SEQ, seq.toString()), query = mapOf(QUERY_MODE to mode))
@@ -47,6 +57,9 @@ class ChatHistory(private val context: Context) {
         const val QUERY_BEFORE = "before"
         const val QUERY_LIMIT = "limit"
         const val QUERY_MODE = "mode"
+        const val QUERY_SEQS = "seqs"
+        const val EVENTS = "events"
+        const val FAILED = "请求失败"
         const val QUERY_UNREAD_AFTER = "unreadAfter"
         // stream=1: 只要群流 (protocol QUERY_STREAM)
         const val QUERY_STREAM = "stream"
