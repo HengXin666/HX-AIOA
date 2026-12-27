@@ -35,6 +35,9 @@ export function withGwHits<T>(list: GwHit[], fn: () => T, defer?: GwCall[]): T {
   return scope.run({ hits, late: new Set(list.flatMap((h) => (h.late && h.gw && accountQuotaId(h.url) === undefined ? [h.gw] : []))), fills, ...(defer ? { defer } : {}) }, fn);
 }
 
+/** 作用域里还没用掉的代取作废 (#23241 回调处理完调): 作用域里排下的后续 (定时, 后台任务) 再取会话就现取, 不重放早先那份。 */
+export const gwHitsDone = (): void => void scope.getStore()?.hits.clear();
+
 /** 这次请求在收代做清单 (Worker 交回的 fill)。 */
 export const gwDeferring = (): boolean => !!scope.getStore()?.defer;
 

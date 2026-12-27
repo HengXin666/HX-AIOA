@@ -4,6 +4,7 @@ import type { HubStub } from "../ctx/agents-route";
 import { HEADER_UPGRADE } from "../ctx/constants";
 import { json } from "../http";
 import { compilePath } from "../route-table";
+import { gwFetchAll, type GwFetch, type GwHit } from "./gw-prefetch";
 
 // hxoad 已在盯的回合, 网关首条之后的非 final 回调在 Worker 转给盯它的 hxoad (#1882): 同一条变化 hxoad 取到会带原文回调主 Hub 一次, 网关这次就不进主 DO;
 // Worker 实例内存记 (网关, replyTo) → hxoad 地址与时限, 只从 Hub 回包头学 (首条回调开张交接后起); 没记着, 换了实例, 其余种类, hxoad 不通都照原路进 Hub
@@ -15,7 +16,16 @@ const PASS = ["Content-Type", "X-Webhook-Id", "X-Webhook-Timestamp", "X-Webhook-
 const UA = "hx-aioa-worker";
 
 type Known = CloudAgentHookVps;
-type Body = { type?: unknown; replyTo?: unknown; status?: unknown; final?: unknown; via?: unknown };
+// 回调先取会话 (#23241): Worker 问 Hub 要这次回调所在会话的取会话地址 (请求头 "1", 回包头给 JSON), 记在实例内存;
+// 同会话下一次网关完成回调由 Worker 先取, 正文包成 {raw, hits} 交 Hub (请求头 "1"), Hub 在作用域里重放, DO 不陪等网关。两个头外部带来的在入口剥掉
+export const HEADER_HOOK_FETCH = "X-Aioa-Hook-Fetch";
+export const HEADER_HOOK_HITS = "X-Aioa-Hook-Hits";
+// Worker 先取只等这么久; 没取到 (超时, 连不上, 非 2xx) 不交, Hub 照原路自己取
+export const HOOK_FETCH_MS = 5_000;
+// 会话地址记多久 (令牌轮换后旧的取不到, 不交, 照原路)
+const FETCH_TTL_MS = 3_600_000;
+export type HookFetch = { accountId: string; projectId: string; f: GwFetch };
+type Body = { type?: unknown; replyTo?: unknown; status?: unknown; final?: unknown; via?: unknown; accountId?: unknown; projectId?: unknown };
 
 export class HookVpsCache {
   private readonly m = new Map<string, Known>();
@@ -36,6 +46,27 @@ export class HookVpsCache {
 }
 const known = new HookVpsCache();
 
+/** (网关, 会话) → 取会话地址, 实例内存, 按插入序丢最老的。 */
+export class HookFetchCache {
+  private readonly m = new Map<string, { f: GwFetch; at: number }>();
+  constructor(private readonly max = 512) {}
+  private key = (gw: string, acc: string, proj: string) => `${gw}\n${acc}\n${proj}`;
+  get(gw: string, acc: string, proj: string, now: number): GwFetch | undefined {
+    const x = this.m.get(this.key(gw, acc, proj));
+    return x && now - x.at < FETCH_TTL_MS ? x.f : undefined;
+  }
+  set(gw: string, h: HookFetch, now: number): void {
+    const key = this.key(gw, h.accountId, h.projectId);
+    this.m.delete(key);
+    if (this.m.size >= this.max) this.m.delete(this.m.keys().next().value as string);
+    this.m.set(key, { f: h.f, at: now });
+  }
+  drop(gw: string, acc: string, proj: string): void {
+    this.m.delete(this.key(gw, acc, proj));
+  }
+}
+const fetches = new HookFetchCache();
+
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 const parse = (raw: Uint8Array): Body | null => {
   try {
@@ -53,6 +84,31 @@ const hintOf = (raw: string | null): Known | null => {
     return null;
   }
 };
+
+const fetchHintOf = (raw: string | null): HookFetch | null => {
+  try {
+    const v = raw ? (JSON.parse(raw) as Partial<HookFetch>) : null;
+    const f = v?.f;
+    return v && typeof v.accountId === "string" && typeof v.projectId === "string" && f && typeof f.url === "string" && /^https?:\/\//.test(f.url) && typeof f.token === "string" && typeof f.ms === "number" ? (v as HookFetch) : null;
+  } catch {
+    return null;
+  }
+};
+
+/** 网关自己的回调带着会话: Hub 能给取会话地址; hxoad 的回调自带原文, 不要。 */
+const scoped = (b: Body | null): b is Body => !!b && str(b.via) !== "hxoad" && !!str(b.accountId) && !!str(b.projectId);
+
+/** Worker 先取这次回调所在会话: 只先取完成回调 (首条, 后续, 定稿, 出错都要取会话; 运行事件不取), 记着地址才取, 取到 2xx 才交, 别的不交让 Hub 自己取; need 是要 Hub 给地址。 */
+async function prefetch(cache: HookFetchCache, gw: string, b: Body | null, net: typeof fetch, now: number): Promise<{ need: boolean; hits: GwHit[] }> {
+  if (!scoped(b)) return { need: false, hits: [] };
+  const f = cache.get(gw, str(b.accountId), str(b.projectId), now);
+  if (!f) return { need: true, hits: [] };
+  if (str(b.type) !== CLOUD_AGENT_HOOK_EVENT) return { need: false, hits: [] };
+  const { hits } = await gwFetchAll([f], net);
+  const ok = hits.filter((h) => h.status !== undefined && h.status >= 200 && h.status < 300);
+  if (!ok.length) cache.drop(gw, str(b.accountId), str(b.projectId));
+  return { need: !ok.length, hits: ok };
+}
 
 /** 能转 hxoad 的种类: 网关自己的回复完成回调, 成功, 明确 final=false (逐条回调的网关), 不是 hxoad 的回调。首条, final, 出错, 运行事件都不算。 */
 export const nudgeable = (b: Body | null): boolean => !!b && str(b.type) === CLOUD_AGENT_HOOK_EVENT && (str(b.status) || "done") === "done" && b.final === false && str(b.via) !== "hxoad";
@@ -78,7 +134,7 @@ async function nudge(net: typeof fetch, k: Known, gw: string, headers: Headers, 
  * Worker 侧 POST /api/v1/cloud-agent/hook/{id} (#1882, 切点 cloud-agent.bridge.watch 交接之后的传输层): 记着这一回合在哪台 hxoad 盯且没过时限, 回调是首条之后的非 final 完成回调,
  * 原样转 hxoad /v1/aioa/watch/nudge, 2 秒内 2xx 就回网关 200 不进主 DO; 其余照原路进 Hub, 并从回包头学 (或忘掉) 这一回合在哪盯, 回给网关前剥掉那个头。
  */
-export async function hookViaWorker(hub: HubStub, req: Request, url: URL, headers: Headers, cache: HookVpsCache = known, net: typeof fetch = fetch, now = Date.now()): Promise<Response | null> {
+export async function hookViaWorker(hub: HubStub, req: Request, url: URL, headers: Headers, cache: HookVpsCache = known, net: typeof fetch = fetch, now = Date.now(), fc: HookFetchCache = fetches): Promise<Response | null> {
   const m = req.method === POST && !req.headers.has(HEADER_UPGRADE) ? RE.exec(url.pathname) : null;
   if (!m) return null;
   const gw = decodeURIComponent(m[1] ?? "");
@@ -92,14 +148,21 @@ export async function hookViaWorker(hub: HubStub, req: Request, url: URL, header
   }
   const ask = new Headers(headers);
   ask.set(CLOUD_AGENT_HOOK_VPS_HEADER, ON);
-  const res = await hub.fetch(new Request(url, { method: POST, headers: ask, body: raw }));
+  const pre = await prefetch(fc, gw, body, net, now);
+  if (pre.need) ask.set(HEADER_HOOK_FETCH, ON);
+  if (pre.hits.length) ask.set(HEADER_HOOK_HITS, ON);
+  const send = pre.hits.length ? JSON.stringify({ raw: new TextDecoder().decode(raw), hits: pre.hits }) : raw;
+  const res = await hub.fetch(new Request(url, { method: POST, headers: ask, body: send }));
   const hint = res.ok ? hintOf(res.headers.get(CLOUD_AGENT_HOOK_VPS_HEADER)) : null;
   if (replyTo && str(body?.via) !== "hxoad") {
     if (hint && hint.replyTo === replyTo) cache.set(gw, hint);
     else cache.drop(gw, replyTo);
   }
-  if (!res.headers.has(CLOUD_AGENT_HOOK_VPS_HEADER)) return res;
+  const fh = res.ok ? fetchHintOf(res.headers.get(HEADER_HOOK_FETCH)) : null;
+  if (fh) fc.set(gw, fh, now);
+  if (!res.headers.has(CLOUD_AGENT_HOOK_VPS_HEADER) && !res.headers.has(HEADER_HOOK_FETCH)) return res;
   const out = new Response(res.body, res);
   out.headers.delete(CLOUD_AGENT_HOOK_VPS_HEADER);
+  out.headers.delete(HEADER_HOOK_FETCH);
   return out;
 }
