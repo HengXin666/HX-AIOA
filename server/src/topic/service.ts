@@ -120,12 +120,12 @@ export async function createTopic(core: Core, room: string, req: TopicCreate, wh
   return { topic: fresh(core, t) };
 }
 
-/** 切点 topic.list.order: 默认只取进行中的, hidden 是没列出的个数。 */
-export async function listTopics(core: Core, room: string, viewer: string, all: boolean, mention?: string): Promise<TopicList> {
+/** 切点 topic.list.order: 默认只取进行中的, hidden 是没列出的个数; hidden 传 false 时不数 (#2000: 定时对账只要进行中的, 不为 "已结 N 个" 每轮数一遍本群议题), 返回 0。 */
+export async function listTopics(core: Core, room: string, viewer: string, all: boolean, mention?: string, hidden = true): Promise<TopicList> {
   await core.chats.topics.warm(room); // 冷实例先接上边缘存的这群议题读缓存 (#23965)
   const raw = withStats(core, core.chats.topics.list(room, all ? undefined : OPEN), mention);
   const { topics } = await orderTopics(core, { room, viewer, all, topics: raw });
-  return { topics, hidden: all ? 0 : core.chats.topics.countOther(room, OPEN) };
+  return { topics, hidden: all || !hidden ? 0 : core.chats.topics.countOther(room, OPEN) };
 }
 
 export async function topicPage(core: Core, t: Topic, before: number, limit: number, mention?: string): Promise<{ topic: Topic; messages: Envelope[]; tomb: boolean }> {

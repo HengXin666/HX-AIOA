@@ -91,7 +91,7 @@ export const scanCore =
     }
     const rooms = [...new Set([...bridges.map((b) => b.room), ...dispatchers.keys()])];
     const topics: IdleTopic[] = [];
-    for (const room of rooms) for (const t of (await listTopics(core, room, uid, false)).topics) if (t.status === "open") topics.push({ id: t.id, room: t.room, title: t.title, by: t.by.startsWith(CTX_MENTION_PREFIX) && !opener.has(t.by) ? "" : t.by, last: t.last, links: t.links });
+    for (const room of rooms) for (const t of (await listTopics(core, room, uid, false, undefined, false)).topics) if (t.status === "open") topics.push({ id: t.id, room: t.room, title: t.title, by: t.by.startsWith(CTX_MENTION_PREFIX) && !opener.has(t.by) ? "" : t.by, last: t.last, links: t.links });
     let board: IdleBoard[] = [];
     if (core.kernel.isEnabled(uid, TODO_PLUGIN)) {
       const rows = todoSvc(core).todos.list(BOARD_GROUP, uid);
