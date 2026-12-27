@@ -68,9 +68,11 @@ private const val TURN_H = 1000
 private const val TURN_DONE_H = 2100
 
 private class Fx(val title: String, val card: MsgCard)
+// 服务端标了 fold 的长正文 (#30230): 非回合的聚合卡默认收起, 同 Web Part 的 FoldText
+private val LONG_MD = (1..14).joinToString("\n") { "第 $it 条: 橘猫多半亲人, 爱吃, 好奇心重, 喜欢晒太阳。" }
 private val FX: Map<String, Fx> = JSONArray(File("$FX_DIR/cards.json").readText()).let { a ->
     (0 until a.length()).associate { i -> a.getJSONObject(i).let { it.getString("name") to Fx(it.getString("title"), MsgCards.parse(it.getJSONObject("card"))!!) } }
-}
+} + ("long" to Fx("Hark 回复了 \"橘猫的性格\"", MsgCard("done", listOf(MsgCardPart.Md(LONG_MD, fold = true)))))
 // 样例图片: 卡片里的图片地址都指这一张
 private val CAT: ImageBitmap = org.jetbrains.skia.Image.makeFromEncoded(File("$FX_DIR/orange-cat.png").readBytes()).toComposeImageBitmap()
 
@@ -244,6 +246,16 @@ class MsgCardShotTest {
         onNodeWithText("3 步操作").performClick()
         onNodeWithText("web_search", substring = true).assertExists()
         onNodeWithText("1 步进行中").assertExists()
+    }
+
+    @Test fun 聚合卡片_长正文收起_暗色() = shot(true, "10-card-long-dark", { CardRoom(listOf(ChatMsg("l1", HARK, "卡片", "15:31", divider = "今天 15:31")), mapOf("l1" to "long")) }) {
+        onNodeWithText(MsgCards.FOLD_OPEN).assertExists()
+    }
+
+    @Test fun 聚合卡片_长正文展开_暗色() = shot(true, "10-card-long-open-dark", { CardRoom(listOf(ChatMsg("l1", HARK, "卡片", "15:31", divider = "今天 15:31")), mapOf("l1" to "long")) }) {
+        onNodeWithText(MsgCards.FOLD_OPEN).performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithText(MsgCards.FOLD_CLOSE).assertExists()
     }
 
     @Test fun 聚合卡片_亮色() = shot(false, "10-card-light") {
