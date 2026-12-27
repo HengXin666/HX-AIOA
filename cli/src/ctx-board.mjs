@@ -9,8 +9,8 @@ import { PATH_CTX_BOARD as PATH_BOARD } from "./paths.gen.mjs";
 // 来源 protocol/src/v1/todo-board.ts PATH_CTX_BOARD / BOARD_STATES
 export { PATH_BOARD };
 const STATES = ["open", "doing", "hold", "done"];
-const LABEL = { open: "待进行", doing: "进行中", hold: "挂起", done: "已完成" };
-const HINT = "用法: hxaioa ctx board [--mine] [--all] [--json] | ctx board set <id> [标题] [--state doing|done|open|hold] [--who 谁在做] [--link https://...] [--note 说明] [--repo o/r --issue N] [--after 同群待办 id,id] [--parent 父项 id, 给空串挂回顶层]";
+const LABEL = { open: "待进行", doing: "进行中", hold: "挂起", done: "已完成", dropped: "放弃" };
+const HINT = "用法: hxaioa ctx board [--mine] [--all] [--json] | ctx board set <id> [标题] [--state doing|done|open|hold] [--who 谁在做] [--link https://...] [--note 说明] [--repo o/r --issue N] [--topic 议题id] [--after 同群待办 id,id] [--parent 父项 id, 给空串挂回顶层]";
 const out = (s) => process.stdout.write(`${s.endsWith("\n") ? s : `${s}\n`}`);
 
 /** 给人读: 按派活方分组, 每组先在做后已完成; 自己那组标 (我); 带 parent 的缩进列在父项下面。 */
@@ -19,7 +19,7 @@ export function boardText(raw) {
   if (!items.length) return "看板上还没有活";
   const groups = new Map();
   for (const x of items) groups.set(x.lead, [...(groups.get(x.lead) ?? []), x]);
-  const line = (x, pad) => `${pad}${x.state === "done" ? "[x]" : "[ ]"} ${x.id} ${x.title} · ${LABEL[x.state] ?? x.state}${x.who ? ` · ${x.who}` : ""}${x.link ? ` · ${x.link}` : ""}${x.after?.length ? ` · after: ${x.after.join(",")}` : ""}`;
+  const line = (x, pad) => `${pad}${x.state === "done" ? "[x]" : "[ ]"} ${x.id} ${x.title} · ${LABEL[x.state] ?? x.state}${x.who ? ` · ${x.who}` : ""}${x.topic ? ` · 议题#${x.topic}` : ""}${x.link ? ` · ${x.link}` : ""}${x.after?.length ? ` · after: ${x.after.join(",")}` : ""}`;
   const order = (xs) => xs.sort((a, b) => Number(a.state === "done") - Number(b.state === "done"));
   const tree = (xs) => {
     const ids = new Set(xs.map((x) => x.id));
@@ -40,6 +40,7 @@ export function boardItem(v, [id, ...title]) {
   if (title.length) item.title = title.join(" ");
   for (const k of ["state", "who", "link", "note", "repo"]) if (v[k] !== undefined) item[k] = v[k];
   if (v.issue !== undefined) item.issue = Number(v.issue);
+  if (v.topic !== undefined) item.topic = v.topic === "" ? null : Number(String(v.topic).replace(/^#/, ""));
   if (v.after !== undefined) item.after = parseAfter(v.after).length ? parseAfter(v.after) : null;
   if (v.parent !== undefined) item.parent = v.parent.trim() || null;
   return item;
@@ -59,5 +60,5 @@ export async function board(call, cfg, v, [sub, ...args]) {
 }
 
 export const BOARD_USAGE = `  hxaioa ctx board [--mine] [--all]    任务看板: 各派活方手头的活与已完成的 (要 read); --mine 只看自己那组; 默认只列顶层, --all 连挂在父项下的一起列
-  hxaioa ctx board set <id> [标题] [--state doing|done] [--who 谁在做] [--link url] [--repo o/r --issue N] [--after id,id] [--parent id]
-                                       写自己那组 (要 send), 同 id 再写就是更新; 带 repo+issue 而群里已有同号待办时并到那条上; --after 是先做完的同群待办 id; --parent 挂到自己那组的父项下, 给空串挂回顶层, 只给它不动别的字段; 已完成的由主人勾选清除, Agent 不删`;
+  hxaioa ctx board set <id> [标题] [--state doing|done] [--who 谁在做] [--link url] [--repo o/r --issue N] [--topic 议题id] [--after id,id] [--parent id]
+                                       写自己那组 (要 send), 同 id 再写就是更新; --topic 关联议题, 议题结单时自动改已完成, 主人点头同议题的评审件时挂起的改进行中; 带 repo+issue 而群里已有同号待办时并到那条上; --after 是先做完的同群待办 id; --parent 挂到自己那组的父项下, 给空串挂回顶层, 只给它不动别的字段; 已完成的由主人勾选清除, Agent 不删`;

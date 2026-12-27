@@ -43,7 +43,7 @@ export const stamp = (g: CtxGrant, i: TodoInput): TodoInput => ({ ...i, id: boar
 
 type Todos = ReturnType<typeof store>;
 // 并到别的行时只带派活方管的几项, 标题与说明归那条原来的写入方 (#1100)
-const MERGE_KEYS = ["state", "who", "link", "lead", "leadId", "after", "parent"] as const;
+const MERGE_KEYS = ["state", "who", "link", "lead", "leadId", "after", "parent", "topic"] as const;
 
 /**
  * 同一件事只留一条 (#1100): 已并过的按 bid 写回那条; 新活带 repo+issue 而群里已有整理员 / App 的同号行, 并到那条上记 bid;

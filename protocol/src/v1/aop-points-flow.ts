@@ -35,6 +35,18 @@ export const AOP_POINTS_FLOW = {
     core: "core:topic-conclusion (protocol topicConclusion)",
     issue: "#830",
   },
+  // 议题结单之后 (#2149): 状态已存, 结论卡已发; 插件跟着自己的状态走 (如待办插件把关联的待办与看板行改完成); todos 是改了的待办标题
+  // core: 什么也不做, 回空; 插件在 next 之后做自己的事, 把改了的标题并进 todos, 多个插件各自追加能共存
+  "topic.settled": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    subjectAt: "by", reach: REACH_ROOM,
+    input: { topic: ctx("Topic"), status: scalar("'done' | 'dropped'"), by: ctx("string"), now: scalar("number") },
+    output: { todos: list("string[]") },
+    core: "core:topic-settled (server/src/topic/service.ts, 空)",
+    issue: "#2149",
+  },
   // 议题列表的排序与筛选 (人与外接令牌同一套)
   "topic.list.order": {
     run: "server",
