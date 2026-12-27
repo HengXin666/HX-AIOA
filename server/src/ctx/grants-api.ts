@@ -1,3 +1,4 @@
+import { handoffRetire } from "./handoff-vps";
 import {
   CLI_VERSION,
   agentAdapterOf,
@@ -272,6 +273,8 @@ async function resetCore(c: ReqCtx, g: CtxGrant, now: number): Promise<{ grant: 
   }
   const next: CtxGrant = { ...g, target: { ...target, ...at }, delivered: now };
   c.core.ctx.store.rekey(next, minted.hash);
+  // 重置换了令牌: 交接包 VPS 那份标死, 旧令牌 Worker 当场不认, 新令牌第一次照原路进 Hub 再写 (#23241)
+  await handoffRetire(c.core, g.id);
   return { grant: next };
 }
 

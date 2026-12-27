@@ -256,6 +256,12 @@ async function pstoreCall(hub: HxoaHub, uid: string, id: string, ns: string, req
 
 /** 切点 store.vps.call 上 hxoa 插件的一层 (#1441): 转主人固定的一台 hxoad 的 pstore; 没有登记推送的接入交给下一层 (core 回 503), 连不上回 503。 */
 export const STORE_ASPECTS: GrantAdvices<HxoaHub> = {
+  // #23241: 交接包由 Worker 直连同一台 hxoad 的 pstore; 给地址与库里那份加密过的管理令牌 (不解密)
+  "store.vps.reach": async (hub, jp, next) => {
+    const id = storeConn(hub, jp.input.uid);
+    const r = id ? hub.of(jp.input.uid).sealedReach(id) : null;
+    return r ?? next();
+  },
   "store.vps.call": async (hub, jp, next) => {
     const { uid, ns, req } = jp.input;
     const id = storeConn(hub, uid);

@@ -7,6 +7,7 @@ import { workspacesViaWorker } from "../ctx/workspaces";
 import { quotasViaWorker } from "../cloud-agent/quota-worker";
 import { hxoaPushViaWorker } from "../hxoa/push-worker";
 import { hookViaWorker } from "../cloud-agent/hook-worker";
+import { handoffViaWorker } from "../ctx/handoff-vps";
 import { fail } from "../http";
 import { mainStub, type HubNs } from "./hub-bus";
 
@@ -62,8 +63,9 @@ export function hubStub(ns: HubNs): HubStub {
   };
 }
 
-/** Worker 把请求交给主 Hub: 人员池 (#1569) 与列工作区 (#1590) 分两拍代取, 一批账号额度 (#23241) 分两拍代取, 调度接入的投递 (#1681) 与 /ctx/listen, /ctx/stream, /ctx/dispatch/{id} 的长轮询 (#1837) 在 Worker 里等, hxoad 推送内容没变的 Worker 答 (#1806), hxoad 已在盯的回合网关非 final 回调转 hxoad (#1882), 其余原样转; 每一拍都经 hubStub。 */
-export async function toHub(ns: HubNs, req: Request, url: URL, headers: Headers, waitUntil: (p: Promise<unknown>) => void): Promise<Response> {
+/** Worker 把请求交给主 Hub: 人员池 (#1569) 与列工作区 (#1590) 分两拍代取, 一批账号额度 (#23241) 分两拍代取, 调度接入的投递 (#1681) 与 /ctx/listen, /ctx/stream, /ctx/dispatch/{id} 的长轮询 (#1837) 在 Worker 里等, hxoad 推送内容没变的 Worker 答 (#1806), hxoad 已在盯的回合网关非 final 回调转 hxoad (#1882), 交接包认得出的令牌在 Worker 直接存主人 VPS (#23241), 其余原样转; 每一拍都经 hubStub。 */
+export async function toHub(ns: HubNs, req: Request, url: URL, headers: Headers, waitUntil: (p: Promise<unknown>) => void, secret?: string): Promise<Response> {
   const hub = hubStub(ns);
-  return (await agentsViaWorker(hub, req, url, headers, waitUntil)) ?? (await workspacesViaWorker(hub, req, url, headers, fetch, waitUntil)) ?? (await bridgeViaWorker(hub, req, url, headers)) ?? (await listenViaWorker(hub, req, url, headers)) ?? (await streamViaWorker(hub, req, url, headers)) ?? (await dispatchViaWorker(hub, req, url, headers)) ?? (await quotasViaWorker(hub, req, url, headers)) ?? (await hxoaPushViaWorker(hub, req, url, headers)) ?? (await hookViaWorker(hub, req, url, headers)) ?? hub.fetch(new Request(req, { headers }));
+  // 交接包 (#23241): 认得出的令牌在 Worker 直接读改写主人 VPS 那份, 不进 Hub
+  return (await handoffViaWorker(hub, req, url, headers, secret)) ?? (await agentsViaWorker(hub, req, url, headers, waitUntil)) ?? (await workspacesViaWorker(hub, req, url, headers, fetch, waitUntil)) ?? (await bridgeViaWorker(hub, req, url, headers)) ?? (await listenViaWorker(hub, req, url, headers)) ?? (await streamViaWorker(hub, req, url, headers)) ?? (await dispatchViaWorker(hub, req, url, headers)) ?? (await quotasViaWorker(hub, req, url, headers)) ?? (await hxoaPushViaWorker(hub, req, url, headers)) ?? (await hookViaWorker(hub, req, url, headers)) ?? hub.fetch(new Request(req, { headers }));
 }

@@ -490,9 +490,9 @@ export class HxoaService {
   }
 
   /** 插件派生态小存储 (#1439, /pstore/{ns}): query 带 ?key / ?since&prefix&limit / ?prefix; 老版本没有这个接口回 404; 只等 5 秒。 */
-  pstore(id: string, ns: string, method: string, query: string, body?: unknown): Promise<Obj> {
-    return this.go(id, method, `/pstore/${ns}${query}`, { ...(body === undefined ? {} : { body }), ms: HELLO_MS });
-  }
+  pstore(id: string, ns: string, method: string, query: string, body?: unknown): Promise<Obj> { return this.go(id, method, `/pstore/${ns}${query}`, { ...(body === undefined ? {} : { body }), ms: HELLO_MS }); }
+  /** #23241 Worker 直连 pstore 用: 地址与库里那份加密过的管理令牌 (同 TOKEN_SECRET, 不在这里解开); 不是管理令牌接入或不存在给 null。 */
+  sealedReach(id: string): { base: string; token: string } | null { const r = this.rows().find((x) => x.id === id); return r && r.kind === HXOA_KIND_ADMIN ? { base: r.base, token: r.token } : null; }
 
   async merge(id: string, tok: string): Promise<{ output: string }> {
     return { output: str(await this.go(id, "POST", `/tokens/${tok}/merge`, { ms: MERGE_MS }), "output") };

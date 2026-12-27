@@ -28,7 +28,7 @@ import {
   type PromptId,
 } from "@hx-aioa/protocol";
 import { agentSays } from "../agent-joined";
-import { mintSecret } from "../auth";
+import { bearerOf, mintSecret, sha256 } from "../auth";
 import { CODE_CONFLICT, CODE_FORBIDDEN } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, json, readJson } from "../http";
@@ -39,6 +39,7 @@ import { type GrantPoints, issueGrant } from "./grant-points";
 import { aop } from "../aop/run";
 import { ctxSource, roomNames, scopeNames } from "./mention";
 import { bad } from "./read";
+import { HEADER_HANDOFF_ASK, handoffLatest, handoffMirror, withHandoffReach } from "./handoff-vps";
 import type { CtxReq } from "./route";
 import type { GrantReq } from "./store";
 import { homeTopic, topicReachStrict } from "./topic-scope";
@@ -136,16 +137,23 @@ export function handoffOf(core: Core, g: CtxGrant): CtxHandoff | null {
   }
 }
 
-/** agent.handoff.save 的 core: 只合并给了的段, 存进 Agent 记忆表 (hxaioa memory 同表), 合计超过上限拒收。 */
+/** 最新的交接包 (#23241): 库里那份与主人 VPS 那份 (Worker 直接存的) 取新的; VPS 连不上用库里的。 */
+export const handoffNow = (core: Core, g: CtxGrant): Promise<CtxHandoff | null> => handoffLatest(core, g, handoffOf(core, g));
+
+/** agent.handoff.save 的 core: 只合并给了的段, 存进 Agent 记忆表 (hxaioa memory 同表), 合计超过上限拒收; 存完写进 VPS (#23241), hash 是经 Hub 认过的这把令牌。 */
 export const saveCore =
-  (core: Core) =>
+  (core: Core, hash?: string) =>
   async ({ grant, patch, now }: P<"agent.handoff.save">["in"]): Promise<P<"agent.handoff.save">["out"]> => {
-    const next = handoffMerge(handoffOf(core, grant), patch, now);
+    const cur = await handoffNow(core, grant);
+    // Worker 存过的那份可能比 now 新 (同一毫秒), 存的时刻至少比它晚 1 毫秒, 读时才取得到这份
+    const next = handoffMerge(cur, patch, Math.max(now, (cur?.updated ?? 0) + 1));
     const n = handoffSize(next);
     if (n > HANDOFF_MAX) throw bad(errHandoffSize(n));
     const { updated: _u, ...body } = next;
-    const saved = core.chats.setMemory(handoffWho(grant), handoffBlank(next) ? "" : JSON.stringify(body), now);
-    return { handoff: { ...next, updated: saved.updated || now } };
+    const saved = core.chats.setMemory(handoffWho(grant), handoffBlank(next) ? "" : JSON.stringify(body), next.updated);
+    const out = { ...next, updated: saved.updated || next.updated };
+    await handoffMirror(core, grant, out, hash);
+    return { handoff: out };
   };
 
 /** agent.handoff.inject 的 core: 有内容时渲染提示词 agent-handoff, 空包给空。 */
@@ -159,7 +167,7 @@ export const injectCore =
 
 /** 接入语里拼的交接包一段 (代发接入说明与桥接重置都走这里); 切面出错不挡接入。 */
 export async function handoffForPrompt(core: Core, g: CtxGrant, cause: HandoffCause): Promise<string> {
-  const handoff = handoffOf(core, g) ?? undefined;
+  const handoff = (await handoffNow(core, g)) ?? undefined;
   const out = await aop.run(core, "agent.handoff.inject", { grant: g, ...(handoff ? { handoff } : {}), cause }, injectCore(core)).catch(() => ({ text: "" }));
   return out.text;
 }
@@ -171,10 +179,16 @@ function patchArg(raw: unknown): CtxHandoffPatch {
   return b as CtxHandoffPatch;
 }
 
-export const handoffGet = (c: CtxReq) => json(handoffOf(c.core, c.grant) ?? HANDOFF_EMPTY);
+/** GET /ctx/handoff: 最新那份; Worker 问了就在回包头给直连地址 (#23241)。 */
+export async function handoffGet(c: CtxReq): Promise<Response> {
+  const h = await handoffNow(c.core, c.grant);
+  // 经 Hub 认过这把令牌: VPS 那份还没有或不是这把时写一份, 之后 Worker 认得出
+  if (c.req.headers.get(HEADER_HANDOFF_ASK) === "1") await handoffMirror(c.core, c.grant, h ?? { ...HANDOFF_EMPTY, updated: 0 }, await sha256(bearerOf(c.req)));
+  return withHandoffReach(c.core, c.req, json(h ?? HANDOFF_EMPTY));
+}
 
 export async function handoffPut(c: CtxReq): Promise<Response> {
   const patch = patchArg(await readJson(c.req));
-  const out = await aop.run(c.core, "agent.handoff.save", { grant: c.grant, patch, now: Date.now() }, saveCore(c.core));
-  return json(out.handoff);
+  const out = await aop.run(c.core, "agent.handoff.save", { grant: c.grant, patch, now: Date.now() }, saveCore(c.core, await sha256(bearerOf(c.req))));
+  return withHandoffReach(c.core, c.req, json(out.handoff));
 }

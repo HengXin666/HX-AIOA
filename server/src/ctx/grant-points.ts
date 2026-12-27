@@ -13,7 +13,7 @@ import { reviewArchive } from "../workflow/points";
 import { aop } from "../aop/run";
 import type { AopJp, AspectMeta } from "../aop/types";
 import type { RunsIn, RunsOut } from "../cloud-agent/run-hub";
-import type { VpsStoreReq, VpsStoreRes } from "../feed-store";
+import type { VpsReachPoints, VpsStoreReq, VpsStoreRes } from "../feed-store";
 import type { GwDone, GwFetch } from "../cloud-agent/gw-prefetch";
 import type { TurnPoints } from "./turn-store";
 import type { EvPoints } from "../store-ev";
@@ -29,7 +29,7 @@ import { pushBots } from "./mention";
 // handover (#1899): 换令牌时吊销旧的, 授权留给 agent.grant.handover 搬到新令牌
 export type GrantCause = "revoke" | "end" | "prune" | "workspace" | "topic" | "handover";
 export type PermAction = "room.see" | "ctx.see" | "agent.perms";
-export type GrantPoints = TurnPoints & EvPoints & NoticePoints & DispatchPoints & IdlePoints & {
+export type GrantPoints = TurnPoints & EvPoints & NoticePoints & DispatchPoints & IdlePoints & VpsReachPoints & {
   // workspace: 颁发请求要不要同时接入工作区; 结果的 workspace 是挂上的 hxoa 连接令牌 id
   // 颁发前收窄权限 (#635): 只在自己对话里接活的产品 (Hark) 只留读与发 (发只用来归档每轮回复), 不收群消息, 谁能 @ 只有我; 插件可放宽或再收紧
   // 按产品选 Agent 适配器 (#1167): 产品间不同的行为 (会话走法, 权限收紧, 指南, messageId 前缀...) 都在适配器里, 调用方不按产品写分支

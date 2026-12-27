@@ -2,6 +2,7 @@ import { CTX_BRIDGE_SLOTS, bridgeLastAt, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MA
 import { hopOf, senderUid } from "../bots";
 import { eventText } from "../event-text";
 import type { Core } from "../core";
+import { handoffRetire } from "./handoff-vps";
 import { mediaOf } from "../files/store";
 import { groupOf } from "../store";
 import { CTX_HOP_MAX, CTX_RATE_PER_MIN, SECOND_MS } from "./constants";
@@ -491,6 +492,7 @@ export class CtxService {
   /** 吊销: 放掉 /ctx/stream 的长轮询, 关掉 WS (全量与 listen 预设的都在 StreamHub); 它在哪些群有工作状态就重算, 状态行里不再有它。 */
   revoked(id: string): void {
     this.stream.revoked(id, listenTag(id));
+    void handoffRetire(this.core(), id); // 交接包 VPS 那份标死 (#23241): Worker 当场不再认这把令牌
     for (const [room, list] of this.works) if (list.some((e) => e.id === ctxSourceId(id))) void this.rework(room);
   }
 }
