@@ -229,8 +229,6 @@ export const CTX_RELEASE_LEAF = "空闲";
 export const CTX_QUOTA_OUT_LEAF = "额度用完";
 /** 派活收到 402 而上游没给恢复时刻时, 先当这么久后恢复, 到点再看读数 */
 export const CTX_QUOTA_OUT_HOLD_MS = 3_600_000;
-/** 移出待命池提交过的 Agent 这么久内不再重移 (#2009): 网关收了提交却仍留在原组时, 不再每次带额度查都重写整份分组, 读副本也不再为它回落 */
-export const CTX_RECYCLE_RETRY_MS = 1_800_000;
 // 接入劝导上限 (#893): 每把令牌最多追发几次, 两次之间至少隔多久; 用尽后调度报错让调度方换账号
 export const CTX_NUDGE_MAX = 3;
 export const CTX_NUDGE_GAP_MS = 120_000;
