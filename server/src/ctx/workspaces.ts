@@ -1,4 +1,4 @@
-import { CTX_PROVISION_STEPS, CTX_WS_PROMPT_Q, PATH_CTX_WORKSPACES, parseCtxProvision, parseCtxWsCheck, parseCtxWsGrant, type CtxGrant, type CtxProvisionStep, type CtxProvisionStepId, type CtxProvisioned, type CtxWsCheck } from "@hx-aioa/protocol";
+import { CTX_PROVISION_STEPS, CTX_RELAY_FALLBACK_HEADER, CTX_WS_PROMPT_Q, PATH_CTX_WORKSPACES, parseCtxProvision, parseCtxWsCheck, parseCtxWsGrant, type CtxGrant, type CtxProvisionStep, type CtxProvisionStepId, type CtxProvisioned, type CtxWsCheck } from "@hx-aioa/protocol";
 import { bearerOf } from "../auth";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_NOT_FOUND, GET, POST } from "../constants";
 import { ApiFail, json, readJson } from "../http";
@@ -9,6 +9,7 @@ import { aop } from "../aop/run";
 import { HEADER_GW_FILL, HEADER_GW_LATER, HEADER_GW_PLAN, type HubStub } from "./agents-route";
 import { HEADER_UPGRADE } from "./constants";
 import { GW_NEXT_TTL_MS, HEADER_GW_NEXT, gwNextWho } from "./agents-next";
+import { seal, unseal } from "../gh/crypto";
 import type { CtxReq } from "./route";
 import { clearNoWorkspace } from "./dispatch-fail";
 import { agentsTouch } from "./agents-touch";
@@ -64,36 +65,87 @@ export async function workspacesFill(c: CtxReq): Promise<Response> {
   return res;
 }
 
-// Worker 实例里按 Authorization 摘要记的 /state 清单 (#23241): 记着就一拍直接代取交回, 没记着两拍先问清单; 清单由 Hub 在回包头里给
-const plans = new Map<string, { list: GwFetch[]; at: number }>();
+// Worker 实例里按 Authorization 摘要记的 /state 清单 (#23241): 记着就一拍直接代取交回, 没记着一拍进 Hub; 清单由 Hub 在回包头里给
+// edgeAt: 边缘那份写下的时刻 (没写过没有), 内容没变且还新就不再写
+const plans = new Map<string, { list: GwFetch[]; at: number; edgeAt?: number }>();
 const PLANS_MAX = 256;
+type Plans = typeof plans;
 
-function remember(cache: Map<string, { list: GwFetch[]; at: number }>, who: string | null, raw: string | null, now: number): void {
-  if (!who) return;
-  let list: GwFetch[] | null = null;
-  try {
-    const v = raw ? (JSON.parse(raw) as unknown) : null;
-    list = Array.isArray(v) && v.every((f) => !!f && typeof f.url === "string" && typeof f.token === "string" && typeof f.ms === "number") ? (v as GwFetch[]) : null;
-  } catch {
-    list = null;
-  }
-  if (!list?.length) return void cache.delete(who);
-  if (cache.size >= PLANS_MAX && !cache.has(who)) cache.delete(cache.keys().next().value as string);
-  cache.set(who, { list, at: now });
+// 清单另记一份同机房边缘缓存 (#2174): 换了 Worker 实例也一拍代取, 不进 Hub 陪等 /state; 只存服务端密钥封的密文, 权限仍在 Hub 的 fill 里判
+const PLAN_HOST = "https://ws-plan.aioa.internal/";
+const PLAN_TTL_S = GW_NEXT_TTL_MS / 1000;
+// 两处都没记着进 Hub 时的回落原因, 计量里单列
+export const WS_PLAN_MISS = "ws_plan_miss";
+export type PlanEdge = { store: Pick<Cache, "match" | "put" | "delete">; secret: string };
+
+/** 有密钥且运行时有 caches 才用边缘; 否则 null 照只记内存。 */
+export function planEdge(secret: string | undefined, store?: PlanEdge["store"] | null): PlanEdge | null {
+  const s = store === undefined ? (typeof caches === "undefined" ? null : (caches as unknown as { default: Cache }).default) : store;
+  return secret && s ? { store: s, secret } : null;
 }
 
-/** Worker 侧: 记着清单就一拍代取, 没记着照原路一拍进 Hub; 自己等各台 /state, 再把原文交回内部路径; 回包带的代做清单在后台做完送回, 下一次的清单记下 (不给调用方); 不是这个接口或清单空时原样回 Hub 的答复。 */
-export async function workspacesViaWorker(hub: HubStub, req: Request, url: URL, headers: Headers, net: typeof fetch = fetch, waitUntil: (p: Promise<unknown>) => void = () => undefined, cache = plans, now = Date.now()): Promise<Response | null> {
+function parsePlan(raw: string | null): GwFetch[] | null {
+  try {
+    const v = raw ? (JSON.parse(raw) as unknown) : null;
+    return Array.isArray(v) && v.length && v.every((f) => !!f && typeof f.url === "string" && typeof f.token === "string" && typeof f.ms === "number") ? (v as GwFetch[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+// 密钥带上摘要: 别的令牌那条密文换过来也解不开
+const planKey = (edge: PlanEdge, who: string) => `${edge.secret}\nws-plan\n${who}`;
+
+async function edgeGet(edge: PlanEdge, who: string, now: number): Promise<{ list: GwFetch[]; at: number } | null> {
+  const res = await edge.store.match(PLAN_HOST + who).catch(() => undefined);
+  const v = (await res?.json().catch(() => null)) as { at?: unknown; sealed?: unknown } | null | undefined;
+  if (!v || typeof v.at !== "number" || now - v.at > GW_NEXT_TTL_MS || typeof v.sealed !== "string") return null;
+  const list = parsePlan(await unseal(planKey(edge, who), v.sealed).catch(() => null));
+  return list ? { list, at: v.at } : null;
+}
+
+async function edgeSet(edge: PlanEdge, who: string, list: GwFetch[] | null, now: number): Promise<void> {
+  if (!list) return void (await edge.store.delete(PLAN_HOST + who).catch(() => false));
+  const body = JSON.stringify({ at: now, sealed: await seal(planKey(edge, who), JSON.stringify(list)) });
+  await edge.store.put(PLAN_HOST + who, new Response(body, { headers: { "Cache-Control": `max-age=${PLAN_TTL_S}` } })).catch(() => undefined);
+}
+
+/** Hub 回包头交来的下一次清单记进内存; 有边缘时内容变了或那份过半寿命才同写边缘; 空或回包不成功两处都删。 */
+async function remember(cache: Plans, who: string | null, raw: string | null, now: number, edge: PlanEdge | null): Promise<void> {
+  if (!who) return;
+  const list = parsePlan(raw);
+  const prev = cache.get(who);
+  if (!list) cache.delete(who);
+  if (!list) return void (edge && (await edgeSet(edge, who, null, now)));
+  if (cache.size >= PLANS_MAX && !cache.has(who)) cache.delete(cache.keys().next().value as string);
+  const keep = !!edge && prev?.edgeAt !== undefined && now - prev.edgeAt < GW_NEXT_TTL_MS / 2 && JSON.stringify(prev.list) === JSON.stringify(list);
+  if (edge && !keep) await edgeSet(edge, who, list, now);
+  cache.set(who, { list, at: now, ...(keep ? { edgeAt: prev!.edgeAt } : edge ? { edgeAt: now } : {}) });
+}
+
+/** 先看本实例内存, 没有再看边缘 (命中顺手记进内存)。 */
+async function knownPlan(cache: Plans, who: string | null, now: number, edge: PlanEdge | null): Promise<GwFetch[] | null> {
+  if (!who) return null;
+  const hit = cache.get(who);
+  if (hit && now - hit.at <= GW_NEXT_TTL_MS) return hit.list;
+  const got = edge ? await edgeGet(edge, who, now) : null;
+  if (!got) return null;
+  cache.set(who, { list: got.list, at: got.at, edgeAt: got.at });
+  return got.list;
+}
+
+/** Worker 侧: 记着清单 (本实例内存或同机房边缘) 就一拍代取, 没记着照原路一拍进 Hub; 自己等各台 /state, 再把原文交回内部路径; 回包带的代做清单在后台做完送回, 下一次的清单记下 (不给调用方); 不是这个接口或清单空时原样回 Hub 的答复。 */
+export async function workspacesViaWorker(hub: HubStub, req: Request, url: URL, headers: Headers, net: typeof fetch = fetch, waitUntil: (p: Promise<unknown>) => void = () => undefined, cache = plans, now = Date.now(), edge: PlanEdge | null = null): Promise<Response | null> {
   if (req.method !== GET || url.pathname !== PATH_CTX_WORKSPACES || req.headers.has(HEADER_UPGRADE)) return null;
   const who = await gwNextWho(req.headers.get("Authorization"));
-  const hit = who ? cache.get(who) : undefined;
-  const known = hit && now - hit.at <= GW_NEXT_TTL_MS ? hit.list : null;
+  const known = await knownPlan(cache, who, now, edge);
   // 没记着清单也只一拍 (#23241 第四刀): 照原路 GET, 在 Hub 里等各台 /state, 回包头带下次的清单, 记下并剥掉; 不再先问清单再交回
   if (!known) {
     const ask = new Headers(headers);
     if (who) ask.set(HEADER_GW_NEXT, ON);
+    ask.set(CTX_RELAY_FALLBACK_HEADER, WS_PLAN_MISS);
     const res = await hub.fetch(new Request(req, { headers: ask }));
-    remember(cache, who, res.ok ? res.headers.get(HEADER_GW_NEXT) : null, now);
+    await remember(cache, who, res.ok ? res.headers.get(HEADER_GW_NEXT) : null, now, edge);
     if (!res.headers.has(HEADER_GW_NEXT)) return res;
     const out = new Response(res.body, res);
     out.headers.delete(HEADER_GW_NEXT);
@@ -111,7 +163,7 @@ export async function workspacesViaWorker(hub: HubStub, req: Request, url: URL, 
     return hub.fetch(new Request(to, { method: POST, headers: h, body: JSON.stringify(body) }));
   };
   const res = await post(HEADER_GW_FILL, { hits });
-  remember(cache, who, res.ok ? res.headers.get(HEADER_GW_NEXT) : null, now);
+  await remember(cache, who, res.ok ? res.headers.get(HEADER_GW_NEXT) : null, now, edge);
   const calls = parseGwCalls(res.headers.get(HEADER_GW_SIDE));
   if (calls.length) waitUntil(gwCallAll(calls, net).then((done) => post(HEADER_GW_LATER, { done })).catch(() => undefined));
   if (!res.headers.has(HEADER_GW_SIDE) && !res.headers.has(HEADER_GW_NEXT)) return res;
