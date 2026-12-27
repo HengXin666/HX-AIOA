@@ -1,4 +1,4 @@
-import { PATH_CLOUD_AGENT_ACCOUNT, PATH_CLOUD_AGENT_GROUPS, AGENT_NAME_TAKEN, DEFAULT_TEMPLATES, type AgentTemplate, FAMILY_PRODUCTS, FEATURED_PRODUCTS, PATH_CHAT_AGENTS, PATH_CHAT_CTX, PATH_CHAT_WORKSPACE, PATH_CLOUD_AGENT_ACCOUNTS, PATH_CLOUD_AGENT_ACCOUNT_QUOTA, PATH_CLOUD_AGENT_GATEWAYS, PATH_KEYS, PATH_CLOUD_AGENT_PROJECT_MESSAGES, PATH_CLOUD_AGENT_PROJECTS, PATH_CLOUD_AGENT_RUNS, PATH_CLOUD_AGENT_WORKSPACE, type CtxGrant, PATH_CTX_GRANTS, type CloudAccountQuota, type CloudMessage, type ChatWorkspace, type AgentFeatured, type CtxChatBots, agentSetupLine, agentSetupUrl, type AgentJoinedFrame, type CloudMode, type CtxGrantIssued, type OnboardResult } from "@hx-aioa/protocol";
+import { PATH_CLOUD_AGENT_ACCOUNT, PATH_CLOUD_AGENT_GROUPS, AGENT_NAME_TAKEN, DEFAULT_TEMPLATES, type AgentTemplate, FAMILY_PRODUCTS, FEATURED_PRODUCTS, PATH_CHAT_AGENTS, PATH_CHAT_CTX, PATH_CHAT_WORKSPACE, PATH_CLOUD_AGENT_ACCOUNTS, PATH_CLOUD_AGENT_ACCOUNT_QUOTA, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_REGISTRY, PATH_KEYS, PATH_CLOUD_AGENT_PROJECT_MESSAGES, PATH_CLOUD_AGENT_PROJECTS, PATH_CLOUD_AGENT_RUNS, PATH_CLOUD_AGENT_WORKSPACE, type CtxGrant, PATH_CTX_GRANTS, type CloudAccountQuota, type CloudMessage, type ChatWorkspace, type AgentFeatured, type CtxChatBots, agentSetupLine, agentSetupUrl, type AgentJoinedFrame, type CloudMode, type CtxGrantIssued, type OnboardResult } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { ctx } from "../../core/ctx";
 import { link } from "../../core/link";
@@ -104,6 +104,7 @@ mockApi(MOCK_USERS[0]!, (path, init) => {
   const edited = editAccount(path, init);
   if (edited !== undefined) return edited;
   if (path === PATH_CLOUD_AGENT_GATEWAYS) return { gateways: GATEWAYS };
+  if (path === PATH_CLOUD_AGENT_REGISTRY) return { rev: "r1", ttl: 86_400, gateways: GATEWAYS.map((g) => ({ ...g, role: "owner" })) };
   if (path === PATH_CLOUD_AGENT_WORKSPACE.replace("{id}", "gw_home")) return WORKSPACE;
   if (path === PATH_CLOUD_AGENT_WORKSPACE.replace("{id}", "gw_office")) return WORKSPACE_OFFICE;
   if (path === PATH_CLOUD_AGENT_ACCOUNTS.replace("{id}", "gw_home")) return ACCOUNT_LIST;

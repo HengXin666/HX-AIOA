@@ -35,6 +35,7 @@ import {
   PATH_CLOUD_AGENT_PROJECTS,
   PATH_CLOUD_AGENT_PROJECT_MESSAGES,
   PATH_CLOUD_AGENT_QUOTA,
+  PATH_CLOUD_AGENT_REGISTRY,
   PATH_CLOUD_AGENT_REPLY,
   PATH_CLOUD_AGENT_WATCH,
   PATH_CLOUD_AGENT_WATCHES,
@@ -55,7 +56,7 @@ import { withBridged } from "./bridge-runs";
 import { baseOf } from "../api-chats";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NOT_FOUND, GET, PATCH, POST } from "../constants";
 import { type Handler, type ReqCtx, ROOM, type Route, route } from "../core";
-import { ApiFail, clampInt, fail, json, pathParam, readJson } from "../http";
+import { ApiFail, clampInt, etagged, fail, json, pathParam, readJson } from "../http";
 import { personOf } from "../plugins/who";
 import type { PluginContext } from "../plugins/sdk/types";
 import { quotaSeen } from "../ctx/quota-watch";
@@ -71,6 +72,7 @@ import { notifyRunning } from "./notify";
 import type { CloudAgentHub } from "./plugin";
 import { repliedRuns } from "./render";
 import { syncRun } from "./watch";
+import { notifyPending, registryOf } from "./registry";
 
 /** 请求方账号自己的接入 (#200 起按账号独享); 启用门控由宿主统一做 (看调用者账号的启用)。 */
 // 会话卡上我那段与卡尾小字引用发出的话最多几个字, 与回调提醒一致
@@ -173,6 +175,13 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
     await svc.ensureNotify(baseOf(c.url));
     return json({ gateways: await svc.list(c.url.searchParams.get("health") === "1") });
   }),
+  // 登记清单 (#1737 P1): 客户端缓存 24 小时, 过期带 If-None-Match 验, 没变 304; 只在有接入没订上回调时补注册
+  r(GET, PATH_CLOUD_AGENT_REGISTRY, async (c) => {
+    const svc = svcOf(c);
+    if (notifyPending(await svc.list())) await svc.ensureNotify(baseOf(c.url));
+    const reg = await registryOf(svc);
+    return etagged(c.req, reg.rev, () => reg);
+  }),
   r(POST, PATH_CLOUD_AGENT_GATEWAYS, async (c) => {
     const svc = svcOf(c);
     const added = await svc.add(await body(c, parseCloudAgentGateway));
@@ -242,7 +251,9 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
   }),
   r(PATCH, PATH_CLOUD_AGENT_GATEWAY, async (c) => {
     const id = gw(c);
-    svcOf(c).rename(id, (await body(c, parseCloudAgentRename)).name);
+    const svc = svcOf(c);
+    svc.rename(id, (await body(c, parseCloudAgentRename)).name);
+    await svc.ensureNotify(baseOf(c.url));
     return json(OK);
   }),
   r(POST, PATH_CLOUD_AGENT_NOTIFY, async (c) => {

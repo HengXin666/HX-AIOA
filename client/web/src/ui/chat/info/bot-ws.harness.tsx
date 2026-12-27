@@ -48,7 +48,7 @@ mockApi(MOCK_USERS[0]!, (path, init) => {
     return read();
   }
   if (path.endsWith("/hxoa")) return { conns: [{ id: "h1", name: "VPS", base: "http://127.0.0.1:7788", at: MOCK_NOW, kind: "hxoa", hello: { version: "1" } }] };
-  if (path.includes("/cloud-agent/")) return { gateways: [] };
+  if (path.includes("/cloud-agent/")) return { rev: "r0", ttl: 86_400, gateways: [] };
   return undefined;
 });
 
