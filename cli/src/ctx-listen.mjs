@@ -1,5 +1,6 @@
 // hxaioa ctx listen (#321): 默认走服务端休眠 WS, 连不上退回长轮询; --exec 期间在群里显示 "处理中"
 import { spawn } from "node:child_process";
+import { stampOf } from "./ctx-context.mjs";
 import { ApiError, call, headers } from "./http.mjs";
 import { link, pollLoop } from "./stream-link.mjs";
 import { PATH_CTX, PATH_CTX_WORKING } from "./paths.gen.mjs";
@@ -152,8 +153,19 @@ async function wsTimeout(p, v, st, io) {
   return EXIT_TIMEOUT;
 }
 
+/** 交出前自动装载共享上下文 (#2172): 文本包首部有 shared= 戳才装, 结果前置在包前; --json 与 --no-context 不动。 */
+async function withContext(v, io, hit) {
+  if (v.json || v["no-context"] || !hit.room || !io.context) return hit;
+  const head = hit.input.split("\n## ")[0];
+  const stamp = stampOf(head);
+  if (!stamp) return hit;
+  const pre = await io.context(hit.room, stamp);
+  return pre ? { ...hit, input: `${pre}\n\n${hit.input}` } : hit;
+}
+
 /** 常驻时交出一条: 打印或跑 --exec; 命令失败只记一行, 游标照样推进 (同 ctx sub --follow)。 */
-async function handOver(p, v, io, st, hit) {
+async function handOver(p, v, io, st, raw) {
+  const hit = await withContext(v, io, raw);
   const code = v.exec ? await runExec(p, v.exec, hit) : (out(hit.input), 0);
   if (code !== 0) note(`命令退出码 ${code}, 跳过 #${hit.seq} 这条触发, 继续等下一条`);
   io.save(hit.cursor, hit.seq);
@@ -195,6 +207,7 @@ export async function listen(p, v, io) {
   }
   hit ??= await pollTrigger(p, v, st, deadline, io);
   if (!hit) return EXIT_TIMEOUT;
+  hit = await withContext(v, io, hit);
   if (!v.exec) {
     out(hit.input);
     io.save(hit.cursor, hit.seq);

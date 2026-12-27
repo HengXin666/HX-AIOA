@@ -73,6 +73,9 @@ export const POINT_INFO_CONTEXT = "ui.chat.info.context";
 export type ContextWriteAllowIn = { room: string; level: ContextLevel; scope: string; actor: ContextUser; role: RoomRole | null; owner: boolean; via: "user" | "ctx" };
 export type ContextWriteAllowOut = { allow: boolean; reason?: string };
 
+// 触发包带的共享上下文戳 (#2172): 只有版本与指纹, 不带正文; 群里写过共享上下文才有, CLI listen 按它自动装载, 文本包首部一行
+export type CtxSharedStamp = { rev: number; sha: string };
+
 export const contextScope = (level: ContextLevel, id: string): string => `${level}:${id}`;
 
 const HEAD = /^##\s+(.+?)\s*$/;
