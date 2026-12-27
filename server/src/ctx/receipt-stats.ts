@@ -28,7 +28,7 @@ async function receiptOf(core: Core, key: string): Promise<Envelope | null> {
   const m = seenOf(core);
   const hit = m.get(key);
   if (hit) return hit;
-  const ev = await core.store.byDedupe(key);
+  const ev = await core.store.byDedupeOnce(key);
   if (ev) m.set(key, ev);
   return ev;
 }
@@ -111,14 +111,14 @@ export async function receiptStatsLoad(core: Core, x: { uid: string; since: numb
     const g: TurnGrant = core.ctx.store.grant(r.gid) ?? goneGrant(r.gid);
     const done = Math.max(...t.map((y) => y.done));
     // 该不该回执按落定时记下的判定 (#1736 二期), 不看此刻的订阅; 判定记录上线前落定的单列不计, 之后落定却没记的 (漏走落定) 按回合本身判
-    const due = receiptDueOf(core.ctx.store.sql, t, done, x.now);
+    const due = receiptDueOf(core.ctx.store.sql, t, done, x.now, core.ctx.store.vp);
     if (due === undefined) {
       unjudged[r.room] = (unjudged[r.room] ?? 0) + 1;
       continue;
     }
     const ev = (await Promise.all(t.flatMap((y) => [...RECEIPT_STATES.map((st) => receiptOf(core, receiptKey(y.gid, y.seq, st))), foldedOf(core, y.gid, y.seq)]))).find((e) => e && !e.deleted);
     const to = ev?.mentions?.[0];
-    if (!to && (due === false || (due === null && !receiptWanted(receiptTo(core, g, await core.store.bySeq(r.seq), done))))) continue;
+    if (!to && (due === false || (due === null && !receiptWanted(receiptTo(core, g, await core.store.bySeqOnce(r.seq), done))))) continue;
     const a = accOf(core, by, g, r.room);
     a.turns++;
     const savedMs = Math.max(0, done - Math.min(...t.map((y) => y.at)));

@@ -71,12 +71,22 @@ const byRoom = (a: Room, b: Room) => (a.room < b.room ? -1 : a.room > b.room ? 1
 export class CauseMem {
   private readonly m = new Map<string, Room[]>();
 
-  constructor(private readonly sql: () => SqlStorage) {}
+  // extra (#23241): 只记在叠层 + VPS 的因果 (回执送达), 同群取 seq 大的
+  constructor(private readonly sql: () => SqlStorage, private readonly extra: (gid: string) => readonly Room[] = () => []) {}
 
-  /** 这把令牌的 ctx_cause 行, 按主键 (群) 排, 同读表。 */
+  /** 这把令牌的 ctx_cause 行, 按主键 (群) 排, 同读表; 叠层里的并进来。 */
   of(gid: string): readonly Room[] {
     let rows = this.m.get(gid);
-    if (!rows) this.m.set(gid, (rows = this.sql().exec<Room>("SELECT room, seq FROM ctx_cause WHERE gid = ?", gid).toArray().map((r) => ({ room: r.room, seq: r.seq }))));
+    if (!rows) {
+      rows = this.sql().exec<Room>("SELECT room, seq FROM ctx_cause WHERE gid = ?", gid).toArray().map((r) => ({ room: r.room, seq: r.seq }));
+      for (const x of this.extra(gid)) {
+        const cur = rows.find((r) => r.room === x.room);
+        if (!cur) rows.push({ room: x.room, seq: x.seq });
+        else if (x.seq > cur.seq) cur.seq = x.seq;
+      }
+      rows.sort(byRoom);
+      this.m.set(gid, rows);
+    }
     return rows;
   }
 
