@@ -4,7 +4,7 @@ import { refOf } from "../chat";
 import type { Core } from "../core";
 import { adapterFor, dispatchSession, issueRead, sessionTarget, type GrantAdvices, type GrantPoints } from "../ctx/grant-points";
 import { ctxSource } from "../ctx/mention";
-import { say } from "../prompts/book";
+import { agentBook, say } from "../prompts/book";
 import { openCard } from "./cards";
 import { wsGranted } from "./grant-link";
 import { mappingAllowed, roomMapping, sameWorkspace } from "./mapping-api";
@@ -51,7 +51,7 @@ function baseOf(hub: HxoaHub, conn: string): string {
 /** 派活 (经切点 agent.session.dispatch, P12): 第一次给网关接入的先经 agent.session.target 找它在哪; 发失败卡片照出, 标需要你看。 */
 async function send(core: Core, hub: HxoaHub, conn: string, x: In, card: ProgressCard): Promise<ProgressCard> {
   const g = x.grant;
-  const text = say(core.prompts, DISPATCH, { name: g.name, issue: String(x.issue), title: card.title ?? "", url: card.url ?? "", note: x.text });
+  const text = say(agentBook(core.prompts, g), DISPATCH, { name: g.name, issue: String(x.issue), title: card.title ?? "", url: card.url ?? "", note: x.text });
   try {
     const first = !hub.mappings.session(g.id) && !(await adapterFor(core, g.product)).manualSession(g.target);
     const target = first ? (await sessionTarget(core, { grant: g })).target : undefined;

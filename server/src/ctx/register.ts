@@ -32,7 +32,7 @@ import { bearerOf, mintSecret, sha256 } from "../auth";
 import { CODE_CONFLICT, CODE_FORBIDDEN } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, json, readJson } from "../http";
-import { say } from "../prompts/book";
+import { agentBook, say } from "../prompts/book";
 import { ctxRooms, scopeText } from "./access";
 import { ERR_CTX_PRODUCT, ERR_CTX_SCOPE } from "./constants";
 import { type GrantPoints, issueGrant } from "./grant-points";
@@ -162,7 +162,7 @@ export const injectCore =
   async ({ grant, handoff, cause }: P<"agent.handoff.inject">["in"]): Promise<P<"agent.handoff.inject">["out"]> => {
     if (!handoff || handoffBlank(handoff)) return { text: "" };
     const updated = new Date(handoff.updated).toISOString().slice(0, 16).replace("T", " ");
-    return { text: say(core.prompts, HANDOFF_PROMPT, { name: grant.name, updated: `${updated} UTC`, body: handoffText(handoff), reset: cause === "reset" ? "1" : "" }).trim() };
+    return { text: say(agentBook(core.prompts, grant), HANDOFF_PROMPT, { name: grant.name, updated: `${updated} UTC`, body: handoffText(handoff), reset: cause === "reset" ? "1" : "" }).trim() };
   };
 
 /** 接入语里拼的交接包一段 (代发接入说明与桥接重置都走这里); 切面出错不挡接入。 */

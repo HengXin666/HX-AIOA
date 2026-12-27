@@ -1,6 +1,8 @@
 import { API_V1 } from "./constants";
 import { checkPrompt, promptDef, promptSections, PROMPT_DEFS, type PromptDef, type PromptId } from "./prompts";
 import { CONNECT_SPECS, type ConnectRoute } from "./connect-prompt";
+import { AGENT_KIND_CAPS, FEATURED_PRODUCTS, OTHER_PRODUCT, type AgentFamily, type AgentKind, type AgentFeatured } from "./agent-kinds";
+import { CLOUD_PRODUCT_TITLE, CTX_PRODUCT_PROMPT, CTX_PRODUCT_TITLE, type AgentProduct, type CloudProduct, type CtxProduct } from "./ctx";
 
 // 提示词特化模型 (#1780, 设计 docs/design/spec-model.md): 模型 = 对一组具名步骤每步选一份实现; 步骤是一份提示词整份, 或分节提示词的一节 (如 connect-parts 的 bot 节)
 // 默认模型全部 core; 内置预设 (只读) 与用户的 B 模型都 extends 一个父模型, 只存改了的步 (diff), 还原一步 = 删掉这步的 diff
@@ -11,6 +13,7 @@ export const PATH_PROMPT_MODEL = `${API_V1}/prompt-models/{id}`;
 export const PATH_PROMPT_MODEL_STEP = `${API_V1}/prompt-models/{id}/steps/{step}`;
 export const PATH_PROMPT_MODEL_PREVIEW = `${API_V1}/prompt-models/{id}/preview`;
 export const PATH_PROMPT_MODEL_ACTIVE = `${API_V1}/prompt-model-active`;
+export const PATH_PROMPT_VENDOR_STEP = `${API_V1}/prompt-vendors/{vendor}/steps/{step}`;
 
 export const SPEC_DEFAULT = "default";
 export const SPEC_HARK = "hark";
@@ -26,12 +29,14 @@ export type SpecStepKey = string;
 export type SpecStep = { key: SpecStepKey; prompt: PromptId; section?: string; title: string };
 /** 一步的实现: 整段正文; 内置预设可以写 append (接在父模型这一步后面), 用户的 B 模型只存 text。 */
 export type SpecImpl = { text?: string; append?: string; at: number; by: string };
-export type SpecModel = { id: string; name: string; extends: string | null; builtin: boolean; note: string; steps: Record<SpecStepKey, SpecImpl> };
+// vendor: 按厂商改时自动建的模型记着它是哪个厂商的 (#2049), 只有这个厂商用它
+export type SpecModel = { id: string; name: string; extends: string | null; builtin: boolean; note: string; steps: Record<SpecStepKey, SpecImpl>; vendor?: string };
 /** 存储里的形状 (只有用户模型与当前选中, 内置预设随代码走). */
-export type SpecSaved = { active: string; models: SpecModel[] };
+// vendors: 厂商 -> 模型 (#2049); 没绑的厂商走 DEFAULT_VENDORS, 再走 active (旧的全局选中)
+export type SpecSaved = { active: string; models: SpecModel[]; vendors?: Record<string, string> };
 /** 失效的一步: 提示词或节没了, 或与现在的写法对不上; 不生效, 列出来. */
 export type SpecStale = { model: string; step: SpecStepKey; reason: string };
-export type SpecModelsState = { active: string; presets: SpecModel[]; models: SpecModel[]; steps: SpecStep[]; stale: SpecStale[] };
+export type SpecModelsState = { active: string; presets: SpecModel[]; models: SpecModel[]; steps: SpecStep[]; stale: SpecStale[]; vendors: Record<string, string> };
 /** 预览: 这个模型下每种接法拼好的接入语, 加它改了的每一步的生效正文. */
 export type SpecPreview = { model: string; chain: string[]; routes: { route: ConnectRoute; title: string; prompt: PromptId; text: string }[]; changed: { step: SpecStepKey; title: string; from: string; text: string }[]; step?: { key: SpecStepKey; text: string } };
 export type SpecModelsFrame = { t: "prompt-models"; state: SpecModelsState };
@@ -185,3 +190,55 @@ export function checkSpecCreate(saved: SpecSaved, body: SpecCreate): string | nu
 export const SPEC_PREVIEW_ROUTES: readonly ConnectRoute[] = ["local", "cloud-user", "cloud-poll", "cloud-push"];
 export const specRoutePrompt = (r: ConnectRoute): PromptId => CONNECT_SPECS[r].prompts.new;
 
+
+// ---- 按厂商特化 (#2049, 设计 #2049 方案 C): 提示词页左边选厂商, 右边只列这个厂商会收到的提示词; 改了只对这个厂商生效 ----
+
+/** 厂商键: `local:codex` / `cloud:hark`; 种类决定哪一边, 没写产品的归 other。 */
+export type VendorKey = `${AgentFamily}:${string}`;
+export const vendorKey = (family: AgentFamily, product: AgentProduct | undefined): VendorKey => `${family}:${product ?? OTHER_PRODUCT}`;
+export const agentVendor = (g: { kind: AgentKind; product?: AgentProduct | undefined }): VendorKey => vendorKey(AGENT_KIND_CAPS[g.kind].family, g.product);
+export function parseVendor(key: string): { family: AgentFamily; product: AgentProduct } | null {
+  const [f, p] = key.split(":");
+  return (f === "local" || f === "cloud") && p ? { family: f, product: p as AgentProduct } : null;
+}
+export const vendorName = (key: string): string => {
+  const v = parseVendor(key);
+  return (v && (v.family === "cloud" ? CLOUD_PRODUCT_TITLE[v.product as CloudProduct] : CTX_PRODUCT_TITLE[v.product as CtxProduct])) || key;
+};
+/** 页面左栏的厂商: 单独展示的产品, 加上已经绑了模型的。 */
+export function vendorList(featured: AgentFeatured = FEATURED_PRODUCTS, bound: readonly string[] = []): { family: AgentFamily; keys: VendorKey[] }[] {
+  return (["cloud", "local"] as const).map((family) => {
+    const keys = featured[family].map((p) => vendorKey(family, p));
+    for (const b of bound) if (b.startsWith(`${family}:`) && !keys.includes(b as VendorKey)) keys.push(b as VendorKey);
+    return { family, keys };
+  });
+}
+
+// 预设的绑定: Hark 特化只给 Hark (旧版是全局选中, 选了它所有厂商都吃; 现在只对 Hark)
+export const DEFAULT_VENDORS: Readonly<Record<string, string>> = { [vendorKey("cloud", "hark")]: SPEC_HARK };
+
+/** 这个厂商用哪个模型: 自己绑的 > 预设绑定 > 旧的全局选中; 模型没了回默认。 */
+export function vendorModel(saved: SpecSaved, key: string): string {
+  const id = saved.vendors?.[key] ?? DEFAULT_VENDORS[key] ?? saved.active;
+  return allModels(saved).some((m) => m.id === id) ? id : SPEC_DEFAULT;
+}
+
+const PARTS = "connect-parts";
+const BOT_PARTS = ["bot", "task", "setup", "listen", "keep"].map((s) => stepKey(PARTS, s));
+// 云 Agent (用户触发) 收到的: 网页指引与它拼的片段, 代发的接入说明, 劝导, 交接包, 转来的 @ 与派活, 初始化与版本补发, 两份指南
+const CLOUD_STEPS: readonly SpecStepKey[] = [CONNECT_SPECS["cloud-user"].prompts.new, ...BOT_PARTS, "agent-connect-deliver", "agent-connect-nudge", "agent-handoff", "agent-mention-forward", "agent-dispatch", "agent-init", "agent-init-delta", "agent-kb-guide", "agent-hark-guide"];
+/** 这个厂商会收到的步: 本地按产品的接入语 (通用骨架带片段, 专用写法只嵌任务段), 云按用户触发的一套; 只列注册表里还在的。 */
+export function vendorSteps(key: string): SpecStepKey[] {
+  const v = parseVendor(key);
+  if (!v) return [];
+  const own = CTX_PRODUCT_PROMPT[v.product as CtxProduct] ?? CTX_PRODUCT_PROMPT.other;
+  const keys = v.family === "cloud" ? CLOUD_STEPS : own === CONNECT_SPECS.local.prompts.new ? [own, ...BOT_PARTS, "agent-kb-guide"] : [own, stepKey(PARTS, "task"), "agent-kb-guide"];
+  return keys.filter((k) => !!specStep(k));
+}
+
+/** 这个厂商的模型链上改过的步 (默认模型之外), 与它是哪个模型改的。 */
+export function vendorChanged(saved: SpecSaved, key: string): { step: SpecStepKey; from: string }[] {
+  const chain = modelChain(allModels(saved), vendorModel(saved, key)).filter((m) => m.id !== SPEC_DEFAULT);
+  const seen = new Set<string>();
+  return chain.flatMap((m) => Object.keys(m.steps).filter((s) => !seen.has(s) && seen.add(s)).map((step) => ({ step, from: m.id })));
+}

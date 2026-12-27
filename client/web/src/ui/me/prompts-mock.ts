@@ -10,7 +10,12 @@ import {
   PATH_PROMPT_ASSEMBLED,
   PATH_PROMPT_MODEL_ACTIVE,
   PATH_PROMPT_MODELS,
+  PATH_PROMPT_VENDOR_STEP,
   PATH_PROMPTS,
+  FEATURED_PRODUCTS,
+  vendorList,
+  vendorModel,
+  vendorName,
   promptDef,
   promptPreview,
   PROMPT_DEFS,
@@ -78,7 +83,25 @@ function previewOf(model: string, def: PromptDef): string {
   const route = connectRouteOfPrompt(def.id);
   return route ? connectText((x) => textIn(model, x), def.id, route, samples(def)) : promptPreview(textIn(model, def.id), def);
 }
-const modelsState = (): SpecModelsState => ({ active: spec.active, presets: [...SPEC_PRESETS], models: spec.models, steps: [...SPEC_STEPS], stale: specStale(spec, base) });
+const vendorsOf = () => Object.fromEntries(vendorList(FEATURED_PRODUCTS, Object.keys(spec.vendors ?? {})).flatMap((g) => g.keys).map((k) => [k, vendorModel(spec, k)]));
+const modelsState = (): SpecModelsState => ({ active: spec.active, presets: [...SPEC_PRESETS], models: spec.models, steps: [...SPEC_STEPS], stale: specStale(spec, base), vendors: vendorsOf() });
+const VENDOR_RE = new RegExp(`^${PATH_PROMPT_VENDOR_STEP.replace("{vendor}", "([^/]+)").replace("{step}", "([^/]+)")}$`);
+// 按厂商改一步 (#2049): 同服务端 putVendorStep, 第一次改建它自己的模型并绑上
+function vendorRoute(vendor: string, step: string, init?: RequestInit): unknown {
+  let own = spec.models.find((m) => m.vendor === vendor && spec.vendors?.[vendor] === m.id);
+  if (init?.method === "DELETE") {
+    if (!own?.steps[step]) return bad(`没有改过 ${step}`);
+    delete own.steps[step];
+    return { model: own, state: modelsState() };
+  }
+  if (!own) {
+    own = { id: `m_${Math.random().toString(36).slice(2, 10)}`, name: `${vendorName(vendor)} · 我改的`, extends: vendorModel(spec, vendor), builtin: false, note: "", steps: {}, vendor };
+    spec.models.push(own);
+    spec.vendors = { ...spec.vendors, [vendor]: own.id };
+  }
+  own.steps[step] = { text: body<{ text: string }>(init).text, at: Date.now(), by: "u1" };
+  return { model: own, state: modelsState() };
+}
 function modelPreview(id: string, asked: string | null): SpecPreview {
   const chain = modelChain(allModels(spec), id);
   const routes = SPEC_PREVIEW_ROUTES.map((route) => {
@@ -145,6 +168,8 @@ function itemOf(def: PromptDef): PromptItem {
 
 /** 只接提示词接口, 其余返回 undefined 交给别的假路由。 */
 export const promptsRoute: MockRoute = (path, init, url) => {
+  const v = VENDOR_RE.exec(path);
+  if (v) return vendorRoute(decodeURIComponent(v[1]!), decodeURIComponent(v[2]!), init);
   if (path === PATH_PROMPT_MODEL_ACTIVE || path === PATH_PROMPT_MODELS || path.startsWith(`${PATH_PROMPT_MODELS}/`)) return modelsRoute(path, init, url);
   if (path === PATH_PROMPTS) return { prompts: (PROMPT_DEFS as readonly PromptDef[]).map(itemOf), stale: STALE };
   if (path === PATH_PROMPT_ASSEMBLED) return assembled(url.searchParams.has("plugin"));
