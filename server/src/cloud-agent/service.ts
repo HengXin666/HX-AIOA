@@ -1,35 +1,9 @@
 import {
-  CLOUD_AGENT_CODE,
-  CLOUD_AGENT_EVENTS,
-  CLOUD_AGENT_HEALTH_MS,
-  CLOUD_AGENT_MAX_GATEWAYS,
-  CLOUD_AGENT_MAX_MESSAGE_LIMIT,
-  CLOUD_AGENT_MESSAGE_LIMIT,
-  CLOUD_AGENT_TIMEOUT_MS,
-  cloudTimeoutText,
-  PATH_CLOUD_AGENT_HOOK,
-  type CloudAgent,
-  type CloudAgentAgentPatch,
-  type CloudAgentDirect,
-  type CloudAgentGateway,
-  type CloudAgentGatewayInput,
-  type CloudAgentGroup,
-  type CloudAgentGroupChange,
-  type CloudAgentGroupPatch,
-  type CloudAgentNotify,
-  type CloudAgentReply,
-  type CloudAgentSent,
-  type CloudAgentWorkspace,
-  type CloudMessage,
-  type CloudMessagePage,
-  cloudPageOf,
-  type CloudQuotaReport,
-  type CloudRun,
-  type CloudRunStatus,
-  CLOUD_AGENT_RUN_LIMIT,
-  CLOUD_AGENT_RUN_TIMEOUT_MS,
-  CLOUD_AGENT_RUN_WINDOW_MS,
-  normalizeQuotaReport, normalizeWorkspace,
+  CLOUD_AGENT_CODE, CLOUD_AGENT_EVENTS, CLOUD_AGENT_HEALTH_MS, CLOUD_AGENT_MAX_GATEWAYS, CLOUD_AGENT_MAX_MESSAGE_LIMIT, CLOUD_AGENT_MESSAGE_LIMIT,
+  CLOUD_AGENT_TIMEOUT_MS, cloudTimeoutText, PATH_CLOUD_AGENT_HOOK, type CloudAgent, type CloudAgentAgentPatch, type CloudAgentDirect, type CloudAgentGateway,
+  type CloudAgentGatewayInput, type CloudAgentGroup, type CloudAgentGroupChange, type CloudAgentGroupPatch, type CloudAgentNotify, type CloudAgentReply,
+  type CloudAgentSent, type CloudAgentWorkspace, type CloudMessage, type CloudMessagePage, cloudPageOf, type CloudQuotaReport, type CloudRun,
+  type CloudRunStatus, CLOUD_AGENT_RUN_LIMIT, CLOUD_AGENT_RUN_TIMEOUT_MS, CLOUD_AGENT_RUN_WINDOW_MS, normalizeQuotaReport, normalizeWorkspace
 } from "@hx-aioa/protocol";
 import type { Env } from "../env";
 import { seal, unseal } from "../gh/crypto";
@@ -77,15 +51,8 @@ const HOOK_ROTATE_MS = 24 * 60 * 60_000;
 export { KEEP_MS, sentAtIndex } from "./run-hub";
 // 旧表要补的列: 新装由 CREATE TABLE 一次建好, 升级时逐列 ALTER
 const HOOK_COLUMNS: Array<[string, string]> = [
-  ["hook_id", "TEXT"],
-  ["hook_secret", "TEXT"],
-  ["hook_secret_prev", "TEXT"],
-  ["hook_prev_until", "INTEGER"],
-  ["hook_url", "TEXT"],
-  ["notify", "INTEGER NOT NULL DEFAULT 0"],
-  ["hook_at", "INTEGER"],
-  ["hook_last_at", "INTEGER"],
-  ["hook_last_status", "TEXT"],
+  ["hook_id", "TEXT"], ["hook_secret", "TEXT"], ["hook_secret_prev", "TEXT"], ["hook_prev_until", "INTEGER"], ["hook_url", "TEXT"],
+  ["notify", "INTEGER NOT NULL DEFAULT 0"], ["hook_at", "INTEGER"], ["hook_last_at", "INTEGER"], ["hook_last_status", "TEXT"],
   // 订上了 run.started / run.failed (#1055): 1 订上, 0 网关不支持, NULL 没问过 (#1055 前注册的)
   ["hook_run", "INTEGER"],
 ];
