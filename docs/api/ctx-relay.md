@@ -12,7 +12,7 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 - hxoad 对每把在用令牌开一条 `GET /api/v1/ctx/stream?relay=1[&cursor=n]` WS, 鉴权就是这把令牌 (`Authorization: Bearer hxc_...`), 要 `read` 与 `listen` 权限; 不带 Upgrade 回 400。没有 `listen` 的令牌 (#1730) 在 hxoad 多带 `ro=1` 时也放行: 不打 listen 预设标签, 不收 `ctx_trigger`, hello 带 `listen: false`, 只收流 (同普通 `/ctx/stream`, 只要 `read`) 与 dirty 帧; 不带 `ro=1` 照旧 403 (旧 hxoad 不认 `listen: false`)。休眠 API, 心跳发 `PING_TEXT` 由 auto-response 回, 不唤醒 DO。
 - 帧 (都已按令牌范围, 读防护, 议题, `ctx.stream.match` / `agent.trigger.fire` 过滤):
   - `ctx_stream_hello { cursor, head, filter, heartbeatS, ask, relay: true, matchCore, listen? }`: `listen: false` 时副本的 `/ctx/listen` 回带副本头的 404 `relay_not_found`, CLI 当次回落 CF (由 CF 照旧回 403 缺少 listen 权限); `matchCore` 为真时切点 `ctx.stream.match` 对这把令牌只有 core (协议 `ctxStreamMatches`), 副本可照它答带过滤的流 (#21337)
-  - `ctx_stream { events, cursor, head, gap?, more? }`: 令牌可读的所有群的新消息 (群尾巴), 连上先从 cursor 补发。不进这把令牌流的一条 (别的群, 看不到的议题) 推空批 `events: []`, `cursor` 是这一条的游标 (#1897): 副本流游标因此等于 Hub 全局头, `ctx/me` 与群尾巴 json 命中时 `head` 补成它, 与直读相同; 旧副本只推进流游标。
+  - `ctx_stream { events, cursor, head, gap?, more? }`: 令牌可读的所有群的新消息 (群尾巴), 连上先从 cursor 补发。不进这把令牌流的一条 (别的群, 看不到的议题) 推空批 `events: []`, `cursor` 是这一条的游标 (#1897): 副本流游标因此等于 Hub 全局头, `ctx/me` 与群尾巴 json 命中时 `head` 补成它, 与直读相同; 连上补发的一段全被过滤时也推一帧空批 (游标到全局头), 只订操作状态 / 回复到的令牌同样推; 旧副本只推进流游标。
   - `ctx_trigger { packet, text }`: listen 预设的触发 (同 `/ctx/listen`), `text` 是服务端渲染好的全文文本触发包; 连上先补发 cursor 之后积压的 (最多 `CTX_WS_BACKLOG`)。
   - `ctx_op { event }`, `ctx_ask { event }`: 同普通流。
   - `ctx_relay_dirty { what: "pdata" | "topics" | "room", room?, seq?, topic?, ts }`: 插件数据 (看板在待办插件里) / 议题 / 已有消息的正文 (改消息, 议题卡原地换内容) 变了。表情, 投票, 钉与回合临时帧不改外接读到的内容 (`CtxMsg` 与议题页里没有它们), 不推 (#1680)。

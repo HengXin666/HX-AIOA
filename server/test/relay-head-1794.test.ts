@@ -31,14 +31,14 @@ test("#1794 不进流的一条给读副本推空批, 游标等于直读的 head;
   const by = { source: { id: "user:u_b", name: "u_b", type: "user" }, by: "u_b" } as never;
   const post = (channel: string, title: string) => t.core.pipeline.fromInput({ kind: "event", channel, data: { severity: "info", title } } as never, by, ROUTE);
   const r = await ctx.store.issue("u_in", { kind: "local", name: "Codex", scope: { kind: "project", id: "j:a" }, perms: ["read", "listen", "send"] as never, ttlMs: 9e9 });
-  const conn = async (relay: boolean) => {
+  const conn = async (relay: boolean, cursor?: number) => {
     const ws = { frames: [] as Record<string, any>[] } as WebSocket & { frames: Record<string, any>[] };
     Object.assign(ws, { send: (x: string) => void ws.frames.push(JSON.parse(x)), close() {}, deserializeAttachment: () => ({ ctx: r.grant.id, stream: {}, ...(relay ? { relay: true } : {}) }) });
     const o = await relayOpen(t.core, r.grant, new URL(`${BASE}/api/v1/ctx/stream?relay=1`));
     host.acceptWebSocket(ws, [CTX_STREAM_TAG, STREAM_TAG_PREFIX + r.grant.id, ...(relay ? o.relay!.tags : [])]);
     const sub = await o.open({}, "ws");
     assert.ok(typeof sub !== "string");
-    await ctx.stream.attach(ws, sub, await t.core.store.head(), relay, relay && !!o.relay!.attach);
+    await ctx.stream.attach(ws, sub, cursor ?? (await t.core.store.head()), relay, relay && !!o.relay!.attach);
     return ws;
   };
   await post(G1, "开头");
@@ -61,4 +61,12 @@ test("#1794 不进流的一条给读副本推空批, 游标等于直读的 head;
   const got = rel.frames.slice(k).filter((f) => f.t === "ctx_stream");
   assert.equal(got.length, 1);
   assert.deepEqual(got[0]!.events.map((e: { seq: number }) => e.seq), [mine.seq]);
+  // 同类入口: 副本断线重连, 补发的一段全被过滤 (只有别的群) 也推空批, 游标直接到全局头; 普通流连接照旧不推
+  const from = await t.core.store.head();
+  const far = await post(G2, "断线时别的群");
+  const back = await conn(true, from);
+  const quiet = await conn(false, from);
+  await flush();
+  assert.deepEqual(back.frames.filter((f) => f.t === "ctx_stream"), [{ t: "ctx_stream", events: [], cursor: far.seq, head: far.seq }]);
+  assert.deepEqual(quiet.frames.filter((f) => f.t === "ctx_stream"), [], "普通流连接补发为空不推");
 });
