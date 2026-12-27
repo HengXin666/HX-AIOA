@@ -4,10 +4,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
 
 export const OUT = "cli/src/agents-compose.gen.mjs";
-const HEAD = "// 由 tools/gen-agents-compose.ts 从 protocol/src/v1/agents-mirror.ts 与 agent-swap.ts 打包 (pnpm run gen:agents), 不要手改; 与主 DO 合成人员池, 服务端自动换人是同一份代码 (#1803, #1853)\n";
+const HEAD = "// 由 tools/gen-agents-compose.ts 从 protocol/src/v1/agents-mirror.ts 与 agent-swap.ts 打包 (pnpm run gen:agents), 不要手改; 与主 DO 合成人员池与桥接监控, 服务端自动换人是同一份代码 (#1803, #1853, #2014)\n";
 
 export async function render(): Promise<string> {
-  const r = await build({ stdin: { contents: 'export { composeAgents } from "./protocol/src/v1/agents-mirror";\nexport { dispatchFailCore, swapCandidates, swapCause } from "./protocol/src/v1/agent-swap";\nexport { pickBlock, pickTier } from "./protocol/src/v1/agent-pick";', resolveDir: ".", loader: "ts" }, bundle: true, format: "esm", platform: "neutral", target: "es2022", write: false, legalComments: "none", charset: "utf8" });
+  const r = await build({ stdin: { contents: 'export { composeAgents } from "./protocol/src/v1/agents-mirror";\nexport { dispatchFailCore, swapCandidates, swapCause } from "./protocol/src/v1/agent-swap";\nexport { pickBlock, pickTier } from "./protocol/src/v1/agent-pick";\nexport { ctxBridgesOf } from "./protocol/src/v1/agents-rows";', resolveDir: ".", loader: "ts" }, bundle: true, format: "esm", platform: "neutral", target: "es2022", write: false, legalComments: "none", charset: "utf8" });
   return HEAD + r.outputFiles[0]!.text;
 }
 

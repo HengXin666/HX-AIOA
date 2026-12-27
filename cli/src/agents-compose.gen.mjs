@@ -1,4 +1,4 @@
-// 由 tools/gen-agents-compose.ts 从 protocol/src/v1/agents-mirror.ts 与 agent-swap.ts 打包 (pnpm run gen:agents), 不要手改; 与主 DO 合成人员池, 服务端自动换人是同一份代码 (#1803, #1853)
+// 由 tools/gen-agents-compose.ts 从 protocol/src/v1/agents-mirror.ts 与 agent-swap.ts 打包 (pnpm run gen:agents), 不要手改; 与主 DO 合成人员池与桥接监控, 服务端自动换人是同一份代码 (#1803, #1853, #2014)
 // protocol/src/v1/constants.ts
 var API_V1 = "/api/v1";
 
@@ -604,6 +604,16 @@ function gatewayRowsOf(gw, ws, running, group2, platform) {
   const groups = ws.groups.map((g) => ({ gateway: gw.id, id: g.id, name: g.name, ...g.parentId ? { parentId: g.parentId } : {}, count: ws.agents.filter((a) => a.groupId === g.id).length }));
   return { rows: rows2, groups };
 }
+function ctxBridgesOf(list, now) {
+  const bridges = list.filter((g) => g.expires > now).map((g) => {
+    const l = g.last;
+    const { state, reason } = ctxBridgeState(g, l, now);
+    const lastActive = Math.max(g.used ?? 0, g.joined ?? 0, g.delivered ?? 0, l?.at ?? 0, l?.done ?? 0);
+    return { id: g.id, name: g.name, gateway: g.gateway, agentId: g.agentId, room: g.room, ...g.topic ? { topic: g.topic } : {}, state, ...reason ? { reason } : {}, ...l ? { task: { seq: l.seq ?? 0, at: l.at } } : {}, lastActive, expires: g.expires, ...g.noWorkspace ? { noWorkspace: true } : {} };
+  });
+  bridges.sort((a, b) => b.lastActive - a.lastActive);
+  return { bridges, now };
+}
 function agentBridgeOf(g, now) {
   const l = g.last;
   const { state, reason } = ctxBridgeState(g, l, now);
@@ -864,6 +874,7 @@ function dispatchFailCore(x) {
 var SWAP_NONE = { candidate: "没有不忙, 额度够, 不在别的桥接里的", skip: "切点放弃换人", spent: `已自动换过 ${AUTO_SWAP_MAX} 次`, base: "服务刚重启还没收到过外接令牌请求, 下一轮对账再换" };
 export {
   composeAgents,
+  ctxBridgesOf,
   dispatchFailCore,
   pickBlock,
   pickTier,
