@@ -1,6 +1,7 @@
 // arch-patrol 的规则自测: node tools/arch-patrol.mjs --self-test 调用; 每条规则一个小样本, 改规则先改这里看它失败
 import { agentMetrics, productHits } from "./agent.mjs";
 import { aopMetrics, corePoints, grantKeys, opPoints, topKeys } from "./aop.mjs";
+import { docCalls, docPaths, docsMetrics, relPath, UPSTREAM_MARK } from "./docs.mjs";
 import { dupMetrics, ownedBy } from "./dup.mjs";
 import { pluginMatrix, sizeMetrics } from "./plugins.mjs";
 import { pollMetrics, webPollAt } from "./poll.mjs";
@@ -8,7 +9,7 @@ import { diff, summary } from "./report.mjs";
 import { blankComments, evalNum, Repo } from "./repo.mjs";
 import { matches, relayPaths, routeMetrics, twinsOf } from "./routes.mjs";
 import { agentRouteMetric } from "./routes-op.mjs";
-import { androidCallerPaths, handlerOf, resolveExpr, tsCallerPaths } from "./routes-scan.mjs";
+import { androidCallerPaths, collectConsts, handlerOf, resolveAll, resolveExpr, tsCallerPaths } from "./routes-scan.mjs";
 
 const mem = (o) => new Repo("", new Map(Object.entries(o)));
 const AOP_SRC = 'export const AOP_POINTS = {\n  // 注释 "x.y": 不算\n  "agent.a.b": { core: "core:x { y }" },\n  "push.decide": {\n    run: "server",\n  },\n};\n';
@@ -129,8 +130,13 @@ export function selfTest() {
       const c = tsCallerPaths(mem({ "tools/e2e-x.mjs": 'const ROOMS = `${V1}/ctx/rooms`;\nconst room = () => `${ROOMS}/${enc(G)}`;\nawait api("POST", `${room()}/messages`, {});\n' }), ["tools/e2e-x.mjs"], { V1: "/api/v1", ROOMS: "/api/v1/ctx/rooms" });
       return c.has("/api/v1/ctx/rooms/{x}/messages") && c.get("/api/v1/ctx/rooms/{x}/messages")[0] === "tools/e2e-x.mjs:3";
     })()],
+    ["常量别名: const A = B; 取 B 的值", resolveAll(collectConsts(mem({ "p.ts": 'export const B = "/api/v1/b";\nexport const A = B;\nexport const C = B.length;\n' }), ["p.ts"])).A === "/api/v1/b" && !("C" in resolveAll(collectConsts(mem({ "p.ts": 'export const B = "/api/v1/b";\nexport const C = B.length;\n' }), ["p.ts"])))],
+    ["文档路径: 占位, 查询参数, 可选段, 末尾 /... 前缀", docPaths("/api/v1/ctx/agents[?quota=1][&pick=1]").join() === "/api/v1/ctx/agents" && docPaths("/api/v1/sources[/{id}]").join() === "/api/v1/sources,/api/v1/sources/{x}" && docPaths("/api/v1/x/{群}/y/<号>`").join() === "/api/v1/x/{x}/y/{x}" && docPaths("/api/v1/hooks/github/...").join() === "/api/v1/hooks/github/{x}"],
+    ["简写 .../x 接上一条: 首段重合处接上, 单个字面段换末段, 其余接后面", relPath("/api/v1/chats/{x}/agents", "/agents/{keyId}/rotate") === "/api/v1/chats/{x}/agents/{keyId}/rotate" && relPath("/api/v1/s/{x}/accept", "/decline") === "/api/v1/s/{x}/decline" && relPath("/api/v1/gh/issues/{x}/{x}", "/{number}/sub") === "/api/v1/gh/issues/{x}/{x}/{number}/sub"],
+    ["文档写法: 多个方法拆开, 未实现小节标 draft", ((c) => c.length === 3 && c[0].method === "GET" && c[1].method === "PATCH" && !c[0].draft && c[2].draft)(docCalls("## 1\n`GET|PATCH /api/v1/a`\n## 2 (未实现)\n- `POST /api/v1/zz`\n"))],
+    ["文档对照: 方法不对算对不上, 上游标记的整篇不算, 没提到的路由算没文档", ((m) => m.apiStale.value === 1 && m.apiStale.items[0].startsWith("DELETE /api/v1/a docs/api/x.md:2") && m.apiUndocumented.items.some((i) => i.startsWith("POST /api/v1/b/{id}")) && !m.apiUndocumented.items.some((i) => i.startsWith("GET /api/v1/a ")))(docsMetrics(mem({ ...Object.fromEntries(tree.all.map((f) => [f, tree.read(f)])), "docs/api/x.md": "- `GET /api/v1/a`\n- `DELETE /api/v1/a`\n", "docs/features/up.md": `${UPSTREAM_MARK}\n\`GET /api/v1/nope\`\n` })).metrics)],
     ["常量模板解析", resolveExpr("`${API}/x`", { API: "/api/v1" }) === "/api/v1/x" && resolveExpr("`${NOPE}/x`", {}, true) === null],
-    ["路由: 有调用方的不算死接口, 没有的算", routes.total.value === 18 && routes.dead.items.some((i) => i.startsWith("POST /api/v1/b/{id}")) && !routes.dead.items.some((i) => i.startsWith("GET /api/v1/a "))],
+    ["路由: 有调用方的不算死接口, 没有的算", routes.total.value === 19 && routes.dead.items.some((i) => i.startsWith("POST /api/v1/b/{id}")) && !routes.dead.items.some((i) => i.startsWith("GET /api/v1/a "))],
     ["写死分发的入口不算死接口", routes.dead.external.length > 0 && !routes.dead.items.some((i) => i.includes(":0"))],
     ["路由助手按自己编正则数, 群/ctx 双份成对", routes.mechanisms.helpers === 1 && routes.twins.value === 1],
     ["群/ctx 成对: 同一文件挂同一个处理函数 (只换适配器) 算共用, 不同函数或不同文件算两份", (() => {

@@ -37,6 +37,8 @@
 | `GET /api/v1/cloud-agent/gateways/{id}/accounts` | `CloudAccountList {groups, accounts}`: 云端 `/accounts` 并上工作区 |
 | `PATCH /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}` | `{name?, groupId?, pinned?}` 改账号名 / 分组 / 置顶, 写回云端 metadata (带基线 rev, 落后重读重放一次, #975), 返回改后的 `CloudAccount` |
 | `GET /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/quota` | 这个账号的额度 `CloudAccountQuota`; 顺带判额度预警与同组切换 (#894) |
+| `GET /api/v1/cloud-agent/gateways/{id}/account-quotas?ids=<账号 id,...>` | 一次问多个账号的额度 → `CloudAccountQuotas {quotas}` (网页上手页用), 读到的读数记进额度读数簿; Worker 带 `X-Aioa-Gw-Next` 时回包头交下一次的出网清单 (#23241) |
+| `POST /api/v1/cloud-agent/gateways/{id}/account-quotas` | 内部: 只认 Worker 带 `X-Aioa-Gw-Fill` 交回的代取结果, 在这些结果的作用域里照 GET 原路答; 不带这个头 404 |
 | `GET /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/proxy` | `{proxy: {mode, host?, port?}}` 当前出口 |
 | `POST /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/proxy/rotate` | 随机换一个可用 IP → `{proxy, probed, removed}` |
 | `POST /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/projects` | `{title?}` 新开会话 → `{id, kind, title}`; 上游 403 时同样自动换 IP 重试 |

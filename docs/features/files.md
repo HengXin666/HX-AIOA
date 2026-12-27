@@ -40,7 +40,7 @@
 
 1. `POST /api/v1/files` `{ name, size, mime?, channel? }` → `{ file: FileRef, upload, expires }`。主人可传任意群 (默认备忘); 成员只能传自己所在的群; Agent 只能传自己的群。
 2. `PUT {upload}`, 请求体为文件字节, 必须带 `Content-Length` 且不大于登记的大小。
-   超过 95 MB 时登记结果多一个 `chunks: { size, count }`: 第 i 片 (从 0 开始) `PUT {upload}&i=<i>`, 回 `{ receipt }`; 全部传完后 `POST /api/v1/files/{id}/commit { receipts }` (按序号排好, 上传者或主人)。超过 256 片 (约 4.75 GB) 时服务端先每 256 片向 Drive fold 成一个聚合回执再提交, 10 GB 约 540 片 = 3 次 fold + 1 次 commit, 不超 Drive 的 CPU (#157)。分片票据 24 小时有效, 里面带着 Drive 的上传票据, Worker 收到分片直接转给 Drive, 不唤醒 DO。安卓每片最多试 3 次, 429 / 503 按 `Retry-After` 等; 分片上传的大文件不拷进本机缓存。
+   超过 95 MB 时登记结果多一个 `chunks: { size, count }`: 第 i 片 (从 0 开始) `PUT {upload}&i=<i>` (`upload` 是 `/api/v1/files/{id}/chunk?ticket=...`, 票据鉴权不带令牌, Worker 直接转给 Drive), 回 `{ receipt }`; 全部传完后 `POST /api/v1/files/{id}/commit { receipts }` (按序号排好, 上传者或主人)。超过 256 片 (约 4.75 GB) 时服务端先每 256 片向 Drive fold 成一个聚合回执再提交, 10 GB 约 540 片 = 3 次 fold + 1 次 commit, 不超 Drive 的 CPU (#157)。分片票据 24 小时有效, 里面带着 Drive 的上传票据, Worker 收到分片直接转给 Drive, 不唤醒 DO。安卓每片最多试 3 次, 429 / 503 按 `Retry-After` 等; 分片上传的大文件不拷进本机缓存。
 3. 发消息时带上 `file: <id>`: 长连接 `send` 帧, 或 `POST /api/v1/messages`。文件必须已传完, 且是发送者能读的群里的。只发文件时正文写 `[文件] 名字`。
 4. `GET /api/v1/files/{id}/link` → `{ url, expires }`, 能读这个群的人才能换; `GET {url}` 下载, 支持 `Range`。
 5. `DELETE /api/v1/files/{id}`: 主人, 上传者或群管理员。`GET /api/v1/files` (主人): 总用量。
