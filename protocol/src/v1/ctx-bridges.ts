@@ -1,5 +1,5 @@
 // 桥接 Agent 监控 (#998 片5): 调度方一查看到每个桥接 Agent 在哪个群 / 议题, 接的哪条活, 状态与最后活动
-import { ctxBridgeTurnOpen, PATH_CTX, type CtxBridgeRow } from "./ctx";
+import { ctxBridgeTurnOpen, MENTION_REASON, PATH_CTX, type CtxBridgeRow } from "./ctx";
 import { wsBlockLine } from "./ws-ready";
 
 export const PATH_CTX_BRIDGES = `${PATH_CTX}/bridges`;
@@ -37,3 +37,8 @@ export function ctxBridgeState(g: { id?: string; joined?: number; delivered?: nu
   if (ctxBridgeTurnOpen(last, now)) return { state: "working", ...(last.live ? { reason: last.live } : {}) };
   return last.state === "forwarded" ? { state: "timeout" } : { state: "idle" };
 }
+
+// 切点 agent.topic.follow 的 core (#2075): 在这个议题发过言又没在跑的桥接 Agent 跟回来
+export const ctxTopicFollowCore = (x: { spoke: boolean; idle: boolean }): { follow: boolean } => ({ follow: x.spoke && x.idle });
+/** 议题范围的 Agent 在别的议题里被 @ (#2075): 写明它现在在哪个议题, 议题没了照旧一句。 */
+export const mentionTopicReason = (t?: { id: number; title: string }): string => (t ? `它现在只在议题#${t.id}「${t.title}」里干活, 去那里 @ 它` : MENTION_REASON.topic);
