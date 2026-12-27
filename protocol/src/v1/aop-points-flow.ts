@@ -57,6 +57,17 @@ export const AOP_POINTS_FLOW = {
     core: "core:topic-ref (server/src/topic/api.ts, 按群读权限过滤)",
     issue: "#1782",
   },
+  // 发消息时的光秃 #号 (#2063): bare 是正文里光秃 #号 的候选 (协议 bareTopicNums); core 只留本群议题的号 (内存议题表, 不读库), 回包带回给发的人提示写 议题#N; 插件可再筛或清空
+  "topic.ref.lint": {
+    run: "server",
+    sync: true,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_ROOM,
+    input: { grant: ctx("CtxGrant"), room: ctx("string"), text: ctx("string"), bare: list("number[]") },
+    output: { bare: list("number[]") },
+    core: "core:topic-bare (server/src/ctx/send.ts, 只留本群议题号)",
+    issue: "#2063",
+  },
   // 群 / 项目继承的 Git 仓库 (#845): place 是群所在位置 (项目层时 channel 为空); core: 不给 (内核不点名插件), hxoa 插件按映射 (群 > 域 > 项目) 给 GitHub 远端
   "repo.inherit": {
     run: "server",
