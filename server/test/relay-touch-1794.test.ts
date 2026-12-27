@@ -119,3 +119,31 @@ test("#1794 touchedOf: 外接读到的一样不推, 只改 ts 或正文推这条
   assert.equal(touchedOf(ev, { ...ev, seq: 9 })?.seq, 7);
   assert.notEqual(ctxView(ev), ctxView({ ...ev, deleted: { at: 1, seq: 7, mode: "recall" } } as Envelope));
 });
+
+// 订阅一分钟一重算 (SUB_TTL): relay 订阅不带 rooms, 读得到的群是推到哪个群才补进来的 (widen); 重算后的新订阅还是空的,
+// 原来拿它和旧订阅比, 每分钟把推过的群全当成 "读不到了", 推 room + topics 整群作废, 副本的议题页与群尾巴一分钟一丢
+test("#1794 订阅过期重算: 读得到的群没变不推 room / topics", async () => {
+  const { post, step } = await setup();
+  const real = Date.now;
+  try {
+    Date.now = () => real() + 61_000;
+    const r = await step(() => post({ title: "过了一分钟" }));
+    assert.deepEqual(r.dirty.filter((f) => f.what === "room" || f.what === "topics" || f.what === "scope"), []);
+    assert.deepEqual(r.frames.filter((f) => f.t === "ctx_stream").length, 1, "新消息照常进流");
+  } finally {
+    Date.now = real;
+  }
+});
+
+test("#1794 订阅过期重算: 群真读不到了照旧推那个群的 room / topics", async () => {
+  const { t, post, step } = await setup();
+  t.chats.patchChat(G1, { ctx: false }); // 群主关了外接读
+  const real = Date.now;
+  try {
+    Date.now = () => real() + 61_000;
+    const r = await step(() => post({ title: "关了外接以后" }));
+    assert.deepEqual(r.dirty.filter((f) => f.what === "room" || f.what === "topics"), [room(), { t: "ctx_relay_dirty", what: "topics", room: G1, ts: undefined }]);
+  } finally {
+    Date.now = real;
+  }
+});
