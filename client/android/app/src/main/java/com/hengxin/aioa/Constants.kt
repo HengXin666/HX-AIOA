@@ -241,6 +241,10 @@ object Constants {
     const val GITHUB_HEATMAP_PATH = ApiPaths.PATH_GITHUB_HEATMAP
     const val GITHUB_TREND_PATH = ApiPaths.PATH_GITHUB_TREND
     const val GITHUB_BRANCHES_PATH = ApiPaths.PATH_GITHUB_BRANCHES
+    // GitHub 直连 hxoad (#1354 #2074, 照协议 protocol/src/v1/github-direct.ts; 不以 /api/ 开头, gen:paths 不生成): 路径前缀, 单次超时, 404 后多久不再试
+    const val GITHUB_DIRECT_PREFIX = "/v1/github"
+    const val GITHUB_DIRECT_TIMEOUT_MS = 4_000L
+    const val GITHUB_DIRECT_MISS_MS = 6 * 3_600_000L
     const val AUTH_LOGIN_PATH = ApiPaths.PATH_AUTH_LOGIN
     const val AUTH_REFRESH_PATH = ApiPaths.PATH_AUTH_REFRESH
     const val AUTH_LOGOUT_PATH = ApiPaths.PATH_AUTH_LOGOUT

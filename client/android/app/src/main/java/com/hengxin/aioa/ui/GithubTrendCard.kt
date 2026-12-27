@@ -19,17 +19,17 @@ import com.hengxin.hxui.KitSegment
 import com.hengxin.hxui.Paragraph
 import com.hengxin.hxui.Text
 import com.hengxin.hxui.KitRowGroup
-import com.hengxin.aioa.net.ApiCache
+import com.hengxin.hxui.kitToast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private const val CACHE_TREND = "gh-trend"
 private const val FOOT_SHOWN = 8
 
-/** 拉走势: 先显示磁盘缓存, 再带 ETag 问服务端 (没变 304), 按设备时区分天。 */
+/** 拉走势: 先显示磁盘缓存, 再先直连 hxoad, 不通再带 ETag 问 Hub (没变 304), 按设备时区分天。 */
 private suspend fun loadTrend(context: Context, onTrend: (GhTrend) -> Unit) = withContext(Dispatchers.IO) {
     val q = mapOf("tz" to java.util.TimeZone.getDefault().id)
-    ApiCache.get(context, CACHE_TREND, listOf(Constants.GITHUB_TREND_PATH), q) { body, _ ->
+    ghGet(context, CACHE_TREND, listOf(Constants.GITHUB_TREND_PATH), q) { body, _ ->
         val t = parseTrend(body)
         withContext(Dispatchers.Main) { onTrend(t) }
     }
@@ -50,13 +50,22 @@ fun TrendCard(gh: GithubState) {
     var weekly by rememberSaveable { mutableStateOf(false) }
     val s = if (weekly) t.weeks else t.days
     if (s.points.isEmpty()) return
-    TrendSection(s, weekly, { weekly = it; }, FOLD_TREND, if (t.done) "" else "正在补更早的 Issue / PR 与评论, 早些的格子可能偏少。")
+    // 同步状态 (#2074): 每次重组按此刻算, 落后几小时随时间变
+    val sync = ghTrendSync(t.syncedAt, t.errors, System.currentTimeMillis())
+    fun resync(): Unit = gh.sync { kitToast(it, error = true, retry = ::resync) }
+    TrendSection(s, weekly, { weekly = it; }, FOLD_TREND, if (t.done) "" else "正在补更早的 Issue / PR 与评论, 早些的格子可能偏少。", sync.failed.toSet()) {
+        TrendSyncTag(sync)
+        TrendSyncNotice(sync, t.errors, gh.syncing, ::resync)
+    }
     FootprintCard(t)
 }
 
 /** 走势一段: 小标题 + 范围切换, 数据卡, 可展开的详细图; GitHub 页与单仓库页共用。 */
 @Composable
-fun TrendSection(s: GhTrendSeries, weekly: Boolean, onWeekly: (Boolean) -> Unit, key: String, note: String = "") {
+fun TrendSection(
+    s: GhTrendSeries, weekly: Boolean, onWeekly: (Boolean) -> Unit, key: String, note: String = "",
+    failed: Set<String> = emptySet(), status: @Composable () -> Unit = {},
+) {
     val c = Aioa.colors
     var picked by rememberSaveable(key) { mutableIntStateOf(-1) }
     var detail by rememberSaveable(key) { mutableStateOf(false) }
@@ -64,12 +73,13 @@ fun TrendSection(s: GhTrendSeries, weekly: Boolean, onWeekly: (Boolean) -> Unit,
         KitSegment(listOf(false, true), weekly, { if (it) "12 周" else "14 天" }, { onWeekly(it); picked = -1 })
         Chip("详细", detail) { detail = !detail }
     }
+    status()
     if (detail) Card {
         val sel = picked.takeIf { it in s.points.indices } ?: s.points.lastIndex
         TrendPanel(s.points, weekly, picked, { picked = it }, key)
         Paragraph(trendLine(s.points[sel], weekly), c.text, 13)
     }
-    TrendCards(s.points, weekly, s.received)
+    TrendCards(s.points, weekly, s.received, failed)
     if (note.isNotEmpty()) Text(note, c.textSecondary, GH_META_SP)
 }
 

@@ -66,6 +66,26 @@ private fun rowJson(r: BotRow): JSONObject = JSONObject().put("id", r.id).put("l
     .put("last", java.time.Instant.ofEpochMilli(r.last).toString())
     .put("today", JSONObject().put("ms", r.todayMs).put("segs", JSONArray(r.segs.map { JSONArray().put(java.time.Instant.ofEpochMilli(it.first).toString()).put(java.time.Instant.ofEpochMilli(it.second).toString()) })))
 
+private fun tokenOf(o: JSONObject): OvToken {
+    val hs = o.optJSONArray("hosts") ?: JSONArray()
+    val w = o.optJSONObject("who")
+    val who = w?.keys()?.asSequence()?.associateWith { k -> w.getJSONObject(k).let { OvWho(it.optString("grant"), it.optString("name")) } }
+    return OvToken(o.getString("token"), o.getLong("exp"), (0 until hs.length()).map { hs.getJSONObject(it).let { h -> OvHost(h.getString("conn"), h.getString("name"), h.getString("base").trimEnd('/')) } }, who)
+}
+
+/** 总览只读令牌 (后台线程调用): 本机缓存到过期前 10 分钟, 否则向 Hub 换; 总览直连与 GitHub 直连 (#2074, `GithubDirect.kt`) 共用一把。 */
+fun overviewToken(context: Context, force: Boolean = false): OvToken? {
+    val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val c = prefs.getString(KEY_TOKEN, null)?.let { runCatching { tokenOf(JSONObject(it)) }.getOrNull() }
+    // 没有 who 的是 #1667 之前缓存的令牌: 换一次, 好拿到真名
+    if (!force && c != null && c.who != null && c.exp - System.currentTimeMillis() > RENEW_MS) return c
+    val r = Api.call(context, "GET", listOf(PATH_OVERVIEW_TOKEN))
+    val body = r.body ?: return null
+    if (r.error != null) return null
+    prefs.edit().putString(KEY_TOKEN, body.toString()).apply()
+    return tokenOf(body)
+}
+
 class DirectSource(private val context: Context) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val _status = MutableStateFlow(cached())
@@ -91,23 +111,7 @@ class DirectSource(private val context: Context) {
         job = null
     }
 
-    private fun token(force: Boolean): OvToken? {
-        val c = prefs.getString(KEY_TOKEN, null)?.let { runCatching { tokenOf(JSONObject(it)) }.getOrNull() }
-        // 没有 who 的是 #1667 之前缓存的令牌: 换一次, 好拿到真名
-        if (!force && c != null && c.who != null && c.exp - System.currentTimeMillis() > RENEW_MS) return c
-        val r = Api.call(context, "GET", listOf(PATH_OVERVIEW_TOKEN))
-        val body = r.body ?: return null
-        if (r.error != null) return null
-        prefs.edit().putString(KEY_TOKEN, body.toString()).apply()
-        return tokenOf(body)
-    }
-
-    private fun tokenOf(o: JSONObject): OvToken {
-        val hs = o.optJSONArray("hosts") ?: JSONArray()
-        val w = o.optJSONObject("who")
-        val who = w?.keys()?.asSequence()?.associateWith { k -> w.getJSONObject(k).let { OvWho(it.optString("grant"), it.optString("name")) } }
-        return OvToken(o.getString("token"), o.getLong("exp"), (0 until hs.length()).map { hs.getJSONObject(it).let { h -> OvHost(h.getString("conn"), h.getString("name"), h.getString("base").trimEnd('/')) } }, who)
-    }
+    private fun token(force: Boolean): OvToken? = overviewToken(context, force)
 
     private suspend fun loop() {
         var backoff = BACKOFF_MIN_MS

@@ -10,7 +10,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.Constants
-import com.hengxin.aioa.net.ApiCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -22,7 +21,7 @@ fun repoTrendCache(repo: String): String = CACHE_REPO_TREND + repo.replace('/', 
 
 private suspend fun loadRepoTrend(context: Context, repo: String, onTrend: (GhTrend) -> Unit) = withContext(Dispatchers.IO) {
     val q = mapOf("tz" to java.util.TimeZone.getDefault().id, "repo" to repo)
-    ApiCache.get(context, repoTrendCache(repo), listOf(Constants.GITHUB_TREND_PATH), q) { body, _ ->
+    ghGet(context, repoTrendCache(repo), listOf(Constants.GITHUB_TREND_PATH), q) { body, _ ->
         val t = parseTrend(body)
         withContext(Dispatchers.Main) { onTrend(t) }
     }
@@ -38,5 +37,6 @@ fun RepoTrendCard(repo: String, reload: Int) {
     var weekly by rememberSaveable { mutableStateOf(false) }
     val s = if (weekly) t.weeks else t.days
     if (s.points.isEmpty()) return
-    TrendSection(s, weekly, { weekly = it }, FOLD_REPO_TREND, "只算我在这个仓库的。")
+    // 没拿到的部分 (#2074) 同 GitHub 页: 对应的卡写 "没拿到"; 同步标签只在 GitHub 页走势上
+    TrendSection(s, weekly, { weekly = it }, FOLD_REPO_TREND, "只算我在这个仓库的。", ghTrendSync(t.syncedAt, t.errors, System.currentTimeMillis()).failed.toSet())
 }

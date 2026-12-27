@@ -47,6 +47,8 @@ data class GhTrend(
     val starred: List<GhFootprint>,
     val done: Boolean,
     val syncedAt: Long,
+    // 上一次拉取里没拿到的部分 (#2074), 空表示全拿到了
+    val errors: List<GhTrendErr> = emptyList(),
 )
 
 private fun objects(a: JSONArray?): List<JSONObject> = (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it) }
@@ -78,6 +80,7 @@ fun parseTrend(o: JSONObject): GhTrend = GhTrend(
     footprints(o.optJSONArray("starred")),
     o.optJSONObject("backfill")?.optBoolean("done") ?: false,
     o.optLong("syncedAt"),
+    objects(o.optJSONArray("errors")).map { GhTrendErr(it.optString("part"), it.optString("message")) },
 )
 
 /** 坐标轴上的日期: "2026-11-23" → "11-23"; 按周时同样取那周周一。 */
