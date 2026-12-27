@@ -9,13 +9,11 @@ import { guardedReader } from "./read";
 import type { CtxReq } from "./route";
 import { dayStartOf, hasQuantDay, putQuantDay, quantDays } from "./quant-day";
 
-// 按群调度统计 (#1159): 读时算, 一条 SQL 只走两个已有部分索引 (近 3 天落定的走 ctx_bridge_settled, 此刻开着的走 ctx_bridge_gopen), 不建表不加写入
-// 落定的 done >= at, 所以 "窗口内派出且已落定" 都在 done > since 里
+// 按群调度统计 (#1159): 读时算, 不建表不加写入; 落定的 done >= at, 所以 "窗口内派出且已落定" 都在 done > since 里
+// 读行 (#2065): 近 3 天落定的与开着的转发行读内存 (CtxStore.settledLong / openTurns, 同回执观测与派活没接成那份, 已叠好叠层), 不再每次整窗读 ctx_bridge
 const OPEN = new Set(["forwarded", "watching", "queued"]);
-export const ROWS_SQL = `SELECT room, gid, seq, state, at, done, reason FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE state IN ('replied', 'failed') AND done > ? AND at > ?
-  UNION ALL SELECT room, gid, seq, state, at, done, reason FROM ctx_bridge INDEXED BY ctx_bridge_gopen WHERE state IN ('forwarded', 'watching', 'queued')`;
-// 每日汇总 (#1736): 一天派出的行, 同样只走两个部分索引; 过完一天以上才记 (开着的都已落定或超时), 往回补到转发行还留着的 6 天前
-const DAY_SQL = `SELECT room, gid, seq, state, at, done, reason FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE state IN ('replied', 'failed') AND done >= ? AND at >= ? AND at < ?
+// 每日汇总 (#1736): 一天派出的行, 只走两个部分索引 (ctx_bridge_settled, ctx_bridge_gopen); 过完一天以上才记 (开着的都已落定或超时), 往回补到转发行还留着的 6 天前
+export const DAY_SQL = `SELECT room, gid, seq, state, at, done, reason FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE state IN ('replied', 'failed') AND done >= ? AND at >= ? AND at < ?
   UNION ALL SELECT room, gid, seq, state, at, done, reason FROM ctx_bridge INDEXED BY ctx_bridge_gopen WHERE state IN ('forwarded', 'watching', 'queued') AND at >= ? AND at < ?`;
 const SETTLE_DAYS = 2;
 const BACK_DAYS = 6;
@@ -45,10 +43,9 @@ function prevOf(core: Core, since: number): Record<string, number[]> | undefined
   return Object.fromEntries([...rooms].map((room) => [room, quantSum(days, from, to, DISPATCH_DAY_WIDTH, (r) => r === room)]));
 }
 
-/** 切点 dispatch.stats.read 的 core:bridge-window: 上面一条 SQL, 按群归总 (协议 dispatchStatsCount); 名字取群标题。 */
+/** 切点 dispatch.stats.read 的 core:bridge-window: 内存里窗口内的转发行, 按群归总 (协议 dispatchStatsCount); 名字取群标题。 */
 async function load(core: Core, x: { uid: string; since: number; now: number }): Promise<Loaded> {
-  // 叠上桥接叠层 (#1648): 库里 forwarded 实际已落定的按落定算, 窗口同上面 SQL
-  const rows = [...core.ctx.store.sql.exec<DispatchStatsRow & { gid: string; seq: number }>(ROWS_SQL, x.since, x.since).toArray(), ...core.ctx.store.vp.freshBase().filter((r) => OPEN.has(r.state) || (r.done > x.since && r.at > x.since))].map((r) => core.ctx.store.vp.over(r as never) as DispatchStatsRow).filter((r) => OPEN.has(r.state) || (r.done > x.since && r.at > x.since));
+  const rows = ([...core.ctx.store.settledLong(x.since), ...core.ctx.store.openTurns()] as DispatchStatsRow[]).filter((r) => OPEN.has(r.state) || (r.done > x.since && r.at > x.since));
   const rooms = [...dispatchStatsCount(rows, x.since, x.now)].map(([room, c]) => ({ room, name: core.chats.chat(room)?.title || room, ...c }));
   rooms.sort((a, b) => b.sent - a.sent || b.running - a.running || a.name.localeCompare(b.name));
   dispatchDaysFill(core, x.now);
