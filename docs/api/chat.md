@@ -157,3 +157,13 @@
 - 消息: `POST /api/v1/messages {text, html}`, `text` 仍必填 (通知, 列表摘要, 旧客户端用它)。
 - 事件 / 报告: `data.html`。
 - 上限 64KB。App 在沙箱 WebView 里渲染: 不执行脚本, 不联网 (样式写内联 `<style>`, 图片用 `data:`), 链接交给浏览器打开。聊天里内联显示 (最高 420dp, 可全屏), 总览点开整页显示。
+
+
+## 共享上下文 (#2127)
+
+群绑定的活规章 skill (约束规章: 能做, 不能做, 交付标准)。每层 (项目 / 域 / 群) 一份纯 Markdown `共享上下文/SKILL.md`, 正文存进主人的存储路由, 服务端只记修订与装载回执; `## 标题` 分节, 标题带 `(锁定)` 的节下层只读 (协议 `inherit.ts` 合成, 近层覆盖远层)。契约见 `protocol/src/v1/shared-context.ts`。
+
+- `GET /api/v1/chats/{channel}/context`: `ContextView` (生效版 rev / sha / 正文, 每节出处, 各层与看的人能不能改, 修订历史新的在前, 最近一次修订的增删行 `last.lines`, 影响 `impact {agents, acked, behind}`, 回执 `acks`)
+- `PUT /api/v1/chats/{channel}/context` `{ level, text, reason }`: 保存一层, 理由必填; 判权只经切点 `context.write.allow` (`core:` 群层群里的人都能改, 项目 / 域层只有主账号); 被上层锁定的节 403; 正文没变回 `changed: false` 不写
+- `GET /api/v1/chats/{channel}/context/diff?level=&rev=`: 某一版相对上一版的增删行
+- `POST /api/v1/chats/{channel}/context/ack` `{ rev, sha, mode: full|delta|same }`: 装载回执, 同版同方式不重写
