@@ -46,7 +46,7 @@ test("冷唤醒: 拉回叠层的重装照用边缘的底, 落定的不整读; �
   // 上一个实例装过并存了底
   const prev = make(base, { on: true });
   await prev.warm(edge, now);
-  prev.opens(now);
+  prev.settledSince(now - SETTLED_KEEP_MS + 2 * MIN, now); // 落定的装全了才存底
   await prev.idle();
   assert.ok(edge.snap);
   for (const order of ["叠层先拉回", "底先到"] as const) {
@@ -72,7 +72,7 @@ test("叠层没拉回前先被问到: 底不用掉, 拉回后重装照用; 清�
   const edge = fakeEdge();
   const prev = make(base, { on: true });
   await prev.warm(edge, now);
-  prev.opens(now);
+  prev.settledSince(now - SETTLED_KEEP_MS + 2 * MIN, now); // 落定的装全了才存底
   await prev.idle();
   const m = meteredSql(base);
   const ov = { on: false };

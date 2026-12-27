@@ -38,6 +38,10 @@ export class BridgeOpen {
   private top = 0; // 内存里见过的最大 seq, 存进底: 换实例时只补比它新的行
   private q: Promise<void> = Promise.resolve();
   private dirty = false;
+  // #1943 二: 没有底时只装开着的; 装时叠层判成落定的先记着, 近 KEEP 内落定的那份头一次真要时 (全部群工作状态) 才扫, 按原顺序接上
+  private overSettled: Bridge[] = [];
+  // 整表落定的没装时按群装过的 (在线状态帧只问一个群), 同样靠 put 跟上写入
+  private byRoom = new Map<string, { from: number; open: Map<string, Bridge>; settled: Map<string, Bridge> }>();
 
   // over: 库里读出的行叠上桥接叠层 (#1648, 库里 forwarded 实际已落定的); held: 叠层里叠好的整行 (落定的不在 ctx_bridge_settled 里, 按它补)
   constructor(
@@ -47,6 +51,7 @@ export class BridgeOpen {
     private readonly openRecent: () => Bridge[] | null = () => null,
     private readonly openRecentOf: (gid: string) => Bridge[] | null = () => null,
     private readonly openSince: (floor: number) => Bridge[] | null = () => null,
+    private readonly roomRecent: (room: string) => Bridge[] | null = () => null,
   ) {}
 
   /** 冷唤醒 (Hub 构造里) 装边缘那份当底; 没有, 过期或版本不对就不用, 头一次读照旧整读。 */
@@ -83,19 +88,32 @@ export class BridgeOpen {
     if (seed && now - seed.at >= SETTLED_KEEP_MS) this.seed = null;
     if (seed && this.seed && this.fromSeed(seed, now)) return (this.seed = null), this.save(), this.open!;
     this.byGid.clear();
+    this.byRoom.clear();
     const open = new Map<string, Bridge>();
-    this.from = now - SETTLED_KEEP_MS;
-    this.settled = new Map(this.sql.exec<Bridge>(SETTLED_SQL, this.from).toArray().map((r) => [keyOf(r), { ...r }]));
-    // 叠层用着时只读近一段开着的 (recent), 更早的叠层行按叠层补上
+    // 叠层用着时只读近一段开着的 (recent), 更早的叠层行按叠层补上; 近 KEEP 内落定的不在这里扫 (#1943 二: 只问开着的不付落定那份)
     const rows = this.openRecent()?.concat(this.held()) ?? this.sql.exec<Bridge>(OPEN_SQL).toArray();
+    this.overSettled = [];
     for (const r of rows.map(this.over)) {
       if (isOpen(r)) open.set(keyOf(r), { ...r });
-      else if (r.done > this.from) this.settled.set(keyOf(r), { ...r });
+      else this.overSettled.push({ ...r });
     }
     this.open = open;
-    this.top = Math.max(0, ...[...open.values(), ...this.settled.values()].map((r) => r.seq));
-    this.save();
+    this.top = Math.max(0, ...[...open.values(), ...this.overSettled].map((r) => r.seq));
     return open;
+  }
+
+  // 近 KEEP 内落定的: 头一次真要时读 ctx_bridge_settled, 接上装开着的时叠层判成落定的, 再接装后写进来的 (put); 结果与顺序同改前 load 一次装好
+  private ensureSettled(now: number): void {
+    const open = this.load(now);
+    if (this.from !== Infinity) return;
+    this.from = now - SETTLED_KEEP_MS;
+    const later = this.settled;
+    this.settled = new Map(this.sql.exec<Bridge>(SETTLED_SQL, this.from).toArray().map((r) => [keyOf(r), { ...r }]));
+    for (const r of this.overSettled) if (r.done > this.from && !open.has(keyOf(r))) this.settled.set(keyOf(r), r);
+    for (const [k, r] of later) this.settled.set(k, r);
+    this.overSettled = [];
+    this.top = Math.max(this.top, ...[...this.settled.values()].map((r) => r.seq));
+    this.save();
   }
 
   /** 从底装 (#23111): 底里的行 + 存下之后落定的 + seq 比底新的; 结果同整读 (开着的仍按 7 小时窗口与在的令牌筛)。没有叠层 (补不了新行) 返回 false。 */
@@ -122,11 +140,11 @@ export class BridgeOpen {
   /** 内存表存一份到边缘: 排成一队, 写的时候取最新的一版, 连着几次落库只多存一次。 */
   private save(): void {
     const edge = this.edge;
-    if (!edge || !this.open || this.dirty) return;
+    if (!edge || !this.open || this.from === Infinity || this.dirty) return; // 落定的没装全不存 (底要整份)
     this.dirty = true;
     this.q = this.q.then(() => {
       this.dirty = false;
-      if (!this.open) return;
+      if (!this.open || this.from === Infinity) return;
       return edge.put({ v: SNAP_V, at: Date.now(), from: this.from, top: this.top, open: [...this.open.values()], settled: [...this.settled.values()] });
     }).catch(() => undefined);
   }
@@ -144,6 +162,9 @@ export class BridgeOpen {
       const g = this.byGid.get(r.gid);
       if (g && isOpen(r)) g.set(keyOf(r), { ...r });
       else g?.delete(keyOf(r));
+      const m = this.byRoom.get(r.room);
+      if (m && isOpen(r)) (m.open.set(keyOf(r), { ...r }), m.settled.delete(keyOf(r)));
+      else if (m) (m.open.delete(keyOf(r)), m.settled.set(keyOf(r), { ...r }));
     }
     if (this.long) for (const r of rows) if (isOpen(r) || r.done <= this.long.from) this.long.rows.delete(keyOf(r)); else this.long.rows.set(keyOf(r), { ...r });
     if (!this.open) return;
@@ -171,6 +192,8 @@ export class BridgeOpen {
     }
     this.open = null;
     this.byGid.clear();
+    this.byRoom.clear();
+    this.overSettled = [];
     this.long = null;
     this.settled.clear();
     this.from = Infinity;
@@ -184,6 +207,7 @@ export class BridgeOpen {
 
   /** 这把令牌在内存里的行 (开着的与落定的, bridge-last 冷唤醒拿边缘那份当底时并上, #1603); 内存没盖住 since 之后的落定返回 null。 */
   ofGid(gid: string, since: number, now = Date.now()): Bridge[] | null {
+    this.ensureSettled(now); // bridge-last 有底时才问 (#1603), 同改前要整份落定的
     const open = this.load(now);
     if (since < this.from) return null;
     return [...open.values(), ...this.settled.values()].filter((r) => r.gid === gid);
@@ -196,7 +220,7 @@ export class BridgeOpen {
 
   /** 落定时间晚于 since 的行; 内存没覆盖到 since 返回 null (调用方回库里读)。 */
   settledSince(since: number, now = Date.now()): Bridge[] | null {
-    this.load(now);
+    this.ensureSettled(now);
     if (since < this.from) return null;
     this.trim(now);
     return [...this.settled.values()].filter((r) => r.done > since);
@@ -217,6 +241,28 @@ export class BridgeOpen {
   recent(at: number, done: number, now = Date.now()): Bridge[] {
     const opens = this.opens(now).filter((r) => r.at > at || r.done > done || ((r.state === "watching" || r.state === "forwarded") && r.done > at) || r.state === "queued");
     const settled = this.settledSince(Math.min(at, done), now) ?? this.settledSql(Math.min(at, done));
+    return [...opens, ...settled.filter((r) => r.at > at || r.done > done)].sort((a, b) => a.at - b.at);
+  }
+
+  /** 同 recent(at, done) 里本群的 (#1943 二): 落定的整份装着就筛; 没装着只读这个群近一段的行 (开着的, 近 KEEP 内落定的, 叠层补上), 结果与顺序同整份装后筛这个群。 */
+  recentRoom(room: string, at: number, done: number, now = Date.now()): Bridge[] {
+    const since = Math.min(at, done);
+    if (this.open && this.from !== Infinity) return this.recent(at, done, now).filter((r) => r.room === room);
+    let m = this.byRoom.get(room);
+    if (!m || since < m.from) {
+      const rows = this.roomRecent(room);
+      if (!rows) return this.recent(at, done, now).filter((r) => r.room === room);
+      const from = now - SETTLED_KEEP_MS;
+      m = { from, open: new Map(), settled: new Map() };
+      // 顺序同整份装: 库里落定的按 (done, 主键) (ctx_bridge_settled 的序), 再库里开着的按 (seq, gid) 叠上, 再叠层的
+      const pk = (a: Bridge, b: Bridge) => (a.gid < b.gid ? -1 : a.gid > b.gid ? 1 : a.seq - b.seq);
+      const ordered = [...rows.filter((r) => !isOpen(r)).sort((a, b) => a.done - b.done || pk(a, b)), ...rows.filter(isOpen).sort((a, b) => a.seq - b.seq || pk(a, b)), ...this.held().filter((r) => r.room === room)];
+      for (const r of ordered.map(this.over)) if (isOpen(r)) m.open.set(keyOf(r), { ...r }); else if (r.done > from) m.settled.set(keyOf(r), { ...r });
+      if (since < from) return this.recent(at, done, now).filter((r) => r.room === room);
+      this.byRoom.set(room, m);
+    }
+    const opens = [...m.open.values()].sort(byAtSeq).filter((r) => r.at > at || r.done > done || ((r.state === "watching" || r.state === "forwarded") && r.done > at) || r.state === "queued");
+    const settled = [...m.settled.values()].filter((r) => r.done > since);
     return [...opens, ...settled.filter((r) => r.at > at || r.done > done)].sort((a, b) => a.at - b.at);
   }
 
