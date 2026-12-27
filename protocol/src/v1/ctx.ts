@@ -497,7 +497,9 @@ export type CtxSearch = CtxPage & { q?: string };
 // 监听: 游标 = 消息 seq, 只在客户端存; 漏太多给 gap
 export type CtxListenQuery = { cursor?: number; wait?: number; format?: CtxFormat };
 // topic: 触发在议题里时的议题卡 (含关联), context 换成议题内最近的消息; repo: 群关联的 Git 项目 (#830, 切点 agent.context.compose)
-export type CtxTriggerPacket = { trigger: CtxMsg; chain: CtxMsg[]; context: CtxMsg[]; cursor: number; gap?: boolean; topic?: Topic; repo?: string };
+// shared: 群的共享上下文戳 (#2172, 只有版本与指纹, 不带正文); 群里写过共享上下文才有, CLI listen 按它自动装载, 文本包首部一行
+export type CtxSharedStamp = { rev: number; sha: string };
+export type CtxTriggerPacket = { trigger: CtxMsg; chain: CtxMsg[]; context: CtxMsg[]; cursor: number; gap?: boolean; topic?: Topic; repo?: string; shared?: CtxSharedStamp };
 export type CtxListenIdle = { idle: true; cursor: number; gap?: boolean };
 export type CtxListenResult = CtxTriggerPacket | CtxListenIdle;
 export const isCtxIdle = (r: CtxListenResult): r is CtxListenIdle => "idle" in r && r.idle === true;

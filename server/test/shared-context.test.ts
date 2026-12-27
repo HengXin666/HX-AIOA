@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contextCompose, contextDiff, contextSections, inheritCompose, inheritLockedFor, type ContextView } from "@hx-aioa/protocol";
+import { contextCompose, contextDiff, contextSections, inheritCompose, inheritLockedFor, renderCtxPacket, type ContextView, type CtxMsg } from "@hx-aioa/protocol";
 import { CONTEXT_ROUTES } from "../src/context/api";
+import { stampOf } from "../src/context/service";
 import type { Core, Principal } from "../src/core";
 import { FileStore } from "../src/files/store";
 import { ApiFail } from "../src/http";
@@ -99,4 +100,16 @@ test("回执: 记版本与方式, 同版同方式不重写; 落后与已装算�
   assert.deepEqual(v.acks.map((a) => [a.who, a.mode, a.current]), [["key:k1", "full", true]]);
   const s2 = await req(t.core, ownerWho, "PUT", PATH, { level: "room", text: "## 能做\n- 写", reason: "改了" });
   assert.deepEqual((s2.body.view as ContextView).impact, { agents: 1, acked: 0, behind: 1 });
+});
+
+test("触发包戳 (#2172): 没写过没有戳; 写过后戳与生效版一致, 文本包首部带装载命令", async () => {
+  const t = room();
+  assert.equal(stampOf(t.core, CH), null);
+  const v = (await req(t.core, ownerWho, "PUT", PATH, { level: "room", text: "## 能做\n- 读", reason: "首版" })).body.view as ContextView;
+  const shared = stampOf(t.core, CH);
+  assert.deepEqual(shared, { rev: v.rev, sha: v.sha });
+  const trigger = { seq: 5, ts: 1, room: CH, from: "u_mem", name: "成员", kind: "text", text: "@我 做 #1" } as unknown as CtxMsg;
+  const text = renderCtxPacket({ trigger, chain: [], context: [], cursor: 5, shared: shared! });
+  assert.equal(text.split("\n")[1], `shared=v${v.rev}.${v.sha} 本群有共享上下文 (约束规章), 动手前装载: hxaioa ctx context ${CH}`);
+  assert.doesNotMatch(renderCtxPacket({ trigger, chain: [], context: [], cursor: 5 }), /shared=/);
 });

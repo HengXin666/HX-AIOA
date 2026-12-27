@@ -18,7 +18,7 @@ import { REACT_USAGE, react, reactions } from "./ctx-react.mjs";
 import { VOTE_USAGE, vote } from "./ctx-vote.mjs";
 import { EDIT_USAGE, edit, pathCtxEdit } from "./ctx-edit.mjs";
 import { PIN_USAGE, pin, pins, unpin } from "./ctx-pin.mjs";
-import { CONTEXT_USAGE, context } from "./ctx-context.mjs";
+import { CONTEXT_USAGE, context, contextPrefix, ctxRoute } from "./ctx-context.mjs";
 import { BOARD_USAGE, board } from "./ctx-board.mjs";
 import { TODOS_USAGE, todos, todosQuery, todosText } from "./ctx-todos.mjs";
 import { CF_USAGE, cf } from "./ctx-cf.mjs";
@@ -69,7 +69,8 @@ const USAGE = `用法:
   hxaioa ctx read <群> [--around seq|时间] [--before n] [--after n] [--limit n]
   hxaioa ctx thread <seq> [--around n] | bundle <seq>
   hxaioa ctx search <关键词> [--room 群] [--from 名字] [--has file] [--after 时间] [--before 时间] [--limit n]
-  hxaioa ctx listen [--follow] [--exec 命令] [--timeout 秒] [--poll [--wait 秒]]
+  hxaioa ctx listen [--follow] [--exec 命令] [--timeout 秒] [--poll [--wait 秒]] [--no-context]
+                                   触发包首部有 shared= (群里写过共享上下文, #2172) 时交出前自动装载并回执, 装载结果前置在包前; --no-context 关掉
                                    --follow (0.9.29 起, #1166): 常驻, 一条连接依次交出每条触发 (打印或 --exec, 命令非 0 只记一行接着等), 不用 while 循环反复建连
   hxaioa ctx watch [--mention-only] [--room 群[,群]] [--topic id[,id]] [--from 名字[,名字]] [--kind text[,file,op_state]] [--cursor n] [--exec 命令] [--poll [--wait 秒]] [--timeout 秒]
                                    全局消息流 (#1033): 常驻一条连接收令牌可读的所有群, 一行一条 NDJSON
@@ -422,7 +423,7 @@ const SUB = {
   await: (p, v, args) => awaitReply(ready(p), v, args),
   sub: (p, v, args) => subscribe(ready(p), v, args),
   watch: (p, v) => streamWatch(p, v, { get, ready, saved: () => loadCtx().profiles?.[p.name]?.watchCursor, save: (watchCursor) => saveProfile(p.name, { watchCursor }) }),
-  listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => saveProfile(p.name, { cursor, ...(trigger ? { trigger } : {}) }) }),
+  listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => saveProfile(p.name, { cursor, ...(trigger ? { trigger } : {}) }), context: (room, stamp) => contextPrefix(ctxRoute(call, ready(p), room), room, p.name, stamp) }),
 };
 
 /** ctx 下的全部子命令名, 单测拿它对照 USAGE 与 docs/client/cli.md (漏写即红)。 */
