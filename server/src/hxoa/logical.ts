@@ -1,4 +1,4 @@
-import { hxoaBindProfiles, hxoaPick, hxoaPrimaryRemote, hxoaWsKey, withBinds, type AgentWsItem, type AgentWsList, type CtxGrant, type HxoaGrantWs, type HxoaState, type HxoaToken, type Mapping, type WsCandidate, type WsBind } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, hxoaBindProfiles, hxoaPick, hxoaPrimaryRemote, hxoaWsKey, withBinds, type AgentWsItem, type AgentWsList, type CtxGrant, type HxoaGrantWs, type HxoaState, type HxoaToken, type Mapping, type WsCandidate, type WsBind } from "@hx-aioa/protocol";
 import { gwDefer, gwDeferring, type GwDone, type GwFetch } from "../cloud-agent/gw-prefetch";
 import type { Core } from "../core";
 import type { GrantAdvices } from "../ctx/grant-points";
@@ -468,7 +468,7 @@ export function mappedKeys(core: Core, hub: HxoaHub, grant: CtxGrant): string[] 
  * 范围里有颁发人名下的映射: 照接入时记颁发人直授并开标记, 这次清单就签发登录。主人收过勾的 (标记在) 与别人的机器不动。
  */
 export async function healScope(core: Core, hub: HxoaHub, g: CtxGrant): Promise<CtxGrant> {
-  if (g.scope.kind !== "workspace" || g.workspace || g.kind !== "cloud-user" || hub.grantWs.rows(g.id).length || hub.mappings.linksByGrant(g.id).length) return g;
+  if (g.scope.kind !== "workspace" || g.workspace || !AGENT_KIND_CAPS[g.kind].workspace || hub.grantWs.rows(g.id).length || hub.mappings.linksByGrant(g.id).length) return g;
   const binds = scopeMappings(core, hub, g).filter((m) => m.owner === g.uid).flatMap((m) => m.binds);
   if (!binds.length || !(await worksIn(core, g))) return g;
   const next: CtxGrant = { ...g, workspace: true };
