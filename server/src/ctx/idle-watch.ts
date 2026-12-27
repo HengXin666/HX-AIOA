@@ -4,11 +4,12 @@ import { bridgeJoinLate, CTX_MENTION_PREFIX, DISPATCH_FAIL_LABEL, IDLE_AFTER_MS,
 export type IdleTopic = { id: number; room: string; title: string; by: string; last: number; links: TopicLink[] };
 export type IdleBoard = Pick<BoardItem, "id" | "title" | "state" | "who" | "updated" | "leadId">;
 // dispatchers: 群 -> 有调度权限的令牌 id; leadRoom: 看板派活方令牌 id -> 它所在的群; closed: 已关闭或已合入的 GitHub issue / PR (owner/repo#n, 小写)
+// leads (#1918): 真派活的人, 桥接最近一回合那条 @ 的发送者 (ctx:<令牌 id>), 键 "群#议题" 与 "群#" (群里所有议题合起来)
 export type IdlePoints = {
   "ctx.idle.scan": { in: { uid: string; now: number }; out: CtxIdleScan };
   "ctx.idle.alert": { in: { uid: string; room: string; to: string[]; items: CtxIdleItem[]; text: string }; out: { sent: boolean; seq?: number } };
 };
-export type IdleFacts = { now: number; topics: IdleTopic[]; bridges: CtxAgentBridge[]; fails: DispatchFailRow[]; board: IdleBoard[]; closed: ReadonlySet<string>; dispatchers: ReadonlyMap<string, string[]>; leadRoom: ReadonlyMap<string, string> };
+export type IdleFacts = { now: number; topics: IdleTopic[]; bridges: CtxAgentBridge[]; fails: DispatchFailRow[]; board: IdleBoard[]; closed: ReadonlySet<string>; dispatchers: ReadonlyMap<string, string[]>; leadRoom: ReadonlyMap<string, string>; leads?: ReadonlyMap<string, string[]> };
 
 const GH_RE = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/(\d+)(?:[/?#].*)?$/i;
 const MINUTE = 60_000;
@@ -17,6 +18,9 @@ const NO_JOIN = "接入说明送达后没报到";
 // #1853 d9: 无人干活的议题后面列群里空闲的接入, 最多这么多个; 只摆清谁空闲, 由派活的人点名, 不自动派
 export const IDLE_SPARE_MAX = 5;
 const SPARE_KEY = ":可点名";
+
+/** leads 的键: 群加议题, 不给议题是全群。 */
+export const leadKey = (room: string, topic?: number): string => `${room}#${topic ?? ""}`;
 
 /** GitHub issue / PR 链接的键 owner/repo#n (小写); 别的链接给 null。 */
 export function ghKey(url: string): string | null {
@@ -46,9 +50,16 @@ export function spareText(bridges: CtxAgentBridge[], room: string, topic: number
 /** 卡住的议题 (无人干活, 后面列群里空闲可点名的; 待报到超时), 关联全关可结单的议题, 看板进行中但负责人空闲的行; 没有调度方可 @ 的不出 (不 @ 主人)。 */
 export function idleJudge(f: IdleFacts): CtxIdleScan {
   const items: CtxIdleItem[] = [];
-  const toOf = (room: string, by: string) => (by.startsWith(CTX_MENTION_PREFIX) ? [by] : (f.dispatchers.get(room) ?? []).map(ctxMention));
+  // 议题开启人 (还在的调度令牌) > 这个议题里真派活的人 > 本群调度令牌 > 本群里派过活的人 (#1918: 派活方多是桥接进来的云 Agent, 原来一律不算调度方, 卡点全被滤掉)
+  const toOf = (room: string, by: string, topic: number): string[] => {
+    if (by.startsWith(CTX_MENTION_PREFIX)) return [by];
+    const lead = f.leads?.get(leadKey(room, topic)) ?? [];
+    if (lead.length) return lead;
+    const own = (f.dispatchers.get(room) ?? []).map(ctxMention);
+    return own.length ? own : (f.leads?.get(leadKey(room)) ?? []);
+  };
   for (const t of f.topics) {
-    const at = { room: t.room, topic: t.id, to: toOf(t.room, t.by) };
+    const at = { room: t.room, topic: t.id, to: toOf(t.room, t.by, t.id) };
     const head = `议题 #${t.id}「${t.title}」`;
     const gh = [...new Set(t.links.flatMap((l) => ghKey(l.url) ?? []))];
     if (gh.length && gh.every((k) => f.closed.has(k))) {
