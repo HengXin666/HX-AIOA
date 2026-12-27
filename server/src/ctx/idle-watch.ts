@@ -164,3 +164,19 @@ export function idleText(names: string[], items: CtxIdleItem[], idleAll: boolean
     ...(wait.length ? [idleWaitHead(owner), ...wait.map((i) => `- ${i.text}`)] : []),
   ].join("\n");
 }
+
+const CUT = "…";
+
+/** 一个群的卡点按正文上限分几条 (#1853): 拼成一条超 max 会被 messageInput 拒发; 单条卡点自己就超长时截短。 */
+export function idleChunks(items: CtxIdleItem[], max: number, render: (part: CtxIdleItem[]) => string): CtxIdleItem[][] {
+  const out: CtxIdleItem[][] = [];
+  let cur: CtxIdleItem[] = [];
+  for (const raw of items) {
+    const over = render([raw]).length - max;
+    const i = over > 0 ? { ...raw, text: raw.text.slice(0, Math.max(0, raw.text.length - over - CUT.length)) + CUT } : raw;
+    if (cur.length && render([...cur, i]).length > max) (out.push(cur), (cur = []));
+    cur.push(i);
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
