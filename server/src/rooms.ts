@@ -20,9 +20,6 @@ function merged(roomWhere: string, placeWhere: string): string {
   ) GROUP BY grp, member`;
 }
 const ALL = `SELECT * FROM (${merged("1", "1")}) ORDER BY joined, member`;
-// 按群 / 按人合并 (#1563): 走 room_member 主键与 room_member_by_user, chat_place 主键与 chat_place_by_project, project_member 两个索引; 绑 (键, 键, 主人)
-const BY_GRP = `SELECT * FROM (${merged("grp = ?", "p.channel = ?")}) ORDER BY joined, member`;
-const BY_UID = `SELECT * FROM (${merged("member = ?", "m.member = ?")}) ORDER BY joined, member`;
 type MemberSnap = { owner: string; rows: Membership[] };
 const isMemberSnap = (v: unknown): v is MemberSnap => typeof v === "object" && v !== null && typeof (v as MemberSnap).owner === "string" && Array.isArray((v as MemberSnap).rows);
 const copy = (m: Membership): Membership => ({ ...m, prefs: { ...m.prefs } });
@@ -45,10 +42,6 @@ export class RoomStore {
   // 合并后的成员表放内存 (#1281): 原来一个请求按群, 按人, 按 (群, 人) 跑十几遍合并查询; 表只有几十行, 结构写入 (placeGen) 后才重读
   private cache: { gen: number; owner: string; rows: Membership[] } | null = null;
 
-  // 冷实例 (#1563): 原来头一次问任何一个群或人就整表合并 (线上每次约 89 行, 换实例就重读); 只问某群或某人时按键合并读那几行, 同一结构版本内按键记住;
-  // 整表只在真要全部 (sharedGroups) 时读, 读过就都从整表答。已读等 prefs 写入原地改内存里的同一行 (patchPrefs)
-  private keyed: { gen: number; owner: string; grp: Map<string, Membership[]>; uid: Map<string, Membership[]> } | null = null;
-
   private all(): Membership[] {
     const gen = placeGen(this.sql);
     const owner = this.owner();
@@ -60,7 +53,7 @@ export class RoomStore {
     return rows;
   }
 
-  // 整份快照 (#2010): 同一结构版本只读一次, 没有就记下, 按键单查照旧 (#1563)
+  // 整份快照 (#2010): 同一结构版本只读一次, 没有就记下
   private snapMiss = -1;
   private fromSnap(gen: number, owner: string): Membership[] | null {
     if (this.snapMiss === gen) return null;
@@ -70,17 +63,10 @@ export class RoomStore {
     return null;
   }
 
+  // 按群 / 按人 (#2010 续): 都从整份答; 冷实例读快照 1 行, 快照没有 (部署后头一次, 或结构写过已作废) 才整张合并一次并写回。
+  // 原来 (#1563) 只按群问时按键合并读那几行, 快照只在问全部时写回, 只按群问的冷实例一直按键读, 快照迟迟建不起来
   private by(kind: "grp" | "uid", key: string): Membership[] {
-    const gen = placeGen(this.sql);
-    const owner = this.owner();
-    if (this.cache?.gen === gen && this.cache.owner === owner) return this.cache.rows.filter((m) => (kind === "grp" ? m.grp : m.member) === key);
-    const snap = this.fromSnap(gen, owner); // 有整份快照就整份装上 (1 行), 之后都从内存答
-    if (snap) return (this.cache = { gen, owner, rows: snap }).rows.filter((m) => (kind === "grp" ? m.grp : m.member) === key);
-    if (this.keyed?.gen !== gen || this.keyed.owner !== owner) this.keyed = { gen, owner, grp: new Map(), uid: new Map() };
-    const map = this.keyed[kind];
-    let rows = map.get(key);
-    if (!rows) map.set(key, (rows = this.sql.exec<MemberRow>(kind === "grp" ? BY_GRP : BY_UID, key, key, owner).toArray().map(toMembership)));
-    return rows;
+    return this.all().filter((m) => (kind === "grp" ? m.grp : m.member) === key);
   }
 
   members(grp: string): Membership[] {
@@ -151,7 +137,7 @@ export class RoomStore {
     else this.sql.exec("INSERT INTO chat_pref (grp, uid, prefs) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET prefs = excluded.prefs", grp, uid, text);
     // 已读每次 ack 都走这里: 只改内存里这一行, 不作废整表 (合并结果的 prefs 就是刚写的这份)
     const gen = placeGen(this.sql);
-    const live = [...(this.cache?.gen === gen ? this.cache.rows : []), ...(this.keyed?.gen === gen ? [...(this.keyed.grp.get(grp) ?? []), ...(this.keyed.uid.get(uid) ?? [])] : [])];
+    const live = this.cache?.gen === gen ? this.cache.rows : [];
     for (const hit of live) if (hit.grp === grp && hit.member === uid) hit.prefs = { ...next };
     // 整份快照 (#2010): 整份在内存就就地写回, 不在就作废
     if (this.cache?.gen === gen && this.cache.owner === this.owner()) snapPut(this.sql, MEMBER_SNAP, { owner: this.cache.owner, rows: this.cache.rows } satisfies MemberSnap);
