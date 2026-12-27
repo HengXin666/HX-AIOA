@@ -5,6 +5,7 @@ import type { Core } from "../core";
 import { ApiFail } from "../http";
 import { ERR_CTX_SCOPE, ERR_SCOPE_READ_OFF, ERR_TARGET_KIND, ERR_TARGET_SHAPE, scopeLeak } from "./constants";
 import { ctxCanSee, ownerSeesRoom } from "../perm";
+import { aop } from "../aop/run";
 
 /** 颁发账号看不看得到这个群: 主人经切点 perm.check (room.see); 子号是成员, 或按 #259 看得到群所在项目。 */
 export function issuerSees(core: Core, uid: string, channel: string): boolean {
@@ -150,6 +151,9 @@ export function readGuardCore(core: Core, x: { grant: CtxGrant; tasks: string[];
   }
   return { rooms, denied };
 }
+
+/** 读防护的结果与任务群无关: 单群令牌, 且 agent.read.guard 此刻只有 core (上面 readGuardCore 原样放行单群令牌)。 */
+export const guardIgnoresTasks = (core: Core, grant: CtxGrant): boolean => grant.scope.kind === "room" && aop.bare(core, "agent.read.guard", { grant, tasks: [], rooms: [] });
 
 const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
 const SCOPE_ID_MAX = 64;
