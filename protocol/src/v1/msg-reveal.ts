@@ -48,6 +48,20 @@ export function revealStep(here: RevealPlace, at: RevealPlace | null, local: Rev
   return { kind: "page", limit: revealLimit(local.oldest, target, here.topic === undefined ? REVEAL_CAP_ROOM : REVEAL_CAP_TOPIC) };
 }
 
+/**
+ * 同 id 换新 seq 的别名链 (#2230): 卡落定, 回执并卡, 议题卡改状态都换新 seq, 只带旧 seq 的入口按它换到当前 seq;
+ * 最多走 REVEAL_MAX_PAGES 步, 成环也停下。
+ */
+export function seqNow(moved: ReadonlyMap<number, number>, seq: number): number {
+  let at = seq;
+  for (let i = 0; i < REVEAL_MAX_PAGES; i++) {
+    const next = moved.get(at);
+    if (next === undefined || next === at) return at;
+    at = next;
+  }
+  return at;
+}
+
 /** 两端同一套文案。 */
 export const REVEAL_TEXT = {
   loading: "正在往前加载原消息…",

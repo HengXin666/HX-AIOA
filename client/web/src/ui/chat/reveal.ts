@@ -13,6 +13,9 @@ const WAIT_MS = 250;
 
 type Found = { at: Place; seq: number };
 const where = new Map<number, Found | null>();
+// 只带 seq 的入口跳前记下手里的消息 id (#2230), 定位时带给服务端按 id 兜底
+const hinted = new Map<number, string>();
+export const hintId = (seq: number, id: string): void => void hinted.set(seq, id);
 
 /**
  * 服务端说原消息在哪 (GET /events/seq, 已按权限过滤, 撤回删除的不回); 只问一次。
@@ -57,7 +60,10 @@ async function flashSoon(seq: number): Promise<boolean> {
  * 切点 ui.chat.message.reveal 的 core (#2118): 跳到 seq 那条并高亮。在 DOM 里 (含收在桥接线程, 回合卡顶) 直接跳;
  * 否则问服务端它在哪: 别的群 / 议题里换过去 (那边打开后再走一次这里); 在这里就往前取页直到它到本地; 取不到给明确原因, 网络失败带重试, 翻页上限带继续加载。
  */
-export async function revealMsg(here: Place, seq: number, id?: string): Promise<void> {
+export async function revealMsg(here: Place, seq: number, id = hinted.get(seq)): Promise<void> {
+  // 打开页面后换过新 seq 的 (#2230): 换成当前 seq 再定位
+  const now = chats.seqNow(seq);
+  if (now !== seq) return revealMsg(here, now, id);
   if (document.getElementById(`m-${seq}`) && goToMsg(seq)) return;
   if (localOf(here, seq).has && goToMsg(seq)) return;
   let found: Found | null;
