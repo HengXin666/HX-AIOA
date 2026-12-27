@@ -651,8 +651,8 @@ function markRowsOf(rows2, quotas, marked, now) {
   }
   return out;
 }
-function recycleFree(ws, groups, a, want, bridged, running) {
-  if (!want.has(a.id) || bridged.has(a.id) || cloudAgentBusy(a) || running.some((r) => r.agentId === a.id || !!a.accountId && r.accountId === a.accountId)) return void 0;
+function recycleFree(ws, groups, a, want, bridged, running, held = /* @__PURE__ */ new Set()) {
+  if (!want.has(a.id) || held.has(a.id) || bridged.has(a.id) || cloudAgentBusy(a) || running.some((r) => r.agentId === a.id || !!a.accountId && r.accountId === a.accountId)) return void 0;
   const path = groupPath(groups, a.groupId);
   const platform = platformLabel(ws.accounts.find((x) => x.id === a.accountId)?.platform);
   if (path[0] !== ATTACHED_ROOT.name && path[0] !== IDLE_ROOT.name) return void 0;
@@ -810,7 +810,8 @@ function composeAgents(src, q, now, done = /* @__PURE__ */ new Set()) {
       const want = new Set(out);
       const bridged = new Set(m.targets.filter((g) => g.gateway === gw.id && g.expires > now).map((g) => g.agentId));
       const running = (m.runs[gw.id] ?? []).filter((x) => now <= x.until);
-      if (ws.agents.some((a) => recycleFree(ws, ws.groups, a, want, bridged, running))) return { fallback: "recycle" };
+      const held = new Set((m.recycled ?? []).filter((x) => x.gateway === gw.id && x.until > now).map((x) => x.agentId));
+      if (ws.agents.some((a) => recycleFree(ws, ws.groups, a, want, bridged, running, held))) return { fallback: "recycle" };
     }
   }
   const all = lists.flat();

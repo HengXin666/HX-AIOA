@@ -140,9 +140,9 @@ export function markRowsOf(rows: CtxGatewayAgent[], quotas: ReadonlyMap<string, 
   return out;
 }
 
-/** 移出待命池要移的这一个: 在 want 里, 不忙, 没有有效桥接指着, 不在跑, 在 AIOA使用中 或 未使用 下且还不在 未使用/<平台>/额度用完; 给它的平台名, 不移给 undefined。 */
-export function recycleFree(ws: CloudAgentWorkspace, groups: Groups, a: CloudAgentWorkspace["agents"][number], want: ReadonlySet<string>, bridged: ReadonlySet<string>, running: readonly { agentId?: string; accountId?: string }[]): string | undefined {
-  if (!want.has(a.id) || bridged.has(a.id) || cloudAgentBusy(a) || running.some((r) => r.agentId === a.id || (!!a.accountId && r.accountId === a.accountId))) return undefined;
+/** 移出待命池要移的这一个: 在 want 里, 不忙, 没有有效桥接指着, 不在跑, 近期没提交过 (held, #2009), 在 AIOA使用中 或 未使用 下且还不在 未使用/<平台>/额度用完; 给它的平台名, 不移给 undefined。 */
+export function recycleFree(ws: CloudAgentWorkspace, groups: Groups, a: CloudAgentWorkspace["agents"][number], want: ReadonlySet<string>, bridged: ReadonlySet<string>, running: readonly { agentId?: string; accountId?: string }[], held: ReadonlySet<string> = new Set()): string | undefined {
+  if (!want.has(a.id) || held.has(a.id) || bridged.has(a.id) || cloudAgentBusy(a) || running.some((r) => r.agentId === a.id || (!!a.accountId && r.accountId === a.accountId))) return undefined;
   const path = groupPath(groups, a.groupId);
   const platform = platformLabel(ws.accounts.find((x) => x.id === a.accountId)?.platform);
   if (path[0] !== ATTACHED_ROOT.name && path[0] !== IDLE_ROOT.name) return undefined;
