@@ -114,7 +114,7 @@ export type CtxGrant = {
   // 接入时选了同时接入工作区 (#612, #749): 有它才给 hxoa 登录, 不从关联的连接令牌数推; wsCheck 是报到自检的结果 (#2024), 能不能干活只看 wsBlockOf
   workspace?: boolean; wsCheck?: import("./ws-ready").CtxWsCheck;
   // 结议题时回到群里 (#881): 谁, 何时, 从哪个议题; 之后新开上游对话的初始化说明它现在在群里
-  released?: { by: string; at: number; topic: number }; inits?: string[]; // inits: 收过初始化说明 (接入说明直送或 agent-init) 的上游对话 (#2061): projectId, 发到 Agent 当前对话记 "@current"; 没收过的送活前先补原文
+  released?: { by: string; at: number; topic: number }; inits?: string[]; anchor?: string; stale?: { at: number; why: string }; // inits: 收过初始化说明 (接入说明直送或 agent-init) 的上游对话 (#2061): projectId, 发到 Agent 当前对话记 "@current"; 没收过的送活前先补原文; anchor: 接入说明 (agent-connect-deliver) 送到的对话 (#2107), 群范围桥接的活只进它; stale: 需重接 (要进别的对话被拦或批量体检标的), 调度时自动收回重接
   // 自助接入 (#877): 分组 (切点 agent.register.group) 与接它进来的父令牌 id
   group?: CtxAgentGroup;
   parent?: string;
@@ -188,9 +188,9 @@ export const PATH_CTX_FILE = `${PATH_CTX}/file/{id}`;
 export const PATH_CTX_WORKING = `${PATH_CTX}/working`;
 // 调度网关 Agent (#861, 要 dispatch 权限, 切点 ctx.dispatch.*): 列出颁发人网关里的 Agent, 发活, 按 messageId 取回复
 export const PATH_CTX_AGENTS = `${PATH_CTX}/agents`;
+export const PATH_CTX_AGENTS_STALE = `${PATH_CTX}/agents/stale`; // 存量污染接入体检 (#2107): GET 列出颁发人不能再用的群范围桥接并标需重接, POST {"revoke":true} 一并收回
 export const PATH_CTX_DISPATCH = `${PATH_CTX}/dispatch`;
-// 调度经桥接 (#893): 给网关 Agent 颁桥接令牌接进群 / 议题, 接入说明由服务端直送它本人; 结议题后经令牌让它回群或删除
-export const PATH_CTX_DISPATCH_BRIDGE = `${PATH_CTX}/dispatch-bridge`;
+export const PATH_CTX_DISPATCH_BRIDGE = `${PATH_CTX}/dispatch-bridge`; // 调度经桥接 (#893): 给网关 Agent 颁桥接令牌接进群 / 议题, 接入说明由服务端直送它本人; 结议题后经令牌让它回群或删除
 export const PATH_CTX_GRANT_RELEASE_BY_CTX = `${PATH_CTX}/grants/{id}/release`;
 export const PATH_CTX_DISPATCH_REPLY = `${PATH_CTX}/dispatch/{messageId}`;
 // 改名与移组 (#877, 要 dispatch 权限, 切点 ctx.dispatch.patch): 用网关自己的工作区元数据接口改, 名字与分组同网关侧栏
@@ -216,7 +216,7 @@ export type CtxAgents = { agents: CtxGatewayAgent[]; quotaFill?: CtxQuotaFill[];
 export type CtxDispatchBridgeReq = { gateway: string; agentId: string; room: string; topic?: number; name: string; workspace?: boolean; readonly?: true; cid?: string; reconnect?: true; auto?: true };
 // placed: 接入前移到的分组路径 (AIOA使用中/<平台>/调度中) 与改成的名字; 劝导重复调度时没有
 // workspaceReport: --workspace 时颁发的逐项结果 (#926), 有跳过项时调度方据此知道哪项没进工作区
-export type CtxDispatchBridged = { grant: CtxGrant; delivered: true; nudged?: number; placed?: CtxAgentPlaced; workspaceReport?: CtxWsItem[]; dup?: true; reused?: CtxBridgeReused };
+export type CtxDispatchBridged = { grant: CtxGrant; delivered: true; nudged?: number; placed?: CtxAgentPlaced; workspaceReport?: CtxWsItem[]; dup?: true; reused?: CtxBridgeReused; renewed?: { from: string; why: string } }; // renewed (#2107): 旧接入不能复用 (换议题或需重接), 已收回 from 并新接
 export type CtxAgentPlaced = { groupId: string; path: string[]; name: string };
 export const CTX_AGENT_NAME_RE = /^[^\s-][^-]{0,30}-[^\s-].{0,30}$/;
 export const CTX_AGENT_NAME_HINT = "名字要写 业务职位-小名, 如 网关开发-白泽";

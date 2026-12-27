@@ -305,6 +305,8 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "server/src/ctx/bridge-anchor.ts": "写死: #2107 群范围桥接只进接入说明送到的对话的判定 (anchor, 需重接标记, 批量体检), 只在切点 agent.mention.forward / ctx.dispatch.send / ctx.dispatch.bridge 的 core 里用; 插件要改送活或调度整条可在这三个切点叠切面, 判定本身是防拒接的硬规矩不该给插件改",
+    "server/src/ctx/stale-route.ts": "写死: #2107 存量污染接入体检接口 (GET/POST /ctx/agents/stale) 的处理函数, 经 op.gateway.agents / op.gateway.dispatch 切点 (runOp) 调, 判定在 bridge-anchor.ts",
     "server/src/ctx/bridge-init.ts": "写死: #2061 送活前补初始化说明的判定 (哪个上游对话收过 agent-init) 与渲染, 只在切点 agent.mention.forward / ctx.dispatch.send 的 core 里用, 正文走提示词 agent-init (提示词页与 prompt.render 可改); 插件要改送活整条可在这两个切点叠切面, 判定本身不该给插件改",
     "server/src/ctx/bridge-vps.ts": "写死: #1648 桥接回合 watching / replied 记内存叠层 + 主人 VPS pstore, 库里停在 forwarded, 存不进照改前写库; 是 CtxStore 写 ctx_bridge 的落库细节, 回合状态与可见行为同改前, 存取经已有切点 store.vps.call, 不该给插件改",
     "server/src/ctx/bridge-sync.ts": "写死: #1648 桥接叠层经已有切点 store.vps.call 存取 (醒来拉回, 改后存进, 存不进写库), 只是 bridge-vps.ts 的存取接线, 不该给插件改",

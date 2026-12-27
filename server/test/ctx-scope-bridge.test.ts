@@ -210,7 +210,7 @@ test("新开对话那次发送失败: 没记下对话, 下次仍是新开, 照�
   assert.deepEqual(t.has(t.sent.length - 1), [true, true]);
 });
 
-test("单群令牌: 进接入时的对话不带工作区; 改了目标 (还没对话) 下一句新开对话带一次, 之后进它不带; 没有范围一段", async () => {
+test("单群令牌: 进接入时的对话不带工作区, 没有范围一段; 改了目标 (还没对话) 要新开对话的不发 (#2107 新对话没收过接入说明)", async () => {
   const t = wsSetup();
   const id = await t.grant(ACCOUNT, { kind: "room", channel: G1 });
   await t.say(G1, id, "一");
@@ -218,10 +218,10 @@ test("单群令牌: 进接入时的对话不带工作区; 改了目标 (还没�
   const { projectId: _p, ...moved } = { ...ACCOUNT, accountId: "acc2" };
   t.ctx.store.update({ ...t.ctx.store.grant(id)!, target: moved });
   await t.say(G1, id, "三");
-  await t.say(G1, id, "四");
-  assert.deepEqual([0, 1, 2, 3].map(t.has), [[false, false], [false, false], [true, false], [false, false]]);
-  assert.deepEqual([t.sent[0]!.projectId, t.sent[3]!.projectId], ["p_connect", t.ctx.store.grant(id)!.target!.projectId], "新对话记进接入目标");
-  assert.equal(t.sent[3]!.accountId, "acc2");
+  assert.deepEqual([0, 1].map(t.has), [[false, false], [false, false]]);
+  assert.equal(t.sent[0]!.projectId, "p_connect");
+  assert.equal(t.sent.length, 2, "新开对话一个字不发");
+  assert.match(t.ctx.store.grant(id)!.stale!.why, /接入说明送到的对话已不在/, "老令牌没记 anchor, 接入目标的对话被清掉就是失锚");
 });
 
 test("只给了 Agent 没有账号 (发到 Agent 当前对话): 接入时已初始化, 不带两段", async () => {

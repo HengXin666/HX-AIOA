@@ -102,13 +102,12 @@ test("有 dispatch: 列出颁发人自己网关的 Agent (忙闲, 额度), 发�
   t.gw.messages.push({ id: "m2", role: "assistant", text: "A 做完了", createdAt: 2, replyTo: "m1", jobStatus: "done" });
   r = await read<CtxDispatchReply>(await dispatchReply(t.req(g, "GET", "/api/v1/ctx/dispatch/m1", undefined, ["m1"])));
   assert.equal(r.text, "A 做完了");
-  const fresh = await read<CtxDispatched>(await dispatch(t.req(g, "POST", "/api/v1/ctx/dispatch", { gateway: t.mine, agentId: "bot1", text: "做 B", fresh: true })));
-  assert.deepEqual([fresh.accountId, fresh.projectId, fresh.messageId], ["a1", "p9", "m5"], "新开对话");
-  // #2061: 直送过的当前对话只发活; 新开对话先带 agent-init 原文再给活并记下; 没正规接入的 409 不发
+  // #2061: 直送过的当前对话只发活; #2107: 直送过接入说明的只进那个对话, 要新开对话 409 一个字不发并标需重接; 没正规接入的 409 不发
   assert.equal(t.gw.sent[0]!.text, "做 A");
-  assert.match(t.gw.sent.at(-1)!.text, /^你是 HX-AIOA \(服务地址 https:\/\/aioa\.example\.com\) 里的云 Agent "bot1"。以后我要你做的事都发在这个对话里[\s\S]*\n\n做 B$/);
-  assert.deepEqual(t.peers[0]!.inits, ["@current", "p9"]);
   const n = t.gw.sent.length;
+  await assert.rejects(dispatch(t.req(g, "POST", "/api/v1/ctx/dispatch", { gateway: t.mine, agentId: "bot1", text: "做 B", fresh: true })), (e: unknown) => e instanceof ApiFail && e.status === 409 && /^这把接入不能用: 要新开对话/.test(e.message));
+  assert.equal(t.gw.sent.length, n, "新开对话一个字没发");
+  assert.match(t.peers[0]!.stale!.why, /要新开对话/);
   t.peers.splice(0);
   await assert.rejects(dispatch(t.req(g, "POST", "/api/v1/ctx/dispatch", { gateway: t.mine, agentId: "bot1", text: "续派 #1" })), (e: unknown) => e instanceof ApiFail && e.status === 409 && e.message === ERR_NOT_CONNECTED);
   assert.equal(t.gw.sent.length, n);
@@ -413,7 +412,7 @@ function poolStore(list: CtxGrant[], last: Record<string, { seq: number; gid: st
   return { store, calls };
 }
 
-test("#1251 复用空闲的已接入 Agent: 令牌与名字不变, 范围改到新议题, 清旧对话, 不发接入说明", async () => {
+test("#1251 复用空闲的已接入 Agent (同议题): 令牌, 名字与对话不变, 不发接入说明", async () => {
   const { bridgeCore } = await import("../src/ctx/dispatch");
   const t = await setup();
   const g = t.grant(["read", "dispatch"]);
@@ -422,10 +421,10 @@ test("#1251 复用空闲的已接入 Agent: 令牌与名字不变, 范围改到�
   const { store, calls } = poolStore([old], { ctx_r: { seq: 9, gid: "ctx_r", state: "replied", at: 3, done: 4, reason: "" } });
   Object.assign(core, { ctx: { store: storeWith(store) } });
   const metaBefore = t.gw.calls.meta;
-  const r = await bridgeCore(core as never, new URL("https://aioa.example.com"))({ grant: g, req: { gateway: t.mine, agentId: "bot2", room: "1", topic: 7, name: "别的职位-乙" } });
-  assert.deepEqual([r.grant.id, r.grant.name, r.grant.scope, r.reused], ["ctx_r", "服务端-甲", { kind: "room", channel: "1", topic: 7 }, { from: 5 }]);
-  assert.equal(r.grant.target?.projectId, undefined, "旧上游对话清掉, 下一次 @ 新开");
-  assert.deepEqual([calls.update, calls.drop], [1, ["ctx_r"]]);
+  const r = await bridgeCore(core as never, new URL("https://aioa.example.com"))({ grant: g, req: { gateway: t.mine, agentId: "bot2", room: "1", topic: 5, name: "别的职位-乙" } });
+  assert.deepEqual([r.grant.id, r.grant.name, r.grant.scope, r.reused], ["ctx_r", "服务端-甲", { kind: "room", channel: "1", topic: 5 }, { from: 5 }]);
+  assert.equal(r.grant.target?.projectId, "p_old", "#2107 留在接入说明送到的对话, 换议题的收回重接见 bridge-anchor-2107");
+  assert.deepEqual([calls.update, calls.drop], [0, []]);
   assert.deepEqual([t.gw.sent.length, t.gw.calls.meta - metaBefore, r.placed], [0, 0, undefined], "不发接入说明, 不移组改名");
 });
 

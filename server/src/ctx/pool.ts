@@ -8,6 +8,7 @@ import { revokeGrant } from "./grant-points";
 import type { Bridge } from "./store";
 import type { CloudAgentService } from "../cloud-agent/service";
 import { accountReading } from "./quota-out";
+import { WHY_TOPIC, anchored, markStale, staleWhy } from "./bridge-anchor";
 
 // 人员池 (#1251): 网关 Agent 行合并颁发人的桥接令牌; 派活命中已接入且空闲的令牌就复用 (改议题范围), 不铸新令牌不换名字
 const GATEWAY_BUSY = "busy";
@@ -48,12 +49,12 @@ function byAgent(list: Live[]): Map<string, Live> {
 type Held = { room: string; topic?: number; gateway: string; agentId: string; workspace?: boolean };
 /**
  * 同议题已有接入 (#1853): 颁发人在同一群同一议题 (都没议题也算) 已有空闲, 在干, 待报到的别的 Agent, 空闲优先, 再在干, 再待报到, 同档取最近活动;
- * 同一 Agent 的重接交给 unjoined / dropStale / reuseBridge; 要工作区时没带工作区的老接入不算; 自动换人没换成记过的 (autoSwap, 本身卡着) 不算。
+ * 同一 Agent 的重接交给 unjoined / dropStale / reuseBridge; 要工作区时没带工作区的老接入不算; 自动换人没换成记过的 (autoSwap, 本身卡着) 不算; 需重接的 (#2107) 不算。
  */
 export function topicHeldAll(core: Core, uid: string, req: Held, now = Date.now(), states: readonly CtxBridgeState[] = POOL_HELD): Live[] {
   const rank = (x: Live) => states.indexOf(x.b.state);
   return liveBridges(core, uid, now)
-    .filter((x) => x.b.room === req.room && x.b.topic === req.topic && states.includes(x.b.state) && !(x.g.target!.gateway === req.gateway && x.g.target!.agentId === req.agentId) && (!req.workspace || !x.b.wsBlock) && !(x.g as CtxGrantSwap).autoSwap)
+    .filter((x) => x.b.room === req.room && x.b.topic === req.topic && states.includes(x.b.state) && !(x.g.target!.gateway === req.gateway && x.g.target!.agentId === req.agentId) && (!req.workspace || !x.b.wsBlock) && !(x.g as CtxGrantSwap).autoSwap && !staleWhy(core, x.g))
     .sort((a, b) => rank(a) - rank(b) || b.b.lastActive - a.b.lastActive);
 }
 
@@ -89,10 +90,11 @@ export function withBridges(core: Core, uid: string, rows: CtxGatewayAgent[], no
 }
 
 /**
- * 派活先复用 (#1251): 目标 Agent 在同一群有已报到, 空闲, 还剩够久的令牌就改到新议题 (清旧上游对话, 下一次 @ 新开, 同 #881 回群), 回 reused;
+ * 派活先复用 (#1251): 目标 Agent 在同一群有已报到, 空闲, 还剩够久的令牌, 同一议题且接入说明的对话还在就原样复用, 回 reused;
+ * 要进别的议题, 或这把接入需重接 (#2107: 接入说明的对话丢了, 拒接过, 标过), 就收回它回 renew, 调用方照新接的走 (新开会话直送接入说明);
  * 在干活时 409; 没有可复用的回 null, 照旧接新的。
  */
-export function reuseBridge(core: Core, uid: string, req: CtxDispatchBridgeReq, now = Date.now()): CtxDispatchBridged | null {
+export async function reuseBridge(core: Core, uid: string, req: CtxDispatchBridgeReq, now = Date.now()): Promise<CtxDispatchBridged | { renew: { from: string; why: string } } | null> {
   const same = liveBridges(core, uid, now).filter((x) => x.g.target!.gateway === req.gateway && x.g.target!.agentId === req.agentId && x.b.room === req.room && !!x.g.joined);
   const busy = same.find((x) => bridgeBusy(x.b));
   if (busy) throw new ApiFail(409, CODE_CONFLICT, POOL_ERR_BUSY(busy.b.name, busy.b.topic));
@@ -100,14 +102,17 @@ export function reuseBridge(core: Core, uid: string, req: CtxDispatchBridgeReq, 
   if (!hit) return null;
   const g = hit.g;
   const from = (g.scope as Room).topic;
-  if (from === req.topic) return { grant: g, delivered: true, reused: { from } };
-  return { grant: moveBridge(core, g, req.room, req.topic), delivered: true, reused: from ? { from } : {} };
+  const why = staleWhy(core, g) || (from === req.topic ? "" : WHY_TOPIC);
+  if (!why) return { grant: g, delivered: true, reused: { from } };
+  markStale(core, g.id, why, now);
+  await revokeGrant(core, g, "revoke");
+  return { renew: { from: g.id, why } };
 }
 
-/** 桥接令牌改到群里的另一个议题 (不写是群流): 上游对话按议题开, 旧的作废。 */
+/** 桥接令牌改到群里的另一个议题 (不写是群流): 直送过接入说明的留在那个对话 (#2107, 新对话没有接入说明会被拒接), 其余上游对话按议题开, 旧的作废。 */
 export function moveBridge(core: Core, g: CtxGrant, room: string, topic?: number): CtxGrant {
   const { projectId: _old, ...target } = g.target!;
-  const next: CtxGrant = { ...g, scope: { kind: "room", channel: room, ...(topic ? { topic } : {}) }, target };
+  const next: CtxGrant = { ...g, scope: { kind: "room", channel: room, ...(topic ? { topic } : {}) }, target: anchored(g) ? g.target! : target };
   core.ctx.store.update(next);
   core.ctx.store.dropSessions(g.id);
   return next;

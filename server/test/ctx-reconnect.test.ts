@@ -99,10 +99,10 @@ test("存量自动补好: 带工作区派活遇到同一人没带工作区的旧
   const { bridgeCore } = await import("../src/ctx/dispatch");
   const { aop } = await import("../src/aop/run");
   const t = await setup();
-  const g = await t.old("bot2", { joined: 2 }, 7);
+  const g = await t.old("bot2", { joined: 2, anchor: "p_a2" }, 7);
   const run = (req: CtxDispatchBridgeReq) => aop.run(t.core, "ctx.dispatch.bridge", { grant: t.grant(["read", "dispatch"]), req }, bridgeCore(t.core, URL0));
-  const reused = await run({ gateway: t.mine, agentId: "bot2", room: "1", topic: 8, name: "服务端-乙", readonly: true });
-  assert.deepEqual([reused.grant.id, reused.reused], [g.id, { from: 7 }], "只读派活照旧复用");
+  const reused = await run({ gateway: t.mine, agentId: "bot2", room: "1", topic: 7, name: "服务端-乙", readonly: true });
+  assert.deepEqual([reused.grant.id, reused.reused], [g.id, { from: 7 }], "只读派活同议题照旧复用");
   const { noteFail, refusedOf } = await import("../src/ctx/dispatch-fail");
   assert.equal(await noteFail(t.core, g, { room: "1", seq: 3, reason: "它回复工作区没开", decline: "no_workspace", said: "我这边工作区没开, 接不了" }), "no_workspace");
   assert.equal(refusedOf(t.core, ISSUER).size, 0, "#2024: 回复说工作区没开只是字眼, 不进不再派");

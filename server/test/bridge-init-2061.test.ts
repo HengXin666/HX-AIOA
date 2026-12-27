@@ -65,17 +65,28 @@ test("从没初始化过的老对话: 第一句先带 agent-init 原文 (与会�
   assert.deepEqual(t.ctx.store.grant(id)!.inits, ["p_old"]);
 });
 
-test("改了网关账号还没对话 (#640) / 结议题清掉旧对话 (#881): 新开对话先带初始化, 记进 inits", async () => {
+test("#2107 直送过接入说明的桥接要新开对话 (改了网关账号 #640): 一个字不发, 标需重接, 回合记失败原因", async () => {
   const t = setup();
   const { projectId: _p, ...moved } = { ...TARGET, accountId: "acc2" };
   const id = await t.grant("改目标", { target: moved, delivered: 1, inits: ["p1"] });
   await t.say(id, "@改目标 四");
-  assert.equal(t.sent[0]!.projectId, undefined, "新开对话");
-  assert.match(t.sent[0]!.text, /^你是 HX-AIOA .*"改目标"。以后我要你做的事都发在这个对话里/);
+  assert.equal(t.sent.length, 0, "新对话没收过接入说明, 不发");
   const g = t.ctx.store.grant(id)!;
-  assert.ok(g.inits!.includes(g.target!.projectId!), "新对话记成已初始化");
-  await t.say(id, "@改目标 五");
-  assert.match(t.sent[1]!.text, /^u_two 在群「[^」]+」说: 五$/);
+  assert.match(g.stale!.why, /要新开对话/);
+  const row = t.ctx.store.bridgeLatestMany([id]).get(id)!;
+  assert.equal(row.state, "failed");
+  assert.match(row.reason, /^这把接入不能用: 要新开对话.*这次没有发出去, 已标成需重接/);
+});
+
+test("#2107 旧接入换了范围 (议题回到群里 / 跟回): 活仍进接入说明送到的对话, 只转一行", async () => {
+  const t = setup();
+  const { moveBridge } = await import("../src/ctx/pool");
+  const id = await t.grant("旧接入", { target: TARGET, delivered: 1, inits: ["p1"], anchor: "p1" });
+  moveBridge(t.core, { ...t.ctx.store.grant(id)!, scope: { kind: "room", channel: G1, topic: 7 } }, G1);
+  await t.say(id, "@旧接入 六");
+  assert.equal(t.sent[0]!.projectId, "p1");
+  assert.match(t.sent[0]!.text, /^u_two 在群「[^」]+」说: 六$/);
+  assert.equal(t.ctx.store.grant(id)!.stale, undefined);
 });
 
 test("inited: 有 inits 只认 inits; 老令牌认接入直送的那个对话", () => {
