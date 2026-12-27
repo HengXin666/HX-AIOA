@@ -3,7 +3,7 @@ import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import { syncTodos } from "./api-todos";
 import type { PluginContext, ViewArgs, ViewAt } from "./sdk/types";
-import { rowsOf } from "./todo-board-view";
+import { REVIEW_NOT_CHECK, rowsOf } from "./todo-board-view";
 import type { TodoSvc } from "./todo-svc";
 
 // 精简列表, 重点待办卡与消息下挂的待办 (#1311): 界面在协议 todo-list-view.ts, 这里取本账号的待办并接动作;
@@ -38,6 +38,7 @@ export function actList(svc: TodoSvc, uid: string, call: string, args: ViewArgs,
   if (!r) throw bad("这条待办已经不在了, 刷新看看");
   if (call === TODO_LIST_CALL.open) return { go: todoItemHref({ channel: r.grp, id: r.t.id }) };
   if (call !== TODO_LIST_CALL.check) throw bad(`不认识的动作: ${call}`);
+  if (r.t.review) throw bad(REVIEW_NOT_CHECK);
   const reopen = boardEnded(r.t);
   const out = svc.todos.upsert(r.grp, [{ id: r.t.id, state: reopen ? "open" : "done" }], now, uid);
   if (typeof out === "string") throw bad(`没改成: ${out}`);

@@ -1,4 +1,5 @@
 import type { MajorChange } from "./agent-skill";
+import type { TodoReview } from "./todo-review";
 import { API_V1 } from "./constants";
 import { SPACE_TABS, isSpaceTab, type Space } from "./space";
 import type { PluginAllow } from "./plugin-api";
@@ -167,6 +168,8 @@ export type TodoItem = {
   after?: string[];
   // 同一件事并到整理员 / App 那条上时, 派活方自己的活 id, 只由服务端写
   bid?: string;
+  // 评审件 (#2025): 状态, 等级, 负责人, 图与流转记录, 只由服务端经评审切点写
+  review?: TodoReview;
 };
 export type TodoGh = { state: "open" | "closed"; comments: number; parent?: number; subs?: number; title?: string; synced: number };
 export type TodoInput = {

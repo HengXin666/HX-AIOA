@@ -18,6 +18,8 @@ import { actList, groupOf, renderChips, renderFocus, renderList } from "./todo-l
 import { TODO_ACTIONS } from "./todo-actions";
 import { TODO_BOARD_ASPECTS } from "./todo-board-follow";
 import type { TodoSvc } from "./todo-svc";
+import { reviewOnMessage } from "./todo-review";
+import { seedReviews } from "./todo-review-seed";
 
 /**
  * 点子待办: 数据在 pdata (hengxin666.todo/items), 归个人; 存储与到点提醒都是这个插件的服务。
@@ -30,14 +32,20 @@ export const todoPlugin = defineServerPlugin({
   create: (ctx): TodoSvc => {
     const core = ctx.core;
     const pdata = core().pdata;
-    return { todos: new TodoStore(ctx.sql, pdata, () => core().users.ownerId(), (fn) => ctx.storage.transactionSync(fn)), remind: newRemind(core, pdata, ctx.timers, ctx.storage) };
+    return { todos: new TodoStore(ctx.sql, pdata, () => core().users.ownerId(), (fn) => ctx.storage.transactionSync(fn)), remind: newRemind(core, pdata, ctx.timers, ctx.storage), ctx };
   },
-  // 每次唤醒按 pdata 重排到点提醒 (建服务时自动排)
-  boot: () => undefined,
+  // 每次唤醒按 pdata 重排到点提醒 (建服务时自动排); 存量评审件 (#2025) 只种进有那个群的部署, 种一次
+  boot: (svc, ctx) => {
+    const core = ctx.core();
+    const owner = core.users.ownerId();
+    if (owner) seedReviews(ctx.sql, svc.todos, (room) => core.chats.chat(room)?.title, owner);
+  },
   timer: { names: [TIMER_TODO], fire: async (svc) => void (await svc.remind.fire()) },
   // 待办的截止或提醒可能变了, 或插件被放行, 启用, 停用: 重排
   listens: {
     "core.pdata.changed": (svc, _uid, p) => void ((p as { plugin?: string }).plugin === TODO_PLUGIN && svc.remind.kick()),
+    // 评审件 (#2025): 主人带评审关键词的话登记成待出图, 绑原话
+    "core.message": (svc, _uid, p) => void reviewOnMessage(svc, p as { id?: string }).catch((e: unknown) => console.warn("评审件登记出错:", e)),
     // 群删了, 它的待办一起删
     "core.chat.deleted": (svc, _uid, p) => {
       const channel = (p as { channel?: string }).channel;

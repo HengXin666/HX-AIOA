@@ -61,6 +61,8 @@ export * from "./v1/todo-item-model";
 export * from "./v1/todo-item-view";
 export * from "./v1/todo-list-view";
 export * from "./v1/todo-next";
+export * from "./v1/todo-review";
+export * from "./v1/todo-review-view";
 export * from "./v1/plugin-hxoa";
 export * from "./v1/plugin-hxoa-pick";
 export * from "./v1/plugin-hxoa-activity";
