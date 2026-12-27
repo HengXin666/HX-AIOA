@@ -6,9 +6,9 @@ export type CtxIdleKind = (typeof IDLE_KINDS)[number];
 export type CtxIdleItem = { key: string; kind: CtxIdleKind; room: string; topic?: number; to: string[]; text: string };
 // noTo: 判出来但没有调度方可 @ 的卡点 (不送, 只进送达簿, #1918)
 export type CtxIdleScan = { items: CtxIdleItem[]; idleAll: boolean; noTo?: CtxIdleItem[] };
-// 送达簿 (#1918): 每轮对账送了哪个群, 消息 seq, @ 了谁 (名字), 含哪些卡点; 没送的写原因 (dedupe 3 小时内提醒过, no_dispatcher 没有调度方可 @)
+// 送达簿 (#1918): 每轮对账送了哪个群, 消息 seq, @ 了谁 (名字), 含哪些卡点; 没送的写原因 (dedupe 3 小时内提醒过, no_dispatcher 没有调度方可 @, failed 发了没送出, err 是原因, #1853)
 export type CtxIdleSent = { room: string; seq: number; to: string[]; keys: string[] };
-export type CtxIdleSkip = { key: string; room: string; topic?: number; why: "dedupe" | "no_dispatcher" };
+export type CtxIdleSkip = { key: string; room: string; topic?: number; why: "dedupe" | "no_dispatcher" | "failed"; err?: string };
 // by: cron 或手动触发的令牌名; force: 手动触发跳过去重
 export type CtxIdleRound = { at: number; by: string; force: boolean; items: number; sent: CtxIdleSent[]; skipped: CtxIdleSkip[] };
 /** 送达簿留最近这么多轮 (半小时一轮, 约一天)。 */

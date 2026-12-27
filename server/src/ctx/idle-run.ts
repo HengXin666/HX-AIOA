@@ -1,5 +1,6 @@
 import { AGENT_KIND_CAPS, BOARD_GROUP, CTX_MENTION_PREFIX, IDLE_LOG_MAX, IDLE_SOURCE, TODO_PLUGIN, boardItemOf, ctxMention, type CtxIdleItem, type CtxIdleRound, type CtxIdleScan, type CtxIdleSent } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
+import { MAX_TEXT_LENGTH } from "../constants";
 import { aop } from "../aop/run";
 import type { Core } from "../core";
 import { graphql } from "../gh/client";
@@ -10,7 +11,7 @@ import { listTopics } from "../topic/service";
 import { swapLate } from "./auto-swap";
 import { failRows } from "./dispatch-fail";
 import type { GrantPoints } from "./grant-points";
-import { ghKey, idleDue, idleJudge, idleText, leadKey, ownerNameOf, topicWaitOf, type IdleBoard, type IdleTopic } from "./idle-watch";
+import { ghKey, idleChunks, idleDue, idleJudge, idleText, leadKey, ownerNameOf, topicWaitOf, type IdleBoard, type IdleTopic } from "./idle-watch";
 import { liveBridges } from "./pool";
 
 // 无人干活对账 (#1783): 搭半小时 cron, 判卡点经切点 ctx.idle.scan, 送达经 ctx.idle.alert; 去重记录一条 DO KV, 只在送了提醒时写
@@ -137,14 +138,31 @@ export async function idleRound(core: Core, storage: DurableObjectStorage, now =
   };
   const byRoom = new Map<string, CtxIdleItem[]>();
   for (const i of due) byRoom.set(i.room, [...(byRoom.get(i.room) ?? []), i]);
-  for (const [room, items] of byRoom) {
-    // 等主人的 (#27783) 不 @ 人: to 只来自卡点
-    const to = [...new Set(items.flatMap((i) => (i.kind === "wait" ? [] : i.to)))];
-    const names = to.map((m) => core.ctx.store.grant(m.slice(m.indexOf(":") + 1))?.name ?? m);
-    const out = await aop.run(core, "ctx.idle.alert", { uid, room, to, items, text: idleText(names, items, scan.idleAll, owner) }, alertCore(core));
-    if (out.sent) round.sent.push({ room, seq: out.seq ?? 0, to: names, keys: items.map((i) => i.key) } satisfies CtxIdleSent);
+  const ok = new Set<string>();
+  const nameOf = (m: string) => core.ctx.store.grant(m.slice(m.indexOf(":") + 1))?.name ?? m;
+  // 等主人的 (#27783) 不 @ 人: to 只来自卡点
+  const toOf = (part: CtxIdleItem[]) => [...new Set(part.flatMap((i) => (i.kind === "wait" ? [] : i.to)))];
+  const textOf = (part: CtxIdleItem[]) => idleText(toOf(part).map(nameOf), part, scan.idleAll, owner);
+  for (const [room, all] of byRoom) {
+    // 超长分条, 每条单独送, 一条或一个群失败不挡别的 (#1853)
+    for (const items of idleChunks(all, MAX_TEXT_LENGTH, textOf)) {
+      const to = toOf(items);
+      const names = to.map(nameOf);
+      const text = textOf(items);
+      const out = await aop.run(core, "ctx.idle.alert", { uid, room, to, items, text }, alertCore(core)).catch((e: unknown) => ({ sent: false, seq: 0, err: String((e as Error)?.message ?? e) }));
+      if (out.sent) {
+        round.sent.push({ room, seq: out.seq ?? 0, to: names, keys: items.map((i) => i.key) } satisfies CtxIdleSent);
+        for (const i of items) ok.add(i.key);
+        continue;
+      }
+      const err = "err" in out ? out.err : `没送出 (${text.length} 字)`;
+      console.error(`对账提醒没送出: 群 ${room}, ${err}`);
+      round.skipped.push(...items.map((i) => ({ key: i.key, room, ...(i.topic ? { topic: i.topic } : {}), why: "failed" as const, err })));
+    }
   }
-  if (due.length) await storage.put(KEY_SENT, opt.force ? { ...before, ...sent } : sent);
+  // 只把送成的记成已提醒, 没送出的下一轮再试 (#1853)
+  const kept = Object.fromEntries(Object.entries(sent).filter(([k]) => !dueKeys.has(k) || ok.has(k)));
+  if (due.length) await storage.put(KEY_SENT, opt.force ? { ...before, ...kept } : kept);
   const log = (await storage.get<CtxIdleRound[]>(IDLE_LOG_KEY)) ?? [];
   await storage.put(IDLE_LOG_KEY, [round, ...log].slice(0, IDLE_LOG_MAX));
   return round;
