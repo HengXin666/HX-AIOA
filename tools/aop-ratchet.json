@@ -351,6 +351,7 @@
     "client/web/src/core/chat-tail.ts": "写死: 没打开过的群记最近几条的纯函数 (#1315), 只给侧栏角标与提醒计数用, 没有用户可配或插件可改的行为",
     "client/web/src/core/reconnect.ts": "写死: 重连抖动与半死判定的纯函数 (#1166), 只有等待时长与判定, 没有用户可见或插件可改的行为",
     "protocol/src/v1/agent-pick.ts": "ctx.dispatch.pick",
+    "protocol/src/v1/ws-ready.ts": "agent.workspace.check",
     "protocol/src/v1/agent-adapter.ts": "agent.adapter.resolve",
     "protocol/src/v1/agent-adapter-hark.ts": "agent.adapter.resolve",
     "protocol/src/v1/agent-adapters.ts": "agent.adapter.resolve",
