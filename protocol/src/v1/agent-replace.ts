@@ -40,7 +40,7 @@ export const REPLACE_KEEP: readonly string[] = [
   "主人写的任务原话, 过滤规则",
   "工作区授权转到新令牌",
   `续接摘要: 最近 ${REPLACE_HANDOFF_TURNS} 回合要点 + 未完成待办, 随接入语发给新的`,
-  "旧对话: 保留只读, 旧回合卡的 打开对话 仍指向它",
+  "旧对话: 保留只读, 旧回合卡的 看对话 仍指向它",
 ];
 export const replaceChanges = (from: string, to: string): string[] => [`上游: ${from} → ${to}`, `新开一个上游对话; 外接令牌换新 (旧令牌宽限 ${REPLACE_GRACE_MS / 60_000} 分钟后吊销)`];
 export const REPLACE_KEEP_TITLE = "保留 (替换前后不变)";
