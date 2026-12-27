@@ -20,7 +20,8 @@ import type { HxoaHub } from "./plugin";
  * queueMs (#1660 续): 同一把令牌的签发队 (topping) 前面有人没做完时, 查清单与补签最多等这么久, 到点先回不排队的结果。
  * listMs: 读完状态起清单 (排队 + 签发 + 提示词) 最多等这么久, 到点先回不签发的清单; 读状态 6 秒 + 20 秒, 最坏约 30 秒内回来。
  */
-export const timing = { stateMs: 6000, provisionMs: 45_000, issueMs: 10_000, sideMs: 5000, queueMs: 5000, listMs: 20_000 };
+/** probeMs (#1980): 上次没读到状态又不在线的那台只短探这么久, 不在 DO 里再干等 stateMs; 回来了的一般远快于它。 */
+export const timing = { stateMs: 6000, probeMs: 1500, provisionMs: 45_000, issueMs: 10_000, sideMs: 5000, queueMs: 5000, listMs: 20_000 };
 
 const ERR_ENDED = "这个 Agent 已吊销, 会话已结束";
 const ERR_NO_TARGET = "第一次给这个云 Agent 派活要给它所在的网关与 Agent (gateway, agentId)";

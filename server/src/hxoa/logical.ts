@@ -11,6 +11,7 @@ import type { HxoaHub } from "./plugin";
 import { HxoaDown } from "./service";
 import { directAtIssue, labelOf, topping, worksIn, wsGranted } from "./grant-link";
 
+import { within } from "./push-live";
 import { timing } from "./session";
 export { timing };
 const NOT_FOUND = 404;
@@ -19,26 +20,17 @@ const NOTES = "agent-workspace-notes";
 /** state: 这次读到的状态; beat: 状态没读到但推送心跳新鲜时它报的工作区 id; why: 没读到状态的原因。 */
 export type Machine = { id: string; name: string; state: HxoaState | null; beat?: string[]; why?: string };
 
-type Read<T> = { ok: T } | { why: string };
+// 读副本 WS 开着或心跳新鲜: 这台在线, 照原路等它的 /state (#1980)
+export const isUp = (hub: HxoaHub, conn: string, now = Date.now()): boolean => hub.live.wsUp(conn) || hub.live.presence(conn, now) === "online";
 
-async function within<T>(p: Promise<T>, ms: number): Promise<Read<T>> {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const late = new Promise<Read<T>>((ok) => (timer = setTimeout(() => ok({ why: `读状态超过 ${ms / 1000} 秒没回` }), ms)));
-  const got = p.then(
-    (v): Read<T> => ({ ok: v }),
-    (e: unknown): Read<T> => ({ why: e instanceof Error ? e.message : String(e) }),
-  );
-  return Promise.race([got, late]).finally(() => clearTimeout(timer));
-}
-
-/** 账号全部接入按全局机器顺序, 各读一次状态 (并行)。 */
+/** 账号全部接入按全局机器顺序, 各读一次状态 (并行); 上次没读到又不在线的那台只短探 (#1980)。 */
 /** waitConn: 只有这一台等 timing.provisionMs (开通的目标机), 其余照 timing.stateMs; 不然一台离线的就让开通白等 45 秒 (#1212 线上 new 超过 120 秒)。 */
 async function machinesOf(hub: HxoaHub, uid: string, waitConn?: string): Promise<Machine[]> {
   const svc = hub.of(uid);
   return Promise.all(
     hub.order.rank(uid).map(async (m): Promise<Machine> => {
       const ms = m.id === waitConn ? timing.provisionMs : timing.stateMs;
-      const r = await within(svc.state(m.id, ms), ms);
+      const r = m.id === waitConn ? await within(svc.state(m.id, ms), ms) : await hub.down.read(m.id, { ms, probe: timing.probeMs }, (t) => svc.state(m.id, t), isUp(hub, m.id));
       if ("ok" in r) return (hub.taken.seed(m.id, r.ok), { ...m, state: r.ok });
       const beat = hub.live.beatWs(m.id, Date.now());
       return { ...m, state: null, why: r.why, ...(beat ? { beat } : {}) };
