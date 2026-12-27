@@ -3,7 +3,7 @@ import { Drive } from "./files/drive";
 import { Migrator } from "./files/migrate";
 import { storageOf } from "./files/storage";
 import { FileStore } from "./files/store";
-import { mailIn } from "./mail/ingest";
+import { mailBatchIn, mailInRpc } from "./mail/ingest";
 import { Market, marketToken } from "./plugins/market";
 import { attachPlugins } from "./plugins/sdk/attach";
 import { attClient, clientOfAtt } from "./plugins/client";
@@ -35,6 +35,7 @@ import {
   parseStreamFrame,
   type ClientFrame,
   type FsFrame,
+  type MailBatchReply, type MailHoldItem, type MailInReply,
   type MailInput,
   type TermFrame,
   type StreamClientFrame,
@@ -199,10 +200,9 @@ export class Hub extends DurableObject<Env> {
     return n;
   }
 
-  // RPC (Worker 的 email 入口): CF 邮件路由收到的信, 已在 Worker 里解析好
-  async mailIn(input: MailInput): Promise<string> {
-    return (await mailIn(this.core, input, "cf")).id;
-  }
+  // RPC (Worker 的 email 入口): 解析好的一封, 经 hxoad 合批不成时的原路 (按 key 去重, ask 时回直连地址); mailBatch 是 hxoad 合批后领头交来的一批 (#2021)
+  async mailIn(input: MailInput, opt: { key?: string; ask?: boolean } = {}): Promise<MailInReply> { return mailInRpc(this.core, input, opt); }
+  async mailBatch(items: MailHoldItem[]): Promise<MailBatchReply> { return mailBatchIn(this.core, items, "cf"); }
 
   // RPC (每天的清理 cron): 提交热力图累计与各插件的 daily (邮件索引对账在邮件插件里), 大更新提醒, 删掉过期的外接令牌与过期的登录 IP, 没位置的群收进我的项目 (从每次唤醒挪来, #1000)
   async mailPrune(): Promise<number> {
