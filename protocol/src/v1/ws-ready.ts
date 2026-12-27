@@ -16,6 +16,9 @@ export const WS_BLOCK_FAILED = "自检没过";
 // 一键修复: 群资料里 Agent 行的 "取消并重新接入", 命令行同一件事
 export const WS_FIX_LABEL = "取消并重新接入";
 export const wsFixCmd = (grantId: string) => `hxaioa ctx reconnect ${grantId}`;
+// 取消重开后的那句 (#27878 扫同类入口): 带上工作区只是令牌字段, 报到自检过了才算能干活, 两端都不说成 "能用了"; 安卓 CtxGroup.kt 照抄同一句
+export const WS_RECONNECT_PENDING = "已重新接入并带上工作区, 等它报到自检过了才算能干活";
+export const WS_RECONNECT_NO_WS = "已重新接入, 但没带上工作区, 不会被派活";
 
 /**
  * 唯一判据: 有自检结果按自检 (真连过, 压过一切推断); 没自检时接入没带工作区算不通; 带了工作区还没自检的 (报到前与存量) 不拦, 报到后的自检定案。
