@@ -343,6 +343,7 @@ export const PATH_PROMPT_MODELS = "/api/v1/prompt-models";
 export const PATH_PROMPT_MODEL_ACTIVE = "/api/v1/prompt-model-active";
 export const PATH_PROMPT_MODEL_PREVIEW = "/api/v1/prompt-models/{id}/preview";
 export const PATH_PROMPT_MODEL_STEP = "/api/v1/prompt-models/{id}/steps/{step}";
+export const PATH_PROMPT_VENDOR_STEP = "/api/v1/prompt-vendors/{vendor}/steps/{step}";
 export const PATH_RECEIPT_STATS = "/api/v1/receipts/stats";
 export const PATH_REPORTS = "/api/v1/reports";
 export const PATH_ROOM_JOIN = "/api/v1/rooms/join";
