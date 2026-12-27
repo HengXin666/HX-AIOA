@@ -1,4 +1,5 @@
 import { agentAdapterOf, BASE_AGENT_ADAPTER } from "./agent-adapters";
+import { PICK_LEFT_MIN, PICK_USED_MAX } from "./agent-pick";
 import { AGENT_KIND_CAPS, AGENT_KINDS, keyKind, productName, type AgentKind, type TokenAgentKind } from "./agent-kinds";
 import TEMPLATES_FILE from "./agent-templates.json";
 import { CONNECT_SPECS, connectGateway, connectRoute, type ConnectRoute } from "./connect-prompt";
@@ -242,7 +243,7 @@ export const CONNECT_QUOTA_ERROR = "这个账号额度出错, 可能发不出去
 // 额度读不出 (取不到 / 无数据) 不当可用 (#1795, 同 dispatch auto #1495); 还在读不提醒
 export const CONNECT_QUOTA_UNKNOWN = "这个账号额度读不出, 不算可用; 换一个读得到额度的账号, 或先去云 Agent 里看看";
 export const connectQuotaWarn = (chip: Pick<CloudQuotaChip, "state" | "left">): string =>
-  chip.state === "error" ? CONNECT_QUOTA_ERROR : chip.state === "missing" || chip.state === "empty" ? CONNECT_QUOTA_UNKNOWN : chip.state === "ok" && chip.left !== undefined && chip.left <= CLOUD_QUOTA_WARN ? `这个账号额度只剩 ${chip.left}%, 可能干到一半用完; 换一个账号, 或先去云 Agent 里看看` : "";
+  chip.state === "error" ? CONNECT_QUOTA_ERROR : chip.state === "missing" || chip.state === "empty" ? CONNECT_QUOTA_UNKNOWN : chip.state !== "ok" || chip.left === undefined || chip.left > CLOUD_QUOTA_WARN ? "" : chip.left < PICK_LEFT_MIN ? `这个账号已用 ${100 - chip.left}%, 超过 ${PICK_USED_MAX}% 不算可用, 自动派不会选它; 换一个账号, 或先去云 Agent 里看看` : `这个账号额度只剩 ${chip.left}%, 可能干到一半用完; 换一个账号, 或先去云 Agent 里看看`;
 export const connectTargetStatus = (status?: string): string => (status === "working" || status === "busy" ? "工作中" : status === "unread" ? "有未读" : "空闲");
 // groupName: 云 Agent 插件里账号所在的分组 (#647), 候选列表按它分段; 没分组的放最后 (CONNECT_TARGET_UNGROUPED)
 export type ConnectTarget = { value: string; gateway: string; gatewayName: string; label: string; target: CtxGrantTarget; status?: string; quota?: string; accountName?: string; accountEmail?: string; groupName?: string };

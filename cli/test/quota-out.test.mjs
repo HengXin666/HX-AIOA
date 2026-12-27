@@ -22,6 +22,18 @@ test("换人候选: 额度充足的排前, 总量写成 k / M, 只有百分比�
 });
 
 test("换人候选: 标了 quotaOut 的不进 (哪怕读数还剩)", () => {
-  const list = [{ gateway: "g", agentId: "a", name: "甲", busy: false, quotaLeft: 90, quotaOut: true }, { gateway: "g", agentId: "b", name: "乙", busy: false, quotaLeft: 30 }];
+  const list = [{ gateway: "g", agentId: "a", name: "甲", busy: false, quotaLeft: 90, quotaOut: true }, { gateway: "g", agentId: "b", name: "乙", busy: false, quotaLeft: 30, quotaMeters: [{ label: "今日额度", used: 0, limit: 8_000_000, unit: "token" }] }];
   assert.deepEqual(candidatesOf(list, { gateway: "g", agentId: "x" }, new Set()).map((c) => c.name), ["乙"]);
+});
+
+// #1929: 换人候选与派活同一判据, 已用超过 85%, 读不出, 总量太小的都不进
+test("换人候选: 已用 91%, 额度读不出, 小额度的都不进", () => {
+  const big = [{ label: "今日额度", used: 0, limit: 8_000_000, unit: "token" }];
+  const list = [
+    { gateway: "g", agentId: "a", name: "甲", busy: false, quotaLeft: 9, quotaMeters: big },
+    { gateway: "g", agentId: "b", name: "乙", busy: false },
+    { gateway: "g", agentId: "c", name: "丙", busy: false, quotaLeft: 100, quotaMeters: [{ label: "今日额度", used: 0, limit: 75_000, unit: "token" }] },
+    { gateway: "g", agentId: "d", name: "丁", busy: false, quotaLeft: 60, quotaMeters: big },
+  ];
+  assert.deepEqual(candidatesOf(list, { gateway: "g", agentId: "x" }, new Set()).map((c) => c.name), ["丁"]);
 });

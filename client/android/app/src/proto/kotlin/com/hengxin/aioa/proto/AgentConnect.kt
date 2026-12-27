@@ -304,7 +304,7 @@ object ConnectWs {
     fun quotaWarn(q: ConnectQuota?): String = if (q == null) "" else when {
         q.state == ConnectQuota.State.ERROR -> QUOTA_ERROR // 同协议 connectQuotaWarn: 出错, 读不出 (不当可用, #1795), 偏低时提醒, 只提醒不拦
         q.state == ConnectQuota.State.MISSING || q.state == ConnectQuota.State.EMPTY -> QUOTA_UNKNOWN
-        q.state == ConnectQuota.State.OK && q.left != null && q.left <= ConnectQuota.WARN -> "这个账号额度只剩 ${q.left}%, 可能干到一半用完; 换一个账号, 或先去云 Agent 里看看"
+        q.state == ConnectQuota.State.OK && q.left != null && q.left <= ConnectQuota.WARN -> if (q.left < 15) "这个账号已用 ${100 - q.left}%, 超过 85% 不算可用, 自动派不会选它; 换一个账号, 或先去云 Agent 里看看" else "这个账号额度只剩 ${q.left}%, 可能干到一半用完; 换一个账号, 或先去云 Agent 里看看" // 15 / 85 同协议 PICK_LEFT_MIN / PICK_USED_MAX (#1929)
         else -> ""
     }
     const val JOINING = "正在接入"

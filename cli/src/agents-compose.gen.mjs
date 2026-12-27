@@ -84,7 +84,7 @@ var BRIDGE_REASON = {
 };
 
 // protocol/src/v1/agent-pick.ts
-var PICK_TIER = { attachedAmple: 0, freshAmple: 1, attachedSmall: 2, freshSmall: 3 };
+var PICK_TIER = { attached: 0, fresh: 1 };
 var PICK_USED_MAX = 85;
 var PICK_LEFT_MIN = 100 - PICK_USED_MAX;
 var PICK_ROOM_MIN = 1e6;
@@ -94,11 +94,26 @@ function quotaRoom(a) {
 }
 var quotaAmple = (a) => (quotaRoom(a) ?? 0) >= PICK_ROOM_MIN;
 var quotaOutOf = (a) => a.quotaOut === true || a.quotaLeft === 0;
-var quotaEnough = (a) => !quotaOutOf(a) && typeof a.quotaLeft === "number" && a.quotaLeft >= PICK_LEFT_MIN;
+function quotaBlock(a) {
+  if (quotaOutOf(a)) return "额度用完";
+  if (typeof a.quotaLeft !== "number") return "额度读不出";
+  if (a.quotaLeft < PICK_LEFT_MIN) return `已用 ${100 - a.quotaLeft}%, 超过 ${PICK_USED_MAX}%`;
+  const room = quotaRoom(a);
+  if (room === void 0) return "额度总量读不出";
+  if (room < PICK_ROOM_MIN) return "额度总量太小";
+  return void 0;
+}
+function pickBlock(a) {
+  if (a.busy) return "忙";
+  if (a.localOnly) return "仅本地使用";
+  if (a.refused) return "拒接过";
+  if (bridgeBlocked(a.bridge)) return "桥接在跑或卡住";
+  return quotaBlock(a);
+}
+var pickable = (a) => pickBlock(a) === void 0;
 function pickTier(a) {
-  if (a.busy || a.localOnly || !quotaEnough(a) || bridgeBlocked(a.bridge) || a.refused) return void 0;
-  if (quotaAmple(a)) return a.attached ? PICK_TIER.attachedAmple : PICK_TIER.freshAmple;
-  return a.attached ? PICK_TIER.attachedSmall : PICK_TIER.freshSmall;
+  if (!pickable(a)) return void 0;
+  return a.attached ? PICK_TIER.attached : PICK_TIER.fresh;
 }
 function rankDispatch(list) {
   const rows2 = list.flatMap((a, i) => {
@@ -108,19 +123,20 @@ function rankDispatch(list) {
   return rows2.sort((x, y) => x.tier - y.tier || y.room - x.room || y.left - x.left || x.i - y.i).map((r) => r.a);
 }
 function dispatchStats(list) {
-  const s = { total: list.length, attached: 0, idle: 0, idleWithQuota: 0, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, busy: 0, working: 0, pending: 0, reusable: 0 };
+  const s = { total: list.length, attached: 0, idle: 0, idleWithQuota: 0, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, quotaSmall: 0, busy: 0, working: 0, pending: 0, reusable: 0 };
   for (const a of list) {
     if (a.attached) s.attached++;
     if (quotaOutOf(a)) s.quotaOut++;
     else if (typeof a.quotaLeft !== "number") s.quotaUnknown++;
     else if (a.quotaLeft < PICK_LEFT_MIN) s.quotaLow++;
+    else if (!quotaAmple(a)) s.quotaSmall++;
     if (bridgeWorking(a.bridge)) s.working++;
     else if (a.bridge?.state === "pending") s.pending++;
     if (a.bridge?.state === "idle" && pickTier(a) !== void 0) s.reusable++;
     if (a.busy) s.busy++;
     else {
       s.idle++;
-      if (quotaEnough(a)) s.idleWithQuota++;
+      if (!quotaBlock(a)) s.idleWithQuota++;
     }
   }
   return s;
@@ -849,6 +865,8 @@ var SWAP_NONE = { candidate: "没有不忙, 额度够, 不在别的桥接里的"
 export {
   composeAgents,
   dispatchFailCore,
+  pickBlock,
+  pickTier,
   swapCandidates,
   swapCause
 };

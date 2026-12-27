@@ -12,6 +12,8 @@ import { sendSession } from "../src/ctx/grant-points";
 import { CtxStore } from "../src/ctx/store";
 import { ApiFail } from "../src/http";
 import { memSql } from "./sql";
+// #1929: 可派要按量剩余够 1M
+const BIG = [{ label: "今日额度", used: 0, limit: 8_000_000, unit: "token" as const }];
 
 // BotArk 本地锁定与本地使用: 锁定信号取 OR (localLocks / account.localLocked / bot.localLocked / group 链 localLocked / 本地锁定叶子);
 // 「本地使用中/<平台>/使用中」(group.localUsage=true) 只是桌面展示标记, 仍可远程调度。
@@ -68,8 +70,8 @@ function fakeGateway(ws: ReturnType<typeof baseTree>) {
     const body = init?.body ? JSON.parse(String(init.body)) : {};
     if (k === "GET /health") return Response.json({ ok: true });
     if (k === "GET /workspace") return Response.json({ ok: true, workspace: ws });
-    if (k === "GET /quota") return (calls.quota++, Response.json({ ok: true, quotas: Object.keys(ws.accounts).map((accountId) => ({ accountId, quota: { dailyUsed: 10, dailyLimit: 100 } })) }));
-    if (k.startsWith("GET /accounts/") && k.endsWith("/quota")) return Response.json({ ok: true, quota: { dailyUsed: 10, dailyLimit: 100 } });
+    if (k === "GET /quota") return (calls.quota++, Response.json({ ok: true, quotas: Object.keys(ws.accounts).map((accountId) => ({ accountId, quota: { dailyUsed: 800_000, dailyLimit: 8_000_000 } })) }));
+    if (k.startsWith("GET /accounts/") && k.endsWith("/quota")) return Response.json({ ok: true, quota: { dailyUsed: 800_000, dailyLimit: 8_000_000 } });
     if (k === "POST /workspace/metadata") {
       calls.meta++;
       ws.groups = body.groups;
@@ -144,7 +146,7 @@ test("a) 锁定账号不进 pick/rankDispatch, ctx send / bridge / place / patch
   // 「本地使用中/Hark/使用中」(localUsage=true, 未锁定) 不是锁定: 可进选人, 但不标 attached
   assert.ok(!data.agents.find((a) => a.agentId === "bot_local")?.localOnly);
   // 额度读不出的也不派 (#1495, 38fd2d7ba), 两个都给同样有额度的读数, 只差 localOnly
-  assert.deepEqual(rankDispatch([{ gateway: t.mine, agentId: "x", busy: false, localOnly: true, quotaLeft: 90 }, { gateway: t.mine, agentId: "y", busy: false, quotaLeft: 90 }]).map((a) => a.agentId), ["y"]);
+  assert.deepEqual(rankDispatch([{ gateway: t.mine, agentId: "x", busy: false, localOnly: true, quotaLeft: 90, quotaMeters: BIG }, { gateway: t.mine, agentId: "y", busy: false, quotaLeft: 90, quotaMeters: BIG }]).map((a) => a.agentId), ["y"]);
 
   for (const id of ["bot_lock_grp", "bot_lock_leaf", "bot_acc_flag", "bot_bot_flag", "bot_in_locks"]) {
     const before = [t.gw.sent.length, t.gw.calls.meta];

@@ -1,5 +1,6 @@
 import { CAP_AGENT_GATEWAY, CLOUD_AGENT_CODE, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_HOLD_MS, CTX_QUOTA_OUT_LEAF, markRowsOf, readingOut, recycleFree, type CloudAgentGroupPatch, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
 import { cachedAccountQuota } from "../cloud-agent/account-ops";
+import { knownQuota } from "../cloud-agent/quota-known";
 import { bridgedRunning } from "../cloud-agent/bridge-runs";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import { capOn } from "../plugins/caps";
@@ -108,17 +109,30 @@ export const onQuotaFail = (core: Core, grant: CtxGrant, gateway: string, agentI
 const PRECHECK_MS = 6_000;
 export const quotaOutText = (name: string) => `${name} 额度用完 (派前预检), 已移出可派名单, 换一位`;
 
-/** 派活接人前预检: 记过额度用完, 或单查这个账号剩 0, 就按 402 走 onQuotaFail (记下, 移出待命池, 抛给调度方换人); 查不到不拦。 */
-export async function precheckQuota(core: Core, grant: CtxGrant, svc: CloudAgentService, gateway: string, a: { id: string; name: string; accountId?: string }, now = Date.now()): Promise<void> {
+/** 单查一个账号 (缓存优先), 最多等 PRECHECK_MS; 查不到给 undefined。 */
+async function freshReading(svc: CloudAgentService, gateway: string, accountId: string): Promise<CloudQuotaAccount | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((r) => (timer = setTimeout(() => r(undefined), PRECHECK_MS)));
+  const q = await Promise.race([cachedAccountQuota(svc, gateway, accountId).then((r) => r.q), late]).catch(() => undefined);
+  if (timer) clearTimeout(timer);
+  return q;
+}
+
+/** 议题里已有的人的额度读数 (#1929): 先读人员池读数簿 (同人员池口径, 不打网关), 没有再单查。 */
+export async function accountReading(svc: CloudAgentService, gateway: string, accountId: string | undefined): Promise<CloudQuotaAccount | undefined> {
+  if (!accountId) return undefined;
+  return knownQuota(svc.uid, gateway, accountId) ?? freshReading(svc, gateway, accountId);
+}
+
+/** 派活接人前预检: 记过额度用完, 或单查这个账号剩 0, 就按 402 走 onQuotaFail (记下, 移出待命池, 抛给调度方换人); 查不到不拦。返回读数 (auto 再按 pickBlock 核, #1929)。 */
+export async function precheckQuota(core: Core, grant: CtxGrant, svc: CloudAgentService, gateway: string, a: { id: string; name: string; accountId?: string }, now = Date.now()): Promise<CloudQuotaAccount | undefined> {
   let out = quotaOutUntil(grant.uid, gateway, a.id, now) !== undefined;
-  if (!out && a.accountId) {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<undefined>((r) => (timer = setTimeout(() => r(undefined), PRECHECK_MS)));
-    const q = await Promise.race([cachedAccountQuota(svc, gateway, a.accountId).then((r) => r.q), late]).catch(() => undefined);
-    if (timer) clearTimeout(timer);
+  const q = out || !a.accountId ? undefined : await freshReading(svc, gateway, a.accountId);
+  if (!out) {
     const until = readingOut(q);
     if (until !== undefined) markQuotaOut(grant.uid, gateway, a.id, until ?? undefined, now);
     out = until !== undefined;
   }
   if (out) await onQuotaFail(core, grant, gateway, a.id)(new ApiFail(QUOTA_OUT, CLOUD_AGENT_CODE, quotaOutText(a.name)));
+  return q;
 }

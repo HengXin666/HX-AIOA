@@ -137,7 +137,8 @@ ok(connectTargetName({ label: "Hark 工作号" }, []) === "Hark 工作号" && co
 {
   const used = (p: number) => cloudQuotaChip({ accountId: "a", meters: [{ id: "d", label: "今日额度", used: p, limit: 100, unit: "token", percent: p }] });
   ok(connectSendLabel("Hark") === "发送到 Hark", "直接发送的按钮写明发到哪个产品");
-  ok(connectQuotaWarn(used(92)).includes("只剩 8%") && connectQuotaWarn(used(41)) === "", "额度低于 30% 才提醒");
+  ok(connectQuotaWarn(used(80)).includes("只剩 20%") && connectQuotaWarn(used(41)) === "", "额度低于 30% 才提醒");
+  ok(connectQuotaWarn(used(92)).startsWith("这个账号已用 92%, 超过 85% 不算可用, 自动派不会选它"), "已用超过 85% 与派活同一条线 (#1929)");
   ok(connectQuotaWarn(cloudQuotaChip({ accountId: "a", meters: [], error: "403" })) === CONNECT_QUOTA_ERROR && connectQuotaWarn(cloudQuotaChip(null)) === CONNECT_QUOTA_UNKNOWN && connectQuotaWarn(cloudQuotaChip({ accountId: "a", meters: [] })) === CONNECT_QUOTA_UNKNOWN && connectQuotaWarn(cloudQuotaChip(undefined)) === "", "额度出错与读不出提醒 (不当可用, #1795), 读中不提醒");
   ok(connectSummary("cloud-poll", {}) === "干活方式 读群并发言" && connectSummary("cloud-poll", { mode: ["push"] }) === "干活方式 仅推送", "定时巡群的高级设置摘要用面向主人的说法");
 }

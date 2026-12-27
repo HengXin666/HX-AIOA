@@ -6,7 +6,9 @@ import { ApiError } from "../src/http.mjs";
 import { fakeServer, home, run } from "./helpers.mjs";
 
 const CTX = "/api/v1/ctx";
-const A = (agentId, name, left, extra = {}) => ({ gateway: "gw1", gatewayName: "VPS", agentId, name, groupId: "g1", busy: false, quotaLeft: left, ...extra });
+// #1929: 可派要按量剩余不少于 1M
+const BIG = [{ label: "今日额度", used: 0, limit: 8_000_000, unit: "token" }];
+const A = (agentId, name, left, extra = {}) => ({ gateway: "gw1", gatewayName: "VPS", agentId, name, groupId: "g1", busy: false, quotaLeft: left, quotaMeters: BIG, ...extra });
 const LIST = [A("bot1", "甲", 0), A("bot2", "乙", 30), A("bot3", "丙", 80), A("bot4", "丁", 90, { busy: true }), A("bot5", "戊", 99, { groupId: "g2" })];
 const OK = (a) => ({ body: { room: "1" }, res: { grant: { id: `ctx_${a.agentId}`, name: a.name }, delivered: true } });
 const fail = (status, msg, data) => new ApiError(status, msg, data);
@@ -214,30 +216,24 @@ test("--confirm: switching 算还在送, 窗口顺延到 retryAt 之后, 顺延�
   }
 });
 
-test("命令行: ctx dispatch 无额度自动换人, stderr 写 已换, 用尽退出码 1", async () => {
+// #1929 主人原话: 指定谁就该是谁; 点名的人没接成原样报, 不换别人, 也只发一次
+test("命令行: ctx dispatch 点名的无额度不换人, 退出码 1 写明点名不换人", async () => {
   const ME = { id: "ctx_ab12", name: "Codex", scope: { kind: "room", channel: "1" }, perms: ["read", "dispatch"], triggers: [], expires: 1_800_000_000_000, head: 1 };
-  let full = false;
   const srv = await fakeServer((r) => {
     if (r.path === `${CTX}/me`) return { json: ME };
     if (r.path.startsWith(`${CTX}/agents`)) return { json: { agents: LIST } };
-    if (r.method === "POST" && r.path === `${CTX}/dispatch-bridge`) return r.body.agentId === "bot3" && !full ? { json: { grant: { id: "ctx_n", name: "开发-丙" }, delivered: true } } : { status: 409, json: { error: "额度用完" } };
+    if (r.method === "POST" && r.path === `${CTX}/dispatch-bridge`) return { status: 409, json: { error: "额度用完" } };
     return undefined;
   });
   const dir = home();
   try {
     assert.equal((await run(dir, srv.base, ["ctx", "login", srv.base, "hxc_t"])).code, 0);
     const d = await run(dir, srv.base, ["ctx", "dispatch", "甲", "--room", "1", "--name", "开发-丙", "--cid", "job-1"]);
-    assert.equal(d.code, 0, d.stderr);
-    assert.match(d.stderr, /已换 丙 \(gw1\/bot3\), 原因: 无额度 \(甲\)/);
-    assert.match(d.stdout, /已把 开发-丙 \(ctx:ctx_n\) 接进群 1/);
-    // 与片1 共存: 换人用新 cid, 原样重试沿用同一个 (服务端同 cid 只接一次)
+    assert.equal(d.code, 1);
+    assert.match(d.stderr, /点名的 甲 无额度; 点名不换人/);
+    assert.doesNotMatch(d.stderr, /已换/);
     const posts = srv.reqs.filter((x) => x.path === `${CTX}/dispatch-bridge`).map((x) => x.body);
-    assert.equal(posts[0].cid, "job-1");
-    assert.notEqual(posts[1].cid, "job-1");
-    full = true;
-    const stuck = await run(dir, srv.base, ["ctx", "dispatch", "甲", "--room", "1", "--name", "开发-丙"]);
-    assert.equal(stuck.code, 1);
-    assert.match(stuck.stderr, /派活卡住/);
+    assert.deepEqual(posts.map((x) => [x.agentId, x.auto]), [["bot1", undefined]], "只发给点名的人, 不带 auto");
   } finally {
     await srv.close();
   }

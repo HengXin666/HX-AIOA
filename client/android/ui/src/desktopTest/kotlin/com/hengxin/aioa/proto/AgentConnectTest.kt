@@ -363,7 +363,9 @@ class ConnectProgressTest {
     @Test
     fun 选中账号额度低或出错时提醒() {
         // 同 Web connect.check 与协议 connectQuotaWarn
-        assertTrue("只剩 8%" in ConnectWs.quotaWarn(ConnectQuota.of(null, listOf(92.0))))
+        assertTrue("只剩 20%" in ConnectWs.quotaWarn(ConnectQuota.of(null, listOf(80.0))))
+        // #1929: 已用超过 85% 与派活同一条线
+        assertTrue(ConnectWs.quotaWarn(ConnectQuota.of(null, listOf(92.0))).startsWith("这个账号已用 92%, 超过 85% 不算可用, 自动派不会选它"))
         assertEquals(ConnectWs.QUOTA_ERROR, ConnectWs.quotaWarn(ConnectQuota.of("403", emptyList())))
         assertEquals("", ConnectWs.quotaWarn(ConnectQuota.of(null, listOf(28.0, 41.0))))
         assertEquals(ConnectWs.QUOTA_UNKNOWN, ConnectWs.quotaWarn(ConnectQuota.MISSING))

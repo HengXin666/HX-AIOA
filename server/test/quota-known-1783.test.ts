@@ -13,7 +13,8 @@ import { memSql } from "./sql";
 const env = { TOKEN_SECRET: "s3cret" } as never;
 const ISSUER = "u_1783";
 const GROUPS = [{ id: "g_root_aioa", name: "AIOA使用中" }, { id: "g2", name: "待命", parentId: "g_root_aioa" }, { id: "g_root_idle", name: "未使用" }, { id: "g3", name: "空闲", parentId: "g_root_idle" }];
-const meter = (used: number) => ({ dailyUsed: used, dailyLimit: 100 });
+// #1929: 可派要按量剩余够 1M, 每天 8M; used 是百分比
+const meter = (used: number) => ({ dailyUsed: used * 80_000, dailyLimit: 8_000_000 });
 
 function gateway(bots: number) {
   const calls = { whole: 0, single: [] as string[] };
@@ -68,7 +69,7 @@ test("#1783/#1808 整份 /quota 取不到: pick 无人可派时单查前几个 (
 
 test("#1783 回填后已有可派的人: pick 不单查; 后台补没读数的, 新读数不重读", async () => {
   const t = await setup(3);
-  rememberQuota(ISSUER, t.gw, [{ accountId: "a2", meters: [{ id: "d", label: "日", used: 10, limit: 100, unit: "count" }] }]);
+  rememberQuota(ISSUER, t.gw, [{ accountId: "a2", meters: [{ id: "d", label: "日", used: 800_000, limit: 8_000_000, unit: "token" }] }]);
   const r = await t.list("pick=1");
   assert.equal(r.pick?.[0]?.agentId, "bot2");
   assert.equal(r.agents.find((a) => a.agentId === "bot0")?.quotaLeft, undefined, "没等补读, 这次照旧未知");
