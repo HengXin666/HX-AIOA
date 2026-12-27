@@ -4,7 +4,7 @@ import { BridgeLast, bridgeLastEdge } from "./bridge-last";
 import { BridgeMem, CauseMem } from "./bridge-mem";
 import { BridgeHold, BridgeOpen, bridgeLongEdge, bridgeOpenEdge, writeBridge } from "./bridge-open";
 import { BridgeVps, CAUSE_PUT, MARK_VPS } from "./bridge-vps";
-import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "./constants";
+import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS } from "./constants";
 import { stable } from "../schema";
 import { GONE_REASON, GoneSweep, noteGoneOwner } from "./store-gone";
 import { OPEN, PRODUCT, SETTLED, ctxSchema, freeze, grantBatch, markCtx, meMoved, pruneReads } from "./store-schema";
@@ -41,6 +41,7 @@ const LEGACY_KIND: TokenAgentKind = "local";
 // 外接令牌只存 hash (同 registry.ts), 过滤器按账号存; 两张表只在颁发, 吊销, 改过滤器时写
 export class CtxStore {
   private mem: Grants | null = null;
+  private readonly pendingIns = new Map<string, string>(); // 一次颁发里新颁的 (#1982): id → hash, 结束时连同批里的改动一次 INSERT, 不再先插后改
   private readonly bm = new BridgeMem(); // 转发行的 live 与盯梢 done 只在内存 (#1350)
   private readonly bo: BridgeOpen; // 开着的与刚落定的转发行常驻内存 (#21337), 写完交进来
   private readonly hd: BridgeHold; // 回调即落定时盯梢只记内存 (#22729)
@@ -250,7 +251,9 @@ export class CtxStore {
     if (req.task) grant.task = req.task;
     if (req.workspace) grant.workspace = true;
     const mem = this.cache(); // 先装内存 (没有快照时整表读并写快照), 新颁的这把才在快照之后
-    this.sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", grant.id, hash, uid, JSON.stringify(grant));
+    const held = grantBatch.held();
+    if (held) this.pendingIns.set(grant.id, hash), held.add(grant.id);
+    else this.sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", grant.id, hash, uid, JSON.stringify(grant));
     this.put(grant, hash);
     mem.fresh.add(grant.id), this.saved(grant), mem.newer.add(grant.id);
     if (mem.newer.size >= NEWER_MAX) this.snap();
@@ -276,9 +279,8 @@ export class CtxStore {
     }
     if (!g.used || now - g.used > CTX_USED_GAP_MS) {
       Object.assign(g, { used: now }, client ? { client } : {}), this.put(g), (mem.usedDirty = true);
-      const ru = mem.rowUsed.get(g.id);
-      // 还没接入的这次请求接着就由 joinedSave 一并写行 (#1545), 不先单写一次 used
-      if (g.joined && (!ru || now - ru > CTX_USED_PERSIST_MS) && this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id).rowsWritten > 0) mem.rowUsed.set(g.id, now);
+      // 行里从没记过 used 的才写一次 (第一次用, 换实例照认); 之后不再每 6 小时重写 (#1982): 快照每小时并进 used, 唤醒第一次用到按主键对库两边取新的
+      if (g.joined && !mem.rowUsed.get(g.id) && this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id).rowsWritten > 0) mem.rowUsed.set(g.id, now);
       if (now - mem.snapAt > SNAP_USED_MS) this.snap(now);
     }
     return withRootPerms(g);
@@ -435,7 +437,12 @@ export class CtxStore {
 
   batchGrants = <T>(fn: () => Promise<T>): Promise<T> => grantBatch.run(fn, (ids) => {
     const mem = this.cache();
-    const done = [...ids].flatMap((id) => { const g = mem.byId.get(id); return g && this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), id).rowsWritten > 0 ? [g] : []; });
+    const done = [...ids].flatMap((id) => {
+      const g = mem.byId.get(id), h = this.pendingIns.get(id);
+      this.pendingIns.delete(id);
+      const w = !g ? 0 : h !== undefined ? this.sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", id, h, g.uid, JSON.stringify(g)).rowsWritten : this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), id).rowsWritten;
+      return g && w > 0 ? [g] : [];
+    });
     for (const g of done) this.saved(g);
     if (done.some((g) => !mem.newer.has(g.id))) this.snap();
   });
@@ -473,7 +480,8 @@ export class CtxStore {
   }
 
   revoke(uid: string, id: string): boolean {
-    const gone = this.sql.exec("DELETE FROM ctx_grant WHERE id = ? AND uid = ?", id, uid).rowsWritten > 0;
+    const held = this.pendingIns.has(id) && this.cache().byId.get(id)?.uid === uid && this.pendingIns.delete(id); // 同一次颁发里还没落库的 (#1982)
+    const gone = held || this.sql.exec("DELETE FROM ctx_grant WHERE id = ? AND uid = ?", id, uid).rowsWritten > 0;
     if (gone) {
       this.drop([id]);
       this.snap();
