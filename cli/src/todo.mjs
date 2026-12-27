@@ -4,12 +4,12 @@ import { PATH_PDATA_ROOT } from "./paths.gen.mjs";
 import { TODO_COLL, TODO_PLUGIN, todoRowId } from "./proto.mjs";
 
 export const EXIT_CONFLICT = 3;
-const STATE_LABEL = { open: "待进行", hold: "挂起", doing: "进行中", done: "已完成", dropped: "已完成" };
+const STATE_LABEL = { open: "待进行", hold: "挂起", doing: "进行中", done: "已完成", dropped: "放弃" };
 const DEFAULT_PRIO = 2;
 // 同一条消息拆多条时 id 加 -2, -3 ...
 const MAX_SPLIT = 9;
 const TEXT_FIELDS = ["title", "note", "repo", "parent", "state", "area"];
-const NUM_FIELDS = ["prio", "issue", "src", "remind"];
+const NUM_FIELDS = ["prio", "issue", "src", "remind", "topic"];
 const NOTE_PREVIEW = 80;
 // 计划字段 (#105): 截止按东八区写, 周期写 month / 2week / none
 const TZ_MIN = 480;
@@ -25,9 +25,9 @@ export const parseAfter = (v) => [...new Set(v.split(",").map((x) => x.trim()).f
 
 const localTime = (ts) => new Date(ts + TZ_MIN * MIN_MS).toISOString().slice(5, 16).replace("T", " ");
 
-/** 一行一条: [状态] P优先级 id 标题 ★ {分区} 截止 .. 每月 (repo#issue) <- 父 [等 a,b] | note */
+/** 一行一条: [状态] P优先级 id 标题 ★ {分区} 截止 .. 每月 (repo#issue) 议题#N <- 父 [等 a,b] | note */
 export function todoLine(t) {
-  const issue = t.repo && t.issue ? ` (${t.repo}#${t.issue})` : "";
+  const issue = `${t.repo && t.issue ? ` (${t.repo}#${t.issue})` : ""}${t.topic ? ` 议题#${t.topic}` : ""}`;
   const parent = `${t.parent ? ` <- ${t.parent}` : ""}${t.after?.length ? ` [等 ${t.after.join(",")}]` : ""}`;
   const note = t.note ? ` | ${t.note.replace(/\s+/g, " ").slice(0, NOTE_PREVIEW)}` : "";
   const due = t.due ? ` 截止 ${localTime(t.due)}${t.remind != null ? ` 提前${t.remind}分提醒` : ""}` : "";
@@ -106,7 +106,7 @@ const conflictText = (e) => {
 
 /** todo add <标题>: id 不给时用 t-<src> (占用了就加 -2 ...), 没有 src 用时间。 */
 export async function todoAdd(cfg, channel, v, title, out) {
-  if (!title?.trim()) throw new ApiError(0, "用法: hxaioa todo add <标题> [--prio n] [--area 生活] [--due \"11-30 18:00\"] [--remind 分钟] [--every month] [--star] [--alarm] [--repo r] [--issue n] [--parent id] [--after id,id] [--note s] [--src seq] [--id id]");
+  if (!title?.trim()) throw new ApiError(0, "用法: hxaioa todo add <标题> [--prio n] [--area 生活] [--due \"11-30 18:00\"] [--remind 分钟] [--every month] [--star] [--alarm] [--repo r] [--issue n] [--topic 议题id] [--parent id] [--after id,id] [--note s] [--src seq] [--id id]");
   const fields = fieldsOf(v);
   delete fields.title;
   const body = merge({ channel, title: title.trim(), state: "open", prio: DEFAULT_PRIO, created: Date.now() }, fields);
@@ -130,7 +130,7 @@ export async function todoAdd(cfg, channel, v, title, out) {
 
 /** todo set <id> 改字段; todo done <id> 是 set --state done。基于刚读到的 ver 写, 冲突打印当前行。 */
 export async function todoSet(cfg, channel, v, id, out, extra = {}) {
-  if (!id) throw new ApiError(0, "用法: hxaioa todo set <id> [--title t] [--state s] [--prio n] [--area a] [--due d] [--remind m] [--every e] [--repo r] [--issue n] [--parent id] [--after id,id] [--note s] [--src seq] (空串清掉)");
+  if (!id) throw new ApiError(0, "用法: hxaioa todo set <id> [--title t] [--state s] [--prio n] [--area a] [--due d] [--remind m] [--every e] [--repo r] [--issue n] [--topic 议题id] [--parent id] [--after id,id] [--note s] [--src seq] (空串清掉)");
   const fields = { ...fieldsOf(v), ...extra };
   if (!Object.keys(fields).length) throw new ApiError(0, "没有要改的字段");
   let cur;

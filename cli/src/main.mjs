@@ -28,9 +28,9 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa send <文字|-> --reply seq --covers 849,850   回复并把这些 seq 记为已处理
   hxaioa done <seq...>             不用回复的记为已处理
   hxaioa todo add <标题> [--prio n] [--area 生活] [--due "11-30 18:00"] [--remind 分钟] [--every month|2week] [--star] [--alarm]
-                [--repo r] [--issue n] [--parent id] [--after id,id] [--note s] [--src seq] [--id id]
-                同群已有同 repo#issue 的待办时拒建并给出那条的 id, 改用 todo set
-  hxaioa todo set <id> [--title t] [--state open|hold|doing|done] [--prio n] [--repo r] [--issue n] [--parent id] [--after id,id] [--note s]
+                [--repo r] [--issue n] [--topic 议题id] [--parent id] [--after id,id] [--note s] [--src seq] [--id id]
+                同群已有同 repo#issue 的待办时拒建并给出那条的 id, 改用 todo set; --topic 关联议题, 议题结单时这条自动改已完成
+  hxaioa todo set <id> [--title t] [--state open|hold|doing|done] [--prio n] [--repo r] [--issue n] [--topic 议题id] [--parent id] [--after id,id] [--note s]
   hxaioa todo done <id> [--note s]     冲突时打印当前行, 退出码 3
   hxaioa feedback --new [--json]   推送前先读: 主人对信息流条目的反馈 (收藏, 用过, 失效, 有用, 噪音 + 理由, 打开过), 打印后游标前进;
                                    不带 --new 从头列 (--since 游标), 不动游标
@@ -82,7 +82,8 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa ctx topics <群> [--all] | topic <id> [--set-now 文字] [--set-story -] [--set-tag 分类|-] [--link url] [--close 结论]   议题: 列, 读, 改卡
   hxaioa ctx topic create <群> <标题> --tag <分类> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]   开议题, 带主分类
   hxaioa ctx pin <seq> | unpin <seq> | pins <群>   群内消息置顶 / 取消 / 列表 (不是群置顶); 谁能置顶由服务端按群角色定
-  hxaioa ctx board [--mine] [--all] | board set <id> [标题] [--state doing|done] [--who 谁] [--link url] [--parent id]   任务看板 (#1062): 读整块板 (默认只列顶层), 写自己那组, 可挂到父项下, 已完成的主人勾选清除
+  hxaioa ctx board [--mine] [--all] | board set <id> [标题] [--state doing|done] [--who 谁] [--link url] [--topic 议题id] [--parent id]   任务看板 (#1062): 读整块板 (默认只列顶层), 写自己那组, 可挂到父项下, 已完成的主人勾选清除
+  hxaioa ctx todos <群> [--topic 议题id]   本群待办 (#2149, 要 read): 本群待办加看板上关联本群议题的活, --topic 只看关联这个议题的
   hxaioa ctx cf [--prev] [--top n] [--entry 关键词] [--json]   CF 计量 (#1106): 行读写, 请求, DO 时长与 "入口 + 语句" 明细, --prev 前一天; 跑一次查一次
   hxaioa ctx idle [--run [--force]] [--json]   无人干活对账送达簿 (#1918, 要 dispatch): 每轮送了哪个群, 消息 seq, @ 了谁, 没送的原因; --run 当场跑一轮
   hxaioa ctx legacy [--json]   旧收消息入口近 14 天调用与连续为 0 天数 (#1195, 要 read): role=chat 满 14 天为 0 可下线; 不用主人令牌

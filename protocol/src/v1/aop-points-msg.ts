@@ -236,6 +236,18 @@ export const AOP_POINTS_MSG = {
     core: "core:board-follow (server/src/plugins/todo-board-follow.ts, 待办插件自己的切点)",
     issue: "#1266",
   },
+  // 待办跟着议题 (#2149): 议题结单 (done / dropped) 或评审件点头 (approved) 时, 颁发人账号的待办与看板行 items (全量, 由切点挑关联的)
+  // core: 关联 = topic 等于议题 id, 或没写 topic 而标题写着 议题#N; 结单 done 未完成的改已完成, dropped 改放弃, 点头把待进行与挂起的改进行中; 说明前面写一行原因; 周期待办与评审件行不动; 插件可改关联规则, 改写结果或给空不动
+  "todo.topic.follow": {
+    run: "server",
+    sync: false,
+    subject: "resource-owner",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), topic: ctx("TodoTopicRef"), cause: scalar("'approved' | 'done' | 'dropped'"), by: ctx("string"), items: list("TodoLinked[]"), now: scalar("number") },
+    output: { inputs: list("TodoTopicWrite[]") },
+    core: "core:topic-follow (server/src/plugins/todo-topic.ts, 待办插件自己的切点)",
+    issue: "#2149",
+  },
   // 外接令牌读 CF 计量 (#1106): 当天 (prev 为前一天) 的全账号用量与 Hub 的 SQL 计量; core: 颁发人账号还在 (能登录读 /cf/sql 的人) 就现取 (用量 10 分钟缓存), 插件可 deny 拦下或删减明细
   "agent.cf.read": {
     run: "server",

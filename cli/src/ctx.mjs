@@ -19,6 +19,7 @@ import { VOTE_USAGE, vote } from "./ctx-vote.mjs";
 import { EDIT_USAGE, edit, pathCtxEdit } from "./ctx-edit.mjs";
 import { PIN_USAGE, pin, pins, unpin } from "./ctx-pin.mjs";
 import { BOARD_USAGE, board } from "./ctx-board.mjs";
+import { TODOS_USAGE, todos, todosQuery, todosText } from "./ctx-todos.mjs";
 import { CF_USAGE, cf } from "./ctx-cf.mjs";
 import { FILE_USAGE, file } from "./ctx-file.mjs";
 import { mcp } from "./ctx-mcp.mjs";
@@ -96,12 +97,13 @@ ${VOTE_USAGE}
 ${EDIT_USAGE}
 ${PIN_USAGE}
 ${BOARD_USAGE}
+${TODOS_USAGE}
 ${CF_USAGE}
 ${LEGACY_USAGE}\n${IDLE_USAGE}
   hxaioa ctx topics <群> [--all]      本群议题: 进行中在前, 按最近动静从新到旧
   hxaioa ctx topic create <群> <标题> --tag <分类> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]
                                    开议题 (要 send 权限); --tag 主分类 (新增 / 改进 / 修复 / 调研, 或自定义最多 8 字), 每次都带; 给了 anchor / quote / seqs 就从群流收消息进议题
-  hxaioa ctx topic <id> [--before seq] [--limit n]   议题卡 + 议题里最近 30 条
+  hxaioa ctx topic <id> [--before seq] [--limit n]   议题卡 + 议题里最近 30 条, 末尾列关联待办
   hxaioa ctx topic <id> [--set-now 文字|-] [--set-story 文字|-] [--set-goal 文字|-] [--set-tag 分类|-] [--link url] [--close 结论]   改卡, 写 - 清掉该项
   hxaioa ctx topic <id> --edits | --revert <记录 id>   改卡记录 / 回退一项
   调度网关 Agent (令牌要有 dispatch 权限, 只能调颁发人自己网关里的):
@@ -317,6 +319,8 @@ async function topic(p, v, [raw, ...rest]) {
     const r = await get(p, v, path, { before: num(v.before), limit: num(v.limit) });
     show(r, v);
     if (!v.json && r.cursor) note(`更早的已省略: hxaioa ctx topic ${id} --before ${r.cursor}`);
+    // 关联待办 (#2149): 旧服务端没有这个接口或没启用待办时不打
+    if (!v.json) await call(p, "GET", todosQuery(undefined, id)).then((x) => x?.todos?.length && out(todosText(x)), () => undefined);
     return;
   }
   const done = [];
@@ -417,6 +421,7 @@ const SUB = {
   pins: (p, v, args) => pins(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
   // 任务看板 (#1062): 读整块板, 写自己那组
   board: (p, v, args) => board(call, ready(p), v, args),
+  todos: (p, v, args) => todos(call, ready(p), v, args),
   // CF 计量 (#1106): 用量与 SQL 明细, 跑一次查一次
   cf: (p, v, args) => cf(call, ready(p), v, args),
   // 取群里的图片与文件 (#1047)

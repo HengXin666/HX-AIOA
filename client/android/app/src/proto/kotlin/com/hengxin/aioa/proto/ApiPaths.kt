@@ -168,6 +168,7 @@ object ApiPaths {
     const val PATH_CTX_SEND = "api/v1/ctx/send"
     const val PATH_CTX_STREAM = "api/v1/ctx/stream"
     const val PATH_CTX_THREAD = "api/v1/ctx/thread/{seq}"
+    const val PATH_CTX_TODOS = "api/v1/ctx/todos"
     const val PATH_CTX_TOPIC = "api/v1/ctx/topics/{id}"
     const val PATH_CTX_TOPICS = "api/v1/ctx/topics"
     const val PATH_CTX_TOPIC_ANCHOR = "api/v1/ctx/topic-anchor"

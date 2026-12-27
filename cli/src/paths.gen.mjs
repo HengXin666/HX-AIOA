@@ -166,6 +166,7 @@ export const PATH_CTX_SEARCH = "/api/v1/ctx/search";
 export const PATH_CTX_SEND = "/api/v1/ctx/send";
 export const PATH_CTX_STREAM = "/api/v1/ctx/stream";
 export const PATH_CTX_THREAD = "/api/v1/ctx/thread/{seq}";
+export const PATH_CTX_TODOS = "/api/v1/ctx/todos";
 export const PATH_CTX_TOPIC = "/api/v1/ctx/topics/{id}";
 export const PATH_CTX_TOPICS = "/api/v1/ctx/topics";
 export const PATH_CTX_TOPIC_ANCHOR = "/api/v1/ctx/topic-anchor";

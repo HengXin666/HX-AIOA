@@ -5,6 +5,10 @@ import { aop } from "../aop/run";
 
 // 议题的切点 (#830): 业务代码只经这里调, core: 是最里层的默认实现, 插件在 aspects 里按同名切点包在外面
 type In<P extends keyof GrantPoints> = GrantPoints[P]["in"];
+// 议题结单之后 (#2149): core: 空, 插件在 next 之后跟着改自己的状态, 改了的待办标题并进 todos
+export type TopicPoints = {
+  "topic.settled": { in: { topic: Topic; status: "done" | "dropped"; by: string; now: number }; out: { todos: string[] } };
+};
 
 /** 议题里 before 之前最近 limit 条: 发进议题的 (ev.topic) 与开议题时从群流收进来的, 按 seq 升序。 */
 export async function topicMessages(core: Core, t: Topic, before: number, limit: number): Promise<Envelope[]> {
@@ -35,3 +39,7 @@ export const conclusionCard = (core: Core, x: In<"topic.conclusion.card">) => ao
 
 /** 切点 topic.list.order: core: 协议 topicOrder (进行中在前, 按最近动静从新到旧, 默认不含已结)。 */
 export const orderTopics = (core: Core, x: In<"topic.list.order">) => aop.run(core, "topic.list.order", x, async (y) => ({ topics: topicOrder(y.topics, y.all) }));
+
+/** 切点 topic.settled: core: 什么也不做; 插件 (待办) 的失败只记日志, 不影响结单。 */
+export const topicSettled = (core: Core, x: In<"topic.settled">) =>
+  aop.run(core, "topic.settled", x, async () => ({ todos: [] as string[] })).catch((e: unknown) => (console.warn("议题结单切点失败:", e), { todos: [] as string[] }));
