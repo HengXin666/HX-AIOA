@@ -103,9 +103,14 @@ object Avatars {
         bytes
     }
 
+    /** 动图头像 (#2194) 按 GIF 上传 (服务端 GIF 单独 512KB 上限并核魔数), 其余是选图压好的 WebP。 */
+    fun mimeOf(data: ByteArray): String =
+        if (data.size > 3 && data[0] == 'G'.code.toByte() && data[1] == 'I'.code.toByte() && data[2] == 'F'.code.toByte() && data[3] == '8'.code.toByte()) GIF_MIME else MIME
+    const val GIF_MIME = "image/gif"
+
     /** 进度与后台续传见 [AvatarUploads], 页面不直接调这里。 */
     suspend fun upload(context: Context, data: ByteArray, onProgress: ((Long, Long) -> Unit)? = null): Result<String> = withContext(Dispatchers.IO) {
-        val r = ApiCache.upload(context, listOf(AvatarFiles.PATH), data, MIME, onProgress)
+        val r = ApiCache.upload(context, listOf(AvatarFiles.PATH), data, mimeOf(data), onProgress)
         r.body?.optString("id")?.ifEmpty { null }?.let { Result.success(it) } ?: Result.failure(com.hengxin.aioa.net.ApiFailure(r.error ?: "上传失败", r.kind ?: com.hengxin.aioa.net.ErrKind.OTHER))
     }
 }

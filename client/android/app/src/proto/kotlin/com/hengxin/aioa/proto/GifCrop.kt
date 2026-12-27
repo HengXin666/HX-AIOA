@@ -14,8 +14,11 @@ data class GifCropRect(val x: Double, val y: Double, val side: Double)
 class GifTooLarge(message: String) : IllegalStateException(message)
 
 object GifCrop {
+    private const val HEADER = 10
     /** 同协议 GIF_AVATAR_EDGES: 256 放不下依次试这些 */
     val EDGES = intArrayOf(256, 192, 128)
+    /** 同协议 MAX_AVATAR_GIF_BYTES: 服务端动图头像上限 */
+    const val MAX_BYTES = 512 * 1024
     private const val MAX_SKIP = 4
     private const val KEEP_FRAMES = 120
 
@@ -25,6 +28,21 @@ object GifCrop {
         val x = min(max(0, jsRound(c.x)), width - side)
         val y = min(max(0, jsRound(c.y)), height - side)
         return intArrayOf(x, y, side)
+    }
+
+    /**
+     * 选图裁剪页交回的取景矩形在摆正位图 (bw x bh, 可能按长边降过) 上, 换算到 GIF 画布 (逻辑屏幕) 上; 不是 GIF 或尺寸读不出给 null (#2194)。
+     * 头像是正方形, 边长取宽高按比例换算后的较小者。
+     */
+    fun rectOn(src: ByteArray, left: Int, top: Int, width: Int, height: Int, bw: Int, bh: Int): GifCropRect? {
+        if (src.size < HEADER || bw <= 0 || bh <= 0) return null
+        if (src[0] != 'G'.code.toByte() || src[1] != 'I'.code.toByte() || src[2] != 'F'.code.toByte()) return null
+        val gw = (src[6].toInt() and 0xFF) or ((src[7].toInt() and 0xFF) shl 8)
+        val gh = (src[8].toInt() and 0xFF) or ((src[9].toInt() and 0xFF) shl 8)
+        if (gw <= 0 || gh <= 0) return null
+        val sx = gw.toDouble() / bw
+        val sy = gh.toDouble() / bh
+        return GifCropRect(left * sx, top * sy, min(width * sx, height * sy))
     }
 
     /** 裁出方形动图头像: 不超过 maxBytes; 先按 edge, 放不下降边长, 再隔帧合并; 都不行抛 [GifTooLarge]。 */
