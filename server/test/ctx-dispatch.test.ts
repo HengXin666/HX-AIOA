@@ -7,6 +7,7 @@ import { dispatch, dispatchReply, patchAgent } from "../src/ctx/dispatch";
 import { agents } from "../src/ctx/agents-route";
 import { CtxStore } from "../src/ctx/store";
 import { ApiFail } from "../src/http";
+import { DEFAULT_BOOK } from "../src/prompts/book";
 import { memSql } from "./sql";
 
 // #861: 外接令牌有 dispatch 权限才能看见并调度颁发人网关里的云 Agent; 只碰颁发人自己的网关
@@ -63,6 +64,8 @@ async function setup() {
   const theirs = await of(OTHER).add({ name: "别人的", base: "https://gw.example.com", token: "tok" }, 1);
   const hub = { of, ownerOf: (g: string) => (g === mine.id ? ISSUER : g === theirs.id ? OTHER : null) };
   const send = SESSION_SEND_ASPECTS["agent.session.send"]!;
+  // #2061: 收活的 Agent 要有正规接入 (颁发人名下接它的令牌); bot1 / bot2 都接过, 接入说明直送到它们当前对话
+  const peers: CtxGrant[] = ["bot1", "bot2"].map((agentId) => ({ id: `ctx_${agentId}`, name: agentId, uid: ISSUER, kind: "cloud-user", scope: { kind: "room", channel: "1" }, perms: ["read"], triggers: ["mention"], prefix: "", created: 1, expires: 9e15, delivered: 1, inits: ["@current"], target: { gateway: mine.id, agentId } }));
   const core = {
     l2a: {
       on: () => true,
@@ -75,7 +78,9 @@ async function setup() {
     const url = new URL(`https://aioa.example.com${path}`);
     return { core, grant: g, url, params, req: new Request(url, { method, ...(body ? { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } } : {}) }) } as never;
   };
-  return { gw, mine: mine.id, theirs: theirs.id, grant, req, of };
+  // 发活的用例接上令牌表 (列表类用例不碰 ctx)
+  const connect = () => Object.assign(core as object, { ctx: { base: "https://aioa.example.com", stream: { asked: () => undefined }, store: storeWith({ grants: (uid: string) => peers.filter((x) => x.uid === uid), grant: (id: string) => peers.find((x) => x.id === id) ?? null, update: (x: CtxGrant) => void peers.splice(peers.findIndex((y) => y.id === x.id), 1, x) }) }, prompts: DEFAULT_BOOK, chats: { chat: () => ({ title: "群1" }) } });
+  return { gw, mine: mine.id, theirs: theirs.id, grant, req, of, peers, connect };
 }
 
 // 人员池与选人读没接成记录 (#1299) 和开着的回合 (#1350): 各用例只换自己关心的几样方法, 其余走真 CtxStore (空库)
@@ -85,10 +90,12 @@ const read = async <T>(r: Response): Promise<T> => (await r.json()) as T;
 
 test("有 dispatch: 列出颁发人自己网关的 Agent (忙闲, 额度), 发活, 按 messageId 取回复", async () => {
   const t = await setup();
+  const list0 = t.connect;
   const g = t.grant(["read", "dispatch"]);
   const list = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?quota=1")));
   assert.deepEqual(list.agents[0], { gateway: t.mine, gatewayName: "VPS", agentId: "bot1", name: "助理", accountId: "a1", platform: "hark", groupId: "g1", group: "工作", busy: true, busySource: "gateway", activity: "正在搜索", quotaLeft: 60, quotaFull: false, quotaMeters: [{ label: list.agents[0]!.quotaMeters![0]!.label, used: 40, limit: 100, unit: "token" }] }, "只有颁发人的网关");
   assert.equal(list.agents.length, 2);
+  list0();
   const sent = await read<CtxDispatched>(await dispatch(t.req(g, "POST", "/api/v1/ctx/dispatch", { gateway: t.mine, agentId: "bot1", text: "做 A" })));
   assert.deepEqual(sent, { messageId: "m1", gateway: t.mine, agentId: "bot1", accountId: "a1", projectId: "p1" });
   let r = await read<CtxDispatchReply>(await dispatchReply(t.req(g, "GET", "/api/v1/ctx/dispatch/m1", undefined, ["m1"])));
@@ -98,10 +105,27 @@ test("有 dispatch: 列出颁发人自己网关的 Agent (忙闲, 额度), 发�
   assert.equal(r.text, "A 做完了");
   const fresh = await read<CtxDispatched>(await dispatch(t.req(g, "POST", "/api/v1/ctx/dispatch", { gateway: t.mine, agentId: "bot1", text: "做 B", fresh: true })));
   assert.deepEqual([fresh.accountId, fresh.projectId, fresh.messageId], ["a1", "p9", "m5"], "新开对话");
+  // #2061: 接入说明直送过的当前对话只发活本身; 新开对话先带初始化说明原文 (agent-init) 再给活, 记下这个对话已初始化
+  assert.equal(t.gw.sent[0]!.text, "做 A");
+  const last = t.gw.sent.at(-1)!.text;
+  assert.match(last, /^你是 HX-AIOA \(服务地址 https:\/\/aioa\.example\.com\) 里的云 Agent "bot1"。以后我要你做的事都发在这个对话里/);
+  assert.ok(last.endsWith("\n\n做 B"), "原文之后才是活");
+  assert.deepEqual(t.peers[0]!.inits, ["@current", "p9"]);
+});
+
+test("#2061 没正规接入的 Agent: 派活明确拦下 409 报错, 什么都不发", async () => {
+  const { ERR_NOT_CONNECTED } = await import("../src/ctx/dispatch");
+  const t = await setup();
+  const g = t.grant(["read", "dispatch"]);
+  t.connect();
+  t.peers.splice(0);
+  await assert.rejects(dispatch(t.req(g, "POST", "/api/v1/ctx/dispatch", { gateway: t.mine, agentId: "bot1", text: "续派 #1" })), (e: unknown) => e instanceof ApiFail && e.status === 409 && e.message === ERR_NOT_CONNECTED);
+  assert.equal(t.gw.sent.length, 0);
 });
 
 test("#880: 网关回 hark_ 前缀的 messageId 也取得到回复 (整回合); 同一 cid 重发只真发一次", async () => {
   const t = await setup();
+  t.connect();
   const g = t.grant(["dispatch"]);
   const body = { gateway: t.mine, agentId: "bot1", text: "做 C", cid: "k1" };
   const sent = await read<CtxDispatched>(await dispatch(t.req(g, "POST", "/api/v1/ctx/dispatch", body)));
@@ -150,6 +174,8 @@ test("#877 列表: 带网关分组名; 额度每个网关只打一次 GET /quota
   assert.equal(grp.agents[0]!.quotaLeft, undefined, "没要额度不查");
   const full = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?full=1")));
   assert.deepEqual(full.agents.map((a) => a.agentId), ["bot2"]);
+  // 收活的要正规接入 (#2061): 接过但不在桥接, 列表照旧
+  Object.assign((t.req(g, "GET", "/") as unknown as { core: object }).core, { prompts: DEFAULT_BOOK, ctx: { stream: { asked: () => undefined }, store: storeWith({ grants: () => t.peers.map((x) => ({ ...x, kind: "local" as const })) }) } });
   await dispatch(t.req(g, "POST", "/api/v1/ctx/dispatch", { gateway: t.mine, agentId: "bot2", text: "写 README" }));
   const after = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents")));
   const busy = after.agents.find((a) => a.agentId === "bot2")!;
@@ -373,7 +399,8 @@ test("#1158 P3 派活收到 402: 原样回 402, 记号让列表标额度用完 (
   await t.gw.seed(P3_GROUPS);
   t.gw.state.fail402 = true;
   const g = t.grant(["read", "dispatch"]);
-  Object.assign((t.req(g, "GET", "/") as unknown as { core: object }).core, { ctx: { store: storeWith({ grants: () => [] }) } });
+  // 接过的 (#2061 派活要正规接入), 但不是桥接中的, 402 后照旧移出待命池
+  Object.assign((t.req(g, "GET", "/") as unknown as { core: object }).core, { ctx: { store: storeWith({ grants: () => t.peers.map((x) => ({ ...x, kind: "local" as const })) }) } });
   await assert.rejects(dispatch(t.req(g, "POST", "/api/v1/ctx/dispatch", { gateway: t.mine, agentId: "bot2", text: "做 B" })), (e: unknown) => e instanceof ApiFail && e.status === 402);
   assert.equal(await pathIn(t.of(ISSUER), t.mine, "bot2"), "未使用/其他平台/额度用完");
   const r = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents")));

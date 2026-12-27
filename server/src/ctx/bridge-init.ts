@@ -1,0 +1,45 @@
+import type { CtxGrant, PromptId } from "@hx-aioa/protocol";
+import type { Core } from "../core";
+import { say } from "../prompts/book";
+import { scopeText } from "./access";
+import { adapterFor, workspacesFor } from "./grant-points";
+
+// #2061 (议题 #28376 P0 派活初始化恢复): 经网关送到上游对话的每一句活, 那个对话没收过初始化说明 (agent-init) 就先带上原文, 不转述, 不省略
+const INIT: PromptId = "agent-init";
+const HARK_GUIDE: PromptId = "agent-hark-guide";
+const KB_GUIDE: PromptId = "agent-kb-guide";
+const READ = "read";
+const SEND = "send";
+export const INIT_GAP = "\n\n";
+// 只给了 Agent 没有账号与对话时 (发到它当前的对话) 记成这个键
+export const CURRENT_SESSION = "@current";
+const INITS_MAX = 64;
+
+/**
+ * 初始化说明原文 (提示词 agent-init, 提示词页可改): hxoa 会话派活与经网关送活共用这一份渲染, 两条路发出去的字一样。
+ * workspaces 是工作区一段 (会话派活铸绑定, 送活只列不铸 #854), 不含任何令牌。
+ */
+export async function agentInitText(core: Core, g: CtxGrant, base: string, workspaces: string): Promise<string> {
+  const adapter = await adapterFor(core, g.product);
+  const manual = adapter.manualSession(g.target);
+  const send = g.perms.includes(SEND);
+  const kbGuide = g.perms.includes(READ) ? say(core.prompts, KB_GUIDE) : "";
+  const harkGuide = await adapter.guide(() => say(core.prompts, HARK_GUIDE));
+  return say(core.prompts, INIT, { name: g.name, base, scope: scopeText(core, g.scope), workspaces, send: send && !manual ? SEND : "", archive: send && manual ? "1" : "", kbGuide, harkGuide });
+}
+
+/** 经网关送活前补的初始化说明: 服务地址取最近一次 /ctx/* 或接入请求的地址。 */
+export const initText = async (core: Core, g: CtxGrant, channel?: string): Promise<string> => agentInitText(core, g, core.ctx.base, await workspacesFor(core, { grant: g, ...(channel ? { channel } : {}) }));
+
+/** 这个上游对话收过初始化没有: 记在 inits; 还没有 inits 的老令牌, 接入说明直送到的那个对话 (delivered + 接入目标) 算收过。 */
+export function inited(g: CtxGrant, key: string): boolean {
+  if (g.inits) return g.inits.includes(key);
+  return !!g.delivered && key === (g.target?.projectId ?? CURRENT_SESSION);
+}
+
+/** 记下这个对话已收过初始化 (接入说明直送, 重置, 或送活时补发)。 */
+export function markInited(core: Core, gid: string, key: string): void {
+  const cur = core.ctx.store.grant(gid);
+  if (!cur || cur.inits?.includes(key)) return;
+  core.ctx.store.update({ ...cur, inits: [...(cur.inits ?? []), key].slice(-INITS_MAX) });
+}

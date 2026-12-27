@@ -115,6 +115,8 @@ export type CtxGrant = {
   workspace?: boolean; wsCheck?: import("./ws-ready").CtxWsCheck;
   // 结议题时回到群里 (#881): 谁, 何时, 从哪个议题; 之后新开上游对话的初始化说明它现在在群里
   released?: { by: string; at: number; topic: number };
+  // 收过初始化说明 (接入说明直送或 agent-init) 的上游对话 (#2061): projectId, 发到 Agent 当前对话记 "@current"; 没收过的对话送活前先补原文
+  inits?: string[];
   // 自助接入 (#877): 分组 (切点 agent.register.group) 与接它进来的父令牌 id
   group?: CtxAgentGroup;
   parent?: string;

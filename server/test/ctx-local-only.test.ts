@@ -177,6 +177,10 @@ test("c) AIOA使用中 / 未使用 普通 Agent 不受影响, 可正常 send / p
   const data = (await r.json()) as { pick: CtxGatewayAgent[] };
   assert.ok(data.pick.some((a) => a.agentId === "bot_aioa"), "AIOA使用中 普通 Agent 正常进 pick");
   assert.ok(data.pick.some((a) => a.agentId === "bot_local"), "本地使用中 非锁定 (localUsage) Agent 仍可被远程调度");
+  // 收活的要正规接入 (#2061): bot_idle 接过 (接入说明直送到它当前对话)
+  const st = (t.core as unknown as { ctx: { store: { grants: (uid: string) => CtxGrant[] } } }).ctx.store;
+  const had = st.grants.bind(st);
+  st.grants = (uid: string) => [...had(uid), { ...t.grant, id: "ctx_idle", target: { gateway: t.mine, agentId: "bot_idle" }, delivered: 1, inits: ["@current"] }];
   const s = await sendCore(t.core)({ grant: t.grant, req: { gateway: t.mine, agentId: "bot_idle", text: "正常任务" } });
   assert.equal(s.agentId, "bot_idle");
   assert.equal(t.gw.sent.length, 1);

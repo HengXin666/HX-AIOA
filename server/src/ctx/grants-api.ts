@@ -56,6 +56,7 @@ import {
 import { CLI_INSTALL } from "../agent-prompt";
 import { mintSecret } from "../auth";
 import { baseOf } from "../api-chats";
+import { CURRENT_SESSION } from "./bridge-init";
 import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, GET, POST, PUT } from "../constants";
 import { ROOM, type Core, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
@@ -220,6 +221,7 @@ export async function issueAs(c: Site, uid: string, b: Record<string, unknown>):
 
 /** 代发的接入说明 (#659): 工作区的登录变量来自切点 agent.grant.login (hxoa 插件给 hxoaBase / hxoaToken), 归档照令牌现算。 */
 async function deliverText(c: Site, g: CtxGrant, token: string, cause: HandoffCause = "connect"): Promise<string> {
+  c.core.ctx.base = baseOf(c.url);
   const { logins, vars = {} } = await grantLogins(c.core, g, token);
   const workspace = logins.length > 0;
   const roomId = g.scope.kind === "room" ? g.scope.channel : "";
@@ -241,7 +243,8 @@ export async function deliver(c: Site, g: CtxGrant, prompt: string): Promise<Ctx
     const at = await deliverConnect(c.core, { uid: g.uid, name: g.name, target: g.target!, prompt, grant: g });
     // 交给 Worker 投了 (#1681): 投完再记送达, 送不到也由那一拍收回
     if (gwJobQueued()) return { ...g, target: { ...g.target!, ...at } };
-    const next = { ...g, target: { ...g.target!, ...at }, delivered: Date.now() };
+    // 接入说明送到的对话收过初始化 (#2061)
+    const next: CtxGrant = { ...g, target: { ...g.target!, ...at }, delivered: Date.now(), inits: [at.projectId ?? CURRENT_SESSION] };
     c.core.ctx.store.update(next);
     return next;
   } catch (e) {
@@ -271,7 +274,8 @@ async function resetCore(c: ReqCtx, g: CtxGrant, now: number): Promise<{ grant: 
   } catch (e) {
     throw deliverFail(e);
   }
-  const next: CtxGrant = { ...g, target: { ...target, ...at }, delivered: now };
+  // 重置后旧对话不再收活 (#811), 收过初始化的只有新对话 (#2061)
+  const next: CtxGrant = { ...g, target: { ...target, ...at }, delivered: now, inits: [at.projectId ?? CURRENT_SESSION] };
   c.core.ctx.store.rekey(next, minted.hash);
   // 重置换了令牌: 交接包 VPS 那份标死, 旧令牌 Worker 当场不认, 新令牌第一次照原路进 Hub 再写 (#23241)
   await handoffRetire(c.core, g.id);

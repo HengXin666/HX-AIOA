@@ -1,5 +1,6 @@
 import { AGENT_KIND_CAPS, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CAP_AGENT_GATEWAY, CLOUD_AGENT_CODE, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
 import { markCtx } from "./store-schema";
+import { CURRENT_SESSION, INIT_GAP, initText, inited, markInited } from "./bridge-init";
 import { bridgedSent, runsOf } from "../cloud-agent/bridge-runs";
 import { accountQuota, cachedAccountQuota } from "../cloud-agent/account-ops";
 import { QUOTA_PENDING, QUOTA_WHOLE_OFF, cloudAgentBusy, gatewayRowsOf, groupLocalLocked, groupPath, isLocalLockedAgent, matchGroups, normalizeQuotaReport, platformLabel, runningSet, withAgentQuota } from "@hx-aioa/protocol";
@@ -199,6 +200,15 @@ export const patchCore =
   };
 
 /** ctx.dispatch.send 的 core: 经 agent.session.send 发 (被拒自动换 IP, #861 a1); 给 projectId 或 fresh 时按 Agent 的账号发。 */
+// #2061: 派给没正规接入的 Agent 会只收到一句转述, 没有初始化说明; 明确拦下, 不静默发
+export const ERR_NOT_CONNECTED = "这个 Agent 没有正规接入 (颁发人名下没有接它的接入令牌), 收不到初始化说明; 先用 hxaioa ctx dispatch 正规接入它 (接入说明直送它本人), 再在群里 @ 它派活; 这次没有发出去";
+
+/** 颁发人名下接这个网关 Agent 的有效接入令牌 (接入目标同网关同 Agent), 没有返回 null。 */
+function connectedGrant(core: Core, uid: string, gateway: string, agentId: string): CtxGrant | null {
+  const now = Date.now();
+  return core.ctx.store.grants(uid).find((g) => g.expires > now && g.target?.gateway === gateway && g.target.agentId === agentId) ?? null;
+}
+
 export const sendCore =
   (core: Core) =>
   async ({ grant, req }: P<"ctx.dispatch.send">["in"]) => {
@@ -206,6 +216,11 @@ export const sendCore =
     await mineOf(svc, req.gateway);
     const accountId = req.projectId || req.fresh ? (await svc.agent(req.gateway, req.agentId)).accountId || undefined : undefined;
     await assertNotLocalLocked(svc, req.gateway, { agentId: req.agentId, ...(accountId ? { accountId } : {}) });
+    // 收活的 Agent 要有正规接入 (#2061); 发到的对话没收过初始化说明 (新开的, 或从没初始化过的) 先带原文
+    const peer = connectedGrant(core, grant.uid, req.gateway, req.agentId);
+    if (!peer) throw new ApiFail(409, CODE_CONFLICT, ERR_NOT_CONNECTED);
+    const key = accountId && req.projectId ? req.projectId : accountId ? "" : CURRENT_SESSION;
+    const lead = !key || !inited(peer, key) ? await initText(core, peer) : "";
     const out = await sendSession(core, {
       uid: grant.uid,
       gateway: req.gateway,
@@ -213,9 +228,11 @@ export const sendCore =
       ...(accountId ? { accountId } : {}),
       ...(accountId && req.projectId ? { projectId: req.projectId } : {}),
       title: req.title || grant.name,
-      text: req.text,
+      text: lead ? `${lead}${INIT_GAP}${req.text}` : req.text,
     }).catch(onQuotaFail(core, grant, req.gateway, req.agentId));
     if (!out.messageId) throw new ApiFail(502, CLOUD_AGENT_CODE, ERR_NO_MESSAGE);
+    const sentTo = out.projectId ?? key;
+    if (lead && sentTo) markInited(core, peer.id, sentTo);
     return { messageId: out.messageId, gateway: req.gateway, agentId: req.agentId, ...(out.accountId ? { accountId: out.accountId } : {}), ...(out.projectId ? { projectId: out.projectId } : {}) };
   };
 

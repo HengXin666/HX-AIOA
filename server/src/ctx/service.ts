@@ -1,4 +1,5 @@
 import { CTX_BRIDGE_SLOTS, bridgeLastAt, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
+import { CURRENT_SESSION, INIT_GAP, initText, inited, markInited } from "./bridge-init";
 import { hopOf, senderUid } from "../bots";
 import { eventText } from "../event-text";
 import type { Core } from "../core";
@@ -67,6 +68,8 @@ export class CtxService {
   // 桥接 Agent 的工作状态 (#681): 群 -> 在线状态条目, 只在内存; gen 防旧的重算盖掉新的, warmed 表示 DO 起来后已按表重建
   private readonly works = new Map<string, PresenceEntry[]>();
   private readonly workGen = new Map<string, number>();
+  // AIOA 的对外地址 (#2061): 最近一次 /ctx/* 或接入请求的地址, 补发初始化说明里的服务地址
+  base = "";
   private warmed = false; private pumped = false; private readonly warmRooms = new Set<string>();
   // 桥接调度 (#723): 每把令牌判坑位串行, 放行排队同时只跑一个
   private readonly gates = new Map<string, Promise<unknown>>();
@@ -164,16 +167,22 @@ export class CtxService {
     // fresh (#819 工作流 "新开对话"): 接了账号时只给账号, 网关新开一个对话做这一回合, 不记成接入的对话
     const to = own ? { accountId: t.accountId!, ...(s ? { projectId: s.projectId } : {}) } : x.fresh && t.accountId ? { accountId: t.accountId } : { ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}) };
     const init = !!to.accountId && !to.projectId;
-    const [ws, scope] = init ? [await workspacesFor(core, { grant: g, channel: x.channel }), g.scope.kind === "room" ? "" : scopeText(core, g.scope)] : ["", ""];
+    // 初始化说明 (#2061): 新开的对话, 或这个对话从没收过 (老对话, 改目标后的对话), 先带 agent-init 原文再转这句; 不只带转述
+    const key = to.projectId ?? (to.accountId ? "" : CURRENT_SESSION);
+    const lead = init || !inited(this.store.grant(g.id) ?? g, key) ? await initText(core, g, x.channel) : "";
+    const [ws, scope] = init ? [lead ? "" : await workspacesFor(core, { grant: g, channel: x.channel }), g.scope.kind === "room" ? "" : scopeText(core, g.scope)] : ["", ""];
     const room = core.chats.chat(x.channel)?.title || x.channel;
     // 桥接转发只传信息, 不注入提示词 (#875, AGENTS.md 4.9): 议题只给一行 "在议题 #N「标题」里", 议题怎么用在初始化 (agent-init) 说
     // 结议题后回到群里的 (#881): 新开对话时说明它现在在群里, 跟着这句 @ 一起送 (送达只认群里 @)
     const scene = init && g.released && g.scope.kind === "room" && g.scope.topic === undefined ? topicReleasedScene(room, x.channel, g.released.topic) : "";
-    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope, scene, topic: await forwardTopic(core, x.seq) });
+    const line = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope, scene, topic: await forwardTopic(core, x.seq) });
+    const text = lead ? `${lead}${INIT_GAP}${line}` : line;
     const off = this.sending.add({ g, b: row, gateway: t.gateway, ...(to.accountId ? { accountId: to.accountId } : {}) });
     try {
       const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...to, title: own ? `${g.name}${SESSION_TITLE_SEP}${room}` : g.name, text, ...(media.length ? { media } : {}), bridge: true });
       if (init && out.projectId && (!x.fresh || own)) this.store.opened(g, own ? x.channel : null, { accountId: out.accountId ?? to.accountId!, projectId: out.projectId });
+      const sentTo = out.projectId ?? to.projectId ?? (to.accountId ? "" : CURRENT_SESSION);
+      if (lead && sentTo) markInited(core, g.id, sentTo);
       this.store.bridge({ ...row, mid: out.messageId ?? "" });
       this.stream.op(opOf(g, row, "forwarded"));
       // 排过队的: 回合卡上的 "排队中" 换回工作中

@@ -48,7 +48,7 @@ function setup(admit: Admit[] = [], ws: WsAspect[] = []) {
   ROOMS.forEach((ch, i) => t.projects.place(ch, "j:a", i));
   const grant = async (target: CtxGrantTarget, scope: CtxScope = { kind: "project", id: "j:a" }) => {
     const r = await ctx.store.issue(ISSUER, { kind: "cloud-user", name: "Hark", product: "hark", scope, perms: ["read"], mention: { mode: "all" }, ttlMs: 86_400_000 });
-    ctx.store.update({ ...ctx.store.grant(r.grant.id)!, target });
+    ctx.store.update({ ...ctx.store.grant(r.grant.id)!, target, delivered: 1 });
     ctx.store.join(ctx.store.grant(r.grant.id)!);
     return r.grant.id;
   };
@@ -121,13 +121,14 @@ test(`调度: 最多 ${CTX_BRIDGE_SLOTS} 个群同时在跑, 第 4 个群排队 
   await t.ctx.bridged("gw", "m1", md("一好了"), true);
   await tick();
   assert.deepEqual(
-    t.sent.slice(4).map((s) => [s.title, s.text.split("\n")[0]!.split(": ").at(-1)]),
+    t.sent.slice(4).map((s) => [s.title, s.text.split("\n").find((l) => l.includes("在群「"))!.split(": ").at(-1)]),
     [
       [`Hark · ${G4}`, "四"],
       [`Hark · ${G4}`, "四补充"],
     ],
   );
   assert.equal(t.sent[5]!.projectId, `p:Hark · ${G4}`, "同群第二条进第一条新开的对话");
+  assert.deepEqual([4, 5].map((i) => t.sent[i]!.text.startsWith("你是 HX-AIOA")), [true, false], "新开对话先带初始化说明, 同一对话之后不再带 (#2061)");
   assert.deepEqual([t.state(id, q4), t.state(id, q4b), t.state(id, q5)], ["forwarded", "forwarded", "queued"]);
   assert.match(t.roomText(G5), new RegExp(ctxQueueText(1)), "G5 位次更新");
 });

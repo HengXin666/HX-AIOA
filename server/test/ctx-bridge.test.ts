@@ -51,7 +51,8 @@ function setup(fail = false) {
   const grant = async (name: string, perms: CtxPerm[], target?: CtxGrantTarget) => {
     const r = await ctx.store.issue(ISSUER, { kind: "cloud-user", name, product: "hark", scope: { kind: "room", channel: G1 }, perms, mention: { mode: "all" }, ttlMs: 86_400_000 });
     const g = ctx.store.grant(r.grant.id)!;
-    if (target) ctx.store.update({ ...g, target });
+    // 接入说明经网关直送到接入目标的对话 (#645), 那个对话收过初始化 (#2061)
+    if (target) ctx.store.update({ ...g, target, delivered: 1 });
     ctx.store.join(ctx.store.grant(g.id)!);
     return g.id;
   };
