@@ -1,4 +1,4 @@
-import { MENTION_AGENT_PREFIX, MENTION_STATUS_FRAME, type MentionStatusFrame, pollChatNote, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotTag, PATH_CHAT_MENTION_STATUSES, MENTION_STATUS_SEQS_Q, type MentionDeliveriesAt, connectTargetPath, navHref, kindTitle, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDelivery, mentionName } from "@hx-aioa/protocol";
+import { TURN_CONV_STALE, TURN_CONV_TITLE, type MsgCardConv, MENTION_AGENT_PREFIX, MENTION_STATUS_FRAME, type MentionStatusFrame, pollChatNote, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotTag, PATH_CHAT_MENTION_STATUSES, MENTION_STATUS_SEQS_Q, type MentionDeliveriesAt, connectTargetPath, navHref, kindTitle, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDelivery, mentionName } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, LocateFixed, MessageCircle, Reply } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -11,7 +11,7 @@ import { chats } from "../../core/chats";
 import { onPush } from "../../core/push-sync";
 import { mentionStore } from "../../core/mention-deliveries";
 import { revealOnSame } from "./reveal";
-import { KitNotice, KitOverlay, KitQuiet } from "../kit";
+import { KitLoading, KitNotice, KitOverlay, KitQuiet } from "../kit";
 import { TargetChat } from "./connect/ConnectLive";
 import { pollNote } from "./Mentions";
 
@@ -79,9 +79,12 @@ export function MentionDeliveryLine({ channel, seq, text }: { channel: string; s
 // 它在群里最新的一条 (已加载的记录里), 给 "在群里查看"
 const lastFrom = (channel: string, id: string | undefined): number | undefined => (id ? [...(chats.thread(channel)?.items ?? [])].reverse().find((m) => m.source.id === id && !m.deleted)?.seq : undefined);
 
-export function AgentChat({ channel, bot, poll, name, status, quote, at, onClose }: { channel: string; bot?: CtxChatBot; poll?: CtxPollAgent; name?: string; status?: MentionDelivery; quote?: string; at?: number; onClose: () => void }) {
+export function AgentChat({ channel, bot, poll, name, status, quote, at, conv, onClose }: { channel: string; bot?: CtxChatBot; poll?: CtxPollAgent; name?: string; status?: MentionDelivery; quote?: string; at?: number; conv?: MsgCardConv; onClose: () => void }) {
   const me = useUser();
-  const target = bot?.target && bot.issuer.id === me?.id ? bot.target : undefined;
+  const mine = bot?.target && bot.issuer.id === me?.id ? bot.target : undefined;
+  // conv (#2120 一): 从回合卡 看对话 进来, 嵌这一回合送进的那段, 不是目标现在指的; 换过号的顶上一行提示
+  const target = mine && conv ? { gateway: conv.gateway, agentId: mine.agentId, accountId: conv.accountId, ...(conv.projectId ? { projectId: conv.projectId } : {}) } : mine;
+  const stale = !!mine && !!conv && (mine.gateway !== conv.gateway || mine.accountId !== conv.accountId || (!!mine.projectId && !!conv.projectId && mine.projectId !== conv.projectId));
   const title = bot?.name ?? name ?? "";
   // 嵌的对话里 Agent 用网关账号自己的名字, 次行写明是哪个账号, 免得以为是另一个 Agent
   const [account, setAccount] = useState<string | null>(null);
@@ -136,6 +139,11 @@ export function AgentChat({ channel, bot, poll, name, status, quote, at, onClose
           )}
         </KitNotice>
       )}
+      {stale && (
+        <KitNotice tone="muted" icon={<Clock className="size-3" />}>
+          {TURN_CONV_STALE}
+        </KitNotice>
+      )}
       {target ? (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/60" data-agent-chat-conv="">
           <TargetChat target={target} onAccount={(a) => setAccount(a?.name || null)} />
@@ -145,4 +153,16 @@ export function AgentChat({ channel, bot, poll, name, status, quote, at, onClose
       )}
     </KitOverlay>
   );
+}
+
+/** 切点 ui.chat.turn.open-conv (#2120 一): 回合卡 看对话; 我接入的嵌卡上盖的那段对话 (换号前的顶上提示), 别人接入的只一句在哪和它说话, 读不到账号由嵌窗给重试。 */
+export function TurnConvChat({ channel, conv, at, onClose }: { channel: string; conv: MsgCardConv; at?: number; onClose: () => void }) {
+  const bots = useChatBots(channel);
+  if (bots === undefined)
+    return (
+      <KitOverlay open onClose={onClose} title={TURN_CONV_TITLE} size="lg" testId="agent-chat">
+        <KitLoading rows={4} />
+      </KitOverlay>
+    );
+  return <AgentChat channel={channel} bot={bots.find((b) => b.id === conv.grant)} name={TURN_CONV_TITLE} at={at} conv={conv} onClose={onClose} />;
 }

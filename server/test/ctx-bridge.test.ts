@@ -442,12 +442,16 @@ test("上游动态 (#712, #729): 回调前不轮询只在时限醒; 回调后取
   assert.equal(mine().length, 1, "一回合一张卡");
   assert.match(card().face?.live ?? "", /web_search/);
   assert.equal(card().face?.src, seq, "卡上带发起这回合的 @, 两端按它取执行记录");
+  const conv = { grant: hark, gateway: "gw", accountId: "acc", projectId: "p1" };
+  assert.deepEqual(card().face?.conv, conv, "盖上这一回合送进的网关会话 (#2120 看对话)");
   assert.match(t.ctx.workEntries(G1).map((e) => e.work?.live).join(), /web_search/, "工作状态带它在做什么");
   const c = card();
   assert.equal(c.parts[0]?.type === "markdown" && c.parts[0].text, "先看日志");
   assert.ok(c.parts[0]!.at && c.face?.upd && c.face.upd >= c.parts[0]!.at, "每段有出现时间, 卡头有更新时间");
+  t.ctx.store.update({ ...t.ctx.store.grant(hark)!, target: { ...TARGET, accountId: "acc2", projectId: "p9" } });
   await t.ctx.bridgeEnd("gw", "m1");
   assert.equal(card().state, "done");
+  assert.deepEqual(card().face?.conv, conv, "换号后旧卡仍指向原来那段");
   assert.equal(card().face?.live, undefined, "落定后不写动态");
   assert.equal(await t.ctx.bridgeDoing("gw", "m1", "又在想"), false, "回合落定后不再写");
 });
