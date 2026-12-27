@@ -5,6 +5,7 @@ import { liveBridges } from "../ctx/pool";
 import type { GrantAdvices } from "../ctx/grant-points";
 import { syncTodos } from "./api-todos";
 import type { TodoSvc } from "./todo-svc";
+import { topicReconcile } from "./todo-topic";
 
 // 任务面板的对账与跟随 (#1358): 待办插件自己的事, 数据在插件自己的 pdata 集合; 内核只在回合落定与读面板时过通用切点, 不再替它读写
 const WHO_SPLIT = /[\s,，、;；/]+/;
@@ -84,7 +85,10 @@ export const TODO_BOARD_ASPECTS: GrantAdvices<TodoSvc> = {
   },
   "todo.board.read": async (svc, jp, next, ctx) => {
     const x = jp.input;
-    const fixed = await boardReconcile(ctx.core(), svc, x.grant.uid).catch((e: unknown) => (console.warn("任务面板存量对账失败:", e), [] as TodoItem[]));
+    // 议题已结 / 已点头的存量先跟上 (#30355), 再对账假在做
+    const byTopic = await topicReconcile(ctx.core(), svc).catch((e: unknown) => (console.warn("待办跟议题存量对账失败:", e), [] as TodoItem[]));
+    const stale = await boardReconcile(ctx.core(), svc, x.grant.uid).catch((e: unknown) => (console.warn("任务面板存量对账失败:", e), [] as TodoItem[]));
+    const fixed = [...new Map([...byTopic, ...stale].map((t) => [t.id, t])).values()];
     if (!fixed.length) return next();
     const by = new Map(fixed.flatMap((t) => boardItemOf(t, x.grant.id) ?? []).map((b) => [`${b.leadId}:${b.id}`, b]));
     // 对账只改状态与说明, parent / after 用读时已换成活 id 的那份
