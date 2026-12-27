@@ -53,7 +53,7 @@ export class CtxStore {
     const { marks, resnap } = ctxSchema(sql);
     this.vp = new BridgeVps(sql, marks.has(MARK_VPS));
     this.gs = new GoneSweep(() => this.sql, marks, (gids, now) => { for (const g of gids) this.cm.drop(g); this.held(this.vp.patchFresh((r) => gids.has(r.gid) && r.state === "queued", { state: "failed", reason: GONE_REASON, done: now })); }); // 登记行同库里 (#1869)
-    this.hd = new BridgeHold(sql, (this.bo = new BridgeOpen(sql, (r) => this.vp.over(r), () => this.vp.heldRows(), () => this.vp.openRows([...this.cache().byId.keys()]), (gid) => this.vp.openRowsOf(gid)))); // 读防护按令牌只读它的 (#23965)
+    this.hd = new BridgeHold(sql, (this.bo = new BridgeOpen(sql, (r) => this.vp.over(r), () => this.vp.heldRows(), () => this.vp.openRows([...this.cache().byId.keys()]), (gid) => this.vp.openRowsOf(gid), (by, key) => this.vp.sliceRows(by, key, (g) => this.cache().byId.has(g))))); // 读防护按令牌只读它的 (#23965); 一个群的工作状态, 一把令牌的最近一回合只读它的 (#1921)
     if (this.fixKinds(marks) || resnap) this.unsnap();
   }
 
@@ -189,7 +189,7 @@ export class CtxStore {
   wroteRows = (cur: SqlStorageCursor<Bridge>): void => this.wrote(cur);
   landRow = (b: Bridge): void => void (writeBridge(this.sql, undefined, b)!.toArray(), this.held([this.vp.over(b)])); // VPS 存不进: 登记行整行进库 (#1869), 内存表放叠好的那版
   /** 本群转发晚于 at 或落定晚于 done 的, 加上最近 at 之后还有动静的盯梢 (#681 工作状态只看最近的); 开着的与刚落定的读内存 (#21337, bridge-open.ts)。 */
-  bridgeRoom(room: string, at: number, done: number): Bridge[] { return this.bm.all(this.bo.recent(at, done).filter((r) => r.room === room)); }
+  bridgeRoom(room: string, at: number, done: number): Bridge[] { return this.bm.all(this.bo.recentRoom(room, at, done)); }
   /** 本群第 seq 条 @ 的全部转发。 */
   bridgesAt = (room: string, seq: number): Bridge[] => this.bm.all([...this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE room = ? AND seq = ?", room, seq).toArray(), ...this.fr((r) => r.room === room && r.seq === seq)].map((r) => this.ov(r)!));
   bridgesOn = (gateway: string, since: number, limit: number): Bridge[] => this.bm.all([...this.sql.exec<Bridge>("SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_gat WHERE gateway = ? AND mid != '' AND at >= ? ORDER BY at DESC LIMIT ?", gateway, since, limit).toArray(), ...this.fr((r) => r.gateway === gateway && r.mid !== "" && r.at >= since)].sort((a, b) => b.at - a.at).slice(0, limit).map((r) => this.ov(r)!)); // 网关最近的转发, 新的在前 (#1360 发送列表回落它)

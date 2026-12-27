@@ -14,6 +14,8 @@ const SETTLED_SQL = "SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_settled WHER
 export const isOpen = (b: Pick<Bridge, "state">): boolean => OPEN_STATES.has(b.state);
 const keyOf = (b: Pick<Bridge, "gid" | "seq">) => `${b.gid}|${b.seq}`;
 const byAtSeq = (a: Bridge, b: Bridge) => a.at - b.at || a.seq - b.seq;
+// 工作状态窗口里开着的 (recent / recentRoom 同一条)
+const recentOpen = (r: Bridge, at: number, done: number) => r.at > at || r.done > done || ((r.state === "watching" || r.state === "forwarded") && r.done > at) || r.state === "queued";
 
 export class BridgeOpen {
   private open: Map<string, Bridge> | null = null;
@@ -32,7 +34,28 @@ export class BridgeOpen {
     private readonly held: () => Bridge[] = () => [],
     private readonly openRecent: () => Bridge[] | null = () => null,
     private readonly openRecentOf: (gid: string) => Bridge[] | null = () => null,
+    private readonly sliceOf: (by: "room" | "gid", key: string) => Bridge[] | null = () => null,
   ) {}
+
+  /**
+   * 整表没装时只装一个群或一把令牌 (#1921): 读这个群 / 这把令牌近 OPEN_WINDOW 的行 (bridge-vps sliceRows) 加叠层里它的行, 同 load() 的分法分成开着的与 from 之后落定的;
+   * 不写进内存表 (整表装上前 put 不维护它, 每次现读)。没有叠层返回 null, 调用方照改前整表装。
+   */
+  private slice(by: "room" | "gid", key: string, now: number, since = Infinity): { open: Bridge[]; settled: Bridge[]; from: number } | null {
+    const db = this.sliceOf(by, key);
+    if (!db) return null;
+    // 落定的取 from 之后的 (同 load); 要得比 from 更早时取 since 之后的 (同 settledSql 回库读)
+    const from = Math.min(now - SETTLED_KEEP_MS, since);
+    const mine = (r: Bridge) => (by === "room" ? r.room : r.gid) === key;
+    // 同 load(): 先放库里落定的 (SETTLED_SQL 那几行, 按 done 排), 再放开着的那段 (叠上叠层) 与叠层里的行, 后放的盖前放的
+    const settled = new Map(db.filter((r) => !isOpen(r) && r.done > from).sort((a, b) => a.done - b.done).map((r) => [keyOf(r), { ...r }]));
+    const open = new Map<string, Bridge>();
+    for (const r of db.filter(isOpen).concat(this.held().filter(mine)).map(this.over)) {
+      if (isOpen(r)) open.set(keyOf(r), { ...r });
+      else if (r.done > from) settled.set(keyOf(r), { ...r });
+    }
+    return { open: [...open.values()].sort(byAtSeq), settled: [...settled.values()], from };
+  }
 
   /** 这把令牌开着的行, 按 at, seq 排 (#23965): 内存装着就筛; 没装着只读这把令牌的那几行, 读防护 (任务群) 不为一把令牌整表装; 结果同 opens() 里筛它。 */
   opensOf(gid: string, now = Date.now()): Bridge[] {
@@ -109,6 +132,8 @@ export class BridgeOpen {
 
   /** 这把令牌在内存里的行 (开着的与落定的, bridge-last 冷唤醒拿边缘那份当底时并上, #1603); 内存没盖住 since 之后的落定返回 null。 */
   ofGid(gid: string, since: number, now = Date.now()): Bridge[] | null {
+    const part = this.open ? null : this.slice("gid", gid, now);
+    if (part) return since < part.from ? null : [...part.open, ...part.settled];
     const open = this.load(now);
     if (since < this.from) return null;
     return [...open.values(), ...this.settled.values()].filter((r) => r.gid === gid);
@@ -140,9 +165,17 @@ export class BridgeOpen {
 
   /** 工作状态的窗口 (bridgeRoom / bridgeRooms 同一套, 原 SQL 的条件): 开着的按 at 与盯梢动静筛, 加 min(at, done) 之后落定的, 按 at 排; 内存没覆盖到这么早的落定才回库里读。 */
   recent(at: number, done: number, now = Date.now()): Bridge[] {
-    const opens = this.opens(now).filter((r) => r.at > at || r.done > done || ((r.state === "watching" || r.state === "forwarded") && r.done > at) || r.state === "queued");
+    const opens = this.opens(now).filter((r) => recentOpen(r, at, done));
     const settled = this.settledSince(Math.min(at, done), now) ?? this.settledSql(Math.min(at, done));
     return [...opens, ...settled.filter((r) => r.at > at || r.done > done)].sort((a, b) => a.at - b.at);
+  }
+
+  /** 同 recent 再按群筛 (#1921): 整表装着就筛内存; 没装时只读这个群 (按 (room, seq) 近 OPEN_WINDOW), 不为一个群的工作状态整表装。 */
+  recentRoom(room: string, at: number, done: number, now = Date.now()): Bridge[] {
+    const since = Math.min(at, done);
+    const part = this.open ? null : this.slice("room", room, now, since);
+    if (!part) return this.recent(at, done, now).filter((r) => r.room === room);
+    return [...part.open.filter((r) => recentOpen(r, at, done)), ...part.settled.filter((r) => r.done > since && (r.at > at || r.done > done))].sort((a, b) => a.at - b.at);
   }
 
   /** 回调按网关消息 id 找: 开着的与刚落定的里找, 找不到返回 undefined (调用方回库里读); 整表没装时只看按令牌装过的, 不为一次回调整表装 (#1910), 调用方按 (gateway, mid) 读一行。 */

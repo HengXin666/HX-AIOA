@@ -65,6 +65,8 @@ export class CtxService {
   private readonly works = new Map<string, PresenceEntry[]>();
   private readonly workGen = new Map<string, number>();
   private warmed = false;
+  // 还没整体重建 (warmed) 时单独重建过的群 (#1921): 推帧只要这一个群的工作状态, 不为它整表装
+  private readonly roomWarmed = new Set<string>();
   // 桥接调度 (#723): 每把令牌判坑位串行, 放行排队同时只跑一个
   private readonly gates = new Map<string, Promise<unknown>>();
   private readonly pumping = new Set<string>();
@@ -372,8 +374,12 @@ export class CtxService {
   }
 
   /** 在线状态推帧时取本群桥接 Agent 的工作状态条目 (#681); DO 刚起来第一次取时按表重建, 重建完再推。 */
-  workEntries(room: string): PresenceEntry[] {
-    this.warm();
+  workEntries(room: string, now = Date.now()): PresenceEntry[] {
+    // 只要这一个群的 (#1921, 读议题, 群尾巴等推帧取状态): 还没整体重建时只重建这个群, 不为它整表装全部群的转发行; 整体重建留给 workRooms 与改状态的路径
+    if (!this.warmed && !this.roomWarmed.has(room)) {
+      this.roomWarmed.add(room);
+      void this.refreshWork(room, now, true).catch((e: unknown) => console.warn("桥接工作状态重建失败:", e));
+    }
     return this.works.get(room) ?? [];
   }
 
@@ -396,8 +402,8 @@ export class CtxService {
   }
 
   /** 按转发记录经切点 agent.mention.work 重算本群桥接 Agent 的状态, 推一帧在线状态; 令牌没了的不显示。 */
-  async refreshWork(room: string, now = Date.now()): Promise<void> {
-    this.warm(now);
+  async refreshWork(room: string, now = Date.now(), only = false): Promise<void> {
+    if (!only) this.warm(now);
     const gen = (this.workGen.get(room) ?? 0) + 1;
     this.workGen.set(room, gen);
     const core = this.core();

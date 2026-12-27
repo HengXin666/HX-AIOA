@@ -13,6 +13,8 @@ export const OPEN_WINDOW_MS = 7 * 3_600_000;
 // 存不进或拉不到之后多久再试, 期间照改前写库
 const RETRY_MS = 30_000;
 const PAGE = 500;
+const FLOOR_REUSE_MS = 60_000;
+const OPEN_STATES = new Set(["forwarded", "watching", "queued"]);
 const SEP = "\u001f";
 // 登记行在 VPS 的键前缀 (#1869), 回合键是 gid 开头, 不会撞
 const FRESH = "\u0001f" + SEP;
@@ -54,6 +56,7 @@ export class BridgeVps {
   private readonly freshDirty = new Set<string>();
   private readonly pinned = new Set<string>();
   private failedAt = Number.NEGATIVE_INFINITY;
+  private floor: { at: number; seq: number } | null = null;
   private loaded = false;
   private unsure_ = false;
   // 有存 VPS 的路子 (Hub 醒来拉过, 或服务层存过一次) 才记叠层; 只用 CtxStore 的地方 (单测, 工具) 照改前写库
@@ -202,9 +205,9 @@ export class BridgeVps {
   }
 
   /** 开着的行从库里装进内存时 (近 floor 之后的), 对一遍叠层: 那一段里库里已不是叠层记下那一版 (forwarded, 同 done) 的移出。 */
-  check(db: readonly Bridge[], floor: number, gid?: string): void {
+  check(db: readonly Bridge[], floor: number, gid?: string, room?: string): void {
     const m = new Map(db.map((r) => [rowKey(r.gid, r.seq), r]));
-    for (const rec of [...this.recs.values()]) if (gid === undefined || rec.gid === gid) this.take(Object.values(rec.rows).filter((b) => { if (b.seq <= floor) return false; if (this.fresh.has(rowKey(b.gid, b.seq))) return false; const r = m.get(rowKey(b.gid, b.seq)); return !r || r.state !== "forwarded" || r.done !== b.done; }));
+    for (const rec of [...this.recs.values()]) if ((gid === undefined || rec.gid === gid) && (room === undefined || rec.room === room)) this.take(Object.values(rec.rows).filter((b) => { if (b.seq <= floor) return false; if (this.fresh.has(rowKey(b.gid, b.seq))) return false; const r = m.get(rowKey(b.gid, b.seq)); return !r || r.state !== "forwarded" || r.done !== b.done; }));
   }
 
   /** 叠层用着时开着的行只从库里读近 OPEN_WINDOW_MS 的 (按 (room, seq) 索引的范围, 不扫叠层里一周的 forwarded, 不逐把令牌探索引), 顺手对一遍叠层; 没有叠层返回 null (照改前整读)。 */
@@ -224,6 +227,24 @@ export class BridgeVps {
     const rows = this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND seq > ? AND state IN ('forwarded', 'watching', 'queued')", gid, floor).toArray();
     this.check(rows, floor, gid);
     return rows;
+  }
+
+  /**
+   * 只要一个群或一把令牌时 (#1921): 不整表装, 按 (room, seq) 或主键 (gid, seq) 读 floor 之后这个群 / 这把令牌的全部行 (开着的与落定进库的),
+   * 开着的那几行同 openRows 对一遍叠层 (只对这个群 / 这把令牌的), 开着的行令牌不在 has 里的同 openRows 不算 (落定的同 ctx_bridge_settled 那句不筛); 没有叠层返回 null (调用方照改前整表装)。
+   */
+  sliceRows(by: "room" | "gid", key: string, has: (gid: string) => boolean, now = Date.now()): Bridge[] | null {
+    if (!this.bySeq.size && !this.fresh.size) return null;
+    const floor = this.floorAt(now);
+    const rows = this.sql.exec<Bridge>(by === "room" ? "SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_rseq WHERE room = ? AND seq > ?" : "SELECT * FROM ctx_bridge WHERE gid = ? AND seq > ?", key, floor).toArray().filter((r) => !OPEN_STATES.has(r.state) || has(r.gid));
+    this.check(rows.filter((r) => OPEN_STATES.has(r.state)), floor, by === "gid" ? key : undefined, by === "room" ? key : undefined);
+    return rows;
+  }
+
+  // 近 OPEN_WINDOW_MS 的起点 seq: 一分钟内复用 (一次读要好几个群 / 令牌时不每个都二分一遍); 早一分钟的起点只多读几行, 结果不变
+  private floorAt(now: number): number {
+    if (!this.floor || now - this.floor.at >= FLOOR_REUSE_MS || now < this.floor.at) this.floor = { at: now, seq: evSeqAt(this.sql, now - OPEN_WINDOW_MS) };
+    return this.floor.seq;
   }
 
   /** 叠层里这一回合的行, 叠好的整行。 */
