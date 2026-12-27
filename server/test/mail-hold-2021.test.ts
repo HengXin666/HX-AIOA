@@ -151,15 +151,23 @@ const warm = async () => {
 };
 const ok = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
 
-test("合批总开关默认关 (#2021 止血): 有直连地址也不挂 hxoad, 照改前 mailIn 一次, 不带 key 不问地址, 不碰 D1", async () => {
-  assert.equal(MAIL_HOLD_ON, false);
+test("合批总开关默认开; 关着时有直连地址也不挂 hxoad, 照改前 mailIn 一次, 不带 key 不问地址, 不碰 D1", async () => {
+  assert.equal(MAIL_HOLD_ON, true);
   const f = fakeHub();
   const n = fakeNet(() => ok({ ok: true }));
   const db = new Proxy({}, { get: () => assert.fail("关着时不碰 D1") }) as unknown as D1Database;
-  await mailViaHold(f.hub, news(1), { db, secret: SECRET, net: n.net, cache: await warm(), now: TS, key: "a" });
+  await mailViaHold(f.hub, news(1), { on: false, db, secret: SECRET, net: n.net, cache: await warm(), now: TS, key: "a" });
   assert.equal(n.calls.length, 0, "不挂 hxoad");
   assert.equal(f.batches.length, 0);
   assert.deepEqual(f.ins.map((x) => x.opt), [undefined]);
+});
+
+test("WAF 整段缓冲 (头与正文 1 秒后一起到): 照样合批, 不当 VPS 不在", async () => {
+  const f = fakeHub();
+  const n = fakeNet(() => new Promise<Response>((res) => setTimeout(() => res(ok({ ok: true })), 1_000)));
+  await mailViaHold(f.hub, news(1), { on: true, secret: SECRET, net: n.net, cache: await warm(), now: TS, key: "buf" });
+  assert.equal(f.ins.length, 0, "进了批, 不回落");
+  assert.equal(n.calls.length, 1);
 });
 
 test("Worker 没有直连地址: 照原路 mailIn 带 key 并问地址, 记进内存与 D1; 下一封冷 isolate 从 D1 取到直接挂 hxoad", async () => {
@@ -209,14 +217,19 @@ test("hxoad 回 fallback / 5xx / 连不上: 照原路进一次, 带同一个 key
   }
 });
 
-test("hxoad 3 秒内没回头: 不卡收信, 当场照原路", async () => {
+test("hxoad 总超时没结果: 不卡收信, 照原路进一次; 10 分钟内不再挂, 地址留着", async () => {
   const f = fakeHub();
   const n = fakeNet(() => new Promise<Response>(() => undefined));
   const net = ((url: string, init: RequestInit) => new Promise<Response>((_, rej) => (void n.net(url, init), init.signal?.addEventListener("abort", () => rej(new Error("aborted")))))) as unknown as typeof fetch;
+  const c = await warm();
   const t0 = Date.now();
-  await mailViaHold(f.hub, news(1), { on: true, secret: SECRET, net, cache: await warm(), now: TS, key: "slow", headMs: 50 });
+  await mailViaHold(f.hub, news(1), { on: true, secret: SECRET, net, cache: c, now: TS, key: "slow", totalMs: 50 });
   assert.ok(Date.now() - t0 < 1_000);
   assert.deepEqual(f.ins.map((x) => x.opt), [{ key: "slow" }]);
+  await mailViaHold(f.hub, news(2), { on: true, secret: SECRET, net, cache: c, now: TS + 1000, key: "next", totalMs: 50 });
+  assert.equal(n.calls.length, 1, "熔断期内不再挂");
+  assert.equal(f.ins.length, 2);
+  assert.ok(c.reach);
 });
 
 test("hxoad 未升级 (404): 10 分钟内不再挂, 地址留着; 令牌失效 (401): 忘掉地址, 下一封问新的", async () => {
