@@ -333,6 +333,7 @@
     "server/src/gh/linked-snap.ts": "写死: 待办对账的读缓存 (rev 快照), 不改行为, 只省读; 定时本身待 sched.tick 落地后迁",
     "protocol/src/v1/host-pages.ts": "ui.shell.nav",
     "client/web/src/core/res-nav.ts": "ui.shell.nav",
+    "client/web/src/core/ctx-fresh.ts": "写死: #2097 本群在读的重读时机 (只在后台满一分钟回前台或断线重连后重读一次), 是 core/ctx.ts 在读缓存的新鲜度细节, 变化都靠服务端推帧, 可见行为同改前, 不该给插件改",
     "client/web/src/core/space-mounts.ts": "ui.space.page",
     "server/src/cloud-agent/bridge-runs.ts": "写死: #1360 桥接转发不记发送表后从 ctx_bridge 读出发送行同形状 (回调对发送, 忙碌, 回复, 回收, 发送列表), 只是读法搬家, 没有新判定或推送路由",
     "protocol/src/v1/dispatch-fail.ts": "dispatch.fail.classify",
