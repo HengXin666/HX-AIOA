@@ -12,7 +12,13 @@ const KEEP_MS = TREND_KEEP_MS;
 
 // ia / pa: 贡献集合里我开的 Issue / PR 往前翻的游标; 旧状态没有 iDone / pDone, 读到 undefined 就当没翻完 (#145)
 // errs (#2074): 上一次拉取里没拿到的部分, 全拿到时不写; 整轮失败时也记 (at 不动)
-export type TrendState = { at?: number; before?: string; cmtDone: boolean; ia?: string; pa?: string; iDone?: boolean; pDone?: boolean; errs?: GithubTrendError[] };
+// v / backTo (#2074): 断档补齐, v 不等于 TREND_STATE_V 的旧状态补一次; backTo 是这轮重翻到哪 (翻过它就算翻完)
+export type TrendState = { at?: number; before?: string; cmtDone: boolean; ia?: string; pa?: string; iDone?: boolean; pDone?: boolean; errs?: GithubTrendError[]; v?: number; backTo?: number };
+export const TREND_STATE_V = 1;
+// 离上次拉超过这么久, 最近 50 条 Issue / PR 与最近 100 条评论可能盖不住中间, 要往回重翻
+export const TREND_GAP_MS = 6 * 3600_000;
+// 修好之前停更的旧状态不知道停在哪, 往回补这么多天
+const TREND_REFILL_MS = 7 * DAY_MS;
 export const emptyTrend = (): TrendState => ({ cmtDone: false });
 
 const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -26,6 +32,7 @@ const WHOLE: [GithubTrendPart, TrendKind][] = [["created", "repo"], ["starred", 
  * 部分失败 (#2074): 拿到的照写, 没拿到的部分记进 state.errs, 它的游标不动, 不再往下翻; 第一页一点数据都没有才抛。
  */
 export async function trendStep(store: TrendStore, token: string, state: TrendState, now: number, pages: number, fetcher: TrendFetcher = fetchTrend): Promise<number> {
+  refill(state, now);
   let wrote = 0;
   const errs: GithubTrendError[] = [];
   for (let i = 0; i < Math.max(1, pages); i++) {
@@ -61,19 +68,40 @@ export async function trendStep(store: TrendStore, token: string, state: TrendSt
   return wrote;
 }
 
+/** 要不要断档补齐: 旧状态 (没有 v) 或离上次超过 TREND_GAP_MS; 从没拉过的走首次回补, 不算。 */
+export const needsRefill = (st: TrendState, now: number): boolean => Boolean(st.at) && (st.v !== TREND_STATE_V || now - (st.at ?? 0) > TREND_GAP_MS);
+
+/** 断档补齐 (#2074): 我开的 Issue / PR 与评论从最新一页重翻, 翻到上次之前一天 (旧状态往回 TREND_REFILL_MS) 为止。 */
+function refill(state: TrendState, now: number): void {
+  if (!needsRefill(state, now)) {
+    state.v = TREND_STATE_V;
+    return;
+  }
+  const last = state.v === TREND_STATE_V ? (state.at ?? now) : now - TREND_REFILL_MS;
+  Object.assign(state, { v: TREND_STATE_V, backTo: last - DAY_MS, iDone: false, pDone: false, cmtDone: false });
+  delete state.ia;
+  delete state.pa;
+  delete state.before;
+}
+
+// 往回翻到哪算完: 断档补齐时是 backTo, 平时是保留期 HORIZON
+const floorOf = (state: TrendState, now: number) => state.backTo ?? now - TREND_HORIZON_MS;
+
 function advance(state: TrendState, page: TrendPage, now: number, failed: Set<GithubTrendPart>): void {
   advanceBack(state, page, now, failed);
   const c = page.cmt;
-  if (!c || state.cmtDone || failed.has("comments")) return;
-  if (c.before) state.before = c.before;
-  if (!c.more || (c.oldest !== undefined && c.oldest < now - TREND_HORIZON_MS)) state.cmtDone = true;
+  if (c && !state.cmtDone && !failed.has("comments")) {
+    if (c.before) state.before = c.before;
+    if (!c.more || (c.oldest !== undefined && c.oldest < floorOf(state, now))) state.cmtDone = true;
+  }
+  if (state.backTo !== undefined && trendDone(state)) delete state.backTo;
 }
 
 /** 贡献集合往前翻: 没有游标时从最新一页起, 到底或翻过 HORIZON 就停; 没拿到的部分不动。 */
 function advanceBack(state: TrendState, page: TrendPage, now: number, failed: Set<GithubTrendPart>): void {
   const step = (b: TrendPage["ic"], done: boolean | undefined, set: (after: string | undefined, done: boolean) => void) => {
     if (!b || done) return;
-    set(b.after, !b.more || !b.after || (b.oldest !== undefined && b.oldest < now - TREND_HORIZON_MS));
+    set(b.after, !b.more || !b.after || (b.oldest !== undefined && b.oldest < floorOf(state, now)));
   };
   if (!failed.has("issues")) step(page.ic, state.iDone, (a, d) => ((state.ia = a ?? state.ia), (state.iDone = d)));
   if (!failed.has("prs")) step(page.pc, state.pDone, (a, d) => ((state.pa = a ?? state.pa), (state.pDone = d)));

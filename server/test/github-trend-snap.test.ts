@@ -49,7 +49,7 @@ test("走势迁移: 旧表整表读一次写成快照后删表, 之后不再碰 
   const want = trendOf(oldRows, dateIn(NOW, TZ), (ts) => dateIn(ts, TZ));
   const wantCreated = oldFoot("repo").map(footprintOf);
   const wantStarred = oldFoot("star").map(footprintOf);
-  await kv.storage.put(KV_TREND, { at: NOW, cmtDone: true, iDone: true, pDone: true } satisfies TrendState);
+  await kv.storage.put(KV_TREND, { at: NOW, cmtDone: true, iDone: true, pDone: true, v: 1 } satisfies TrendState);
   m.reset();
   kv.reset();
   const got = (await svcOf(m, kv).of(OWNER).trend(TZ, NOW)).body;
@@ -128,7 +128,7 @@ test("走势低频刷新: 定时同步 3 小时内不拉走势也不写快照; �
   }) as typeof fetch;
   await s.secrets.put(OWNER, "tok", "me", ["repo"]);
   const a = s.of(OWNER);
-  const done = { cmtDone: true, iDone: true, pDone: true };
+  const done = { cmtDone: true, iDone: true, pDone: true, v: 1 };
   await kv.storage.put(KV_TREND, { ...done, at: Date.now() - TREND_SNAP_MS / 3 } satisfies TrendState);
   m.reset();
   kv.reset();
