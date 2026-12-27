@@ -26,8 +26,11 @@ async function go(errs, { confirm = 0, p = {} } = {}) {
   return { r, sent, logs };
 }
 
-test("分类: 409 / 像额度的报错是无额度, 502, 连不上是网络, 参数错不归类", () => {
-  assert.equal(failCause(fail(409, "冲突")), "quota");
+test("分类: 像额度的报错是无额度, 别的 409 / 422 是不可派, 403 仅本地是仅本地使用, 502, 连不上是网络, 参数错不归类", () => {
+  assert.equal(failCause(fail(409, "服务端-乙 正在议题 #7 干活, 换空闲的")), "blocked", "#2024 选人闸门的 409 不再报无额度");
+  assert.equal(failCause(fail(409, "服务端-乙 不可自动派: 额度用完, 换一位")), "quota", "原话说额度的照算无额度");
+  assert.equal(failCause(fail(422, "工作区没接上, 没接人")), "blocked");
+  assert.equal(failCause(fail(403, "账号 x 已标记仅本地使用（本地锁定/本地使用中），禁止远程调度", { code: "account_locked_local_only" })), "local", "#2024 换到仅本地使用的换下一个, 不整条停");
   assert.equal(failCause(fail(402, "Payment Required")), "quota", "#1158 网关原样带回的 402");
   assert.equal(failCause(fail(429, "Too Many Requests")), "quota");
   assert.equal(failCause(fail(400, "账号额度用完了")), "quota");
@@ -43,6 +46,14 @@ test("无额度: 换同组不忙剩得最多的 (丙), 打印 已换 丙 原因 
   assert.equal(r.agent.name, "丙");
   assert.equal(r.attempts, 2);
   assert.match(logs[0], /^已换 丙 \(gw1\/bot3\), 原因: 无额度 \(甲\)/);
+});
+
+test("仅本地使用 (403) 与不可派 (409): 直接换下一个, 原因照实写", async () => {
+  const local = await go([fail(403, "已标记仅本地使用", { code: "account_locked_local_only" })]);
+  assert.deepEqual(local.sent, ["bot1", "bot3"]);
+  assert.match(local.logs[0], /原因: 仅本地使用 \(甲\)/);
+  const busy = await go([fail(409, "甲 正在群里干活, 换空闲的")]);
+  assert.match(busy.logs[0], /原因: 不可派 \(甲\)/);
 });
 
 test("网络: 先原样重试一次, 再失败才换人", async () => {

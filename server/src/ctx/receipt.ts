@@ -124,9 +124,13 @@ export async function subscribed(core: Core, from: TurnReceiptFrom | null, agent
 }
 
 type Decline = { kind: DispatchFailKind; why: string; said: string };
-/** 明确拒接 (#1266) 或不走工作区授权 (#1294) 的完成回合改记成失败: 转发记录写 failed + 原因, 人员池与选人闸门据此不再选它。 */
+/**
+ * 明确拒接 (#1266) 或说工作区没开 (#1294) 的完成回合改记成失败: 转发记录写 failed + 原因, 自动换人据此接手。
+ * 说工作区没开只是字眼 (#2024): 它的令牌自检过了就不算 (真连过压过回复字眼, #27878 误判), 也不进 "不再派" (只有策略拒接进)。
+ */
 async function refused(core: Core, b: Bridge, now: number): Promise<Decline | null> {
-  const d = declineOf(await turnOutput(core, b, TURN_KEY)) ?? null;
+  const said = declineOf(await turnOutput(core, b, TURN_KEY)) ?? null;
+  const d = said?.kind === "no_workspace" && core.ctx.store.grant(b.gid)?.wsCheck?.ok ? null : said;
   const row = d ? core.ctx.store.bridgeOf(b.gid, b.seq) : null;
   if (!d || !row) return null;
   core.ctx.store.bridge({ ...row, state: "failed", reason: d.why, done: now });

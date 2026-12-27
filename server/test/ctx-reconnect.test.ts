@@ -105,18 +105,19 @@ test("存量自动补好: 带工作区派活遇到同一人没带工作区的旧
   assert.deepEqual([reused.grant.id, reused.reused], [g.id, { from: 7 }], "只读派活照旧复用");
   const { noteFail, refusedOf } = await import("../src/ctx/dispatch-fail");
   assert.equal(await noteFail(t.core, g, { room: "1", seq: 3, reason: "它回复工作区没开", decline: "no_workspace", said: "我这边工作区没开, 接不了" }), "no_workspace");
-  assert.equal(refusedOf(t.core, ISSUER).size, 1, "记成拒接, 不再派");
+  assert.equal(refusedOf(t.core, ISSUER).size, 0, "#2024: 回复说工作区没开只是字眼, 不进不再派");
   await assert.rejects(run({ gateway: t.mine, agentId: "bot2", room: "1", topic: 9, name: "服务端-乙", workspace: true }), (e: Error) => e.message.includes(ISSUED));
   assert.equal(t.store.grant(g.id), null, "没带工作区的旧令牌收回");
-  assert.equal(refusedOf(t.core, ISSUER).size, 0, "带工作区接: 工作区没开 那条清掉");
+  const { failRows } = await import("../src/ctx/dispatch-fail");
+  assert.equal(failRows(t.core, ISSUER).filter((r) => r.kind === "no_workspace").length, 0, "带工作区接: 工作区没开 那条清掉");
   assert.deepEqual([t.asked.at(-1)!.workspace, t.asked.at(-1)!.topic, t.asked.at(-1)!.reconnect], [true, 9, undefined]);
 });
 
-test("人员池标出没带工作区的旧接入; 带了工作区的不标", async () => {
+test("人员池标出工作区不通 (#2024 wsBlockOf): 没带工作区的标, 带了的不标", async () => {
   const { liveBridges } = await import("../src/ctx/pool");
   const t = await setup();
   await t.old("bot2", { joined: 2 });
   await t.old("bot1", { joined: 2, workspace: true });
-  const by = new Map(liveBridges(t.core, ISSUER, Date.now()).map((x) => [x.g.target!.agentId, x.b.noWorkspace]));
-  assert.deepEqual([by.get("bot2"), by.get("bot1")], [true, undefined]);
+  const by = new Map(liveBridges(t.core, ISSUER, Date.now()).map((x) => [x.g.target!.agentId, x.b.wsBlock]));
+  assert.deepEqual([by.get("bot2"), by.get("bot1")], ["工作区不通: 接入时没带工作区", undefined]);
 });

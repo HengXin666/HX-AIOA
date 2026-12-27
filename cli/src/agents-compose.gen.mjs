@@ -73,7 +73,7 @@ var POOL_BLOCKED = ["working", "pending", "timeout", "error"];
 var POOL_BUSY = ["working", "pending"];
 var POOL_WORKING = ["working"];
 var bridgeBlocked = (b) => !!b && POOL_BLOCKED.includes(b.state);
-var bridgeWorking = (b) => !!b && POOL_WORKING.includes(b.state);
+var bridgeWorking = (b) => !!b && POOL_WORKING.includes(b.state) && !b.wsBlock;
 var bridgeBusy = (b) => !!b && POOL_BUSY.includes(b.state);
 var CTX_BRIDGE_START_MS = 5 * 6e4;
 var BRIDGE_REASON = {
@@ -106,6 +106,7 @@ function quotaBlock(a) {
 function pickBlock(a) {
   if (a.busy) return "忙";
   if (a.localOnly) return "仅本地使用";
+  if (a.bridge?.wsBlock) return a.bridge.wsBlock;
   if (a.refused) return "拒接过";
   if (bridgeBlocked(a.bridge)) return "桥接在跑或卡住";
   return quotaBlock(a);
@@ -361,6 +362,33 @@ var QUOTA_ERROR_RE = /额度|配额|余额不足|quota|insufficient|credit|usage
 var quotaErrorLike = (err) => QUOTA_ERROR_RE.test(err);
 var quotaPick = (list) => list.filter((c) => c.left >= PICK_LEFT_MIN).reduce((best, c) => !best || c.left > best.left ? c : best, void 0);
 
+// protocol/src/v1/plugin-hxoa.ts
+var PATH_HXOA = `${API_V1}/hxoa`;
+var PATH_HXOA_ONE = `${API_V1}/hxoa/{id}`;
+var PATH_HXOA_STATE = `${API_V1}/hxoa/{id}/state`;
+var PATH_HXOA_BROWSE = `${API_V1}/hxoa/{id}/browse`;
+var PATH_HXOA_MKDIR = `${API_V1}/hxoa/{id}/mkdir`;
+var PATH_HXOA_WS = `${API_V1}/hxoa/{id}/workspaces`;
+var PATH_HXOA_WS_ONE = `${API_V1}/hxoa/{id}/workspaces/{ws}`;
+var PATH_HXOA_WS_TOKENS = `${API_V1}/hxoa/{id}/workspaces/{ws}/tokens`;
+var PATH_HXOA_WS_HOME = `${API_V1}/hxoa/{id}/workspaces/{ws}/home`;
+var PATH_HXOA_TOKEN = `${API_V1}/hxoa/{id}/tokens/{tok}`;
+var PATH_HXOA_TOKEN_PROMPT = `${API_V1}/hxoa/{id}/tokens/{tok}/prompt`;
+var PATH_HXOA_TOKEN_MERGE = `${API_V1}/hxoa/{id}/tokens/{tok}/merge`;
+
+// protocol/src/v1/plugin-hxoa-pick.ts
+var PATH_HXOA_ORDER = `${API_V1}/hxoa/order`;
+var PATH_CTX_WORKSPACES = `${PATH_CTX}/workspaces`;
+var PATH_CTX_WORKSPACES_GRANT = `${PATH_CTX_WORKSPACES}/grant`;
+var PATH_HXOA_AGENT_WS = `${API_V1}/hxoa/agent-ws/{gateway}/{account}`;
+var PATH_HXOA_GRANT_WS = `${API_V1}/hxoa/grant-ws/{id}`;
+
+// protocol/src/v1/ws-ready.ts
+var PATH_CTX_WS_CHECK = `${PATH_CTX_WORKSPACES}/check`;
+var WS_FIX_LABEL = "取消并重新接入";
+var wsFixCmd = (grantId) => `hxaioa ctx reconnect ${grantId}`;
+var wsBlockLine = (block, grantId) => `${block}; 一键修复: ${WS_FIX_LABEL}${grantId ? ` (${wsFixCmd(grantId)})` : ""}`;
+
 // protocol/src/v1/ctx-bridges.ts
 var PATH_CTX_BRIDGES = `${PATH_CTX}/bridges`;
 var WAIT_JOIN = "接入说明已送达, 还没报到";
@@ -371,6 +399,7 @@ var CTX_BRIDGE_JOIN_MS = 15 * MINUTE_MS;
 var JOIN_LATE_HEAD = "接入说明送达";
 var joinLate = (min) => `${JOIN_LATE_HEAD} ${min} 分钟没报到, 不算忙, 可换人 (hxaioa ctx swap)`;
 function ctxBridgeState(g, last, now) {
+  if (g.joined && g.wsFailed && g.wsBlock) return { state: "error", reason: wsBlockLine(g.wsBlock, g.id) };
   if (!g.joined) {
     if (!g.delivered || now - g.delivered < CTX_BRIDGE_JOIN_MS) return { state: "pending", reason: g.delivered ? WAIT_JOIN : WAIT_DELIVER };
     if (last?.state === "queued" || last && ctxBridgeTurnOpen(last, now)) return { state: "working", ...last.live ? { reason: last.live } : last.state === "queued" ? { reason: QUEUED } : {} };
@@ -609,7 +638,7 @@ function ctxBridgesOf(list, now) {
     const l = g.last;
     const { state, reason } = ctxBridgeState(g, l, now);
     const lastActive = Math.max(g.used ?? 0, g.joined ?? 0, g.delivered ?? 0, l?.at ?? 0, l?.done ?? 0);
-    return { id: g.id, name: g.name, gateway: g.gateway, agentId: g.agentId, room: g.room, ...g.topic ? { topic: g.topic } : {}, state, ...reason ? { reason } : {}, ...l ? { task: { seq: l.seq ?? 0, at: l.at } } : {}, lastActive, expires: g.expires, ...g.noWorkspace ? { noWorkspace: true } : {} };
+    return { id: g.id, name: g.name, gateway: g.gateway, agentId: g.agentId, room: g.room, ...g.topic ? { topic: g.topic } : {}, state, ...reason ? { reason } : {}, ...l ? { task: { seq: l.seq ?? 0, at: l.at } } : {}, lastActive, expires: g.expires, ...g.wsBlock ? { wsBlock: g.wsBlock } : {} };
   });
   bridges.sort((a, b) => b.lastActive - a.lastActive);
   return { bridges, now };
@@ -618,7 +647,7 @@ function agentBridgeOf(g, now) {
   const l = g.last;
   const { state, reason } = ctxBridgeState(g, l, now);
   const lastActive = Math.max(g.used ?? 0, g.joined ?? 0, g.delivered ?? 0, l?.at ?? 0, l?.done ?? 0);
-  return { id: g.id, name: g.name, room: g.room, ...g.topic ? { topic: g.topic } : {}, state, ...reason ? { reason } : {}, lastActive, ...g.noWorkspace ? { noWorkspace: true } : {} };
+  return { id: g.id, name: g.name, room: g.room, ...g.topic ? { topic: g.topic } : {}, state, ...reason ? { reason } : {}, lastActive, ...g.wsBlock ? { wsBlock: g.wsBlock } : {} };
 }
 var betterBridge = (x, y) => !y || bridgeBusy(x) && !bridgeBusy(y) || bridgeBusy(x) === bridgeBusy(y) && x.lastActive > y.lastActive;
 function withBridgesOf(rows2, bridges, refused) {
