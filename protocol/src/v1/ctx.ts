@@ -213,7 +213,7 @@ export type CtxAgentPatchReq = { name?: string; group?: string; create?: boolean
 export type CtxAgents = { agents: CtxGatewayAgent[]; quotaFill?: CtxQuotaFill[]; pick?: CtxGatewayAgent[]; stats?: DispatchStats; groups?: Array<{ gateway: string; id: string; name: string; parentId?: string; count: number }>; errors?: Array<{ gateway: string; error: string }>; fails?: Record<import("./dispatch-fail").DispatchFailKind, number> };
 // 发活: 默认发到 Agent 当前对话; projectId 发到那个对话; fresh 在它的账号下新开对话 (title 是对话标题); cid 是去重键 (#880), 同一令牌同一 cid 10 分钟内只发一次
 // workspace (#1636) 默认带, 只读看看要 workspace: false 加 readonly: true; name 必填 (#906): 调度接入强制改名 "业务职位-小名", 如 网关开发-白泽 (复用已有令牌时不改, #1251); cid (#998): 去重键, 同一令牌同一 cid 10 分钟内只接一次, 重复回原结果带 dup; auto (#1929): 系统自己挑的人 (dispatch auto, 自动换人), 接前按 pickBlock 核额度, 可转给议题里已有的人; 不带是点名, 只认这一个人
-export type CtxDispatchBridgeReq = { gateway: string; agentId: string; room: string; topic?: number; name: string; workspace?: boolean; readonly?: true; cid?: string; reconnect?: true; auto?: true };
+export type CtxDispatchBridgeReq = { gateway: string; agentId: string; room: string; topic?: number; name: string; workspace?: boolean; readonly?: true; cid?: string; reconnect?: true; auto?: true; scope?: CtxScope }; // scope 服务端内部: 取消重开按旧令牌原范围重颁 (#2209), 不从请求体解析
 // placed: 接入前移到的分组路径 (AIOA使用中/<平台>/调度中) 与改成的名字; 劝导重复调度时没有
 // workspaceReport: --workspace 时颁发的逐项结果 (#926), 有跳过项时调度方据此知道哪项没进工作区
 export type CtxDispatchBridged = { grant: CtxGrant; delivered: true; nudged?: number; placed?: CtxAgentPlaced; workspaceReport?: CtxWsItem[]; dup?: true; reused?: CtxBridgeReused; renewed?: { from: string; why: string } }; // renewed (#2107): 旧接入不能复用 (换议题或需重接), 已收回 from 并新接

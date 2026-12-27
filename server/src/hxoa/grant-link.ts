@@ -204,9 +204,10 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     const { req, grant: by } = jp.input;
     if (!req.workspace) return next();
     const core = ctx.core();
-    const place = grantPlace(core, { kind: "room", channel: req.room, ...(req.topic ? { topic: req.topic } : {}) });
+    // #2209: 取消重开按原范围 (项目 / 域 / 工作区) 重颁的不预检, 工作区由 agent.grant.issue 按范围签, 签不上照发并回逐项原因
+    const place = req.scope ? undefined : grantPlace(core, { kind: "room", channel: req.room, ...(req.topic ? { topic: req.topic } : {}) });
     const m = place ? hub.mappings.resolve(place)?.mapping : undefined;
-    if (!m || m.owner !== by.uid) throw new ApiFail(UNPROCESSABLE, CODE_BAD_REQUEST, `${ERR_BRIDGE_NO_WS}: ${m ? ERR_NOT_OWNER : ERR_NO_MAPPING}; 只想让它只读看看就加 --readonly`);
+    if (!req.scope && (!m || m.owner !== by.uid)) throw new ApiFail(UNPROCESSABLE, CODE_BAD_REQUEST, `${ERR_BRIDGE_NO_WS}: ${m ? ERR_NOT_OWNER : ERR_NO_MAPPING}; 只想让它只读看看就加 --readonly`);
     const out = await next();
     const grant = bridgeWorks(core, hub, by, out.grant.id);
     return grant ? { ...out, grant } : out;

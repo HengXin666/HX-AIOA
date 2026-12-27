@@ -473,7 +473,7 @@ export const bridgeCore =
     const undo: BridgeUndo = { groups: was.groups, name: before.name, ...(before.groupId ? { groupId: before.groupId } : {}) };
     gwJobUndo(undo);
     const target = { gateway: req.gateway, agentId: req.agentId, ...(accountId ? { accountId } : {}) };
-    const scope = { kind: "room", channel: req.room, ...(req.topic ? { topic: req.topic } : {}) };
+    const scope = req.scope ?? { kind: "room", channel: req.room, ...(req.topic ? { topic: req.topic } : {}) };
     try {
       const out = await issueAs({ core, url }, grant.uid, { kind: BRIDGE_KIND, scope, perms: bridgePerms(grant, req.workspace), triggers: BRIDGE_TRIGGERS, target, name: req.name, ...(req.workspace ? { workspace: true } : {}) });
       audit(out.grant.id);
