@@ -36,6 +36,7 @@ import { chats } from "./chats";
 import { Emitter } from "./emitter";
 import { presence } from "./presence";
 import { link } from "./link";
+import { botsStale, wakeOnVisible } from "./ctx-fresh";
 
 // 报到帧后等服务端推在读 (#1913) 的时长: 同一入口里推, 通常几十毫秒就到
 const PUSH_WAIT_MS = 1_500;
@@ -43,7 +44,6 @@ const PUSH_WAIT_MS = 1_500;
 // 外接令牌 (#266) 的账号侧接口: 令牌与过滤器归颁发账号自己管, 群里在读的机器人按群缓存; 类型全用协议的
 const DELETE = { method: "DELETE" } as const;
 // 在读名单里带 Agent 此刻在做的活 (#807, 进度卡与 hxoa 心跳拼的进度): 打开着的群在页面重画时 (在线状态帧, 新消息, 点开工作中胶囊) 超过这么久就在后台重读, 不另起轮询
-const BOTS_STALE_MS = 60_000;
 const body = (method: "POST" | "PATCH" | "PUT", v: unknown): RequestInit => ({ method, body: JSON.stringify(v) });
 
 // null = 还没读过
@@ -53,13 +53,17 @@ class CtxStore {
   readonly changed = new Emitter<void>();
   private snap: CtxSnapshot = { grants: null, filters: null, version: 0 };
   // templates: 本群的任务模板 (#705, 切点 agent.connect.templates); 旧服务端不带时是空, 两端不写模板文本; 没读到时不填, 原因记在 failed, 只是模板切点出错记在 templatesError
-  // at: 读到的时刻, 过了 BOTS_STALE_MS 在后台重读 (旧的先留着画); key: 发请求时本群资料的 ctxRoomKey, 键没变的 chat_sync 不重读
+  // at: 读到或收到推送的时刻, 早于漏帧时刻 wake 的下次用到时在后台重读 (旧的先留着画); key: 发请求时本群资料的 ctxRoomKey, 键没变的 chat_sync 不重读
   private rooms = new Map<string, Pick<CtxChatBots, "bots" | "polls" | "templatesError"> & { templates?: AgentTemplate[]; at?: number; key?: string }>();
   private failed = new Map<string, string>();
   // 实例设置 connectFeatured (#589), 随本群在读下发; null = 还没读到, 不先按协议默认画 (#603, 同安卓)
   private shown: AgentFeatured | null = null;
   private loading = new Set<string>();
   private started = false;
+  // 可能漏过推帧的最近时刻 (#23111): 在它之前读到的在读下次用到时重读一次
+  private wake = 0;
+  private hiddenAt: number | undefined;
+  private dropped = false;
 
   snapshot = (): CtxSnapshot => this.snap;
 
@@ -163,7 +167,7 @@ class CtxStore {
   chatBots(channel: string): CtxChatBot[] | undefined {
     this.start();
     const room = this.rooms.get(channel);
-    const stale = !room || (room.at !== undefined && Date.now() - room.at > BOTS_STALE_MS && document.visibilityState === "visible");
+    const stale = !room || (botsStale(room.at, this.wake, true) && document.visibilityState === "visible");
     if (stale && !this.loading.has(channel)) void this.loadBots(channel);
     return room?.bots;
   }
@@ -282,12 +286,32 @@ class CtxStore {
       else this.rooms.clear();
       this.set({});
     });
+    // 在读的变化都推帧, 不按时间重读 (#23111); 只在可能漏帧后 (后台满一分钟回前台, 断线重连) 用到时重读一次
+    link.states.on((st) => {
+      if (st === "offline") this.dropped = true;
+      else if (st === "online" && this.dropped) {
+        this.dropped = false;
+        this.mark(Date.now());
+      }
+    });
+    document.addEventListener("visibilitychange", () => {
+      const now = Date.now();
+      if (document.visibilityState !== "visible") return void (this.hiddenAt ??= now);
+      const wake = wakeOnVisible(this.hiddenAt, now, this.wake);
+      this.hiddenAt = undefined;
+      if (wake !== this.wake) this.mark(wake);
+    });
     authChanged.on(() => {
       this.rooms.clear();
       this.shown = null;
       this.snap = { grants: null, filters: null, version: this.snap.version + 1 };
       this.changed.emit();
     });
+  }
+
+  private mark(at: number): void {
+    this.wake = at;
+    this.set({});
   }
 
   private reach(f: CtxReachFrame): void {
