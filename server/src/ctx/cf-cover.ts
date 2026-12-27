@@ -70,8 +70,7 @@ export function objectsOf(groups: Group[], mainId: string, nss: Namespace[], sta
 }
 
 /** [start, end) 本 Worker 各 DO 对象的账单 (主 Hub 所在命名空间的同一脚本)。按 15 分钟拆的查询出错就退回不拆的, 记 granular=false。 */
-async function billedObjects(core: Core, start: number, end: number): Promise<Billed> {
-  const env = core.env;
+async function billedObjects(env: CfSrc["env"], start: number, end: number): Promise<Billed> {
   const vars = { a: env.CF_ACCOUNT_ID!, s: new Date(start).toISOString(), e: new Date(end - 1).toISOString() };
   const [data, nss] = await Promise.all([
     gql<GqlData>(env, OBJ_QUERY, vars).catch(() => gql<GqlData>(env, OBJ_QUERY.replace(" datetimeFifteenMinutes", ""), vars)),
@@ -440,24 +439,27 @@ export function explainOf(done: CfCoverHour[], meterHours: Map<number, CfSqlHour
   };
 }
 
+/** 账单对象 (#1394 新键 + 验形状, 老形状直接重取); Worker 预取 (#23111) 与主 Hub 共用。 */
+export const billFor = (env: CfSrc["env"], prev: boolean, now: number): Promise<{ bill: Billed } | { error: string }> => {
+  const end = prev ? Math.floor(now / DAY_MS) * DAY_MS : now;
+  const start = prev ? end - DAY_MS : Math.floor(now / DAY_MS) * DAY_MS;
+  const load = () => billedObjects(env, start, end);
+  return cfCached<unknown>(`do-objects-v2:${prev ? "prev" : "now"}:${new Date(start).toISOString().slice(0, 10)}`, CACHE_MS, now, load)
+    .then(async (hit) => ({ bill: validBilled(hit) ? hit : await load() }))
+    .catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
+};
+// 对账只要 env 与子号名单 (#23111); pre 是 Worker 先取好的账单与 Watcher 计量, 给了就不在主 Hub 里等
+export type CfSrc = { env: Core["env"]; users: { id: string; name: string; role: string }[]; pre?: { bill?: { bill: Billed } | { error: string }; watch?: CfSqlReport | null } };
 /** 主 Hub 的计量 + HxoaWatcher + 账单里活跃的子号 Hub, 并给出对账; 没配 CF 令牌时只合并计量, 不对账。 */
-export async function meterAll(core: Core, own: CfSqlReport, prev: boolean, now: number): Promise<{ sql: CfSqlReport; cover?: CfCover; coverError?: string }> {
-  const env = core.env;
+export async function meterAllOf(src: CfSrc, own: CfSqlReport, prev: boolean, now: number): Promise<{ sql: CfSqlReport; cover?: CfCover; coverError?: string }> {
+  const env = src.env;
   const others: Named[] = [];
   const watch = watcherOf(env);
   const on = !!(env.CF_API_TOKEN && env.CF_ACCOUNT_ID);
   const end = prev ? Math.floor(now / DAY_MS) * DAY_MS : now;
   const start = prev ? end - DAY_MS : Math.floor(now / DAY_MS) * DAY_MS;
-  // #1906: HxoaWatcher 的计量与账单对象互不依赖, 一起等 (原来先等 Watcher 再查账单, 主 Hub 在两段网络等待里都算时长)
-  const billP: Promise<{ bill: Billed } | { error: string }> | null = on
-    ? (async () => {
-        // #1394: 新键 + 取回后验形状, 部署前留下的老形状 (没有桶) 不用, 直接重取
-        const load = () => billedObjects(core, start, end);
-        const hit = await cfCached<unknown>(`do-objects-v2:${prev ? "prev" : "now"}:${new Date(start).toISOString().slice(0, 10)}`, CACHE_MS, now, load);
-        return { bill: validBilled(hit) ? hit : await load() };
-      })().catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }))
-    : null;
-  const wrep = watch ? await watch.meterReport(prev).catch(() => null) : null;
+  const billP = on ? (src.pre?.bill ? Promise.resolve(src.pre.bill) : billFor(env, prev, now)) : null; // #1906: 与 Watcher 计量一起等
+  const wrep = src.pre && "watch" in src.pre ? (src.pre.watch ?? null) : watch ? await watch.meterReport(prev).catch(() => null) : null;
   if (wrep) others.push({ name: WATCHER, rep: wrep });
   const watched = !!wrep;
   if (!billP) return { sql: mergeReports(own, others) };
@@ -466,7 +468,7 @@ export async function meterAll(core: Core, own: CfSqlReport, prev: boolean, now:
   const bill = billed0.bill;
   const main = mainHubId(env).toString();
   const watcher = watcherId(env)?.toString();
-  const subs = new Map((core.users.list?.() ?? []).filter((u) => u.role !== "owner").map((u) => [userHubId(env, u.id).toString(), u]));
+  const subs = new Map(src.users.filter((u) => u.role !== "owner").map((u) => [userHubId(env, u.id).toString(), u]));
   const billed = bill.objects;
   const named = billed.map((o) => {
     const u = subs.get(o.id);

@@ -37,7 +37,7 @@ import { working } from "./working";
 import { homeTopic, topicReachStrict } from "./topic-scope";
 import { PATH_CTX_WORKSPACES_FILL, checkWs, grantWs, provision, workspacesFill, workspacesRoute } from "./workspaces";
 import { boardRead, boardWrite } from "./board";
-import { cfRead } from "./cf";
+import { PATH_CTX_CF_FILL, cfFill, cfRead } from "./cf";
 import { ctxActionRun, ctxActions } from "./plugin-actions";
 import { overviewToken } from "./overview-token";
 import { relay, streamRoute } from "./relay";
@@ -80,6 +80,7 @@ const ROUTES: CtxRoute[] = [
   r(GET, PATH_CTX_BOARD, "read.board", boardRead),
   r(POST, PATH_CTX_BOARD, "read.board", boardWrite),
   r(GET, PATH_CTX_CF, "read.cf", cfRead),
+  r(POST, PATH_CTX_CF_FILL, "read.cf", cfFill),
   r(GET, PATH_CTX_PLUGIN_ACTIONS, "patrol.plugin", ctxActions),
   r(POST, PATH_CTX_PLUGIN_ACTION, "patrol.plugin", ctxActionRun),
   r(GET, PATH_CTX_OVERVIEW_TOKEN, "read.overview-token", overviewToken),

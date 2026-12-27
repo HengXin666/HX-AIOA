@@ -4,7 +4,7 @@ import type { CfSqlReport } from "@hx-aioa/protocol";
 import { USER_HUB_PREFIX } from "../src/accounts/constants";
 import { HUB_NAME } from "../src/constants";
 import type { Core } from "../src/core";
-import { meterAll } from "../src/ctx/cf-cover";
+import { meterAll } from "../src/ctx/cf";
 import { fullLoad } from "../src/ctx/cf-full";
 
 const DELAY = 80;
