@@ -183,6 +183,7 @@ import { parseAgFrame, parseAgHostInfo, type AgHostInfo, type AgInFrame, type Ag
 import { parseTyping, type TypingFrame } from "./v1/presence";
 import { parseProbeUpdateStatus, type ProbeUpdateStatusFrame } from "./v1/probe-update";
 import { parseBundle, parseMentions, type BundleRequest } from "./v1/chat-ext";
+import { QUIET_FRAME, type QuietFrame } from "./v1/frames";
 
 export const PING_TEXT = "ping";
 export const PONG_TEXT = "pong";
@@ -251,7 +252,7 @@ export type HostCard = { subject: string; online: boolean; seen: number; info: H
 export const BEAT_SLOTS = 60;
 export const BEAT_SLOT_MS = 24 * 60_000;
 const BEATS_RE = /^[gyrn]{1,96}$/;
-export type ClientFrame = SendFrame | AckFrame | RegFrame | WatchFrame | OfferFrame | MetricFrame | HostFrame | TermFrame | FsFrame | DkFrame | TypingFrame | AgInFrame | ProbeUpdateStatusFrame;
+export type ClientFrame = SendFrame | AckFrame | RegFrame | WatchFrame | OfferFrame | MetricFrame | HostFrame | TermFrame | FsFrame | DkFrame | TypingFrame | AgInFrame | ProbeUpdateStatusFrame | QuietFrame;
 
 export type WelcomeFrame = { t: "welcome"; head: number };
 export type MsgFrame = {
@@ -320,6 +321,8 @@ export function parseClientFrame(raw: string): ClientFrame | null {
       return parseProbeUpdateStatus(f);
     case "typing":
       return parseTyping(f);
+    case QUIET_FRAME:
+      return typeof f.on === "boolean" ? { t: QUIET_FRAME, on: f.on } : null;
     default:
       if (typeof f.t === "string" && f.t.startsWith(AG_FRAME_PREFIX)) return parseAgFrame(f);
       if (typeof f.t === "string" && f.t.startsWith(DK_FRAME_PREFIX)) return parseDkFrame(f);
