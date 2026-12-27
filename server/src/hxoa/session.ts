@@ -1,7 +1,6 @@
 import { MANUAL_PASTE_LINE, resetSession, sessionStep, type AgentDispatched, type AgentSession, type AgentSessionReset, type CtxGrant, type PromptId, type SessionStep } from "@hx-aioa/protocol";
 import { CODE_CONFLICT, CODE_FORBIDDEN, ERR_FORBIDDEN } from "../constants";
 import type { Core } from "../core";
-import { scopeText } from "../ctx/access";
 import { adapterFor, sendSession, workspacesToAgent, type GrantAdvices, type GrantPoints } from "../ctx/grant-points";
 import { ApiFail } from "../http";
 import { say } from "../prompts/book";
