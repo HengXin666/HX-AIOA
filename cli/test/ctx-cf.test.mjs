@@ -1,7 +1,7 @@
 // hxaioa ctx cf (#1106): 假服务端测 GET /ctx/cf, --prev 带 prev=1, 文字先列用量再列语句明细
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PATH_CF, QUANT_MIN_DEN, QUANT_SAME_LOAD, alarmVerdict, cfText, perCall } from "../src/ctx-cf.mjs";
+import { PATH_CF, QUANT_MIN_DEN, QUANT_SAME_LOAD, alarmVerdict, cfText, perCall, when } from "../src/ctx-cf.mjs";
 import { fakeServer, home, run } from "./helpers.mjs";
 
 const ME = { id: "ctx_ab12", name: "澈明", scope: { kind: "room", channel: "g1" }, perms: ["read", "send"], triggers: [], expires: 1_800_000_000_000, head: 1 };
@@ -212,6 +212,18 @@ test("cfText (#1511): 满载推算五项对红线差额, lost 单列; 小时行�
   assert.match(t, /计量峰值小时 \(12-24 17:00 UTC, 当天 3 个完整小时里\) 写 2,452 × 24 = 全天行写约 58,848 \(免费额度 58\.8%\)/);
   assert.match(cfText({ prev: false, fullError: "HTTP 502", sql: SQL }), /满载推算: 查不到 \(HTTP 502\)/);
   assert.match(cfText({ prev: false, full: { ...full, hours: 0 }, sql: SQL }), /还没有已结算的整点/);
+});
+
+test("跨天时刻带日期 (#2152): 满载峰值与逐小时行落在前一天写 MM-DD HH:MM, 同天仍写 HH:MM", () => {
+  const H = 3_600_000;
+  const day = Date.UTC(2026, 11, 27);
+  assert.equal(when(day - H, day + 14 * H), "12-26 23:00");
+  assert.equal(when(day + 13 * H, day + 14 * H), "13:00");
+  const item = (peakAt) => ({ key: "rowsWritten", label: "DO 行写入", unit: "行", limit: 100_000, red: 10_000, peak: 7_230, peakAt, full: 173_520, gap: 163_520 });
+  const t = cfText({ prev: false, full: { at: day + 2 * H, settledTo: day + 2 * H, hours: 3, items: [item(day - H)] } });
+  assert.match(t, /DO 行写入: 峰值 12-26 23:00 7,230 行\/h/);
+  const t2 = cfText({ prev: false, full: { at: day + 2 * H, settledTo: day + 2 * H, hours: 3, items: [item(day + H)] } });
+  assert.match(t2, /DO 行写入: 峰值 01:00 7,230 行\/h/);
 });
 
 test("按令牌 / Agent (#1519): 按满载 (最忙一小时 x 24) 排, 带名字与主要入口, 系统单列", () => {
