@@ -53,6 +53,7 @@ import com.hengxin.hxui.Point
 import com.hengxin.hxui.Spinner
 import com.hengxin.hxui.Text
 import com.hengxin.aioa.proto.MsgCard
+import com.hengxin.aioa.proto.MsgCardConv
 import com.hengxin.aioa.proto.MsgCardFace
 import com.hengxin.aioa.proto.MsgCardFile
 import com.hengxin.aioa.proto.MsgCardMedia
@@ -62,6 +63,7 @@ import com.hengxin.aioa.proto.MsgCards
 import com.hengxin.aioa.proto.MsgCardTail
 import com.hengxin.hxui.KitTagChip
 import com.hengxin.hxui.color
+import com.hengxin.hxui.pointerTap
 import kotlinx.coroutines.delay
 
 // 聚合卡片 (#685, 切点 ui.message.card): 一轮回复按顺序画在气泡里: 正文, 折叠的操作, 图片与文件, 提示; 与 Web chat/MsgCard.tsx 同排法.
@@ -122,10 +124,12 @@ fun MsgCardView(
     segTime: (Long) -> String? = { null },
     // 回合卡里补充气泡的头像 (#29821): uid 是补充人 (旧卡没有为 null, 调用方按主人画), 由调用方画账号头像
     insAvatar: @Composable (uid: String?, name: String) -> Unit = { _, _ -> },
+    // 看对话 (#2120 一): 卡上盖了 conv 且调用方给了去处才出键; 截图测试与信息流不给
+    onConv: ((MsgCardConv, MsgCardFace) -> Unit)? = null,
 ) = Point(MsgCards.POINT) {
     val face = card.face
     if (face != null) {
-        TurnCard(card, face, fg, TurnSlots(text, media, file, bitmap, insAvatar), modifier, now ?: rememberTick())
+        TurnCard(card, face, fg, TurnSlots(text, media, file, bitmap, insAvatar), modifier, now ?: rememberTick(), onConv)
     } else if (card.segs.isNotEmpty()) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ConvView(card.segs.map { g -> ConvSeg(g.id, g.who ?: if (g.user) "我" else "Agent", g.at?.let(segTime), g.user, { segAvatar(g) }) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { g.parts.forEach { Part(it, fg, text, media) } } } }, fg)
@@ -243,7 +247,7 @@ private fun TailBox(fg: Color, content: @Composable ColumnScope.() -> Unit) {
  * 执行记录已去掉。时间与动态都是服务端盖的字段, 这里只读。
  */
 @Composable
-private fun TurnTail(card: MsgCard, face: MsgCardFace, fg: Color, now: Long) = Point(MsgCards.POINT_TAIL) {
+private fun TurnTail(card: MsgCard, face: MsgCardFace, fg: Color, now: Long, onConv: ((MsgCardConv, MsgCardFace) -> Unit)?) = Point(MsgCards.POINT_TAIL) {
     val muted = fg.copy(alpha = MUTED_ALPHA)
     val t = tone(face.tone)
     val at = if (face.live != null) face.liveAt ?: face.upd ?: face.at else face.upd ?: face.at
@@ -255,6 +259,12 @@ private fun TurnTail(card: MsgCard, face: MsgCardFace, fg: Color, now: Long) = P
                 Box(Modifier.weight(1f, fill = false)) { Text(live, muted, TIME_SP) }
             }
             Text(MsgCards.timeText(at, now), muted, TIME_SP)
+            // 看对话 ↗ (#2120 一, 同 Web data-turn-conv): 首行右端, 只给盖了 conv 的桥接回合
+            val conv = face.conv
+            if (conv != null && onConv != null) {
+                Spacer(Modifier.weight(1f))
+                Point(MsgCards.POINT_OPEN_CONV) { Text("${MsgCards.CONV_TITLE} ↗", muted, TIME_SP, Modifier.pointerTap { onConv(conv, face) }) }
+            }
         }
         TailNotes(card.tail, fg, now)
         if (face.facts.isNotEmpty()) Text(face.facts.joinToString("  ") { (l, v) -> "$l $v" }, muted, TIME_SP)
@@ -300,11 +310,11 @@ private fun TurnInsert(p: MsgCardPart.Note, now: Long, avatar: @Composable (Stri
  * 切点 ui.chat.turn.thread 包住整段 (同 Web TurnCardView)。
  */
 @Composable
-private fun TurnCard(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots, modifier: Modifier, now: Long) =
+private fun TurnCard(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots, modifier: Modifier, now: Long, onConv: ((MsgCardConv, MsgCardFace) -> Unit)?) =
     Point(MsgCards.POINT_THREAD) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(BODY_GAP)) {
             TurnBody(card, face, fg, slots, now)
-            TurnTail(card, face, fg, now)
+            TurnTail(card, face, fg, now, onConv)
         }
     }
 

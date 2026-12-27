@@ -109,4 +109,15 @@ class MsgCardTest {
         assertEquals("附件", MsgCards.turnFoldSummary(listOf(MsgCardPart.Media(emptyList()))))
         assertEquals("", MsgCards.turnFoldSummary(emptyList()))
     }
+
+    @Test
+    fun 回合卡读出看对话的会话_缺字段当没盖() {
+        val face = """{"title":"t","state":{"label":"已回复","tone":"success"},"series":1,"at":1,"facts":[],"conv":{"grant":"ctx_a","gateway":"gw1","accountId":"acc1","projectId":"p1"}}"""
+        val card = MsgCards.parse(JSONObject("""{"state":"done","parts":[],"face":$face}"""))!!
+        assertEquals(MsgCardConv("ctx_a", "gw1", "acc1", "p1"), card.face!!.conv)
+        val bare = MsgCards.parse(JSONObject("""{"state":"done","parts":[],"face":${face.replace("\"accountId\":\"acc1\",", "")}}"""))!!
+        assertNull(bare.face!!.conv)
+        // 旧卡没有 conv: 不出 看对话
+        assertNull(turn("going").face!!.conv)
+    }
 }

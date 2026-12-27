@@ -24,6 +24,8 @@ import com.hengxin.aioa.proto.CtxPollAgent
 import com.hengxin.aioa.proto.MentionDeliveries
 import com.hengxin.aioa.proto.MentionDelivery
 import com.hengxin.aioa.proto.MentionState
+import com.hengxin.aioa.proto.MsgCardConv
+import com.hengxin.aioa.proto.MsgCards
 import com.hengxin.aioa.ui.cloudagent.CA_PLUGIN
 import com.hengxin.aioa.ui.cloudagent.CaAccount
 import com.hengxin.aioa.ui.cloudagent.CaEvent
@@ -73,8 +75,11 @@ internal fun botSub(b: CtxChatBot): String = "${b.kind?.title ?: AgentKinds.UNKN
  * "打开完整对话" 去云 Agent 页; 别人接入的或没有单独对话的写一句在哪里和它说话, 送达失败时不写 (MentionDeliveries.note); quote 是被点的那条群消息, 回显在状态下面。
  */
 @Composable
-internal fun AgentChatSheet(bot: CtxChatBot?, name: String, status: MentionDelivery?, quote: String? = null, poll: CtxPollAgent? = null, onClose: () -> Unit) {
-    val target = bot?.target?.takeIf { bot.issuer.id == Me.uid }
+internal fun AgentChatSheet(bot: CtxChatBot?, name: String, status: MentionDelivery?, quote: String? = null, poll: CtxPollAgent? = null, conv: MsgCardConv? = null, onClose: () -> Unit) {
+    val mine = bot?.target?.takeIf { bot.issuer.id == Me.uid }
+    // conv (#2120 一, 同 Web AgentChat): 从回合卡 看对话 进来, 嵌这一回合送进的那段, 不是目标现在指的; 换过号的顶上一行提示
+    val target = if (mine != null && conv != null) CtxGrantTarget(conv.gateway, mine.agentId, conv.accountId, conv.projectId) else mine
+    val stale = mine != null && conv != null && turnConvStale(mine, conv)
     val title = bot?.name ?: name
     // 嵌的对话里 Agent 用网关账号自己的名字, 次行写明是哪个账号 (同 Web AgentChat)
     var account by remember { mutableStateOf<String?>(null) }
@@ -84,12 +89,17 @@ internal fun AgentChatSheet(bot: CtxChatBot?, name: String, status: MentionDeliv
             onOpenFull = target?.let { t -> { onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, ConnectWs.path(t))) } },
             onClose = onClose,
             modifier = if (target != null) Modifier.height(SHEET_H) else Modifier,
-            note = pollNote(poll, status) ?: MentionDeliveries.note(bot?.canMention, bot?.target != null, status?.state == MentionState.FAILED),
+            note = pollNote(poll, status) ?: conv?.takeIf { mine == null && bot != null }?.let { MsgCards.CONV_OTHER } ?: MentionDeliveries.note(bot?.canMention, bot?.target != null, status?.state == MentionState.FAILED),
             chat = target?.let { t -> { m -> TargetChat(t, m) { account = it } } },
             quote = quote,
+            stale = MsgCards.CONV_STALE.takeIf { stale },
         )
     }
 }
+
+/** 卡上盖的会话已不是目标现在指的 (换号 / 改目标后, 同 Web AgentChat 的 stale): 网关或账号变了, 或两边都有会话且不同。 */
+internal fun turnConvStale(now: CtxGrantTarget, conv: MsgCardConv): Boolean =
+    now.gateway != conv.gateway || now.accountId != conv.accountId || (now.projectId != null && conv.projectId != null && now.projectId != conv.projectId)
 
 /** 定时巡群接了网关账号 (#754, 同 Web AgentChat): 写 @ 转进了它哪个任务对话; 任务对话在群主的网关账号里, 成员打不开, 不给跳转; 送达失败时照失败原因, 返回 null。 */
 private fun pollNote(poll: CtxPollAgent?, status: MentionDelivery?): String? {

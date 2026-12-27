@@ -245,7 +245,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         topicActions = tp::actions,
         onFaceLong = { who -> gr.source.values.lastOrNull { (it.sid ?: it.src) == who.id }?.let { m -> targetOf(meta, members, m)?.let(::mention) } },
         faces = faces,
-        body = { m, fg -> GroupBody(model, open, m, fg, MentionOps.namesOf(m.mentions, candidates, atNames), onBundle = { bundle = m }, parts = msgParts[m.seq]) },
+        body = { m, fg -> GroupBody(model, open, m, fg, MentionOps.namesOf(m.mentions, candidates, atNames), onBundle = { bundle = m }, parts = msgParts[m.seq], botOf = owners::get) },
         below = { m ->
             val delivery = m.mine && m.deleted == null && m.seq > 0 && com.hengxin.aioa.proto.MentionDeliveries.tracked(m.mentions).isNotEmpty()
             // 知识库引用 (#953): 服务端核对过的 data.kb, ok 的议题可点打开, 其余一行 "另有 N 条引用不可见"

@@ -194,7 +194,7 @@ internal class GroupHandler(
  * 跳转目标 "打开", 插件按钮; 下面挂插件经插槽 chat.message 给这条的内容 (如它生出来的待办, #122 #1311)。
  */
 @Composable
-internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: Color, atNames: List<String>, onBundle: () -> Unit, parts: List<MessagePart>) {
+internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: Color, atNames: List<String>, onBundle: () -> Unit, parts: List<MessagePart>, botOf: ((String) -> com.hengxin.aioa.proto.CtxChatBot?)? = null) {
     val c = Aioa.colors
     val muted = fg.copy(alpha = MUTED)
     // 自己的链接跟气泡字色只在 QQ 排法 (主色容器气泡); Multica 排法不套气泡, 链接同别人用主色 (#797)
@@ -220,6 +220,8 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
             card != null -> {
                 // 桥接回合 (#15364): 回的话和别的发言一样在气泡里, 字色跟气泡; 不写标题行
                 val turn = card.face != null
+                // 看对话 (#2120 一, 同 Web TurnCardView 的 conv 状态): 卡自己开临时窗口, 嵌卡上盖的那段会话
+                var conv by remember(m.seq) { mutableStateOf<com.hengxin.aioa.proto.MsgCardConv?>(null) }
                 if (!turn) MarkdownText(m.text.substringBefore('\n'), md)
                 MsgCardView(
                     card, fg, { MarkdownText(it, md) }, { list -> MediaList(list.map { CaMedia(it.kind, it.name, it.url, it.mime, it.size) }) },
@@ -230,7 +232,10 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
                     segTime = ::hhmm,
                     // 回合卡里的补充气泡带补充人头像 (#29821); 旧卡没记 uid 时按主人画
                     insAvatar = { uid, name -> if (uid != null) PersonFace(uid, name, CONV_AVATAR) else SelfAvatar(CONV_AVATAR) },
+                    onConv = if (botOf != null) { c, _ -> conv = c } else null,
                 )
+                // 卡上 conv.grant 是裸令牌 id, 在读名单的 id 带 ctx: 前缀 (#2212 修过的同一个坑)
+                conv?.let { c -> AgentChatSheet(botOf?.invoke(com.hengxin.aioa.proto.Ctx.sourceId(c.grant)), com.hengxin.aioa.proto.MsgCards.CONV_TITLE, null, conv = c) { conv = null } }
             }
             bundle != null -> Box(Modifier.pointerTap(onBundle)) { BundleCard(bundle) }
             m.feed != null -> { FeedBubble(m, group) {}; m.acts?.let { NoticeActs(it) } }
