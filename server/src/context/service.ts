@@ -75,6 +75,12 @@ export function stampOf(core: Core, room: string): CtxSharedStamp | null {
   return sha ? { rev: revOf(slots), sha } : null;
 }
 
+/** 触发包里的那一段: 有戳给 { shared }, 没有给空对象 (packetOf 直接展开)。 */
+export function stampPart(core: Core, room: string): { shared?: CtxSharedStamp } {
+  const shared = room ? stampOf(core, room) : null;
+  return shared ? { shared } : {};
+}
+
 /** 生效版正文与每节出处。 */
 export async function composeOf(core: Core, slots: readonly Slot[]): Promise<{ text: string; sections: ContextResolved[]; bodies: string[] }> {
   const bodies = await Promise.all(slots.map((s) => headText(core, s)));

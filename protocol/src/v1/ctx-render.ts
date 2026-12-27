@@ -1,4 +1,5 @@
-import { CTX_BUDGET_CHARS, CTX_DEFAULT_MAX_CHARS, CTX_FULL_CHARS, CTX_QUOTE_CHARS, type CtxMsg, type CtxSharedStamp, type CtxTriggerPacket } from "./ctx";
+import { CTX_BUDGET_CHARS, CTX_DEFAULT_MAX_CHARS, CTX_FULL_CHARS, CTX_QUOTE_CHARS, type CtxMsg, type CtxTriggerPacket } from "./ctx";
+import type { CtxSharedStamp } from "./shared-context";
 import { renderTopicCard } from "./topic";
 
 export const CTX_ELLIPSIS = "…";
