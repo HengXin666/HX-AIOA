@@ -110,6 +110,9 @@ internal class CaRoom(val room: ChatRoomState) {
 
     fun sent(localId: String, body: String) { sent[localId] = flat(body) }
 
+    /** 云端消息在屏上的 id: 我发的被本地气泡认领过就是本地 id (看对话定位按它滚)。 */
+    fun shownId(serverId: String): String = alias[serverId] ?: serverId
+
     /** noOlder: 上游说没有更早的了, 最前面放一行 "没有更早的消息"。 */
     fun sync(server: List<CaMessage>, working: CaWorking?, failed: String?, me: Who, agent: Who, now: Long, noOlder: Boolean = false) {
         server.filter { it.mine && it.id !in alias }.forEach { m ->

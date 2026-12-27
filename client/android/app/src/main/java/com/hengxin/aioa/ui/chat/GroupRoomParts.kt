@@ -221,7 +221,7 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
                 // 桥接回合 (#15364): 回的话和别的发言一样在气泡里, 字色跟气泡; 不写标题行
                 val turn = card.face != null
                 // 看对话 (#2120 一, 同 Web TurnCardView 的 conv 状态): 卡自己开临时窗口, 嵌卡上盖的那段会话
-                var conv by remember(m.seq) { mutableStateOf<com.hengxin.aioa.proto.MsgCardConv?>(null) }
+                var conv by remember(m.seq) { mutableStateOf<Pair<com.hengxin.aioa.proto.MsgCardConv, Long>?>(null) }
                 if (!turn) MarkdownText(m.text.substringBefore('\n'), md)
                 MsgCardView(
                     card, fg, { MarkdownText(it, md) }, { list -> MediaList(list.map { CaMedia(it.kind, it.name, it.url, it.mime, it.size) }) },
@@ -232,10 +232,10 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
                     segTime = ::hhmm,
                     // 回合卡里的补充气泡带补充人头像 (#29821); 旧卡没记 uid 时按主人画
                     insAvatar = { uid, name -> if (uid != null) PersonFace(uid, name, CONV_AVATAR) else SelfAvatar(CONV_AVATAR) },
-                    onConv = if (botOf != null) { c, _ -> conv = c } else null,
+                    onConv = if (botOf != null) { c, f -> conv = c to f.at } else null,
                 )
                 // 卡上 conv.grant 是裸令牌 id, 在读名单的 id 带 ctx: 前缀 (#2212 修过的同一个坑)
-                conv?.let { c -> AgentChatSheet(botOf?.invoke(com.hengxin.aioa.proto.Ctx.sourceId(c.grant)), com.hengxin.aioa.proto.MsgCards.CONV_TITLE, null, conv = c) { conv = null } }
+                conv?.let { (c, at) -> AgentChatSheet(botOf?.invoke(com.hengxin.aioa.proto.Ctx.sourceId(c.grant)), com.hengxin.aioa.proto.MsgCards.CONV_TITLE, null, conv = c, turnAt = at) { conv = null } }
             }
             bundle != null -> Box(Modifier.pointerTap(onBundle)) { BundleCard(bundle) }
             m.feed != null -> { FeedBubble(m, group) {}; m.acts?.let { NoticeActs(it) } }

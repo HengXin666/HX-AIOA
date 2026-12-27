@@ -120,4 +120,17 @@ class MsgCardTest {
         // 旧卡没有 conv: 不出 看对话
         assertNull(turn("going").face!!.conv)
     }
+
+    @Test
+    fun 看对话定位到这一回合送进的那句_同Web自测() {
+        val at = 100_000L
+        fun r(id: String, ts: Long, mine: Boolean = false) = Triple(id, ts, mine)
+        val rows = listOf(r("q1", 10_000, true), r("a1", 20_000), r("q2", 90_000, true), r("a2", at), r("q3", 300_000, true), r("a3", 310_000))
+        assertEquals(TurnFocus.Row("q2"), MsgCards.turnFocus(rows, at, true), "开卡之前最后一条我送进的, 不是之后的下一回合")
+        assertEquals(TurnFocus.Row("q2"), MsgCards.turnFocus(listOf(r("q2", at + MsgCards.TURN_FOCUS_SLACK_MS, true)), at, false), "落库略晚于开卡也算")
+        assertEquals(TurnFocus.Older, MsgCards.turnFocus(listOf(r("q3", 300_000, true), r("a3", 310_000)), at, true), "都晚于这一回合, 还能翻就翻")
+        assertEquals(TurnFocus.None, MsgCards.turnFocus(listOf(r("q3", 300_000, true)), at, false), "翻到头没有: 停在底部")
+        assertEquals(TurnFocus.None, MsgCards.turnFocus(listOf(r("a0", 50_000)), at, false), "只有 Agent 的回复不算起点")
+        assertEquals(TurnFocus.Older, MsgCards.turnFocus(emptyList(), at, true), "空页还能翻就翻")
+    }
 }

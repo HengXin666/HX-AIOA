@@ -75,7 +75,7 @@ internal fun botSub(b: CtxChatBot): String = "${b.kind?.title ?: AgentKinds.UNKN
  * "打开完整对话" 去云 Agent 页; 别人接入的或没有单独对话的写一句在哪里和它说话, 送达失败时不写 (MentionDeliveries.note); quote 是被点的那条群消息, 回显在状态下面。
  */
 @Composable
-internal fun AgentChatSheet(bot: CtxChatBot?, name: String, status: MentionDelivery?, quote: String? = null, poll: CtxPollAgent? = null, conv: MsgCardConv? = null, onClose: () -> Unit) {
+internal fun AgentChatSheet(bot: CtxChatBot?, name: String, status: MentionDelivery?, quote: String? = null, poll: CtxPollAgent? = null, conv: MsgCardConv? = null, turnAt: Long? = null, onClose: () -> Unit) {
     val mine = bot?.target?.takeIf { bot.issuer.id == Me.uid }
     // conv (#2120 一, 同 Web AgentChat): 从回合卡 看对话 进来, 嵌这一回合送进的那段, 不是目标现在指的; 换过号的顶上一行提示
     val target = if (mine != null && conv != null) CtxGrantTarget(conv.gateway, mine.agentId, conv.accountId, conv.projectId) else mine
@@ -90,7 +90,7 @@ internal fun AgentChatSheet(bot: CtxChatBot?, name: String, status: MentionDeliv
             onClose = onClose,
             modifier = if (target != null) Modifier.height(SHEET_H) else Modifier,
             note = pollNote(poll, status) ?: conv?.takeIf { mine == null && bot != null }?.let { MsgCards.CONV_OTHER } ?: MentionDeliveries.note(bot?.canMention, bot?.target != null, status?.state == MentionState.FAILED),
-            chat = target?.let { t -> { m -> TargetChat(t, m) { account = it } } },
+            chat = target?.let { t -> { m -> TargetChat(t, m, turnAt.takeIf { conv != null }) { account = it } } },
             quote = quote,
             stale = MsgCards.CONV_STALE.takeIf { stale },
         )
@@ -110,7 +110,7 @@ private fun pollNote(poll: CtxPollAgent?, status: MentionDelivery?): String? {
 
 /** 就地嵌的云 Agent 对话 (同 ConnectLive 下半截, 不画接入进度): 找到接的账号, 收实时事件, 画插件的 CloudAgentChat。 */
 @Composable
-private fun TargetChat(target: CtxGrantTarget, modifier: Modifier, onAccount: (String?) -> Unit) {
+private fun TargetChat(target: CtxGrantTarget, modifier: Modifier, focusAt: Long? = null, onAccount: (String?) -> Unit) {
     val gw = target.gateway
     val ctx = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -142,7 +142,7 @@ private fun TargetChat(target: CtxGrantTarget, modifier: Modifier, onAccount: (S
                 ca, gw, queue.entries[a.id], runs, null, events, stream, null, keep = true, visible = true, embedded = true,
                 onNotify = {}, onBack = {}, onInfo = {}, onSent = { loadRuns() }, onSettled = { loadRuns(); scope.launch { queue.fetchOne(a.id) } },
             ),
-            a, session, { session = it }, modifier,
+            a, session, { session = it }, modifier, focusAt,
         )
         err != null -> KitError(err!!, modifier, title = "读不到这个账号", onRetry = { reload++ })
         else -> KitLoading(modifier, rows = 4)
