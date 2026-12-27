@@ -18,7 +18,7 @@ import { CtxReader } from "./view";
 import { triggerFires } from "./trigger-fire";
 import { TURN_KEY, attachedFiles, dropSelfMention, flowMark, ownSessions, postInTurn, titleOf, routeSupplements, supplementText } from "./supplement";
 export { attachedFiles, dropSelfMention, ownSessions } from "./supplement";
-import { turnSettled } from "./receipt";
+import { isReceipt, turnSettled } from "./receipt";
 import { markQuotaOut } from "./quota-out";
 import { topicReach } from "./topic-scope";
 import { StreamHub } from "./stream-hub";
@@ -463,7 +463,7 @@ export class CtxService {
   delivered(g: CtxGrant, ev: Envelope): void {
     const room = groupOf(ev);
     if (!room) return;
-    this.store.noteCause(g.id, room, { seq: ev.seq, hop: hopOf(ev) });
+    this.cause(g, room, ev);
     this.told({ gid: g.id, room, seq: ev.seq });
     void this.working(g, room, true);
   }
@@ -472,8 +472,13 @@ export class CtxService {
   relayed(g: CtxGrant, ev: Envelope): void {
     const room = groupOf(ev);
     if (!room) return;
-    this.store.noteCause(g.id, room, { seq: ev.seq, hop: hopOf(ev) });
+    this.cause(g, room, ev);
     this.told({ gid: g.id, room, seq: ev.seq });
+  }
+
+  // 回执送达 (#23241): 因果只记叠层 + VPS 不写库 (存不进照写库); 别的触发照旧写库
+  private cause(g: CtxGrant, room: string, ev: Envelope): void {
+    if (this.store.noteCause(g.id, room, { seq: ev.seq, hop: hopOf(ev) }, isReceipt(ev))) void syncBridge(this.core(), this.store).catch((e: unknown) => console.warn("回执因果存 VPS 失败:", e));
   }
 
   /** 处理中标记: 走在线状态的 "输入中", ttl 更长, 只在内存。 */

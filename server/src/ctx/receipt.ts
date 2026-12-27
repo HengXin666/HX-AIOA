@@ -17,6 +17,8 @@ import type { Bridge } from "./store";
 import { TURN_KEY, turnOutput } from "./supplement";
 import { CtxReader } from "./view";
 import { noteFail } from "./dispatch-fail";
+import { syncBridge } from "./bridge-sync";
+import type { BridgeVps } from "./bridge-vps";
 
 // 回合回执 (#1209): 桥接回合落定时以桥接 Agent 身份 @ 派活的 Agent 一次 (人起的回合不发, #1784), 并进回合卡尾部; 同状态重复落定不重发, 判出错后迟到成功 (#790) 再补一次已完成
 export const RECEIPT_KEY = "rcpt:";
@@ -157,12 +159,12 @@ export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, 
     const from = g && receiptTo(core, g, ref, now);
     const room = ref && groupOf(ref);
     // 该不该回执在这里记下 (#1736 二期), 观测只认它, 不在读时按此刻订阅反推
-    if (!g || !ref || !room || !from) return noteReceiptDue(core.ctx.store.sql, b.gid, b.seq, false, now);
+    if (!g || !ref || !room || !from) return await noteReceiptDue(core, b.gid, b.seq, false, now);
     const reason = failWhy;
     const reply = state === "done" ? (await turnOutput(core, b, TURN_KEY, receiptProse)) || (await turnOutput(core, b, TURN_KEY)) : "";
     const x = { grant: g, channel: room, seq: b.seq, state, from, reason, reply, ms: now - b.at, board };
     const out = await aop.run(core, POINT, x, async (y) => ((await subscribed(core, y.from, y.grant.id, y.channel)) ? { text: "" } : coreReceipt(y)));
-    noteReceiptDue(core.ctx.store.sql, b.gid, b.seq, !!(out.to && out.text), now);
+    await noteReceiptDue(core, b.gid, b.seq, !!(out.to && out.text), now);
     if (out.to && out.text) await sendReceipt(core, g, ref, room, state, out.to, out.text);
   } catch (e) {
     console.warn("回合回执没发出去:", e);
@@ -193,16 +195,20 @@ function memOf(sql: SqlStorage, now: number): DueMem {
   return m;
 }
 
-/** 落定时记下这一回合该不该回执 (同一回合再落定以最后一次为准)。 */
-export function noteReceiptDue(sql: SqlStorage, gid: string, seq: number, due: boolean, now = Date.now()): void {
+/** 落定时记下这一回合该不该回执 (同一回合再落定以最后一次为准)。#23241: 那一回合在桥接叠层里就跟着它的记录存 VPS, 不写库; 不在 (或叠层存不进) 照写 ctx_rcpt_due。 */
+export async function noteReceiptDue(core: Core, gid: string, seq: number, due: boolean, now = Date.now()): Promise<void> {
+  const store = core.ctx.store, sql = store.sql;
   const m = memOf(sql, now);
-  sql.exec(DUE_PUT, gid, seq, due ? 1 : 0, now);
   m.due.set(dueKey(gid, seq), due);
+  if (store.vp.noteDue(gid, seq, due, now)) await syncBridge(core, store);
+  else sql.exec(DUE_PUT, gid, seq, due ? 1 : 0, now);
 }
 
-function dueRow(sql: SqlStorage, m: DueMem, gid: string, seq: number): boolean | null {
+function dueRow(sql: SqlStorage, m: DueMem, gid: string, seq: number, vp?: Pick<BridgeVps, "dueOf">): boolean | null {
   const k = dueKey(gid, seq);
   if (m.due.has(k)) return m.due.get(k)!;
+  const held = vp?.dueOf(gid, seq); // 叠层里那一回合记着的 (#23241)
+  if (held !== undefined) return held;
   const r = sql.exec<{ due: number }>(DUE_GET, gid, seq).toArray()[0];
   const v = r ? r.due === 1 : null;
   m.due.set(k, v);
@@ -210,9 +216,9 @@ function dueRow(sql: SqlStorage, m: DueMem, gid: string, seq: number): boolean |
 }
 
 /** 一回合 (并成一回合的几条 @) 落定时的判定: 任一条记了应回执就是应回执; 都记了不应回执就不算; 没有记录时, 起记之后落定的给 null (落定漏走了判定, 调用方按回合本身判), 之前的给 undefined (没记判定, 不计)。 */
-export function receiptDueOf(sql: SqlStorage, rows: readonly { gid: string; seq: number }[], done: number, now = Date.now()): boolean | null | undefined {
+export function receiptDueOf(sql: SqlStorage, rows: readonly { gid: string; seq: number }[], done: number, now = Date.now(), vp?: Pick<BridgeVps, "dueOf">): boolean | null | undefined {
   const m = memOf(sql, now);
-  const got = rows.map((r) => dueRow(sql, m, r.gid, r.seq)).filter((v): v is boolean => v !== null);
+  const got = rows.map((r) => dueRow(sql, m, r.gid, r.seq, vp)).filter((v): v is boolean => v !== null);
   if (got.length) return got.some(Boolean);
   return done >= m.from ? null : undefined;
 }
