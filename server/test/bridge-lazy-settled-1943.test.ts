@@ -82,3 +82,19 @@ test("冷唤醒读行: 只问开着的不扫落定的; 一个群的工作状态�
   assert.equal(opensSettled, 0);
   assert.ok(room * 4 < before, `${room} / ${before}`);
 });
+
+test("拉回叠层重装 (memReset) 后落定的不再整读第二遍; 期间的写入跟上, 结果同重新整读 (#1943 三)", () => {
+  const { c, build } = seed(13);
+  const bo = build();
+  bo.recent(AT, DONE, NOW);
+  bo.reset(true);
+  const w: Bridge = { gid: "ctx_1", seq: 99_998, room: "r2", gateway: "gw", mid: "x", state: "replied", reason: "", at: NOW - 60_000, done: NOW - 1_000, turn: "", live: "" };
+  c.sql.exec("INSERT INTO ctx_bridge (gid, seq, room, gateway, mid, state, reason, at, done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", w.gid, w.seq, w.room, w.gateway, w.mid, w.state, w.reason, w.at, w.done);
+  bo.put([w]);
+  c.reset();
+  const got = bo.recent(AT, DONE, NOW).map(key);
+  assert.equal(c.rows(/ctx_bridge_settled/), 0, "重装不再读 ctx_bridge_settled");
+  const fresh = build();
+  const want = fresh.recent(AT, DONE, NOW).map(key).sort();
+  assert.deepEqual([...got].sort(), want);
+});

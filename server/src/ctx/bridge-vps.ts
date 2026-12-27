@@ -244,10 +244,12 @@ export class BridgeVps {
 
   /** 一个群近 OPEN_WINDOW_MS 的行 (#1943 二): 按 (room, seq) 只读这个群 (开着的与落定的, 工作状态两样都看), 只对这个群的叠层对一遍; 没有叠层返回 null。 */
   roomRows(room: string, gids: readonly string[], now = Date.now()): Bridge[] | null {
-    if (!this.bySeq.size && !this.fresh.size) return null;
+    if (!this.armed && !this.bySeq.size && !this.fresh.size) return null; // 没有存 VPS 的路子也没叠层 (单测, 工具): 照整份装
     const floor = evSeqAt(this.sql, now - OPEN_WINDOW_MS);
     const want = new Set(gids);
     const rows = this.sql.exec<Bridge>("SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_rseq WHERE room = ? AND seq > ?", room, floor).toArray().filter((r) => want.has(r.gid));
+    // 叠层空着 (#1943 三, 线上部署后新实例常见) 也按群读: 同整份装的 OPEN_SQL, 这个群 floor 之前还开着的一并补上
+    if (!this.bySeq.size && !this.fresh.size) return rows.concat(this.sql.exec<Bridge>("SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_gopen WHERE state IN ('forwarded', 'watching', 'queued') AND room = ? AND seq <= ?", room, floor).toArray().filter((r) => want.has(r.gid)));
     this.check(rows.filter((r) => r.state === "forwarded" || r.state === "watching" || r.state === "queued"), floor, undefined, room);
     return rows;
   }
