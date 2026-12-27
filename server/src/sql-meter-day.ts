@@ -11,7 +11,8 @@ type Acc = { n: number; r: number; w: number; ret?: number };
 type SqlMeterRow = CfSqlRow;
 // putAt: 上次落库的时间, 跟着边缘缓存走, 新唤醒也知道多久没落库了
 // #1387: at 上次并入的时间; byEntry 按入口准确合计; restores 从哪接上的; gaps 从库里接上时丢的时段; rest 语句行溢出按入口 (#1493)
-export type Saved = { day: string; since: number; wakes: number; entries: Record<string, number>; rows: SqlMeterRow[]; ms?: Record<string, number>; putAt?: number; putP?: number; hours?: Record<string, CfSqlHour>; at?: number; byEntry?: Record<string, Acc>; restores?: CfSqlRestores; gaps?: CfSqlGap[]; rest?: Record<string, CfSqlRest>; byWho?: Record<string, CfSqlWho>; tapeP?: number };
+// frozenTo / frozenMiss 只在边缘那份上 (#2030): 这之前的小时桶另存一格, 读回时没接上就从库里那份补
+export type Saved = { day: string; since: number; wakes: number; entries: Record<string, number>; rows: SqlMeterRow[]; ms?: Record<string, number>; putAt?: number; putP?: number; hours?: Record<string, CfSqlHour>; at?: number; byEntry?: Record<string, Acc>; restores?: CfSqlRestores; gaps?: CfSqlGap[]; rest?: Record<string, CfSqlRest>; byWho?: Record<string, CfSqlWho>; tapeP?: number; frozenTo?: number; frozenMiss?: boolean };
 /** 边缘缓存 (测试可换)。 */
 export type MeterEdge = { get(url: string): Promise<Saved | null>; put(url: string, s: Saved): Promise<void> };
 
@@ -175,6 +176,45 @@ export const EDGE_URL = "https://sql-meter.aioa.internal/day";
 function edge(): Cache | null {
   // 单元测试 (node) 里没有 caches
   return typeof caches === "undefined" ? null : (caches as unknown as { default: Cache }).default;
+}
+
+// 小时桶早于上一整点的不再变 (#2030): 每个入口写边缘时只带最近两小时, 早的另存一格, 变了 (整点或迟到的区间) 才重写那格
+const HOUR_MS = 3_600_000;
+const FROZEN_SLOT = "~h";
+const hourSig = (h: CfSqlHour) => `${h.at}:${h.wakes}:${h.rowsRead}:${h.rowsWritten}:${h.keepMs ?? 0}:${h.actMs ?? 0}:${Object.keys(h.entries).length}`;
+
+/** 边缘那份拆两格 (#2030): base 每个入口写, 早于上一整点的小时桶 (占整份七成多) 只在变了时写一次。 */
+export function edgeFrozen(base: MeterEdge, raw: MeterEdge): MeterEdge {
+  let sig = "";
+  return {
+    async get(url) {
+      const s = await base.get(url);
+      if (!s?.frozenTo) return s;
+      const f = await raw.get(url + FROZEN_SLOT).catch(() => null);
+      if (f?.at === s.frozenTo) return { ...s, hours: { ...f.hours, ...s.hours } };
+      return { ...s, frozenMiss: true };
+    },
+    async put(url, s) {
+      const cut = Math.floor((s.at ?? Date.now()) / HOUR_MS) * HOUR_MS - HOUR_MS;
+      const old: Record<string, CfSqlHour> = {};
+      const recent: Record<string, CfSqlHour> = {};
+      for (const [k, h] of Object.entries(s.hours ?? {})) (h.at < cut ? old : recent)[k] = h;
+      const next = Object.values(old).map(hourSig).join("|");
+      if (next !== sig) {
+        await raw.put(url + FROZEN_SLOT, { day: s.day, since: s.since, wakes: 0, entries: {}, rows: [], hours: old, at: cut });
+        sig = next;
+      }
+      await base.put(url, { ...s, hours: recent, frozenTo: cut });
+    },
+  };
+}
+
+/** 读回的边缘那份 (#2030): 早的小时桶那格没接上就拿库里那份的同段补上, 去掉只在边缘用的标记。 */
+export function unfrozen(s: Saved, store: Saved | null): Saved {
+  const { frozenTo, frozenMiss, ...out } = s;
+  if (!frozenMiss || frozenTo === undefined) return out;
+  const old = Object.fromEntries(Object.entries(store?.hours ?? {}).filter(([, h]) => h.at < frozenTo));
+  return { ...out, hours: { ...old, ...out.hours } };
 }
 
 export async function edgeGet(url: string): Promise<Saved | null> {
