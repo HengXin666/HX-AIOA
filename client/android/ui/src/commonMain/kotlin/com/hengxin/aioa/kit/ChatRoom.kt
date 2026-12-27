@@ -145,6 +145,8 @@ interface ChatRoomHandler {
     fun inThread(msg: ChatMsg): Boolean = false
     /** 同一个根下前面已有别的 Agent 的一串时, 这串第一条为真: 上方留空, 竖线断开 (#867 评审 r3)。 */
     fun threadGap(msg: ChatMsg): Boolean = false
+    /** 云 Agent 回合卡移到近处时原位与卡之间的那几条 (#29821, 协议 turnLayout 的 link): 左侧串一条虚线。 */
+    fun turnLink(msg: ChatMsg): Boolean = false
     /** 翻到最早几条附近 (该翻上一页了); 会连着调多次, 插件自己去重。翻到的历史用 prepend 放进来。 */
     fun onReachTop() {}
     /** 点的引用不在列表里 ([ChatMsg.quote] 兜底画的): 插件去翻页, 找到后调 [ChatRoomState.focus]。 */
@@ -260,6 +262,7 @@ fun ChatRoom(
                     before = handler::before,
                     inThread = handler::inThread,
                     threadGap = handler::threadGap,
+                    turnLink = handler::turnLink,
                     picked = state.picked,
                     onPick = { if (handler.actionable(it)) state.pick(it.id) },
                     onAvatarLong = handler.onAvatarLong,

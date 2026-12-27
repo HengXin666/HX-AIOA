@@ -14,8 +14,6 @@ export const RELEASE_TOPICS: Readonly<Record<string, readonly string[]>> = Objec
   Object.entries(TOPICS_FILE.topics).map(([area, xs]) => [area, xs.map((x) => x.name)]),
 );
 export const RELEASE_TOPIC_FALLBACK: string = TOPICS_FILE.fallback;
-// 版内种类的顺序 (#1498): 新功能, 优化, 修复, 改进
-export const RELEASE_KIND_ORDER: readonly ReleaseKind[] = ["feat", "perf", "fix", "other"];
 // 亮点图只认 GitHub 图床 (#1498): 链接原样给浏览器 / App 直连, 服务端不存不转
 const IMG_HOST = /^https:\/\/(raw\.githubusercontent\.com\/HengXin666\/hxoa-assets\/|github\.com\/user-attachments\/assets\/|user-images\.githubusercontent\.com\/)/;
 const HREF_OK = /^(https:\/\/|#\/)/;
@@ -73,15 +71,28 @@ export function releaseByArea<T extends { area: string }>(items: readonly T[]): 
   return areas.map((area) => ({ area, items: items.filter((x) => x.area === area) }));
 }
 
-export type ReleaseKindGroup<T> = { kind: ReleaseKind; items: T[] };
-export type ReleaseTopicGroup<T> = { topic: string; kinds: ReleaseKindGroup<T>[]; count: number };
-export type ReleaseAreaGroup<T> = { area: string; topics: ReleaseTopicGroup<T>[]; count: number };
+// 大类 (#2076, 主人: 分清哪些是更新, 哪些是修改): 更新 = 新功能 (feat), 修改 = 改已有的 (优化 / 修复 / 改进); 页面用文字色分大类, 小标签分种类
+export type ReleaseClass = "update" | "change";
+export const RELEASE_CLASS_ORDER: readonly ReleaseClass[] = ["update", "change"];
+export const releaseClassOf = (kind: ReleaseKind): ReleaseClass => (kind === "feat" ? "update" : "change");
+
+export type ReleaseTally = { update: number; change: number };
+export type ReleaseTopicGroup<T> = { topic: string; items: T[]; tally: ReleaseTally };
+export type ReleaseAreaGroup<T> = { area: string; topics: ReleaseTopicGroup<T>[]; tally: ReleaseTally };
+
+/** 条目按大类计数。 */
+export function releaseTally(items: readonly { kind: ReleaseKind }[]): ReleaseTally {
+  const t: ReleaseTally = { update: 0, change: 0 };
+  for (const x of items) t[releaseClassOf(x.kind)]++;
+  return t;
+}
 
 /**
- * 一版的层次 (#1498, 切点 web.update.notes, 安卓 ReleaseFile.kt 的 grouped 同规则): 功能区 (release-areas.json 顺序) → 子类 (release-topics.json 顺序, 没有子类的归 综合 在最后)
- * → 种类 (新功能, 优化, 修复, 改进) → PR 号从小到大 (同号保持原顺序)。
+ * 一版的树 (#1498 #2076, 切点 web.update.notes): 功能区 (release-areas.json 顺序) → 子类 (release-topics.json 顺序, 没有子类的归 综合 在最后)
+ * → 条目: 先更新后修改, 同大类按 PR 号从小到大 (同号保持原顺序); 每层带 更新 / 修改 条数。
  */
 export function releaseGrouped<T extends { area: string; topic?: string; kind: ReleaseKind; pr: number }>(items: readonly T[]): ReleaseAreaGroup<T>[] {
+  const rankOf = (x: T) => RELEASE_CLASS_ORDER.indexOf(releaseClassOf(x.kind));
   return releaseByArea(items).map(({ area, items: xs }) => {
     const order = RELEASE_TOPICS[area] ?? [];
     const rank = (t: string) => (order.indexOf(t) < 0 ? order.length : order.indexOf(t));
@@ -89,14 +100,10 @@ export function releaseGrouped<T extends { area: string; topic?: string; kind: R
     const topics = [...new Set(xs.map(topicOf))].sort((a, b) => rank(a) - rank(b));
     return {
       area,
-      count: xs.length,
+      tally: releaseTally(xs),
       topics: topics.map((topic) => {
-        const ts = xs.filter((x) => topicOf(x) === topic);
-        const kinds = RELEASE_KIND_ORDER.flatMap((kind) => {
-          const ks = ts.filter((x) => x.kind === kind).sort((a, b) => a.pr - b.pr);
-          return ks.length ? [{ kind, items: ks }] : [];
-        });
-        return { topic, kinds, count: ts.length };
+        const ts = xs.filter((x) => topicOf(x) === topic).sort((a, b) => rankOf(a) - rankOf(b) || a.pr - b.pr);
+        return { topic, items: ts, tally: releaseTally(ts) };
       }),
     };
   });

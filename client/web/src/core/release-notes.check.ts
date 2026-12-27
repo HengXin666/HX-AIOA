@@ -1,5 +1,5 @@
 // 更新说明 (#787, 切点 web.update.notes) 自测: node --import tsx client/web/src/core/release-notes.check.ts (不进应用包)
-import { parseReleaseFile, releaseByArea, releaseGrouped, RELEASE_AREA_OTHER, RELEASE_AREAS, RELEASE_TOPIC_FALLBACK, RELEASE_TOPICS } from "@hx-aioa/protocol";
+import { parseReleaseFile, releaseByArea, releaseClassOf, releaseGrouped, RELEASE_AREA_OTHER, RELEASE_AREAS, RELEASE_TOPIC_FALLBACK, RELEASE_TOPICS } from "@hx-aioa/protocol";
 import { filterCounts, filterNotes, freshPrs, isHighlight, latestAt, markSeen, NO_FILTER, notesDue, releaseNotes, releasePrUrl, seenFromLegacy } from "./release-notes-model";
 import { mockFile } from "./release-notes-mock";
 
@@ -98,14 +98,25 @@ const g = releaseGrouped(its);
 ok(g.map((x) => x.area).join() === "群聊,插件", "功能区按表的顺序");
 const plug = g[1]!;
 ok(plug.topics.map((t) => t.topic).join() === `番剧记录,GitHub,${RELEASE_TOPIC_FALLBACK}` && RELEASE_TOPICS["插件"]!.indexOf("番剧记录") < RELEASE_TOPICS["插件"]!.indexOf("GitHub"), "子类按表的顺序, 没子类的归综合在最后");
-ok(plug.topics[0]!.kinds.map((k) => `${k.kind}:${k.items.map((x) => x.pr).join("/")}`).join() === "feat:912/919,fix:930", "子类内先新功能再修复, 同种类 PR 号从小到大");
+ok(plug.topics[0]!.items.map((x) => `${x.kind}:${x.pr}`).join() === "feat:912,feat:919,fix:930", "子类内先更新再修改, 同大类 PR 号从小到大");
+ok(plug.topics[0]!.tally.update === 2 && plug.topics[0]!.tally.change === 1, "子类小计 更新 2 修改 1");
+const mixed = releaseGrouped([
+  { area: "群聊", kind: "fix" as const, pr: 5 },
+  { area: "群聊", kind: "perf" as const, pr: 3 },
+  { area: "群聊", kind: "feat" as const, pr: 9 },
+  { area: "群聊", kind: "other" as const, pr: 1 },
+  { area: "群聊", kind: "feat" as const, pr: 2 },
+]);
+ok(mixed[0]!.topics[0]!.items.map((x) => x.pr).join() === "2,9,1,3,5", "修改不再按种类拆开: 优化 修复 改进 合在一起按 PR 号升序");
+ok(mixed[0]!.tally.update === 2 && mixed[0]!.tally.change === 3, "功能区小计");
+ok(releaseClassOf("feat") === "update" && (["fix", "perf", "other"] as const).every((k) => releaseClassOf(k) === "change"), "更新 = 新功能, 修改 = 其余");
 const rd = releaseNotes(rich);
 ok(isHighlight(rd.notes[0]!.items.find((x) => x.pr === 1276)!) && !isHighlight(rd.notes[0]!.items.find((x) => x.pr === 930)!), "有图或跳转算亮点");
-ok(filterNotes(rd.notes, { ...NO_FILTER, kind: "fix" }).flatMap((n) => n.items.map((x) => x.pr)).join() === "930", "按种类筛");
+ok(filterNotes(rd.notes, { ...NO_FILTER, cls: "change" }).flatMap((n) => n.items.map((x) => x.pr)).join() === "930,900", "只看修改");
 ok(filterNotes(rd.notes, { ...NO_FILTER, area: "群聊" }).flatMap((n) => n.items.map((x) => x.pr)).join() === "850", "按功能区筛");
 ok(filterNotes(rd.notes, { ...NO_FILTER, star: true }).flatMap((n) => n.items.map((x) => x.pr)).sort().join() === "1276,912", "只看亮点");
-ok(filterNotes(rd.notes, { kind: "fix", area: "群聊", star: false }).length === 0, "筛空了没有版本");
+ok(filterNotes(rd.notes, { cls: "change", area: "群聊", star: false }).length === 0, "筛空了没有版本");
 const cnt = filterCounts(rd.notes, { ...NO_FILTER, area: "插件" });
-ok(cnt.kind.get("feat") === 3 && cnt.area.get("群聊") === 1 && cnt.star === 2 && cnt.all === 5, "条数按另外两项筛过之后算");
+ok(cnt.cls.get("update") === 3 && cnt.cls.get("change") === 2 && cnt.area.get("群聊") === 1 && cnt.star === 2 && cnt.all === 5, "条数按另外两项筛过之后算");
 
 console.log(`release-notes 自测通过 (${n} 条)`);

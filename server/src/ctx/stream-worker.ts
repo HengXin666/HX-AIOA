@@ -61,22 +61,52 @@ async function hold(hub: HubStub, req: Request, ms: number, hit: (f: Frame) => b
 }
 
 type Batch = { events?: unknown[]; cursor?: number; more?: boolean; gap?: unknown };
+type Hello = { head: number; cursor: number };
+type Held = { woke: Woke; hello: Hello | null };
 
-/**
- * GET /ctx/stream 不带 Upgrade 的长轮询 (relay=1 只走 WS, 不在这里): 回应 (批, 报错, 吊销 401) 与原来在 DO 里挂起时一样, 只是等的那段在 Worker。
- * 首问空批就从它的 cursor 开 WS 等第一批有事件或 gap 的帧, 醒来按同一 cursor 不等地再问一次; 到点回首问的空批。
- */
-export async function streamViaWorker(hub: HubStub, req: Request, url: URL, headers: Headers): Promise<Response | null> {
-  if (req.method !== GET || url.pathname !== PATH_CTX_STREAM || req.headers.has(HEADER_UPGRADE) || url.searchParams.get(CTX_STREAM_Q.relay) === "1") return null;
-  const wait = clampInt(url.searchParams.get(CTX_STREAM_Q.wait), CTX_STREAM_DEFAULT_WAIT_S, CTX_STREAM_MAX_WAIT_S);
-  if (!wait) return null;
+/** 不等地问一次 (Worker 代等之前的老路, 也是 WS 没开成时的降级): 首问空批就开 WS 等, 到点回首问的空批。 */
+async function viaFirst(hub: HubStub, url: URL, headers: Headers, ms: number): Promise<Response> {
   const first = await hub.fetch(hubReq(url, headers, { [CTX_STREAM_Q.wait]: "0" }));
   if (!first.ok) return first;
   const b = (await first.clone().json().catch(() => null)) as Batch | null;
   if (!b || b.events?.length || b.more || b.gap || typeof b.cursor !== "number") return first;
   const cursor = String(b.cursor);
-  const woke = await hold(hub, hubReq(url, headers, { [CTX_STREAM_Q.wait]: null, [CTX_STREAM_Q.cursor]: cursor }, true), wait * SECOND_MS, (f) => f.t === "ctx_stream" && (!!f.events?.length || !!f.gap));
+  const woke = await hold(hub, hubReq(url, headers, { [CTX_STREAM_Q.wait]: null, [CTX_STREAM_Q.cursor]: cursor }, true), ms, (f) => f.t === "ctx_stream" && (!!f.events?.length || !!f.gap));
   return woke === "timeout" ? first : hub.fetch(hubReq(url, headers, { [CTX_STREAM_Q.wait]: "0", [CTX_STREAM_Q.cursor]: cursor }));
+}
+
+/** 按客户端的 cursor 直接开可休眠 WS: hello 带 head, 连上时补发有事件或 gap 才来 ctx_stream 帧; 开不成 (报错, 不是 WS) 给 null。 */
+async function holdFrom(hub: HubStub, req: Request, ms: number): Promise<Held | null> {
+  const ws = await openHeld(hub, req);
+  if (!ws) return null;
+  let hello: Hello | null = null;
+  ws.addEventListener("message", (e) => {
+    try {
+      const f = JSON.parse(String((e as MessageEvent).data)) as { t?: string; head?: unknown; cursor?: unknown };
+      if (f.t === "ctx_stream_hello" && typeof f.head === "number" && typeof f.cursor === "number") hello = { head: f.head, cursor: f.cursor };
+    } catch {
+      // 不认的帧
+    }
+  });
+  const woke = await wake(ws, ms, (f) => f.t === "ctx_stream" && (!!f.events?.length || !!f.gap));
+  return { woke, hello };
+}
+
+/**
+ * GET /ctx/stream 不带 Upgrade 的长轮询 (relay=1 只走 WS, 不在这里): 回应 (批, 报错, 吊销 401) 与原来在 DO 里挂起时一样, 只是等的那段在 Worker。
+ * WS 先行 (#23241): 不再先问一次不等的, 按客户端 cursor 直接开 WS (连上的补发就是首问), 有事件或 gap 的帧来了 / 吊销才不等地问一次;
+ * 到点回空批 (cursor = hello 的 head, 同首问扫到头); 空轮 DO 只进一次 (原来两次)。WS 开不成或没收到 hello 照老路先问。
+ */
+export async function streamViaWorker(hub: HubStub, req: Request, url: URL, headers: Headers): Promise<Response | null> {
+  if (req.method !== GET || url.pathname !== PATH_CTX_STREAM || req.headers.has(HEADER_UPGRADE) || url.searchParams.get(CTX_STREAM_Q.relay) === "1") return null;
+  const wait = clampInt(url.searchParams.get(CTX_STREAM_Q.wait), CTX_STREAM_DEFAULT_WAIT_S, CTX_STREAM_MAX_WAIT_S);
+  if (!wait) return null;
+  const held = await holdFrom(hub, hubReq(url, headers, { [CTX_STREAM_Q.wait]: null }, true), wait * SECOND_MS);
+  if (!held) return viaFirst(hub, url, headers, wait * SECOND_MS);
+  const { woke, hello } = held;
+  if (!hello) return hub.fetch(hubReq(url, headers, { [CTX_STREAM_Q.wait]: "0" }));
+  if (woke !== "timeout") return hub.fetch(hubReq(url, headers, { [CTX_STREAM_Q.wait]: "0", [CTX_STREAM_Q.cursor]: String(hello.cursor) }));
+  return json({ events: [], cursor: hello.head, head: hello.head });
 }
 
 type Reply = { pending?: boolean };

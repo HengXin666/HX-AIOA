@@ -1,3 +1,4 @@
+import { edgeHitsOf } from "./bus/edge-read";
 import type { SqlMeter } from "./sql-meter";
 import { fetchKey, frameKey, inCall } from "./sql-meter-day";
 import { holds, installHolds } from "./sql-meter-hold";
@@ -28,6 +29,8 @@ export function meterHub(cls: { prototype: object }, methods: string[] = HUB_MET
     proto[name] = async function (this: Hosted, ...args: never[]) {
       installHolds();
       const call = this.meter.enter(entry(args));
+      // Worker 捎来的边缘命中数 (#2140) 只记次数, 不占入口区间
+      if (name === "fetch") for (const [e, n] of edgeHitsOf(args[0] as unknown as Request)) this.meter.hits.set(e, (this.meter.hits.get(e) ?? 0) + n);
       if (name === "halfHourly") this.meter.hold = true;
       try {
         const out = await inCall(call, () => (orig as (...a: unknown[]) => unknown).apply(this, args));

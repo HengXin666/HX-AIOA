@@ -50,8 +50,8 @@ sealed interface MsgCardPart {
     data class Md(val text: String, val fold: Boolean = false, override val t: MsgCardTimes = MsgCardTimes()) : MsgCardPart
     data class Steps(val steps: List<MsgCardStep>, override val t: MsgCardTimes = MsgCardTimes()) : MsgCardPart
     data class Media(val media: List<MsgCardMedia>, override val t: MsgCardTimes = MsgCardTimes()) : MsgCardPart
-    // ins / by (#805): 主人在回合进行中的补充, ins 是那条补充消息的 seq, 时间线上高亮
-    data class Note(val danger: Boolean, val text: String, override val t: MsgCardTimes = MsgCardTimes(), val ins: Long? = null, val by: String? = null) : MsgCardPart
+    // ins / by (#805): 主人在回合进行中的补充, ins 是那条补充消息的 seq, 时间线上高亮; uid 是补充人, 卡里气泡画他的头像 (#29821)
+    data class Note(val danger: Boolean, val text: String, override val t: MsgCardTimes = MsgCardTimes(), val ins: Long? = null, val by: String? = null, val uid: String? = null) : MsgCardPart
 }
 
 // 卡尾小字 (#1835, 同协议 MsgCardTail / parseCardTail): 原来单发的通知 (已回复 / 出错 / 收到补充) 续在卡尾; at 是那件事的时间, tone 为 info / success / danger 或 null
@@ -179,7 +179,7 @@ object MsgCards {
 
     private fun part(p: JSONObject): MsgCardPart? = when (p.optString("type")) {
         "markdown" -> (p.opt("text") as? String)?.takeIf { it.isNotBlank() }?.let { MsgCardPart.Md(it, p.opt("fold") == true, times(p)) }
-        "note" -> str(p, "text")?.let { MsgCardPart.Note(p.optString("tone") == "danger", it, times(p), p.optLong("ins").takeIf { n -> n > 0 }, str(p, "by")) }
+        "note" -> str(p, "text")?.let { MsgCardPart.Note(p.optString("tone") == "danger", it, times(p), p.optLong("ins").takeIf { n -> n > 0 }, str(p, "by"), str(p, "uid")) }
         "steps" -> objs(p.optJSONArray("steps")).mapNotNull { s ->
             str(s, "name")?.let { MsgCardStep(it, str(s, "status")?.takeIf { st -> st in STEP_STATUSES } ?: "done", str(s, "summary")) }
         }.ifEmpty { null }?.let { MsgCardPart.Steps(it, times(p)) }

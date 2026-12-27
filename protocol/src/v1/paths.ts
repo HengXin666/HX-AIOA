@@ -20,6 +20,9 @@ export const PATH_RULES = `${API_V1}/rules`;
 export const PATH_RULES_ORDER = `${API_V1}/rules/order`;
 export const PATH_RULES_TEST = `${API_V1}/rules/test`;
 export const PATH_SETTINGS = `${API_V1}/settings`;
+// Web 页面启动窗口内的 GET 带启动头, Worker 只对带它的设置, 贡献点, 成员读走边缘缓存 (#2140)
+export const EDGE_BOOT_HEADER = "X-Aioa-Boot";
+export const EDGE_BOOT_MS = 10_000;
 export const PATH_KEYS = `${API_V1}/keys`;
 export const PATH_SOURCES = `${API_V1}/sources`;
 export const PATH_INTEGRATIONS = `${API_V1}/integrations`;

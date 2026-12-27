@@ -59,5 +59,7 @@ appearance.set({ chat: "qq" });
 const withIns = renderToStaticMarkup(<MsgCardView card={{ ...FX[1]!.card, parts: [{ type: "markdown", text: "早先的一段说明\n第二行", at: 1 }, { type: "markdown", text: "收到, 开始改", at: 2 }, { type: "note", tone: "info", text: "记得用最新主线", ins: 9, by: "HX", at: 3 }, { type: "markdown", text: "好, 切到最新主线", at: 4 }] }} />);
 ok((withIns.match(/data-slot="turn-insert"/g) ?? []).length === 1 && />HX<\/span><span>补充</.test(withIns) && withIns.includes("记得用最新主线") && /data-mine=""[^>]*aioa-msg-bubble/.test(withIns), "补充按位置插进对话, 靠右画成自己的气泡 (#827)");
 ok(order(withIns, ["收到, 开始改", "记得用最新主线", "好, 切到最新主线"]), "补充按插入位置排");
+const withFace = renderToStaticMarkup(<MsgCardView card={{ ...FX[1]!.card, parts: [{ type: "note", tone: "info", text: "再加一条", ins: 9, by: "HX", uid: "u1", at: 3 }] }} />);
+ok(/data-slot="turn-insert-avatar"/.test(withFace) && withFace.indexOf("再加一条") < withFace.indexOf("turn-insert-avatar"), "卡内补充气泡带补充人头像, 画在气泡右边 (#29821)");
 ok(withIns.includes("早先的一段说明") && withIns.includes("第二行") && !withIns.includes('data-slot="turn-preview"'), "更早的段也直接摊开, 不收成预览 (#15364)");
 console.log(`msg-card.check: ${n} 项通过`);
