@@ -1,6 +1,8 @@
-import { FILL_MAX, backfillRows, cloudQuotaLeft, dueRows, normalizeQuotaAccount, pickFillRows, type AgentsRead, type CloudQuotaAccount, type CtxGatewayAgent } from "@hx-aioa/protocol";
+import { FILL_MAX, backfillRows, cloudQuotaLeft, dueRows, normalizeQuotaAccount, normalizeQuotaReport, pickFillRows, type AgentsRead, type AgentsWhole, type CloudQuotaAccount, type CtxGatewayAgent } from "@hx-aioa/protocol";
 import { withGwHits, type GwHit } from "../cloud-agent/gw-prefetch";
-import { failKind, noteFillBatch, quotaBookOf, quotaReadFailed, quotaTried, rememberQuota, type FillOutcome } from "../cloud-agent/quota-known";
+import { failKind, noteFillBatch, noteWholeQuota, quotaBookOf, quotaReadFailed, quotaTried, rememberQuota, type FillOutcome } from "../cloud-agent/quota-known";
+import type { Core } from "../core";
+import { quotaSeen } from "./quota-watch";
 import { agentsTouch } from "./agents-touch";
 
 export { knownQuota, quotaFailText, rememberQuota } from "../cloud-agent/quota-known";
@@ -147,3 +149,22 @@ export const resetFill = () => (nextFill.clear(), batches.clear());
 
 /** 行的额度 (协议 backfillRows): 这次整份读数, 否则读数簿; 都没有时 note 为真写原因。返回用到的读数 (判额度用完用)。 */
 export const backfill = (uid: string, rows: CtxGatewayAgent[], whole: Map<string, CloudQuotaAccount>, note: boolean, now = Date.now()): Map<string, CloudQuotaAccount> => backfillRows(rows, whole, bookOf(uid, now), now, note);
+
+// 一帧最多认几个网关的整份
+const RELAY_WHOLE_MAX = 16;
+
+/**
+ * 读副本直取的整份额度 (#1766): hxoad 照主 DO cachedQuota 取网关整份 /quota, 攒进一批 ctx_relay_quota 交回; 同主 DO 取到后的 seen:
+ * 整份取成解除熔断, 记读数, 判越线预警 (额度用完 分组里的 Agent 由 hxoad 按同一份工作区给); 只认颁发人自己的网关。
+ */
+export async function applyRelayWhole(core: Core, uid: string, list: readonly unknown[], mine: ReadonlySet<string>, now = Date.now()): Promise<void> {
+  for (const w of list.slice(0, RELAY_WHOLE_MAX)) {
+    const x = (w ?? {}) as Partial<AgentsWhole>;
+    if (typeof x.gateway !== "string" || !mine.has(x.gateway) || typeof x.at !== "number" || x.at > now) continue;
+    const accounts = normalizeQuotaReport(x.accounts).accounts.filter((a) => a.accountId);
+    const out = new Set(Array.isArray(x.out) ? x.out.filter((id): id is string => typeof id === "string") : []);
+    noteWholeQuota(uid, x.gateway, true, x.at);
+    rememberQuota(uid, x.gateway, accounts, x.at);
+    await quotaSeen(core, uid, x.gateway, accounts, x.at, out).catch((e: unknown) => console.warn("额度预警失败:", e));
+  }
+}

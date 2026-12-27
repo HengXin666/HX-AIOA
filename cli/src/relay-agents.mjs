@@ -36,7 +36,8 @@ async function jsonOf(r) {
 /** 返回 { data } (副本合成的回应) 或 { why } (当次回落 CF 的原因)。 */
 export async function agentsViaRelay(relay, path, headers, timeoutMs, now = () => Date.now()) {
   const q = agentsQueryOf(path);
-  const got = await jsonOf(await relay.get(SRC, headers, timeoutMs));
+  // 带额度的 (#1766): hxoad 照主 DO 直取整份 /quota 一并给, 不再因主 DO 要取整份回落
+  const got = await jsonOf(await relay.get(q.quota ? `${SRC}?quota=1` : SRC, headers, timeoutMs));
   if (got.why) return { why: got.why };
   const src = got.body;
   if (!src?.mirror || typeof src.gw !== "object") return { why: "agents_bad" };

@@ -1,7 +1,7 @@
 // 监听与巡检读的 VPS 读副本 (#1409, #1405 P1): Hub 经一条 relay 模式的全局流 WS 把按令牌过滤后的帧推给 hxoad,
 // hxoad 存副本, 给 CLI 同形的只读接口; CLI 启动问一次 "直连谁" (本文件 PATH_CTX_RELAY), 缓存到过期, 不通回落 CF
 // 契约全文 docs/api/ctx-relay.md; 改动两边 (这里与 hxoa 仓库) 一起改
-import type { AgentsMirror, AgentsRead } from "./agents-mirror";
+import type { AgentsMirror, AgentsRead, AgentsWhole } from "./agents-mirror";
 import { API_V1 } from "./constants";
 import type { CtxMsg } from "./ctx";
 import type { CtxOpState } from "./ctx-stream";
@@ -90,7 +90,7 @@ export const CTX_RELAY_AGENTS_SRC = `${CTX_RELAY_PREFIX}/ctx/agents/src`;
 // CLI 让 hxoad 补读单账号额度: ?wait=<毫秒>&id=<网关>:<账号> (可多个); 回 { reads: AgentsRead[] } (等到的), 晚到的 hxoad 记着
 export const CTX_RELAY_AGENTS_FILL = `${CTX_RELAY_PREFIX}/ctx/agents/fill`;
 // 读副本攒一批补读结果经 relay 连接交回主 DO (上行帧); 一帧最多这么多条
-export type CtxRelayQuota = { t: "ctx_relay_quota"; reads: AgentsRead[] };
+export type CtxRelayQuota = { t: "ctx_relay_quota"; reads: AgentsRead[]; whole?: AgentsWhole[] };
 export const CTX_RELAY_QUOTA_MAX = 200;
 
 // 等待挂在副本上 (#1837): CLI 的 ctx sub / dispatch --confirm 等操作状态, ask --wait 等回复到, 先长轮询 hxoad, 不再每次开 CF 的流 WS

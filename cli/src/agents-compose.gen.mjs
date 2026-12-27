@@ -518,11 +518,35 @@ function normalizeQuotaAccount(raw) {
   }
   return { accountId, ...label, meters: normalizeMeters(root.quota ?? raw) };
 }
+function normalizeQuotaReport(raw) {
+  const root = obj(raw);
+  const rows2 = Array.isArray(root.quotas) ? root.quotas : root.accountId ? [root] : root.quota !== void 0 || root.meters !== void 0 || Object.keys(root).some((key) => /used|limit/i.test(key)) ? [{ accountId: "default", quota: root.quota ?? root }] : [];
+  const accounts = rows2.map(normalizeQuotaAccount).filter((a) => a.accountId || a.error);
+  const totals = /* @__PURE__ */ new Map();
+  for (const account2 of accounts) {
+    for (const meter of account2.meters) {
+      const prev = totals.get(meter.id);
+      if (!prev) {
+        totals.set(meter.id, { ...meter });
+        continue;
+      }
+      if (meter.unit === "percent") {
+        if (meter.used > prev.used) totals.set(meter.id, { ...meter });
+        continue;
+      }
+      const used = prev.used + meter.used;
+      const limit = prev.limit + meter.limit;
+      totals.set(meter.id, { ...prev, used, limit, percent: limit > 0 ? Math.min(100, Math.round(used / limit * 100)) : void 0 });
+    }
+  }
+  return { accounts, totals: [...totals.values()] };
+}
 
 // protocol/src/v1/agents-rows.ts
 var FULL = 100;
 var [ATTACHED_ROOT, , IDLE_ROOT] = CLOUD_AGENT_ROOT_GROUPS;
 var norm = (v) => v.trim().toLowerCase();
+var QUOTA_PENDING = "额度还在取 (网关 /quota 慢), 稍后再查";
 var agentKey = (gateway, agentId) => `${gateway}\0${agentId}`;
 function groupPath(groups, id) {
   const byId = new Map(groups.map((g) => [g.id, g]));
@@ -727,6 +751,13 @@ function booksOf(m, reads = []) {
   return out;
 }
 var NO_READING = "网关没给额度读数";
+function wholeInto(books, gw, raw, at) {
+  const map = new Map(raw === void 0 ? [] : normalizeQuotaReport(raw).accounts.filter((a) => a.accountId).map((a) => [a.accountId, a]));
+  const b = books.get(gw) ?? (books.set(gw, { ...EMPTY, rows: /* @__PURE__ */ new Map(), fails: /* @__PURE__ */ new Map(), tried: /* @__PURE__ */ new Map(), next: [], total: { ...EMPTY.total } }), books.get(gw));
+  const rows2 = b.rows;
+  for (const q of map.values()) if (cloudQuotaLeft(q) !== void 0 && (rows2.get(q.accountId)?.at ?? -1) < at) rows2.set(q.accountId, { q, at }), b.fails.delete(q.accountId);
+  return map;
+}
 var EMPTY = { rows: /* @__PURE__ */ new Map(), fails: /* @__PURE__ */ new Map(), tried: /* @__PURE__ */ new Map(), off: 0, next: [], total: { ok: 0, hard: 0, soft: 0, late: 0 } };
 function composeAgents(src, q, now, done = /* @__PURE__ */ new Set()) {
   const m = src.mirror;
@@ -752,9 +783,13 @@ function composeAgents(src, q, now, done = /* @__PURE__ */ new Set()) {
       markRowsOf(r.rows, /* @__PURE__ */ new Map(), marked, now);
       continue;
     }
-    if (bookOf(gw.id).off <= now) return { fallback: "whole" };
-    errors.push({ gateway: gw.id, error: QUOTA_WHOLE_OFF });
-    const out = markRowsOf(r.rows, backfillRows(r.rows, /* @__PURE__ */ new Map(), bookOf, now, true), marked, now);
+    let whole = /* @__PURE__ */ new Map();
+    if (bookOf(gw.id).off <= now) {
+      if (s.quotaError !== void 0 || s.quota === void 0 && !s.quotaPending) return { fallback: "whole" };
+      whole = wholeInto(books, gw.id, s.quota, s.quotaAt ?? now);
+      if (s.quotaPending) errors.push({ gateway: gw.id, error: QUOTA_PENDING });
+    } else errors.push({ gateway: gw.id, error: QUOTA_WHOLE_OFF });
+    const out = markRowsOf(r.rows, backfillRows(r.rows, whole, bookOf, now, true), marked, now);
     if (out.length) {
       const want = new Set(out);
       const bridged = new Set(m.targets.filter((g) => g.gateway === gw.id && g.expires > now).map((g) => g.agentId));
