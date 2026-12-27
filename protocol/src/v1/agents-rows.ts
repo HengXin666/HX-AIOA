@@ -2,7 +2,7 @@
 import { bridgeBusy, type CtxAgentBridge } from "./agent-pool";
 import { quotaErrorLike, QUOTA_LOW_PERCENT, QUOTA_OUT_PERCENT } from "./agent-quota";
 import { CTX_DISPATCH_NO_PLATFORM, CTX_QUOTA_OUT_HOLD_MS, CTX_QUOTA_OUT_LEAF, type CtxBridgeRow, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "./ctx";
-import { ctxBridgeState } from "./ctx-bridges";
+import { ctxBridgeState, type CtxBridgeInfo, type CtxBridges } from "./ctx-bridges";
 import type { CtxGrantSwap } from "./agent-swap";
 import type { CtxAgentRefused } from "./dispatch-fail";
 import { cloudAgentBusy, isLocalLockedAgent } from "./cloud-agent-shape";
@@ -78,6 +78,18 @@ export type AgentsBridgeGrant = { id: string; name: string; gateway: string; age
 export function bridgeGrantOf(g: CtxGrant & CtxGrantSwap, last: CtxBridgeRow | null): AgentsBridgeGrant {
   const s = g.scope as Extract<CtxGrant["scope"], { kind: "room" }>;
   return { id: g.id, name: g.name, gateway: g.target!.gateway, agentId: g.target!.agentId, room: s.channel, ...(s.topic ? { topic: s.topic } : {}), ...(g.joined ? { joined: g.joined } : {}), ...(g.delivered ? { delivered: g.delivered } : {}), ...(g.used ? { used: g.used } : {}), expires: g.expires, ...(g.workspace ? {} : { noWorkspace: true as const }), ...(g.autoSwap ? { autoSwap: g.autoSwap } : {}), last };
+}
+
+/** GET /ctx/bridges 的回应 (#2014): 主 DO 与读副本 (人员池镜像的 bridges) 同一份; 过期的不列, 按最后活动倒序。 */
+export function ctxBridgesOf(list: readonly AgentsBridgeGrant[], now: number): CtxBridges {
+  const bridges = list.filter((g) => g.expires > now).map((g): CtxBridgeInfo => {
+    const l = g.last as (CtxBridgeRow & { seq?: number }) | null;
+    const { state, reason } = ctxBridgeState(g, l, now);
+    const lastActive = Math.max(g.used ?? 0, g.joined ?? 0, g.delivered ?? 0, l?.at ?? 0, l?.done ?? 0);
+    return { id: g.id, name: g.name, gateway: g.gateway, agentId: g.agentId, room: g.room, ...(g.topic ? { topic: g.topic } : {}), state, ...(reason ? { reason } : {}), ...(l ? { task: { seq: l.seq ?? 0, at: l.at } } : {}), lastActive, expires: g.expires, ...(g.noWorkspace ? { noWorkspace: true as const } : {}) };
+  });
+  bridges.sort((a, b) => b.lastActive - a.lastActive);
+  return { bridges, now };
 }
 
 /** 一把桥接令牌此刻的状态 (人员池的 bridge 字段)。 */

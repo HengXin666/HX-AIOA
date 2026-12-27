@@ -30,7 +30,7 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 
 | 端点 | 副本怎么答 |
 | --- | --- |
-| `GET /v1/aioa/ctx/listen?cursor&wait&format` | 触发环里 cursor 之后第一条; 没有就挂起到 wait 秒 (0 到 55, 不给按 55, #2003; 触发一到即回; 上游连上过又断着时最多等 25 秒回 relay_down, 不随 wait 拉长), 回 204 / `{idle, cursor}`; 文本模式回 `text` 并带 `X-Ctx-Cursor` `X-Ctx-Room` (`X-Ctx-Gap`) |
+| `GET /v1/aioa/ctx/listen?cursor&wait&format` | 触发环里 cursor 之后第一条; 没有就挂起到 wait 秒 (触发一到即回), 回 204 / `{idle, cursor}`; 文本模式回 `text` 并带 `X-Ctx-Cursor` `X-Ctx-Room` (`X-Ctx-Gap`) |
 | `GET /v1/aioa/ctx/stream?cursor&wait[&room&topic&from&kind&mention&limit]` | 消息环里 cursor 之后的批 `{events, cursor, head}`; 没有就挂起。带过滤 (#21337) 只在 hello 的 `matchCore` 为真时照 `ctxStreamMatches` 答, 过滤掉的也算扫过, 批游标跟上; `agent` 只收窄操作状态, 不影响消息 |
 | `GET /v1/aioa/ctx/board` `topics?room=` `bridges` `messages?room=` | 第一次去 Hub 取 (miss) 存起, 之后命中; `room` 的消息 (流里那个群有新消息), `ctx_relay_dirty` 与 `ctx_op` (bridges) 作废 (带 seq / topic 时只作废装着它的, #1680); 最长存 10 分钟 |
 | `GET /v1/aioa/ctx/me` (群议题 #22727) | 第一次去 Hub 取 (miss) 存起, 之后命中; 命中时 `head` 补成 max(存的, 流游标, 触发游标), 其余字节原样。Hub 写到 ctx/me 取自的表 (令牌行 `ctx_grant`, 直授工作区, 映射, 连接令牌) 时推 `ctx_relay_dirty me`, `scope` 与重连也作废; 最长存 10 分钟。旧 hxoad 没有这个接口回带副本头的 404 `relay_not_found`, CLI 只这一次回落 CF, 不记 miss 不跳过这台 |
@@ -82,6 +82,7 @@ hxoad 按文本回给 CLI (`prefix + text`, `X-Ctx-Cursor`), 本地按窗口照 
 
 - hxoad 拨 relay 流时多带 `agents=1`; 令牌有 `dispatch` 时 Hub 给这条连接打人员池标签, 连上与之后颁发人的调度状态变了 (桥接令牌与转发行, 在跑的发送, 额度记号, 拒接, 读数簿, 整份熔断, 下一次代取清单, 接入表) 在事件末重算镜像, 和上次推给这条连接的不同才推 `ctx_relay_agents { mirror: AgentsMirror | null, gw?: [{ id, base, token }], ts }` (`protocol/src/v1/agents-mirror.ts`)。`mirror` 为 null 是这把令牌此刻不能调度; `gw` 是网关直连地址与令牌, 只留在 hxoad 内存, 不给 CLI。
 - `GET /v1/aioa/ctx/agents/src`: 镜像 + 现取的各网关 `/workspace` 原样回包 (取不到给 `wsError`) + 还没交回 Hub 的补读 (`reads`, 留 15 分钟)。镜像没到回 409 `agents_wait`, 不能调度回 409 `agents_none`。 带 `quota=1` (#1766) 再照主 DO 取各网关整份 `/quota`: 30 秒内取过的直接用, 同一网关同时一个在飞, 最多等 8 秒; 给 `quota` (原样) 与 `quotaAt`, 没等到标 `quotaPending` (`quota` 是上一份), 取不到给 `quotaError`; 取到的整份连同 `额度用完` 分组里的 Agent (`out`) 随下一批 `ctx_relay_quota` 的 `whole` 交回 Hub (同一份只交一次), Hub 照自己取到整份时一样记读数, 判越线, 解除整份熔断。CLI 合成带额度的人员池时用它, 不再因主 DO 要取整份回落 `agents_whole`; 旧 hxoad 不带就照旧回落。
+- 桥接监控 (#2014): CLI 的 `GET /ctx/bridges` 先取上面的 `agents/src` (不带 quota), 用镜像的 `bridges` (颁发人没过期的桥接令牌与各自最近一回合) 照协议 `ctxBridgesOf` 合成, 与主 DO 同一份代码, 状态按 CLI 此刻判; 派活状态变了 (`ctx_op`) 不再因副本 `/ctx/bridges` 被作废回落 Hub。镜像没到或不能调度当次回落 (原因 `agents_<原因>`), 再照旧读副本 `/ctx/bridges`。
 - `GET /v1/aioa/ctx/agents/fill?wait=<毫秒>&id=<网关>:<账号>` (可多个, 最多 64): 照 Worker 的取法直取单账号额度 (`/accounts/<id>/quota`, 超时 30 秒, 同时 4 个), 等到 wait (最多 10 秒) 回已到的 `{ reads: AgentsRead[] }`, 晚到的记着。网关回错照 Hub `callWith` 的文字 (PASS 状态用原文, 其余 `云端接口返回 <状态>`), 超时与连不上不带 q 也不带 error。
 - 补读结果攒一批 (最多 60 秒, 一帧最多 200 条) 经 relay 连接上行 `ctx_relay_quota { reads }`; Hub 只认有 dispatch 的令牌与颁发人自己的网关, 照 Worker 代取送回读进读数簿 (读到记读数, 网关回错记失败退避, 都算排过), 交回的账号从下一次代取清单去掉。
 - CLI 用与 Hub 同一份协议代码 (`composeAgents`, 打包成 `cli/src/agents-compose.gen.mjs`, `pnpm run gen:agents`) 合成: 有该补读的 (Hub 排下的与到期的, 每网关最多 24) 先 fill 一轮 (等 8 秒), 选人回填后仍无人可派先单查前 3 个 (等 6 秒), 读完再合成。Hub 这次要做副本做不了的事时回落 CF, 原因 `agents_<原因>`: `whole` (整份 /quota 没在熔断里, Hub 会取整份并判越线预警), `recycle` (要移出待命池), `aop` (切点有非 core 切面), `ws` (网关工作区取不到); 副本本身答不了的原因同上 (`agents_wait` `agents_none` `relay_down` ...)。
