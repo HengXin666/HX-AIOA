@@ -1,10 +1,11 @@
 import { releaseClassOf, releaseGrouped, releaseTally, RELEASE_TOPICS, type ReleaseClass, type ReleaseTally } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
+import { Card } from "@hx/ui/ui/card";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@hx/ui/ui/hover-card";
 import { branchIds, Tree, type TreeItemState, type TreeNode, type TreeRowProps } from "@hx/ui/ui/tree";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowUpRight, Cloud, ImageIcon, FolderKanban, HardDrive, LayoutDashboard, Mail, MessageSquare, Palette, Puzzle, Rss, Smartphone, Sparkles, SquareTerminal, UserRound, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Cloud, ImageIcon, FolderKanban, HardDrive, LayoutDashboard, Mail, MessageSquare, Palette, Puzzle, Rss, Smartphone, Sparkles, SquareTerminal, UserRound, type LucideIcon } from "lucide-react";
 import { EXTERNAL, LOCALE } from "../../core/constants";
 import { isHighlight, RELEASE_CLASS_LABEL, RELEASE_KIND_LABEL, releasePrUrl, type ReleaseItem, type ReleaseNote } from "../../core/release-notes-model";
 import { AgentIcon, KitImageViewer, TONE, tint } from "../kit";
@@ -181,23 +182,52 @@ function renderLabel(n: Node): ReactNode {
 
 function rowProps(n: Node, _s: TreeItemState): TreeRowProps {
   const d = n.data!;
-  if (d.t === "version") return { id: versionAnchor(d.note), className: "h-10 scroll-mt-56", "data-version": d.note.version };
-  if (d.t === "item") return { className: "h-auto min-h-8 items-start", "data-release": d.x.pr, "data-class": releaseClassOf(d.x.kind), "data-star": isHighlight(d.x) || undefined };
+  if (d.t === "item") return { className: "h-auto min-h-8 items-start transition-[background-color,transform] duration-150 hover:translate-x-0.5 motion-reduce:hover:translate-x-0", "data-release": d.x.pr, "data-class": releaseClassOf(d.x.kind), "data-star": isHighlight(d.x) || undefined };
   if (d.t === "area") return { "data-area": d.area };
-  return { "data-topic": d.topic };
+  return d.t === "topic" ? { "data-topic": d.topic } : {};
+}
+
+/** 一版一张卡 (塑形卡片流, #2076): 卡头 版本号 + 日期 + 标 + 小计, 点了收起 / 展开; 卡内是这一版的树 (功能区起)。悬停轻微上浮。 */
+function VersionCard({ node, open, onToggle, expanded, onExpanded }: { node: Node; open: boolean; onToggle: () => void; expanded: string[]; onExpanded: (ids: string[]) => void }) {
+  const d = node.data as Extract<NodeData, { t: "version" }>;
+  return (
+    <Card
+      id={versionAnchor(d.note)}
+      data-version={d.note.version}
+      className="min-w-0 scroll-mt-56 gap-0 py-0 transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-sem-text-muted/40 hover:shadow-lg motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+    >
+      <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-w-0 items-center gap-2 rounded-xl px-4 py-3 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring">
+        <ChevronRight aria-hidden className={`size-4 shrink-0 text-sem-text-muted transition-transform duration-150 ${open ? "rotate-90" : ""}`} />
+        <span className="min-w-0 flex-1">{renderLabel(node)}</span>
+        {node.trailing}
+      </button>
+      {open && (
+        <div className="border-t border-sem-border px-2 pt-1 pb-2">
+          <Tree<NodeData> aria-label={`${versionLabel(d.note)} ${TREE_LABEL}`} nodes={node.children ?? []} expanded={expanded} onExpandedChange={onExpanded} selectionMode="none" lines indent={INDENT} renderLabel={renderLabel} rowProps={rowProps} className="min-w-0" />
+        </div>
+      )}
+    </Card>
+  );
 }
 
 /**
- * 各版本的树 (切点 web.update.notes 的更新页与弹窗): open=latest 时最新一版整棵展开, 旧版收起只露小计; open=all 全部展开 (弹窗)。
+ * 各版本的卡片流 (切点 web.update.notes 的更新页与弹窗): open=latest 时最新一版整棵展开, 旧版收起只露小计; open=all 全部展开 (弹窗)。
  * reveal: 左侧目录点了某版 (day), 把它展开; 筛选变了由调用方换 key 重置展开。
  */
 export function ReleaseTree({ notes, current, fresh, open = "latest", reveal }: { notes: readonly ReleaseNote[]; current?: string; fresh?: (n: ReleaseNote) => boolean; open?: "latest" | "all"; reveal?: { day: string } }) {
   const nodes = useMemo(() => notes.map((n) => versionNode(n, n.day === current, !!fresh?.(n))), [notes, current, fresh]);
   const [expanded, setExpanded] = useState<string[]>(() => (open === "all" ? branchIds(nodes) : nodes[0] ? branchIds([nodes[0]]) : []));
+  const toggle = (id: string) => setExpanded((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]));
   useEffect(() => {
     if (!reveal) return;
     const id = `v:${reveal.day}`;
     setExpanded((xs) => (xs.includes(id) ? xs : [...xs, id]));
   }, [reveal]);
-  return <Tree<NodeData> aria-label={TREE_LABEL} nodes={nodes} expanded={expanded} onExpandedChange={setExpanded} selectionMode="none" lines indent={INDENT} renderLabel={renderLabel} rowProps={rowProps} className="min-w-0" />;
+  return (
+    <div className="flex min-w-0 flex-col gap-3" role="list" aria-label={TREE_LABEL}>
+      {nodes.map((n) => (
+        <VersionCard key={n.id} node={n} open={expanded.includes(n.id)} onToggle={() => toggle(n.id)} expanded={expanded} onExpanded={setExpanded} />
+      ))}
+    </div>
+  );
 }
