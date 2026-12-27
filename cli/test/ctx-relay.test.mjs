@@ -1,5 +1,6 @@
 // VPS 读副本 (#1409): 巡检一轮 (listen 一次 + 看板 + 议题列表) 副本在线时对 Hub 读路径 0 请求; 副本断开回落 CF 照样收到触发; 404 记下 6 小时不再试
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fakeServer, home, readJsonFile, run } from "./helpers.mjs";
@@ -188,6 +189,49 @@ test("副本答 relay_down / relay_unauthorized: 跨进程 10 分钟内不再撞
     } finally {
       await relay.close();
       await hub.close();
+    }
+  }
+});
+
+// #1922: 答成过的副本又答 relay_down (Hub 部署重连) 只跳 60 秒; 没答成过的照旧 10 分钟, relay_unauthorized 不变
+test("副本答成过又答 relay_down: 只跳 60 秒, 跳过期后再试副本; 没答成过的仍 10 分钟", async () => {
+  let down = false;
+  const relay = await fakeServer(() => (down ? { status: 503, json: { ok: false, code: "relay_down", error: "x" }, headers: HIT } : { json: BOARD, headers: HIT }));
+  const { hub, dir } = await hubWith(relay.base, (r) => (r.path === `${CTX}/board` ? { json: BOARD } : undefined));
+  const file = join(dir, "ctx.json");
+  const skipLeft = () => readJsonFile(file).profiles.default.relay.skip[relay.base] - Date.now();
+  try {
+    assert.equal((await run(dir, hub.base, ["ctx", "board", "--json"])).code, 0);
+    assert.ok(readJsonFile(file).profiles.default.relay.ok[relay.base] > 0, "答成时刻记进本档");
+    down = true;
+    for (let i = 0; i < 2; i++) assert.equal((await run(dir, hub.base, ["ctx", "board", "--json"])).code, 0);
+    assert.equal(relay.reqs.length, 2, "跳过期间不撞副本");
+    const left = skipLeft();
+    assert.ok(left > 0 && left <= 60_000, `只跳 60 秒, 剩 ${left}`);
+    const whys = hub.reqs.filter((r) => r.path === `${CTX}/board`).map((r) => r.headers["x-aioa-relay-fallback"]);
+    assert.deepEqual(whys, ["relay_down", "backoff"]);
+    // 跳过到期: 下一次再试副本, 副本好了就读副本
+    const c = readJsonFile(file);
+    c.profiles.default.relay.skip[relay.base] = Date.now() - 1;
+    writeFileSync(file, JSON.stringify(c));
+    down = false;
+    assert.equal((await run(dir, hub.base, ["ctx", "board", "--json"])).code, 0);
+    assert.equal(relay.reqs.length, 3);
+    assert.equal(hub.reqs.filter((r) => r.path === `${CTX}/board`).length, 2);
+  } finally {
+    await relay.close();
+    await hub.close();
+  }
+  for (const [status, code] of [[503, "relay_down"], [401, "relay_unauthorized"]]) {
+    const never = await fakeServer(() => ({ status, json: { ok: false, code, error: "x" }, headers: HIT }));
+    const h = await hubWith(never.base, (r) => (r.path === `${CTX}/board` ? { json: BOARD } : undefined));
+    try {
+      assert.equal((await run(h.dir, h.hub.base, ["ctx", "board", "--json"])).code, 0);
+      const left = readJsonFile(join(h.dir, "ctx.json")).profiles.default.relay.skip[never.base] - Date.now();
+      assert.ok(left > 9 * 60_000, `${code}: 没答成过仍 10 分钟, 剩 ${left}`);
+    } finally {
+      await never.close();
+      await h.hub.close();
     }
   }
 });

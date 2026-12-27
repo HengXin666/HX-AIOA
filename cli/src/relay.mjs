@@ -21,6 +21,9 @@ const FALLBACK = new Set([401, 409, 503]);
 // 副本连上了但答不了 (上游没连上, 不认这把令牌, #1678): 主机没变, 不重问直连谁; 这台记进本档多久内不试, 跨进程生效 (每分钟一跑的巡检不每次都撞再问)
 const SKIP_MS = 10 * 60_000;
 const SKIP = new Set(["relay_down", "relay_unauthorized"]);
+// 这台 SKIP_MS 内答成过又答 relay_down (#1922): 是 Hub 部署 / DO 重启的重连, hxoad 已在窗口内等过, 只跳这么久就再试; 答成时刻记进本档 relay.ok, 每台最多每 OK_EVERY_MS 写一次
+const RIDE_SKIP_MS = 60_000;
+const OK_EVERY_MS = 60_000;
 // 副本自己说这个接口没有 (带副本头的 404, 旧 hxoad 没有 ctx/me): 只这一次回落, 不拉黑这台, 别的接口照读副本
 const NO_PATH = "relay_not_found";
 // 调用方中止了在途的长轮询 (#1837)
@@ -56,6 +59,9 @@ export function relayState(store, ask, now = () => Date.now()) {
     store.save({ ...r, [k]: { ...(r[k] ?? {}), [base]: at } });
   };
   const markMiss = (base) => mark("miss", base, now());
+  const okAt = (base) => store.load()?.ok?.[base] ?? 0;
+  const markOk = (base) => now() - okAt(base) >= OK_EVERY_MS && mark("ok", base, now());
+  const skipFor = (base, why) => (why === "relay_down" && now() - okAt(base) < SKIP_MS ? RIDE_SKIP_MS : SKIP_MS);
   const skipped = () => Object.values(store.load()?.skip ?? {}).some((t) => now() < t);
   // 全部主机都不通: 下次启动重问直连谁 (失效才刷新)
   const expire = () => {
@@ -95,10 +101,11 @@ export function relayState(store, ask, now = () => Date.now()) {
           if (res.status === 409) return { why };
           if (SKIP.has(why)) {
             reached = true;
-            mark("skip", h.base, now() + SKIP_MS);
+            mark("skip", h.base, now() + skipFor(h.base, why));
           }
           continue;
         }
+        if (res.ok) markOk(h.base);
         return { res };
       }
       down = now() + DOWN_MS;
