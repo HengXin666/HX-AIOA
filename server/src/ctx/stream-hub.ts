@@ -32,7 +32,7 @@ import { attOf, sendFrame } from "../sockets";
 import { AgentsMirrorPush } from "./agents-mirror";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import { capOn } from "../plugins/caps";
-import { applyRelayReads } from "./quota-fill";
+import { applyRelayReads, applyRelayWhole } from "./quota-fill";
 import { groupOf } from "../store";
 import { ctxRooms } from "./access";
 import { CTX_REVOKED_CODE, ERR_CTX_TOKEN } from "./constants";
@@ -414,6 +414,7 @@ export class StreamHub {
     const now = Date.now();
     const reads = f.reads.slice(0, CTX_RELAY_QUOTA_MAX).filter((r): r is AgentsRead => !!r && typeof r.gateway === "string" && mine.has(r.gateway) && typeof r.accountId === "string" && !!r.accountId && typeof r.at === "number" && r.at <= now && (r.error === undefined || typeof r.error === "string"));
     applyRelayReads(g.uid, reads);
+    if (Array.isArray(f.whole)) await applyRelayWhole(core, g.uid, f.whole, mine, now);
   }
 }
 

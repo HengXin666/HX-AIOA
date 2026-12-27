@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CTX_QUOTA_OUT_LEAF, composeAgents, normalizeQuotaReport, type AgentsAsk, type AgentsRead, type AgentsSrc, type CtxAgents, type CtxGrant } from "@hx-aioa/protocol";
+import { CTX_QUOTA_OUT_LEAF, QUOTA_PENDING, composeAgents, normalizeQuotaReport, type AgentsAsk, type AgentsRead, type AgentsSrc, type CtxAgents, type CtxGrant } from "@hx-aioa/protocol";
 import { CloudAgentService } from "../src/cloud-agent/service";
-import { noteWholeQuota, quotaFailText, rememberQuota, resetKnownQuota } from "../src/cloud-agent/quota-known";
-import { applyRelayReads, resetFill } from "../src/ctx/quota-fill";
+import { noteWholeQuota, quotaBookOf, quotaFailText, rememberQuota, resetKnownQuota, wholeQuotaOff } from "../src/cloud-agent/quota-known";
+import { applyRelayReads, applyRelayWhole, resetFill } from "../src/ctx/quota-fill";
 import { agents } from "../src/ctx/agents-route";
 import { agentsMirrorOf } from "../src/ctx/agents-mirror-of";
 import { markQuotaOut } from "../src/ctx/quota-out";
@@ -181,4 +181,28 @@ test("#1803 没有 dispatch 不给镜像; 额度用完分组里的照标但不�
   t.gw.used.a4 = 100;
   t.seed();
   same(await t.do_("?quota=1"), reply(await t.replica({ quota: true }), "额度用完分组里"));
+});
+
+test("#1766 整份没熔断时 hxoad 直取整份: 读副本照主 DO 合成逐字一致, 不再回落; 取不到或旧 hxoad 照旧回落; 交回的整份照主 DO 记读数, 解除熔断", async () => {
+  const t = await setup();
+  const withWhole = async (q: { quota: boolean; pick?: boolean; full?: boolean }, extra: Partial<AgentsSrc["gw"][string]> = {}, now = Date.now()) => {
+    const src = await t.srcOf(now);
+    src.gw[t.id] = { ...src.gw[t.id], quota: t.gw.quota(), quotaAt: now, ...extra };
+    return composeAgents(src, q, now);
+  };
+  for (const [q, v] of [["?quota=1", { quota: true }], ["?pick=1", { quota: true, pick: true }], ["?quota=1&full=1", { quota: true, full: true }]] as const) {
+    resetKnownQuota();
+    const replica = reply(await withWhole(v), q);
+    same(await t.do_(q), replica);
+  }
+  resetKnownQuota();
+  assert.deepEqual(await withWhole({ quota: true }, { quota: undefined, quotaAt: undefined }), { fallback: "whole" }, "旧 hxoad 不带整份");
+  assert.deepEqual(await withWhole({ quota: true }, { quotaError: "云端 GET /quota 60 秒没回 (超时)" }), { fallback: "whole" }, "取不到交回主 DO");
+  const pending = reply(await withWhole({ quota: true }, { quota: undefined, quotaPending: true }), "没等到");
+  assert.ok(pending.errors?.some((e) => e.error === QUOTA_PENDING), "没等到同主 DO 标额度还在取");
+  noteWholeQuota(ISSUER, t.id, false);
+  const at = Date.now() - 1000;
+  await applyRelayWhole(t.core, ISSUER, [{ gateway: t.id, accounts: t.gw.quota(), at, out: [] }, { gateway: "别人的", accounts: t.gw.quota(), at }], new Set([t.id]), Date.now());
+  assert.equal(wholeQuotaOff(ISSUER, t.id), false, "整份取成解除熔断");
+  assert.equal(quotaBookOf(ISSUER, t.id).rows.get("a2")?.at, at, "读数照取到的时刻记");
 });
