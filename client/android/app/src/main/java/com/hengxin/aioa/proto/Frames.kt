@@ -104,6 +104,8 @@ sealed interface ServerFrame {
     data class AgentActive(val channel: String, val keyId: String, val active: Long) : ServerFrame
     /** 凭据第一次被用上 (#534): ref 是外接令牌 id 或群密钥 keyId, 接入页据此从 "正在等待接入" 变成已接入。 */
     data class AgentJoined(val channel: String, val ref: String, val name: String) : ServerFrame
+    /** 本群在读变了 (#1913 派活, 报到, 收回): 服务端按本人视图推的整份在读 (同 GET chats/{群}/ctx), 就地换, 不再重读。 */
+    data class CtxBots(val channel: String, val view: JSONObject) : ServerFrame
     /** 插件数据有变: 按 rev 增量拉。 */
     // owner: 共享给我的所有者那份变了 (#204), 按 ?owner= 拉
     data class PDataSync(val plugin: String, val coll: String, val rev: Long, val owner: String? = null) : ServerFrame
@@ -214,6 +216,7 @@ object Frames {
             "chat_read" -> ServerFrame.ChatRead(o.optString(KEY_CHANNEL), o.optLong("read"))
             "agent_active" -> ServerFrame.AgentActive(o.optString(KEY_CHANNEL), o.optString("keyId"), o.optLong("active"))
             "agent_joined" -> ServerFrame.AgentJoined(o.optString(KEY_CHANNEL), o.optString("ref"), o.optString("name"))
+            "ctx_bots" -> o.optJSONObject("view")?.let { ServerFrame.CtxBots(o.optString(KEY_CHANNEL), it) }
             "sense_sync" -> ServerFrame.SenseSync
             "pdata_sync" -> ServerFrame.PDataSync(o.optString("plugin"), o.optString("coll"), o.optLong("rev"), o.optString("owner").ifEmpty { null })
             "share_sync" -> ServerFrame.ShareSync

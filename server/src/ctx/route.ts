@@ -1,6 +1,7 @@
 import { PATH_CTX, PATH_CTX_AGENT, PATH_CTX_AGENTS, PATH_CTX_BRIDGES, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_DISPATCH_BRIDGE, PATH_CTX_GRANT_RELEASE_BY_CTX, PATH_CTX_GRANT_RECONNECT_BY_CTX, PATH_CTX_WORKSPACES, PATH_CTX_WORKSPACES_GRANT, PATH_CTX_BUNDLE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_TURN, PATH_CTX_WORKING, type CtxGrant, PATH_CTX_HANDOFF, PATH_CTX_REGISTER, PATH_CTX_CHILDREN, PATH_CTX_CHILD, PATH_CTX_KB, PATH_CTX_STREAM, PATH_CTX_BOARD, PATH_CTX_CF, PATH_CTX_OVERVIEW_TOKEN, PATH_CTX_DISPATCH_STATS, PATH_CTX_PLUGIN_ACTION, PATH_CTX_PLUGIN_ACTIONS, PATH_CTX_RECEIPT_STATS, PATH_CTX_LEGACY_USE, PATH_CTX_E2E_ROOMS, PATH_CTX_E2E_ROOM, PATH_CTX_E2E_SAY, PATH_CTX_E2E_KEYS, PATH_CTX_E2E_KEY, PATH_CTX_E2E_MEMBERS, PATH_CTX_E2E_SESSION, PATH_CTX_RELAY } from "@hx-aioa/protocol";
 import { bearerOf, credentialOf } from "../auth";
 import { agentJoined } from "../agent-joined";
+import { pushBots } from "./mention";
 import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, DELETE, ERR_NOT_FOUND, ERR_RATE, GET, PATCH, POST, PUT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, fail, json } from "../http";
@@ -129,6 +130,7 @@ async function firstUse(core: Core, g: CtxGrant): Promise<void> {
   // 议题范围 (#844) 的 "已接入" 说在它的议题里
   if (channel) await agentJoined(core, channel, g.uid, g.id, source, homeTopic(topicReachStrict(core, g), g));
   else core.sockets.toUser(g.uid, core.users.ownerId(), { t: "agent_joined", channel, ref: g.id, name: source.name });
+  pushBots(core, [g]); // 报到: 各端就地换在读 (#1913)
   // 自动换人接手的 (#1853): 报到这一刻把原派活那条转给它
   await handOver(core, g);
 }

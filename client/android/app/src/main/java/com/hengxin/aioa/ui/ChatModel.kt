@@ -207,6 +207,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         if (frame is ServerFrame.ChatRead) return groups.directory.applyRead(frame.channel, frame.read)
         if (frame is ServerFrame.AgentActive) return groups.directory.setAgentActive(frame.channel, frame.keyId, frame.active)
         if (frame is ServerFrame.AgentJoined) return com.hengxin.aioa.ui.groupinfo.AgentJoins.put(frame)
+        if (frame is ServerFrame.CtxBots) return com.hengxin.aioa.ui.ctx.CtxBotsPush.put(frame.channel, frame.view)
         if (frame is ServerFrame.Presence) return groups.presence.apply(frame)
         if (frame is ServerFrame.Online) return com.hengxin.aioa.ui.chat.PeopleOnline.apply(frame)
         if (frame is ServerFrame.Reacted) return com.hengxin.aioa.ui.chat.GroupReactions.onFrame(viewModelScope, getApplication(), groups, frame.frame)
