@@ -85,15 +85,13 @@ export class ReplyMemo {
   /** 新入库一行 (seq 比库里都大; row 是读库会读出的那一版): 同群没满 (也不是 stale) 的段数一行, 回复段主的追加。 */
   put(row: Envelope, grp: string | null): void {
     if (grp === null || !this.m.size) return;
-    let hit = false;
     for (const [seq, e] of this.m) {
       if (e.room !== grp || e.full || e.stale || row.seq <= e.top) continue;
-      (e.n++, (e.top = row.seq)), (hit = true);
+      e.n++, (e.top = row.seq);
       if (row.reply?.seq === seq) e.rows.push(structuredClone(row)), this.rows++;
       if (e.n >= e.scan) e.full = true;
     }
-    if (this.rows > ROWS_MAX) this.clear();
-    else if (hit) this.changed(grp);
+    if (this.rows > ROWS_MAX) this.clear(); // 新行不回存边缘: 边缘那份接上时记作 stale, 读时补读 (#1964)
   }
 
   /** 按旧号插了一行 (开张卡落定, #1957)。 */

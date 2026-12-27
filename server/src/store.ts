@@ -1,5 +1,5 @@
 import { evCursor, type Envelope, type Kind } from "@hx-aioa/protocol";
-import { CardOverlay, GRP_REV_INDEX, insertEv, maxRev, mergeCursor, REV_INDEX, RevLog, revRows, revRowsIn, ScanRuns, settleRow, LateSettles, type RevPage, tailAt, tailBefore, tailSince, tailSinceIn, tailTopicBefore, PageMemo, pageRoom, pageTopic } from "./store-rev";
+import { CardOverlay, GRP_REV_INDEX, insertEv, maxRev, mergeCursor, REV_INDEX, RevLog, revRows, revRowsIn, ScanRuns, settleRow, LateSettles, type RevPage, tailAt, tailBefore, tailSince, tailSinceIn, tailTopicBefore, EdgePages, PageMemo, pageRoom, pageTopic, type PagesEdge } from "./store-rev";
 import { cardParts, cardState, PendingCards, progressHolds, reserveSeq, settleAt, snapPatch } from "./store-pending";
 import { cidHits, first, groupOf, olderRows, parse, strip, type Row } from "./store-row";
 import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, RECENT_SCAN } from "./constants";
@@ -57,7 +57,7 @@ export class EventStore {
   private readonly mine = new Set<string>();
   private readonly revs = new RevLog(); // 实例起点后的原地落定 (#1552), 增量读不再扫 ev_rev
   private readonly runs = new ScanRuns(); // 搜索扫过的群流段 (#1606), 再搜只读段外新来的几行
-  private readonly pages = new PageMemo(); // 每群群流与每议题最新一页 (#1741): 读副本回落不再按页重读, 入库追加, 改删按页作废
+  private readonly pages: EdgePages; // 每群群流与每议题最新一页 (#1741): 读副本回落不再按页重读, 入库追加, 原地改与插行就地改 (#1964), 跨冷唤醒存边缘
   private readonly replies = new ReplyMemo(); // 回复某条的行 (#1794 第四片): turn / thread 的群尾巴扫描只读一次库, 入库追加
   private readonly scan: EdgeRuns; // 段跨冷唤醒存边缘 (#1687)
   private readonly rep: EdgeReplies; // 回复段跨冷唤醒存边缘 (#1957)
@@ -74,9 +74,9 @@ export class EventStore {
     tx: (fn: () => void) => void,
     private readonly edge: TailEdge | null = null,
     runsEdge: RunsEdge | null = null,
-    repliesEdge: RepliesEdge | null = null,
+    memoEdge: { replies: RepliesEdge | null; pages: PagesEdge | null } | null = null, // 回复段 (#1957) 与最新页 (#1964) 跨冷唤醒存边缘
   ) {
-    (this.sql = this.dk.wrap(sql)), (this.scan = new EdgeRuns(this.runs, runsEdge)), (this.rep = new EdgeReplies(this.replies, repliesEdge));
+    (this.sql = this.dk.wrap(sql)), (this.scan = new EdgeRuns(this.runs, runsEdge)), (this.rep = new EdgeReplies(this.replies, memoEdge?.replies ?? null)), (this.pages = new EdgePages(new PageMemo(), memoEdge?.pages ?? null));
     this.cards.load = (id) => this.topicStat?.cardOf(id) ?? null;
     sql.exec(`CREATE TABLE IF NOT EXISTS ev (
       seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -286,7 +286,7 @@ export class EventStore {
 
   // 议题里 before 之前的一页 (升序), 走 ev_topic 索引
   topicBefore(topic: number, before: number, limit: number): Envelope[] {
-    const rows = this.over(tailTopicBefore(this.tail, topic, before, limit) ?? this.pages.read(pageTopic(topic), before, limit, () => this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE topic = ? AND seq < ? ORDER BY seq DESC LIMIT ?`, topic, before, limit).toArray().map(parse).reverse()));
+    const rows = this.over(tailTopicBefore(this.tail, topic, before, limit) ?? this.pages.read(pageTopic(topic), before, limit, () => this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE topic = ? AND seq < ? ORDER BY seq DESC LIMIT ?`, topic, before, limit).toArray().map(parse).reverse(), (_k, after, n) => this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE topic = ? AND seq > ? ORDER BY seq DESC LIMIT ?`, topic, after, n).toArray().map(parse).reverse()));
     return this.pending.before(rows, (e) => e.topic === topic, before, limit);
   }
 
@@ -307,12 +307,12 @@ export class EventStore {
   groupBefore(key: string, before: number, limit: number, groupOnly = false): Envelope[] {
     const q = groupOnly ? `SELECT ${COLS} FROM ${evOf(true)} WHERE grp = ? AND seq < ?${STREAM_ONLY} ORDER BY seq DESC LIMIT ?` : `${bothRoutes(COLS, " AND seq < ?2", true)} LIMIT ?3`;
     const read = () => this.sql.exec<Row>(q, key, before, limit).toArray().map(parse).reverse();
-    const rows = this.over(tailBefore(this.tail, key, before, limit, groupOnly, groupOf) ?? (groupOnly ? this.pages.read(pageRoom(key), before, limit, read) : read())); // 尾巴里够数先答 (#1553), 群流再看记住的最新页 (#1741)
+    const rows = this.over(tailBefore(this.tail, key, before, limit, groupOnly, groupOf) ?? (groupOnly ? this.pages.read(pageRoom(key), before, limit, read, (_k, after, n) => this.sql.exec<Row>(`SELECT ${COLS} FROM ${evOf(true)} WHERE grp = ? AND seq > ?${STREAM_ONLY} ORDER BY seq DESC LIMIT ?`, key, after, n).toArray().map(parse).reverse()) : read())); // 尾巴里够数先答 (#1553), 群流再看记住的最新页 (#1741)
     return this.pending.before(rows, this.inGroup(key, groupOnly), before, limit);
   }
   warmRuns = (key: string): Promise<void> => this.scan.load(key); // 冷实例搜这个群前接上边缘存的段 (#1687)
-  runsIdle = (): Promise<unknown> => Promise.all([this.scan.idle(), this.rep.idle()]);
-  warmReplies = (room: string): Promise<void> => this.rep.load(room); // 冷实例问 turn / thread 前接上边缘存的回复段 (#1957)
+  runsIdle = (): Promise<unknown> => Promise.all([this.scan.idle(), this.rep.idle(), this.pages.idle()]);
+  warmReplies = (room: string): Promise<void> => this.rep.load(room); warmPage = (key: string): Promise<void> => this.pages.load(key); // 冷实例问 turn / thread 与读最新页前接上边缘存的回复段 (#1957) 与那页 (#1964)
 
   /** 搜索用的 groupBefore(key, before, limit, true) (#1606): 尾巴不够时先问扫过的段, 只读段外缺的那截; 结果与读库相同。 */
   scanBefore(key: string, before: number, limit: number): Envelope[] {
@@ -456,7 +456,7 @@ export class EventStore {
 
   // 改了或补进 seq 不超过快照头的行 (增量补不到): tail 在内存就写回快照; 冷实例只改快照里那一行 (#1534) 或按 seq 插进去 (#1696), 不再删快照逼下次整读
   private inPlace(ev: Envelope, scan = true): void {
-    this.pages.drop({ grp: groupOf(ev), topic: ev.topic }), this.rep.patch(ev, groupOf(ev));
+    (this.held.has(ev.id) ? this.pages.drop({ grp: groupOf(ev), topic: ev.topic }) : this.pages[scan ? "patch" : "insert"](parse({ seq: ev.seq, body: strip(ev) }), groupOf(ev))), this.rep.patch(ev, groupOf(ev)); // 页里就地改 / 按号插 (#1964), 推迟写的落定版还没进库照旧整页作废
     if (scan) this.scan.patch(ev, groupOf(ev));
     const edge = this.edge;
     if (this.tail || !edge) return this.saveEdge();
@@ -496,5 +496,5 @@ export class EventStore {
   }
 }
 
-export { repliesEdge, runsEdge, tailEdge, topicEdge } from "./store-edge";
+export { pagesEdge, repliesEdge, runsEdge, tailEdge, topicEdge } from "./store-edge";
 export { groupOf } from "./store-row";

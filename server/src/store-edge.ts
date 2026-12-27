@@ -1,4 +1,5 @@
 import type { TailEdge, TailSnap } from "./store";
+import type { PageEdgeSnap, PagesEdge } from "./store-pages";
 import type { RepliesEdge, ReplySnap } from "./store-reply-edge";
 import type { RunSnap, RunsEdge } from "./store-runs";
 import type { TopicEdgeIO, TopicSnap } from "./topic/edge";
@@ -49,6 +50,24 @@ export function repliesEdge(instance: string): RepliesEdge | null {
     get: (room) => json<ReplySnap>(at(room)),
     put: (room, snap) => put(at(room), snap),
     drop: async (room) => void (await c.delete(at(room))),
+  };
+}
+
+// 最新页 (#1964): 每页一键 (g:群 / t:议题), 另一键存代号
+const PAGES_HOST = "https://ev-pages.aioa.internal/";
+export function pagesEdge(instance: string): PagesEdge | null {
+  if (typeof caches === "undefined") return null;
+  const c = (caches as unknown as { default: Cache }).default;
+  const base = PAGES_HOST + encodeURIComponent(instance) + "/";
+  const at = (key: string) => base + "p/" + encodeURIComponent(key);
+  const json = async <T>(url: string): Promise<T | null> => ((await c.match(url))?.json() ?? null) as Promise<T | null>;
+  const put = (url: string, body: unknown) => c.put(url, new Response(JSON.stringify(body), { headers: { "content-type": "application/json", "cache-control": "max-age=86400" } }));
+  return {
+    gen: async () => (await json<{ gen: string }>(base + "gen"))?.gen ?? null,
+    setGen: (gen) => put(base + "gen", { gen }),
+    get: (key) => json<PageEdgeSnap>(at(key)),
+    put: (key, snap) => put(at(key), snap),
+    drop: async (key) => void (await c.delete(at(key))),
   };
 }
 
