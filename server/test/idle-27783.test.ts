@@ -43,6 +43,8 @@ test("#27783 真停滞照报, 照列空闲可点名; 标记去掉后恢复正常
   assert.equal(idleWaitOf("【评审件·待出图】还没出图", OWNER), null);
   assert.equal(idleWaitOf("等 Heng_Xin 拍板 A 还是 B", OWNER), "review");
   assert.equal(idleWaitOf("【待决策】", OWNER), "review");
+  assert.equal(idleWaitOf("【评审件·等 Heng_Xin 点头】", OWNER), "review", "主人名夹在中间也是评审, 不是本人动作");
+  assert.equal(idleWaitOf("【等 Heng_Xin 外部动作】注册 bgm OAuth 应用", OWNER), "external");
   assert.equal(idleWaitOf("继续跑测试", OWNER), null);
   assert.equal(idleWaitOf(undefined, OWNER), null);
 });

@@ -24,7 +24,7 @@ const OWNER = "主人";
 const WAIT_LINKS = 3;
 // #27783 等主人的明确标记, 只认议题卡 "现在": 【...】 里写着待评审 / 等决策 / 待点头一类, 或写着等主人 (本人) / 外部动作;
 // 不带括号时只认点名等主人的一句 "等 <主人名|主人> ..."。【评审件·待出图】 这类还要干活的不算
-const REVIEW_WORD = "(?:待|等)(?:评审|决策|点头|拍板)";
+const REVIEW_WORD = "(?:评审|决策|点头|拍板)";
 const BRACKET_RE = /【([^】]{1,40})】/g;
 const URL_RE = /https?:\/\/[^\s)\]】>，。]+/g;
 const esc = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -42,7 +42,8 @@ export function ghKey(url: string): string | null {
 export function idleWaitOf(now: string | undefined, owner = OWNER): CtxIdleWait | null {
   if (!now?.trim()) return null;
   const who = `(?:${[...new Set([owner, OWNER])].map(esc).join("|")})`;
-  const review = new RegExp(REVIEW_WORD);
+  // 待评审 / 等 Heng_Xin 点头 / 等主人本人拍板 都算评审 (主人名可夹在中间)
+  const review = new RegExp(`(?:待|等)\\s*(?:${who}\\s*)?(?:本人\\s*)?${REVIEW_WORD}`);
   const ownerWait = new RegExp(`(?:等|待)\\s*${who}`);
   for (const [, mark] of now.matchAll(BRACKET_RE)) {
     if (review.test(mark!)) return "review";
