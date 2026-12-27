@@ -1,4 +1,4 @@
-import { BOARD_GROUP, CTX_MENTION_PREFIX, IDLE_LOG_MAX, IDLE_SOURCE, TODO_PLUGIN, boardItemOf, ctxMention, type CtxIdleItem, type CtxIdleRound, type CtxIdleScan, type CtxIdleSent } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, BOARD_GROUP, CTX_MENTION_PREFIX, IDLE_LOG_MAX, IDLE_SOURCE, TODO_PLUGIN, boardItemOf, ctxMention, type CtxIdleItem, type CtxIdleRound, type CtxIdleScan, type CtxIdleSent } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { aop } from "../aop/run";
 import type { Core } from "../core";
@@ -19,7 +19,6 @@ const KEY_SENT = "idle_watch_sent";
 export const IDLE_LOG_KEY = "idle_watch_log";
 const BY_CRON = "cron";
 const PERM = "dispatch";
-const BRIDGE_KIND = "cloud-user";
 const GH_CHUNK = 40;
 const ROUTE = hintRoute("quiet", IDLE_SOURCE.name);
 type P<K extends keyof GrantPoints> = GrantPoints[K];
@@ -78,7 +77,7 @@ export const scanCore =
     const live = core.ctx.store.grants(uid).filter((g) => g.expires > now);
     const grants = live.filter((g) => g.scope.kind === "room");
     // 议题是还在的调度令牌开的才 @ 它; 令牌过期或开的是桥接干活的, 改 @ 本群调度令牌
-    const opener = new Set(live.filter((g) => g.kind !== BRIDGE_KIND).map((g) => ctxMention(g.id)));
+    const opener = new Set(live.filter((g) => !AGENT_KIND_CAPS[g.kind].bridged).map((g) => ctxMention(g.id)));
     const live2 = liveBridges(core, uid, now);
     const bridges = live2.map((x) => x.b);
     const leads = await leadsOf(core, live2, now);
@@ -87,7 +86,7 @@ export const scanCore =
     for (const g of grants) {
       const room = (g.scope as { channel: string }).channel;
       leadRoom.set(g.id, room);
-      if (g.kind !== BRIDGE_KIND && g.perms.includes(PERM)) dispatchers.set(room, [...(dispatchers.get(room) ?? []), g.id]);
+      if (!AGENT_KIND_CAPS[g.kind].bridged && g.perms.includes(PERM)) dispatchers.set(room, [...(dispatchers.get(room) ?? []), g.id]);
     }
     const rooms = [...new Set([...bridges.map((b) => b.room), ...dispatchers.keys()])];
     const topics: IdleTopic[] = [];

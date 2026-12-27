@@ -1,4 +1,4 @@
-import { CAP_AGENT_GATEWAY, bridgeGrantOf, type AgentsMirror, type CtxGrant, type CtxRelayAgents, type CtxRelayAgentsGw } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, CAP_AGENT_GATEWAY, bridgeGrantOf, type AgentsMirror, type CtxGrant, type CtxRelayAgents, type CtxRelayAgentsGw } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import { capOn } from "../plugins/caps";
@@ -13,7 +13,6 @@ import { grantOwnerOf } from "./store-gone";
 
 // 人员池读副本 (#1803): 颁发人调度状态与额度读数簿的镜像 (读副本合成用), 推送见 agents-mirror.ts
 const PERM = "dispatch";
-const BRIDGE_KIND = "cloud-user";
 export type Frame = Omit<CtxRelayAgents, "ts">;
 
 /** 这把令牌此刻的人员池镜像; 不能调度 (没 dispatch, 颁发人没开云 Agent 插件) 给 null。 */
@@ -29,7 +28,7 @@ export async function agentsMirrorOf(core: Core, g: CtxGrant, now = Date.now()):
     gw.push({ id: x.id, base: d.base + PREFIX, token: d.token });
     runs[x.id] = await runsOf(core, svc, x.id, now);
   }
-  const grants = core.ctx.store.grants(g.uid).filter((x) => x.kind === BRIDGE_KIND && !!x.target && x.expires > now);
+  const grants = core.ctx.store.grants(g.uid).filter((x) => AGENT_KIND_CAPS[x.kind].bridged && !!x.target && x.expires > now);
   const rooms = grants.filter((x) => x.scope.kind === "room");
   const last = core.ctx.store.bridgeLatestMany(rooms.map((x) => x.id));
   const mirror: AgentsMirror = {

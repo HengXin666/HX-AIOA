@@ -2,7 +2,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Bell, BellOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { kitToast } from "../kit/feedback";
-import * as ca from "../../core/cloud-agent";
+import { caRegistry, caRegistryNotify } from "../../core/ca-registry";
 import { err } from "./util";
 
 // 后台提醒开关 (对照安卓 CloudAgentChat "提醒已开 / 已关"): 按接入存, 开着时这一轮做完由云端回调推通知; 读不到状态时不显示
@@ -12,8 +12,8 @@ export function NotifyToggle({ gateway }: { gateway: string }) {
   useEffect(() => {
     let live = true;
     setOn(null);
-    void ca.caGateways(false).then(
-      (list) => live && setOn(Boolean(list.find((g) => g.id === gateway)?.notify?.enabled)),
+    void caRegistry().then(
+      (list) => live && setOn(Boolean(list.find((g) => g.id === gateway)?.notify)),
       () => undefined,
     );
     return () => {
@@ -23,8 +23,7 @@ export function NotifyToggle({ gateway }: { gateway: string }) {
   if (on === null) return null;
   const flip = () => {
     setBusy(true);
-    void ca
-      .caNotify(gateway, !on)
+    void caRegistryNotify(gateway, !on)
       .then((r) => {
         setOn(r.enabled);
         kitToast.success(r.enabled ? "提醒已开, 这一轮做完推通知" : "提醒已关");

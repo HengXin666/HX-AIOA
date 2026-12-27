@@ -3,7 +3,8 @@ import { Button } from "@hx/ui/ui/button";
 import { DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
 import { Switch } from "@hx/ui/ui/switch";
 import { useEffect, useState } from "react";
-import { caGateways, caQuota, caWorkspace } from "../../../core/cloud-agent";
+import { caQuota, caWorkspace } from "../../../core/cloud-agent";
+import { caRegistry } from "../../../core/ca-registry";
 import { ctx, useCtxGrants } from "../../../core/ctx";
 import { useProjects } from "../../../core/projects";
 import { turnTime } from "../MsgCard";
@@ -21,7 +22,7 @@ let pending: Promise<Targets> | null = null;
 function loadTargets(): Promise<Targets> {
   if (cached) return Promise.resolve(cached);
   pending ??= (async () => {
-    const gws = await caGateways().catch(() => []);
+    const gws = await caRegistry().catch(() => []);
     const list = await Promise.all(
       gws.map(async (g) => {
         const [ws, quota] = await Promise.all([caWorkspace(g.id).catch(() => null), caQuota(g.id).catch(() => null)]);

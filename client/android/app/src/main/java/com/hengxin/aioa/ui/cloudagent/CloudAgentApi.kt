@@ -99,8 +99,6 @@ data class CaDirect(val events: String, val token: String, val base: String? = n
 private fun JSONObject.s(k: String) = optString(k).ifEmpty { null }
 private fun <T> JSONArray?.map(f: (JSONObject) -> T): List<T> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it)?.let(f) }
 
-internal fun parseGateways(b: JSONObject): List<CaGateway> = b.optJSONArray("gateways").map(::parseGateway)
-
 internal fun parseWorkspaceAgents(b: JSONObject): List<CaWorkspaceAgent> {
     val accounts = b.optJSONArray(ACCOUNTS).map { it.optString(K_ID) to it }.toMap()
     return b.optJSONArray("agents").map {
@@ -109,14 +107,6 @@ internal fun parseWorkspaceAgents(b: JSONObject): List<CaWorkspaceAgent> {
         val accountEmail = account?.optString("handle").orEmpty()
         CaWorkspaceAgent(it.optString(K_ID), it.optString(K_NAME), it.s(K_ACCOUNT), it.s("status"), accountName.ifEmpty { null }, accountEmail.ifEmpty { null })
     }
-}
-
-private fun parseGateway(o: JSONObject): CaGateway {
-    val h = o.optJSONObject("health")
-    return CaGateway(
-        o.optString(K_ID), o.optString(K_NAME), o.optString("base"), h?.s("version"), o.s("error"), h != null || o.has("error"),
-        o.optJSONObject("notify")?.optBoolean("enabled") == true,
-    )
 }
 
 internal fun parseAccounts(b: JSONObject): CaAccountList = CaAccountList(
@@ -180,21 +170,22 @@ internal class CloudAgentApi(private val context: Context) {
     private fun gw(id: String, vararg tail: String) = listOf(CA_GATEWAYS, id) + tail
     private fun acc(id: String, accountId: String, vararg tail: String) = gw(id, ACCOUNTS, accountId) + tail
 
-    suspend fun gateways(health: Boolean = false) = parseGateways(call(GET, listOf(CA_GATEWAYS), query = if (health) mapOf("health" to "1") else emptyMap()))
+    /** 接入清单读本机缓存 (#1737 P1, [CaRegistry]): 24 小时内不发请求; force 是点了刷新。 */
+    suspend fun gateways(force: Boolean = false) = CaRegistry.gateways(context, force)
     /** 网关工作区里的 Agent (#640): 接入窗口与群资料管理弹层的 "接哪个账号" 候选。 */
     suspend fun workspaceAgents(id: String): Result<List<CaWorkspaceAgent>> = runCatching { parseWorkspaceAgents(call(GET, gw(id, "workspace"))) }
     suspend fun add(name: String, base: String, token: String) {
-        call(POST, listOf(CA_GATEWAYS), JSONObject().put(K_NAME, name).put("base", base).put("token", token))
+        try { call(POST, listOf(CA_GATEWAYS), JSONObject().put(K_NAME, name).put("base", base).put("token", token)) } finally { CaRegistry.drop(context) }
     }
     suspend fun rename(id: String, name: String) {
-        call(PATCH, gw(id), JSONObject().put(K_NAME, name))
+        try { call(PATCH, gw(id), JSONObject().put(K_NAME, name)) } finally { CaRegistry.drop(context) }
     }
     suspend fun remove(id: String) {
-        call(DELETE, gw(id))
+        try { call(DELETE, gw(id)) } finally { CaRegistry.drop(context) }
     }
     /** 后台提醒开关: 打开或关闭这条接入的云端 webhook。 */
     suspend fun setNotify(id: String, enabled: Boolean) {
-        call(POST, gw(id, "notify"), JSONObject().put("enabled", enabled))
+        try { call(POST, gw(id, "notify"), JSONObject().put("enabled", enabled)) } finally { CaRegistry.drop(context) }
     }
     suspend fun health(id: String): String? = call(GET, gw(id, "health")).let { if (it.optBoolean("ok")) it.optString("version").ifEmpty { "在线" } else null }
     /** 直连远端事件流用的地址与令牌 (#187), 只放内存。 */
