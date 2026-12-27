@@ -1,9 +1,10 @@
 // 内联对话自测 (#861, 切点 ui.chat.message.fold-into-card / ui.message.card.fold): node --import tsx client/web/src/ui/chat/msg-conv.check.ts; 与安卓 MsgConvTest 读同一份样例
-import { chainAgent, chatConvs, rootReplyLine, convFold, parseMsgCard, threadBlock, threadFoldLine, turnAsks, type BridgeThread, type ChainMsg, type ConvMsg } from "@hx-aioa/protocol";
+import { chainAgent, chatConvs, rootReplyLine, convFold, parseMsgCard, threadBlock, threadFoldLine, turnAsks, turnMoved, type BridgeThread, type ChainMsg, type ConvMsg } from "@hx-aioa/protocol";
 import FX from "../../../../../protocol/fixtures/msg-card/convs.json";
 import MULTI from "../../../../../protocol/fixtures/msg-card/thread-multi.json";
 import ORDER from "../../../../../protocol/fixtures/msg-card/order.json";
 import ASKS from "../../../../../protocol/fixtures/msg-card/turn-asks.json";
+import MOVED from "../../../../../protocol/fixtures/msg-card/turn-moved.json";
 
 let n = 0;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -61,6 +62,15 @@ for (const c of ASKS as { name: string; msgs: ConvMsg[]; asks: [number, number][
   assert.deepEqual([...r.asks], c.asks, `${c.name}: chatConvs 带上`);
   assert.deepEqual([...r.hidden].sort((a, b) => a - b), c.hidden, `${c.name}: 群流不再单画`);
   for (const s of r.asks.values()) assert.ok(!r.roots.has(s), `${c.name}: 收进卡的那条不画已回复`);
+  n++;
+}
+// 补充移进回合卡 (#29821): 卡插过的补充只在卡里画, 原位不留; 与安卓 MsgConvTest 读同一份样例
+for (const c of MOVED as unknown as { name: string; msgs: ConvMsg[]; moved: [number, number][]; hidden: number[] }[]) {
+  assert.deepEqual([...turnMoved(c.msgs)], c.moved, c.name);
+  const r = chatConvs(c.msgs, () => true);
+  assert.deepEqual([...r.moved], c.moved, `${c.name}: chatConvs 带上`);
+  assert.deepEqual([...r.hidden].sort((a, b) => a - b), c.hidden, `${c.name}: 原位不留`);
+  for (const s of r.moved.keys()) assert.ok(!r.roots.has(s), `${c.name}: 移进卡的那条不画已回复`);
   n++;
 }
 assert.equal(rootReplyLine("Hark", 3, false), "已回复 3 条", "根上只 @ 一个");

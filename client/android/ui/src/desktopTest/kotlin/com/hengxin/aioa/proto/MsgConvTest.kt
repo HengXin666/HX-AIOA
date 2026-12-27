@@ -13,6 +13,7 @@ private val FX = JSONObject(File("../../../protocol/fixtures/msg-card/convs.json
 private val ORDER = JSONArray(File("../../../protocol/fixtures/msg-card/order.json").readText())
 // 我那条收进回合卡 (#28146): 与 Web msg-conv.check.ts 读同一份样例
 private val ASKS = JSONArray(File("../../../protocol/fixtures/msg-card/turn-asks.json").readText())
+private val MOVED = JSONArray(File("../../../protocol/fixtures/msg-card/turn-moved.json").readText())
 
 private fun objs(a: JSONArray) = (0 until a.length()).map(a::getJSONObject)
 private fun strs(a: JSONArray?) = a?.let { (0 until it.length()).map(it::getString) }.orEmpty()
@@ -86,5 +87,17 @@ class MsgConvTest {
         assertEquals(want, r.asks.toList(), "$name: chatConvs 带上")
         assertEquals(longs(c.getJSONArray("hidden")), r.hidden.sorted(), "$name: 群流不再单画")
         r.asks.values.forEach { assertTrue(it !in r.roots, "$name: 收进卡的那条不画已回复") }
+    }
+
+    @Test
+    fun 补充移进回合卡不留外份() = objs(MOVED).forEach { c ->
+        val name = c.getString("name")
+        val msgs = objs(c.getJSONArray("msgs")).map { ConvMsg(it.getLong("seq"), it.getLong("ts"), it.getBoolean("mine"), it.getString("from"), strs(it.optJSONArray("mentions")), replyOf(it), it.optBoolean("deleted"), it.optBoolean("turn"), it.optJSONArray("ins")?.let { a -> longs(a) }.orEmpty()) }
+        val want = c.getJSONArray("moved").let { a -> (0 until a.length()).map { a.getJSONArray(it).let { p -> p.getLong(0) to p.getLong(1) } } }
+        assertEquals(want, MsgConv.turnMoved(msgs).toList(), name)
+        val r = MsgConv.chatConvs(msgs) { true }
+        assertEquals(want, r.moved.toList(), "$name: chatConvs 带上")
+        assertEquals(longs(c.getJSONArray("hidden")), r.hidden.sorted(), "$name: 原位不留")
+        r.moved.keys.forEach { assertTrue(it !in r.roots, "$name: 移进卡的那条不画已回复") }
     }
 }
