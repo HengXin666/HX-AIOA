@@ -38,8 +38,8 @@ object DispatchStats {
     /** 副标题: "近 3 天 · 截至 HH:MM" 后接服务端给的可比结论 (#1736)。 */
     fun description(s: RoomDispatchStats, zone: TimeZone = TimeZone.getDefault()): String = Quant.description(asOf(s.now, zone), s.quant)
 
-    /** 同协议 dispatchDoneText: 完成一格带本群完成率, 各群横着比。 */
-    fun doneText(r: DispatchStatsRoom): String = if (r.sent > 0) "${r.done} (${String.format(java.util.Locale.ROOT, "%.1f", r.done * 100.0 / r.sent)}%)" else r.done.toString()
+    /** 同协议 dispatchDoneText: 完成一格写 完成 / 派活 (率), 分子分母同屏 (#2041)。 */
+    fun doneText(r: DispatchStatsRoom): String = if (r.sent > 0) "${String.format(java.util.Locale.ROOT, "%,d", r.done)} / ${String.format(java.util.Locale.ROOT, "%,d", r.sent)} (${String.format(java.util.Locale.ROOT, "%.1f", r.done * 100.0 / r.sent)}%)" else r.done.toString()
 
     /** 同协议 dispatchQueuedText。 */
     fun queuedText(n: Int): String = if (n > 0) "排队 $n" else ""

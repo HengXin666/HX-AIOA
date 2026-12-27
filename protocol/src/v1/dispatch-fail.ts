@@ -2,7 +2,7 @@ import { quotaErrorLike } from "./agent-quota";
 import { BRIDGE_REASON, refusalOf } from "./agent-pool";
 import { API_V1 } from "./constants";
 import { MENTION_REASON } from "./ctx";
-import { quantLine, type QuantLine } from "./quant";
+import { QUANT_NO_BASE, quantLine, type QuantLine } from "./quant";
 
 // 派活没接成的原因 (#1294): 回合落定出错时分四类记, 总览与人员池按类计数给名单, 拒接过的人不再派; 切点 dispatch.fail.classify 的 core
 
@@ -23,8 +23,8 @@ export const DISPATCH_SAID_MAX = 200;
 // 一人一类一行: count 是累计次数, at / said / room / seq / topic 是最后一次 (seq 是原话那条消息, 超时没有原话时是派活那条 @)
 export type DispatchFailRow = { gateway: string; agentId: string; accountId?: string; name: string; kind: DispatchFailKind; count: number; at: number; said: string; room: string; seq: number; topic?: number };
 // counts (#1736): 近 3 天看得到的群里四类各几次, 与调度统计同一份转发行, 同一分类 bridgeFailKind; rows[].count 仍是这人这一类的累计
-// win: total 没接成 (= 调度统计的失败 + 超时), other 失败里认不出四类的 (网络, 发送, 令牌失效); prev 上一个 3 天的 total (每日汇总), 没记全不带
-export type DispatchFailWindow = { since: number; windowMs: number; total: number; other: number; prev?: number };
+// win: total 没接成 (= 调度统计的失败 + 超时), sent 同窗口的派活 (分母, 同调度统计), other 失败里认不出四类的 (网络, 发送, 令牌失效); prev 上一个 3 天的没接成与派活 (每日汇总), 没记全不带
+export type DispatchFailWindow = { since: number; windowMs: number; total: number; sent: number; other: number; prev?: { total: number; sent: number } };
 export type DispatchFails = { rows: DispatchFailRow[]; counts: Record<DispatchFailKind, number>; now: number; win?: DispatchFailWindow; quant?: QuantLine[] };
 /** 人员池行上的拒接标记 (CtxGatewayAgent.refused)。 */
 export type CtxAgentRefused = { kind: DispatchFailKind; at: number; said: string };
@@ -106,5 +106,10 @@ export const dispatchFailTotal = (d: Pick<DispatchFails, "counts" | "win">): num
 /** 每人一行的次数是这人这一类的累计, 写明 "累计", 和近 3 天的计数分开。 */
 export const dispatchFailCountText = (n: number): string => `累计 ${n} 次`;
 
-/** 可比的一行 (#1736): 近 3 天没接成次数比上一个 3 天, 越少越好。 */
-export const dispatchFailQuant = (w: DispatchFailWindow): QuantLine[] => [quantLine({ key: "missed", label: "近 3 天没接成", value: w.total, unit: "count", better: "down", suffix: " 次", ...(w.prev === undefined ? {} : { base: { label: "上一个 3 天", value: w.prev } }) })];
+export const DISPATCH_PREV_LABEL = "上一个 3 天";
+// 派活的归一口径 (#1736 重做): 分母一律是窗口里的派活次数 (每次派活), 两期派活量差得多时不比; 调度统计与派活没接成共用
+export const DISPATCH_PER = { denUnit: "次派活", denName: "派活量" } as const;
+
+/** 一行 (#1736 重做): 没接成率 = 没接成 / 派活, 分子分母同屏, 不再比次数总量; 上一个 3 天只在派活量差不多时比。 */
+export const dispatchFailQuant = (w: DispatchFailWindow): QuantLine[] =>
+  w.sent ? [quantLine({ key: "missed", label: "近 3 天没接成率", kind: "rate", better: "down", numUnit: "次没接成", ...DISPATCH_PER, cur: { num: w.total, den: w.sent }, ...(w.prev ? { base: { label: DISPATCH_PREV_LABEL, frac: { num: w.prev.total, den: w.prev.sent } } } : {}) }, QUANT_NO_BASE)] : [];

@@ -234,17 +234,39 @@ export const POINT_CF_EP_RANK = "ui.cf.endpoints.rank";
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const sumTo = (xs: readonly number[] | undefined, n: number) => (xs ?? []).slice(0, n).reduce((a, b) => a + b, 0);
 
-/** 时段序列的可比两行 (#1736): 今天已收完的桶对昨天同时段 (越少越好); 有红线的再比超红线的桶数 (红线按满载摊到每桶, 越少越好); 还没收完一桶或没有昨天的读数时不给。 */
-export function cfSeriesQuant(s: Pick<CfSeries, "key" | "label" | "unit" | "kind" | "points" | "prev" | "red">, f: { bucketMs: number; count: number; elapsed: number }): QuantLine[] {
-  if (s.kind !== "sum" || !s.points || !s.prev) return [];
+// 每项用量摊到哪个操作上 (#1736 重做): 分母是同一张时段表里的另一项, 同一操作的每次花费才能跨天比; Worker 请求是最外层的入口, 没有分母
+export const CF_SERIES_PER: Record<string, { den: string; per: string; denUnit: string }> = {
+  doRowsRead: { den: "doRequests", per: "行/次请求", denUnit: "次 DO 请求" },
+  doRowsWritten: { den: "doRequests", per: "行/次请求", denUnit: "次 DO 请求" },
+  doDuration: { den: "doRequests", per: "GB-s/次请求", denUnit: "次 DO 请求" },
+  doRequests: { den: "workerRequests", per: "次/次请求", denUnit: "次 Worker 请求" },
+  d1RowsRead: { den: "d1Queries", per: "行/次查询", denUnit: "次 D1 查询" },
+  d1RowsWritten: { den: "d1Queries", per: "行/次查询", denUnit: "次 D1 查询" },
+  d1Queries: { den: "workerRequests", per: "次/次请求", denUnit: "次 Worker 请求" },
+};
+
+/**
+ * 时段序列的结论行 (#1736 重做): 今天已收完的桶的总量随调度量变, 不和昨天比; 归一成 "每次 <分母操作>" 的量 (分子 / 分母同屏),
+ * 昨天同时段的分母差不多时才比 (QUANT_SAME_LOAD), 差得多写不可比; 没有分母的 (Worker 请求, 分母查不到) 只写总量与 "不和昨天比";
+ * 有红线的再写超红线 (按满载摊到每桶) 的桶数, 是对固定红线的事实, 不和昨天比。还没收完一桶时不给。
+ */
+export function cfSeriesQuant(s: Pick<CfSeries, "key" | "label" | "unit" | "kind" | "points" | "prev" | "red">, f: { bucketMs: number; count: number; elapsed: number }, den?: Pick<CfSeries, "points" | "prev">): QuantLine[] {
+  if (s.kind !== "sum" || !s.points) return [];
   const n = f.elapsed - 1;
   if (n < 1) return [];
   const span = `${pad2(0)}–${pad2(Math.round((n * f.bucketMs) / QUANT_HOUR_MS))} 时`;
-  const out = [quantLine({ key: `${s.key}.span`, label: `${s.label} ${span}`, value: sumTo(s.points, n), unit: "count", better: "down", suffix: ` ${s.unit}`, base: { label: "昨天同时段", value: sumTo(s.prev, n) } })];
+  const per = CF_SERIES_PER[s.key];
+  const out: QuantLine[] = [];
+  if (per && den?.points) {
+    const base = s.prev && den.prev ? { base: { label: "昨天同时段", frac: { num: sumTo(s.prev, n), den: sumTo(den.prev, n) } } } : {};
+    out.push(quantLine({ key: `${s.key}.per`, label: `${s.label} ${span}`, kind: "per", better: "down", numUnit: s.unit, perUnit: per.per, denUnit: per.denUnit, denName: `${per.denUnit.replace(/^次 /, "")}量`, cur: { num: sumTo(s.points, n), den: sumTo(den.points, n) }, ...base }));
+  } else {
+    const why = per ? `查不到${per.denUnit.replace(/^次/, "")}当分母, 不归一` : "是最外层入口, 没有分母";
+    out.push({ key: `${s.key}.span`, text: `${s.label} ${span} ${quantNum(sumTo(s.points, n))} ${s.unit} (${why}); 总量随调度量变, 不和昨天比`, verdict: "none" });
+  }
   if (!s.red) return out;
-  const per = s.red / f.count;
-  const over = (xs: readonly number[]) => xs.slice(0, n).filter((v) => v > per).length;
-  const label = `超红线 (每${f.bucketMs >= QUANT_HOUR_MS ? "小时" : "桶"} ${quantNum(per)} ${s.unit}) 的时段`;
-  out.push(quantLine({ key: `${s.key}.red`, label, value: over(s.points), unit: "count", better: "down", suffix: " 个", abs: true, base: { label: "昨天同时段", value: over(s.prev) } }));
+  const cap = s.red / f.count;
+  const over = s.points.slice(0, n).filter((v) => v > cap).length;
+  out.push({ key: `${s.key}.red`, text: `超红线 (每${f.bucketMs >= QUANT_HOUR_MS ? "小时" : "桶"} ${quantNum(cap)} ${s.unit}) 的时段 ${over} / ${n} 个`, verdict: "none" });
   return out;
 }

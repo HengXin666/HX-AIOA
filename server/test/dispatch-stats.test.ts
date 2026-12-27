@@ -160,8 +160,9 @@ test("每日汇总 (#1736): 读统计时补记 6 天前到前天, 给上一个 3
   assert.deepEqual(out.totals && { sent: out.totals.sent, done: out.totals.done, timeout: out.totals.timeout }, { sent: 2, done: 1, timeout: 1 });
   assert.deepEqual(out.prev && { sent: out.prev.sent, done: out.prev.done, failed: out.prev.failed }, { sent: 4, done: 3, failed: 1 });
   assert.equal(out.quant?.[0]?.key, "doneRate");
-  assert.match(out.quant![0]!.text, /^完成率 50\.0%, 上一个 3 天 75\.0%, 低 25\.0 个点, 变差$/);
-  assert.equal(out.quant![0]!.verdict, "bad");
+  // #2041: 分子分母同屏; 两期派活都不到 20 次, 样本太少不下结论
+  assert.equal(out.quant![0]!.text, "完成率 50.0% (1 次完成 / 2 次派活), 上一个 3 天 75.0% (3 次完成 / 4 次派活), 样本太少 (分母不到 20), 不下结论");
+  assert.equal(out.quant![0]!.verdict, "none");
   const n = s.t.sql.exec<{ n: number }>("SELECT count(*) AS n FROM quant_day").one().n;
   assert.equal(n, 5);
   await get(s.t.core, { owner: true });
@@ -175,7 +176,7 @@ test("同口径 (#1736 二期): 起记日 2026-12-27 前的天不记不当基准
   s.put(G1, "a", "replied", now - DAY, now - DAY + MIN);
   const out = await get(s.t.core, { owner: true });
   assert.equal(out.prev, undefined);
-  assert.equal(out.quant![0]!.text, `完成率 100.0%, ${QUANT_NO_BASE}`);
+  assert.equal(out.quant![0]!.text, `完成率 100.0% (1 次完成 / 1 次派活), ${QUANT_NO_BASE}`);
   assert.match(QUANT_NO_BASE, /每日汇总 2026-12-27 起记\), 2027-01-02 起有对照$/);
   assert.equal(s.t.sql.exec<{ n: number }>("SELECT count(*) AS n FROM quant_day").one().n, 1, "只记了 12-27");
 });
