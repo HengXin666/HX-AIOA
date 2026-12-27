@@ -42,9 +42,14 @@ export const relayHosts = (core: Core, grant: CtxGrant) =>
 
 /** GET /ctx/relay: 任何权限的令牌都能问; 回空就是全走 CF。有主机因没收到心跳被筛掉时缓存期取短的。 */
 export async function relay(c: CtxReq): Promise<Response> {
-  const out = await relayHosts(c.core, c.grant);
-  const unsure = c.grant.perms.includes("read") && issuerConns(c.core, c.grant).some((h) => !h.server && !answerable(c.grant, h.server));
-  return json({ hosts: out.hosts, ttlS: unsure ? RELAY_UNSURE_TTL_S : CTX_RELAY_TTL_S } satisfies CtxRelayReply);
+  return json(await relayReply(c.core, c.grant));
+}
+
+/** 直连谁 (GET /ctx/relay 与登录时 ctx/me?relay=1 同一份, #1923): 登录本来就问 CF 一次, 顺带回, 新配置档不再单独问一次。 */
+export async function relayReply(core: Core, grant: CtxGrant): Promise<CtxRelayReply> {
+  const out = await relayHosts(core, grant);
+  const unsure = grant.perms.includes("read") && issuerConns(core, grant).some((h) => !h.server && !answerable(grant, h.server));
+  return { hosts: out.hosts, ttlS: unsure ? RELAY_UNSURE_TTL_S : CTX_RELAY_TTL_S };
 }
 
 const ERR_RELAY_WS = "relay 只走 WS";

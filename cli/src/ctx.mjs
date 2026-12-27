@@ -333,11 +333,13 @@ const SUB = {
     // 登录验证直问 CF: 新令牌或新服务地址, 本档旧的副本主机不一定对得上
     const { relay: _relay, ...base } = p;
     const next = { ...base, server: server.replace(/\/+$/, ""), key: token };
-    const me = await call(next, "GET", `${PATH_CTX}/me`);
+    // relay=1 (#1923): 登录本来就问 CF, 顺带拿回直连谁存进本档, 之后读不再单独问一次 /ctx/relay; 旧服务端不带就照旧第一次读时问
+    const me = await call(next, "GET", `${PATH_CTX}/me?relay=1`);
     // 新容器里用同一个 HXAIOA_HOME 重登同一把令牌 (#659): 令牌照用, 游标留在上次读到的位置, 离开期间的 @ 不丢
     const again = p.server === next.server && p.key === token && Number.isInteger(p.cursor);
     const cursor = again ? p.cursor : me.head;
-    saveProfile(p.name, { server: next.server, token, id: me.id, name: me.name, cursor });
+    const relay = Array.isArray(me.relay?.hosts) ? { relay: { hosts: me.relay.hosts, ttlS: me.relay.ttlS, at: Date.now(), miss: {} } } : {};
+    saveProfile(p.name, { server: next.server, token, id: me.id, name: me.name, cursor, ...relay });
     out(`${again ? "已登录过, 沿用" : "已登录"}外接令牌: ${meLine(me)}\n配置存在 ${ctxPath} (档 ${p.name}), 监听从 #${cursor} 之后开始`);
   },
   async me(p, v) {
