@@ -39,3 +39,15 @@ export function saveState(dir, { history, upTicks, started }) {
     console.error(`历史数据没存上: ${e.message}`);
   }
 }
+
+// 主机卡定时帧要不要发 (#2095): 主机信息 (开机时刻按分钟比), 在线率, 心跳条都没变, 且离上次发不到 maxMs, 就不发 (每一帧都叫醒主 Hub);
+// force (连上, 有人在看) 照发并记下这次
+let hostKey = "";
+let hostAt = 0;
+export function hostDue(f, now, force, maxMs) {
+  const key = JSON.stringify([{ ...f.info, bootAt: Math.round((f.info?.bootAt ?? 0) / 60_000) }, f.avail, f.beats]);
+  if (!force && key === hostKey && now - hostAt < maxMs) return false;
+  hostKey = key;
+  hostAt = now;
+  return true;
+}

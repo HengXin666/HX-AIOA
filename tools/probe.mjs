@@ -2,7 +2,7 @@
 // 懒更新探针: 平时只低频记本地历史, 服务端下发 demand 后才实时推送。
 // 环境变量: AIOA_SERVER (如 https://example.com), AIOA_TOKEN, AIOA_SUBJECT (默认主机名)
 // 告警阈值: AIOA_ALERT_CPU / AIOA_ALERT_MEM (百分比, 默认 90), AIOA_ALERT_TEMP (摄氏度, 默认 85), 设为 0 关闭
-// 主机卡片: AIOA_SNAPSHOT_MIN 分钟发一次快照 (默认 10), AIOA_IP 覆盖显示的 IP
+// 主机卡片: AIOA_SNAPSHOT_MIN 分钟看一次快照 (默认 10, 没变不发, #2095), AIOA_IP 覆盖显示的 IP
 // 终端: AIOA_SHELL=1 才开启 (还要 key 带 probe:shell 权限, App 端每次输入密码), 需要 python3
 // Agent GUI: AIOA_AGENT=1 才加载 probe-agent.mjs (还要 key 带 probe:agent), 直连监听 AIOA_AGENT_LISTEN
 import os from "node:os";
@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { dropSocket, watchLink } from "./probe-link.mjs";
 
 // 与 protocol 的 PROBE_VERSION 同步; 改了探针行为就加一
-const PROBE_VERSION = 19;
+const PROBE_VERSION = 20;
 const HERE = dirname(fileURLToPath(import.meta.url));
 const UPDATER = "probe-update.mjs";
 // 与 probe-update.mjs 的同名常量一致 (开机保护不能依赖它, 它可能还没下载)
@@ -24,7 +24,6 @@ const BOOT_TRIES = 3;
 // 刚更新的新版: 这么久还没连上就退出 (算一次失败); 连上并稳定这么久才算成功
 const BOOT_CONNECT_MS = 90_000;
 const BOOT_STABLE_MS = 30_000;
-
 const IDLE_SAMPLE_MS = 60_000;
 const HISTORY_POINTS = 1440;
 // 历史与在线记录落盘间隔 (退出时也存一次)
@@ -54,7 +53,6 @@ const SEND_PATH = "/api/send";
 const AGENT_UA = "hx-aioa-agent/1";
 const SHELL_ON = process.env.AIOA_SHELL === "1";
 const AGENT_ON = process.env.AIOA_AGENT === "1";
-
 // 自检 (#206): 更新时新版先在 .update/ 里这样跑一次, 只加载开机会加载的模块就退出, 过了才换上
 if (process.env.AIOA_SELFTEST === "1") {
   await import(`./${UPDATER}`);
@@ -278,7 +276,6 @@ const BEAT_SLOT_MS = 24 * 60_000;
 const SLOW_RTT_MS = 1500;
 let rtt = 0;
 let pingAt = 0;
-
 function availability() {
   return upTicks.length ? round((upTicks.filter((t) => t.up).length / upTicks.length) * 100) : 100;
 }
@@ -301,9 +298,11 @@ function beats(now) {
   return out;
 }
 
-function sendHost() {
+// 主机卡定时帧 (#2095): 没变就不发, 最多隔一格心跳补发; 有人在看 (demand) 与连上时照发 (probe-state.mjs hostDue; 模块缺了照旧每次发)
+function sendHost(force = true) {
   const now = Date.now();
-  send({ t: "host", subject, info: hostInfo(), last: history[history.length - 1], avail: availability(), beats: beats(now), beatsAt: now });
+  const f = { t: "host", subject, info: hostInfo(), last: history[history.length - 1], avail: availability(), beats: beats(now), beatsAt: now };
+  if (ws?.readyState === WebSocket.OPEN && (keep?.hostDue?.(f, now, force, BEAT_SLOT_MS) ?? true)) send(f);
 }
 
 function sendPing() {
@@ -363,6 +362,7 @@ function onDemand(frame) {
     return;
   }
   console.log(`有人在看, 每 ${frame.intervalMs}ms 推送`);
+  sendHost();
   send({ t: "metric", subject, points: history, history: true });
   live = setInterval(() => send({ t: "metric", subject, points: [sample()] }), frame.intervalMs);
 }
@@ -496,5 +496,5 @@ if (keep) {
 }
 remember(sample());
 setInterval(tick, IDLE_SAMPLE_MS);
-setInterval(sendHost, SNAPSHOT_MS);
+setInterval(() => sendHost(false), SNAPSHOT_MS);
 connect();
