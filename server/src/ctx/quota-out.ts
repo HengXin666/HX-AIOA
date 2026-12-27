@@ -1,4 +1,4 @@
-import { CAP_AGENT_GATEWAY, CLOUD_AGENT_CODE, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_HOLD_MS, CTX_QUOTA_OUT_LEAF, CTX_RECYCLE_RETRY_MS, markRowsOf, readingOut, recycleFree, type CloudAgentGroupPatch, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, CAP_AGENT_GATEWAY, CLOUD_AGENT_CODE, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_HOLD_MS, CTX_QUOTA_OUT_LEAF, CTX_RECYCLE_RETRY_MS, markRowsOf, readingOut, recycleFree, type CloudAgentGroupPatch, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
 import { cachedAccountQuota } from "../cloud-agent/account-ops";
 import { knownQuota } from "../cloud-agent/quota-known";
 import { bridgedRunning } from "../cloud-agent/bridge-runs";
@@ -14,7 +14,6 @@ import { agentsTouch } from "./agents-touch";
 // 额度用完的记号与移出待命池 (#1158 P3): 读数剩 0 或派活收到 402 的 Agent 标 quotaOut, 不忙且没有有效桥接的移到 未使用/<平台>/额度用完
 // 记号只放内存 (同 quota-watch.ts 的 lastLeft): 全站一个 Hub DO, 换实例丢了, 下一次带额度查列表时读数补上
 const QUOTA_OUT = 402;
-const BRIDGE_KIND = "cloud-user";
 const IDLE_ROOT = CLOUD_AGENT_ROOT_GROUPS[2];
 
 // 颁发人 + 网关 + agentId → 恢复时刻 (毫秒)
@@ -88,7 +87,7 @@ export const recycleCore =
     const { placePatch } = await import("../cloud-agent/workspace");
     const { newGroupId } = await import("./dispatch");
     const svc = hub.of(grant.uid);
-    const bridged = new Set(core.ctx.store.grants(grant.uid).flatMap((g) => (g.kind === BRIDGE_KIND && g.expires > now && g.target?.gateway === gateway && g.target.agentId ? [g.target.agentId] : [])));
+    const bridged = new Set(core.ctx.store.grants(grant.uid).flatMap((g) => (AGENT_KIND_CAPS[g.kind].bridged && g.expires > now && g.target?.gateway === gateway && g.target.agentId ? [g.target.agentId] : [])));
     // 桥接转发不在发送表 (#1360): 在跑的并上 ctx_bridge 里等回调的
     const running = [...(await svc.runs(gateway)).filter((r) => r.status === "running"), ...await bridgedRunning(core, grant.uid, gateway, now)];
     const want = new Set(ids);

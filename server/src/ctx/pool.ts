@@ -1,4 +1,4 @@
-import { agentBridgeOf, agentKey, quotaBlock, withAgentQuota, type CloudQuotaAccount, type CtxGatewayAgent as Row, bridgeGrantOf, betterBridge, bridgeBlocked, bridgeBusy, withBridgesOf, POOL_ERR_STUCK, POOL_ERR_BUSY, POOL_ERR_REFUSED, POOL_HELD, POOL_REUSE_MIN_LEFT_MS, type CtxAgentBridge, type CtxBridgeState, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxGatewayAgent, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, agentBridgeOf, agentKey, quotaBlock, withAgentQuota, type CloudQuotaAccount, type CtxGatewayAgent as Row, bridgeGrantOf, betterBridge, bridgeBlocked, bridgeBusy, withBridgesOf, POOL_ERR_STUCK, POOL_ERR_BUSY, POOL_ERR_REFUSED, POOL_HELD, POOL_REUSE_MIN_LEFT_MS, type CtxAgentBridge, type CtxBridgeState, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxGatewayAgent, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
@@ -10,14 +10,13 @@ import type { CloudAgentService } from "../cloud-agent/service";
 import { accountReading } from "./quota-out";
 
 // 人员池 (#1251): 网关 Agent 行合并颁发人的桥接令牌; 派活命中已接入且空闲的令牌就复用 (改议题范围), 不铸新令牌不换名字
-const BRIDGE_KIND = "cloud-user";
 const GATEWAY_BUSY = "busy";
 type Room = Extract<CtxGrant["scope"], { kind: "room" }>;
 export type Live = { g: CtxGrant; b: CtxAgentBridge; last: Bridge | null };
 
 /** 颁发人没过期的桥接令牌连同状态; 一条 bridgeLatestMany 取完最近一回合。 */
 export function liveBridges(core: Core, uid: string, now: number): Live[] {
-  const mine = core.ctx.store.grants(uid).filter((g) => g.kind === BRIDGE_KIND && !!g.target && g.expires > now && g.scope.kind === "room");
+  const mine = core.ctx.store.grants(uid).filter((g) => AGENT_KIND_CAPS[g.kind].bridged && !!g.target && g.expires > now && g.scope.kind === "room");
   if (!mine.length) return [];
   const last = core.ctx.store.bridgeLatestMany(mine.map((g) => g.id));
   return mine.map((g) => ({ g, b: agentBridgeOf(bridgeGrantOf(g, last.get(g.id) ?? null), now), last: last.get(g.id) ?? null }));

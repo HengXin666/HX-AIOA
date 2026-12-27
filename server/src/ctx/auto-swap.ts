@@ -1,4 +1,4 @@
-import { AUTO_SWAP_MAX, BRIDGE_REASON, CTX_AGENT_NAME_RE, SWAP_ATTEMPT, SWAP_NONE, bridgeJoinLate, dispatchFailCore, swapCandidates, swapDoneTail, swapHandedNote, swapNoneTail, swapPassTail, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, AUTO_SWAP_MAX, BRIDGE_REASON, CTX_AGENT_NAME_RE, SWAP_ATTEMPT, SWAP_NONE, bridgeJoinLate, dispatchFailCore, swapCandidates, swapDoneTail, swapHandedNote, swapNoneTail, swapPassTail, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import { senderUid } from "../bots";
 import type { Core } from "../core";
@@ -14,7 +14,6 @@ import { handoverGrant } from "./workspaces";
 
 // 没开工自动换人 (#1853): 回合落定为没开工 / 开工后没动静, 或接入说明送达后过了报到时限没报到时, 按 ctx swap 同一套候选经切点 agent.dispatch.fail 选接手的,
 // 给它在同一群 / 议题开桥接, 收回原令牌, 它报到时把原派活那条转给它; 换没换成都写进原转发记录的原因与群里一行系统提示
-const BRIDGE_KIND = "cloud-user";
 const DISPATCH = "dispatch";
 // 失败或送达超过这么久的不再自动换: 那件活多半已有人接手或过时
 export const AUTO_SWAP_WINDOW_MS = 12 * 3600_000;
@@ -137,7 +136,7 @@ async function passOn(core: Core, d: SwapDue, mate: Live, seq: number, now: numb
 /** 自动换一把: 同一把同时只换一次 (落定与对账撞上时), 换成了原令牌已收回, 再来就找不到它; 出错只记日志。返回接手的名字。 */
 export async function autoSwap(core: Core, d: SwapDue, now = Date.now()): Promise<string | undefined> {
   const g = d.g;
-  if (swapping.has(g.id) || g.kind !== BRIDGE_KIND || !g.target || g.scope.kind !== "room" || g.expires <= now) return undefined;
+  if (swapping.has(g.id) || !AGENT_KIND_CAPS[g.kind].bridged || !g.target || g.scope.kind !== "room" || g.expires <= now) return undefined;
   swapping.add(g.id);
   try {
     return await swapOnce(core, d, now);

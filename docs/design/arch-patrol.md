@@ -29,7 +29,7 @@ JSON 顶层: `meta` (`schema: 4`, 生成时间, git HEAD, 列文件方式), `met
 | 字段 | 含义 | 测法 (完整一句见 JSON 的 `how`) |
 | --- | --- | --- |
 | `agent.productBranches` | 按产品 / 模型 / 公司写死的分支 | src 去注释后按行数 `sessionViaOf(` `harkClassOf(` `isManual(` `MANUAL_PRODUCTS` `origin` 与 `"hark"` `hark_forbidden` `^hark_` 与 `via` 和 manual/gateway 比较; `kind` `product` `instance` `brand` 与协议产品表里的名字比较 (`byName`); 安卓 proto/main/pages 的同类写法 (`android`); 去掉定义行, import 与生成物 (三项 agent 指标都不扫 `.gen.`) |
-| `agent.kindBranches` | 按 Agent 种类写死的分支 | TS `(kind\|k) === "local\|cloud-user\|cloud-poll"` 与 `family ===` (只认看得到种类的文件, 不与上项重复); 安卓 main/java 的 `AgentKind.X` 与 `family == AgentFamily.` |
+| `agent.kindBranches` | 按 Agent 种类写死的分支 | TS `(kind\|k) === "local\|cloud-user\|cloud-poll"` (种类名写左边也算), 同文件里存了种类名的常量参与比较 (`const BRIDGE_KIND = "cloud-user"; g.kind === BRIDGE_KIND`, 单列 `viaAlias`, #1144) 与 `family ===` (只认看得到种类的文件, 不与上项重复); 安卓 main/java 的 `AgentKind.X` 与 `family == AgentFamily.` |
 | `agent.adapterRegistry` | 按产品多态的 adapter | `AgentAdapter` 接口 / 实现类 / `abstract class *Agent*` 个数 |
 | `aop.points` `aop.contracted` | 切点总数, 带协议契约的数与比例 | 协议 `AOP_POINTS`, 服务端 `GrantPoints`, CLI `POINT_*` 取并集; 契约 = 在 `AOP_POINTS` (含按域拆出的 `protocol/src/v1/aop-points-*.ts` 块) |
 | `aop.runCalls` | 通用切面运行时的调用 | `aop.run(` 次数 (#1168 起服务端切点全部经 `aop.run`) |
