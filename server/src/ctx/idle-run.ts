@@ -1,4 +1,4 @@
-import { BOARD_GROUP, CTX_MENTION_PREFIX, IDLE_SOURCE, TODO_PLUGIN, boardItemOf, ctxMention, type CtxIdleItem, type CtxIdleScan } from "@hx-aioa/protocol";
+import { BOARD_GROUP, CTX_MENTION_PREFIX, IDLE_LOG_MAX, IDLE_SOURCE, TODO_PLUGIN, boardItemOf, ctxMention, type CtxIdleItem, type CtxIdleRound, type CtxIdleScan, type CtxIdleSent } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { aop } from "../aop/run";
 import type { Core } from "../core";
@@ -15,6 +15,9 @@ import { liveBridges } from "./pool";
 
 // 无人干活对账 (#1783): 搭半小时 cron, 判卡点经切点 ctx.idle.scan, 送达经 ctx.idle.alert; 去重记录一条 DO KV, 只在送了提醒时写
 const KEY_SENT = "idle_watch_sent";
+/** 送达簿 (#1918): 最近 IDLE_LOG_MAX 轮对账送了什么, 发给谁, 没送的为什么; 新的在前。 */
+export const IDLE_LOG_KEY = "idle_watch_log";
+const BY_CRON = "cron";
 const PERM = "dispatch";
 const BRIDGE_KIND = "cloud-user";
 const GH_CHUNK = 40;
@@ -80,33 +83,53 @@ export const scanCore =
     return idleJudge({ now, topics, bridges, fails: failRows(core, uid), board, closed: await ghClosed(core, keys), dispatchers, leadRoom });
   };
 
-/** ctx.idle.alert 的 core: 以 "调度提醒" 的身份在群里发一条静音消息, 只 @ 调度方 (不推送, 不私聊主人)。 */
+/** ctx.idle.alert 的 core: 以 "调度提醒" 的身份在群里发一条静音消息, 只 @ 调度方 (不推送, 不私聊主人); 回消息 seq 进送达簿。 */
 export const alertCore =
   (core: Core) =>
   async ({ uid, room, to, text }: P<"ctx.idle.alert">["in"]): Promise<P<"ctx.idle.alert">["out"]> => {
     const input = messageInput({ text });
     if (typeof input === "string") return { sent: false };
-    await core.pipeline.fromInput({ ...input, channel: room, mentions: to }, { source: { ...IDLE_SOURCE }, sourceInfo: null, by: uid }, ROUTE);
-    return { sent: true };
+    const ev = await core.pipeline.fromInput({ ...input, channel: room, mentions: to }, { source: { ...IDLE_SOURCE }, sourceInfo: null, by: uid }, ROUTE);
+    return { sent: true, seq: ev?.seq ?? 0 };
   };
 
-/** cron 调: 判卡点, 去重, 按群各送一条; 返回送了几个群。 */
-export async function idleWatch(core: Core, storage: DurableObjectStorage, now = Date.now()): Promise<number> {
+export type IdleOpt = { by?: string; force?: boolean };
+
+/** 跑一轮对账: 判卡点, 去重 (force 跳过), 按群各送一条, 这一轮写进送达簿并返回。 */
+export async function idleRound(core: Core, storage: DurableObjectStorage, now = Date.now(), opt: IdleOpt = {}): Promise<CtxIdleRound> {
   const uid = core.users.ownerId();
   // 先自动换掉没报到超时与没开工的 (#1853), 换完再判卡点, 提醒里就是换过之后的样子
   await swapLate(core, uid, now).catch((e: unknown) => console.warn("对账自动换人失败:", e));
   const scan = await aop.run(core, "ctx.idle.scan", { uid, now }, scanCore(core));
-  const { due, sent } = idleDue(scan.items, (await storage.get<Record<string, number>>(KEY_SENT)) ?? {}, now);
-  if (!due.length) return 0;
+  const before = (await storage.get<Record<string, number>>(KEY_SENT)) ?? {};
+  const { due, sent } = idleDue(scan.items, opt.force ? {} : before, now);
+  const dueKeys = new Set(due.map((i) => i.key));
+  const round: CtxIdleRound = {
+    at: now,
+    by: opt.by ?? BY_CRON,
+    force: !!opt.force,
+    items: scan.items.length,
+    sent: [],
+    skipped: [
+      ...scan.items.filter((i) => !dueKeys.has(i.key)).map((i) => ({ key: i.key, room: i.room, ...(i.topic ? { topic: i.topic } : {}), why: "dedupe" as const })),
+      ...(scan.noTo ?? []).map((i) => ({ key: i.key, room: i.room, ...(i.topic ? { topic: i.topic } : {}), why: "no_dispatcher" as const })),
+    ],
+  };
   const byRoom = new Map<string, CtxIdleItem[]>();
   for (const i of due) byRoom.set(i.room, [...(byRoom.get(i.room) ?? []), i]);
-  let n = 0;
   for (const [room, items] of byRoom) {
     const to = [...new Set(items.flatMap((i) => i.to))];
     const names = to.map((m) => core.ctx.store.grant(m.slice(m.indexOf(":") + 1))?.name ?? m);
     const out = await aop.run(core, "ctx.idle.alert", { uid, room, to, items, text: idleText(names, items, scan.idleAll) }, alertCore(core));
-    if (out.sent) n++;
+    if (out.sent) round.sent.push({ room, seq: out.seq ?? 0, to: names, keys: items.map((i) => i.key) } satisfies CtxIdleSent);
   }
-  await storage.put(KEY_SENT, sent);
-  return n;
+  if (due.length) await storage.put(KEY_SENT, opt.force ? { ...before, ...sent } : sent);
+  const log = (await storage.get<CtxIdleRound[]>(IDLE_LOG_KEY)) ?? [];
+  await storage.put(IDLE_LOG_KEY, [round, ...log].slice(0, IDLE_LOG_MAX));
+  return round;
+}
+
+/** cron 调: 跑一轮, 返回送了几个群。 */
+export async function idleWatch(core: Core, storage: DurableObjectStorage, now = Date.now()): Promise<number> {
+  return (await idleRound(core, storage, now)).sent.length;
 }

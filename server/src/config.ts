@@ -14,7 +14,7 @@ export class Config {
   // 提示词覆盖 (#313): 自己一个 KV 键, Hub 启动时 load
   readonly prompts: PromptStore;
 
-  constructor(private readonly storage: DurableObjectStorage) {
+  constructor(readonly storage: DurableObjectStorage) {
     this.prompts = new PromptStore(storage);
   }
 

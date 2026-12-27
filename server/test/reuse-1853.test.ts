@@ -110,7 +110,7 @@ test("#1853 无人干活提醒列空闲可点名的 (本议题在前, 同群, �
   const by = new Map(r.items.map((i) => [i.topic, i]));
   assert.match(by.get(1)!.text, /; 空闲可点名: 乙 \(议题 #1\), 甲 \(议题 #2\), 丙 \(群里待命\)$/);
   assert.match(by.get(4)!.text, /议题里没有接入的 Agent; 空闲可点名: 甲 \(议题 #2\), 乙 \(议题 #1\), 丙 \(群里待命\)$/);
-  assert.equal(by.get(4)!.key, "idle:4:议题里没有接入的 Agent", "名单不进去重键");
+  assert.equal(by.get(4)!.key, "idle:4:议题里没有接入的 Agent:可点名", "名单不进去重键, 只记有无可点名 (#1918)");
   const many = Array.from({ length: IDLE_SPARE_MAX + 2 }, (_, i) => bridge(`人${i}`, 9, "idle"));
   const m = idleJudge(facts({ topics: [topic(4)], bridges: many })).items[0]!.text;
   assert.equal(m.split("空闲可点名: ")[1]!.split(", ").length, IDLE_SPARE_MAX);
