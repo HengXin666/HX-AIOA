@@ -80,6 +80,14 @@ class AgentKindsTest {
             assertTrue(row in ts, "AGENT_KINDS.${k.wire} 与协议不一致")
         }
         assertEquals(listOf("本地 Agent", "云 Agent · 用户触发", "云 Agent · 定时巡群"), AgentKind.entries.map { it.title })
+        // 种类能力 (#1144): 拿群密钥, 接网关账号, 接工作区照协议 AGENT_KIND_CAPS, 页面与接入表只读这些字段
+        AgentKind.entries.forEach { k ->
+            val key = if ('-' in k.wire) "\"${k.wire}\"" else k.wire
+            val caps = "$key: { family: \"${k.family.wire}\", key: ${k.key}, scoped: ${!k.key}, bridged: ${k.bridged}, workspace: ${k.workspace}"
+            assertTrue(caps in ts, "AGENT_KIND_CAPS.${k.wire} 与协议不一致")
+        }
+        AgentFamily.entries.forEach { f -> CloudMode.entries.forEach { m -> assertEquals(f, AgentKind.of(f, m).family) } }
+        assertEquals(AgentKind.CLOUD_POLL, AgentKind.cloud(CloudMode.POLL))
         val products = CtxProduct.entries.joinToString(", ") { "\"${it.wire}\"" }
         assertTrue("CTX_PRODUCTS = [$products] as const" in protocol("ctx.ts"), "CtxProduct 与协议不一致")
         CtxProduct.entries.forEach { p -> assertTrue("  ${p.wire}: \"${p.title}\"," in protocol("ctx.ts"), "CTX_PRODUCT_TITLE.${p.wire} 与协议不一致") }

@@ -1,6 +1,7 @@
 import { ROOM_INVITE_PREFIX, type ChatPatch, type RoomRole } from "@hx-aioa/protocol";
 import { randomSecret, sha256 } from "./auth";
-import { placeChanged, placeGen, projectTables } from "./projects/schema";
+import { MEMBER_SNAP, placeChanged, placeGen, projectTables } from "./projects/schema";
+import { snapDrop, snapGet, snapPut } from "./schema";
 import { ensureColumns } from "./schema";
 
 type MemberRow = { grp: string; member: string; role: string; joined: number; prefs: string | null };
@@ -22,6 +23,8 @@ const ALL = `SELECT * FROM (${merged("1", "1")}) ORDER BY joined, member`;
 // 按群 / 按人合并 (#1563): 走 room_member 主键与 room_member_by_user, chat_place 主键与 chat_place_by_project, project_member 两个索引; 绑 (键, 键, 主人)
 const BY_GRP = `SELECT * FROM (${merged("grp = ?", "p.channel = ?")}) ORDER BY joined, member`;
 const BY_UID = `SELECT * FROM (${merged("member = ?", "m.member = ?")}) ORDER BY joined, member`;
+type MemberSnap = { owner: string; rows: Membership[] };
+const isMemberSnap = (v: unknown): v is MemberSnap => typeof v === "object" && v !== null && typeof (v as MemberSnap).owner === "string" && Array.isArray((v as MemberSnap).rows);
 const copy = (m: Membership): Membership => ({ ...m, prefs: { ...m.prefs } });
 
 // 多人群的成员与邀请, 与消息同在主库; 主键都以 grp 开头, 按群查走索引
@@ -49,14 +52,30 @@ export class RoomStore {
   private all(): Membership[] {
     const gen = placeGen(this.sql);
     const owner = this.owner();
-    if (this.cache?.gen !== gen || this.cache.owner !== owner) this.cache = { gen, owner, rows: this.sql.exec<MemberRow>(ALL, owner).toArray().map(toMembership) };
-    return this.cache.rows;
+    if (this.cache?.gen === gen && this.cache.owner === owner) return this.cache.rows;
+    // 冷实例 (#2010): 先读整份快照 1 行; 没有 (从没算过, 或结构写过已作废) 才整表合并, 读完写回
+    let rows = this.fromSnap(gen, owner);
+    if (!rows) snapPut(this.sql, MEMBER_SNAP, { owner, rows: (rows = this.sql.exec<MemberRow>(ALL, owner).toArray().map(toMembership)) } satisfies MemberSnap);
+    this.cache = { gen, owner, rows };
+    return rows;
+  }
+
+  // 整份快照 (#2010): 同一结构版本只读一次, 没有就记下, 按键单查照旧 (#1563)
+  private snapMiss = -1;
+  private fromSnap(gen: number, owner: string): Membership[] | null {
+    if (this.snapMiss === gen) return null;
+    const s = snapGet(this.sql, MEMBER_SNAP, isMemberSnap);
+    if (s?.owner === owner) return s.rows;
+    this.snapMiss = gen;
+    return null;
   }
 
   private by(kind: "grp" | "uid", key: string): Membership[] {
     const gen = placeGen(this.sql);
     const owner = this.owner();
     if (this.cache?.gen === gen && this.cache.owner === owner) return this.cache.rows.filter((m) => (kind === "grp" ? m.grp : m.member) === key);
+    const snap = this.fromSnap(gen, owner); // 有整份快照就整份装上 (1 行), 之后都从内存答
+    if (snap) return (this.cache = { gen, owner, rows: snap }).rows.filter((m) => (kind === "grp" ? m.grp : m.member) === key);
     if (this.keyed?.gen !== gen || this.keyed.owner !== owner) this.keyed = { gen, owner, grp: new Map(), uid: new Map() };
     const map = this.keyed[kind];
     let rows = map.get(key);
@@ -134,6 +153,9 @@ export class RoomStore {
     const gen = placeGen(this.sql);
     const live = [...(this.cache?.gen === gen ? this.cache.rows : []), ...(this.keyed?.gen === gen ? [...(this.keyed.grp.get(grp) ?? []), ...(this.keyed.uid.get(uid) ?? [])] : [])];
     for (const hit of live) if (hit.grp === grp && hit.member === uid) hit.prefs = { ...next };
+    // 整份快照 (#2010): 整份在内存就就地写回, 不在就作废
+    if (this.cache?.gen === gen && this.cache.owner === this.owner()) snapPut(this.sql, MEMBER_SNAP, { owner: this.cache.owner, rows: this.cache.rows } satisfies MemberSnap);
+    else snapDrop(this.sql, MEMBER_SNAP);
     return next;
   }
 
