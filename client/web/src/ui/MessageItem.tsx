@@ -1,3 +1,4 @@
+import { useChatInfoLook } from "./chat/ui25810/look";
 import { flowConfirmOf, navHref, parseMsgCard, parseProgressCard, type RoomRole } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
@@ -117,6 +118,8 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const turn = !!card?.face;
   // 议题卡与结论卡 (#832): 画成卡, 不画气泡; 头部写 "开了议题" / "结了议题"; 已结的卡 (#1086 群流只留它) 写 "开的议题已结", 名字仍是开议题的人
   const tk = topicKind(m);
+  // #25810: 卡上已有状态 (已结 / 进行中), 名字后不再写 "开的议题已结" 这类话, 只留名字与时间; now 版式照旧
+  const infoLook = useChatInfoLook();
   const topic = tk ? topicOf(m) : undefined;
   const opener = tk === "card" ? topicOpenerMsg(m, topic) : null;
   const shown = opener?.source.name ?? name;
@@ -182,7 +185,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
               {tag}
             </Badge>
           )}
-          {tk && <span>{tk === "end" ? "结了议题" : topic?.status === "open" ? "开了议题" : "开的议题已结"}</span>}
+          {tk && infoLook === "now" && <span>{tk === "end" ? "结了议题" : topic?.status === "open" ? "开了议题" : "开的议题已结"}</span>}
           <span title={flat ? fullTime(m.ts) : undefined}>{absolute ? fullTime(m.ts) : shortTime(m.ts)}</span>
         </>
       }

@@ -9,6 +9,9 @@ import { KitSegment } from "../kit";
 import { TopicRefPreview } from "./TopicRefPreview";
 import { ExtLinkPreview } from "./ExtLinkPreview";
 import { TurnLayoutPreview } from "./TurnLayoutPreview";
+import { CHAT_INFO_LOOKS, CHAT_INFO_LOOK_TEXT, chatInfoLookOf, type ChatInfoLook } from "../../core/appearance";
+import { setChatInfoLook } from "../chat/ui25810/look";
+import { InfoLookPreview } from "../chat/ui25810/InfoLookPreview";
 
 const MODES: { value: ThemeMode; label: string }[] = [
   { value: "light", label: "浅色" },
@@ -36,6 +39,7 @@ const Swatch = ({ color }: { color?: string }) => <span aria-hidden className="s
 export default function Look() {
   const { mode, setMode, skin, setSkin } = useTheme();
   const user = useAppearance();
+  const infoV = chatInfoLookOf(user);
   return (
     <>
       <Group title="明暗">
@@ -91,6 +95,11 @@ export default function Look() {
           <TurnLayoutPreview value={turnLayoutPref(user)} />
         </Group>
       </div>
+      {/* #25810: 群头 / 议题卡 / Agent 状态条的版式, 默认卡片; 选回默认就不存 */}
+      <Group title="群聊信息">
+        <Choice value={infoV} set={(v) => setChatInfoLook(v as ChatInfoLook)} items={CHAT_INFO_LOOKS.map((k) => ({ value: k, label: CHAT_INFO_LOOK_TEXT[k] }))} />
+        <InfoLookPreview look={infoV} />
+      </Group>
       <Group title="强调色">
         <Choice
           value={user.accent ?? DEFAULT}

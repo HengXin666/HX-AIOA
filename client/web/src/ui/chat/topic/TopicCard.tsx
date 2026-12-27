@@ -7,6 +7,8 @@ import { textOf, type Message } from "../../../core/chats";
 import { TOPIC_TONE, topicCount, topicFace, topicStatusText } from "../../../core/topic-model";
 import { KitAgentCard, KitRow, KitRowGroup } from "../../kit";
 import { shortTime } from "../../ChatList";
+import { useChatInfoLook } from "../ui25810/look";
+import { TopicResult } from "../ui25810/TopicResult";
 import { topicHref, TOPIC_POINT, topicPeople, topicPeopleCount, topicWhen, WhoStack } from "./parts";
 
 /**
@@ -19,6 +21,14 @@ export function TopicCard({ topic: t, kind, folded }: { m: Message; topic: Topic
   // 议题卡这条本身是系统 "议题" 发的, 不算参与者 (#864)
   const people = topicPeople(t, folded);
   const status = kind === "end" ? (t.status === "open" ? "done" : t.status) : t.status;
+  // #25810 效果图: 版式不是 now (线上现状) 时换 KitTopicResult; 收进来的消息折叠照旧只在进行中卡
+  const look = useChatInfoLook();
+  if (look !== "now")
+    return (
+      <div className="w-[26rem] max-w-full" data-point={TOPIC_POINT.card} data-topic={t.id} data-topic-kind={kind} data-info-look={look}>
+        <TopicResult topic={t} status={status} people={people} kind={kind} look={look} go={face.go} />
+      </div>
+    );
   return (
     <div className="w-[26rem] max-w-full" data-point={TOPIC_POINT.card} data-topic={t.id} data-topic-kind={kind}>
       <KitAgentCard
