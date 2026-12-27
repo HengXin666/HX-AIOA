@@ -52,7 +52,7 @@ object Avatars {
     }
 
     suspend fun load(context: Context, id: String): ImageBitmap? = mem.get(id) ?: withContext(Dispatchers.IO) {
-        AvatarFiles.bytes(context, id)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()?.also { mem.put(id, it) }
+        AvatarFiles.bytes(context, id)?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap()?.also { AvatarMotion.note(it, b) } }?.also { mem.put(id, it) }
     }
 
     /** 自己刚传上去的图 (#142 自选图标): 直接存进本地, 显示时不用再下载一次。 */

@@ -127,7 +127,8 @@ fun KitAvatarEdit(
     Box(modifier.size(size).then(touch), contentAlignment = Alignment.Center) {
         val o = opt
         if (o != null) Image(o.img.preview, label, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
-        else KitAvatar(seed, size, face)
+        // 动图头像在这里动 (#2190, 同 Web KitAvatarEdit play); 列表里同一张画首帧加 GIF 标
+        else KitAvatar(seed, size, face, play = true)
         if (saving) {
             Box(Modifier.size(size).clip(CircleShape).background(c.scrim.copy(alpha = SCRIM_ALPHA)))
             val p = progress
