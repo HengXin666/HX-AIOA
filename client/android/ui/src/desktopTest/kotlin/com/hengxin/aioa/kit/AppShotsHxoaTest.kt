@@ -182,6 +182,8 @@ class AppShotsHxoaTest {
     // 回执监听 (#1222): 云 Agent 页右上 铃 打开; 表 (订阅中, 漏发, 没人听, 合计行), 空, 读失败, 在读; 深浅两套
     @Test fun 回执监听() { for (d in listOf(true, false)) shot("50-ca-receipt-stats", d) { ReceiptShot(ReceiptStatsUi(RECEIPTS)) } }
     @Test fun 回执监听空() { for (d in listOf(true, false)) shot("50-ca-receipt-stats-empty", d) { ReceiptShot(ReceiptStatsUi(RECEIPTS.copy(agents = emptyList()))) } }
+    // #1736 二期: 判定刚上线, 窗口里只剩没判定的回合 (线上 2026-12-26 23:49 UTC 的真数 888)
+    @Test fun 回执监听只剩未判定() { for (d in listOf(true, false)) shot("50-ca-receipt-stats-unjudged", d) { ReceiptShot(ReceiptStatsUi(RECEIPTS.copy(agents = emptyList(), totals = com.hengxin.aioa.proto.ReceiptTotals(0, 0, 0L, 0, 0, unjudged = 888)))) } }
     @Test fun 回执监听读失败() { for (d in listOf(true, false)) shot("50-ca-receipt-stats-error", d) { ReceiptShot(ReceiptStatsUi(null, "服务端没有回应 (502)")) } }
     @Test fun 回执监听在读() { for (d in listOf(true, false)) shot("50-ca-receipt-stats-loading", d) { ReceiptShot(ReceiptStatsUi(null)) } }
     @Test fun 回执监听多行() = shot("50-ca-receipt-stats-many") { ReceiptShot(ReceiptStatsUi(RECEIPTS.copy(agents = List(30) { i -> RECEIPTS.agents[i % RECEIPTS.agents.size].copy(agent = "ctx:$i") }))) }

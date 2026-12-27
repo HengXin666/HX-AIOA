@@ -2,16 +2,22 @@ import { quotaErrorLike } from "./agent-quota";
 import { BRIDGE_REASON, refusalOf } from "./agent-pool";
 import { API_V1 } from "./constants";
 import { MENTION_REASON } from "./ctx";
-import { quantLine, type QuantLine } from "./quant";
+import { QUANT_NO_BASE, quantLine, type QuantLine } from "./quant";
 
 // 派活没接成的原因 (#1294): 回合落定出错时分四类记, 总览与人员池按类计数给名单, 拒接过的人不再派; 切点 dispatch.fail.classify 的 core
 
 export const DISPATCH_FAIL_KINDS = ["policy_refused", "no_workspace", "no_quota", "timeout"] as const;
 export type DispatchFailKind = (typeof DISPATCH_FAIL_KINDS)[number];
 export const DISPATCH_FAIL_LABEL: Record<DispatchFailKind, string> = { policy_refused: "策略拒接", no_workspace: "工作区没开", no_quota: "没额度", timeout: "超时没回应" };
-/** 拒接类: 它自己说不接, 标出来且选人闸门不再选, 不随令牌过期解除。 */
-export const DISPATCH_REFUSED_KINDS: readonly DispatchFailKind[] = ["policy_refused", "no_workspace"];
+/**
+ * 拒接类: 它自己说不接, 标出来且选人闸门不再选, 不随令牌过期解除。
+ * 工作区没开不在里面 (#2024): 那是回复字眼, 不是连通的证据 (#27878 一份报告里写了 "工作区没开" 就把本人判成拒接); 照记次数, 能不能派只看自检 (wsBlockOf)。
+ */
+export const DISPATCH_REFUSED_KINDS: readonly DispatchFailKind[] = ["policy_refused"];
 export const dispatchRefused = (k: DispatchFailKind): boolean => DISPATCH_REFUSED_KINDS.includes(k);
+/** 从回复字眼认出的两类 (declineOf 给的): 存量复核按现规则重判它们。 */
+export const DISPATCH_DECLINE_KINDS: readonly DispatchFailKind[] = ["policy_refused", "no_workspace"];
+const fromDecline = (k: DispatchFailKind): boolean => DISPATCH_DECLINE_KINDS.includes(k);
 export const DISPATCH_REFUSED_MARK = "已拒接 · 不再派";
 export const DISPATCH_REFUSED_TAG = "拒接";
 export const DISPATCH_FAILS_TITLE = "派活没接成";
@@ -23,8 +29,8 @@ export const DISPATCH_SAID_MAX = 200;
 // 一人一类一行: count 是累计次数, at / said / room / seq / topic 是最后一次 (seq 是原话那条消息, 超时没有原话时是派活那条 @)
 export type DispatchFailRow = { gateway: string; agentId: string; accountId?: string; name: string; kind: DispatchFailKind; count: number; at: number; said: string; room: string; seq: number; topic?: number };
 // counts (#1736): 近 3 天看得到的群里四类各几次, 与调度统计同一份转发行, 同一分类 bridgeFailKind; rows[].count 仍是这人这一类的累计
-// win: total 没接成 (= 调度统计的失败 + 超时), other 失败里认不出四类的 (网络, 发送, 令牌失效); prev 上一个 3 天的 total (每日汇总), 没记全不带
-export type DispatchFailWindow = { since: number; windowMs: number; total: number; other: number; prev?: number };
+// win: total 没接成 (= 调度统计的失败 + 超时), sent 同窗口的派活 (分母, 同调度统计), other 失败里认不出四类的 (网络, 发送, 令牌失效); prev 上一个 3 天的没接成与派活 (每日汇总), 没记全不带
+export type DispatchFailWindow = { since: number; windowMs: number; total: number; sent: number; other: number; prev?: { total: number; sent: number } };
 export type DispatchFails = { rows: DispatchFailRow[]; counts: Record<DispatchFailKind, number>; now: number; win?: DispatchFailWindow; quant?: QuantLine[] };
 /** 人员池行上的拒接标记 (CtxGatewayAgent.refused)。 */
 export type CtxAgentRefused = { kind: DispatchFailKind; at: number; said: string };
@@ -73,10 +79,10 @@ export function declineOf(reply: string): { kind: DispatchFailKind; why: string;
 const policyWhy = (said: string) => `它回复拒绝接活 ("${said.slice(0, SAID_CLIP)}${said.length > SAID_CLIP ? "…" : ""}"), 宿主不接外部派活, 请接入它的人检查后再用`;
 
 /** 存量复核 (#1840): 按现规则重判一条拒接记录, 给新类别 (不再算拒接给 undefined); 与 declineMislabeled 不同, 交付 / 进度 / 策略记错类也改。 */
-export const declineRecheck = (kind: DispatchFailKind, said: string): DispatchFailKind | undefined => (dispatchRefused(kind) ? declineOf(said)?.kind : kind);
+export const declineRecheck = (kind: DispatchFailKind, said: string): DispatchFailKind | undefined => (fromDecline(kind) ? declineOf(said)?.kind : kind);
 
 /** 存量复核 (#1328): 记成拒接类的原话只是提到分类名或报计数, 按现规则已不算这一类, 该清掉。 */
-export const declineMislabeled = (kind: DispatchFailKind, said: string): boolean => dispatchRefused(kind) && new RegExp(LABEL_RE.source).test(said) && declineOf(said)?.kind !== kind;
+export const declineMislabeled = (kind: DispatchFailKind, said: string): boolean => fromDecline(kind) && new RegExp(LABEL_RE.source).test(said) && declineOf(said)?.kind !== kind;
 
 const TIMEOUT_REASONS: readonly string[] = [MENTION_REASON.timeout, BRIDGE_REASON.unstarted, BRIDGE_REASON.stalled];
 
@@ -106,5 +112,10 @@ export const dispatchFailTotal = (d: Pick<DispatchFails, "counts" | "win">): num
 /** 每人一行的次数是这人这一类的累计, 写明 "累计", 和近 3 天的计数分开。 */
 export const dispatchFailCountText = (n: number): string => `累计 ${n} 次`;
 
-/** 可比的一行 (#1736): 近 3 天没接成次数比上一个 3 天, 越少越好。 */
-export const dispatchFailQuant = (w: DispatchFailWindow): QuantLine[] => [quantLine({ key: "missed", label: "近 3 天没接成", value: w.total, unit: "count", better: "down", suffix: " 次", ...(w.prev === undefined ? {} : { base: { label: "上一个 3 天", value: w.prev } }) })];
+export const DISPATCH_PREV_LABEL = "上一个 3 天";
+// 派活的归一口径 (#1736 重做): 分母一律是窗口里的派活次数 (每次派活), 两期派活量差得多时不比; 调度统计与派活没接成共用
+export const DISPATCH_PER = { denUnit: "次派活", denName: "派活量" } as const;
+
+/** 一行 (#1736 重做): 没接成率 = 没接成 / 派活, 分子分母同屏, 不再比次数总量; 上一个 3 天只在派活量差不多时比。 */
+export const dispatchFailQuant = (w: DispatchFailWindow): QuantLine[] =>
+  w.sent ? [quantLine({ key: "missed", label: "近 3 天没接成率", kind: "rate", better: "down", numUnit: "次没接成", ...DISPATCH_PER, cur: { num: w.total, den: w.sent }, ...(w.prev ? { base: { label: DISPATCH_PREV_LABEL, frac: { num: w.prev.total, den: w.prev.sent } } } : {}) }, QUANT_NO_BASE)] : [];

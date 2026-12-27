@@ -4,7 +4,7 @@ import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Textarea } from "@hx/ui/ui/textarea";
-import { AG_INSTANCE_KINDS } from "@hx-aioa/protocol";
+import { AG_INSTANCE_KINDS, AG_INSTANCE_PRESETS } from "@hx-aioa/protocol";
 import { useState } from "react";
 import { kitToast } from "../../../kit/feedback";
 import { conn } from "../../../../agentgui/conns";
@@ -15,12 +15,7 @@ import { ClientGuide } from "./ClientGuide";
 import { Section } from "./Row";
 
 // 预设: 首次启动探针也会写入, 这里方便再加一个同类实例
-const PRESETS: Omit<Instance, "id">[] = [
-  { name: "Claude Code", kind: "claude", cmd: "npx", args: ["-y", "@agentclientprotocol/claude-agent-acp"] },
-  { name: "Codex", kind: "codex", cmd: "npx", args: ["-y", "@agentclientprotocol/codex-acp"] },
-  { name: "DSH", kind: "dsh", cmd: "npx", args: ["-y", "@openma/deepseek-harness-acp"] },
-  { name: "OMP", kind: "omp", cmd: "omp", args: ["acp"] },
-];
+const PRESETS: Omit<Instance, "id">[] = Object.entries(AG_INSTANCE_PRESETS).map(([kind, p]) => ({ name: p.name, kind: kind as Instance["kind"], cmd: p.cmd, args: [...p.args] }));
 const blank = (): Instance => ({ id: "", name: "", kind: "custom", cmd: "", args: [] });
 // 实例的能力开关 (没写 = 开): 探针按它声明 fs / terminal, 关掉的请求也不接
 const CAPS: { key: "fs" | "terminal"; label: string }[] = [

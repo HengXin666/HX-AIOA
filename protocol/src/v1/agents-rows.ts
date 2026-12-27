@@ -2,9 +2,10 @@
 import { bridgeBusy, type CtxAgentBridge } from "./agent-pool";
 import { quotaErrorLike, QUOTA_LOW_PERCENT, QUOTA_OUT_PERCENT } from "./agent-quota";
 import { CTX_DISPATCH_NO_PLATFORM, CTX_QUOTA_OUT_HOLD_MS, CTX_QUOTA_OUT_LEAF, type CtxBridgeRow, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "./ctx";
-import { ctxBridgeState } from "./ctx-bridges";
+import { ctxBridgeState, type CtxBridgeInfo, type CtxBridges } from "./ctx-bridges";
 import type { CtxGrantSwap } from "./agent-swap";
 import type { CtxAgentRefused } from "./dispatch-fail";
+import { wsBlockOf } from "./ws-ready";
 import { cloudAgentBusy, isLocalLockedAgent } from "./cloud-agent-shape";
 import { CLOUD_AGENT_ROOT_GROUPS, type CloudAgentWorkspace, type CloudQuotaAccount } from "./plugin-cloud-agent";
 import { cloudQuotaLeft } from "./plugin-cloud-agent-account";
@@ -72,12 +73,30 @@ export function gatewayRowsOf(gw: { id: string; name: string }, ws: CloudAgentWo
 }
 
 /** 桥接令牌合成人员池要的那几样: 报到, 送达, 最近使用, 所在群与议题, 最近一回合。 */
-export type AgentsBridgeGrant = { id: string; name: string; gateway: string; agentId: string; room: string; topic?: number; joined?: number; delivered?: number; used?: number; expires: number; noWorkspace?: true; autoSwap?: { at: number; why: string }; last: CtxBridgeRow | null };
+export type AgentsBridgeGrant = { id: string; name: string; gateway: string; agentId: string; room: string; topic?: number; joined?: number; delivered?: number; used?: number; expires: number; wsBlock?: string; wsFailed?: true; autoSwap?: { at: number; why: string }; last: CtxBridgeRow | null };
+
+/** 工作区判据 (#2024) 折成合成要的两样: 不通的原因, 和它是不是自检真没过。 */
+function wsOf(g: Pick<CtxGrant, "workspace" | "wsCheck">): { wsBlock?: string; wsFailed?: true } {
+  const wsBlock = wsBlockOf(g);
+  return wsBlock ? { wsBlock, ...(g.wsCheck && !g.wsCheck.ok ? { wsFailed: true as const } : {}) } : {};
+}
 
 /** 人员池合成要的令牌字段 (主 DO 与读副本镜像同一份); 要有接入目标且是单群范围。 */
 export function bridgeGrantOf(g: CtxGrant & CtxGrantSwap, last: CtxBridgeRow | null): AgentsBridgeGrant {
   const s = g.scope as Extract<CtxGrant["scope"], { kind: "room" }>;
-  return { id: g.id, name: g.name, gateway: g.target!.gateway, agentId: g.target!.agentId, room: s.channel, ...(s.topic ? { topic: s.topic } : {}), ...(g.joined ? { joined: g.joined } : {}), ...(g.delivered ? { delivered: g.delivered } : {}), ...(g.used ? { used: g.used } : {}), expires: g.expires, ...(g.workspace ? {} : { noWorkspace: true as const }), ...(g.autoSwap ? { autoSwap: g.autoSwap } : {}), last };
+  return { id: g.id, name: g.name, gateway: g.target!.gateway, agentId: g.target!.agentId, room: s.channel, ...(s.topic ? { topic: s.topic } : {}), ...(g.joined ? { joined: g.joined } : {}), ...(g.delivered ? { delivered: g.delivered } : {}), ...(g.used ? { used: g.used } : {}), expires: g.expires, ...wsOf(g), ...(g.autoSwap ? { autoSwap: g.autoSwap } : {}), last };
+}
+
+/** GET /ctx/bridges 的回应 (#2014): 主 DO 与读副本 (人员池镜像的 bridges) 同一份; 过期的不列, 按最后活动倒序。 */
+export function ctxBridgesOf(list: readonly AgentsBridgeGrant[], now: number): CtxBridges {
+  const bridges = list.filter((g) => g.expires > now).map((g): CtxBridgeInfo => {
+    const l = g.last as (CtxBridgeRow & { seq?: number }) | null;
+    const { state, reason } = ctxBridgeState(g, l, now);
+    const lastActive = Math.max(g.used ?? 0, g.joined ?? 0, g.delivered ?? 0, l?.at ?? 0, l?.done ?? 0);
+    return { id: g.id, name: g.name, gateway: g.gateway, agentId: g.agentId, room: g.room, ...(g.topic ? { topic: g.topic } : {}), state, ...(reason ? { reason } : {}), ...(l ? { task: { seq: l.seq ?? 0, at: l.at } } : {}), lastActive, expires: g.expires, ...(g.wsBlock ? { wsBlock: g.wsBlock } : {}) };
+  });
+  bridges.sort((a, b) => b.lastActive - a.lastActive);
+  return { bridges, now };
 }
 
 /** 一把桥接令牌此刻的状态 (人员池的 bridge 字段)。 */
@@ -85,7 +104,7 @@ export function agentBridgeOf(g: Omit<AgentsBridgeGrant, "gateway" | "agentId" |
   const l = g.last;
   const { state, reason } = ctxBridgeState(g, l, now);
   const lastActive = Math.max(g.used ?? 0, g.joined ?? 0, g.delivered ?? 0, l?.at ?? 0, l?.done ?? 0);
-  return { id: g.id, name: g.name, room: g.room, ...(g.topic ? { topic: g.topic } : {}), state, ...(reason ? { reason } : {}), lastActive, ...(g.noWorkspace ? { noWorkspace: true as const } : {}) };
+  return { id: g.id, name: g.name, room: g.room, ...(g.topic ? { topic: g.topic } : {}), state, ...(reason ? { reason } : {}), lastActive, ...(g.wsBlock ? { wsBlock: g.wsBlock } : {}) };
 }
 
 /** 同一 Agent 多把令牌时: 在跑的优先, 其次最近活动的。 */
@@ -140,9 +159,12 @@ export function markRowsOf(rows: CtxGatewayAgent[], quotas: ReadonlyMap<string, 
   return out;
 }
 
-/** 移出待命池要移的这一个: 在 want 里, 不忙, 没有有效桥接指着, 不在跑, 在 AIOA使用中 或 未使用 下且还不在 未使用/<平台>/额度用完; 给它的平台名, 不移给 undefined。 */
-export function recycleFree(ws: CloudAgentWorkspace, groups: Groups, a: CloudAgentWorkspace["agents"][number], want: ReadonlySet<string>, bridged: ReadonlySet<string>, running: readonly { agentId?: string; accountId?: string }[]): string | undefined {
-  if (!want.has(a.id) || bridged.has(a.id) || cloudAgentBusy(a) || running.some((r) => r.agentId === a.id || (!!a.accountId && r.accountId === a.accountId))) return undefined;
+/** 移出待命池提交过的 Agent 这么久内不再重移 (#2009): 网关收了提交仍留原组时, 不再每次带额度查都重写整份分组, 读副本也不再为它回落 */
+export const CTX_RECYCLE_RETRY_MS = 1_800_000;
+
+/** 移出待命池要移的这一个: 在 want 里, 不忙, 没有有效桥接指着, 不在跑, 近期没提交过 (held, #2009), 在 AIOA使用中 或 未使用 下且还不在 未使用/<平台>/额度用完; 给它的平台名, 不移给 undefined。 */
+export function recycleFree(ws: CloudAgentWorkspace, groups: Groups, a: CloudAgentWorkspace["agents"][number], want: ReadonlySet<string>, bridged: ReadonlySet<string>, running: readonly { agentId?: string; accountId?: string }[], held: ReadonlySet<string> = new Set()): string | undefined {
+  if (!want.has(a.id) || held.has(a.id) || bridged.has(a.id) || cloudAgentBusy(a) || running.some((r) => r.agentId === a.id || (!!a.accountId && r.accountId === a.accountId))) return undefined;
   const path = groupPath(groups, a.groupId);
   const platform = platformLabel(ws.accounts.find((x) => x.id === a.accountId)?.platform);
   if (path[0] !== ATTACHED_ROOT.name && path[0] !== IDLE_ROOT.name) return undefined;

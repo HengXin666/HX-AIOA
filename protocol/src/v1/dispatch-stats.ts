@@ -1,8 +1,8 @@
 // 按群调度统计 (#1159): 群里 @ 网关 Agent (桥接转发, ctx_bridge) 近 3 天按群归总, 打开时服务端现算, 不建表不轮询
 import { API_V1 } from "./constants";
 import { PATH_CTX, ctxBridgeTurnOpen, type CtxBridgeRow } from "./ctx";
-import { bridgeFailKind, emptyFailCounts, type DispatchFailKind } from "./dispatch-fail";
-import { QUANT_HOUR_MS, quantLine, quantPct, quantRate, type QuantDayBody, type QuantLine } from "./quant";
+import { DISPATCH_PER, DISPATCH_PREV_LABEL, bridgeFailKind, emptyFailCounts, type DispatchFailKind } from "./dispatch-fail";
+import { QUANT_HOUR_MS, QUANT_NO_BASE, quantLine, quantNum, quantPct, type QuantDayBody, type QuantLine } from "./quant";
 
 export const PATH_DISPATCH_STATS = `${API_V1}/dispatch/stats`;
 export const PATH_CTX_DISPATCH_STATS = `${PATH_CTX}/dispatch/stats`;
@@ -11,7 +11,7 @@ export const DISPATCH_STATS_WINDOW_MS = 3 * 86_400_000;
 // kinds: 没接成按派活没接成四类分 (超时那类等于 timeout), 失败里认不出类的 (网络, 发送, 令牌失效) 不进四类
 export type DispatchStatsCount = { sent: number; done: number; failed: number; timeout: number; running: number; queued: number; kinds: Record<DispatchFailKind, number> };
 export type DispatchStatsRoom = DispatchStatsCount & { room: string; name: string };
-// 窗口合计 (#1736): 只含看的人看得到的群; prev 是紧挨着的上一个 3 天 (按整点, 每日汇总求和), 没有记录时不带; quant 是可比的几行结论
+// 窗口合计 (#1736): 只含看的人看得到的群; prev 是紧挨着的上一个 3 天 (按整点, 每日汇总求和), 没有记录时不带; quant 是归一后的几行 (每次派活, 分子分母同屏, 派活量差得多不比)
 export type DispatchStatsTotals = Pick<DispatchStatsCount, "sent" | "done" | "failed" | "timeout" | "kinds">;
 export type RoomDispatchStats = { since: number; now: number; windowMs: number; rooms: DispatchStatsRoom[]; totals?: DispatchStatsTotals; prev?: DispatchStatsTotals; quant?: QuantLine[] };
 // 统计读的一行转发: 群, 哪把令牌, 状态与时间, 落定原因 (分超时与四类)
@@ -104,23 +104,18 @@ export function dispatchTotals(rooms: readonly DispatchStatsTotals[]): DispatchS
   return dispatchTotalsOf(rooms.map(dispatchDayVec).reduce((t, v) => t.map((n, i) => n + v[i]!), new Array<number>(DISPATCH_DAY_WIDTH).fill(0)));
 }
 
-export const DISPATCH_PREV_LABEL = "上一个 3 天";
-const doneRate = (t: DispatchStatsTotals) => quantRate(t.done, t.sent);
-const missRate = (t: DispatchStatsTotals) => quantRate(t.failed + t.timeout, t.sent);
 
-/** 可比的两行 (#1736): 完成率 (越高越好) 与没接成率 (失败 + 超时, 越低越好), 都比上一个 3 天; 窗口里没派活时不给。 */
+/** 两行 (#1736 重做): 完成率 = 完成 / 派活, 没接成率 = (失败 + 超时) / 派活, 分子分母同屏; 上一个 3 天只在派活量差不多时比; 窗口里没派活时不给。 */
 export function dispatchQuant(cur: DispatchStatsTotals, prev?: DispatchStatsTotals): QuantLine[] {
-  const rows: [string, string, (t: DispatchStatsTotals) => number | undefined, "up" | "down"][] = [
-    ["doneRate", "完成率", doneRate, "up"],
-    ["missRate", "没接成率", missRate, "down"],
+  if (!cur.sent) return [];
+  const rows: [string, string, string, (t: DispatchStatsTotals) => number, "up" | "down"][] = [
+    ["doneRate", "完成率", "次完成", (t) => t.done, "up"],
+    ["missRate", "没接成率", "次没接成", (t) => t.failed + t.timeout, "down"],
   ];
-  return rows.flatMap(([key, label, f, better]) => {
-    const value = f(cur);
-    if (value === undefined) return [];
-    const base = prev ? f(prev) : undefined;
-    return [quantLine({ key, label, value, unit: "pct", better, ...(base === undefined ? {} : { base: { label: DISPATCH_PREV_LABEL, value: base } }) })];
-  });
+  return rows.map(([key, label, numUnit, num, better]) =>
+    quantLine({ key, label, kind: "rate", better, numUnit, ...DISPATCH_PER, cur: { num: num(cur), den: cur.sent }, ...(prev ? { base: { label: DISPATCH_PREV_LABEL, frac: { num: num(prev), den: prev.sent } } } : {}) }, QUANT_NO_BASE),
+  );
 }
 
-/** 表格 "完成" 一格带本群完成率, 各群横着能比: "956 (82.6%)"。 */
-export const dispatchDoneText = (r: Pick<DispatchStatsCount, "done" | "sent">): string => (r.sent ? `${r.done} (${quantPct(r.done / r.sent)})` : String(r.done));
+/** 表格 "完成" 一格带本群完成率, 分子分母同屏: "956 / 1,158 (82.6%)"; 各群派活量不同, 只看各自的率。 */
+export const dispatchDoneText = (r: Pick<DispatchStatsCount, "done" | "sent">): string => (r.sent ? `${quantNum(r.done)} / ${quantNum(r.sent)} (${quantPct(r.done / r.sent)})` : String(r.done));

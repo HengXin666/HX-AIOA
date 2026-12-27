@@ -1,4 +1,4 @@
-import { agentBridgeOf, agentKey, bridgeGrantOf, betterBridge, bridgeBlocked, bridgeBusy, withBridgesOf, POOL_ERR_STUCK, POOL_ERR_BUSY, POOL_ERR_REFUSED, POOL_HELD, POOL_REUSE_MIN_LEFT_MS, type CtxAgentBridge, type CtxBridgeState, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxGatewayAgent, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, agentBridgeOf, agentKey, quotaBlock, withAgentQuota, type CloudQuotaAccount, type CtxGatewayAgent as Row, bridgeGrantOf, betterBridge, bridgeBlocked, bridgeBusy, withBridgesOf, POOL_ERR_STUCK, POOL_ERR_BUSY, POOL_ERR_REFUSED, POOL_HELD, POOL_REUSE_MIN_LEFT_MS, type CtxAgentBridge, type CtxBridgeState, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxGatewayAgent, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
@@ -6,23 +6,24 @@ import { clearNoWorkspace, refusedAt, refusedOf } from "./dispatch-fail";
 import { ERR_BRIDGE_NO_WS, ERR_BRIDGE_READONLY } from "./constants";
 import { revokeGrant } from "./grant-points";
 import type { Bridge } from "./store";
+import type { CloudAgentService } from "../cloud-agent/service";
+import { accountReading } from "./quota-out";
 
 // 人员池 (#1251): 网关 Agent 行合并颁发人的桥接令牌; 派活命中已接入且空闲的令牌就复用 (改议题范围), 不铸新令牌不换名字
-const BRIDGE_KIND = "cloud-user";
 const GATEWAY_BUSY = "busy";
 type Room = Extract<CtxGrant["scope"], { kind: "room" }>;
 export type Live = { g: CtxGrant; b: CtxAgentBridge; last: Bridge | null };
 
 /** 颁发人没过期的桥接令牌连同状态; 一条 bridgeLatestMany 取完最近一回合。 */
 export function liveBridges(core: Core, uid: string, now: number): Live[] {
-  const mine = core.ctx.store.grants(uid).filter((g) => g.kind === BRIDGE_KIND && !!g.target && g.expires > now && g.scope.kind === "room");
+  const mine = core.ctx.store.grants(uid).filter((g) => AGENT_KIND_CAPS[g.kind].bridged && !!g.target && g.expires > now && g.scope.kind === "room");
   if (!mine.length) return [];
   const last = core.ctx.store.bridgeLatestMany(mine.map((g) => g.id));
   return mine.map((g) => ({ g, b: agentBridgeOf(bridgeGrantOf(g, last.get(g.id) ?? null), now), last: last.get(g.id) ?? null }));
 }
 
 /**
- * 存量旧接入自动补好 (#1821): 要带工作区接某个网关 Agent 时, 颁发人名下指着它的没带工作区的旧令牌 (报到没报到都算) 先收回,
+ * 存量旧接入自动补好 (#1821): 要带工作区接某个网关 Agent 时, 颁发人名下指着它的工作区不通的旧令牌 (wsBlockOf: 没带工作区或自检没过, #2024; 报到没报到都算) 先收回,
  * 后面照新接的走 (铸新令牌, 带工作区, 接入说明直送); 回合真在跑的不动, 交给选人闸门 409。返回收回了几把。
  */
 export async function dropStale(core: Core, uid: string, req: CtxDispatchBridgeReq, now = Date.now()): Promise<number> {
@@ -31,7 +32,7 @@ export async function dropStale(core: Core, uid: string, req: CtxDispatchBridgeR
   clearNoWorkspace(core, uid, req.gateway, req.agentId);
   let n = 0;
   for (const x of liveBridges(core, uid, now))
-    if (x.b.noWorkspace && x.b.state !== "working" && x.g.target!.gateway === req.gateway && x.g.target!.agentId === req.agentId && (await revokeGrant(core, x.g, "revoke")).revoked) n++;
+    if (x.b.wsBlock && x.b.state !== "working" && x.g.target!.gateway === req.gateway && x.g.target!.agentId === req.agentId && (await revokeGrant(core, x.g, "revoke")).revoked) n++;
   return n;
 }
 
@@ -46,14 +47,37 @@ function byAgent(list: Live[]): Map<string, Live> {
 
 type Held = { room: string; topic?: number; gateway: string; agentId: string; workspace?: boolean };
 /**
- * 同议题已有接入 (#1853): 颁发人在同一群同一议题 (都没议题也算) 已有空闲, 在干, 待报到的别的 Agent 就给它 (空闲优先, 再在干, 再待报到, 同档取最近活动);
+ * 同议题已有接入 (#1853): 颁发人在同一群同一议题 (都没议题也算) 已有空闲, 在干, 待报到的别的 Agent, 空闲优先, 再在干, 再待报到, 同档取最近活动;
  * 同一 Agent 的重接交给 unjoined / dropStale / reuseBridge; 要工作区时没带工作区的老接入不算; 自动换人没换成记过的 (autoSwap, 本身卡着) 不算。
  */
-export function topicHeld(core: Core, uid: string, req: Held, now = Date.now(), states: readonly CtxBridgeState[] = POOL_HELD): Live | undefined {
+export function topicHeldAll(core: Core, uid: string, req: Held, now = Date.now(), states: readonly CtxBridgeState[] = POOL_HELD): Live[] {
   const rank = (x: Live) => states.indexOf(x.b.state);
   return liveBridges(core, uid, now)
     .filter((x) => x.b.room === req.room && x.b.topic === req.topic && states.includes(x.b.state) && !(x.g.target!.gateway === req.gateway && x.g.target!.agentId === req.agentId) && (!req.workspace || !!x.g.workspace) && !(x.g as CtxGrantSwap).autoSwap)
-    .sort((a, b) => rank(a) - rank(b) || b.b.lastActive - a.b.lastActive)[0];
+    .sort((a, b) => rank(a) - rank(b) || b.b.lastActive - a.b.lastActive);
+}
+
+/** 读数折成判据要的额度字段 (同人员池行, withAgentQuota)。 */
+export function readingRow(q: CloudQuotaAccount | undefined): Pick<Row, "quotaLeft" | "quotaOut" | "quotaMeters"> {
+  const r = { gateway: "", agentId: "", name: "", gatewayName: "", busy: false } as Row;
+  withAgentQuota(r, q);
+  return r;
+}
+
+/** 系统自己挑人 (#1929): 议题里已有的人也要额度可派 (pickBlock 的额度部分, 单查读数) 才转给它; 一个都不行给 undefined, 照旧接这次挑的人。 */
+export async function topicHeldUsable(core: Core, grant: CtxGrant, svc: () => CloudAgentService, req: Held, now = Date.now(), states: readonly CtxBridgeState[] = POOL_HELD): Promise<Live | undefined> {
+  for (const x of topicHeldAll(core, grant.uid, req, now, states)) {
+    const t = x.g.target!;
+    if (!quotaBlock(readingRow(await accountReading(svc(), t.gateway, t.accountId)))) return x;
+  }
+  return undefined;
+}
+
+export const POOL_ERR_AUTO = (name: string, why: string) => `${name} 不可自动派: ${why}, 换一位 (hxaioa ctx agents --pick)`;
+/** 系统自己挑的人接前再核额度 (#1929): 读不出, 已用超过 85%, 总量太小或未知都 409, 调度方换下一位。 */
+export function autoGate(name: string, q: CloudQuotaAccount | undefined): void {
+  const why = quotaBlock(readingRow(q));
+  if (why) throw new ApiFail(409, CODE_CONFLICT, POOL_ERR_AUTO(name, why));
 }
 
 /** agents 行加 bridge; 桥接在跑或待报到算忙 (网关桌面没开时快照报不了忙)。 */

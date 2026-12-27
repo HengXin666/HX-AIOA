@@ -2,9 +2,9 @@ import { CTX_BRIDGE_TIMEOUT_MS, CLOUD_PRODUCTS, CTX_ID_PREFIX, CTX_PRODUCTS, TOK
 import { mintSecret, randomId, sha256, type Minted } from "../auth";
 import { BridgeLast, bridgeLastEdge } from "./bridge-last";
 import { BridgeMem, CauseMem } from "./bridge-mem";
-import { BridgeHold, BridgeOpen, writeBridge } from "./bridge-open";
-import { BridgeVps, MARK_VPS } from "./bridge-vps";
-import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS, CTX_USED_PERSIST_MS } from "./constants";
+import { BridgeHold, BridgeOpen, bridgeLongEdge, bridgeOpenEdge, writeBridge } from "./bridge-open";
+import { BridgeVps, CAUSE_PUT, MARK_VPS } from "./bridge-vps";
+import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS } from "./constants";
 import { stable } from "../schema";
 import { GONE_REASON, GoneSweep, noteGoneOwner } from "./store-gone";
 import { OPEN, PRODUCT, SETTLED, ctxSchema, freeze, grantBatch, markCtx, meMoved, pruneReads } from "./store-schema";
@@ -41,19 +41,20 @@ const LEGACY_KIND: TokenAgentKind = "local";
 // 外接令牌只存 hash (同 registry.ts), 过滤器按账号存; 两张表只在颁发, 吊销, 改过滤器时写
 export class CtxStore {
   private mem: Grants | null = null;
+  private readonly pendingIns = new Map<string, string>(); // 一次颁发里新颁的 (#1982): id → hash, 结束时连同批里的改动一次 INSERT, 不再先插后改
   private readonly bm = new BridgeMem(); // 转发行的 live 与盯梢 done 只在内存 (#1350)
   private readonly bo: BridgeOpen; // 开着的与刚落定的转发行常驻内存 (#21337), 写完交进来
   private readonly hd: BridgeHold; // 回调即落定时盯梢只记内存 (#22729)
   readonly vp: BridgeVps; // 回调与盯梢的迁移记叠层 + VPS, 库里停在 forwarded (#1648, 存取在 bridge-sync.ts)
-  private readonly cm = new CauseMem(() => this.sql); // 各令牌送达过触发的群 (#1718), 读防护不再每次读表
+  private readonly cm = new CauseMem(() => this.sql, (gid) => this.vp.causesOf(gid)); // 各令牌送达过触发的群 (#1718), 读防护不再每次读表; 回执送达的因果在叠层 (#23241)
   private lb_?: BridgeLast; // 各令牌最近一回合 (#1303), 冷唤醒从边缘那份接上 (#1603)
   get lb(): BridgeLast { return (this.lb_ ??= new BridgeLast(this.sql, (gid, since, now) => this.bo.ofGid(gid, since, now), (gid) => this.fr((r) => r.gid === gid))); }
 
   constructor(readonly sql: SqlStorage) {
     const { marks, resnap } = ctxSchema(sql);
     this.vp = new BridgeVps(sql, marks.has(MARK_VPS));
-    this.gs = new GoneSweep(() => this.sql, marks, (gids, now) => { for (const g of gids) this.cm.drop(g); this.held(this.vp.patchFresh((r) => gids.has(r.gid) && r.state === "queued", { state: "failed", reason: GONE_REASON, done: now })); }); // 登记行同库里 (#1869)
-    this.hd = new BridgeHold(sql, (this.bo = new BridgeOpen(sql, (r) => this.vp.over(r), () => this.vp.heldRows(), () => this.vp.openRows([...this.cache().byId.keys()]), (gid) => this.vp.openRowsOf(gid)))); // 读防护按令牌只读它的 (#23965)
+    this.gs = new GoneSweep(() => this.sql, marks, (gids, now) => { for (const g of gids) this.vp.dropCauses(g), this.cm.drop(g); this.held(this.vp.patchFresh((r) => gids.has(r.gid) && r.state === "queued", { state: "failed", reason: GONE_REASON, done: now })); }); // 登记行同库里 (#1869)
+    this.hd = new BridgeHold(sql, (this.bo = new BridgeOpen(sql, (r) => this.vp.over(r), () => this.vp.heldRows(), () => this.vp.openRows([...this.cache().byId.keys()]), (gid) => this.vp.openRowsOf(gid), (floor) => this.vp.openSince([...this.cache().byId.keys()], floor), (room) => this.vp.roomRows(room, [...this.cache().byId.keys()])))); // 读防护按令牌只读它的 (#23965); 冷唤醒从边缘的底只补新的 (#23111); 工作状态按群 (#1943)
     if (this.fixKinds(marks) || resnap) this.unsnap();
   }
 
@@ -124,7 +125,7 @@ export class CtxStore {
   }
 
   /** 排着队的转发, 先来先到。 */
-  queued(gid: string): Bridge[] { return this.opens(gid).filter((r) => r.state === "queued"); }
+  queued(gid: string): Bridge[] { return this.bm.all(this.bo.opensOf(gid)).filter((r) => r.state === "queued"); } // 按令牌装 (#1910), 同 opens(gid)
 
   /** 有排队的令牌: 坑位空出来时逐把放。 */
   queuedGrants(): string[] { return [...new Set(this.bo.opens().filter((r) => r.state === "queued").map((r) => r.gid))]; }
@@ -133,7 +134,7 @@ export class CtxStore {
   bridgeBefore(gid: string, room: string, seq: number): Bridge | null { return this.bm.over(this.ov([...this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND room = ? AND seq < ? ORDER BY seq DESC LIMIT 1", gid, room, seq).toArray(), ...this.fr((r) => r.gid === gid && r.room === room && r.seq < seq)].sort((a, b) => b.seq - a.seq)[0])); }
 
   /** 这些令牌各自最近一回合 (#998 片5, #1199): 记住过的不再读表 (#1303, 见 bridge-last.ts)。 */
-  warmLast = (instance: string): Promise<void> => this.lb.warm(bridgeLastEdge(instance)); // 冷唤醒装回各令牌最近一回合的底 (#1603), Hub 构造里等它
+  warmLast = (instance: string): Promise<void> => Promise.all([this.lb.warm(bridgeLastEdge(instance)), this.bo.warm(bridgeOpenEdge(instance)), this.bo.warmLong(bridgeLongEdge(instance))]).then(() => undefined); // 冷唤醒装回各令牌最近一回合 (#1603) 与开着/刚落定的转发行 (#23111) 的底, Hub 构造里等它
   bridgeLatestMany(gids: readonly string[]): Map<string, Bridge> { return new Map([...this.lb.many(gids)].map(([g, b]) => [g, this.bm.over(this.vp.over(b))])); }
 
   bridgeOf(gid: string, seq: number): Bridge | null { return this.bm.over(this.ov(this.vp.freshOf(gid, seq) ?? this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND seq = ?", gid, seq).toArray()[0])); }
@@ -147,12 +148,12 @@ export class CtxStore {
   bridgeByMid(gateway: string, mid: string): Bridge | null { return mid ? this.bm.over(this.bo.byMid(gateway, mid) ?? this.ov(this.fr((r) => r.gateway === gateway && r.mid === mid)[0] ?? this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gateway = ? AND mid = ? AND mid != ''", gateway, mid).toArray()[0])) : null; }
 
   /** 这次回复要一起回的最早那次转发 (同一令牌同一网关同一群, 还没回, 不晚于 b); 网关把插话并成一回合时从它起收回复 (#674); 别的群是别的对话 (#723)。 */
-  bridgeFirst(b: Bridge): Bridge { return this.opens(b.gid).find((r) => r.gateway === b.gateway && r.room === b.room && r.state === "forwarded" && r.at <= b.at && r.mid !== "") ?? b; }
+  bridgeFirst(b: Bridge): Bridge { return this.bm.all(this.bo.opensOf(b.gid)).find((r) => r.gateway === b.gateway && r.room === b.room && r.state === "forwarded" && r.at <= b.at && r.mid !== "") ?? b; }
 
   /** 回复落定: 这一次与同一令牌在同一群在它之前还没回的转发一起标 (网关会把插话并成一条回复)。 */
   bridgeDone(b: Bridge, state: BridgeState, reason: string, now = Date.now(), hold = false): void {
     // 记叠层 (#1648 盯梢, #1869 落定与出错也记): 同改前 UPDATE 命中的几行 (内存里开着的, 同令牌同网关同群, 等回调, 不晚于 b), 不写库
-    if (this.vp.can(now)) return void (this.held(this.vp.hold(this.bo.opens(now).filter((r) => r.gid === b.gid && r.gateway === b.gateway && r.room === b.room && r.state === "forwarded" && r.at <= b.at), b, state, now, reason)), state === "watching" && this.bm.watched(b.gid, b.gateway, b.mid, now));
+    if (this.vp.can(now)) return void (this.held(this.vp.hold(this.bo.opensOf(b.gid, now).filter((r) => r.gid === b.gid && r.gateway === b.gateway && r.room === b.room && r.state === "forwarded" && r.at <= b.at), b, state, now, reason)), state === "watching" && this.bm.watched(b.gid, b.gateway, b.mid, now));
     this.vp.land((r) => this.wrote(writeBridge(this.sql, undefined, r)!), (r) => r.gid === b.gid); // 只在内存的占坑先进库, 同改前按状态的写一起命中
     if (hold && state === "watching") return void (this.hd.hold(b, state, now), this.bm.watched(b.gid, b.gateway, b.mid, now), this.onTasks?.(b.gid));
     this.wrote((this.flushHeld(), this.sql).exec<Bridge>(`UPDATE ${GOPEN} SET state = ?, reason = ?, done = ?, turn = ? WHERE gid = ? AND ${OPEN} AND gateway = ? AND room = ? AND state = 'forwarded' AND at <= ?${this.vp.notIn(b.gid)} RETURNING *`, state, reason, now, b.mid, b.gid, b.gateway, b.room, b.at, ...this.vp.notInArg(b.gid)));
@@ -185,11 +186,11 @@ export class CtxStore {
   private ov = (r: Bridge | undefined): Bridge | null => this.vp.over(this.hd.over(r)); // 库里读出的行叠上内存的两层
   private held(rows: Bridge[]): void { this.bo.put(rows), this.lb.put(rows), rows.length && this.onTasks?.(rows[0]!.gid); } // 叠层改过的行 (没写库) 交给内存表, 同 wrote
   private moved = (b: Bridge, patch: { state?: BridgeState; done: number }): boolean => { const rec = this.vp.move(b.gid, b.gateway, b.turn || b.mid, patch, ["watching"]); return !!rec && (this.held(this.vp.rowsOf(rec)), true); }; // 叠层里盯梢中的这一回合
-  memReset = (): void => this.bo.reset(); // 拉回叠层后开着的行重装; 叠层只改状态不改哪行 seq 最大, 最近一回合与它的边缘底照用 (读出时照旧叠上, #1741)
+  memReset = (): void => this.bo.reset(true); // 底照用 (#1943); 拉回叠层后开着的行重装; 叠层只改状态不改哪行 seq 最大, 最近一回合与它的边缘底照用 (读出时照旧叠上, #1741)
   wroteRows = (cur: SqlStorageCursor<Bridge>): void => this.wrote(cur);
   landRow = (b: Bridge): void => void (writeBridge(this.sql, undefined, b)!.toArray(), this.held([this.vp.over(b)])); // VPS 存不进: 登记行整行进库 (#1869), 内存表放叠好的那版
   /** 本群转发晚于 at 或落定晚于 done 的, 加上最近 at 之后还有动静的盯梢 (#681 工作状态只看最近的); 开着的与刚落定的读内存 (#21337, bridge-open.ts)。 */
-  bridgeRoom(room: string, at: number, done: number): Bridge[] { return this.bm.all(this.bo.recent(at, done).filter((r) => r.room === room)); }
+  bridgeRoom(room: string, at: number, done: number): Bridge[] { return this.bm.all(this.bo.recentRoom(room, at, done)); }
   /** 本群第 seq 条 @ 的全部转发。 */
   bridgesAt = (room: string, seq: number): Bridge[] => this.bm.all([...this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE room = ? AND seq = ?", room, seq).toArray(), ...this.fr((r) => r.room === room && r.seq === seq)].map((r) => this.ov(r)!));
   bridgesOn = (gateway: string, since: number, limit: number): Bridge[] => this.bm.all([...this.sql.exec<Bridge>("SELECT * FROM ctx_bridge INDEXED BY ctx_bridge_gat WHERE gateway = ? AND mid != '' AND at >= ? ORDER BY at DESC LIMIT ?", gateway, since, limit).toArray(), ...this.fr((r) => r.gateway === gateway && r.mid !== "" && r.at >= since)].sort((a, b) => b.at - a.at).slice(0, limit).map((r) => this.ov(r)!)); // 网关最近的转发, 新的在前 (#1360 发送列表回落它)
@@ -200,16 +201,12 @@ export class CtxStore {
   settledLong(since: number): Bridge[] { return this.bo.settledLong(since); } // 回执观测 (#1541)
   bridgeRooms(at: number, done: number): string[] { return [...new Set(this.bo.recent(at, done).map((r) => r.room))]; }
 
-  /** 记下送达的触发; 重连补发的旧触发不回写。 */
-  noteCause(gid: string, room: string, c: CtxCause): void {
-    this.sql.exec(
-      "INSERT INTO ctx_cause (gid, room, seq, hop) VALUES (?, ?, ?, ?) ON CONFLICT (gid, room) DO UPDATE SET seq = excluded.seq, hop = excluded.hop WHERE excluded.seq > ctx_cause.seq",
-      gid,
-      room,
-      c.seq,
-      c.hop,
-    );
+  /** 记下送达的触发; 重连补发的旧触发不回写。soft (#23241, 回执送达): 叠层能记就只记叠层 + VPS (调用方随后 syncBridge), 返回 true; 否则照写库返回 false。 */
+  noteCause(gid: string, room: string, c: CtxCause, soft = false): boolean {
+    const vps = soft && this.vp.noteCause({ gid, room, seq: c.seq, hop: c.hop });
+    if (!vps) this.sql.exec(CAUSE_PUT, gid, room, c.seq, c.hop);
     this.cm.note(gid, room, c.seq), this.onTasks?.(gid);
+    return vps;
   }
 
   /** 种类按数据重算 (#586), 同 tokenKindOf: 只在一张清单里的产品定种类 (如 #534 时补成本地的 Hark 改成用户触发), 否则留存的种类; 既没种类也没产品的是 #534 前本机命令行颁发的; 一条 UPDATE 只写变了的行; 清单没变不再扫 (新颁发的令牌自带种类)。 */
@@ -224,7 +221,11 @@ export class CtxStore {
     return true;
   }
 
-  causeOf(gid: string, room: string): CtxCause | null { return this.sql.exec<CtxCause>("SELECT seq, hop FROM ctx_cause WHERE gid = ? AND room = ?", gid, room).toArray()[0] ?? null; }
+  causeOf(gid: string, room: string): CtxCause | null {
+    const db = this.sql.exec<CtxCause>("SELECT seq, hop FROM ctx_cause WHERE gid = ? AND room = ?", gid, room).toArray()[0] ?? null;
+    const v = this.vp.causeOf(gid, room); // 回执送达只记在叠层的 (#23241), 同群取 seq 大的
+    return v && (!db || v.seq > db.seq) ? { seq: v.seq, hop: v.hop } : db;
+  }
 
   async issue(uid: string, req: GrantReq, now = Date.now()): Promise<{ grant: CtxGrant; token: string }> {
     return this.add(uid, req, await mintSecret(CTX_TOKEN_PREFIX), now);
@@ -250,7 +251,9 @@ export class CtxStore {
     if (req.task) grant.task = req.task;
     if (req.workspace) grant.workspace = true;
     const mem = this.cache(); // 先装内存 (没有快照时整表读并写快照), 新颁的这把才在快照之后
-    this.sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", grant.id, hash, uid, JSON.stringify(grant));
+    const held = grantBatch.held();
+    if (held) this.pendingIns.set(grant.id, hash), held.add(grant.id);
+    else this.sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", grant.id, hash, uid, JSON.stringify(grant));
     this.put(grant, hash);
     mem.fresh.add(grant.id), this.saved(grant), mem.newer.add(grant.id);
     if (mem.newer.size >= NEWER_MAX) this.snap();
@@ -276,9 +279,8 @@ export class CtxStore {
     }
     if (!g.used || now - g.used > CTX_USED_GAP_MS) {
       Object.assign(g, { used: now }, client ? { client } : {}), this.put(g), (mem.usedDirty = true);
-      const ru = mem.rowUsed.get(g.id);
-      // 还没接入的这次请求接着就由 joinedSave 一并写行 (#1545), 不先单写一次 used
-      if (g.joined && (!ru || now - ru > CTX_USED_PERSIST_MS) && this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id).rowsWritten > 0) mem.rowUsed.set(g.id, now);
+      // 行里从没记过 used 的才写一次 (第一次用, 换实例照认); 之后不再每 6 小时重写 (#1982): 快照每小时并进 used, 唤醒第一次用到按主键对库两边取新的
+      if (g.joined && !mem.rowUsed.get(g.id) && this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id).rowsWritten > 0) mem.rowUsed.set(g.id, now);
       if (now - mem.snapAt > SNAP_USED_MS) this.snap(now);
     }
     return withRootPerms(g);
@@ -388,6 +390,7 @@ export class CtxStore {
     // 上线前吊销的令牌没记进 ctx_gone: 照老办法整表扫一次, 记个标, 以后不再扫
     if (!stable(this.sql, "ctx_mark", "SELECT 1 FROM ctx_mark WHERE k = ?", MARK_ORPHANS).length) {
       for (const t of ["ctx_cause", "ctx_bridge", "ctx_session", "ctx_read"]) this.sql.exec(`DELETE FROM ${t} WHERE gid NOT IN (SELECT id FROM ctx_grant)`);
+      this.vp.dropCauses(undefined, (gid) => this.cache().byId.has(gid));
       this.cm.drop();
       this.mark(MARK_ORPHANS, "1");
     }
@@ -434,7 +437,12 @@ export class CtxStore {
 
   batchGrants = <T>(fn: () => Promise<T>): Promise<T> => grantBatch.run(fn, (ids) => {
     const mem = this.cache();
-    const done = [...ids].flatMap((id) => { const g = mem.byId.get(id); return g && this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), id).rowsWritten > 0 ? [g] : []; });
+    const done = [...ids].flatMap((id) => {
+      const g = mem.byId.get(id), h = this.pendingIns.get(id);
+      this.pendingIns.delete(id);
+      const w = !g ? 0 : h !== undefined ? this.sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", id, h, g.uid, JSON.stringify(g)).rowsWritten : this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), id).rowsWritten;
+      return g && w > 0 ? [g] : [];
+    });
     for (const g of done) this.saved(g);
     if (done.some((g) => !mem.newer.has(g.id))) this.snap();
   });
@@ -472,11 +480,12 @@ export class CtxStore {
   }
 
   revoke(uid: string, id: string): boolean {
-    const gone = this.sql.exec("DELETE FROM ctx_grant WHERE id = ? AND uid = ?", id, uid).rowsWritten > 0;
+    const held = this.pendingIns.has(id) && this.cache().byId.get(id)?.uid === uid && this.pendingIns.delete(id); // 同一次颁发里还没落库的 (#1982)
+    const gone = held || this.sql.exec("DELETE FROM ctx_grant WHERE id = ? AND uid = ?", id, uid).rowsWritten > 0;
     if (gone) {
       this.drop([id]);
       this.snap();
-      this.sql.exec("DELETE FROM ctx_cause WHERE gid = ?", id), this.cm.drop(id);
+      this.sql.exec("DELETE FROM ctx_cause WHERE gid = ?", id), this.vp.dropCauses(id), this.cm.drop(id);
       // 转发, 对话, 跨群读照旧留到每天的清理再删 (执行记录当天还看得到), 记下 gid 免得清理整表找
       this.sql.exec("INSERT OR IGNORE INTO ctx_gone (gid, at) VALUES (?, ?)", id, Date.now()), noteGoneOwner(this.sql, id, uid);
     }

@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, PATH_RECEIPT_STATS, QUANT_DAY_MS, RECEIPT_DAY_WIDTH, type Envelope, RECEIPT_SINCE, RECEIPT_STATS_WINDOW_MS, type CtxGrant, quantHourFloor, quantSum, receiptDayBody, receiptPrevOf, receiptQuant, receiptTotals, type ReceiptAgentStats, type ReceiptListener, type ReceiptStats, type ReceiptTurn } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, CTX_MENTION_PREFIX, PATH_RECEIPT_STATS, QUANT_DAY_MS, RECEIPT_DAY_WIDTH, type Envelope, RECEIPT_SINCE, RECEIPT_STATS_WINDOW_MS, type CtxGrant, quantHourFloor, quantSum, receiptDayBody, receiptPrevOf, receiptQuant, receiptTotals, type ReceiptAgentStats, type ReceiptListener, type ReceiptStats, type ReceiptTurn } from "@hx-aioa/protocol";
 import { CODE_FORBIDDEN, GET } from "../constants";
 import { type Core, ROOM, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
@@ -28,7 +28,7 @@ async function receiptOf(core: Core, key: string): Promise<Envelope | null> {
   const m = seenOf(core);
   const hit = m.get(key);
   if (hit) return hit;
-  const ev = await core.store.byDedupe(key);
+  const ev = await core.store.byDedupeOnce(key);
   if (ev) m.set(key, ev);
   return ev;
 }
@@ -71,7 +71,6 @@ function prevOf(core: Core, x: { since: number; now: number }): Record<string, n
   const rooms = new Set(days.flatMap((d) => Object.keys(d.body)));
   return Object.fromEntries([...rooms].map((room) => [room, quantSum(days, from, to, RECEIPT_DAY_WIDTH, (r) => r === room)]));
 }
-const BRIDGE_KIND = "cloud-user";
 
 // 一回合: 回调落定的那条 (mid 等于 turn) 是回执引用的, 没有就取最后一条
 function turnsOf(rows: readonly Row[]): Row[][] {
@@ -111,14 +110,14 @@ export async function receiptStatsLoad(core: Core, x: { uid: string; since: numb
     const g: TurnGrant = core.ctx.store.grant(r.gid) ?? goneGrant(r.gid);
     const done = Math.max(...t.map((y) => y.done));
     // 该不该回执按落定时记下的判定 (#1736 二期), 不看此刻的订阅; 判定记录上线前落定的单列不计, 之后落定却没记的 (漏走落定) 按回合本身判
-    const due = receiptDueOf(core.ctx.store.sql, t, done, x.now);
+    const due = receiptDueOf(core.ctx.store.sql, t, done, x.now, core.ctx.store.vp);
     if (due === undefined) {
       unjudged[r.room] = (unjudged[r.room] ?? 0) + 1;
       continue;
     }
     const ev = (await Promise.all(t.flatMap((y) => [...RECEIPT_STATES.map((st) => receiptOf(core, receiptKey(y.gid, y.seq, st))), foldedOf(core, y.gid, y.seq)]))).find((e) => e && !e.deleted);
     const to = ev?.mentions?.[0];
-    if (!to && (due === false || (due === null && !receiptWanted(receiptTo(core, g, await core.store.bySeq(r.seq), done))))) continue;
+    if (!to && (due === false || (due === null && !receiptWanted(receiptTo(core, g, await core.store.bySeqOnce(r.seq), done))))) continue;
     const a = accOf(core, by, g, r.room);
     a.turns++;
     const savedMs = Math.max(0, done - Math.min(...t.map((y) => y.at)));
@@ -133,7 +132,7 @@ export async function receiptStatsLoad(core: Core, x: { uid: string; since: numb
     l.receipts++;
     a.who.set(to, l);
   }
-  const bridges = core.ctx.store.live(x.now).filter((g) => g.kind === BRIDGE_KIND && !!g.target && g.scope.kind === "room");
+  const bridges = core.ctx.store.live(x.now).filter((g) => AGENT_KIND_CAPS[g.kind].bridged && !!g.target && g.scope.kind === "room");
   for (const s of await core.ctx.stream.listening()) {
     for (const g of bridges) {
       const room = g.scope.kind === "room" ? g.scope.channel : "";

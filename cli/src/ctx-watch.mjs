@@ -18,9 +18,10 @@ const FRAME_OP = "ctx_op";
 const FRAME_SNAP = "ctx_op_snap";
 // 直连 ask 回复到 (#1169): { event: { messageId, gateway, status } }, 只有给了 onAsk 的才用
 const FRAME_ASK = "ctx_ask";
-const DEFAULT_WAIT_S = 25;
-// 协议 CTX_STREAM_MAX_WAIT_S
+// 协议 CTX_STREAM_MAX_WAIT_S; --poll 不给 --wait 时也挂满它 (#2003, 协议默认同值)
 const MAX_WAIT_S = 55;
+// ctx watch 回落到 CF WS 后隔多久看一次副本能不能用 (#1922), 能用就按游标换回
+const RELAY_BACK_MS = 10 * 60_000;
 // 心跳周期以 hello 的 heartbeatS 为准, 没给时用契约默认 30 秒; 2 个周期一帧都没收到 (含 pong) 就当断线
 export const HEARTBEAT_S = 30;
 export const DEAD_BEATS = 2;
@@ -99,7 +100,7 @@ export async function viaWs(p, st, filters, { onHello, onBatch, onOp, onSnap, on
 
 /** WS 连不上时同一接口长轮询; 401 / 403 / 404 停下, 别的错退避再试。 */
 function pollStream(p, v, st, filters, onBatch, signal, io) {
-  const wait = Number.parseInt(v.wait ?? DEFAULT_WAIT_S, 10);
+  const wait = Number.parseInt(v.wait ?? MAX_WAIT_S, 10);
   return pollLoop({
     signal,
     step: async () => {
@@ -136,9 +137,10 @@ async function relayWait(p, st, filters, onBatch, onOp, signal, left) {
   const end = () => both.abort();
   signal.addEventListener("abort", end, { once: true });
   const out = (w) => (w !== "stop" && both.abort(), w);
+  const fail = (e) => (both.abort(), Promise.reject(e));
   try {
     const q = filters.room ? { room: filters.room } : {};
-    const ws = await Promise.all([viaRelay(p, st, filters, onBatch, both.signal, left).then(out), viaRelayOps(p, q, { onOp, onSnap: () => {} }, both.signal, left).then(out)]);
+    const ws = await Promise.all([viaRelay(p, st, filters, onBatch, both.signal, left).then(out, fail), viaRelayOps(p, q, { onOp, onSnap: () => {} }, both.signal, left).then(out, fail)]);
     return signal.aborted ? "stop" : (ws.find((w) => w !== "stop") ?? "stop");
   } finally {
     signal.removeEventListener("abort", end);
@@ -185,6 +187,33 @@ export async function streamWait(p, { cursor, filters = {}, pick, deadline = Inf
     signal?.removeEventListener("abort", stop);
   }
   return { events, cursor: st.cursor };
+}
+
+/** 第一次从现在开始 (没游标) 且有副本: 先问一次不等的拿起点存下 (同 WS hello), 答不了不管, 后面照常。 */
+async function relayStart(p, st, filters, onBatch, signal) {
+  if (st.cursor !== undefined || !(await p.relay?.usable())) return;
+  const r = await p.relay.get(`${PATH_STREAM}?${new URLSearchParams({ ...filters, wait: "0" })}`, headers(p.key), longPollTimeout(0), fetch, signal);
+  if (r.res?.ok) await onBatch(await r.res.json());
+}
+
+/** 副本答不了时开 CF WS; 有副本主机时每 RELAY_BACK_MS 看一次, 副本能用了就关 WS 回 undefined (调用方换回副本), 否则同 viaWs。 */
+async function wsUntilRelay(p, st, filters, opts, signal) {
+  const ws = new AbortController();
+  const end = () => ws.abort();
+  signal.addEventListener("abort", end, { once: true });
+  let back = false;
+  const timer = p.relay
+    ? setInterval(async () => {
+        if (await p.relay.usable().catch(() => false)) (back = true), ws.abort();
+      }, RELAY_BACK_MS)
+    : null;
+  try {
+    const how = await viaWs(p, st, filters, opts, ws.signal);
+    return back && !signal.aborted ? undefined : how;
+  } finally {
+    clearInterval(timer);
+    signal.removeEventListener("abort", end);
+  }
 }
 
 function runExec(cmd, ev, line) {
@@ -259,13 +288,22 @@ export async function streamWatch(p, v, io) {
     if (code !== 0) note(`命令退出码 ${code} (操作状态 #${o.seq} ${o.state}, 不重收)`);
   };
   note(`开始监听${Object.keys(filters).length ? ` (服务端过滤 ${new URLSearchParams(filters)})` : ""}, 游标 ${st.cursor ?? "head"}`);
+  // 先挂读副本 (#1922, 同 streamWait), 答不了才开 CF WS
+  const left = () => MAX_WAIT_S;
   try {
-    const how = v.poll ? "fallback" : await viaWs(p, st, filters, { onHello, onBatch, onOp, caller: "watch" }, ctl.signal);
+    let how = v.poll ? "fallback" : undefined;
+    if (!how) await relayStart(p, st, filters, onBatch, ctl.signal);
+    while (!how && !ctl.signal.aborted) {
+      const why = (await p.relay?.usable()) ? await relayWait(p, st, filters, onBatch, onOp, ctl.signal, left) : undefined;
+      if (ctl.signal.aborted) break;
+      how = await wsUntilRelay(p, st, filters, { onHello, onBatch, onOp, why, caller: "watch" }, ctl.signal);
+    }
     if (how === "fallback") {
       if (!v.poll) note("WS 连不上, 改用长轮询");
       await pollStream(p, v, st, filters, onBatch, ctl.signal, io);
     }
   } catch (e) {
+    ctl.abort();
     if (e instanceof Stop) return e.code;
     throw e;
   } finally {

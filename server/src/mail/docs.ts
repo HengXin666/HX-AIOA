@@ -46,6 +46,27 @@ export class MailDocs {
     return isDoc(id) ? ((await this.get([id])).get(id) ?? null) : null;
   }
 
+  /** 收信前一次取齐 (#1968): 同 id 的旧信, 冷实例顺带取聚合卡窗口, 一次往返。 */
+  async peek(id: string, withBatch: boolean): Promise<{ prev: Envelope | null; batch?: CardBatch | null }> {
+    const r = await this.peekMany([id], withBatch);
+    return { prev: r.prev.get(id) ?? null, ...(r.batch !== undefined ? { batch: r.batch } : {}) };
+  }
+
+  /** 一批收信 (#2021) 的旧信一次取齐: 每个 id 都有一项 (没有的是 null), 冷实例顺带取聚合卡窗口。 */
+  async peekMany(ids: string[], withBatch: boolean): Promise<{ prev: Map<string, Envelope | null>; batch?: CardBatch | null }> {
+    const want = [...new Set(ids.filter(isDoc))].slice(0, GET_BATCH - 1);
+    const keys = [...want, ...(withBatch ? [BATCH_KEY] : [])];
+    const r = keys.length ? await vpsStore(this.core(), NS_MAIL, { op: "get", keys }) : { records: [] };
+    const of = (k: string) => r.records?.find((x) => x.key === k)?.value;
+    const prev = new Map(want.map((id) => [id, (of(id) as Envelope | undefined) ?? null]));
+    return { prev, ...(withBatch ? { batch: (of(BATCH_KEY) as CardBatch | undefined) ?? null } : {}) };
+  }
+
+  /** 整封信与聚合卡窗口一次写 (#1968), 不再分两次往返。 */
+  async putWith(doc: Envelope, b: CardBatch): Promise<void> {
+    await vpsStore(this.core(), NS_MAIL, { op: "put", records: [{ key: doc.id, value: doc }, { key: BATCH_KEY, value: b }] });
+  }
+
   async remove(id: string): Promise<void> {
     await vpsStore(this.core(), NS_MAIL, { op: "delete", seg: id });
   }

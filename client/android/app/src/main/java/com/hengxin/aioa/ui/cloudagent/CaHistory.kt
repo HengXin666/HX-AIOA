@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.proto.AgentAdapters
 import org.json.JSONObject
 
 // 往上翻历史 (与 Web history.ts 同一套): 最新一页由对话页定时重取, 更早的页单独存在 CaOlder 里, 显示时拼在最新一页前面 (按 id 去重)。
@@ -55,9 +56,9 @@ internal fun CaOlder.canLoad(): Boolean = more == true && next != null
 /** 重取的最新一页可能落后于已显示的 (上游还没落库): 比这一页最新一条还新, 这一页里又没有的 (按 id 或同一条回复的正文) 留着, 不让已显示的消息缩回去。 */
 internal fun keepShown(prev: List<CaMessage>, page: List<CaMessage>): List<CaMessage> {
     val top = page.maxOfOrNull { it.at } ?: return prev
-    val ids = page.mapTo(HashSet()) { it.id.removePrefix("hark_") }
+    val ids = page.mapTo(HashSet()) { AgentAdapters.bareMessageId(it.id) }
     val texts = page.filter { !it.mine }.mapTo(HashSet()) { it.text.trim() }
-    val kept = prev.filter { it.at > top && it.id.removePrefix("hark_") !in ids && (it.mine || it.text.trim() !in texts) }
+    val kept = prev.filter { it.at > top && AgentAdapters.bareMessageId(it.id) !in ids && (it.mine || it.text.trim() !in texts) }
     return if (kept.isEmpty()) page else page + kept
 }
 

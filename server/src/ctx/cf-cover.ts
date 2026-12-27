@@ -8,7 +8,7 @@ import type { Core } from "../core";
 import { mergeSeen, pluginUse } from "../sql-meter";
 import { mergeRest, sumInto } from "../sql-meter-hours";
 import { durationOf } from "./cf-duration";
-import { mergeHourWho, mergeWho } from "../sql-meter-who";
+import { mergeHourInto, mergeWho } from "../sql-meter-who";
 
 // 计量对账 (#1165): 账单按 DO 对象拆, 和各实例的 SQL 计量逐个对; 只在跑 ctx cf 时查一次, 缓存 10 分钟, 不轮询
 const DAY_MS = 86_400_000;
@@ -131,6 +131,7 @@ export function mergeHours(a: CfSqlHour[], b: CfSqlHour[]): CfSqlHour[] {
     if (h.keepMs !== undefined) o.keepMs = (o.keepMs ?? 0) + h.keepMs;
     for (const [k, n] of Object.entries(h.keep ?? {})) (o.keep ??= {})[k] = (o.keep[k] ?? 0) + n;
     for (const [k, n] of Object.entries(h.hold ?? {})) (o.hold ??= {})[k] = (o.hold[k] ?? 0) + n;
+    for (const [k, n] of Object.entries(h.holdSite ?? {})) (o.holdSite ??= {})[k] = (o.holdSite[k] ?? 0) + n;
     // 链式空档 (#1800): 各实例各算, 直接相加
     if (h.chainMs !== undefined) o.chainMs = (o.chainMs ?? 0) + h.chainMs;
     if (h.gaps) o.gaps = h.gaps.map((n, i) => n + (o.gaps?.[i] ?? 0));
@@ -150,8 +151,7 @@ export function mergeHours(a: CfSqlHour[], b: CfSqlHour[]): CfSqlHour[] {
     }
     o.rows = [...rows.values()].sort((x, y) => y.r - x.r || y.w - x.w);
     if (h.rest) o.rest = mergeRest(o.rest ?? {}, h.rest);
-    const who = mergeHourWho(o.who, h.who);
-    if (who) o.who = who;
+    mergeHourInto(o, h);
     m.set(h.at, o);
   }
   return [...m.values()].sort((x, y) => x.at - y.at);

@@ -66,7 +66,7 @@ test("接口: 没 dispatch 403 且说明缺 dispatch 与怎么拿; 只列没过�
   const r = (await (await bridges(req(["read", "dispatch"]))).json()) as CtxBridges;
   assert.deepEqual(r.bridges.map((b) => b.id), ["ctx_a", "ctx_b"]);
   const [a, b] = r.bridges;
-  assert.deepEqual({ ...a, expires: 0 }, { id: "ctx_a", name: "网关开发-白泽", gateway: "gw1", agentId: "ctx_a", room: "1", topic: 7, state: "error", reason: "投递失败", task: { seq: 4520, at: 400 }, lastActive: 450, expires: 0, noWorkspace: true });
+  assert.deepEqual({ ...a, expires: 0 }, { id: "ctx_a", name: "网关开发-白泽", gateway: "gw1", agentId: "ctx_a", room: "1", topic: 7, state: "error", reason: "投递失败", task: { seq: 4520, at: 400 }, lastActive: 450, expires: 0, wsBlock: "工作区不通: 接入时没带工作区" });
   assert.equal(b!.state, "timeout", "#1853 送达早过了报到时限");
   assert.match(b!.reason!, /没报到/);
   assert.equal(b!.task, undefined);

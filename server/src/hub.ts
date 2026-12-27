@@ -3,7 +3,7 @@ import { Drive } from "./files/drive";
 import { Migrator } from "./files/migrate";
 import { storageOf } from "./files/storage";
 import { FileStore } from "./files/store";
-import { mailIn } from "./mail/ingest";
+import { mailBatchIn, mailInRpc } from "./mail/ingest";
 import { Market, marketToken } from "./plugins/market";
 import { attachPlugins } from "./plugins/sdk/attach";
 import { attClient, clientOfAtt } from "./plugins/client";
@@ -12,11 +12,11 @@ import { TranslateStore } from "./translate/store";
 import { applyDefaultOn, forgetAccount, pluginParts, retireDev } from "./plugins/seed";
 import { runTimer } from "./timer-jobs";
 import { DurableObject } from "cloudflare:workers";
-import { HXOA_PLUGIN } from "@hx-aioa/protocol";
-import type { HxoaHub } from "./hxoa/plugin";
+import { capOf } from "./plugins/caps";
 import type { WatchOp } from "./hxoa/watch-core";
 import {
   ACCESS_PREFIX,
+  CAP_WORKSPACE_LINK,
   ANDROID_DEVICE_PREFIX,
   FS_FRAME_PREFIX,
   DK_FRAME_PREFIX,
@@ -35,6 +35,7 @@ import {
   parseStreamFrame,
   type ClientFrame,
   type FsFrame,
+  type MailBatchReply, type MailHoldItem, type MailInReply,
   type MailInput,
   type TermFrame,
   type StreamClientFrame,
@@ -78,7 +79,7 @@ import { chatSend } from "./chat-send";
 import type { Env } from "./env";
 import { halfHourly, heatmapDaily, majorRemind } from "./cron";
 import { onlineChanged, onlineSnapshot } from "./online";
-import { agentsAfter, releaseWs } from "./hub-release";
+import { agentsAfter, releaseWs, requestAfter } from "./hub-release";
 import { buildOverview } from "./group";
 import { ChatStore } from "./chat-store";
 import { ApiFail, fail } from "./http";
@@ -89,7 +90,7 @@ import { Pipeline } from "./pipeline";
 import { Registry } from "./registry";
 import { SenderStore } from "./senders";
 import { type Attachment, Sockets, aidOf, attOf, foregroundOn, sendFrame, toMsgFrame } from "./sockets";
-import { EventStore, groupOf, runsEdge, tailEdge, topicEdge } from "./store";
+import { EventStore, groupOf, pagesEdge, repliesEdge, runsEdge, tailEdge, topicEdge } from "./store";
 import { RoomStore } from "./rooms";
 import { profileChanged } from "./api-rooms";
 import { chatBacklog, chatCompat, chatConnected, liveSnapshot, mayListen, typingFrom } from "./api-presence";
@@ -128,7 +129,7 @@ export class Hub extends DurableObject<Env> {
     const every = () => this.ctx.getWebSockets();
     // 子号的连接只收群消息, 探针, 指标, 终端都看不到
     const all = () => every().filter((ws) => !attOf(ws).member);
-    const store = new EvStore(new EventStore(sql, (fn) => storage.transactionSync(fn), tailEdge(ctx.id.toString()), runsEdge(ctx.id.toString())), () => this.core); // 存储只经 store.ev.* 切点 (#1640)
+    const store = new EvStore(new EventStore(sql, (fn) => storage.transactionSync(fn), tailEdge(ctx.id.toString()), runsEdge(ctx.id.toString()), { replies: repliesEdge(ctx.id.toString()), pages: pagesEdge(ctx.id.toString()) }), () => this.core); // 存储只经 store.ev.* 切点 (#1640)
     const config = new Config(storage);
     const metrics = new MetricRouter(all, sql);
     const rooms = new RoomStore(sql, () => this.core.users.ownerId());
@@ -199,10 +200,9 @@ export class Hub extends DurableObject<Env> {
     return n;
   }
 
-  // RPC (Worker 的 email 入口): CF 邮件路由收到的信, 已在 Worker 里解析好
-  async mailIn(input: MailInput): Promise<string> {
-    return (await mailIn(this.core, input, "cf")).id;
-  }
+  // RPC (Worker 的 email 入口): 解析好的一封, 经 hxoad 合批不成时的原路 (按 key 去重, ask 时回直连地址); mailBatch 是 hxoad 合批后领头交来的一批 (#2021)
+  async mailIn(input: MailInput, opt: { key?: string; ask?: boolean } = {}): Promise<MailInReply> { return mailInRpc(this.core, input, opt); }
+  async mailBatch(items: MailHoldItem[]): Promise<MailBatchReply> { return mailBatchIn(this.core, items, "cf"); }
 
   // RPC (每天的清理 cron): 提交热力图累计与各插件的 daily (邮件索引对账在邮件插件里), 大更新提醒, 删掉过期的外接令牌与过期的登录 IP, 没位置的群收进我的项目 (从每次唤醒挪来, #1000)
   async mailPrune(): Promise<number> {
@@ -278,10 +278,10 @@ export class Hub extends DurableObject<Env> {
 
   // 每次事件末重算人员池镜像, 变了才推给读副本 (#1803)
   override fetch(req: Request): Promise<Response> {
-    return this.serve(req).finally(() => agentsAfter(this.core));
+    return this.serve(req).finally(() => requestAfter(this.core, this.timers));
   }
   override webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
-    return this.onMessage(ws, data).finally(() => agentsAfter(this.core));
+    return this.onMessage(ws, data).finally(() => requestAfter(this.core, this.timers));
   }
 
   private async serve(req: Request): Promise<Response> {
@@ -372,7 +372,7 @@ export class Hub extends DurableObject<Env> {
   // RPC (cron 每 30 分钟): CF 额度检查与各服务端插件的定时任务合成一次 DO 请求
   // RPC (HxoaWatcher, #1080): 外包出去的 hxoa 提醒一轮里真有事 (要提醒, 断线状态变了) 才叫到这里
   async hxoaWatch(ops: WatchOp[]): Promise<void> {
-    await (this.core.l2a.get(HXOA_PLUGIN) as HxoaHub).applyWatch(ops);
+    await capOf<{ applyWatch(ops: WatchOp[]): Promise<void> }>(this.core, CAP_WORKSPACE_LINK)?.applyWatch(ops);
   }
 
   async halfHourly(): Promise<string> {

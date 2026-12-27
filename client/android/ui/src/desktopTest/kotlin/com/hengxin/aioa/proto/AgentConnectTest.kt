@@ -141,7 +141,18 @@ class AgentConnectTest {
         val map = protocol("mapping.ts")
         // 只在自己对话里派活的产品 (#1167): 协议里由产品适配器声明 (agent-adapter-hark.ts), 不再是 MANUAL_PRODUCTS 常量
         val hark = protocol("agent-adapter-hark.ts")
-        ConnectWs.MANUAL_PRODUCTS.forEach { p -> assertTrue("override readonly product: AgentProduct = \"$p\"" in hark && "override readonly manual = true" in hark, "只在自己对话里派活的产品 $p 同协议适配器") }
+        AgentAdapters.manualProducts.forEach { p -> assertTrue("override readonly product: AgentProduct = \"$p\"" in hark && "override readonly manual = true" in hark, "只在自己对话里派活的产品 $p 同协议适配器") }
+        // 安卓的 Hark 适配器 (#1144 第 3 轮) 与协议同词: 进度卡一行, 出口 IP 被拦的说法, messageId 前缀
+        assertTrue("PROGRESS_HARK_LABEL = \"${HarkAgentAdapter.LABEL}\"" in hark && "PROGRESS_HARK_ONLY = \"${HarkAgentAdapter.ONLY}\"" in hark)
+        assertTrue("IP_REFUSED = /hark_forbidden|Hark API error 403|Hark 拒绝了请求/i" in hark && "ID_PREFIX = /^hark_/" in hark && "DROP: readonly ConnectOptionId[] = [\"perms\", \"mention\"]" in hark)
+        val h = AgentAdapters.of(CloudProduct.HARK)
+        assertEquals(listOf("hark"), AgentAdapters.manualProducts)
+        assertEquals("x1", AgentAdapters.bareMessageId("hark_x1"))
+        assertTrue(AgentAdapters.ipRefusedText("Hark API error 403") && AgentAdapters.ipRefusedText("hark_forbidden") && !AgentAdapters.ipRefusedText("timeout"))
+        assertEquals(AdapterScope(listOf("read", "send"), "self"), h.grantScope(listOf("read", "listen", "send"), "all", false))
+        assertEquals(AdapterScope(listOf("read", "provision"), "all"), h.grantScope(listOf("read", "listen", "send", "provision"), "self", true))
+        assertEquals(AgentAdapters.BASE, AgentAdapters.of(CloudProduct.GROK))
+        assertEquals(AgentAdapters.BASE, ConnectWs.adapterOf(AgentKind.LOCAL, CloudProduct.HARK))
         assertTrue("MANUAL_PERMS: readonly CtxPerm[] = [${ConnectWs.MANUAL_PERMS.joinToString(", ") { "\"$it\"" }}]" in map)
         assertTrue("manualDispatchLine = (productName: string): string => `在 \${productName} 对话里发需求, 它在那里回复`" in map && ConnectWs.manualLine("Hark") == "在 Hark 对话里发需求, 它在那里回复")
     }
@@ -363,7 +374,9 @@ class ConnectProgressTest {
     @Test
     fun 选中账号额度低或出错时提醒() {
         // 同 Web connect.check 与协议 connectQuotaWarn
-        assertTrue("只剩 8%" in ConnectWs.quotaWarn(ConnectQuota.of(null, listOf(92.0))))
+        assertTrue("只剩 20%" in ConnectWs.quotaWarn(ConnectQuota.of(null, listOf(80.0))))
+        // #1929: 已用超过 85% 与派活同一条线
+        assertTrue(ConnectWs.quotaWarn(ConnectQuota.of(null, listOf(92.0))).startsWith("这个账号已用 92%, 超过 85% 不算可用, 自动派不会选它"))
         assertEquals(ConnectWs.QUOTA_ERROR, ConnectWs.quotaWarn(ConnectQuota.of("403", emptyList())))
         assertEquals("", ConnectWs.quotaWarn(ConnectQuota.of(null, listOf(28.0, 41.0))))
         assertEquals(ConnectWs.QUOTA_UNKNOWN, ConnectWs.quotaWarn(ConnectQuota.MISSING))

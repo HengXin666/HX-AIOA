@@ -15,3 +15,5 @@ CF 额度 (#767): `server/src` (提示词正文除外) 与 `wrangler.toml` 的�
 路由分发 (#1194): 路径模板只经 `server/src/route-table.ts` 的 `compilePath` 编成正则, 路由表分发只用 `RouteTable.find` (按方法与分桶段查, 命中与整表顺序扫一致); 不再自己写 `new RegExp(\`^${PATH_...}\`)` 或 `for (const r of ROUTES) r.re.exec(...)`。
 
 群/ctx 成对接口 (#1194): 同一资源的人用地址 (`/chats/{群}/...`) 与外接令牌地址 (`/ctx/...`) 写一份处理, 两边各一个只管鉴权与出参的门 (样板 `server/src/topic/api.ts` 的 `chatDoor` / `ctxDoor`), 两张路由表挂同一个处理函数; 不再各写一份。尺子 `routes.twins` 数两边处理函数不是同一个的对, `server/test/topic-twins.test.ts` 钉住两扇门的状态码。
+
+内核按能力取插件服务 (#1912): 内核要某个插件的服务 (云 Agent 网关, hxoa 等) 只写 `capOn(core, "<能力>", uid)` / `capOf(core, "<能力>")` (`src/plugins/caps.ts`, 能力登记在协议 `L2A_CAPS`), 不 import 协议里的插件 id 常量; 内置迁移的 id 取自随部署清单。内核文件点名插件 id 由 `check-aop` 的 `pluginIds` 棘轮核 (`tools/check-aop-ids.mjs`, 只减不增, `tools/aop-ratchet.json` 每个一行理由), 与 `node tools/arch-patrol.mjs` 的 `dup.kernelPluginIdFiles` 同口径。

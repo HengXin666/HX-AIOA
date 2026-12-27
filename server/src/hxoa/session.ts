@@ -1,11 +1,11 @@
 import { MANUAL_PASTE_LINE, resetSession, sessionStep, type AgentDispatched, type AgentSession, type AgentSessionReset, type CtxGrant, type PromptId, type SessionStep } from "@hx-aioa/protocol";
 import { CODE_CONFLICT, CODE_FORBIDDEN, ERR_FORBIDDEN } from "../constants";
 import type { Core } from "../core";
-import { scopeText } from "../ctx/access";
 import { adapterFor, sendSession, workspacesToAgent, type GrantAdvices, type GrantPoints } from "../ctx/grant-points";
 import { ApiFail } from "../http";
 import { say } from "../prompts/book";
 import { postAsGrant } from "../ctx/send";
+import { agentInitText } from "../ctx/bridge-init";
 import { mappingAllowed } from "./mapping-api";
 import type { HxoaHub } from "./plugin";
 
@@ -20,7 +20,8 @@ import type { HxoaHub } from "./plugin";
  * queueMs (#1660 续): 同一把令牌的签发队 (topping) 前面有人没做完时, 查清单与补签最多等这么久, 到点先回不排队的结果。
  * listMs: 读完状态起清单 (排队 + 签发 + 提示词) 最多等这么久, 到点先回不签发的清单; 读状态 6 秒 + 20 秒, 最坏约 30 秒内回来。
  */
-export const timing = { stateMs: 6000, provisionMs: 45_000, issueMs: 10_000, sideMs: 5000, queueMs: 5000, listMs: 20_000 };
+/** probeMs (#1980): 上次没读到状态又不在线的那台只短探这么久, 不在 DO 里再干等 stateMs; 回来了的一般远快于它。 */
+export const timing = { stateMs: 6000, probeMs: 1500, provisionMs: 45_000, issueMs: 10_000, sideMs: 5000, queueMs: 5000, listMs: 20_000 };
 
 const ERR_ENDED = "这个 Agent 已吊销, 会话已结束";
 const ERR_NO_TARGET = "第一次给这个云 Agent 派活要给它所在的网关与 Agent (gateway, agentId)";
@@ -88,10 +89,8 @@ const kbGuide = (o: Op): string => (o.grant.perms.includes(READ_PERM) ? say(o.co
 
 /** 初始化提示 (提示词页可改): 接了什么, 有哪些工具, 怎么回报; 不含任何令牌, 登录已按网页指引做过。 */
 async function initText(o: Op): Promise<string> {
-  // Hark 这类: 发只用来归档每轮回复, 不写回帖
-  const manual = (await adapterOf(o)).manualSession(o.grant.target);
-  const workspaces = await workspacesToAgent(o.core, { grant: o.grant });
-  return say(o.core.prompts, INIT, { name: o.grant.name, base: o.base, scope: scopeText(o.core, o.grant.scope), workspaces, send: o.grant.perms.includes(SEND_PERM) && !manual ? SEND_PERM : "", archive: o.grant.perms.includes(SEND_PERM) && manual ? "1" : "", kbGuide: kbGuide(o), harkGuide: await harkGuide(o) });
+  // 与经网关送活补发的是同一份渲染 (#2061)
+  return agentInitText(o.core, o.grant, o.base, await workspacesToAgent(o.core, { grant: o.grant }));
 }
 
 // 工作区一段只随初始化提示给 (#854): 同一轮对话里再派活不补, 后加的绑定与登录 Agent 自己 hxaioa workspaces 查

@@ -14,6 +14,10 @@ export type VpsStoreReq =
   | { op: "list"; seg: string; since: number; limit: number }
   | { op: "delete"; seg: string };
 export type VpsStoreRes = { records?: VpsStoreRow[]; revs?: number[]; more?: boolean; n?: number };
+// 切点 store.vps.reach (#23241, 交接包 Worker 直连): core 回空, hxoa 插件给存插件数据那台的地址与加密过的管理令牌
+export type VpsReachPoints = {
+  "store.vps.reach": { in: { uid: string }; out: { base?: string; token?: string } };
+};
 
 // 键按 ␟ 分段 (hxoad pstore 的 seg 按段比, 空段通配)
 export const SEP = "\u001f";

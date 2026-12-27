@@ -6,7 +6,9 @@ import { ApiError } from "../src/http.mjs";
 import { fakeServer, home, run } from "./helpers.mjs";
 
 const CTX = "/api/v1/ctx";
-const A = (agentId, name, left, extra = {}) => ({ gateway: "gw1", gatewayName: "VPS", agentId, name, groupId: "g1", busy: false, quotaLeft: left, ...extra });
+// #1929: 可派要按量剩余不少于 1M
+const BIG = [{ label: "今日额度", used: 0, limit: 8_000_000, unit: "token" }];
+const A = (agentId, name, left, extra = {}) => ({ gateway: "gw1", gatewayName: "VPS", agentId, name, groupId: "g1", busy: false, quotaLeft: left, quotaMeters: BIG, ...extra });
 const LIST = [A("bot1", "甲", 0), A("bot2", "乙", 30), A("bot3", "丙", 80), A("bot4", "丁", 90, { busy: true }), A("bot5", "戊", 99, { groupId: "g2" })];
 const OK = (a) => ({ body: { room: "1" }, res: { grant: { id: `ctx_${a.agentId}`, name: a.name }, delivered: true } });
 const fail = (status, msg, data) => new ApiError(status, msg, data);
@@ -24,8 +26,11 @@ async function go(errs, { confirm = 0, p = {} } = {}) {
   return { r, sent, logs };
 }
 
-test("分类: 409 / 像额度的报错是无额度, 502, 连不上是网络, 参数错不归类", () => {
-  assert.equal(failCause(fail(409, "冲突")), "quota");
+test("分类: 像额度的报错是无额度, 别的 409 / 422 是不可派, 403 仅本地是仅本地使用, 502, 连不上是网络, 参数错不归类", () => {
+  assert.equal(failCause(fail(409, "服务端-乙 正在议题 #7 干活, 换空闲的")), "blocked", "#2024 选人闸门的 409 不再报无额度");
+  assert.equal(failCause(fail(409, "服务端-乙 不可自动派: 额度用完, 换一位")), "quota", "原话说额度的照算无额度");
+  assert.equal(failCause(fail(422, "工作区没接上, 没接人")), "blocked");
+  assert.equal(failCause(fail(403, "账号 x 已标记仅本地使用（本地锁定/本地使用中），禁止远程调度", { code: "account_locked_local_only" })), "local", "#2024 换到仅本地使用的换下一个, 不整条停");
   assert.equal(failCause(fail(402, "Payment Required")), "quota", "#1158 网关原样带回的 402");
   assert.equal(failCause(fail(429, "Too Many Requests")), "quota");
   assert.equal(failCause(fail(400, "账号额度用完了")), "quota");
@@ -41,6 +46,14 @@ test("无额度: 换同组不忙剩得最多的 (丙), 打印 已换 丙 原因 
   assert.equal(r.agent.name, "丙");
   assert.equal(r.attempts, 2);
   assert.match(logs[0], /^已换 丙 \(gw1\/bot3\), 原因: 无额度 \(甲\)/);
+});
+
+test("仅本地使用 (403) 与不可派 (409): 直接换下一个, 原因照实写", async () => {
+  const local = await go([fail(403, "已标记仅本地使用", { code: "account_locked_local_only" })]);
+  assert.deepEqual(local.sent, ["bot1", "bot3"]);
+  assert.match(local.logs[0], /原因: 仅本地使用 \(甲\)/);
+  const busy = await go([fail(409, "甲 正在群里干活, 换空闲的")]);
+  assert.match(busy.logs[0], /原因: 不可派 \(甲\)/);
 });
 
 test("网络: 先原样重试一次, 再失败才换人", async () => {
@@ -214,30 +227,24 @@ test("--confirm: switching 算还在送, 窗口顺延到 retryAt 之后, 顺延�
   }
 });
 
-test("命令行: ctx dispatch 无额度自动换人, stderr 写 已换, 用尽退出码 1", async () => {
+// #1929 主人原话: 指定谁就该是谁; 点名的人没接成原样报, 不换别人, 也只发一次
+test("命令行: ctx dispatch 点名的无额度不换人, 退出码 1 写明点名不换人", async () => {
   const ME = { id: "ctx_ab12", name: "Codex", scope: { kind: "room", channel: "1" }, perms: ["read", "dispatch"], triggers: [], expires: 1_800_000_000_000, head: 1 };
-  let full = false;
   const srv = await fakeServer((r) => {
     if (r.path === `${CTX}/me`) return { json: ME };
     if (r.path.startsWith(`${CTX}/agents`)) return { json: { agents: LIST } };
-    if (r.method === "POST" && r.path === `${CTX}/dispatch-bridge`) return r.body.agentId === "bot3" && !full ? { json: { grant: { id: "ctx_n", name: "开发-丙" }, delivered: true } } : { status: 409, json: { error: "额度用完" } };
+    if (r.method === "POST" && r.path === `${CTX}/dispatch-bridge`) return { status: 409, json: { error: "额度用完" } };
     return undefined;
   });
   const dir = home();
   try {
     assert.equal((await run(dir, srv.base, ["ctx", "login", srv.base, "hxc_t"])).code, 0);
     const d = await run(dir, srv.base, ["ctx", "dispatch", "甲", "--room", "1", "--name", "开发-丙", "--cid", "job-1"]);
-    assert.equal(d.code, 0, d.stderr);
-    assert.match(d.stderr, /已换 丙 \(gw1\/bot3\), 原因: 无额度 \(甲\)/);
-    assert.match(d.stdout, /已把 开发-丙 \(ctx:ctx_n\) 接进群 1/);
-    // 与片1 共存: 换人用新 cid, 原样重试沿用同一个 (服务端同 cid 只接一次)
+    assert.equal(d.code, 1);
+    assert.match(d.stderr, /点名的 甲 无额度; 点名不换人/);
+    assert.doesNotMatch(d.stderr, /已换/);
     const posts = srv.reqs.filter((x) => x.path === `${CTX}/dispatch-bridge`).map((x) => x.body);
-    assert.equal(posts[0].cid, "job-1");
-    assert.notEqual(posts[1].cid, "job-1");
-    full = true;
-    const stuck = await run(dir, srv.base, ["ctx", "dispatch", "甲", "--room", "1", "--name", "开发-丙"]);
-    assert.equal(stuck.code, 1);
-    assert.match(stuck.stderr, /派活卡住/);
+    assert.deepEqual(posts.map((x) => [x.agentId, x.auto]), [["bot1", undefined]], "只发给点名的人, 不带 auto");
   } finally {
     await srv.close();
   }

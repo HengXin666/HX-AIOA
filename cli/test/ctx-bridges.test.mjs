@@ -103,28 +103,3 @@ test("#1033 片5 ctx agents --quota: 额度接口慢到超时, 先出不带额�
     await srv.close();
   }
 });
-
-// #1853 d13: hxaioa ctx idle 看上一轮对账发给谁 / 为什么没发; --run [--force] 立即跑
-test("ctx idle: 首行判出按类与去重, 每条一行发给谁 #seq 或没发出原因; --run --force 走 POST", async () => {
-  const RUN = { at: Date.UTC(2026, 11, 27, 0, 0), items: 3, byKind: { idle: 2, close: 1 }, due: 2, deduped: 1, skippedNoTo: 1, rooms: [
-    { room: "1", part: 1, to: ["NeKo-PM"], toIds: ["ctx:pm"], keys: ["idle:7:x"], sent: true, seq: 4600 },
-    { room: "2", to: ["PM2"], toIds: ["ctx:pm2"], keys: ["close:9"], sent: false, error: "消息过长 (9100 字)" },
-  ] };
-  const srv = await fakeServer((r) => (r.path === `${CTX}/me` ? { json: ME } : r.path === `${CTX}/idle` ? { json: { run: r.method === "POST" ? { ...RUN, force: true } : RUN } } : undefined));
-  const dir = home();
-  try {
-    assert.equal((await run(dir, srv.base, ["ctx", "login", srv.base, "hxc_t"])).code, 0);
-    const r = await run(dir, srv.base, ["ctx", "idle"]);
-    assert.equal(r.code, 0, r.stderr);
-    assert.deepEqual(r.stdout.trim().split("\n"), [
-      "2026-12-27 00:00 UTC | 判出 3 (无人干活 2, 可结单 1) | 去重 1 | 要送 2 | 没调度方可 @ 丢掉 1",
-      "- 群 1 第 1 条 | 已发给 NeKo-PM #4600 | idle:7:x",
-      "- 群 2 | 没发出 (要 @ PM2): 消息过长 (9100 字) | close:9",
-    ]);
-    const f = await run(dir, srv.base, ["ctx", "idle", "--run", "--force"]);
-    assert.match(f.stdout, /^2026-12-27 00:00 UTC \(force\) \| .*去重 1 \(已忽略\)/);
-    assert.deepEqual(srv.reqs.filter((x) => x.path === `${CTX}/idle`).map((x) => [x.method, x.body]), [["GET", undefined], ["POST", { force: true }]]);
-  } finally {
-    await srv.close();
-  }
-});

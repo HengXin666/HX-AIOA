@@ -1,4 +1,4 @@
-import { HXOA_PLUGIN, HXOA_PUSH_EVENT_HEADER, HXOA_PUSH_KEEPALIVE_S, WORKSPACE_UPDATE_FRAME, staleMsOf, type HxoaHeartbeat, type HxoaPushMsg, type WorkspaceUpdateFrame, HXOA_PUSH_EVERY_S, HXOA_PUSH_SIG_HEADER, HXOA_PUSH_SIG_PREFIX, PATH_HXOA_PUSH, parseHxoaPush, type Mapping } from "@hx-aioa/protocol";
+import { HXOA_PLUGIN, HXOA_PUSH_BATCH_S, HXOA_PUSH_EVENT_HEADER, HXOA_PUSH_KEEPALIVE_S, WORKSPACE_UPDATE_FRAME, staleMsOf, type HxoaHeartbeat, type HxoaPushMsg, type WorkspaceUpdateFrame, HXOA_PUSH_EVERY_S, HXOA_PUSH_SIG_HEADER, HXOA_PUSH_SIG_PREFIX, PATH_HXOA_PUSH, parseHxoaPushBody, type Mapping } from "@hx-aioa/protocol";
 import { safeEqual } from "../auth";
 import type { Core } from "../core";
 import type { GrantAdvices } from "../ctx/grant-points";
@@ -36,6 +36,7 @@ const bad = (t: string) => new ApiFail(400, "bad_request", t);
  * 切点 ingest.adapt 来源 hxoa 的 core: 实现: POST /api/v1/hxoa/{id}/push, 不认 bearer, 按接入 id 找登记的密钥验签。
  * 签名对原始请求体常量时间比对; 心跳的 at 不比上一次新或离服务端时间太远当重放, 回 200 不生效 (hxoad 不重试, 不必让它记错误);
  * 令牌事件按 (接入, at, 事件, 令牌) 在内存去重, 同样挡离服务端时间太远的; 不再落库 (#1355)。
+ * 合批体 (#1994) 验签一次, 按批内顺序逐条走同一套处理; 全是重放才回 ignored。
  */
 export async function handleHxoaPush(core: Core, req: Request, conn: string, now = Date.now()): Promise<Response> {
   if (!core.l2a.on(HXOA_PLUGIN)) return pluginOff(req);
@@ -53,37 +54,64 @@ export async function handleHxoaPush(core: Core, req: Request, conn: string, now
   } catch {
     throw bad("推送请求体不是 JSON");
   }
-  const msg = parseHxoaPush(parsed);
-  if (typeof msg === "string") throw bad(msg);
-  if (req.headers.get(HXOA_PUSH_EVENT_HEADER) !== msg.type) throw bad(`${HXOA_PUSH_EVENT_HEADER} 与 type 不一致`);
+  const body = parseHxoaPushBody(parsed);
+  if (typeof body === "string") throw bad(body);
+  if (req.headers.get(HXOA_PUSH_EVENT_HEADER) !== body.type) throw bad(`${HXOA_PUSH_EVENT_HEADER} 与 type 不一致`);
+  let took = false;
+  for (const msg of body.msgs) took = (await takeMsg(core, hub, conn, msg, now)) || took;
+  if (!took) return json({ ok: true, ignored: "replay" });
+  const res = json({ ok: true });
+  if (req.headers.get(HEADER_HXOA_NEXT) === ON && workerMay(hub, conn, now)) res.headers.set(HEADER_HXOA_NEXT, JSON.stringify({ s: secret }));
+  return res;
+}
+
+/** 一条心跳或令牌事件生效 (原单条推送的处理, #1994 起批内逐条调); 重放返回 false。 */
+async function takeMsg(core: Core, hub: HxoaHub, conn: string, msg: HxoaPushMsg, now: number): Promise<boolean> {
   if (msg.type === "heartbeat") {
-    if (hub.live.heartbeat(conn, msg, now) === "replay") return json({ ok: true, ignored: "replay" });
+    if (hub.live.heartbeat(conn, msg, now) === "replay") return false;
   } else {
-    if (hub.live.tokenSeen(conn, msg, now) === "replay") return json({ ok: true, ignored: "replay" });
+    if (hub.live.tokenSeen(conn, msg, now) === "replay") return false;
     hub.live.token(conn, msg);
     hub.live.touch(conn, now);
     hub.taken.event(conn, msg);
   }
+  const row = hub.push.get(conn)!;
   // 收到过推送就说明登记生效了 (登记那一刻 hxoad 先推心跳, 可能比 PUT 的回应先到)
   if (row.state !== "on") hub.push.mark(conn, "on");
   hub.status.dropConn(conn);
   const changed = beatChanged(conn, msg, now, core);
   if (changed) announceConn(core, hub, conn, now);
+  if (msg.type !== "heartbeat") return true;
   // 还没把总览公钥交给这台 hxoad (#1115): 收心跳时顺手补登记一次, 不等有人打开映射的群, 不加轮询; 失败 10 分钟后的心跳再试
-  if (msg.type === "heartbeat" && row.ov !== 1 && now - row.tried > RETRY_ERROR_MS) {
+  if (row.ov !== 1 && now - row.tried > RETRY_ERROR_MS) {
+    cfgTried.set(conn, now);
     await ensurePush(hub, row.u, conn, new URL(row.url).origin, now).catch((e: unknown) => console.error("补登记总览公钥失败:", e));
+  } else if (cfgStale(msg) && now - (cfgTried.get(conn) ?? -Infinity) > RETRY_CFG_MS) {
+    // 登记早于 #1426 / #1994 或被面板存掉的 (心跳不带保活或合批): 同一把密钥再登记一次, 只在内存记, 不写库
+    cfgTried.set(conn, now);
+    await hub.of(row.u).setPush(conn, await pushBody(hub, row.url, await hub.of(row.u).openText(row.secret))).catch((e: unknown) => console.error("补登记保活/合批失败:", e));
   }
   // 进度卡跟着心跳走 (#612 P11), 只在内容变了或有节流攒下没发的卡时 (#1426 不能吞掉 dirty 的补发); 出错不影响收推送
-  if (msg.type === "heartbeat") {
-    if (changed || hub.cards.dirtyIn(conn)) await observeAgents(core, hub, conn, beatAgents(hub.live, conn, msg).map((a) => ({ ...a, ...withGrant(hub, conn, a.tok) })), now).catch((e: unknown) => console.error("进度卡更新失败:", e));
-    // 推送在线的接入不轮询 (#1428): 在线集合变了才重同步盯梢清单 (指纹没变不发 RPC), 关键节点提醒跟着心跳走
-    await hub.arm(true, now).catch((e: unknown) => console.error("同步盯梢清单失败:", e));
-    const c = hub.parkedConn(conn, now);
-    if (c) await hub.watch.pushed(c, now, changed, c.down).catch((e: unknown) => console.error("心跳提醒失败:", e));
-  }
-  const res = json({ ok: true });
-  if (req.headers.get(HEADER_HXOA_NEXT) === ON && workerMay(hub, conn, now)) res.headers.set(HEADER_HXOA_NEXT, JSON.stringify({ s: secret }));
-  return res;
+  if (changed || hub.cards.dirtyIn(conn)) await observeAgents(core, hub, conn, beatAgents(hub.live, conn, msg).map((a) => ({ ...a, ...withGrant(hub, conn, a.tok) })), now).catch((e: unknown) => console.error("进度卡更新失败:", e));
+  // 推送在线的接入不轮询 (#1428): 在线集合变了才重同步盯梢清单 (指纹没变不发 RPC), 关键节点提醒跟着心跳走
+  await hub.arm(true, now).catch((e: unknown) => console.error("同步盯梢清单失败:", e));
+  const c = hub.parkedConn(conn, now);
+  if (c) await hub.watch.pushed(c, now, changed, c.down).catch((e: unknown) => console.error("心跳提醒失败:", e));
+  return true;
+}
+
+// 心跳缺保活或合批 (#1994): 每个实例每条接入每小时最多补登记一次; 旧 hxoad 不认合批也会存下保活, 之后每小时一次 PUT (本来就醒着的请求里)
+const RETRY_CFG_MS = 3_600_000;
+const cfgTried = new Map<string, number>();
+const cfgStale = (msg: HxoaHeartbeat): boolean => msg.keepaliveS === undefined || msg.batchS === undefined;
+
+/** 测试用: 模拟 DO 换实例 (补登记的内存节流没了)。 */
+export const forgetCfgTried = (): void => cfgTried.clear();
+
+/** 登记推送的请求体 (首登记与补登记同一份): 每分钟检查, 保活 600 秒 (#1426), 合批 3 秒 (#1994), 总览公钥与来源 (#1115)。 */
+async function pushBody(hub: HxoaHub, url: string, secret: string) {
+  const origin = new URL(url).origin;
+  return { url, secret, every: HXOA_PUSH_EVERY_S, keepalive: HXOA_PUSH_KEEPALIVE_S, batch: HXOA_PUSH_BATCH_S, overview_key: await hub.ovKeys.pub(), overview_origins: [origin] };
 }
 
 /** Worker 能不能替 Hub 收这台的推送 (#1806): 登记好且交过总览公钥, 没有节流攒下的进度卡, 不在断线待恢复; 否则不交密钥, 下一条照原路进 Hub。 */
@@ -164,7 +192,7 @@ export async function ensurePush(hub: HxoaHub, uid: string, conn: string, origin
   const sealed = row && row.u === uid ? row.secret : await svc.sealText(hex(crypto.getRandomValues(new Uint8Array(SECRET_BYTES))));
   hub.push.save({ conn, u: uid, secret: sealed, url, state: "pending", tried: now, error: "" });
   try {
-    const got = await svc.setPush(conn, { url, secret: await svc.openText(sealed), every: HXOA_PUSH_EVERY_S, keepalive: HXOA_PUSH_KEEPALIVE_S, overview_key: await hub.ovKeys.pub(), overview_origins: [new URL(origin).origin] });
+    const got = await svc.setPush(conn, await pushBody(hub, url, await svc.openText(sealed)));
     hub.push.mark(conn, "on");
     // 老 hxoad 不认总览字段 (回应里没有 has_overview_key): 记 0, 10 分钟后再试, 升级后自动补上
     hub.push.markOv(conn, got.push?.has_overview_key === true);
@@ -228,6 +256,12 @@ async function pstoreCall(hub: HxoaHub, uid: string, id: string, ns: string, req
 
 /** 切点 store.vps.call 上 hxoa 插件的一层 (#1441): 转主人固定的一台 hxoad 的 pstore; 没有登记推送的接入交给下一层 (core 回 503), 连不上回 503。 */
 export const STORE_ASPECTS: GrantAdvices<HxoaHub> = {
+  // #23241: 交接包由 Worker 直连同一台 hxoad 的 pstore; 给地址与库里那份加密过的管理令牌 (不解密)
+  "store.vps.reach": async (hub, jp, next) => {
+    const id = storeConn(hub, jp.input.uid);
+    const r = id ? hub.of(jp.input.uid).sealedReach(id) : null;
+    return r ?? next();
+  },
   "store.vps.call": async (hub, jp, next) => {
     const { uid, ns, req } = jp.input;
     const id = storeConn(hub, uid);

@@ -114,7 +114,7 @@ test("切点 agent.register.notice: 插件静默时不发, 改文案时发改过
 test("交接包: 只合并给了的段, 超长拒收; 重置时整段拼进新对话的接入语, 不改令牌 id", async () => {
   const t = setup();
   const g = await t.grant(["read"], TARGET);
-  assert.deepEqual(await read<CtxHandoff>(handoffGet(t.req(g, "GET", PATH_CTX_HANDOFF))), { progress: "", conclusions: "", todos: "", memory: "", updated: 0 });
+  assert.deepEqual(await read<CtxHandoff>(await handoffGet(t.req(g, "GET", PATH_CTX_HANDOFF))), { progress: "", conclusions: "", todos: "", memory: "", updated: 0 });
   await handoffPut(t.req(g, "PUT", PATH_CTX_HANDOFF, { progress: "做到第 3 步: 接口写完", todos: "补单测" }));
   const h = await read<CtxHandoff>(await handoffPut(t.req(g, "PUT", PATH_CTX_HANDOFF, { conclusions: "分组按项目 · 用途 · 账号" })));
   assert.equal(h.progress, "做到第 3 步: 接口写完", "没给的段保留");

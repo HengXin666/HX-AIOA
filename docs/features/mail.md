@@ -10,6 +10,8 @@ HX-AIOA 只负责 "自己看": 聚合, 分组, 验证码提醒。收发信, OAut
 
 Worker 导出了 `email()`, 收到的信在 Worker 里解析 (postal-mime), 再交给 Hub 入库。
 
+合批 (#2021): 主人的 hxoad 连着且版本支持时, Worker 不再每封各进一次 Hub, 而是先把这封挂到 hxoad (`POST /v1/admin/mailhold`)。hxoad 第一封开窗 10 秒 (`MAIL_HOLD_MS`), 到点、来了验证码信、满 32 封或 8 MiB 就把这批交给第一个还挂着的请求 (领头), 领头一次 `rpc mailBatch` 进 Hub (批内按到达顺序逐封走原来的收信, 旧信与转发记录一次取齐, 在线端只收最后一帧预览), 再报 `mailhold/done {id, n}`; 其余请求按回报完事或照原路进。没直连地址、hxoad 3 秒内没回头、旧版 hxoad (404)、令牌失效、那批没进成, 都照原路 `rpc mailIn`。每封带一个随机 key, Hub 按 key 记 10 分钟去重, 走批与回落不会进两次。hxoad 只在内存里挂请求, 不存信; 正文仍按下面 "存储" 一节存放。普通信在群里最多晚约 10 秒出现, 验证码不等。
+
 在 CF 后台, 收件域名 → 电子邮件 → 电子邮件路由 → 路由规则:
 
 - 新建 "自定义地址", 例如 `aioa@<域名>`, 操作选 "发送到 Worker", Worker 选 `hx-aioa`
@@ -77,6 +79,7 @@ HX-Email → 设置 → 通知 → Webhook:
 - `GET /api/v1/mail?category=&vendor=&account=&q=&before=&limit=`: 按时间倒序, `q` 匹配主题与发件地址, `before` 为上一页最后一封的 `ts`, 返回 `{ messages, more }` (不带内联 HTML)
 - `GET /api/v1/mail/{id}/body`: 完整正文 `{ html }`, 纯文本已转成可显示的 HTML; 没有完整正文的信返回 404
 - `GET /api/v1/mail/facets`: `{ categories, vendors, accounts }`, 每项 `{ key, count, last }`
+- Agent 动作 (#1912, `hxaioa plugin run hengxin666.mail <动作>`): `list` (同上的筛选入参), `facets`, `read` (摘要加完整正文, 短信只有摘要), `remove` (写); 读给主人与主人账号下带 `events:read` 的 key, 删只给主人本人, 见 [api/plugins.md](../api/plugins.md)
 
 ## 厂商与分类
 

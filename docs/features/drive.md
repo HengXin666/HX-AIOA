@@ -121,3 +121,8 @@ fake-ip (TUN 或 DNS 劫持) 模式下, 域名先解析成 `198.18.x.x` 的假�
 ## 成员授权 (#188)
 
 主人可以把网盘里的一个文件夹授权给成员 (只读 / 可写), 见 [multi-user.md](multi-user.md)。网盘只有主人一份, 成员没有自己的网盘; 成员在聊天里 "存到网盘" 存进可写授权的文件夹 (#427)。
+
+## Agent 动作 (#1912)
+
+网盘插件的服务端代码只带给 Agent 的动作, 走与 Worker 同一套操作 (`server/src/drive/ops.ts`): `hxaioa plugin run hengxin666.drive list '{"path":"/"}'` 列文件, `search` 搜文件, `stats` 用量, `mkdir` 新建文件夹 (写)。权限照界面: 主人全盘; 成员只在授权文件夹里, 只读授权不能写; 主人账号下带 `events:read` 的 key 只读。在 Hub 里调 Drive, 每次一个子请求, 不写库。
+

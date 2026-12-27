@@ -49,9 +49,6 @@ data class ProgressFace(
 
 object ProgressCards {
     const val ORIGIN_GROUP = "group"
-    const val ORIGIN_HARK = "hark"
-    const val HARK_LABEL = "Hark"
-    const val HARK_ONLY = "在 Hark 对话里发需求, 它在那里回复"
     private const val DONE = "done"
     private const val BLOCKER_LABEL = "卡点"
     private const val PLAN_DONE = "计划做完"
@@ -73,7 +70,7 @@ object ProgressCards {
     }
     private const val WARNING = "warning"
     private val STATES = mapOf("queued" to FaceTag("待开工", "muted"), "working" to FaceTag("工作中", "primary"), "blocked" to FaceTag("需要你看", WARNING), DONE to FaceTag("已完成", "success"))
-    private val ORIGINS = setOf(ORIGIN_GROUP, ORIGIN_HARK)
+    private val ORIGINS = setOf(ORIGIN_GROUP) + AgentAdapters.ALL.mapNotNull { it.cardOrigin }
     private val BLOCK_PHASES = setOf("block", "blocked", "stuck", "卡住")
     // 协议 THEME_SERIES 的个数, viewSeriesOf 取模用 (ProgressCardTest 核对 kit THEME_SERIES)
     const val SERIES_COUNT = 5
@@ -167,7 +164,7 @@ object ProgressCards {
             ckpt = ckptLine(c),
             now = if (c.state == DONE) null else actLine(c.act),
             err = c.blocker?.takeIf { it != ck?.text }?.let { FaceLine(it, BLOCKER_LABEL, WARNING) },
-            facts = listOfNotNull(if (c.origin == ORIGIN_HARK) FaceCell(HARK_LABEL, HARK_ONLY) else null, c.branch?.let { FaceCell("分支", it) }, pr?.let { FaceCell("PR", "#${it.number}") }),
+            facts = AgentAdapters.cardFactsOf(c.origin) + listOfNotNull(c.branch?.let { FaceCell("分支", it) }, pr?.let { FaceCell("PR", "#${it.number}") }),
             links = listOfNotNull(c.url?.let { FaceLink("Issue #${c.issue}", it) }, pr?.let { FaceLink("PR #${it.number}", it.url) }),
         )
     }

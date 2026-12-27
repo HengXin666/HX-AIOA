@@ -2,8 +2,8 @@
 // CLI 用与主 DO 同一份拼行与读数簿代码合成 GET /ctx/agents 的回应。主 DO 这次要做副本做不了的事 (取整份 /quota, 移出待命池, 有切面) 或取不全时回落 CF 原路。
 import { dispatchPickCore, type CtxQuotaFill } from "./agent-pick";
 import { FILL_MAX, PICK_FILL_MS, QUOTA_WHOLE_OFF, backfillRows, bookFillView, dueRows, failUntil, pickFillRows, type QuotaBook } from "./agents-book";
-import { agentBridgeOf, agentKey, betterBridge, gatewayRowsOf, markRowsOf, recycleFree, runningSet, withBridgesOf, type AgentsBridgeGrant, type AgentsGroup, type AgentsRun } from "./agents-rows";
-import { normalizeQuotaAccount, normalizeWorkspace } from "./cloud-agent-shape";
+import { QUOTA_PENDING, agentBridgeOf, agentKey, betterBridge, gatewayRowsOf, markRowsOf, recycleFree, runningSet, withBridgesOf, type AgentsBridgeGrant, type AgentsGroup, type AgentsRun } from "./agents-rows";
+import { normalizeQuotaAccount, normalizeQuotaReport, normalizeWorkspace } from "./cloud-agent-shape";
 import type { CtxAgents, CtxGatewayAgent } from "./ctx";
 import type { CtxAgentBridge } from "./agent-pool";
 import type { CtxAgentRefused, DispatchFailKind } from "./dispatch-fail";
@@ -25,6 +25,8 @@ export type AgentsMirror = {
   refused: { gateway: string; agentId: string; r: CtxAgentRefused }[];
   runs: Record<string, AgentsRun[]>;
   marks: { gateway: string; agentId: string; until: number }[];
+  // 移出待命池近期提交过的 (#2009), 到 until 前主 DO 不重移, 副本也不为它回落; 旧主 DO 不带
+  recycled?: { gateway: string; agentId: string; until: number }[];
   books: AgentsBook[];
   fails: Record<DispatchFailKind, number>;
   // ctx.dispatch.agents / pick / recycle 对这把令牌只有 core
@@ -33,8 +35,13 @@ export type AgentsMirror = {
 
 /** 读副本这边补读或单查到的一个账号 (hxoad 记着, 攒一批交回主 DO): q 是网关原样回的读数, error 是失败原因, soft 是超时, 连不上或上游慢 (短退避, 同主 DO failKind)。 */
 export type AgentsRead = { gateway: string; accountId: string; q?: unknown; error?: string; soft?: boolean; at: number };
-/** hxoad 给 CLI 的副本包: 镜像, 每个网关这次取到的工作区 (原样 JSON), 与还没交回主 DO 的补读结果。 */
-export type AgentsSrcGw = { ws?: unknown; wsError?: string };
+/**
+ * hxoad 给 CLI 的副本包: 镜像, 每个网关这次取到的工作区 (原样 JSON), 与还没交回主 DO 的补读结果。
+ * 带 quota=1 时 (#1766) hxoad 照主 DO cachedQuota 直取整份 /quota: quota 原样 (quotaAt 是取到的时刻), 没等到标 quotaPending (quota 是上一份), 取不到给 quotaError。
+ */
+export type AgentsSrcGw = { ws?: unknown; wsError?: string; quota?: unknown; quotaAt?: number; quotaPending?: boolean; quotaError?: string };
+/** hxoad 交回主 DO 的一份整份额度 (随 ctx_relay_quota): accounts 是网关原样回的 /quota, out 是在 额度用完 分组里的 Agent。 */
+export type AgentsWhole = { gateway: string; accounts: unknown; at: number; out?: string[] };
 export type AgentsSrc = { mirror: AgentsMirror; gw: Record<string, AgentsSrcGw>; reads?: AgentsRead[] };
 export type AgentsQuery = { quota: boolean; pick?: boolean; group?: string; full?: boolean; platform?: string };
 /** 要读副本先补读再合成: 每个网关读哪些账号, 最多等多久; stage 是这一轮 (补读 fill, 选人单查 pick), 读完带上它再合成一次。 */
@@ -86,6 +93,15 @@ export function booksOf(m: AgentsMirror, reads: readonly AgentsRead[] = []): Map
 }
 
 const NO_READING = "网关没给额度读数";
+
+/** 整份额度 (同主 DO quotaMap 取账号表) 并进这个网关的读数簿 (同主 DO 取到后 rememberQuota: 读得出剩余的记读数, 清失败)。 */
+function wholeInto(books: Map<string, Book>, gw: string, raw: unknown, at: number): Map<string, CloudQuotaAccount> {
+  const map = new Map(raw === undefined ? [] : normalizeQuotaReport(raw).accounts.filter((a) => a.accountId).map((a) => [a.accountId, a] as const));
+  const b = books.get(gw) ?? (books.set(gw, { ...EMPTY, rows: new Map(), fails: new Map(), tried: new Map(), next: [], total: { ...EMPTY.total } }), books.get(gw)!);
+  const rows = b.rows as Map<string, { q: CloudQuotaAccount; at: number }>;
+  for (const q of map.values()) if (cloudQuotaLeft(q) !== undefined && (rows.get(q.accountId)?.at ?? -1) < at) rows.set(q.accountId, { q, at }), (b.fails as Map<string, unknown>).delete(q.accountId);
+  return map;
+}
 const EMPTY: Book = { rows: new Map(), fails: new Map(), tried: new Map(), off: 0, next: [], total: { ok: 0, hard: 0, soft: 0, late: 0 } };
 
 /**
@@ -116,15 +132,20 @@ export function composeAgents(src: AgentsSrc, q: AgentsQuery, now: number, done:
       markRowsOf(r.rows, new Map(), marked, now);
       continue;
     }
-    // 整份 /quota 没在熔断里: 主 DO 这次会取整份 (记读数, 判越线预警), 交回主 DO
-    if (bookOf(gw.id).off <= now) return { fallback: "whole" };
-    errors.push({ gateway: gw.id, error: QUOTA_WHOLE_OFF });
-    const out = markRowsOf(r.rows, backfillRows(r.rows, new Map(), bookOf, now, true), marked, now);
+    // 整份 /quota 没在熔断里: 主 DO 这次会取整份 (记读数, 判越线预警); hxoad 直取到了 (#1766) 就照主 DO 用它, 读数由 hxoad 交回主 DO; 旧 hxoad 或取不到交回主 DO
+    let whole = new Map<string, CloudQuotaAccount>();
+    if (bookOf(gw.id).off <= now) {
+      if (s.quotaError !== undefined || (s.quota === undefined && !s.quotaPending)) return { fallback: "whole" };
+      whole = wholeInto(books, gw.id, s.quota, s.quotaAt ?? now);
+      if (s.quotaPending) errors.push({ gateway: gw.id, error: QUOTA_PENDING });
+    } else errors.push({ gateway: gw.id, error: QUOTA_WHOLE_OFF });
+    const out = markRowsOf(r.rows, backfillRows(r.rows, whole, bookOf, now, true), marked, now);
     if (out.length) {
       const want = new Set(out);
       const bridged = new Set(m.targets.filter((g) => g.gateway === gw.id && g.expires > now).map((g) => g.agentId));
       const running = (m.runs[gw.id] ?? []).filter((x) => now <= x.until);
-      if (ws.agents.some((a) => recycleFree(ws, ws.groups, a, want, bridged, running))) return { fallback: "recycle" };
+      const held = new Set((m.recycled ?? []).filter((x) => x.gateway === gw.id && x.until > now).map((x) => x.agentId));
+      if (ws.agents.some((a) => recycleFree(ws, ws.groups, a, want, bridged, running, held))) return { fallback: "recycle" };
     }
   }
   const all = lists.flat();

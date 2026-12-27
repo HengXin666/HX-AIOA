@@ -130,7 +130,7 @@ test("群成员与群位置: 读走内存, 结构写入 (加人, 进项目, 挪�
   projects.joinProject("j:p", "u_b", "member", 2);
   reads();
   assert.deepEqual(rooms.members("g1").map((m) => [m.member, m.role]), [["u_a", "admin"], ["u_b", "member"]]);
-  assert.equal(reads(), 1, "第一次按群合并 (#1563, 原来整张合并表)");
+  assert.equal(reads(), 2, "第一次先查成员整份快照 (刚写过已作废, 查无, #2010) 再整张合并一次写回 (#2010 续)");
   for (let i = 0; i < 10; i++) {
     rooms.member("g1", "u_b");
     rooms.count("g1");
@@ -139,8 +139,8 @@ test("群成员与群位置: 读走内存, 结构写入 (加人, 进项目, 挪�
     projects.placeOf("g1");
     projects.places(["j:p"]);
   }
-  // 群位置: placeOf 在整表副本装上前按群单查 1 行 (#1521), places 读一遍整表, 之后都走内存; 成员按人 (roomsOf) 合并一次 (#1563)
-  assert.equal(reads(), 3, "之后成员只走内存 (按人一次), 群位置单查一次加整表一次");
+  // 群位置: placeOf 在整表副本装上前按群单查 1 行 (#1521), places 先读整份快照 (刚写过已作废, 查无, #1995) 再读一遍整表, 之后都走内存; 成员整份已在内存, 按人也从内存答 (#2010 续)
+  assert.equal(reads(), 3, "之后成员只走内存, 群位置单查一次加快照一次加整表一次");
   rooms.patchPrefs("g1", "u_b", { read: 9 });
   assert.equal(rooms.member("g1", "u_b")?.prefs.read, 9);
   rooms.member("g1", "u_b")!.prefs.read = 1;

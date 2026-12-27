@@ -1,7 +1,9 @@
 import { CTX_BRIDGE_SLOTS, bridgeLastAt, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
+import { initLead, noteInited, withInit } from "./bridge-init";
 import { hopOf, senderUid } from "../bots";
 import { eventText } from "../event-text";
 import type { Core } from "../core";
+import { handoffRetire } from "./handoff-vps";
 import { mediaOf } from "../files/store";
 import { groupOf } from "../store";
 import { CTX_HOP_MAX, CTX_RATE_PER_MIN, SECOND_MS } from "./constants";
@@ -18,7 +20,7 @@ import { CtxReader } from "./view";
 import { triggerFires } from "./trigger-fire";
 import { TURN_KEY, attachedFiles, dropSelfMention, flowMark, ownSessions, postInTurn, titleOf, routeSupplements, supplementText } from "./supplement";
 export { attachedFiles, dropSelfMention, ownSessions } from "./supplement";
-import { turnSettled } from "./receipt";
+import { isReceipt, turnSettled } from "./receipt";
 import { markQuotaOut } from "./quota-out";
 import { topicReach } from "./topic-scope";
 import { StreamHub } from "./stream-hub";
@@ -29,6 +31,7 @@ import type { RotateSwitch } from "../cloud-agent/rotate";
 
 export type { WsHost } from "../bus/hub-bus";
 import type { WsHost } from "../bus/hub-bus";
+import { ReadLog } from "./read-log";
 
 const MINUTE_MS = 60_000;
 const FORWARD_PROMPT = "agent-mention-forward";
@@ -60,11 +63,12 @@ export class CtxService {
   readonly store: CtxStore;
   // 全局消息流 (#1033 片1): 每条落库的消息都过它, 不只 @ 到的
   readonly stream: StreamHub;
+  readonly readLog = new ReadLog(() => this.core()); // 跨群读记录存 VPS (#1971)
   private readonly rate = new Map<string, { minute: number; count: number }>();
   // 桥接 Agent 的工作状态 (#681): 群 -> 在线状态条目, 只在内存; gen 防旧的重算盖掉新的, warmed 表示 DO 起来后已按表重建
   private readonly works = new Map<string, PresenceEntry[]>();
   private readonly workGen = new Map<string, number>();
-  private warmed = false;
+  private warmed = false; private pumped = false; private readonly warmRooms = new Set<string>();
   // 桥接调度 (#723): 每把令牌判坑位串行, 放行排队同时只跑一个
   private readonly gates = new Map<string, Promise<unknown>>();
   private readonly pumping = new Set<string>();
@@ -161,17 +165,18 @@ export class CtxService {
     // fresh (#819 工作流 "新开对话"): 接了账号时只给账号, 网关新开一个对话做这一回合, 不记成接入的对话
     const to = own ? { accountId: t.accountId!, ...(s ? { projectId: s.projectId } : {}) } : x.fresh && t.accountId ? { accountId: t.accountId } : { ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}) };
     const init = !!to.accountId && !to.projectId;
-    const [ws, scope] = init ? [await workspacesFor(core, { grant: g, channel: x.channel }), g.scope.kind === "room" ? "" : scopeText(core, g.scope)] : ["", ""];
+    const lead = await initLead(core, this.store.grant(g.id) ?? g, to, x.channel); // #2061 新开或没收过初始化的对话先带 agent-init 原文, 不只带转述
+    const [ws, scope] = init ? [lead ? "" : await workspacesFor(core, { grant: g, channel: x.channel }), g.scope.kind === "room" ? "" : scopeText(core, g.scope)] : ["", ""];
     const room = core.chats.chat(x.channel)?.title || x.channel;
     // 桥接转发只传信息, 不注入提示词 (#875, AGENTS.md 4.9): 议题只给一行 "在议题 #N「标题」里", 议题怎么用在初始化 (agent-init) 说
     // 结议题后回到群里的 (#881): 新开对话时说明它现在在群里, 跟着这句 @ 一起送 (送达只认群里 @)
     const scene = init && g.released && g.scope.kind === "room" && g.scope.topic === undefined ? topicReleasedScene(room, x.channel, g.released.topic) : "";
-    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope, scene, topic: await forwardTopic(core, x.seq) });
+    const text = withInit(lead, say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope, scene, topic: await forwardTopic(core, x.seq) }));
     const off = this.sending.add({ g, b: row, gateway: t.gateway, ...(to.accountId ? { accountId: to.accountId } : {}) });
     try {
       const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...to, title: own ? `${g.name}${SESSION_TITLE_SEP}${room}` : g.name, text, ...(media.length ? { media } : {}), bridge: true });
       if (init && out.projectId && (!x.fresh || own)) this.store.opened(g, own ? x.channel : null, { accountId: out.accountId ?? to.accountId!, projectId: out.projectId });
-      this.store.bridge({ ...row, mid: out.messageId ?? "" });
+      this.store.bridge({ ...row, mid: out.messageId ?? "" }); noteInited(core, g.id, lead, out.projectId ?? to.projectId, to.accountId);
       this.stream.op(opOf(g, row, "forwarded"));
       // 排过队的: 回合卡上的 "排队中" 换回工作中
       if (was === "queued") await replyMention(core, { grant: g, channel: x.channel, seq: x.seq, ok: true, step: { op: "live", text: "" } }).catch(() => undefined);
@@ -372,22 +377,16 @@ export class CtxService {
   }
 
   /** 在线状态推帧时取本群桥接 Agent 的工作状态条目 (#681); DO 刚起来第一次取时按表重建, 重建完再推。 */
-  workEntries(room: string): PresenceEntry[] {
-    this.warm();
-    return this.works.get(room) ?? [];
-  }
+  workEntries(room: string): PresenceEntry[] { return (this.warm(room), this.works.get(room) ?? []); }
 
-  workRooms(): string[] {
-    this.warm();
-    return [...this.works.keys()];
-  }
+  workRooms(): string[] { return (this.warm(), [...this.works.keys()]); }
 
-  private warm(now = Date.now()): void {
-    if (this.warmed) return;
-    this.warmed = true;
-    for (const room of this.store.bridgeRooms(now - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS, now - CTX_WORK_SHOW_MS)) void this.refreshWork(room, now).catch((e: unknown) => console.warn("桥接工作状态重建失败:", e));
-    // 重启时坑位可能已因超时空出来
-    for (const gid of this.store.queuedGrants()) void this.pump(gid);
+  // 按表重建 (#1943 二): 只问一个群 (在线状态帧, 重算本群) 只重建这个群, 不为它整扫全部群落定的; 全部群 (新连上的客户端) 才整份; 排队照放 (只读开着的)
+  private warm(room?: string, now = Date.now()): void {
+    if (this.warmed || (room !== undefined && this.warmRooms.has(room))) return;
+    if (room !== undefined) this.warmRooms.add(room), void this.refreshWork(room, now).catch((e: unknown) => console.warn("桥接工作状态重建失败:", e));
+    else (this.warmed = true), this.store.bridgeRooms(now - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS, now - CTX_WORK_SHOW_MS).forEach((r) => void this.refreshWork(r, now).catch((e: unknown) => console.warn("桥接工作状态重建失败:", e)));
+    if (!this.pumped) for (const gid of ((this.pumped = true), this.store.queuedGrants())) void this.pump(gid); // 重启时坑位可能已因超时空出来
   }
 
   // 状态显示出错不影响转发与回发本身
@@ -397,7 +396,7 @@ export class CtxService {
 
   /** 按转发记录经切点 agent.mention.work 重算本群桥接 Agent 的状态, 推一帧在线状态; 令牌没了的不显示。 */
   async refreshWork(room: string, now = Date.now()): Promise<void> {
-    this.warm(now);
+    if (!this.warmed) this.warmRooms.add(room);
     const gen = (this.workGen.get(room) ?? 0) + 1;
     this.workGen.set(room, gen);
     const core = this.core();
@@ -463,7 +462,7 @@ export class CtxService {
   delivered(g: CtxGrant, ev: Envelope): void {
     const room = groupOf(ev);
     if (!room) return;
-    this.store.noteCause(g.id, room, { seq: ev.seq, hop: hopOf(ev) });
+    if (this.store.noteCause(g.id, room, { seq: ev.seq, hop: hopOf(ev) }, isReceipt(ev))) void syncBridge(this.core(), this.store).catch((e: unknown) => console.warn("回执因果存 VPS 失败:", e)); // 回执送达 (#23241) 只记叠层 + VPS, 存不进照写库
     this.told({ gid: g.id, room, seq: ev.seq });
     void this.working(g, room, true);
   }
@@ -472,7 +471,7 @@ export class CtxService {
   relayed(g: CtxGrant, ev: Envelope): void {
     const room = groupOf(ev);
     if (!room) return;
-    this.store.noteCause(g.id, room, { seq: ev.seq, hop: hopOf(ev) });
+    if (this.store.noteCause(g.id, room, { seq: ev.seq, hop: hopOf(ev) }, isReceipt(ev))) void syncBridge(this.core(), this.store).catch((e: unknown) => console.warn("回执因果存 VPS 失败:", e)); // 回执送达 (#23241) 只记叠层 + VPS, 存不进照写库
     this.told({ gid: g.id, room, seq: ev.seq });
   }
 
@@ -495,6 +494,7 @@ export class CtxService {
   /** 吊销: 放掉 /ctx/stream 的长轮询, 关掉 WS (全量与 listen 预设的都在 StreamHub); 它在哪些群有工作状态就重算, 状态行里不再有它。 */
   revoked(id: string): void {
     this.stream.revoked(id, listenTag(id));
+    void handoffRetire(this.core(), id); // 交接包 VPS 那份标死 (#23241): Worker 当场不再认这把令牌
     for (const [room, list] of this.works) if (list.some((e) => e.id === ctxSourceId(id))) void this.rework(room);
   }
 }

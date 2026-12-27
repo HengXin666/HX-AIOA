@@ -21,7 +21,7 @@ import { InspectorPane } from "../Inspector";
 import InfoPage from "../chat/info/InfoPage";
 import { parseInfo } from "../chat/info/model";
 import { installUploadMock, mockFileCreate } from "./upload-mock";
-import { TOPIC_AGENT, topicFlood, topicRefScenario, topicScenario } from "./topic-mock";
+import { extLinkScenario, TOPIC_AGENT, topicFlood, topicRefScenario, topicScenario } from "./topic-mock";
 import { turnScenario } from "./turn-mock";
 import { topics } from "../../core/topics";
 import { topicOpenKey } from "../../core/topic-model";
@@ -97,7 +97,7 @@ if (new URLSearchParams(location.search).has("md")) {
   );
 }
 const Q = new URLSearchParams(location.search);
-if (Q.has("topicref")) MESSAGES.push(...(topicRefScenario({ ev, ch: CH, me, lin, helper }) as typeof MESSAGES)); // &topicref: 正文里 议题#号 (#1782)
+MESSAGES.push(...((Q.has("topicref") ? topicRefScenario({ ev, ch: CH, me, lin, helper }) : []) as typeof MESSAGES), ...((Q.has("extlink") ? extLinkScenario({ ev, src, ch: CH, me, lin, look: Q.get("extlook") }) : []) as typeof MESSAGES)); // &topicref: 议题#号 (#1782); &extlink[&extlook=compact|link|raw]: 外部链接胶囊 (#1852)
 // &look=multica: 消息行用时间线排法 (外观 → 聊天样式); 不带是默认的 QQ 气泡 (#803)
 if (Q.get("look") === "multica") appearance.set({ chat: "multica" });
 const CARD_HTML = "<div style='padding:12px'><h3>构建 #259 周报</h3><p>通过 41 次, 失败 3 次, 平均 2 分 05 秒。</p><ol>" + Array.from({ length: 14 }, (_, i) => `<li>第 ${i + 1} 项: 回归用例全部通过</li>`).join("") + "</ol></div>";
@@ -159,8 +159,8 @@ if (Q.has("card")) {
   const open = { to: "plugin", plugin: "hengxin666.cloud-agent", path: ["gw1", "a1", "p1"] };
   for (const [i, x] of (CARD_FX as { title: string; summary: string; card: unknown }[]).entries()) MESSAGES.push(ev(ca, x.title, 2 - i, { data: { title: x.title, summary: x.summary, severity: "info", card: x.card, open } }));
 }
-// 回合卡 (#687 #22166): &turn [&live] [&chat] [&ins] [&wake], 假数据与假接口在 turn-mock.ts
-const TURNS = turnScenario({ q: Q, ev, now: NOW, lin });
+// 回合卡 (#687 #22166): &turn [&live] [&chat] [&ins] [&wake] [&ask[=multi]], 假数据与假接口在 turn-mock.ts
+const TURNS = turnScenario({ q: Q, ev, now: NOW, lin, me });
 MESSAGES.push(...(TURNS.messages as typeof MESSAGES));
 // &conv (#861, 同安卓 BridgeThreadShotTest): 我 @ 桥接的 Grok (带一张截图), 中间林说了别的, Grok 分段回复 (一条带图), 林引用它的回复补充, 我引用林的补充再补充:
 // 根留在原位, 补充与回复挂在根下, 默认只露最新一条; &conv=open 展开, &conv=menu 展开后右键串里林那条, &conv=jump 点最新一条的引用跳到收着的那条;

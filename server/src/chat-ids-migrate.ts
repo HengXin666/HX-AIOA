@@ -3,7 +3,7 @@ import { fixedChannel, nextGroupId } from "./chat-ids";
 import type { Core } from "./core";
 import { markDone } from "./migrations";
 import { placeChanged } from "./projects/schema";
-import { hasTable } from "./schema";
+import { hasTable, dropSnaps } from "./schema";
 
 // 老群迁到数字 id (#201): 以前建群拿第一次的群名当 channel, 改名后接入语, 推送都还挂着旧名。
 // 一次性: 所有不是内置也不是数字的群换成新 id, 旧名记进 aliases (按旧名推送, 调接口照样进这个群);
@@ -37,6 +37,7 @@ function moveRows(sql: SqlStorage, from: string, to: string): void {
   for (const t of ["IS NULL", "IS NOT NULL"]) sql.exec(`UPDATE ev SET grp = ?, body = json_set(body, '$.channel', ?) WHERE grp = ? AND topic ${t}`, to, to, from);
   if (hasTable(sql, "fav")) sql.exec("UPDATE fav SET body = json_set(body, '$.channel', ?) WHERE json_extract(body, '$.channel') = ?", to, from);
   for (const [table, col] of GROUP_COLUMNS) if (hasTable(sql, table)) sql.exec(`UPDATE ${table} SET ${col} = ? WHERE ${col} = ?`, to, from);
+  dropSnaps(sql); // 群 id 改了, 群资料 / 群位置 / 成员整份快照作废 (#2010)
   placeChanged(sql);
 }
 

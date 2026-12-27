@@ -1,6 +1,8 @@
 import {
   CTX_MENTION_PREFIX,
+  CTX_BOTS_FRAME,
   CTX_REACH_FRAME,
+  type CtxBotsFrame,
   type CtxReachFrame,
   FEATURED_PRODUCTS,
   ctxRoomKey,
@@ -34,6 +36,9 @@ import { chats } from "./chats";
 import { Emitter } from "./emitter";
 import { presence } from "./presence";
 import { link } from "./link";
+
+// 报到帧后等服务端推在读 (#1913) 的时长: 同一入口里推, 通常几十毫秒就到
+const PUSH_WAIT_MS = 1_500;
 
 // 外接令牌 (#266) 的账号侧接口: 令牌与过滤器归颁发账号自己管, 群里在读的机器人按群缓存; 类型全用协议的
 const DELETE = { method: "DELETE" } as const;
@@ -231,6 +236,29 @@ class CtxStore {
     }
   }
 
+  // 各群最近一次收到 ctx_bots 推送的序号 (#1913): 报到后等推送用
+  private pushes = new Map<string, number>();
+  private pushN = 0;
+
+  private pushed(f: CtxBotsFrame): void {
+    if (typeof f.channel !== "string" || !f.view) return;
+    const v = f.view;
+    this.rooms.set(f.channel, { bots: v.bots ?? [], polls: v.polls ?? [], templates: v.templates ?? [], ...(v.templatesError ? { templatesError: v.templatesError } : {}), at: Date.now(), key: ctxRoomKey(chats.meta(f.channel)) });
+    this.failed.delete(f.channel);
+    this.shown = v.featured ?? this.shown ?? FEATURED_PRODUCTS;
+    this.pushes.set(f.channel, ++this.pushN);
+    this.set({});
+  }
+
+  private joined(channel: string): void {
+    const was = this.pushes.get(channel);
+    setTimeout(() => {
+      if (this.pushes.get(channel) !== was) return;
+      this.rooms.delete(channel);
+      this.set({});
+    }, PUSH_WAIT_MS);
+  }
+
   // 群资料变了 (成员, 群外接开关, 移出) 就丢掉这个群的缓存; 不带 channel 的帧全丢
   private start(): void {
     if (this.started) return;
@@ -238,11 +266,10 @@ class CtxStore {
     link.frames.on((f) => {
       // 网关连通变了 (#1719): 只换那一个 Agent 的 reach, 不重读
       if (f.t === CTX_REACH_FRAME) return this.reach(f as unknown as CtxReachFrame);
-      // 有 Agent 刚接入 (#534): 重读这个群的在读
-      if (f.t === "agent_joined" && typeof f.channel === "string") {
-        this.rooms.delete(f.channel);
-        return this.set({});
-      }
+      // 在读变了 (#1913 派活, 报到, 收回): 服务端推了这个人视图的整份在读, 就地换, 不再重读
+      if (f.t === CTX_BOTS_FRAME) return this.pushed(f as unknown as CtxBotsFrame);
+      // 有 Agent 刚接入 (#534): 新服务端随后推 ctx_bots (#1913), 等一小会没推来 (旧服务端) 再重读这个群的在读
+      if (f.t === "agent_joined" && typeof f.channel === "string") return this.joined(f.channel);
       // 定时巡群的头像是发送者头像 (#711): 换了就重读各群在读, face 跟着换
       if (f.t === "chat_sync" && f.topic === "senders") {
         this.rooms.clear();

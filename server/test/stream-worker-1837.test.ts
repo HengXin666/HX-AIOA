@@ -83,7 +83,7 @@ test("stream: 空批就从它的 cursor 开 WS 等, 有事件的帧来了不等�
   assert.equal(plain(g.calls).length, 2, "吊销后再问一次由 DO 回 401");
 });
 
-test("stream: 到点回首问的空批, 不再进 DO; 没带 wait 按默认 25 秒等, wait=0 / relay / WS 不归它", async () => {
+test("stream: 到点回首问的空批, 不再进 DO; 没带 wait 按默认 55 秒等 (#2003), wait=0 / relay / WS 不归它", async () => {
   const f = fakeHub(() => ({ events: [], cursor: 9, head: 9 }));
   const url = new URL(`${BASE}/api/v1/ctx/stream?cursor=3&wait=1`);
   const res = await streamViaWorker(f.hub, new Request(url, { headers: H }), url, H);

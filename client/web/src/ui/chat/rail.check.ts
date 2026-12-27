@@ -12,7 +12,7 @@ function ok(cond: unknown, what: string): void {
 const store = new Map<string, string>();
 Object.assign(globalThis, { sessionStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } });
 
-type Case = { name: string; in: { typing?: { work?: CtxWork }; listening?: boolean; reach?: CtxReach }; out: CtxOnline };
+type Case = { name: string; in: { typing?: { work?: CtxWork }; listening?: boolean; reach?: CtxReach; ws?: string }; out: CtxOnline };
 const FX = CASES as unknown as { now: number; cases: Case[] };
 for (const c of FX.cases) ok(JSON.stringify(ctxOnlineOf(c.in, FX.now)) === JSON.stringify(c.out), `共用用例: ${c.name}`);
 
@@ -27,6 +27,8 @@ ok(onlineBadge(botOnline(hark, busy, now)).text === "工作中", "工作中另�
 const down = bot("ctx:d", { reach: { ok: false, at: now - 1000, reason: "出口被上游拦了 (403)" } });
 ok(onlineBadge(botOnline(down, none, now)).text === "离线" && onlineNote(botOnline(down, none, now)) === "出口被上游拦了 (403)", "上游不通: 离线, 次行带原因");
 ok(onlineNote(botOnline(hark, none, now)) === "", "在线不写原因");
+const blocked = bot("ctx:w", { reach: { ok: true, at: now - 1000 }, ws: "工作区不通: 接入时没带工作区; 一键修复: 取消并重新接入" });
+ok(onlineBadge(botOnline(blocked, busy, now)).text === "离线" && onlineNote(botOnline(blocked, busy, now)).startsWith("工作区不通"), "工作区不通 (#2024): 回合在跑也离线, 次行带原因与一键修复");
 
 ok(cloudQuotaDue(undefined, now, false), "没取过的要取");
 ok(!cloudQuotaDue(now - CLOUD_QUOTA_WATCH_MS + 1, now, true) && cloudQuotaDue(now - CLOUD_QUOTA_WATCH_MS, now, true), "在看的每 20 分钟");

@@ -1,4 +1,4 @@
-import { BGM_PLUGIN, DRIVE_PLUGIN, GH_LEGACY_ID, GH_PLUGIN_ID, GITHUB_PLUGIN, HOSTS_PLUGIN, MAIL_PLUGIN, TODO_PLUGIN, cmpVer, isRisky, parseManifest, parseVer } from "@hx-aioa/protocol";
+import { GH_LEGACY_ID, cmpVer, isRisky, parseManifest, parseVer } from "@hx-aioa/protocol";
 import bgmManifest from "../../../plugins/hengxin666.bgm/plugin.json";
 import driveManifest from "../../../plugins/hengxin666.drive/plugin.json";
 import ghManifest from "../../../plugins/hengxin666.gh/plugin.json";
@@ -14,8 +14,8 @@ import type { AllowRow, AllowStore } from "./allow-store";
 
 export const SEED_BY = "升级迁移";
 const FLAG_PREFIX = "builtin:";
-// seedBuiltins 依次迁移的内置插件; 加一个就加在这里
-const BUILTIN_IDS = [GITHUB_PLUGIN, GH_PLUGIN_ID, TODO_PLUGIN, BGM_PLUGIN, MAIL_PLUGIN, HOSTS_PLUGIN, DRIVE_PLUGIN];
+// seedBuiltins 依次迁移的内置插件; 加一个就加在这里。id 取自随部署清单, 不点名插件 (#1912)
+const BUILTIN_IDS = [githubManifest, ghManifest, todoManifest, bgmManifest, mailManifest, hostsManifest, driveManifest].map((m) => m.id);
 
 /** 旧安装记录: 只用来判断升级前装没装过 GitHub 授权 (base 插件 gh), 迁移后删掉。 */
 export type LegacyInstalls = { has(id: string): boolean; remove(id: string): void; hasTodos?(): boolean; members?(): string[] };
@@ -56,17 +56,17 @@ export function seedBuiltins(store: AllowStore, uid: string | (() => string), no
   if (BUILTIN_IDS.every((id) => store.flag(FLAG_PREFIX + id))) return false;
   let owner: string | undefined;
   const who = () => (owner ??= typeof uid === "string" ? uid : uid());
-  const github = once(store, GITHUB_PLUGIN, () => true, githubManifest, who, now);
-  const ghDone = store.flag(FLAG_PREFIX + GH_PLUGIN_ID);
+  const github = once(store, githubManifest.id, () => true, githubManifest, who, now);
+  const ghDone = store.flag(FLAG_PREFIX + ghManifest.id);
   const hadGh = !ghDone && !!old?.has(GH_LEGACY_ID);
-  const gh = once(store, GH_PLUGIN_ID, () => hadGh, ghManifest, who, now);
+  const gh = once(store, ghManifest.id, () => hadGh, ghManifest, who, now);
   if (hadGh) old?.remove(GH_LEGACY_ID);
-  const todo = once(store, TODO_PLUGIN, () => !!old?.hasTodos?.(), todoManifest, who, now);
-  const bgm = once(store, BGM_PLUGIN, () => true, bgmManifest, who, now);
-  const mail = once(store, MAIL_PLUGIN, () => true, mailManifest, who, now);
+  const todo = once(store, todoManifest.id, () => !!old?.hasTodos?.(), todoManifest, who, now);
+  const bgm = once(store, bgmManifest.id, () => true, bgmManifest, who, now);
+  const mail = once(store, mailManifest.id, () => true, mailManifest, who, now);
   const members = () => old?.members?.() ?? [];
-  const hosts = once(store, HOSTS_PLUGIN, () => true, hostsManifest, who, now, members);
-  const drive = once(store, DRIVE_PLUGIN, () => true, driveManifest, who, now, members);
+  const hosts = once(store, hostsManifest.id, () => true, hostsManifest, who, now, members);
+  const drive = once(store, driveManifest.id, () => true, driveManifest, who, now, members);
   return github || gh || todo || bgm || mail || hosts || drive;
 }
 

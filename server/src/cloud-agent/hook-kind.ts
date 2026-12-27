@@ -1,6 +1,9 @@
-import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_HOOK_VPS_HEADER, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RUN_EVENTS, HXOA_PLUGIN, type CloudAgentHookVps } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_HOOK_VPS_HEADER, CLOUD_AGENT_MESSAGE_LIMIT, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RUN_EVENTS, HXOA_PLUGIN, type CloudAgentHookVps } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import type { BridgeWatch } from "./bridge-watch";
+import { gwHitsDone, parseGwHits, withGwHits, type GwHit } from "./gw-prefetch";
+import { HEADER_HOOK_FETCH, HEADER_HOOK_HITS, HOOK_FETCH_MS, type HookFetch } from "./hook-worker";
+import { PREFIX } from "./service";
 import type { CloudAgentHub } from "./plugin";
 import { bareId } from "./render";
 
@@ -8,7 +11,7 @@ import { bareId } from "./render";
 const ON = "1";
 // hxoa 插件只用到接入地址 (稳定结果缓存, 不出网), 按形状取, 不引它的模块
 type Bases = { of(uid: string): { bases(): { id: string; base: string }[] } };
-type Body = { type?: unknown; replyTo?: unknown; status?: unknown; final?: unknown; via?: unknown };
+type Body = { type?: unknown; replyTo?: unknown; status?: unknown; final?: unknown; via?: unknown; accountId?: unknown; projectId?: unknown };
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
 export const parseHookBody = (raw: string): Body | null => {
@@ -58,20 +61,47 @@ export function hookVps(core: Core, gateway: string, replyTo: string, now = Date
   return base ? { replyTo, watch: w.id, base, until: w.vpsUntil } : null;
 }
 
+/** 这次回调所在会话的取会话地址 (#23241): 网关自己的回调带着 accountId / projectId 时给 Worker 记下, 同会话下一次回调由它先取; 认不出会话或接入不在给 null。 */
+export async function hookFetchOf(core: Core, gateway: string, body: Body | null): Promise<HookFetch | null> {
+  const accountId = str(body?.accountId), projectId = str(body?.projectId);
+  const hub = hubOf(core);
+  const uid = hub && accountId && projectId && str(body?.via) !== "hxoad" ? hub.ownerOf(gateway) : null;
+  const d = uid ? await hub!.of(uid).direct(gateway).catch(() => null) : null;
+  if (!d) return null;
+  const url = `${d.base}${PREFIX}/accounts/${encodeURIComponent(accountId)}/projects/${encodeURIComponent(projectId)}/messages?limit=${CLOUD_AGENT_MESSAGE_LIMIT}`;
+  return { accountId, projectId, f: { url, token: d.token, ms: HOOK_FETCH_MS } };
+}
+
+/** Worker 包过的回调 (#23241): 正文是 {raw, hits}, raw 是网关原文 (验签按它), hits 是 Worker 先取回的会话; 形状不对当没包。 */
+function unwrap(text: string): { raw: string; hits: GwHit[] } | null {
+  try {
+    const v = JSON.parse(text) as { raw?: unknown };
+    return typeof v?.raw === "string" ? { raw: v.raw, hits: parseGwHits(v) } : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * POST cloud-agent/hook/{id} 的出口 (#1882): 入口名加回调种类后缀; Worker 问了 (请求头 "1") 且处理成功时, 回包头告知这一回合在哪台 hxoad 盯。
+ * Worker 包了先取的会话 (#23241) 就在它的作用域里处理 (取会话按地址重放, DO 不陪等网关), 处理完作废; Worker 要会话地址时回包头给它。
  * 请求体在这里读一次, 原样交给 handleCloudAgentHook。
  */
 export async function hookRoute(core: Core, req: Request, gateway: string, run: (req: Request) => Promise<Response>): Promise<Response> {
-  const raw = await req.text();
+  const text = await req.text();
+  const wrapped = req.headers.get(HEADER_HOOK_HITS) === ON ? unwrap(text) : null;
+  const raw = wrapped?.raw ?? text;
   const body = parseHookBody(raw);
   const kind = hookKind(core, gateway, body);
   if (kind && core.meter) core.meter.relabel(`${core.meter.current()} · ${kind}`);
-  const res = await run(new Request(req.url, { method: req.method, headers: req.headers, body: raw }));
+  const go = () => run(new Request(req.url, { method: req.method, headers: req.headers, body: raw }));
+  const res = wrapped?.hits.length ? await withGwHits(wrapped.hits, () => go().finally(gwHitsDone)) : await go();
   if (req.headers.get(CLOUD_AGENT_HOOK_VPS_HEADER) !== ON || !res.ok || !body || str(body.via) === "hxoad") return res;
   const vps = hookVps(core, gateway, str(body.replyTo));
-  if (!vps) return res;
+  const fetch = req.headers.get(HEADER_HOOK_FETCH) === ON ? await hookFetchOf(core, gateway, body) : null;
+  if (!vps && !fetch) return res;
   const out = new Response(res.body, res);
-  out.headers.set(CLOUD_AGENT_HOOK_VPS_HEADER, JSON.stringify(vps));
+  if (vps) out.headers.set(CLOUD_AGENT_HOOK_VPS_HEADER, JSON.stringify(vps));
+  if (fetch) out.headers.set(HEADER_HOOK_FETCH, JSON.stringify(fetch));
   return out;
 }

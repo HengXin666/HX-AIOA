@@ -40,6 +40,24 @@ export type MailBody = { html: string };
 /** 外部推送一封信 (POST /mail)。text 与 html 至少一个。 */
 export type MailInput = { from: string; name?: string; to: string; rcpt?: string; list?: string; subject?: string; text?: string; html?: string; code?: string; messageId?: string; ts?: number; spoof?: boolean };
 
+/**
+ * 收信经主人 VPS 合批 (#2021): Worker 收到一封先挂到 hxoad (POST /v1/admin/mailhold), hxoad 第一封开窗 MAIL_HOLD_MS,
+ * 到点 (或来了验证码信, 或满 MAIL_HOLD_MAX 封) 把整批交给第一个还挂着的请求, 由它一次进主 Hub; 其余按回报完事或照原路进。
+ * key 是 Worker 给每次投递的随机 id, Hub 按它去重 (走批与回落不会进两次)。
+ */
+export const MAIL_HOLD_MS = 10_000;
+export const MAIL_HOLD_MAX = 32;
+export const MAIL_HOLD_SUFFIX = "/v1/admin/mailhold";
+export const MAIL_HOLD_DONE_SUFFIX = "/v1/admin/mailhold/done";
+export type MailHoldItem = { key: string; input: MailInput };
+/** hxoad 给挂着的请求的回复: lead 是批号, 带整批交它进 Hub; ok 是领头报过它已进; fallback 是要它自己照原路进。 */
+export type MailHoldReply = { lead: string; items: MailHoldItem[] } | { ok: true } | { fallback: true };
+/** Hub 的批收信结果: ids 按批内顺序, 只含已进的前几封; err 是停在哪封的原因。 */
+export type MailBatchReply = { ids: string[]; err?: string };
+/** 主人 hxoad 的直连地址: base 与库里那份加密的管理令牌 (同交接包直连, #2001)。 */
+export type MailReach = { base: string; token: string };
+export type MailInReply = { id: string; reach?: MailReach };
+
 export type MailList = { messages: Envelope[]; more: boolean };
 /**
  * 邮件群里的聚合卡 (#1594): 信存邮件插件后端, 群里只有这一张卡原地更新; n 是主人上次读过之后到的封数, latest 是最新一封的 id,

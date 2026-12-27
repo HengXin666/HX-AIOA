@@ -13,6 +13,10 @@
       "value": "next",
       "options": [
        {
+        "value": "review",
+        "label": "待我评审"
+       },
+       {
         "value": "next",
         "label": "接下来"
        },
@@ -373,6 +377,10 @@
       "value": "state",
       "options": [
        {
+        "value": "review",
+        "label": "待我评审"
+       },
+       {
         "value": "next",
         "label": "接下来"
        },
@@ -682,6 +690,10 @@
       "type": "select",
       "value": "area",
       "options": [
+       {
+        "value": "review",
+        "label": "待我评审"
+       },
        {
         "value": "next",
         "label": "接下来"
@@ -1031,6 +1043,10 @@
       "type": "select",
       "value": "lead",
       "options": [
+       {
+        "value": "review",
+        "label": "待我评审"
+       },
        {
         "value": "next",
         "label": "接下来"
@@ -1410,6 +1426,10 @@
       "value": "next",
       "options": [
        {
+        "value": "review",
+        "label": "待我评审"
+       },
+       {
         "value": "next",
         "label": "接下来"
        },
@@ -1785,6 +1805,10 @@
       "type": "select",
       "value": "next",
       "options": [
+       {
+        "value": "review",
+        "label": "待我评审"
+       },
        {
         "value": "next",
         "label": "接下来"

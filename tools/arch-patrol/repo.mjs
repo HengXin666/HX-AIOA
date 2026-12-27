@@ -7,6 +7,8 @@ const SKIP_DIRS = new Set(["node_modules", "dist", "build", ".gradle", ".git", "
 // 测试, 自测, 假数据, 界面对照台: 不算产品代码
 export const TEST_FILE = /(\/test\/|\/tests\/|\/androidTest\/|\/desktopTest\/|\.test\.|\.spec\.|\.check\.ts$|[-.]mock\.|\/mock\/|pvmock|\.harness\.|Test\.kt$)/;
 export const SRC_EXT = /\.(ts|tsx|mts|cts|js|mjs|cjs)$/;
+// 生成物: 是别处的副本, 不算产品代码, 也不算行数
+export const GENERATED = /\.gen\.|\/generated\/|server\/src\/prompts\/defaults\.ts$|prompts-default\.mjs$|plugin-l2a-private\.ts$|pnpm-lock|\.min\./;
 
 function walk(root, dir, out) {
   for (const name of readdirSync(join(root, dir))) {
@@ -61,10 +63,10 @@ export class Repo {
     return t;
   }
 
-  /** 前缀与扩展名过滤; prod 为真时去掉测试与假数据。 */
+  /** 前缀与扩展名过滤; prod 为真时去掉测试, 假数据与生成物。 */
   files(prefixes, ext = SRC_EXT, prod = true) {
     const pre = [].concat(prefixes);
-    return this.all.filter((f) => pre.some((p) => f.startsWith(p)) && ext.test(f) && !(prod && TEST_FILE.test(f)));
+    return this.all.filter((f) => pre.some((p) => f.startsWith(p)) && ext.test(f) && !(prod && (TEST_FILE.test(f) || GENERATED.test(f))));
   }
 
   code(f) {

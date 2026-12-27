@@ -139,6 +139,17 @@ export const AOP_POINTS_REGISTER = {
     core: "core:unavailable-503 (server/src/feed-store.ts vpsStore)",
     issue: "#1441",
   },
+  // Worker 直连主人 VPS 存储的地址 (#23241 交接包不进主 Hub): base 是 hxoad 地址, token 是用服务端密钥加密过的管理令牌 (Worker 用同一把密钥解开), 只在 Hub 回给 Worker 的内部头里走, 出 Worker 前剥掉; core 回空 (Worker 不直连, 照原路进 Hub), hxoa 插件给存插件数据的那台
+  "store.vps.reach": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string") },
+    output: { base: scalar("string?"), token: scalar("string?") },
+    core: "core:none (server/src/ctx/handoff-vps.ts)",
+    issue: "#23241",
+  },
   // 桥接回合交给账号在线的 VPS hxoad 盯 (#1407): url / token 是 BotArk 会话消息, 指纹变了按 hook 签名回调 (body 作底, 到 until 停); by 是接手的连接; core 不接, CF 照旧轮询
   "cloud-agent.bridge.watch": {
     run: "server",
@@ -260,7 +271,7 @@ export const AOP_POINTS_REGISTER = {
     core: "core:recycle (server/src/ctx/quota-out.ts recycleCore)",
     issue: "#1158",
   },
-  // 无人干活对账 (#1783): 半小时 cron 判卡点 (无人干活, 待报到超时, 看板假进行中, 关联全关可结单); 插件可加减条目或改去重键
+  // 无人干活对账 (#1783): 半小时 cron 判卡点 (无人干活, 待报到超时, 看板假进行中, 关联全关可结单; 卡上写明等主人的单列 wait, #27783); 插件可加减条目或改去重键
   "ctx.idle.scan": {
     run: "server",
     sync: false,

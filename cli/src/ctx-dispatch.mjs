@@ -138,16 +138,16 @@ export function agentsQuery(v) {
 
 const listAgents = (p, v = {}) => call(p, "GET", `${PATH_AGENTS}${agentsQuery(v)}`, undefined, v.quota || v.full || v.pick ? quotaOpts : undefined);
 
-// 来源 protocol/src/v1/agent-pick.ts PICK_TIER_TEXT (#1589 四档): 服务端已按档排好, 这里只给每行标是哪一档
-const TIER_TEXT = ["已接入 额度充足", "未使用 额度充足", "已接入 小额度", "未使用 小额度"];
-const tierOf = (a) => (a.attached ? 0 : 1) + (quotaAmple(a) ? 0 : 2);
+// 来源 protocol/src/v1/agent-pick.ts PICK_TIER_TEXT (#1929 两档, 小额度与总量未知的不进): 服务端已按档排好, 这里只给每行标是哪一档
+const TIER_TEXT = ["已接入 额度充足", "未使用 额度充足"];
+const tierOf = (a) => (a.attached ? 0 : 1);
 const SMALL_ONLY = "可派的只剩小额度或总量未知的, 稍大的活可能干不完";
 const AUTO = "auto";
 
 /** --pick 的输出 (#1158): 排好的可派列表 (第一行就是 dispatch auto 会选的), 末尾一行统计。 */
 export function pickLines(r) {
   const s = r.stats;
-  const head = s ? `共 ${s.total} 个: 已接入 ${s.attached}, 空闲 ${s.idle}, 空闲有额度 ${s.idleWithQuota}, 额度用完 ${s.quotaOut}${s.quotaLow !== undefined ? `, 已用超过 ${PICK_USED_MAX}% ${s.quotaLow}, 额度未知 ${s.quotaUnknown}` : ""}, 忙 ${s.busy}${s.reusable !== undefined ? `, 可复用 ${s.reusable}, 在干活 ${s.working}${s.pending !== undefined ? `, 待报到 ${s.pending}` : ""}` : ""}` : "";
+  const head = s ? `共 ${s.total} 个: 已接入 ${s.attached}, 空闲 ${s.idle}, 空闲有额度 ${s.idleWithQuota}, 额度用完 ${s.quotaOut}${s.quotaLow !== undefined ? `, 已用超过 ${PICK_USED_MAX}% ${s.quotaLow}, 额度未知 ${s.quotaUnknown}` : ""}${s.quotaSmall !== undefined ? `, 总量太小或未知 ${s.quotaSmall}` : ""}, 忙 ${s.busy}${s.reusable !== undefined ? `, 可复用 ${s.reusable}, 在干活 ${s.working}${s.pending !== undefined ? `, 待报到 ${s.pending}` : ""}` : ""}` : "";
   const pick = r.pick ?? [];
   const rows = pick.map((a, i) => `${i + 1}. [${TIER_TEXT[tierOf(a)]}] ${agentLine(a)}`);
   const ample = pick.filter(quotaAmple).length;
@@ -159,7 +159,7 @@ export function pickLines(r) {
 export async function autoAgent(p) {
   const r = await listAgents(p, { pick: true });
   const a = r.pick?.[0];
-  if (!a) throw new ApiError(0, `没有空闲且已用不超过 ${PICK_USED_MAX}% 的 Agent 可派 (额度未知的不自动派)${r.stats ? ` (共 ${r.stats.total} 个, 忙 ${r.stats.busy}, 额度用完 ${r.stats.quotaOut}${r.stats.quotaLow !== undefined ? `, 已用超过 ${PICK_USED_MAX}% ${r.stats.quotaLow}, 额度未知 ${r.stats.quotaUnknown}` : ""})` : ""}; hxaioa ctx agents --pick 看现场`);
+  if (!a) throw new ApiError(0, `没有空闲且已用不超过 ${PICK_USED_MAX}% 的 Agent 可派 (额度未知与总量太小的不自动派)${r.stats ? ` (共 ${r.stats.total} 个, 忙 ${r.stats.busy}, 额度用完 ${r.stats.quotaOut}${r.stats.quotaLow !== undefined ? `, 已用超过 ${PICK_USED_MAX}% ${r.stats.quotaLow}, 额度未知 ${r.stats.quotaUnknown}` : ""}${r.stats.quotaSmall !== undefined ? `, 总量太小或未知 ${r.stats.quotaSmall}` : ""})` : ""}; hxaioa ctx agents --pick 看现场`);
   if (!quotaAmple(a)) note(`${SMALL_ONLY}: 选了 ${a.name}${sizeTag(a)}`);
   return a;
 }
@@ -323,16 +323,17 @@ export const DISPATCH_SUB = {
     const origin = ref === AUTO ? await autoAgent(p) : await refOf(p, ref);
     bridgeBody(origin, v);
     if (ref === AUTO) note(`auto 选了 ${origin.name} (${origin.gateway}/${origin.agentId}) [${TIER_TEXT[tierOf(origin)]}]`);
-    // 失败或没在 --confirm 秒内报到就按原因重试或换下一个 (先同组, #1158; #998 片2, 切点 agent.dispatch.fail); 同一个 Agent 重试沿用 cid, 换人用新 cid
+    // 失败或没在 --confirm 秒内报到就按原因重试, auto 时换下一个 (先同组, #1158; #998 片2, 切点 agent.dispatch.fail); 同一个 Agent 重试沿用 cid, 换人用新 cid
     const cids = new Map([[`${origin.gateway}/${origin.agentId}`, cidArg(v.cid)]]);
     const send = async (a) => {
       const key = `${a.gateway}/${a.agentId}`;
       if (!cids.has(key)) cids.set(key, cidArg());
-      const b = { ...bridgeBody(a, v), cid: cids.get(key) };
+      const b = { ...bridgeBody(a, v), cid: cids.get(key), ...(ref === AUTO ? { auto: true } : {}) };
       return { body: b, res: { ...(await call(p, "POST", PATH_DISPATCH_BRIDGE, b, { timeoutMs: SEND_TIMEOUT_MS, retry5xx: false })), cid: b.cid } };
     };
     const confirm = Number.parseInt(v.confirm ?? "0", 10);
-    const { body, res: r, attempts } = await dispatchWithFailover(p, origin, { send, confirm: confirm > 0 ? confirm : 0, log: note });
+    // 点名 (#1929) 只认这一个人: 不换人, 服务端也不让给议题里的别人; auto 才换人, 服务端接前按同一判据核额度
+    const { body, res: r, attempts } = await dispatchWithFailover(p, origin, { send, confirm: confirm > 0 ? confirm : 0, log: note, named: ref !== AUTO });
     if (v.json) return out(JSON.stringify({ ...r, attempts }, null, 2));
     const where = body.topic ? `议题 #${body.topic}` : `群 ${body.room}`;
     // #1853: 同议题已有别人接着就复用它, 服务端没接新人
@@ -350,8 +351,8 @@ export const DISPATCH_SUB = {
   async reconnect(p, v, [ref]) {
     if (!ref && !v.stale) throw new ApiError(0, RECONNECT_USAGE);
     const { bridges } = await call(p, "GET", `${PATH_CTX}/bridges`);
-    const pick = v.stale ? bridges.filter((b) => b.noWorkspace) : bridges.filter((b) => b.id === ref || same(b.name, ref));
-    if (!pick.length) return out(v.stale ? "没有没带工作区的旧接入" : `找不到 ${ref}; hxaioa ctx bridges 看令牌 id`);
+    const pick = v.stale ? bridges.filter((b) => b.wsBlock) : bridges.filter((b) => b.id === ref || same(b.name, ref));
+    if (!pick.length) return out(v.stale ? "没有工作区不通的接入" : `找不到 ${ref}; hxaioa ctx bridges 看令牌 id`);
     const done = [];
     for (const b of pick) {
       try {

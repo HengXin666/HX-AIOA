@@ -1,6 +1,10 @@
 import {
+  wsBlockLine,
+  wsBlockOf,
   CTX_MENTION_MODES,
   CTX_MENTION_PREFIX,
+  CTX_BOTS_FRAME,
+  type CtxBotsFrame,
   CTX_REACH_FRAME,
   type CtxReachFrame,
   MENTION_AGENT_PREFIX,
@@ -174,7 +178,19 @@ export async function pushReach(core: Core, gids: ReadonlySet<string>, now = Dat
 
 async function chatBots(c: ReqCtx): Promise<Response> {
   const channel = decodeURIComponent(c.params[0] ?? "");
-  const uid = readerOf(c, channel);
+  return json(await botsView(c.core, channel, readerOf(c, channel)));
+}
+
+/** 工作区不通的整句 (#2024): 报到了的桥接 Agent (有网关目标) 按 wsBlockOf 判, 自检过的给自检结论; 两端右栏照 ctxOnlineOf 画成离线带原因。 */
+function wsOf(g: CtxGrant): { ws?: string } {
+  if (!g.joined || (!g.target && !g.wsCheck)) return {};
+  const block = wsBlockOf(g);
+  return block ? { ws: wsBlockLine(block) } : {};
+}
+
+/** 这个人看到的本群在读 (GET chats/{群}/ctx 与 ctx_bots 帧同一份, #1913)。 */
+export async function botsView(core: Core, channel: string, uid: string): Promise<CtxChatBots> {
+  const c = { core };
   const bots: CtxChatBot[] = [];
   // 没接入的只给颁发人看 (#661), 标未接入, 不进显示名排序
   const grants = roomGrants(c.core, channel, Date.now()).filter((g) => g.joined || g.uid === uid);
@@ -192,7 +208,7 @@ async function chatBots(c: ReqCtx): Promise<Response> {
     const face = await grantFace(c.core, g, { kinds, featured });
     const { editable } = await grantProfile(c.core, { grant: g, by: uid });
     const { card, progress } = joined ? await workCard(c.core, { grant: g, channel }) : {};
-    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, face, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), ...(g.feed === false ? { feed: false } : {}), ...(reach.get(g.id) ? { reach: reach.get(g.id) } : {}), ...(g.group ? { group: g.group } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, ...(editable ? { canEdit: true } : {}), joined, ...(g.scope.kind === "room" && g.scope.topic ? { topic: g.scope.topic } : {}), ...(card ? { card } : progress ? { progress } : {}) });
+    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, face, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), ...(g.feed === false ? { feed: false } : {}), ...(reach.get(g.id) ? { reach: reach.get(g.id) } : {}), ...wsOf(g), ...(g.group ? { group: g.group } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, ...(editable ? { canEdit: true } : {}), joined, ...(g.scope.kind === "room" && g.scope.topic ? { topic: g.scope.topic } : {}), ...(card ? { card } : progress ? { progress } : {}) });
   }
   // 定时巡群的图是群主在 Agent 设置里换的发送者头像 (#711)
   const senders = c.core.pipeline.senders;
@@ -207,7 +223,7 @@ async function chatBots(c: ReqCtx): Promise<Response> {
     (r) => ({ templates: r.templates }),
     (e: unknown) => ({ templates: [], templatesError: e instanceof Error ? e.message : String(e) }),
   );
-  return json({ bots, polls, featured, ...tpl } satisfies CtxChatBots);
+  return { bots, polls, featured, ...tpl } satisfies CtxChatBots;
 }
 
 /** 一条消息里 @ 到的外接 Agent 与定时巡群 (#752) 各自送没送到 (#661): 只给发消息的人; "做 #N" 走派活, 进度看进度卡, 这里不给。 */
@@ -254,7 +270,7 @@ async function turnRecordOf(c: ReqCtx): Promise<Response> {
   const u = c.core.users.get(g.uid);
   // 这一回合里读别的群 (#723) 并进记录, 按时间排
   const end = b.state === "replied" || b.state === "failed" ? b.done : Date.now();
-  const reads = c.core.ctx.store.reads(g.id, channel, b.at, end).map((r): TurnRecordItem => {
+  const reads = (await c.core.ctx.readLog.reads(g.id, channel, b.at, end)).map((r): TurnRecordItem => {
     const name = c.core.chats.chat(r.room)?.title || r.room;
     return { id: `read:${r.at}:${r.room}`, role: "assistant", at: r.at, mine: true, text: r.denied ? `想读群「${name}」被拦: ${r.denied}` : `读了群「${name}」 (${r.what})`, steps: [{ name: READ_STEP, status: r.denied ? "error" : "done", summary: name }] };
   });
@@ -379,3 +395,39 @@ async function chatTurns(c: ReqCtx): Promise<Response> {
 }
 
 export const CTX_MENTION_ROUTES: Route[] = [route(GET, PATH_CHAT_TURNS, ROOM, chatTurns), route(GET, PATH_CHAT_CTX, ROOM, chatBots), route(GET, PATH_CHAT_MENTION_STATUS, ROOM, mentionDeliveries), route(GET, PATH_CHAT_MENTION_STATUSES, ROOM, mentionDeliveriesAt), route(GET, PATH_CHAT_TURN_RECORD, ROOM, turnRecordOf), route(PATCH, PATH_CTX_GRANT, ROOM, patchGrant)];
+
+// 同一轮里 (一次派活, 报到, 收回) 改到的令牌攒到微任务末尾一起推, 一个群只算一次
+const due = new WeakMap<Core, CtxGrant[]>();
+
+/**
+ * 本群在读变了 (#1913): 给在线 (前台) 且看得到这个群的人各推一份自己视图的在读 (同 GET chats/{群}/ctx),
+ * 端上就地换, 不再等帧后整份重读。只在本来就在跑的入口里推, 不新开请求与定时; 推送出错不影响这次改令牌。
+ */
+export function pushBots(core: Core, grants: readonly CtxGrant[], dep: BotsDeps = DEPS): void {
+  const pending = due.get(core);
+  if (pending) return void pending.push(...grants);
+  const list = [...grants];
+  due.set(core, list);
+  queueMicrotask(() => {
+    due.delete(core);
+    void flush(core, list, dep).catch((e: unknown) => console.error("推送本群在读失败:", e));
+  });
+}
+
+type BotsDeps = { rooms: (core: Core, g: CtxGrant) => string[]; view: typeof botsView; sees: (core: Core, channel: string) => boolean };
+const DEPS: BotsDeps = { rooms: ctxRooms, view: botsView, sees: ownerSeesRoom };
+
+async function flush(core: Core, grants: readonly CtxGrant[], dep: BotsDeps): Promise<void> {
+  const owner = core.users.ownerId();
+  const online = core.sockets.onlineUids?.(owner);
+  if (!online?.size) return;
+  for (const channel of new Set(grants.flatMap((g) => dep.rooms(core, g)))) {
+    const meta = core.chats.chat(channel);
+    if (!meta || meta.deleted) continue;
+    const members = new Set(core.rooms.members(channel).map((m) => m.member));
+    for (const uid of online) {
+      if (uid === owner ? !dep.sees(core, channel) : !members.has(uid)) continue;
+      core.sockets.toUser(uid, owner, { t: CTX_BOTS_FRAME, channel, view: await dep.view(core, channel, uid) } satisfies CtxBotsFrame);
+    }
+  }
+}

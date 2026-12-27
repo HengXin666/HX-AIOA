@@ -109,7 +109,7 @@ test("数据集查不到: 只把它的序列标 unavailable, 其它照常", () =
   assert.deepEqual(new Set(tl.series.map((s) => s.product)), new Set(["do", "d1", "worker"]));
 });
 
-test("昨天同时段 (#1736): 昨天的桶进 prev, 收完的桶比昨天, 超红线按每桶摊; 昨天没查到不带", () => {
+test("昨天同时段 (#1736, 口径 #2041): 昨天的桶进 prev; 总量不和昨天比, 归一成每次 DO 请求才比且请求量差不多; 超红线只写对红线的事实; 昨天没查到不带", () => {
   const now = DAY + 3 * H + 1;
   const row = (t: number, rowsWritten: number) => ({ dims: { datetimeHour: iso(t) }, val: { duration: 0, rowsRead: 0, rowsWritten } });
   // 红线 10 万 × 10% / 24 = 416.7 行每小时: 今天 0-2 时 500, 500, 100 (超 2 个), 昨天同时段 100, 500, 100 (超 1 个)
@@ -120,11 +120,23 @@ test("昨天同时段 (#1736): 昨天的桶进 prev, 收完的桶比昨天, 超�
   assert.equal(w.prev!.length, 24);
   assert.deepEqual(w.prev!.slice(0, 3), [100, 500, 100]);
   assert.equal(w.red, 10_000);
-  assert.equal(w.quant![0]!.text, "DO 行写入 00–03 时 1,100 行, 昨天同时段 700 行, 多 57.1%, 变差");
-  assert.equal(w.quant![0]!.verdict, "bad");
-  assert.equal(w.quant![1]!.text, "超红线 (每小时 416.7 行) 的时段 2 个, 昨天同时段 1 个, 多 1 个, 变差");
+  // 没有 DO 请求当分母: 只写总量, 不和昨天比; 超红线只对固定红线写事实 (#2041)
+  assert.equal(w.quant![0]!.text, "DO 行写入 00–03 时 1,100 行 (查不到 DO 请求当分母, 不归一); 总量随调度量变, 不和昨天比");
+  assert.equal(w.quant![0]!.verdict, "none");
+  assert.equal(w.quant![1]!.text, "超红线 (每小时 416.7 行) 的时段 2 / 3 个");
+  // 有分母: 每次 DO 请求的行写入, 昨天同时段请求量差不多才比
+  const inv = (t: number, requests: number) => ({ dims: { datetimeHour: iso(t) }, val: { requests } });
+  const doInv = [inv(Y, 1000), inv(Y + H, 1000), inv(Y + 2 * H, 1000), inv(DAY, 1000), inv(DAY + H, 1000), inv(DAY + 2 * H, 1000)];
+  const per = buildTimeline("1h", now, { doPer, doInv }).series.find((s) => s.key === "doRowsWritten")!;
+  assert.equal(per.quant![0]!.text, "DO 行写入 00–03 时 0.37 行/次请求 (1,100 行 / 3,000 次 DO 请求), 昨天同时段 0.23 行/次请求 (700 行 / 3,000 次 DO 请求), 多 57.1%, 变差");
+  assert.equal(per.quant![0]!.verdict, "bad");
+  const busy = buildTimeline("1h", now, { doPer, doInv: doInv.map((r, i) => (i < 3 ? r : inv(Date.parse(r.dims.datetimeHour), 3000))) }).series.find((s) => s.key === "doRowsWritten")!;
+  assert.match(busy.quant![0]!.text, /DO 请求量不同 \(9,000 对 3,000 次 DO 请求\), 不可比$/);
+  assert.equal(busy.quant![0]!.verdict, "none");
+  const wr = buildTimeline("1h", now, { worker: [inv(DAY, 5)] }).series.find((s) => s.key === "workerRequests")!;
+  assert.deepEqual(wr.quant![0], { key: "workerRequests.span", text: "Worker 请求 00–03 时 5 次 (是最外层入口, 没有分母); 总量随调度量变, 不和昨天比", verdict: "none" });
   const solo = buildTimeline("1h", now, { doPer: doPer.filter((r) => Date.parse(r.dims.datetimeHour) >= DAY) });
   const s2 = solo.series.find((s) => s.key === "doRowsWritten")!;
   assert.equal(s2.prev, undefined);
-  assert.deepEqual(s2.quant, []);
+  assert.equal(s2.quant![0]!.verdict, "none");
 });

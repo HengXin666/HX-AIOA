@@ -56,6 +56,8 @@ export function useCloudStream(gateway: string, on: (e: CloudAgentStreamEvent) =
         const headers: Record<string, string> = { Authorization: `Bearer ${d.token}`, Accept: "text/event-stream" };
         if (last.current.id) headers["Last-Event-ID"] = last.current.id;
         const res = await fetch(d.events, { headers, signal: abort.signal });
+        // 管理密钥换过 (#1737 缓存的那把失效): 丢掉重取, 下一轮用新的
+        if (res.status === 401) await ca.caDirect(gateway, true).catch(() => undefined);
         if (!res.ok || !res.body) throw new Error(String(res.status));
         fails = 0;
         setState("live");

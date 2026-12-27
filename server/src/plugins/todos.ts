@@ -1,4 +1,4 @@
-import { afterError, todoAreaOf, MAX_TODOS, PDATA_ID_RE, TODO_PLAN_KEYS, checkTodoBody, TODO_COLL, TODO_PLUGIN, todoOf, todoRowId, type PDataItem, type TodoBody, type TodoGh, type TodoInput, type TodoItem, type TodoState } from "@hx-aioa/protocol";
+import { afterError, todoAreaOf, MAX_TODOS, PDATA_ID_RE, TODO_PLAN_KEYS, checkTodoBody, TODO_COLL, TODO_PLUGIN, todoOf, todoRowId, type PDataItem, type TodoBody, type TodoGh, type TodoInput, type TodoItem, type TodoState, type TodoReview, reviewTodoState } from "@hx-aioa/protocol";
 import { PDataStore } from "./pdata";
 import { migrateTodo, type Tx } from "./todo-migrate";
 import { rollTodo } from "./todo-plan";
@@ -23,6 +23,11 @@ export function normTodo(prev: TodoBody | null, next: TodoBody, now = Date.now()
   // bid 只由看板并进来时写 (TodoStore.upsert), 别处写的不算
   if (prev?.bid) out.bid = prev.bid;
   else delete out.bid;
+  // 评审件 (#2025) 只由评审切点写 (TodoStore.setReview), 别处写的不算; 待办状态跟着评审状态, 勾完成不让它消失
+  if (prev?.review) {
+    out.review = prev.review;
+    out.state = reviewTodoState(prev.review.st);
+  } else delete out.review;
   // 周期待办刚完成: 推到下一期 (回到 open, 不留 doneAt), 免得每期都手动新建
   // 新建时就是完成的不推 (导入旧数据, 或建错了)
   if (out.state === DONE && prev && prev.state !== DONE && out.every && out.due) return rollTodo(out, now);
@@ -169,6 +174,26 @@ export class TodoStore {
     const { prevDue, lastDone: _l, doneAt: _d, ...rest } = old;
     const r = this.pdata.put(acct, TODO_PLUGIN, TODO_COLL, rid, cur.ver, { ...rest, due: prevDue, state: "open", runs: Math.max(0, (old.runs ?? 1) - 1) }, now);
     return "ok" in r ? r.ok.rev : 0;
+  }
+
+  /** 评审件 (#2025): 写 review 与跟着它的待办字段 (状态, 在做的人); 只由评审切点之后调, 返回改后的条目与 rev。 */
+  setReview(grp: string, id: string, review: TodoReview, more: { who?: string | null; link?: string; title?: string } = {}, acct = this.owner(), now = Date.now()): { item: TodoItem; rev: number } | string {
+    const rid = todoRowId(grp, id);
+    const cur = this.pdata.get(acct, TODO_PLUGIN, TODO_COLL, rid);
+    const old = live(cur);
+    if (!cur || !old) return `没有待办 ${id}`;
+    const body: TodoBody = { ...normTodo(old, old, now), review, state: reviewTodoState(review.st) };
+    if (body.state === DONE) body.doneAt = old.doneAt ?? now;
+    else delete body.doneAt;
+    if (more.who === null) delete body.who;
+    else if (more.who) body.who = more.who;
+    if (more.link) body.link = more.link;
+    if (more.title) body.title = more.title;
+    const bad = checkTodoBody(rid, body);
+    if (bad) return bad;
+    const r = this.pdata.put(acct, TODO_PLUGIN, TODO_COLL, rid, cur.ver, body, now);
+    if ("error" in r) return r.error;
+    return "ok" in r ? { item: todoOf(r.ok)!, rev: r.ok.rev } : "评审件正被别处修改, 请重试";
   }
 
   /** 删除写墓碑, 新客户端按增量同步删掉本地副本; 返回 rev, 没有这条返回 0。 */

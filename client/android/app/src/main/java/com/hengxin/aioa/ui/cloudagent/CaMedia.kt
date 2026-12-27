@@ -78,17 +78,40 @@ internal object CaMediaLoader {
         return Request.Builder().url(abs).apply { if (same && config != null) header("Authorization", "Bearer ${Auth.bearer(context, config)}") }.build()
     }
 
+    /**
+     * 主人自己的网关附件直取 (#1737 P3): Hub 代理地址拆回接入 / 账号 / 引用, 有缓存的管理密钥就直接 GET <base>/api/v1/accounts/{id}/artifacts?ref=;
+     * 没有密钥或不是代理地址 null。直取失败由调用方再走 Hub 代理。
+     */
+    private fun direct(context: Context, url: String): Request? {
+        if (!hub(url)) return null
+        val u = runCatching { "http://hub.invalid$url".toHttpUrl() }.getOrNull() ?: return null
+        val segs = u.pathSegments
+        val at = segs.indexOf(CA_GATEWAYS)
+        if (at < 0 || segs.getOrNull(at + 2) != "media") return null
+        val gateway = segs[at + 1]
+        val accountId = u.queryParameter("accountId") ?: return null
+        val ref = u.queryParameter("ref") ?: return null
+        val key = CaKeys.get(context, gateway)?.takeIf { it.base != null } ?: return null
+        val enc = { v: String -> java.net.URLEncoder.encode(v, "UTF-8").replace("+", "%20") }
+        return Request.Builder().url("${key.base}/api/v1/accounts/${enc(accountId)}/artifacts?ref=${enc(ref)}").header("Authorization", "Bearer ${key.token}").build()
+    }
+
+    // 先直取, 不成再经 Hub 代理; block 回 null 算不成
+    private fun <T> fetch(context: Context, url: String, block: (okhttp3.Response) -> T?): T? {
+        for (req in listOfNotNull(direct(context, url), request(context, url))) {
+            val out = runCatching { Net.client(context).newCall(req).execute().use { res -> if (res.isSuccessful) block(res) else null } }.getOrNull()
+            if (out != null) return out
+        }
+        return null
+    }
+
     suspend fun load(context: Context, url: String): ImageBitmap? {
         if (url in miss) return null
         mem.get(url)?.let { return it }
         return withContext(Dispatchers.IO) {
-            val bmp = runCatching {
-                val req = request(context, url) ?: return@runCatching null
-                Net.client(context).newCall(req).execute().use { res ->
-                    val bytes = if (res.isSuccessful) res.body?.bytes() else null
-                    bytes?.takeIf { it.size <= MAX_BYTES }?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()
-                }
-            }.getOrNull()
+            val bmp = fetch(context, url) { res ->
+                res.body?.bytes()?.takeIf { it.size <= MAX_BYTES }?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()
+            }
             if (bmp == null) miss.add(url) else mem.put(url, bmp)
             bmp
         }
@@ -101,17 +124,13 @@ internal object CaMediaLoader {
 
     /** Hub 代理的附件下到本机 (att/ca, 随附件缓存一起清), 返回文件与类型; 取不到为 null。 */
     suspend fun download(context: Context, url: String, name: String?): Pair<File, String>? = withContext(Dispatchers.IO) {
-        runCatching {
-            val req = request(context, url) ?: return@runCatching null
-            Net.client(context).newCall(req).execute().use { res ->
-                val body = res.body
-                if (!res.isSuccessful || body == null) return@use null
-                val dir = File(context.filesDir, "$DIR/${url.hashCode().toUInt()}").apply { mkdirs() }
-                val file = File(dir, (name ?: "附件").replace(UNSAFE, "_"))
-                file.outputStream().use { body.byteStream().copyTo(it) }
-                file to (body.contentType()?.let { "${it.type}/${it.subtype}" } ?: DEFAULT_MIME)
-            }
-        }.getOrNull()
+        fetch(context, url) { res ->
+            val body = res.body ?: return@fetch null
+            val dir = File(context.filesDir, "$DIR/${url.hashCode().toUInt()}").apply { mkdirs() }
+            val file = File(dir, (name ?: "附件").replace(UNSAFE, "_"))
+            file.outputStream().use { body.byteStream().copyTo(it) }
+            file to (body.contentType()?.let { "${it.type}/${it.subtype}" } ?: DEFAULT_MIME)
+        }
     }
 }
 

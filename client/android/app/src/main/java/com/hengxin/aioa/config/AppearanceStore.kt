@@ -40,7 +40,16 @@ data class AppearancePrefs(
     val topicRefBody: String? = null,
     // 云 Agent 群消息版式 (#1835, 与 Web 外观的 turn 同名同值 latest / locate, 切点 ui.settings.turn-layout); null = 默认 顶到最新
     val turn: String? = null,
+    // 正文里外部链接的版式 (#1852, 与 Web 外观的 extLink 同名同值 pill / compact / link / raw); null = 默认胶囊
+    val extLink: String? = null,
+    // 三个开关 (与 Web 同名同值, 默认都开, 只存关掉的): 胶囊带本机标题, 长按显示链接详情, 本站链接画成站内胶囊
+    val extLinkTitle: Boolean = true,
+    val extLinkCard: Boolean = true,
+    val extLinkSite: Boolean = true,
 ) {
+    /** 生效的外链版式与开关, App 根上给 LocalExtLinkPrefs。 */
+    fun extLinkPrefs() = com.hengxin.aioa.kit.ExtLinkPrefs(com.hengxin.aioa.kit.ExtLinkLook.of(extLink), extLinkTitle, extLinkCard, extLinkSite)
+
     // 只有深色一套 (#230)
     fun resolve() = Appearance(
         dark = true,
@@ -71,6 +80,10 @@ object AppearanceStore {
     private const val KEY_TOPIC_REF = "topicRef"
     private const val KEY_TOPIC_REF_BODY = "topicRefBody"
     private const val KEY_TURN = "turn"
+    private const val KEY_EXT_LINK = "extLink"
+    private const val KEY_EXT_LINK_TITLE = "extLinkTitle"
+    private const val KEY_EXT_LINK_CARD = "extLinkCard"
+    private const val KEY_EXT_LINK_SITE = "extLinkSite"
     // HX-UI-KT 迁移标记 (#1107): 没有它的旧文件里那张默认琉璃壁纸换成不铺, 自己选过的壁纸保留
     private const val KEY_HXKT = "hxkt"
 
@@ -89,6 +102,10 @@ object AppearanceStore {
             topicRef = o.optString(KEY_TOPIC_REF).takeIf { k -> TopicRefLook.entries.any { it.key == k } },
             topicRefBody = o.optString(KEY_TOPIC_REF_BODY).takeIf { k -> TopicRefBody.entries.any { it.key == k } },
             turn = o.optString(KEY_TURN).takeIf { k -> TurnLayout.entries.any { it.key == k } },
+            extLink = o.optString(KEY_EXT_LINK).takeIf { k -> com.hengxin.aioa.kit.ExtLinkLook.entries.any { it.key == k } },
+            extLinkTitle = o.optBoolean(KEY_EXT_LINK_TITLE, true),
+            extLinkCard = o.optBoolean(KEY_EXT_LINK_CARD, true),
+            extLinkSite = o.optBoolean(KEY_EXT_LINK_SITE, true),
         )
     }
 
@@ -100,6 +117,10 @@ object AppearanceStore {
         p.topicRef?.let { o.put(KEY_TOPIC_REF, it) }
         p.topicRefBody?.let { o.put(KEY_TOPIC_REF_BODY, it) }
         p.turn?.let { o.put(KEY_TURN, it) }
+        p.extLink?.let { o.put(KEY_EXT_LINK, it) }
+        if (!p.extLinkTitle) o.put(KEY_EXT_LINK_TITLE, false)
+        if (!p.extLinkCard) o.put(KEY_EXT_LINK_CARD, false)
+        if (!p.extLinkSite) o.put(KEY_EXT_LINK_SITE, false)
         JsonFile.write(file(context), o)
     }
 

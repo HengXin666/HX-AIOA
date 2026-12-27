@@ -1,4 +1,4 @@
-import { type PromptId, agentAdapterOf, type AgentAdapter, type DispatchFailKind, type CtxProvisionReq, type CtxProvisioned, type CtxWsGrantReq, type CtxWsGranted, type OverviewEvent, QUOTA_STATUSES, AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type CtxWsItem, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicRef, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicAgentRelease, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxAgentPlaced, type CtxAgentPatchReq, type CtxGatewayAgent, type CtxRegisterReq, type CtxScope, type CtxAgentGroup, type CtxHandoff, type CtxHandoffPatch, type HandoffCause, type CloudQuotaMeter, type QuotaCause, type QuotaCandidate, type KbHit, type KbSourceInfo, type KbRef, type ReactionUser, type MsgPin, type MsgPinAllowIn, type MsgPinAllowOut, type SourceInfo, type PushBotPayload, type PushBotSent, type CtxStreamFilter, type CtxStreamEvent, type ChatAgentMe, type CtxOpState, type CtxOpQuota, type CtxOpReason, type CloudRunFailReason, type AopReach, cloudRunFailOf, type BoardItem, type TodoInput, type TodoItem, type CtxCfReport, type CfEndpoints, type CfEpDays, type CfEpHour, type DispatchStats, type CtxAskReply, type RoomDispatchStats, type AgentFeatured, type AgentKind, type AgentKindInfo, type AopOpPoint, type AopSyncPointId, type DeleteMode, type DeliveryChannel, type MailInput, type MailVia, type RuleAction, type SourceRef, type ReceiptStats, type CtxRelayHost, type DeployCaps, type DeployHas, type DeployTarget, type MentionCandidate } from "@hx-aioa/protocol";
+import { type PromptId, agentAdapterOf, type AgentAdapter, type DispatchFailKind, type CtxProvisionReq, type CtxProvisioned, type CtxWsGrantReq, type CtxWsGranted, type CtxWsCheck, type OverviewEvent, QUOTA_STATUSES, AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type CtxWsItem, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicRef, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicAgentRelease, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxAgentPlaced, type CtxAgentPatchReq, type CtxGatewayAgent, type CtxRegisterReq, type CtxScope, type CtxAgentGroup, type CtxHandoff, type CtxHandoffPatch, type HandoffCause, type CloudQuotaMeter, type QuotaCause, type QuotaCandidate, type KbHit, type KbSourceInfo, type KbRef, type ReactionUser, type MsgPin, type MsgPinAllowIn, type MsgPinAllowOut, type SourceInfo, type PushBotPayload, type PushBotSent, type CtxStreamFilter, type CtxStreamEvent, type ChatAgentMe, type CtxOpState, type CtxOpQuota, type CtxOpReason, type CloudRunFailReason, type AopReach, cloudRunFailOf, type CtxCfReport, type CfEndpoints, type CfEpDays, type CfEpHour, type DispatchStats, type CtxAskReply, type RoomDispatchStats, type AgentFeatured, type AgentKind, type AgentKindInfo, type AopOpPoint, type AopSyncPointId, type DeleteMode, type DeliveryChannel, type MailInput, type MailVia, type RuleAction, type SourceRef, type ReceiptStats, type CtxRelayHost, type DeployCaps, type DeployHas, type DeployTarget, type MentionCandidate } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
@@ -13,22 +13,24 @@ import { reviewArchive } from "../workflow/points";
 import { aop } from "../aop/run";
 import type { AopJp, AspectMeta } from "../aop/types";
 import type { RunsIn, RunsOut } from "../cloud-agent/run-hub";
-import type { VpsStoreReq, VpsStoreRes } from "../feed-store";
+import type { VpsReachPoints, VpsStoreReq, VpsStoreRes } from "../feed-store";
 import type { GwDone, GwFetch } from "../cloud-agent/gw-prefetch";
 import type { TurnPoints } from "./turn-store";
 import type { EvPoints } from "../store-ev";
 import type { NoticePoints } from "../notice/emit";
 import type { DispatchPoints } from "./dispatch-points";
 import type { IdlePoints } from "./idle-watch";
+import type { TodoPoints } from "../plugins/todo-points";
 import { pruneReceiptDue } from "./receipt";
 import { pruneGoneOwners } from "./store-gone";
+import { pushBots } from "./mention";
 
 // 服务端切点的入参与结果类型 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面
 // 契约 (subject / reach / 每字段种类) 在协议 AOP_POINTS, 链由切点运行时 aop.run 组 (server/src/aop/run.ts, #578 P1 #1168)
 // handover (#1899): 换令牌时吊销旧的, 授权留给 agent.grant.handover 搬到新令牌
 export type GrantCause = "revoke" | "end" | "prune" | "workspace" | "topic" | "handover";
 export type PermAction = "room.see" | "ctx.see" | "agent.perms";
-export type GrantPoints = TurnPoints & EvPoints & NoticePoints & DispatchPoints & IdlePoints & {
+export type GrantPoints = TurnPoints & EvPoints & NoticePoints & DispatchPoints & IdlePoints & TodoPoints & VpsReachPoints & {
   // workspace: 颁发请求要不要同时接入工作区; 结果的 workspace 是挂上的 hxoa 连接令牌 id
   // 颁发前收窄权限 (#635): 只在自己对话里接活的产品 (Hark) 只留读与发 (发只用来归档每轮回复), 不收群消息, 谁能 @ 只有我; 插件可放宽或再收紧
   // 按产品选 Agent 适配器 (#1167): 产品间不同的行为 (会话走法, 权限收紧, 指南, messageId 前缀...) 都在适配器里, 调用方不按产品写分支
@@ -163,6 +165,7 @@ export type GrantPoints = TurnPoints & EvPoints & NoticePoints & DispatchPoints 
   "agent.workspace.grant": { in: { grant: CtxGrant; token: string; req: CtxWsGrantReq }; out: CtxWsGranted };
   // 换令牌 (#1899): 旧令牌的授权跟到新令牌, 没有 to 只清旧的; core: 不搬 (workspaces.ts)
   "agent.grant.handover": { in: { from: CtxGrant; to?: CtxGrant }; out: { carried: string[] } };
+  "agent.workspace.check": { in: { grant: CtxGrant; check: CtxWsCheck }; out: { grant: CtxGrant } };
   // Bot 工作面板 (#1115 P3): 外接 Agent 的处理中状态变了, 顺带推给能直连的总览源; core: 空, hxoa 插件推给交过总览公钥的 hxoad
   "overview.event.forward": { in: { events: OverviewEvent[] }; out: void };
   // 议题 (#830, 入参与结果契约登记在协议 aop.ts 的 AOP_POINTS, core: 在 server/src/topic/points.ts)
@@ -228,10 +231,6 @@ export type GrantPoints = TurnPoints & EvPoints & NoticePoints & DispatchPoints 
   "ctx.stream.match": { in: { uid: string; grant?: CtxGrant; key?: ChatAgentMe; filter: CtxStreamFilter; event: CtxStreamEvent }; out: { deliver: boolean; event?: CtxStreamEvent } };
   "ctx.stream.op": { in: { grant: CtxGrant; filter: CtxStreamFilter; op: CtxOpState }; out: { deliver: boolean; op?: CtxOpState } };
   "ctx.stream.ask": { in: { grant: CtxGrant; filter: CtxStreamFilter; uid: string; origin?: string; reply: CtxAskReply }; out: { deliver: boolean; reply?: CtxAskReply } };
-  // 任务看板 (#1062, 契约登记在协议 AOP_POINTS, core: 在 server/src/ctx/board.ts)
-  "todo.board.read": { in: { grant: CtxGrant; items: BoardItem[] }; out: { items: BoardItem[] } };
-  "todo.board.write": { in: { grant: CtxGrant; inputs: TodoInput[] }; out: { inputs: TodoInput[]; deny?: string } };
-  "todo.board.follow": { in: { grant: CtxGrant; state: "done" | "error"; reason: string; items: TodoItem[]; now: number }; out: { inputs: TodoInput[] } };
   // 外接令牌读 CF 计量 (#1106, 契约登记在协议 AOP_POINTS, core: 在 server/src/ctx/cf.ts)
   "agent.cf.read": { in: { grant: CtxGrant; prev: boolean; now: number }; out: { report?: CtxCfReport; deny?: string } };
   // 按群调度统计 (#1159, 契约登记在协议 AOP_POINTS, core: 在 server/src/ctx/dispatch-stats.ts)
@@ -309,7 +308,6 @@ const RECONFIGURE = "agent.grant.reconfigure";
 const conflict = (t: string) => async (): Promise<never> => {
   throw new ApiFail(409, CODE_CONFLICT, t);
 };
-
 /** 按产品选 Agent 适配器 (#1167): core: 查协议内置登记表 (agentAdapterOf), 没登记的给 Base; 插件 around 认领自己的产品 (p === mine ? 我的 : next()) 或包住已有的实现。 */
 export const adapterFor = async (core: Core, product: AgentProduct | undefined): Promise<AgentAdapter> => (await aop.run(core, ADAPTER, { product }, async (y) => ({ adapter: agentAdapterOf(y.product) }))).adapter;
 
@@ -317,13 +315,13 @@ export const adapterFor = async (core: Core, product: AgentProduct | undefined):
 export const grantScope = (core: Core, x: In<typeof SCOPE>) => aop.run(core, SCOPE, x, async (y) => (await adapterFor(core, y.product)).grantScope(y));
 
 /** 颁发: core: 只落外接令牌。 */
-export const issueGrant = (core: Core, input: In<typeof ISSUE>) => aop.run(core, ISSUE, input, async (x) => core.ctx.store.add(x.uid, x.req, x.minted, x.now));
+export const issueGrant = (core: Core, input: In<typeof ISSUE>) => aop.run(core, ISSUE, input, async (x) => { const out = core.ctx.store.add(x.uid, x.req, x.minted, x.now); return pushBots(core, [out.grant]), out; }); // 派活颁令牌: 各端就地换在读 (#1913)
 
 /** 吊销的唯一入口 (令牌页, Agent 自己结束, 每天清理, 群信息工作区段): core: 删外接令牌并放掉它的监听。 */
 export async function revokeGrant(core: Core, grant: CtxGrant, cause: GrantCause) {
   const out = await aop.run(core, REVOKE, { grant, cause }, async (x) => {
     const revoked = core.ctx.store.revoke(x.grant.uid, x.grant.id);
-    if (revoked) core.ctx.revoked(x.grant.id);
+    if (revoked) core.ctx.revoked(x.grant.id), pushBots(core, [x.grant]); // 收回: 各端就地换在读 (#1913)
     return { revoked };
   });
   // 释放回未使用 (#906): 尽力而为, 不挡吊销; 颁发失败收回 (workspace) 不算释放。动态导入免得与 dispatch.ts 互相引用

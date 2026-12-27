@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ctxMention, ctxSourceId, type CtxGrantTarget, type Envelope, type EventInput, type MsgCard, type MsgCardPart, type Project } from "@hx-aioa/protocol";
+import { chatConvs, ctxMention, ctxSourceId, type CtxGrantTarget, type Envelope, type EventInput, type MsgCard, type MsgCardPart, type Project } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
+import { CHAT_ROUTES } from "../src/api-chats";
 import { LiveTurns, NS_TURNS, TURN_LIVE_ASPECTS } from "../src/cloud-agent/turn-live";
 import { CtxService } from "../src/ctx/service";
 import { replayTurns } from "../src/ctx/turn-store";
 import { ApiFail } from "../src/http";
 import { SenderStore } from "../src/senders";
-import { OWNER_UID, chatCore } from "./chat-core";
+import { OWNER_UID, call, chatCore, memberWho } from "./chat-core";
 import { memSql } from "./sql";
 
 // #22166: 回合过程状态 (开张卡, 段落, 动态, 回执) 存插件后端 (主人 VPS 的 pstore, 切点 store.vps.call), 实时走临时帧;
@@ -391,4 +392,59 @@ test("回执并进卡后不来回 @: 收到它的桥接回合不再回执; 回�
   assert.equal(a!.turns, 1);
   assert.equal(a!.receipts, 1);
   assert.deepEqual(a!.missed, []);
+});
+
+// #28146: 两端把只 @ 一个 Agent 的那条收进回合卡卡顶 (协议 chatConvs.asks), 服务端不藏: 接口照常返回它, CLI history 照常拉到
+test("收进回合卡的那条仍在接口返回里: GET messages (since 与 before, slim) 都有它, 卡引用它", async () => {
+  const t = setup(memSql(), { plugin: true });
+  const r = await fullTurn(t);
+  const path = `/api/v1/chats/${G1}/messages`;
+  for (const q of ["?since=0&limit=50&slim=1", `?before=${Number.MAX_SAFE_INTEGER}&limit=50&slim=1`]) {
+    const res = await call(t.core, CHAT_ROUTES, memberWho(PEER), "GET", path + q);
+    assert.equal(res.status, 200, q);
+    const got = res.body.messages as Envelope[];
+    const ask = got.find((e) => e.seq === r.ask.seq);
+    assert.ok(ask, `${q}: 起回合那条在`);
+    assert.deepEqual(ask!.mentions, [ctxMention(r.hark)]);
+    const card = got.find((e) => e.dedupeKey === `bridge:${r.ask.seq}`)!;
+    assert.equal(card.reply?.seq, r.ask.seq, `${q}: 卡引用它`);
+    const conv = chatConvs(got.map((e) => ({ seq: e.seq, ts: e.ts, mine: e.source.id === `user:${PEER}`, from: e.source.id, ...(e.mentions ? { mentions: e.mentions } : {}), ...(e.reply ? { replySeq: e.reply.seq } : {}), ...(cardOf(e) && (cardOf(e) as { face?: unknown }).face ? { turn: true } : {}) })), () => true);
+    assert.equal(conv.asks.get(card.seq), r.ask.seq, `${q}: 两端会把它收进卡顶 (只 @ 一个)`);
+  }
+});
+
+test("过期回合卡 (实例崩在落定前, 超过 24 小时): 醒来先把 VPS 最新版写回 ev 那一行 (seq 不变), 再删副本", async () => {
+  const sql = memSql();
+  const vps = fakePstore();
+  const a = setup(sql, { plugin: true, store: vps });
+  const hark = await a.grant();
+  const ask = await a.say(hark, "@Hark 跑个长任务");
+  await a.ctx.bridgeDoing("gw", "m1", "正在思考");
+  await a.ctx.bridged("gw", "m1", md("第一段"), true);
+  await a.ctx.bridgeMore("gw", "m1", { op: "append", parts: md("第二段") });
+  const row = a.roomMsgs().find((e) => e.dedupeKey === `bridge:${ask.seq}`)!;
+  assert.deepEqual(texts(cardOf(row)), ["第一段"], "改前: ev 只到首段, 第二段只在 VPS");
+  for (const x of vps.live()) (x.value as { at: number }).at = 1;
+  const b = setup(sql, { plugin: true, store: vps });
+  const woke = await replayTurns(b.core, PEER, G1);
+  assert.equal(woke.length, 0, "过期的不再当进行中拉回");
+  assert.equal(vps.live().length, 0, "VPS 副本删了");
+  const back = b.roomMsgs().filter((e) => e.dedupeKey === `bridge:${ask.seq}`);
+  assert.deepEqual(back.map((e) => e.seq), [row.seq], "还是那一行, seq 不变");
+  assert.deepEqual(texts(cardOf(back[0])), ["第一段", "第二段"], "最新版写回 ev, 不丢段");
+});
+
+test("过期回合卡写回 ev 失败: 副本留着下次再试, 不删", async () => {
+  const sql = memSql();
+  const vps = fakePstore();
+  const a = setup(sql, { plugin: true, store: vps });
+  const hark = await a.grant();
+  await a.say(hark, "@Hark 跑个长任务");
+  await a.ctx.bridgeDoing("gw", "m1", "正在思考");
+  await a.ctx.bridged("gw", "m1", md("第一段"), true);
+  for (const x of vps.live()) (x.value as { at: number }).at = 1;
+  const b = setup(sql, { plugin: true, store: vps });
+  Object.assign(b.core.store, { rewriteGoing: async () => { throw new Error("库忙"); } });
+  await replayTurns(b.core, PEER, G1);
+  assert.equal(vps.live().length, 1, "写不回去就不删副本");
 });

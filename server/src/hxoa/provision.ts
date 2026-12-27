@@ -24,7 +24,7 @@ import type { Core } from "../core";
 import type { GrantAdvices } from "../ctx/grant-points";
 import { ApiFail } from "../http";
 import { refreshScope } from "../repo/points";
-import { listFor, timing } from "./logical";
+import { isUp, listFor, timing } from "./logical";
 import { mappingAllowed } from "./mapping-api";
 import type { HxoaHub } from "./plugin";
 import { dropPush, ensurePush } from "./push";
@@ -229,12 +229,13 @@ export function provisionOn(core: Core, hub: HxoaHub, x: { grant: CtxGrant; toke
 // 只在工作区根目录里删它自己 (名字已按 PROVISION_NAME_RE 校验过, 不含引号与路径分隔)
 const rmSelf = (name: string) => `n='${name}'; [ "$(basename "$PWD")" = "$n" ] && cd .. && rm -rf -- "$n" && echo removed`;
 
-/** 接入人的机器上, 开通建的 (记过账的) 同名工作区; 读不到状态的那台跳过并记下。 */
+/** 接入人的机器上, 开通建的 (记过账的) 同名工作区; 读不到状态的那台跳过并记下 (上次没读到又不在线的只短探, #1980)。 */
 async function madeNamed(hub: HxoaHub, uid: string, name: string): Promise<{ hit?: { conn: string; host: string; ws: string; path: string }; missed: string[] }> {
   const svc = hub.of(uid);
   const missed: string[] = [];
   for (const c of svc.conns().filter((r) => r.kind === HXOA_KIND_ADMIN)) {
-    const st = await svc.state(c.id, timing.stateMs).catch(() => null);
+    const r = await hub.down.read(c.id, { ms: timing.stateMs, probe: timing.probeMs }, (t) => svc.state(c.id, t), isUp(hub, c.id));
+    const st = "ok" in r ? r.ok : null;
     if (!st) {
       missed.push(c.name);
       continue;

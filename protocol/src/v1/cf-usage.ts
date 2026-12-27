@@ -97,7 +97,8 @@ export type CfSqlPart = { name: string; wakes: number; rowsRead: number; rowsWri
 // actMs 全部入口区间并集 (该实例这一小时 DO 在跑入口的毫秒), actEnd 同 e; cold 冷唤醒次数 (= 各入口 c 之和); alarmW 这一小时 setAlarm 计的行写 (alarm.set 语句)
 export type CfActEntry = { ms: number; c: number; e: number };
 // 溢出按入口 (#1493): 语句行封顶后挤出去的, 按入口合计 (键为入口, 超 24 个入口并进 "其他"); stmt/plugin 是并进来的最重 (r + 50w) 一条, sr/sw 它自己的读写
-export type CfSqlRest = { n: number; r: number; w: number; stmt: string; plugin?: string; sr: number; sw: number };
+// by (#1983, 只在 "其他" 上): 并进来的每个入口的 [次数, 读, 写], 封顶 64 个入口 (满了淘汰最轻), 拆得开 "其他" 是哪些入口
+export type CfSqlRest = { n: number; r: number; w: number; stmt: string; plugin?: string; sr: number; sw: number; by?: Record<string, number[]> };
 // #1511: rest 满 24 个入口时淘汰最轻 (r + 50w) 的入口进 "其他", 所以 "其他" 只剩被淘汰的轻入口;
 // #1496 前的老格式 "其他 | 其他" 行读出时入口名换成 CF_SQL_LEGACY (存的不动), 与新的溢出分开
 export const CF_SQL_OTHER = "其他";
@@ -105,8 +106,9 @@ export const CF_SQL_OTHER = "其他";
 export const CF_CHAIN_TAIL_MS = 10_000;
 export const CF_CHAIN_GAP_EDGES = [2_000, 10_000, 30_000];
 export const CF_SQL_LEGACY = "#1496 前遗留";
-export type CfSqlHour = { at: number; wakes: number; rowsRead: number; rowsWritten: number; entries: Record<string, number>; rows: CfSqlRow[]; act?: Record<string, CfActEntry>; actMs?: number; actEnd?: number; cold?: number; alarmW?: number; rest?: Record<string, CfSqlRest>; who?: Record<string, CfRW>; keep?: Record<string, number>; keepMs?: number; hold?: Record<string, number>; chainMs?: number; gaps?: number[]; solo?: Record<string, number> };
+export type CfSqlHour = { at: number; wakes: number; rowsRead: number; rowsWritten: number; entries: Record<string, number>; rows: CfSqlRow[]; act?: Record<string, CfActEntry>; actMs?: number; actEnd?: number; cold?: number; alarmW?: number; rest?: Record<string, CfSqlRest>; who?: Record<string, CfRW>; fall?: Record<string, Record<string, number>>; keep?: Record<string, number>; keepMs?: number; hold?: Record<string, number>; holdSite?: Record<string, number>; chainMs?: number; gaps?: number[]; solo?: Record<string, number> };
 // 按 "谁" 分账 (#1519): 键是 ctx:<令牌 id> / key:<Agent key id> / user:<子号 id> / owner, 空串是系统 (RPC, 闹钟, cron, 计量自己); 各 "谁" 之和等于 rowsRead / rowsWritten
+// fall (#2033): 读副本回落入口 (带 · 回落 的) 按谁的次数, 入口 → 谁 → 次数, 不论读没读行; 拆得到哪把令牌在回落
 // n 鉴权到它的入口次数, ms 这些入口的墙钟毫秒, top 读写最重 (r + 50w) 的几个入口
 export type CfSqlWho = { name?: string; n: number; r: number; w: number; ms: number; top: { entry: string; r: number; w: number }[] };
 export type CfSqlReport = { day: string; since: number; at: number; wakes: number; entries: Record<string, number>; rowsRead: number; rowsWritten: number; rows: CfSqlRow[]; ms?: Record<string, number>; parts?: CfSqlPart[]; plugins?: CfPluginUse[]; seen?: CfSeen; hours?: CfSqlHour[];
@@ -232,17 +234,39 @@ export const POINT_CF_EP_RANK = "ui.cf.endpoints.rank";
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const sumTo = (xs: readonly number[] | undefined, n: number) => (xs ?? []).slice(0, n).reduce((a, b) => a + b, 0);
 
-/** 时段序列的可比两行 (#1736): 今天已收完的桶对昨天同时段 (越少越好); 有红线的再比超红线的桶数 (红线按满载摊到每桶, 越少越好); 还没收完一桶或没有昨天的读数时不给。 */
-export function cfSeriesQuant(s: Pick<CfSeries, "key" | "label" | "unit" | "kind" | "points" | "prev" | "red">, f: { bucketMs: number; count: number; elapsed: number }): QuantLine[] {
-  if (s.kind !== "sum" || !s.points || !s.prev) return [];
+// 每项用量摊到哪个操作上 (#1736 重做): 分母是同一张时段表里的另一项, 同一操作的每次花费才能跨天比; Worker 请求是最外层的入口, 没有分母
+export const CF_SERIES_PER: Record<string, { den: string; per: string; denUnit: string }> = {
+  doRowsRead: { den: "doRequests", per: "行/次请求", denUnit: "次 DO 请求" },
+  doRowsWritten: { den: "doRequests", per: "行/次请求", denUnit: "次 DO 请求" },
+  doDuration: { den: "doRequests", per: "GB-s/次请求", denUnit: "次 DO 请求" },
+  doRequests: { den: "workerRequests", per: "次/次请求", denUnit: "次 Worker 请求" },
+  d1RowsRead: { den: "d1Queries", per: "行/次查询", denUnit: "次 D1 查询" },
+  d1RowsWritten: { den: "d1Queries", per: "行/次查询", denUnit: "次 D1 查询" },
+  d1Queries: { den: "workerRequests", per: "次/次请求", denUnit: "次 Worker 请求" },
+};
+
+/**
+ * 时段序列的结论行 (#1736 重做): 今天已收完的桶的总量随调度量变, 不和昨天比; 归一成 "每次 <分母操作>" 的量 (分子 / 分母同屏),
+ * 昨天同时段的分母差不多时才比 (QUANT_SAME_LOAD), 差得多写不可比; 没有分母的 (Worker 请求, 分母查不到) 只写总量与 "不和昨天比";
+ * 有红线的再写超红线 (按满载摊到每桶) 的桶数, 是对固定红线的事实, 不和昨天比。还没收完一桶时不给。
+ */
+export function cfSeriesQuant(s: Pick<CfSeries, "key" | "label" | "unit" | "kind" | "points" | "prev" | "red">, f: { bucketMs: number; count: number; elapsed: number }, den?: Pick<CfSeries, "points" | "prev">): QuantLine[] {
+  if (s.kind !== "sum" || !s.points) return [];
   const n = f.elapsed - 1;
   if (n < 1) return [];
   const span = `${pad2(0)}–${pad2(Math.round((n * f.bucketMs) / QUANT_HOUR_MS))} 时`;
-  const out = [quantLine({ key: `${s.key}.span`, label: `${s.label} ${span}`, value: sumTo(s.points, n), unit: "count", better: "down", suffix: ` ${s.unit}`, base: { label: "昨天同时段", value: sumTo(s.prev, n) } })];
+  const per = CF_SERIES_PER[s.key];
+  const out: QuantLine[] = [];
+  if (per && den?.points) {
+    const base = s.prev && den.prev ? { base: { label: "昨天同时段", frac: { num: sumTo(s.prev, n), den: sumTo(den.prev, n) } } } : {};
+    out.push(quantLine({ key: `${s.key}.per`, label: `${s.label} ${span}`, kind: "per", better: "down", numUnit: s.unit, perUnit: per.per, denUnit: per.denUnit, denName: `${per.denUnit.replace(/^次 /, "")}量`, cur: { num: sumTo(s.points, n), den: sumTo(den.points, n) }, ...base }));
+  } else {
+    const why = per ? `查不到${per.denUnit.replace(/^次/, "")}当分母, 不归一` : "是最外层入口, 没有分母";
+    out.push({ key: `${s.key}.span`, text: `${s.label} ${span} ${quantNum(sumTo(s.points, n))} ${s.unit} (${why}); 总量随调度量变, 不和昨天比`, verdict: "none" });
+  }
   if (!s.red) return out;
-  const per = s.red / f.count;
-  const over = (xs: readonly number[]) => xs.slice(0, n).filter((v) => v > per).length;
-  const label = `超红线 (每${f.bucketMs >= QUANT_HOUR_MS ? "小时" : "桶"} ${quantNum(per)} ${s.unit}) 的时段`;
-  out.push(quantLine({ key: `${s.key}.red`, label, value: over(s.points), unit: "count", better: "down", suffix: " 个", abs: true, base: { label: "昨天同时段", value: over(s.prev) } }));
+  const cap = s.red / f.count;
+  const over = s.points.slice(0, n).filter((v) => v > cap).length;
+  out.push({ key: `${s.key}.red`, text: `超红线 (每${f.bucketMs >= QUANT_HOUR_MS ? "小时" : "桶"} ${quantNum(cap)} ${s.unit}) 的时段 ${over} / ${n} 个`, verdict: "none" });
   return out;
 }

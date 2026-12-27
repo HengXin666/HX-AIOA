@@ -1,7 +1,7 @@
 // 人员池读副本 (#1803): 副本包合成, 该补读时先让 hxoad 补读再合成, 主 DO 要做副本做不了的事时回落并带原因
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentsQueryOf, agentsRelayable, agentsViaRelay } from "../src/relay-agents.mjs";
+import { agentsQueryOf, agentsRelayable, agentsViaRelay, bridgesRelayable, bridgesViaRelay } from "../src/relay-agents.mjs";
 
 const NOW = 1_800_000_000_000;
 const HOUR = 3_600_000;
@@ -55,4 +55,18 @@ test("#1803 整份 /quota 没在熔断里, 镜像有切面, 补读取不到: 回
   const down = { get: async (p) => (p.includes("/src") ? json({ mirror: mirror([book([])]), gw: { g1: { ws } } }) : { why: "relay_down" }) };
   assert.deepEqual(await agentsViaRelay(down, "/api/v1/ctx/agents?quota=1", {}, 1000, () => NOW), { why: "relay_down" });
   assert.deepEqual(await agentsViaRelay({ get: async () => ({ why: "agents_wait" }) }, "/api/v1/ctx/agents", {}, 1000, () => NOW), { why: "agents_wait" });
+});
+
+test("#2014 GET /ctx/bridges 用副本包的镜像合成, 不取额度; 状态按现在判, 按最后活动排; 镜像没到照旧回落带原因", async () => {
+  assert.equal(bridgesRelayable("GET", "/api/v1/ctx/bridges"), true);
+  assert.equal(bridgesRelayable("GET", "/api/v1/ctx/bridges?x=1"), false);
+  const g = (id, last, extra = {}) => ({ id, name: id, gateway: "g1", agentId: id, room: "1", joined: NOW - HOUR, expires: NOW + HOUR, last, ...extra });
+  const bridges = [g("ctx_a", { seq: 9, state: "replied", at: NOW - 2 * HOUR, done: NOW - 2 * HOUR + 5, reason: "" }), g("ctx_b", { seq: 12, state: "forwarded", at: NOW - 60_000, done: 0, reason: "", live: "正在跑测试" }, { topic: 7 }), g("ctx_old", null, { expires: NOW - 1 })];
+  const r = relay({ mirror: { ...mirror([]), bridges }, gw: {} }, () => assert.fail("不该补读"));
+  const out = await bridgesViaRelay(r, {}, 1000, () => NOW);
+  assert.deepEqual(r.calls, ["/api/v1/ctx/agents/src?ws=0"], "只要镜像, hxoad 不取网关 (#2019)");
+  assert.deepEqual(out.data.now, NOW);
+  assert.deepEqual(out.data.bridges.map((b) => [b.id, b.state, b.reason, b.task?.seq, b.topic]), [["ctx_b", "working", "正在跑测试", 12, 7], ["ctx_a", "idle", undefined, 9, undefined]]);
+  assert.deepEqual(await bridgesViaRelay({ get: async () => ({ why: "agents_none" }) }, {}, 1000, () => NOW), { why: "agents_none" });
+  assert.deepEqual(await bridgesViaRelay(relay({ mirror: null, gw: {} }), {}, 1000, () => NOW), { why: "agents_bad" });
 });

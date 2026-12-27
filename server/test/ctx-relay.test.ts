@@ -65,12 +65,12 @@ function setup(hosts: { name: string; base: string }[] = [], server = "hxoad/2.3
   /** 照 streamRoute 的 relay 分支接一条读副本连接 (测试里没有 WebSocketPair, 标签与触发照 relayOpen 给的接)。 */
   const relayWs = async (g: Awaited<ReturnType<typeof grant>>, cursor: number, ro = false): Promise<Fake> => {
     const s = { frames: [] as Record<string, any>[] } as Fake;
-    Object.assign(s, {
-      send: (x: string) => void s.frames.push(JSON.parse(x)),
-      close: (code: number, reason: string) => void (s.closed = { code, reason }),
-      deserializeAttachment: () => ({ ctx: g.grant.id, stream: {}, relay: true }),
-    });
     const o = await relayOpen(t.core, g.grant, new URL(`${BASE}/api/v1/ctx/stream?relay=1${ro ? "&ro=1" : ""}`));
+    let att: object = { ...o.att, ctx: g.grant.id, stream: {}, relay: true }; // 附件可写 (#2033 任务群基线)
+    Object.assign(s, {
+      send: (x: string) => void s.frames.push(JSON.parse(x)), close: (code: number, reason: string) => void (s.closed = { code, reason }),
+      deserializeAttachment: () => att, serializeAttachment: (x: object) => void (att = x),
+    });
     host.acceptWebSocket(s, [CTX_STREAM_TAG, STREAM_TAG_PREFIX + g.grant.id, ...o.relay!.tags]);
     const sub = await o.open({}, "ws");
     assert.ok(typeof sub !== "string");
@@ -181,6 +181,7 @@ test("直连谁: 颁发人推送登记过的 hxoad, 去掉末尾斜杠, 带缓�
   assert.deepEqual((await (await off.grant(["read", "listen"])).get("/relay")).body, { hosts: [], ttlS: CTX_RELAY_TTL_S });
 });
 
+test("#1923 登录顺带回直连谁: ctx/me?relay=1 带与 /ctx/relay 同一份, 不带照旧不带", async () => { const g = await setup([{ name: "vps", base: "https://hxoa.example" }]).grant(["read", "send"]); assert.equal((await g.get("/me")).body.relay, undefined); const me = (await g.get("/me?relay=1")).body; assert.deepEqual(me.relay, (await g.get("/relay")).body); assert.equal(me.relay.hosts.length, 1); });
 test("#1730 直连谁按副本答不答得了: 没有 read 的给空; 没有 listen 的只给心跳报 ro 版本起的 hxoad, 没心跳当旧", async () => {
   const VPS = [{ name: "vps", base: "https://hxoa.example" }];
   const relay = async (server: string, perms: string[]) => (await (await setup(VPS, server).grant(perms)).get("/relay")).body;

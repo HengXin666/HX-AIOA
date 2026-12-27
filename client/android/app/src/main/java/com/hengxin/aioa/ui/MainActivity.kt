@@ -95,6 +95,8 @@ class MainActivity : ComponentActivity() {
         val actions = SystemActions(::requestBatteryWhitelist, ::openAppSettings, ::openNotificationSettings, ::requestNotifications) { guide = guide.reopen() }
         chat.setup = actions.pushGuide
         val uriHandler = BrowserUriHandler(this)
+        // 外部链接胶囊的本机标题与群名 (#1852): 只读本机缓存, 不发请求
+        val extLinks = com.hengxin.aioa.ui.chat.ExtLinkStore(this, lifecycleScope) { chat.groups.directory.title(it) }
         setContent {
             var prefs by remember { mutableStateOf(AppearanceStore.load(this)) }
             LaunchedEffect(Unit) { com.hengxin.aioa.data.StartTrace.mark("首次组合完成") }
@@ -105,7 +107,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(pluginRev, chat.online) { if (chat.configured && chat.online) PluginContrib.refresh(this@MainActivity) }
             val wall = rememberWallpaper(prefs)
             val appearance = prefs.resolve().copy(theme = theme, dynamic = rememberMonet(), liuli = rememberLiuli(wall))
-            AioaTheme(appearance) { CompositionLocalProvider(LocalReduceMotion provides rememberReduceMotion(), com.hengxin.aioa.kit.LocalTopicRefLook provides com.hengxin.aioa.kit.TopicRefLook.of(prefs.topicRef), com.hengxin.aioa.kit.LocalTopicRefBody provides com.hengxin.aioa.kit.TopicRefBody.of(prefs.topicRefBody), com.hengxin.aioa.kit.LocalTurnLayout provides com.hengxin.aioa.kit.TurnLayout.of(prefs.turn)) { WallpaperHost(wall) {
+            AioaTheme(appearance) { CompositionLocalProvider(LocalReduceMotion provides rememberReduceMotion(), com.hengxin.aioa.kit.LocalTopicRefLook provides com.hengxin.aioa.kit.TopicRefLook.of(prefs.topicRef), com.hengxin.aioa.kit.LocalTopicRefBody provides com.hengxin.aioa.kit.TopicRefBody.of(prefs.topicRefBody), com.hengxin.aioa.kit.LocalTurnLayout provides com.hengxin.aioa.kit.TurnLayout.of(prefs.turn), com.hengxin.aioa.kit.LocalExtLinkPrefs provides prefs.extLinkPrefs(), com.hengxin.aioa.kit.LocalExtLinks provides extLinks) { WallpaperHost(wall) {
                 SystemBars(appearance.dark)
                 AioaMaterial(appearance.dark) {
                     // 文本里的链接 (Markdown 等) 也进内置浏览器; 选图 (#535) 根上挂一次

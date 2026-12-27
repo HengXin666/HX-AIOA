@@ -264,7 +264,9 @@ test("冷实例里别的持久定时只许把闹钟提前不许推后, 软定时
   await t.set("other", 5000);
   assert.equal(s.alarm(), 1000, "盯梢还没报到: 不推后");
   await t.set(TIMER_BRIDGE, 3000);
-  assert.equal(s.alarm(), 3000, "报到后取最早");
+  assert.equal(s.alarm(), 1000, "报到后最早是 3000: 闹钟早了只会白醒, 先不推后 (#1961)");
+  await t.settle(0);
+  assert.equal(s.alarm(), 3000, "请求收尾 settle 在旧闹钟快到时对齐到最早");
   assert.equal(s.n.kv, 1, "只有持久定时写了 KV");
   await t.set(TIMER_BRIDGE, 3000);
   assert.equal(s.n.setAlarm, 2, "没变不重设");

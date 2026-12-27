@@ -11,6 +11,8 @@
     { "name": "等回调过了截止 (超时) 且网关不通 = 离线带原因", "in": { "typing": { "work": { "state": "working", "due": 9000000 } }, "reach": { "ok": false, "at": 9990000, "reason": "网关出错 (502)" } }, "out": { "state": "offline", "label": "离线", "reason": "网关出错 (502)" } },
     { "name": "连通结论过期 = 离线, 写很久没连上", "in": { "reach": { "ok": true, "at": 9600000 } }, "out": { "state": "offline", "label": "离线", "reason": "很久没连上网关" } },
     { "name": "长连在听 = 在线待命", "in": { "listening": true }, "out": { "state": "standby", "label": "在线 · 待命" } },
-    { "name": "什么都不知道 = 离线, 不编原因", "in": {}, "out": { "state": "offline", "label": "离线" } }
+    { "name": "什么都不知道 = 离线, 不编原因", "in": {}, "out": { "state": "offline", "label": "离线" } },
+    { "name": "工作区不通 = 离线带原因 (#2024)", "in": { "reach": { "ok": true, "at": 9990000 }, "ws": "工作区不通: 自检没过 (hx-aioa: hxoa 登录被拒); 一键修复: 取消并重新接入" }, "out": { "state": "offline", "label": "离线", "reason": "工作区不通: 自检没过 (hx-aioa: hxoa 登录被拒); 一键修复: 取消并重新接入" } },
+    { "name": "工作区不通时回合在跑也不算工作中 (#2024)", "in": { "typing": { "work": { "state": "working", "due": 10600000 } }, "reach": { "ok": true, "at": 9990000 }, "ws": "工作区不通: 自检没过 (hx-aioa: hxoa 登录被拒); 一键修复: 取消并重新接入" }, "out": { "state": "offline", "label": "离线", "reason": "工作区不通: 自检没过 (hx-aioa: hxoa 登录被拒); 一键修复: 取消并重新接入" } }
   ]
 }

@@ -1,6 +1,9 @@
-import { PATH_CTX, PATH_CTX_AGENT, PATH_CTX_AGENTS, PATH_CTX_BRIDGES, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_DISPATCH_BRIDGE, PATH_CTX_GRANT_RELEASE_BY_CTX, PATH_CTX_GRANT_RECONNECT_BY_CTX, PATH_CTX_WORKSPACES, PATH_CTX_WORKSPACES_GRANT, PATH_CTX_BUNDLE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_TURN, PATH_CTX_WORKING, type CtxGrant, PATH_CTX_HANDOFF, PATH_CTX_REGISTER, PATH_CTX_CHILDREN, PATH_CTX_CHILD, PATH_CTX_KB, PATH_CTX_STREAM, PATH_CTX_BOARD, PATH_CTX_CF, PATH_CTX_OVERVIEW_TOKEN, PATH_CTX_DISPATCH_STATS, PATH_CTX_PLUGIN_ACTION, PATH_CTX_PLUGIN_ACTIONS, PATH_CTX_RECEIPT_STATS, PATH_CTX_LEGACY_USE, PATH_CTX_E2E_ROOMS, PATH_CTX_E2E_ROOM, PATH_CTX_E2E_SAY, PATH_CTX_E2E_KEYS, PATH_CTX_E2E_KEY, PATH_CTX_E2E_MEMBERS, PATH_CTX_E2E_SESSION, PATH_CTX_RELAY, PATH_CTX_IDLE } from "@hx-aioa/protocol";
+import { PATH_CTX, PATH_CTX_AGENT, PATH_CTX_AGENTS, PATH_CTX_BRIDGES, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_DISPATCH_BRIDGE, PATH_CTX_GRANT_RELEASE_BY_CTX, PATH_CTX_GRANT_RECONNECT_BY_CTX, PATH_CTX_WORKSPACES, PATH_CTX_WORKSPACES_GRANT, PATH_CTX_WS_CHECK, PATH_CTX_BUNDLE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_TURN, PATH_CTX_WORKING, type CtxGrant, PATH_CTX_HANDOFF, PATH_CTX_REGISTER, PATH_CTX_CHILDREN, PATH_CTX_CHILD, PATH_CTX_KB, PATH_CTX_STREAM, PATH_CTX_BOARD, PATH_CTX_CF, PATH_CTX_OVERVIEW_TOKEN, PATH_CTX_DISPATCH_STATS, PATH_CTX_PLUGIN_ACTION, PATH_CTX_PLUGIN_ACTIONS, PATH_CTX_RECEIPT_STATS, PATH_CTX_LEGACY_USE, PATH_CTX_E2E_ROOMS, PATH_CTX_E2E_ROOM, PATH_CTX_E2E_SAY, PATH_CTX_E2E_KEYS, PATH_CTX_E2E_KEY, PATH_CTX_E2E_MEMBERS, PATH_CTX_E2E_SESSION, PATH_CTX_RELAY, PATH_CTX_IDLE } from "@hx-aioa/protocol";
+import { baseOf } from "../api-chats";
+import { initOrigin } from "./bridge-init";
 import { bearerOf, credentialOf } from "../auth";
 import { agentJoined } from "../agent-joined";
+import { pushBots } from "./mention";
 import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, DELETE, ERR_NOT_FOUND, ERR_RATE, GET, PATCH, POST, PUT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, fail, json } from "../http";
@@ -11,6 +14,7 @@ import { dispatch, dispatchReply, patchAgent } from "./dispatch";
 import { dispatchBridge } from "./bridge-worker";
 import { agentsFill, agentsRoute } from "./agents-route";
 import { bridges } from "./bridges";
+import { idleLog, idleRun } from "./idle-route";
 import { ctxDispatchStats } from "./dispatch-stats";
 import { ctxReceiptStats } from "./receipt-stats";
 import { ctxLegacyUse } from "../legacy-use";
@@ -31,10 +35,9 @@ import { turnResult } from "./turn";
 import { send } from "./send";
 import { working } from "./working";
 import { homeTopic, topicReachStrict } from "./topic-scope";
-import { PATH_CTX_WORKSPACES_FILL, grantWs, provision, workspacesFill, workspacesRoute } from "./workspaces";
+import { PATH_CTX_WORKSPACES_FILL, checkWs, grantWs, provision, workspacesFill, workspacesRoute } from "./workspaces";
 import { boardRead, boardWrite } from "./board";
 import { cfRead } from "./cf";
-import { idleLast, idleRun } from "./idle-run";
 import { ctxActionRun, ctxActions } from "./plugin-actions";
 import { overviewToken } from "./overview-token";
 import { relay, streamRoute } from "./relay";
@@ -73,6 +76,7 @@ const ROUTES: CtxRoute[] = [
   r(POST, PATH_CTX_WORKSPACES_FILL, "read.workspaces", workspacesFill),
   r(POST, PATH_CTX_WORKSPACES, "workspace.provision", provision),
   r(POST, PATH_CTX_WORKSPACES_GRANT, "workspace.grant", grantWs),
+  r(POST, PATH_CTX_WS_CHECK, "workspace.check", checkWs),
   r(GET, PATH_CTX_BOARD, "read.board", boardRead),
   r(POST, PATH_CTX_BOARD, "read.board", boardWrite),
   r(GET, PATH_CTX_CF, "read.cf", cfRead),
@@ -84,8 +88,8 @@ const ROUTES: CtxRoute[] = [
   r(GET, PATH_CTX_AGENTS, "gateway.agents", agentsRoute),
   r(POST, PATH_CTX_AGENTS, "gateway.agents", agentsFill),
   r(GET, PATH_CTX_BRIDGES, "gateway.bridges", bridges),
-  r(GET, PATH_CTX_IDLE, "gateway.idle", idleLast),
-  r(POST, PATH_CTX_IDLE, "gateway.idle", idleRun),
+  r(GET, PATH_CTX_IDLE, "gateway.idle", idleLog),
+  r(POST, PATH_CTX_IDLE, "gateway.idle-run", idleRun),
   r(GET, PATH_CTX_DISPATCH_STATS, "gateway.agents", ctxDispatchStats),
   r(GET, PATH_CTX_RECEIPT_STATS, "gateway.receipts", ctxReceiptStats),
   r(GET, PATH_CTX_LEGACY_USE, "read.legacy", ctxLegacyUse),
@@ -132,6 +136,7 @@ async function firstUse(core: Core, g: CtxGrant): Promise<void> {
   // 议题范围 (#844) 的 "已接入" 说在它的议题里
   if (channel) await agentJoined(core, channel, g.uid, g.id, source, homeTopic(topicReachStrict(core, g), g));
   else core.sockets.toUser(g.uid, core.users.ownerId(), { t: "agent_joined", channel, ref: g.id, name: source.name });
+  pushBots(core, [g]); // 报到: 各端就地换在读 (#1913)
   // 自动换人接手的 (#1853): 报到这一刻把原派活那条转给它
   await handOver(core, g);
 }
@@ -179,6 +184,7 @@ export async function handleCtx(core: Core, req: Request, url: URL): Promise<Res
   core.meter?.as(`ctx:${grant.id}`, grant.name);
   noteBase(url);
   if (!core.ctx.allow(grant.id)) return fail(429, ERR_RATE, CODE_RATE_LIMITED);
+  initOrigin.base = baseOf(url);
   await firstUse(core, grant);
   const hit = TABLE.find(req.method, url.pathname);
   if (hit) {

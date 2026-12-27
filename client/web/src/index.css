@@ -486,3 +486,15 @@ body {
   color: inherit !important;
   background: color-mix(in oklab, currentColor 20%, transparent) !important;
 }
+/* 自己的气泡 (bg-primary) 里的外链胶囊 (#1852, ui/kit/ext-link.tsx) 跟气泡字色: 边框淡一档, 半透明底, 图标与字都用气泡字色 */
+.bg-primary .aioa-extlink {
+  border-color: color-mix(in oklab, currentColor 35%, transparent);
+  background: color-mix(in oklab, currentColor 14%, transparent);
+}
+.bg-primary .aioa-extlink,
+.bg-primary .aioa-extlink * {
+  color: inherit;
+}
+.bg-primary .aioa-extlink-sub {
+  opacity: 0.78;
+}

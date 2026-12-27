@@ -47,7 +47,7 @@ fun ReceiptStatsBody(v: ReceiptStatsUi, onRefresh: () -> Unit = {}) {
         when {
             d == null && v.fail.isNotEmpty() -> StateBody(CardState.Error("回执监听取不到: ${v.fail}")) { onRefresh() }
             d == null -> KitLoading(rows = 4)
-            d.agents.isEmpty() -> KitQuiet(ReceiptStats.EMPTY)
+            d.agents.isEmpty() -> KitQuiet(ReceiptStats.emptyText(d))
             else -> {
                 // 说明与合计行是次要文字不是空态 (Web 借 KitQuiet 的灰字; 安卓 KitQuiet 带空态图标, 用 Paragraph 画灰字)
                 Paragraph(ReceiptStats.NOTE, c.textSecondary, 12)

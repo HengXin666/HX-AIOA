@@ -1,7 +1,8 @@
-import { CTX_RELAY_TTL_S, CTX_STREAM_Q, HXOA_PLUGIN, HXOA_RELAY_RO_SINCE, hxoaAtLeast, type CtxGrant, type CtxRelayHost, type CtxRelayReply, type CtxStreamFilter } from "@hx-aioa/protocol";
+import { CAP_WORKSPACE_LINK, CTX_RELAY_TTL_S, CTX_STREAM_Q, HXOA_RELAY_RO_SINCE, hxoaAtLeast, type CtxGrant, type CtxRelayHost, type CtxRelayReply, type CtxStreamFilter } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import type { Core } from "../core";
 import type { HxoaHub } from "../hxoa/plugin";
+import { capOn } from "../plugins/caps";
 import { HXOA_WS_TAG_PREFIX } from "../hxoa/push-live";
 import type { Attachment } from "../sockets";
 import { ApiFail, json } from "../http";
@@ -12,6 +13,8 @@ import { serveStream, stream, subFor, type StreamOpen, type Via } from "./stream
 import { CTX_RELAY_TAG } from "./stream-hub";
 import type { CtxReq } from "./route";
 import { CTX_AGENTS_TAG } from "./agents-mirror";
+import { ctxRooms } from "./access";
+import { readGuard } from "./grant-points";
 import { agentsTouch } from "./agents-touch";
 
 // 直连谁 (#1409): CLI 启动问一次, 缓存 CTX_RELAY_TTL_S; 只读内存里的接入与推送登记, 不读行
@@ -22,8 +25,8 @@ const RELAY_UNSURE_TTL_S = 600;
 
 /** 颁发人推送已登记总览公钥的 hxoad (同总览直连的主机口径), 带最近心跳报的版本; hxoa 插件没开给空。 */
 function issuerConns(core: Core, g: CtxGrant): (CtxRelayHost & { server: string })[] {
-  if (!core.l2a?.on(HXOA_PLUGIN)) return [];
-  const hub = core.l2a.get(HXOA_PLUGIN) as HxoaHub;
+  const hub = capOn<HxoaHub>(core, CAP_WORKSPACE_LINK);
+  if (!hub) return [];
   return hub
     .of(g.uid)
     .bases()
@@ -42,17 +45,22 @@ export const relayHosts = (core: Core, grant: CtxGrant) =>
 
 /** GET /ctx/relay: 任何权限的令牌都能问; 回空就是全走 CF。有主机因没收到心跳被筛掉时缓存期取短的。 */
 export async function relay(c: CtxReq): Promise<Response> {
-  const out = await relayHosts(c.core, c.grant);
-  const unsure = c.grant.perms.includes("read") && issuerConns(c.core, c.grant).some((h) => !h.server && !answerable(c.grant, h.server));
-  return json({ hosts: out.hosts, ttlS: unsure ? RELAY_UNSURE_TTL_S : CTX_RELAY_TTL_S } satisfies CtxRelayReply);
+  return json(await relayReply(c.core, c.grant));
+}
+
+/** 直连谁 (GET /ctx/relay 与登录时 ctx/me?relay=1 同一份, #1923): 登录本来就问 CF 一次, 顺带回, 新配置档不再单独问一次。 */
+export async function relayReply(core: Core, grant: CtxGrant): Promise<CtxRelayReply> {
+  const out = await relayHosts(core, grant);
+  const unsure = grant.perms.includes("read") && issuerConns(core, grant).some((h) => !h.server && !answerable(grant, h.server));
+  return { hosts: out.hosts, ttlS: unsure ? RELAY_UNSURE_TTL_S : CTX_RELAY_TTL_S };
 }
 
 const ERR_RELAY_WS = "relay 只走 WS";
 
 /** 读副本连接带 hxoa=<接入 id> 且那条推送登记归颁发人时, 打标签与附件让 Hub 按这条 WS 判 hxoad 在线 (#1426); 不合就当没带, 不报错。 */
 export function relayHxoa(core: Core, g: CtxGrant, conn: string | null): { tags: string[]; att?: Partial<Attachment> } {
-  if (!conn || !core.l2a?.on(HXOA_PLUGIN, g.uid)) return { tags: [] };
-  const hub = core.l2a.get(HXOA_PLUGIN) as HxoaHub;
+  const hub = conn ? capOn<HxoaHub>(core, CAP_WORKSPACE_LINK, g.uid) : undefined;
+  if (!conn || !hub) return { tags: [] };
   if (hub.push.get(conn)?.u !== g.uid) return { tags: [] };
   return { tags: [HXOA_WS_TAG_PREFIX + conn], att: { hxoa: conn } };
 }
@@ -76,9 +84,28 @@ export async function relayOpen(core: Core, g: CtxGrant, url: URL): Promise<Stre
   const hx = relayHxoa(core, g, url.searchParams.get(CTX_STREAM_Q.hxoa));
   // 人员池镜像 (#1803): 只给有 dispatch 的令牌打标签
   if (url.searchParams.get(CTX_STREAM_Q.agents) === "1" && g.perms.includes("dispatch")) hx.tags.push(CTX_AGENTS_TAG), agentsTouch();
-  const base = { id: g.id, open: (f: CtxStreamFilter, via: Via) => subFor(core, g, f, via), ...(hx.att ? { att: hx.att } : {}) };
+  const base = { id: g.id, open: (f: CtxStreamFilter, via: Via) => subFor(core, g, f, via), att: { ...hx.att, tasks: await tasksKey(core, g.id) } };
   if (!listen) return { ...base, relay: { tags: [CTX_RELAY_TAG, ...hx.tags] } };
   const lsub = await listenSub(core, g, "ws");
   if (typeof lsub === "string") throw new ApiFail(403, CODE_FORBIDDEN, lsub);
   return { ...base, relay: { tags: [listenTag(g.id), CTX_RELAY_TAG, ...hx.tags], attach: (ws, cursor) => attachListen(core, ws, lsub, cursor, true) } };
+}
+
+/** 这把令牌此刻的任务群, 排序后逗号连 (读副本连接附件里记的基线, #2033)。 */
+export const tasksKey = async (core: Core, gid: string, now = Date.now()): Promise<string> => (await core.ctx.store.activeRooms(gid, now, (seq) => core.store.tsAt(seq))).sort().join(",");
+
+const roomsOf = (k: string): string[] => (k ? k.split(",") : []);
+const guardText = (r: { rooms: string[]; denied: { room: string; reason: string }[] }): string => JSON.stringify([[...r.rooms].sort(), r.denied.map((d) => `${d.room}\u0000${d.reason}`).sort()]);
+
+/**
+ * 任务群从 was 变成 now, 副本里按 was 建的缓存还对不对 (#2033): 两点都不变才算对。
+ * 一, 跨群读记录: 有任务群时读的群不在其中要记 (回应头带 notes, 副本命中照它上报); 变后要记而按 was 建时不用记的群 (now 非空, 群不在 now, was 空或群在 was) 就不对。
+ * 二, 读防护: 两组任务群各过一遍 agent.read.guard, 读得到的群与拒的原因要一样。单群令牌 core 原样放行, 总是对。
+ */
+export async function tasksStale(core: Core, g: CtxGrant, was: string, now: string): Promise<boolean> {
+  const a = roomsOf(was), b = roomsOf(now);
+  const rooms = ctxRooms(core, g);
+  if (b.length && rooms.some((r) => !b.includes(r) && (!a.length || a.includes(r)))) return true;
+  const [x, y] = await Promise.all([readGuard(core, { grant: g, tasks: a, rooms }), readGuard(core, { grant: g, tasks: b, rooms })]);
+  return guardText(x) !== guardText(y);
 }

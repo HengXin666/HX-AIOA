@@ -1,7 +1,7 @@
 // 巡检尺子的输出: 中文表格摘要, 两轮 JSON 的逐项对比
 // 每个指标越小越好还是越大越好: 对比时据此标 "变好 / 变差"
 export const LABELS = {
-  "agent.productBranches": ["按产品 (Hark) 写死分支", "down"],
+  "agent.productBranches": ["按产品/模型/公司写死分支", "down"],
   "agent.kindBranches": ["按 Agent 种类写死分支", "down"],
   "agent.adapterRegistry": ["按产品多态的 AgentAdapter 类型", "up"],
   "aop.points": ["切点总数", "up"],
@@ -21,6 +21,8 @@ export const LABELS = {
   "routes.mechanisms": ["路由机制 (助手 + 手写分发)", "down"],
   "routes.twins": ["群侧 / ctx 侧双份路由", "down"],
   "routes.agentNotRunOp": ["Agent 路由不经 runOp", "down"],
+  "docs.apiStale": ["文档写了服务端没有的接口", "down"],
+  "docs.apiUndocumented": ["没有任何文档提到的接口", "down"],
   "dup.cliWebSockets": ["CLI 各写一套 WS 的文件", "down"],
   "dup.legacyFiles": ["legacy / compat / 迁移文件", "down"],
   "dup.pathConstCopies": ["CLI + 安卓手抄路径常量", "down"],
@@ -44,6 +46,8 @@ const EXTRA = {
   "routes.e2eOnly": (m) => `只有 tools 调用 ${m.toolsOnly}`,
   "routes.mechanisms": (m) => `助手 ${m.helpers} + 手写 ${m.handDispatch}; 包装 ${m.wrappers.length}`,
   "routes.agentNotRunOp": (m) => `Agent 路由共 ${m.agentRoutes}`,
+  "docs.apiStale": (m) => `${m.docs} 篇文档, ${m.calls} 处 方法+路径`,
+  "docs.apiUndocumented": (m) => `/api 路由共 ${m.routes}`,
   "dup.pathConstCopies": (m) => `CLI ${m.cli} (同协议 ${m.cliSameAsProtocol}), 安卓 ${m.android} (同协议 ${m.androidSameAsProtocol}, 重复值 ${m.androidRepeatedValues})`,
   "dup.pragmaTableInfo": (m) => `${m.files} 个文件`,
   "plugins.matrix": (m) => `Agent 可见 ${m.agentVisible}; 只经 views 且客户端不点名 ${m.viewsOnly}`,

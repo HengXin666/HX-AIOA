@@ -40,6 +40,17 @@ export const AG_SESSION_STATES = ["starting", "running", "waiting", "idle", "err
 export type AgSessionState = (typeof AG_SESSION_STATES)[number];
 export const AG_INSTANCE_KINDS = ["claude", "codex", "dsh", "omp", "custom"] as const;
 export type AgInstanceKind = (typeof AG_INSTANCE_KINDS)[number];
+// 预设种类的启动命令与终端登录说明 (#1144 第 3 轮): 新增预设只加这一行, 设置页预设, 上手指引, 未登录卡都读它, 调用方不按种类写分支
+export type AgInstancePreset = { name: string; cmd: string; args: readonly string[]; login: { cmd: string; hint: string; note: string } };
+export const AG_INSTANCE_PRESETS = {
+  claude: { name: "Claude Code", cmd: "npx", args: ["-y", "@agentclientprotocol/claude-agent-acp"], login: { cmd: "claude", hint: "claude 后输入 /login", note: "进去后输入 /login" } },
+  codex: { name: "Codex", cmd: "npx", args: ["-y", "@agentclientprotocol/codex-acp"], login: { cmd: "codex login", hint: "codex login", note: "" } },
+  dsh: { name: "DSH", cmd: "npx", args: ["-y", "@openma/deepseek-harness-acp"], login: { cmd: "dsh", hint: "dsh (登录或配好 key)", note: "先在终端里能正常对话 (登录或配好 key)" } },
+  omp: { name: "OMP", cmd: "omp", args: ["acp"], login: { cmd: "omp", hint: "omp 后输入 /login (或在 ~/.omp 配好 key)", note: "进去后输入 /login, 或在 ~/.omp 配好 key; 自带 ACP, 不用下载适配器" } },
+} as const satisfies Record<Exclude<AgInstanceKind, "custom">, AgInstancePreset>;
+const PRESET_OF: Partial<Record<AgInstanceKind, AgInstancePreset>> = AG_INSTANCE_PRESETS;
+/** 终端里怎么登录: 预设按表, 自定义 (表里没有) 按命令。 */
+export const agLoginHint = (inst?: { kind: AgInstanceKind; cmd: string; name: string }): string => (inst && PRESET_OF[inst.kind]?.login.hint) || `${inst?.cmd || inst?.name || "<agent>"} login`;
 export const AG_RISKS = ["low", "mid", "high"] as const;
 export type AgRisk = (typeof AG_RISKS)[number];
 export const AG_WATCH_PUSH = ["quiet", "none", "normal"] as const;

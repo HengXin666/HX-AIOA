@@ -1,12 +1,13 @@
 import { Button } from "@hx/ui/ui/button";
 import { useTheme, type ThemeMode, type ThemeSkin } from "@hx/ui/theme";
 import type { ReactNode } from "react";
-import { TOPIC_REF_BODIES, TOPIC_REF_BODY_DEFAULT, TOPIC_REF_BODY_TEXT, TOPIC_REF_LOOK_DEFAULT, TOPIC_REF_LOOK_TEXT, TOPIC_REF_LOOKS, TURN_LAYOUT_DEFAULT, TURN_LAYOUT_PREF_POINT, TURN_LAYOUT_TEXT, TURN_LAYOUT_TITLE, TURN_LAYOUTS, type TopicRefBody, type TopicRefLook, type TurnLayout } from "@hx-aioa/protocol";
-import { appearance, CHAT_LOOK_DEFAULT, CHAT_LOOKS, chatLookOf, topicRefBodyOf, topicRefLookOf, turnLayoutPref, useAppearance, type ChatLook } from "../../core/appearance";
+import { EXT_LINK_LOOK_DEFAULT, EXT_LINK_LOOK_TEXT, EXT_LINK_LOOKS, EXT_LINK_SWITCH_TEXT, type ExtLinkLook, TOPIC_REF_BODIES, TOPIC_REF_BODY_DEFAULT, TOPIC_REF_BODY_TEXT, TOPIC_REF_LOOK_DEFAULT, TOPIC_REF_LOOK_TEXT, TOPIC_REF_LOOKS, TURN_LAYOUT_DEFAULT, TURN_LAYOUT_PREF_POINT, TURN_LAYOUT_TEXT, TURN_LAYOUT_TITLE, TURN_LAYOUTS, type TopicRefBody, type TopicRefLook, type TurnLayout } from "@hx-aioa/protocol";
+import { appearance, CHAT_LOOK_DEFAULT, CHAT_LOOKS, chatLookOf, extLinkPrefsOf, topicRefBodyOf, topicRefLookOf, turnLayoutPref, useAppearance, type ChatLook } from "../../core/appearance";
 import { APPEARANCE } from "../../core/theme.gen";
 import { Group } from "./parts";
 import { KitSegment } from "../kit";
 import { TopicRefPreview } from "./TopicRefPreview";
+import { ExtLinkPreview } from "./ExtLinkPreview";
 import { TurnLayoutPreview } from "./TurnLayoutPreview";
 
 const MODES: { value: ThemeMode; label: string }[] = [
@@ -63,6 +64,21 @@ export default function Look() {
           items={TOPIC_REF_BODIES.map((k) => ({ value: k, label: TOPIC_REF_BODY_TEXT[k] }))}
         />
         <TopicRefPreview look={topicRefLookOf(user)} body={topicRefBodyOf(user)} />
+      </Group>
+      {/* 外部链接 (#1852): 四种版式 (默认胶囊) + 三个开关, 下面按选中的预览; 选回默认就不存 */}
+      <Group title="外部链接">
+        <Choice
+          value={extLinkPrefsOf(user).look}
+          set={(v) => appearance.set({ extLink: v === EXT_LINK_LOOK_DEFAULT ? null : (v as ExtLinkLook) })}
+          items={EXT_LINK_LOOKS.map((k) => ({ value: k, label: EXT_LINK_LOOK_TEXT[k] }))}
+        />
+        {(Object.keys(EXT_LINK_SWITCH_TEXT) as (keyof typeof EXT_LINK_SWITCH_TEXT)[]).map((k) => (
+          <div key={k} className="flex items-center justify-between gap-3">
+            <span className="text-xs text-muted-foreground">{EXT_LINK_SWITCH_TEXT[k]}</span>
+            <Choice value={user[k] === false ? "off" : "on"} set={(v) => appearance.set({ [k]: v === "off" ? false : null })} items={[{ value: "on", label: "开" }, { value: "off", label: "关" }]} />
+          </div>
+        ))}
+        <ExtLinkPreview prefs={extLinkPrefsOf(user)} />
       </Group>
       {/* 云 Agent 群消息版式 (#1835, 切点 ui.settings.turn-layout): 两种各带一张示意预览, 默认 顶到最新 */}
       <div className="contents" data-point={TURN_LAYOUT_PREF_POINT}>

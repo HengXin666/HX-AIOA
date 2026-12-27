@@ -1,5 +1,5 @@
 import { DISPATCH_DAY_WIDTH, DISPATCH_STATS_WINDOW_MS, dispatchFailQuant, dispatchStatsCount, dispatchTotalsOf, emptyFailCounts, quantHourFloor, quantSum, type DispatchFailWindow, type DispatchStatsRow } from "@hx-aioa/protocol";
-import { DISPATCH_DECLINE_RE, DISPATCH_REFUSED_KINDS, DISPATCH_SAID_MAX, declineOf, declineRecheck, PATH_DISPATCH_FAILS, dispatchFailOf, dispatchRefused, type CtxAgentRefused, type CtxGrant, type DispatchFailKind, type DispatchFailRow, type DispatchFails } from "@hx-aioa/protocol";
+import { DISPATCH_DECLINE_KINDS, DISPATCH_DECLINE_RE, DISPATCH_SAID_MAX, declineOf, declineRecheck, PATH_DISPATCH_FAILS, dispatchFailOf, dispatchRefused, type CtxAgentRefused, type CtxGrant, type DispatchFailKind, type DispatchFailRow, type DispatchFails } from "@hx-aioa/protocol";
 import { GET } from "../constants";
 import { type Core, ROOM, type Route, route } from "../core";
 import { json } from "../http";
@@ -38,8 +38,8 @@ function sqlOf(core: Core): SqlStorage {
 const RECHECK_MARK = "fail_recheck_1853";
 function recheck(core: Core, sql: SqlStorage): void {
   if (stable(sql, "ctx_mark", "SELECT 1 FROM ctx_mark WHERE k = ?", RECHECK_MARK).length) return;
-  const marks = DISPATCH_REFUSED_KINDS.map(() => "?").join(", ");
-  for (const r of sql.exec<{ uid: string; gateway: string; agent: string; kind: string; body: string }>(`SELECT uid, gateway, agent, kind, body FROM ctx_fail WHERE kind IN (${marks})`, ...DISPATCH_REFUSED_KINDS).toArray()) {
+  const marks = DISPATCH_DECLINE_KINDS.map(() => "?").join(", ");
+  for (const r of sql.exec<{ uid: string; gateway: string; agent: string; kind: string; body: string }>(`SELECT uid, gateway, agent, kind, body FROM ctx_fail WHERE kind IN (${marks})`, ...DISPATCH_DECLINE_KINDS).toArray()) {
     const body = JSON.parse(r.body) as DispatchFailRow;
     const kind = declineRecheck(r.kind as DispatchFailKind, body.said ?? "");
     if (kind === r.kind) continue;
@@ -128,14 +128,16 @@ export async function noteFail(core: Core, g: CtxGrant, x: FailNote, now = Date.
   return out.kind;
 }
 
-/** 近 3 天看得到的群里没接成的次数 (#1736): 读内存里的转发行 (同回执观测那份, 开着的也在内存), 口径同调度统计; 上一个 3 天取每日汇总。 */
+/** 近 3 天看得到的群里没接成的次数与同窗口派活数 (#1736, 分母): 读内存里的转发行 (同回执观测那份, 开着的也在内存), 口径同调度统计; 上一个 3 天取每日汇总。 */
 export function failWindow(core: Core, sees: (room: string) => boolean, now = Date.now(), mine: (gid: string) => boolean = () => true): { counts: Record<DispatchFailKind, number>; win: DispatchFailWindow } {
   const since = now - DISPATCH_STATS_WINDOW_MS;
   const rows = [...core.ctx.store.settledLong(since), ...core.ctx.store.openTurns()].filter((r) => sees(r.room) && mine(r.gid)) as DispatchStatsRow[];
   const counts = emptyFailCounts();
   let failed = 0;
   let timeout = 0;
+  let sent = 0;
   for (const c of dispatchStatsCount(rows, since, now).values()) {
+    sent += c.sent;
     failed += c.failed;
     timeout += c.timeout;
     for (const k of Object.keys(counts) as DispatchFailKind[]) counts[k] += c.kinds[k];
@@ -145,7 +147,7 @@ export function failWindow(core: Core, sees: (room: string) => boolean, now = Da
   const to = quantHourFloor(since);
   const { days, complete } = quantDays(core.ctx.store.sql, "dispatch", to - DISPATCH_STATS_WINDOW_MS, to);
   const p = complete ? dispatchTotalsOf(quantSum(days, to - DISPATCH_STATS_WINDOW_MS, to, DISPATCH_DAY_WIDTH, sees)) : undefined;
-  return { counts, win: { since, windowMs: DISPATCH_STATS_WINDOW_MS, total: failed + timeout, other: Math.max(0, failed - known), ...(p ? { prev: p.failed + p.timeout } : {}) } };
+  return { counts, win: { since, windowMs: DISPATCH_STATS_WINDOW_MS, total: failed + timeout, sent, other: Math.max(0, failed - known), ...(p ? { prev: { total: p.failed + p.timeout, sent: p.sent } } : {}) } };
 }
 
 /** 看的人能看到的群里的记录 (每人累计) 与近 3 天四类次数。 */

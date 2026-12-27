@@ -54,10 +54,10 @@ test("外接令牌最近使用: 5 小时每 2 分钟用一次, 令牌行 0 次�
   assert.equal(m.statements(/^\s*UPDATE ctx_grant/i).length, 0);
   assert.ok((g2?.used ?? 0) >= snapUsed);
   assert.ok((s2.grant(grant.id)?.used ?? 0) >= snapUsed, "合并后不退回行里旧的 used");
-  // 行里的 used 旧于 6 小时才重写一次
+  // 行里已有 used 的不再每 6 小时重写 (#1982): 快照每小时并进
   m.reset();
   await s2.bySecret(token, "cli", rowUsed + CTX_USED_PERSIST_MS + 1);
-  assert.equal(m.statements(/^\s*UPDATE ctx_grant/i).length, 1);
+  assert.equal(m.statements(/^\s*UPDATE ctx_grant/i).length, 0);
 });
 
 test("Key Agent 活跃: 5 小时每 2 分钟一动 + 每 30 分钟 flush, 群资料只写首次 1 次; 视图看到最新; 新密钥首用立刻落库 (#1400 #201)", () => {

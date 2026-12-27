@@ -35,7 +35,8 @@ const parseMents = (raw: string | null): string[] => {
   }
 };
 
-const CARD_INDEX = "CREATE INDEX IF NOT EXISTS topic_card ON topic (id) WHERE card IS NOT NULL";
+// 改过卡的议题 (#1794) 按标记列 hc 建部分索引 (#1989): 原来按 card IS NOT NULL, 每次改卡 SET card 都连带重写一个索引行; hc 只在有无卡翻转时进 SET
+const CARD_INDEX = "CREATE INDEX IF NOT EXISTS topic_hc ON topic (id) WHERE hc IS NOT NULL";
 
 /** 上线前建的库还挂着旧 ev 触发器, Hub 启动迁移删一次 (#1435)。 */
 export function dropStatTriggers(sql: SqlStorage): void {
@@ -45,10 +46,11 @@ export function dropStatTriggers(sql: SqlStorage): void {
 /** 议题表 (#1751): Hub 的 init 里第一次建表, 补列, 建汇总表 (topic_sum) 并回填一次; 请求里的 db() 照旧调, 跑过的由 SchemaVer 跳过。 */
 export function topicSchema(sql: SqlStorage): void {
   if (!hasTable(sql, "topic")) {
-    sql.exec("CREATE TABLE IF NOT EXISTS topic (id INTEGER PRIMARY KEY, room TEXT NOT NULL, status TEXT NOT NULL, body TEXT NOT NULL, edits TEXT, card TEXT)");
+    sql.exec("CREATE TABLE IF NOT EXISTS topic (id INTEGER PRIMARY KEY, room TEXT NOT NULL, status TEXT NOT NULL, body TEXT NOT NULL, edits TEXT, card TEXT, hc INTEGER)");
     sql.exec("CREATE INDEX IF NOT EXISTS topic_room ON topic (room, status)");
-  } else ensureColumns(sql, "topic", [["edits", "TEXT"], ["card", "TEXT"]]);
+  } else if (ensureColumns(sql, "topic", [["edits", "TEXT"], ["card", "TEXT"], ["hc", "INTEGER"]]).has("hc")) sql.exec("UPDATE topic SET hc = 1 WHERE card IS NOT NULL");
   sql.exec(CARD_INDEX); // 改过卡的议题 (#1794): 议题卡叠加只查到改过的
+  sql.exec("DROP INDEX IF EXISTS topic_card");
   sql.exec(LOG_DDL);
   ensureSum(sql);
 }
@@ -76,6 +78,7 @@ export class TopicStore {
   private edge: TopicEdgeIO<Cached> | null = null;
   private eq: EdgeQueue | null = null;
   private readonly roomOf = new Map<number, string>();
+  private readonly hasCard = new Map<number, boolean>(); // 议题有没有改过的卡 (#1989): 改卡时 hc 只在翻转时写
   private readonly tried = new Set<string>();
   private readonly stale = new Map<string, Stale>();
   private readonly saving = new Set<string>();
@@ -309,8 +312,8 @@ export class TopicStore {
     this.persist(retime(c, ev, ev.seq) ? new Map([[topic, c]]) : new Map(), [topic]);
   }
 
-  /** 列出的议题的汇总行 (#1450): 发进来的按发送者 (topic 为议题), 收进来的按发送者 (topic 为空); 冷读每议题 1 行加待并。mention 给了 (外接令牌读) 标 mine。 */
-  stats(ids: number[], mention?: string, room?: string): { id: number; row: TopicStatRow }[] {
+  /** 列出的议题的汇总行 (#1450): 发进来的按发送者 (topic 为议题), 收进来的按发送者 (topic 为空); 冷读每议题 1 行加待并。mention 给了 (外接令牌读) 标 mine。settled (结了的议题, #21337) 冷读装出的待并当场并进汇总写回, 之后冷读不再沿 ev_topic 重读。 */
+  stats(ids: number[], mention?: string, room?: string, settled?: ReadonlySet<number>): { id: number; row: TopicStatRow }[] {
     if (!ids.length) return [];
     if (!this.statReady) this.per.clear();
     const db = this.stat();
@@ -324,10 +327,12 @@ export class TopicStore {
     const out: { id: number; row: TopicStatRow }[] = [];
     for (const id of ids) {
       const c = this.per.get(id) ?? this.load(id);
-      loaded ||= !c.p;
+      const cold = !c.p;
+      loaded ||= cold;
       out.push(...rowsOf(id, c.s, this.pendOf(c, id), mention));
+      // 冷读才会装出待并; room 给了时下面整群回存边缘, 没给就按议题回存
+      if (cold && c.p!.length && settled?.has(id)) (fold(c.s, c.p!), (c.p = []), writeSum(db, id, c.s), room === undefined && this.touchTopic(id));
     }
-    if (room !== undefined && loaded) (miss.forEach((id) => this.roomOf.set(id, room)), this.save(room));
     return out;
   }
 
@@ -395,7 +400,8 @@ export class TopicStore {
   /** 群流里议题卡的当前内容 (#1622): 改卡后读时盖在卡上; 没改过或结了 (卡换了新 seq) 为 null。 */
   cardOf(topic: number): CardOver | null {
     // 只查改过卡的议题 (#1794): 走 topic_card 部分索引, 没改过的卡 (大多数) 查不到行, 不再每张卡读一行议题
-    const raw = this.db().exec<{ card: string | null }>("SELECT card FROM topic INDEXED BY topic_card WHERE card IS NOT NULL AND id = ?", topic).toArray()[0]?.card;
+    const raw = this.db().exec<{ card: string | null }>("SELECT card FROM topic INDEXED BY topic_hc WHERE hc IS NOT NULL AND id = ?", topic).toArray()[0]?.card;
+    this.hasCard.set(topic, !!raw);
     return raw ? (JSON.parse(raw) as CardOver) : null;
   }
 
@@ -415,8 +421,12 @@ export class TopicStore {
     const s = JSON.stringify(log);
     const c = card ? JSON.stringify(card) : null;
     this.bodies.delete(t.id);
-    if (t.status === was) db.exec("UPDATE topic SET body = ?, edits = ?, card = ? WHERE id = ?", bodyOf(t), s, c, t.id);
-    else db.exec("UPDATE topic SET status = ?, body = ?, edits = ?, card = ? WHERE id = ?", t.status, bodyOf(t), s, c, t.id);
+    // 有无卡没变就不进 SET hc, 不动 topic_hc 索引 (#1989); 不知道就按主键读一行
+    const had = this.hasCard.get(t.id) ?? db.exec<{ hc: number | null }>("SELECT hc FROM topic WHERE id = ?", t.id).toArray()[0]?.hc != null;
+    const hc = had !== (c !== null) ? [c !== null ? 1 : null] : [];
+    const st = t.status === was ? [] : [t.status];
+    db.exec(`UPDATE topic SET ${st.length ? "status = ?, " : ""}body = ?, edits = ?, card = ?${hc.length ? ", hc = ?" : ""} WHERE id = ?`, ...st, bodyOf(t), s, c, ...hc, t.id);
+    this.hasCard.set(t.id, c !== null);
     return added;
   }
 

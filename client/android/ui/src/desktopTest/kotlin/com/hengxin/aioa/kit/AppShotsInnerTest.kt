@@ -26,6 +26,8 @@ private const val GROUP_INFO_H = 1720
 private const val CLOUD_BOARD_H = 1180
 // 待办新建表单 (#1310) 有十几个字段, 比一屏高
 private const val TODO_EDIT_H = 1400
+// 评审件详情 (#2025): 原话, 图, 选项, 流转记录一屏放不下
+private const val REVIEW_H = 1600
 // 特化模型 (#1780): 下拉, 预览与改了的步一屏放不下
 private const val SPEC_H = 1500
 private const val SPEC_B_H = 2000
@@ -61,6 +63,12 @@ class AppShotsInnerTest {
     // 待办详情与新建 (#1310): 待办插件出的插件界面, 画 protocol/fixtures/plugin-view/todo-item.json
     @Test fun 待办详情() = shot("24-todo-detail") { TodoItemShot("detail") }
     @Test fun 待办新建() = shot("24-todo-edit", TODO_EDIT_H) { TodoItemShot("fresh") }
+    // 评审件 (#2025): 画 protocol/fixtures/plugin-view/todo-review.json, Web ?mock=todo-review 同一份, 412x915 同视口对照
+    @Test fun 评审件_待我评审() = shot("24-todo-review-queue") { TodoReviewShot("queue") }
+    @Test fun 评审件_横幅() = shot("24-todo-review-banner") { TodoReviewShot("banner") }
+    @Test fun 评审件_待评审详情() = shot("24-todo-review-pending", REVIEW_H) { TodoReviewShot("pending") }
+    @Test fun 评审件_已驳回详情() = shot("24-todo-review-rejected", REVIEW_H) { TodoReviewShot("rejected") }
+    @Test fun 评审件_重点卡() = shot("24-todo-review-focus") { TodoReviewShot("focus") }
     @Test fun 邮件列表() = shot("25-mail-list") { MailListShot() }
     @Test fun 邮件详情() = shot("26-mail-detail") { MailDetailShot() }
     // 群信息整页 (#506): 群主与普通成员各一张, 拉长到看得见页底

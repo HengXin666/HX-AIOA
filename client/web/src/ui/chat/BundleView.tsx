@@ -5,6 +5,7 @@ import { bundleItems } from "../../core/msg-actions";
 import { shortTime } from "../ChatList";
 import { KitOverlay } from "../kit";
 import { BundleCard } from "../MessageParts";
+import { MessageText } from "./MessageText";
 import { KitLoading } from "../kit";
 
 // 合并转发详情 (对照安卓 ch-bundle): 只读, 按 refs 一次批量取; 里面再套的卡片带上外层 via
@@ -31,7 +32,10 @@ export default function BundleView({ b, via, onClose }: { b: BundleInfo; via: nu
                 <span className="text-xs text-muted-foreground">
                   {m.source.name} · {shortTime(m.ts)}
                 </span>
-                {m.deleted ? <span className="text-sm text-muted-foreground">消息已不在</span> : <p className="text-sm break-words whitespace-pre-wrap text-foreground">{textOf(m)}</p>}
+                {m.deleted ? <span className="text-sm text-muted-foreground">消息已不在</span> : <div className="text-sm break-words text-foreground">
+                    {/* 合并转发里的正文与群消息同一套画法 (#1852): 外链胶囊, @, 议题引用 */}
+                    <MessageText text={textOf(m)} />
+                  </div>}
                 {inner && <BundleCard b={inner} via={[...via, m.seq]} />}
               </li>
             );

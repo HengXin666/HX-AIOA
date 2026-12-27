@@ -69,6 +69,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa workspaces new <名字> [--near 工作区] [--repo owner/name] [--project 项目]
                                    令牌有 provision 权限时开通工作区: 建在 near 旁边, 直授给自己, 并进项目映射, 放行 GitHub 仓库, 逐项打印核验
   hxaioa workspaces check <名字> [--repo ...] [--project ...]   只核验开通的各项配好没有, 不改任何东西
+  hxaioa workspaces selfcheck [--json]   工作区自检: 清单里带登录的逐个真登录, 读一行代码, git ls-remote origin, 结果回报; ctx login 后自动跑, 不过的不算能干活 (退出码 1)
   hxaioa workspaces grant|ungrant <令牌 id 或名字> <工作区...>   要 provision: 把自己能用的工作区转授给同一颁发人的另一把令牌 / 收回, 它再查清单当场带登录
   hxaioa ctx done   办完结束: 吊销自己这把令牌 (临时令牌用完即收)
   hxaioa ctx await <群> --after seq [--topic id] [--from 名字] [--timeout 秒]   派活后挂起等回复, 有人回立即打印退出 (0 有回复, 2 超时, 1 令牌失效)
@@ -83,12 +84,13 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa ctx pin <seq> | unpin <seq> | pins <群>   群内消息置顶 / 取消 / 列表 (不是群置顶); 谁能置顶由服务端按群角色定
   hxaioa ctx board [--mine] [--all] | board set <id> [标题] [--state doing|done] [--who 谁] [--link url] [--parent id]   任务看板 (#1062): 读整块板 (默认只列顶层), 写自己那组, 可挂到父项下, 已完成的主人勾选清除
   hxaioa ctx cf [--prev] [--top n] [--entry 关键词] [--json]   CF 计量 (#1106): 行读写, 请求, DO 时长与 "入口 + 语句" 明细, --prev 前一天; 跑一次查一次
+  hxaioa ctx idle [--run [--force]] [--json]   无人干活对账送达簿 (#1918, 要 dispatch): 每轮送了哪个群, 消息 seq, @ 了谁, 没送的原因; --run 当场跑一轮
   hxaioa ctx legacy [--json]   旧收消息入口近 14 天调用与连续为 0 天数 (#1195, 要 read): role=chat 满 14 天为 0 可下线; 不用主人令牌
   hxaioa ctx file <seq|文件 id> [-o 路径|目录] [--force] [--json]   取群里的图片与文件到本地 (读到 [图片 ... file:<id>] 时用), 打印保存的路径; 发用 ctx send --file
   hxaioa ctx ... --proxy 出口1,出口2 | --profiles 账号1,账号2   失败分类 (#998): 网络 (断网 / 超时 / 5xx) 换下一个出口重跑, 额度 (429 / 余额) 换下一个账号重跑; 用尽退出码 6 网络, 7 额度, --json 多一行 {ok:false,kind,action,hint}
   hxaioa ctx pool [--json]   人员池一处看清 (#1251): 谁在干活 (哪个议题), 谁可复用, 额度; dispatch 命中同群空闲的已接入 Agent 时复用原令牌不接新人
   hxaioa ctx agents | ask <Agent> <文字|-> [--project id] [--wait 秒] | reply <messageId>   调度颁发人网关里的云 Agent (要 dispatch 权限)
-  hxaioa ctx agent rename|move ... | bridges [--json] | idle [--run [--force]] | receipts [--json] | swap [--apply] | release <令牌id> room|revoke | reconnect <令牌id|名字>|--stale   改网关 Agent, 桥接监控, 换人, 收回, 连不上工作区的取消重开
+  hxaioa ctx agent rename|move ... | bridges [--json] | receipts [--json] | swap [--apply] | release <令牌id> room|revoke | reconnect <令牌id|名字>|--stale   改网关 Agent, 桥接监控, 换人, 收回, 连不上工作区的取消重开
   hxaioa ctx react <seq> [表情] [--off] | reactions <seq>   贴 / 取消表情, 看谁贴了
   hxaioa ctx vote create <群> <问题> <选项...> [--multi] | cast <seq> <选项号> [--off] | show <seq>   投票
   hxaioa ctx edit <seq> <文字|-> [--json]   改自己发过的消息 (同 hxaioa edit, 外接令牌身份)
@@ -240,7 +242,7 @@ const COMMANDS = {
     const ch = await channelOf(cfg, v);
     const h = await syncHistory(cfg, ch, num(v.limit));
     if (v.json) return out(h);
-    out(`${h.file}\n共 ${h.count} 条 (#${h.first} 到 #${h.last}), 本次拉了 ${h.fetched} 条。一行一条, 首行 "#seq 时间 名字: 正文", 多行正文缩进两格。`);
+    out(`${h.file}\n共 ${h.count} 条 (#${h.first} 到 #${h.last}), 本次拉了 ${h.fetched} 条。一行一条, 首行 "#seq 时间 名字: 正文", 多行正文缩进两格; 两端收进回合卡卡顶的那条照常在, 名字后标 [收进回合卡 #卡]。`);
     out(`节选: grep -n "关键词" ${h.file} | tail -20; sed -n '100,160p' ${h.file}; 原始 JSON 在 ${h.json}`);
   },
   async todos(cfg, v) {

@@ -19,7 +19,8 @@ export function chatsMoved(core: Core, before: Map<string, string[]>): void {
 
 /** 发言即加入 (C1) 之后同样推项目增量与群资料。 */
 export function joinOnSend(core: Core, channel: string, uid: string): void {
-  const project = core.projects.projectOf(channel);
+  // 已在项目里 (几乎每条发言) 什么都不变 (#1977): 不记项目增量, 不排 400 毫秒的项目帧定时器把主 Hub 撑醒, 不给自己重发一帧一样的项目
+  const project = core.projects.joinsOnSend(channel, uid);
   if (!project || !core.projects.canSeeChat(uid, channel)) return;
   if (core.projectFeed.change({ projects: [project], users: [uid] }, () => core.projects.joinOnSend(channel, uid))) memberMoved(core, project, uid);
 }

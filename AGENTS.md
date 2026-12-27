@@ -87,6 +87,8 @@ issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后�
 8. 文档放进 `docs/` 对应子目录 (api, features, deploy, client, design), 新增时在 `docs/README.md` 登记一行; `docs/agent-guide.md` 地址已写进各 Agent, 不得移动。
 9. 桥接转发只传信息, 永远不注入提示词 (硬性, #875, 主人 2026-12-20: "这个要固化为规则, 桥接模式, 永远禁止任何的注入提示词, 只能穿信息."): 经网关转给桥接 Agent 的每一条 (`agent-mention-forward`) 只能是谁在哪说了什么, 加事实性的标注 (如 `(这句话在议题 #N「标题」里)`); 不得附议题卡, 用法, 命令示例, "顺手做某事" 一类指示。要 Agent 知道怎么做, 写进初始化提示 `agent-init` (新开对话发一次; 已初始化的会话升 `AGENT_INIT_VERSION` 经 `agent-init-delta` 补一次) 或核心 skill。测试 `server/test/topic-bridge.test.ts` 守着议题转发。
 
+10. 工作区能不能干活只有一处判据 (硬性, #2024, 复盘 `docs/features/workspace-ready.md`, 主人 2026-12-27: "我说过很多次, 这个事情为什么还会出现?"): 人员池, 选人, 换人, 桥接状态, 在干活, 两端右栏的工作区部分只调协议 `wsBlockOf` (自检 `wsCheck` 优先, 没自检时没带工作区算不通); 不许再从 `grant.workspace` 或回复字眼另推一份, 回复字眼只当统计不进 "不再派"; 新增接人 / 换令牌 / 复用入口不用补挂工作区的特判, 报到自检兜住。
+
 ## 5. 验证命令
 
 包管理只用 pnpm (版本见根 `package.json` 的 `packageManager`), 禁止 `npm install` / `npm ci` / `npx`: pnpm 全局 store 硬链, 多个 worktree 不重复占内存与磁盘; 依赖用 `pnpm add` 加进真正用它的包, 不靠提升, 锁文件只有 `pnpm-lock.yaml`
@@ -100,7 +102,7 @@ pnpm -C client/web build
 pnpm run gen:prompts        # 提示词默认正文 (server/src/prompts/*.md, #313) 改了后重新生成 defaults.ts 与探针自带的 tools/probe-agent-prompts-default.mjs, 单测核对是否最新
 pnpm run check:theme        # 主题令牌 (#230): design/theme.json 与锁定的 HX-UI 经 pnpm run gen:theme 生成两端令牌; 锁版本 (design/hx-ui.lock.json) 与 Web 的 @hx/ui 一致 (#498), 生成物最新, 只指向存在的 HX-UI 变量, 端内不手写主题覆盖, 安卓 Tokens.kt / Liuli.kt / ChartPalette.kt 不写色值, Web Kit 只用语义令牌, 守卫先自测; check:kit 先跑它
 node tools/ixd-gate.mjs --self-test  # 交互门禁规则自测; 核对某个 PR: GH_TOKEN=$(gh auth token) node tools/ixd-gate.mjs --pr <N> (#502)
-pnpm run check:aop          # 处处可切面棘轮 (#578): 对照 origin/main 的棘轮 (--base 可换), 默认实现的直调与固定路由不超过 base, 新行为文件要在 tools/aop-ratchet.json 登记; 改小后 node tools/check-aop.mjs --write (只降不升); 放行依据是 ixd-gate
+pnpm run check:aop          # 处处可切面棘轮 (#578): 对照 origin/main 的棘轮 (--base 可换), 默认实现的直调与固定路由不超过 base, 新行为文件要在 tools/aop-ratchet.json 登记; 改小后 node tools/check-aop.mjs --write (只降不升); 放行依据是 ixd-gate; 另核内核点名插件 id (#1912): `server/src` 插件自有目录以外引用协议插件 id 常量的文件只减不增, 在棘轮 `pluginIds` 每个写一行理由, 新代码按能力取 (`L2A_CAPS` + `server/src/plugins/caps.ts` 的 `capOn` / `capOf`)
 pnpm run check:kit          # AIOA Kit 两端齐全, 插件界面文档最新, 页面原生控件只减不增 (#214)
 node tools/gen-docker-config.mjs --check  # 自托管配置 (#1480): server/wrangler.docker.json 与 wrangler.toml / env.ts 一致, .env.example 列全密钥; 改了它们后不带 --check 重新生成
 node tools/cf-gate.mjs --self-test  # CF 额度评审门禁 (#767) 的规则自测, 改 tools/cf-gate-rules.json 后跑; 评审草稿 node tools/cf-review.mjs --pr <N>
@@ -127,7 +129,7 @@ node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 
 - 消息带递增序号 `seq`, 断线重连按游标补拉; 游标是协议 `evCursor` = max(`seq`, `rev`): 回合卡落定原地写 (#1463), seq 不变 (位置与引用不动), 另从同一序列取号记 `rev`, 增量读 (`since` / `inChannelSince` / `sinceIn`) 并上 `rev > 游标`; 记 "见过的最大游标" 一律用 evCursor, 排序仍按 seq。推送只负责唤醒, 消息以服务端为准。
 - 进行中的回合卡 (#1350) 中间版只发实时帧不落库, 只有开张与落定写库 (落定原地 UPDATE 加 rev, 不删不插, #1463; 库里已撤回或清掉就丢弃, 不退回 put), 不为它排闹钟; core (没接 VPS) 里回调前因动态开张还没正文的卡只在 DO 内存, 预留 ev 自增号当 seq, 读路径并入, id 由去重键定, 首段正文才落库 (#1631); 回合卡的读写只经切点 `agent.turn.load` / `agent.turn.store` (`server/src/ctx/turn-store.ts`), 主人 VPS 在时云 Agent 插件把开张, 段落, 动态都放插件后端 (`store.vps.call` 命名空间 `cloud-agent.turns`) 只发临时帧 `turn`, 首段插一行 ev 把位置定住 (只插不删), 落定原地 UPDATE 那一行 (记 rev), 回执的 @ 并进它 (#22166, `docs/features/turn-offload.md`); 不要再直接按去重键读 `bridge:` 卡; hxoa 进度卡 (#1424) 同理, 状态不变的进度只发实时帧与记内存, 状态变, PR 事件, 收卡才写 `ev` 与 `p_hengxin666_hxoa_card`; 桥接转发行的动态, 发送者最近出现只在内存。
 - 指标不逐点落库 (每个主体的最新值最多每 30 分钟写一次, #1400); 派生的最近活跃 / 最近使用时间只留内存, 库里的旧于 6 小时才落一次, 没变的不重写, 任务进度最多每 30 秒发一次 (同状态的不落库); 根因与同类合并从最近 `RECENT_SCAN` 条收件箱推算, 不另写表。
-- 每个 Durable Object 只有一个闹钟, 兜底推送, 聚合窗口, 确认超时都经 `Timers` 复用它。能从持久源头推出来的定时 (如桥接盯梢) 在插件 `timer.soft` 声明成软定时, 只记内存不写定时表 KV, 回收后闹钟到点探一次由插件推导到期任务 (#1367)。
+- 每个 Durable Object 只有一个闹钟, 兜底推送, 聚合窗口, 确认超时都经 `Timers` 复用它。能从持久源头推出来的定时 (如桥接盯梢) 在插件 `timer.soft` 声明成软定时, 只记内存不写定时表 KV, 回收后闹钟到点探一次由插件推导到期任务 (#1367)。 闹钟只提前不推后 (#1961): 最早到期往后推时不改写 (每次 setAlarm 计 1 行写), 请求收尾 `timers.settle` 在旧闹钟 30 秒内到点时补写一次, 没等到就白醒一次再对齐; 别绕过 `Timers` 直接 setAlarm。
 
 ## 7. 端的范围与规范文件维护 (硬性)
 

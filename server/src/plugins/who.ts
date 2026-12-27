@@ -1,6 +1,7 @@
 import { agentOfKey } from "../agent-sync";
 import { OWNER_ID } from "../constants";
-import type { Core, Principal } from "../core";
+import { HEADER_INTERNAL_USER } from "../accounts/constants";
+import type { Core, Principal, ReqCtx } from "../core";
 
 // 同一个请求里 acctOf 与 pluginOfKey 都要按 key 找云 Agent, 只找一次
 const seen = new WeakMap<Principal, string | null>();
@@ -41,4 +42,17 @@ export const isAdmin = (who: Principal): boolean => who.owner || who.member?.use
 export function personOf(core: Core, who: Principal): string | null {
   if (who.owner) return who.user?.id ?? core.users.ownerId();
   return who.member?.user.id ?? null;
+}
+
+const EVENTS_READ = "events:read";
+
+/**
+ * 部署主人的数据 (网盘, 邮件, 主机) 开给插件动作 (#1912): 写只给主人本人 (转到子号 DO 的请求不算);
+ * 读另给主人账号下带 events:read 的 key (含主人颁发的外接令牌), 同 GitHub 关注仓库动作 (#1170) 的先例; 子号与子号的 key 不给。
+ */
+export function ownerData(c: ReqCtx, write: boolean): boolean {
+  const who = c.who;
+  if (who.owner) return !c.req.headers.has(HEADER_INTERNAL_USER) && (!who.user || who.user.role === "owner");
+  if (write || who.member) return false;
+  return dataAcctOf(c.core, who) === c.core.users.ownerId() && who.key.scopes.includes(EVENTS_READ);
 }

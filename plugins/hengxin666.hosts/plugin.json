@@ -2,7 +2,7 @@
   "id": "hengxin666.hosts",
   "name": "主机",
   "summary": "资源下的 主机, 终端, Docker 入口: 主机经探针上报指标; 终端与 Docker 经探针长连, 只给主人。停用后资源下不再显示这三项。",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "icon": "monitor",
   "category": [
     "工具"
@@ -19,7 +19,7 @@
     "title": "主机"
   },
   "api": "2",
-  "server": false,
+  "server": true,
   "tenancy": {
     "audience": "all",
     "data": "own"
@@ -59,6 +59,27 @@
         "host": "res.docker",
         "title": "Docker",
         "order": 60
+      }
+    ],
+    "actions": [
+      {
+        "id": "hengxin666.hosts.list",
+        "title": "列主机",
+        "summary": "探针上报的主机卡片: 在线与否, 系统信息, 最近一次指标"
+      },
+      {
+        "id": "hengxin666.hosts.metrics",
+        "title": "主机指标",
+        "summary": "主机最新一次上报的指标; 不给主机时给全部主机",
+        "input": {
+          "type": "object",
+          "properties": {
+            "subject": {
+              "type": "string",
+              "description": "主机标识 (列主机返回的 subject)"
+            }
+          }
+        }
       }
     ]
   }

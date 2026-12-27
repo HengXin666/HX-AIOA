@@ -25,8 +25,8 @@ test("一次新接: 令牌行 1 次 UPDATE, 不重写快照; 换实例读回一�
   await s.issue("u", req("old"));
   const w = meterWrites(sql);
   const id = await s.batchGrants(() => connect(s, "a"));
-  // 改前: INSERT 1 + 快照 1, 三次改各 UPDATE 1 + 快照 1 (共 7 行, 不含 INSERT 6 行); 改后 INSERT 1 + 末了 UPDATE 1
-  assert.deepEqual(w.by, { ctx_grant: 2 }, "INSERT 1 + UPDATE 1, 不重写快照");
+  // 改前: INSERT 1 + 快照 1, 三次改各 UPDATE 1 + 快照 1 (共 7 行, 不含 INSERT 6 行); #1626 后 INSERT 1 + 末了 UPDATE 1; #1982 起新颁的末了一次 INSERT
+  assert.deepEqual(w.by, { ctx_grant: 1 }, "末了 INSERT 1 (带上批里的改动), 不重写快照");
   assert.deepEqual(pick(new CtxStore(sql).grant(id)), pick(s.grant(id)), "换实例按行号补读, 改的都在");
 });
 

@@ -1,14 +1,15 @@
 // arch-patrol 的规则自测: node tools/arch-patrol.mjs --self-test 调用; 每条规则一个小样本, 改规则先改这里看它失败
 import { agentMetrics, productHits } from "./agent.mjs";
 import { aopMetrics, corePoints, grantKeys, opPoints, topKeys } from "./aop.mjs";
+import { docCalls, docPaths, docsMetrics, relPath, UPSTREAM_MARK } from "./docs.mjs";
 import { dupMetrics, ownedBy } from "./dup.mjs";
 import { pluginMatrix, sizeMetrics } from "./plugins.mjs";
 import { pollMetrics, webPollAt } from "./poll.mjs";
 import { diff, summary } from "./report.mjs";
 import { blankComments, evalNum, Repo } from "./repo.mjs";
-import { matches, routeMetrics, twinsOf } from "./routes.mjs";
+import { matches, relayPaths, routeMetrics, twinsOf } from "./routes.mjs";
 import { agentRouteMetric } from "./routes-op.mjs";
-import { androidCallerPaths, handlerOf, resolveExpr, tsCallerPaths } from "./routes-scan.mjs";
+import { androidCallerPaths, collectConsts, handlerOf, resolveAll, resolveExpr, tsCallerPaths } from "./routes-scan.mjs";
 
 const mem = (o) => new Repo("", new Map(Object.entries(o)));
 const AOP_SRC = 'export const AOP_POINTS = {\n  // 注释 "x.y": 不算\n  "agent.a.b": { core: "core:x { y }" },\n  "push.decide": {\n    run: "server",\n  },\n};\n';
@@ -69,6 +70,21 @@ const OP_PARTS = mem({
   "server/src/ctx/grant-points.ts": 'export type GrantPoints = {\n  "agent.a.b": { in: {}; out: {} };\n  [op: AopOpPoint]: { in: {}; out: {} };\n};\n',
 });
 
+// #1911: hxoad 读副本路由不算断链, 仓外入口不算死接口, 生成物不算产品分支
+const RELAY = mem({
+  "protocol/src/v1/r.ts": 'export const API_V1 = "/api/v1";\nexport const CTX_RELAY_PREFIX = "/v1/aioa";\nexport const CTX_RELAY_OPS = `${CTX_RELAY_PREFIX}/ctx/ops`;\nexport const PATH_CTX = `${API_V1}/ctx`;\nexport const PATH_CTX_OVERVIEW_TOKEN = `${API_V1}/ctx/overview/token`;\n',
+  "server/src/api.ts": "route(GET, PATH_CTX, ROOM, h);\nroute(GET, PATH_CTX_OVERVIEW_TOKEN, ROOM, h);\n",
+  "cli/src/w.mjs": "const OPS = `${PATH_CTX}/ops`;\nawait get(`${PATH_CTX}/nope`);\n",
+});
+const GEN = mem({ "cli/src/a.gen.mjs": 'if (sessionViaOf(p) === "manual") go();\n', "cli/src/b.mjs": 'if (sessionViaOf(p) === "manual") go();\n' });
+const KT_WRAP_SRC = {
+  "client/android/app/src/main/java/a/CtxApi.kt": 'private const val API = ApiPaths.API_V1\nclass CtxApi {\n  private suspend fun call(m: String, segs: List<String>) = Api.call(c, m, listOf(API) + segs)\n  fun st(ch: String, seq: Long) = call(GET, listOf(Ctx.SEG_CHATS, ch, com.x.proto.MentionDeliveries.SEG, seq.toString()))\n}\n',
+  "client/android/app/src/main/java/a/Media.kt": 'internal const val CA_PATH = ApiPaths.PATH_CLOUD_AGENT\nfun u(g: String) = "/$CA_PATH/gateways/${enc(g)}/media?ref=${enc(g)}"\n',
+  "client/android/app/src/main/java/a/Ctx.kt": 'object Ctx {\n  const val SEG_CHATS = "chats"\n}\nobject Other {\n  const val SEG = "other"\n}\n',
+  "client/android/app/src/main/java/a/Mentions.kt": 'object MentionDeliveries {\n  const val SEG = "mentions"\n}\n',
+  "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ApiPaths.kt": 'object ApiPaths {\n    const val API_V1 = "api/v1"\n    const val PATH_CLOUD_AGENT = "api/v1/cloud-agent"\n}\n',
+};
+
 export function selfTest() {
   const agent = agentMetrics(tree);
   const aop = aopMetrics(tree).metrics;
@@ -87,7 +103,24 @@ export function selfTest() {
     ["去注释不把正则里的引号当字符串", blankComments('const r = /"[^"]*"/; // c\nx').trim().endsWith("x") && !blankComments('const r = /"[^"]*"/; // c\nx').includes("// c")],
     ["产品分支: 调用与 via 比较都数, 注释, import, 定义行, 测试不数", productHits(tree).length === 2 && agent.productBranches.items.join() === "server/src/hx/session.ts:3,server/src/hx/session.ts:5"],
     ["种类分支: 本机删除的 local 不算, 看得到种类的文件算, 安卓 main 算", agent.kindBranches.value === 2 && agent.kindBranches.byPart.android === 1],
+    ["种类分支: 函数返回的种类与种类名比较也算, 读能力字段不算", agentMetrics(mem({
+      "protocol/src/v1/ctx.ts": "", "protocol/src/v1/agent-gui.ts": "",
+      "client/web/src/x.tsx": 'import type { AgentKind } from "p";\nif (kindOfSlot(c.slot) === "cloud-poll") a();\nif (keyKind(kindOfSlot(c.slot))) b();\n',
+    })).kindBranches.value === 1],
+    ["种类分支: 存进常量再比 (两边任一边) 也算并单列 viaAlias, 种类名写左边也算, 常量只赋值不算", ((m) => m.value === 4 && m.viaAlias === 2 && [...m.items].sort().join() === "server/src/a.ts:3,server/src/a.ts:4,server/src/a.ts:6,server/src/b.ts:2")(agentMetrics(mem({
+      "protocol/src/v1/ctx.ts": "", "protocol/src/v1/agent-gui.ts": "",
+      "server/src/a.ts": 'const BRIDGE_KIND = "cloud-user";\nconst MAPPED: TokenAgentKind = "cloud-user";\nif (g.kind === BRIDGE_KIND) a();\nif (MAPPED !== x.req.kind) b();\nissue({ kind: BRIDGE_KIND });\nif ("cloud-poll" === g.kind) c();\n',
+      "server/src/b.ts": 'import type { AgentKind } from "p";\nif (g.kind !== "local") d();\nif (AGENT_KIND_CAPS[g.kind].bridged) e();\n',
+    })).kindBranches)],
     ["没有 AgentAdapter 时为 0", agent.adapterRegistry.value === 0],
+    ["按模型/公司名与安卓产品写死 (schema 4): 协议产品表的名字比较算, other/custom 与适配器子类不算, 安卓定义行不算", ((m) => m.value === 3 && m.byName === 1 && m.android === 2 && m.inAdapters === 1 && [...m.items].sort().join() === "client/android/app/src/main/java/C.kt:1,client/android/app/src/proto/W.kt:2,client/web/src/a.tsx:2")(agentMetrics(mem({
+      "protocol/src/v1/ctx.ts": 'export const CTX_PRODUCTS = ["claude", "codex", "other"] as const;\n',
+      "protocol/src/v1/agent-gui.ts": 'export const AG_INSTANCE_KINDS = ["claude", "custom"] as const;\n',
+      "client/web/src/a.tsx": 'if (inst.kind === "custom") a();\nif (inst?.kind === "claude") b();\nif (x.kind === "other") c();\n',
+      "client/android/app/src/proto/W.kt": 'val MANUAL_PRODUCTS = setOf("hark")\nfun f(a: A) = if (a.p in MANUAL_PRODUCTS) 1 else 2\nfun isManual(a: A) = true\n',
+      "client/android/app/src/proto/H.kt": 'class HarkAgentAdapter : AgentAdapter() {\n  override fun bare(id: String) = id.removePrefix("hark_")\n}\n',
+      "client/android/app/src/main/java/C.kt": 'val ids = page.map { it.id.removePrefix("hark_") }\n',
+    })).productBranches)],
     ["登记表只认第一层键, 嵌套与注释不算", topKeys(AOP_SRC).join() === "agent.a.b,push.decide"],
     ["GrantPoints 并进来的具名类型按 import 找到定义文件, 键都算", ((f) => grantKeys((p) => f[p]).join() === "agent.a.b,agent.turn.load,store.ev.get")({ "server/src/ctx/grant-points.ts": 'import type { TurnPoints } from "./turn-store";\nimport type { EvPoints } from "../store-ev";\nexport type GrantPoints = TurnPoints & EvPoints & {\n  "agent.a.b": { in: {}; out: {} };\n};\n', "server/src/ctx/turn-store.ts": 'export type TurnPoints = {\n  "agent.turn.load": { in: {}; out: {} };\n};\n', "server/src/store-ev.ts": 'export type EvPoints = {\n  "store.ev.get": { in: {}; out: {} };\n};\n' })],
     ["拆出去的登记表块也算契约", ((m) => m.points.value === 2 && m.contracted.value === 2 && !m.contracted.missing.length)(aopMetrics(parts).metrics)],
@@ -114,8 +147,13 @@ export function selfTest() {
       const c = tsCallerPaths(mem({ "tools/e2e-x.mjs": 'const ROOMS = `${V1}/ctx/rooms`;\nconst room = () => `${ROOMS}/${enc(G)}`;\nawait api("POST", `${room()}/messages`, {});\n' }), ["tools/e2e-x.mjs"], { V1: "/api/v1", ROOMS: "/api/v1/ctx/rooms" });
       return c.has("/api/v1/ctx/rooms/{x}/messages") && c.get("/api/v1/ctx/rooms/{x}/messages")[0] === "tools/e2e-x.mjs:3";
     })()],
+    ["常量别名: const A = B; 取 B 的值", resolveAll(collectConsts(mem({ "p.ts": 'export const B = "/api/v1/b";\nexport const A = B;\nexport const C = B.length;\n' }), ["p.ts"])).A === "/api/v1/b" && !("C" in resolveAll(collectConsts(mem({ "p.ts": 'export const B = "/api/v1/b";\nexport const C = B.length;\n' }), ["p.ts"])))],
+    ["文档路径: 占位, 查询参数, 可选段, 末尾 /... 前缀", docPaths("/api/v1/ctx/agents[?quota=1][&pick=1]").join() === "/api/v1/ctx/agents" && docPaths("/api/v1/sources[/{id}]").join() === "/api/v1/sources,/api/v1/sources/{x}" && docPaths("/api/v1/x/{群}/y/<号>`").join() === "/api/v1/x/{x}/y/{x}" && docPaths("/api/v1/hooks/github/...").join() === "/api/v1/hooks/github/{x}"],
+    ["简写 .../x 接上一条: 首段重合处接上, 单个字面段换末段, 其余接后面", relPath("/api/v1/chats/{x}/agents", "/agents/{keyId}/rotate") === "/api/v1/chats/{x}/agents/{keyId}/rotate" && relPath("/api/v1/s/{x}/accept", "/decline") === "/api/v1/s/{x}/decline" && relPath("/api/v1/gh/issues/{x}/{x}", "/{number}/sub") === "/api/v1/gh/issues/{x}/{x}/{number}/sub"],
+    ["文档写法: 多个方法拆开, 未实现小节标 draft", ((c) => c.length === 3 && c[0].method === "GET" && c[1].method === "PATCH" && !c[0].draft && c[2].draft)(docCalls("## 1\n`GET|PATCH /api/v1/a`\n## 2 (未实现)\n- `POST /api/v1/zz`\n"))],
+    ["文档对照: 方法不对算对不上, 上游标记的整篇不算, 没提到的路由算没文档", ((m) => m.apiStale.value === 1 && m.apiStale.items[0].startsWith("DELETE /api/v1/a docs/api/x.md:2") && m.apiUndocumented.items.some((i) => i.startsWith("POST /api/v1/b/{id}")) && !m.apiUndocumented.items.some((i) => i.startsWith("GET /api/v1/a ")))(docsMetrics(mem({ ...Object.fromEntries(tree.all.map((f) => [f, tree.read(f)])), "docs/api/x.md": "- `GET /api/v1/a`\n- `DELETE /api/v1/a`\n", "docs/features/up.md": `${UPSTREAM_MARK}\n\`GET /api/v1/nope\`\n` })).metrics)],
     ["常量模板解析", resolveExpr("`${API}/x`", { API: "/api/v1" }) === "/api/v1/x" && resolveExpr("`${NOPE}/x`", {}, true) === null],
-    ["路由: 有调用方的不算死接口, 没有的算", routes.total.value === 18 && routes.dead.items.some((i) => i.startsWith("POST /api/v1/b/{id}")) && !routes.dead.items.some((i) => i.startsWith("GET /api/v1/a "))],
+    ["路由: 有调用方的不算死接口, 没有的算", routes.total.value === 19 && routes.dead.items.some((i) => i.startsWith("POST /api/v1/b/{id}")) && !routes.dead.items.some((i) => i.startsWith("GET /api/v1/a "))],
     ["写死分发的入口不算死接口", routes.dead.external.length > 0 && !routes.dead.items.some((i) => i.includes(":0"))],
     ["路由助手按自己编正则数, 群/ctx 双份成对", routes.mechanisms.helpers === 1 && routes.twins.value === 1],
     ["群/ctx 成对: 同一文件挂同一个处理函数 (只换适配器) 算共用, 不同函数或不同文件算两份", (() => {
@@ -130,6 +168,10 @@ export function selfTest() {
       ]);
       return t.shared.length === 1 && t.split.length === 2 && t.shared[0].includes("list");
     })()],
+    ["读副本路由: 对得上 CTX_RELAY_* (/v1/aioa 换成 /api/v1) 的单列 relay, 其余照算断链", ((b) => relayPaths({ API_V1: "/api/v1", CTX_RELAY_PREFIX: "/v1/aioa", CTX_RELAY_OPS: "/v1/aioa/ctx/ops", CTX_RELAY_TTL_S: "1" }).join() === "/api/v1/ctx/ops" && b.value === 1 && b.items[0].includes("/ctx/nope") && b.relay.length === 1 && b.relay[0].includes("/ctx/ops"))(routeMetrics(RELAY).metrics.broken)],
+    ["仓外入口 (线上计量有调用) 不算死接口", ((d) => d.external.some((i) => i.includes("/ctx/overview/token")) && !d.items.some((i) => i.includes("/ctx/overview/token")))(routeMetrics(RELAY).metrics.dead)],
+    ["安卓: listOf(API) + segs 包装补前缀, 全限定对象常量, seq.toString() 段, \"/$CA_PATH/..?q\" 字面量去查询串", ((c) => c.has("/api/v1/chats/{x}/mentions/{x}") && c.has("/api/v1/cloud-agent/gateways/{x}/media"))(androidCallerPaths(mem({ ...KT_WRAP_SRC })))],
+    ["产品分支: 生成物 (.gen.) 是副本不算", agentMetrics(GEN).productBranches.items.join() === "cli/src/b.mjs:1"],
     ["CLI WS 文件, legacy 文件, 加列, 路径常量", dup.cliWebSockets.value === 1 && dup.legacyFiles.value === 1 && dup.pragmaTableInfo.value === 1 && dup.pathConstCopies.cli === 1 && dup.pathConstCopies.android === 2 && dup.pathConstCopies.androidRepeatedValues === 1],
     ["内核点名插件: 插件自有目录不算", dup.kernelPluginIdFiles.items.join() === "server/src/hub.ts" && ownedBy("server/src/plugins/todo-svc.ts", ["todo"])],
     ["超 500 行", size.over500.value === 1 && size.over500.items[0] === "server/src/big.ts 501"],

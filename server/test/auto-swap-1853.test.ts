@@ -12,7 +12,9 @@ const ISSUER = "u_in";
 const ROOM = "100008";
 const NOW = Date.now();
 type G = CtxGrant & CtxGrantSwap;
-const row = (a: Partial<CtxGatewayAgent> & { agentId: string; name: string }): CtxGatewayAgent => ({ gateway: "gw", gatewayName: "VPS", busy: false, quotaLeft: 90, platform: "hark", ...a });
+// #1929: 可派要按量剩余够 1M
+const AMPLE = [{ label: "今日额度", used: 0, limit: 8_000_000, unit: "token" as const }];
+const row = (a: Partial<CtxGatewayAgent> & { agentId: string; name: string }): CtxGatewayAgent => ({ gateway: "gw", gatewayName: "VPS", busy: false, quotaLeft: 90, quotaMeters: AMPLE, platform: "hark", ...a });
 
 function setup(opt: { agents?: CtxGatewayAgent[]; skip?: boolean; failFor?: string } = {}) {
   const store = new CtxStore(memSql());
@@ -85,7 +87,7 @@ test("没开工落定后马上换: 经切点选分最高的, 同群同名开桥�
   const to = await swapUnstarted(t.core, { gid: g.id, seq: 25783 }, BRIDGE_REASON.unstarted);
   assert.equal(to, "服务端开发-小寻", "同平台额度剩得多的");
   assert.equal(t.decided.length, 1, "选人过切点 agent.dispatch.fail");
-  assert.deepEqual(t.asked, [{ gateway: "gw", agentId: "b2", room: ROOM, name: "服务端开发-小寻", workspace: true }]);
+  assert.deepEqual(t.asked, [{ gateway: "gw", agentId: "b2", room: ROOM, name: "服务端开发-小寻", workspace: true, auto: true }]);
   assert.equal(t.store.grant(g.id), null, "原令牌已收回");
   assert.match(t.store.bridgeOf(g.id, 25783)!.reason, /没开工.*; 已自动换给 服务端开发-小寻/);
   assert.equal(t.lines.length, 1);
