@@ -16,6 +16,8 @@ export const WRITE_W = 50;
 // 溢出按入口留 (#1493): 每桶最多这么多个具名入口, 满了淘汰最轻的进其他 (#1511); 每入口留最重一条语句, 语句截到 REST_STMT 字
 export const MAX_REST = 24;
 const REST_STMT = 100;
+// "其他" 里按入口记的上限 (#1983): 一小时 80-110 个入口, 掉进其他的 40-80 个, 每个约 60 字节
+export const OTHER_BY_MAX = 64;
 
 // 每小时活跃入口封顶, 超了把最轻的并进其他 (#1825; 这一行 KV 每小时多约 1 KB)
 const MAX_ACT = 48; // #23241: 24 个时满载小时一成多入口并进"其他", 成了时长最大的一项
@@ -66,6 +68,23 @@ function absorb(o: CfSqlRest, x: { n: number; r: number; w: number; stmt: string
 
 const emptyRest = (): CfSqlRest => ({ n: 0, r: 0, w: 0, stmt: "", sr: 0, sw: 0 });
 
+/** 并进 "其他" 的入口按名记 [次数, 读, 写] (#1983); 满 OTHER_BY_MAX 个时比最轻的, 更重就顶掉它 (它的数仍在 "其他" 合计里), 否则只进合计。 */
+function addBy(o: CfSqlRest, entry: string, x: { n: number; r: number; w: number }, max = OTHER_BY_MAX): void {
+  const by = (o.by ??= {});
+  const cur = by[entry];
+  if (cur) {
+    (cur[0] += x.n), (cur[1] += x.r), (cur[2] += x.w);
+    return;
+  }
+  const keys = Object.keys(by);
+  if (keys.length >= max) {
+    const light = keys.reduce((a, b) => (weight({ r: by[b]![1], w: by[b]![2] }) < weight({ r: by[a]![1], w: by[a]![2] }) ? b : a));
+    if (weight(x) <= weight({ r: by[light]![1], w: by[light]![2] })) return;
+    delete by[light];
+  }
+  by[entry] = [x.n, x.r, x.w];
+}
+
 /** 这一行记在 rest 的哪个键下 (#1511): 老格式行进遗留; 新入口在 MAX_REST 个具名入口满了时比最轻的, 更重就把最轻的整份并进其他、自己占位, 否则进其他。 */
 function restKey(rest: Record<string, CfSqlRest>, r: CfSqlRow): string {
   if (isLegacy(r)) return CF_SQL_LEGACY;
@@ -74,7 +93,9 @@ function restKey(rest: Record<string, CfSqlRest>, r: CfSqlRow): string {
   if (named.length < MAX_REST) return r.entry;
   const light = named.reduce((a, b) => (weight(rest[b]!) < weight(rest[a]!) ? b : a));
   if (weight(r) <= weight(rest[light]!)) return OTHER;
-  absorb((rest[OTHER] ??= emptyRest()), rest[light]!);
+  const other = (rest[OTHER] ??= emptyRest());
+  absorb(other, rest[light]!);
+  addBy(other, light, rest[light]!);
   delete rest[light];
   return r.entry;
 }
@@ -84,7 +105,10 @@ function restKey(rest: Record<string, CfSqlRest>, r: CfSqlRow): string {
  * 具名入口满 MAX_REST 个时淘汰最轻的入口进其他 (#1511), 其他里只剩被淘汰的轻入口; 内存里的 "入口|其他" 行一样按入口并, 老格式行记遗留。
  */
 export function foldRest(rest: Record<string, CfSqlRest>, r: CfSqlRow): void {
-  absorb((rest[restKey(rest, r)] ??= emptyRest()), { ...r, sr: r.r, sw: r.w });
+  const k = restKey(rest, r);
+  const o = (rest[k] ??= emptyRest());
+  absorb(o, { ...r, sr: r.r, sw: r.w });
+  if (k === OTHER) addBy(o, r.entry, r);
 }
 
 /** 两份 rest 并起来 (#1493, 跨实例合并报表用, 不封顶): key 改入口名 (加 [实例] 前缀), 最重语句取两边重的。 */
@@ -92,10 +116,15 @@ export function mergeRest(into: Record<string, CfSqlRest>, from: Record<string, 
   for (const [e, x] of Object.entries(from)) {
     const k = key(e);
     const o = into[k];
-    if (!o) into[k] = { ...x };
+    if (!o) into[k] = { ...x, ...(x.by ? { by: Object.fromEntries(Object.entries(x.by).map(([e, v]) => [key(e), [...v] as [number, number, number]])) } : {}) };
     else {
       const heavier = weight({ r: x.sr, w: x.sw }) > weight({ r: o.sr, w: o.sw }) ? x : o;
-      into[k] = { ...heavier, n: o.n + x.n, r: o.r + x.r, w: o.w + x.w };
+      const by = o.by || x.by ? { ...o.by } : undefined; // 报表合并不封顶 (#1983)
+      for (const [e, v] of Object.entries(x.by ?? {})) {
+        const c = by![key(e)];
+        by![key(e)] = c ? [c[0] + v[0], c[1] + v[1], c[2] + v[2]] : [...v];
+      }
+      into[k] = { ...heavier, n: o.n + x.n, r: o.r + x.r, w: o.w + x.w, ...(by ? { by } : {}) };
     }
   }
   return into;
