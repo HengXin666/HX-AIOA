@@ -2,7 +2,7 @@
 import { PATH_CTX } from "./ctx-listen.mjs";
 import { PATH_AGENTS } from "./ctx-dispatch.mjs";
 import { call, quotaOpts } from "./http.mjs";
-import { PATH_CTX_BRIDGES as PATH_BRIDGES } from "./paths.gen.mjs";
+import { PATH_CTX_BRIDGES as PATH_BRIDGES, PATH_CTX_IDLE } from "./paths.gen.mjs";
 
 // 来源 protocol/src/v1/ctx-bridges.ts PATH_CTX_BRIDGES / CTX_BRIDGE_STATE_LABEL
 export { PATH_BRIDGES };
@@ -53,5 +53,26 @@ export const BRIDGES_SUB = {
     for (const e of ag.errors) process.stderr.write(`${e.gateway ? `网关 ${e.gateway} ` : ""}${UNKNOWN}: ${e.error}\n`);
     if (v.json) return out(JSON.stringify({ bridges: list, now: r.now, ...(ag.errors.length ? { agentErrors: ag.errors } : {}) }, null, 2));
     out(list.length ? list.map((b) => bridgeLine(b, r.now)).join("\n") : "(没有桥接 Agent; 用 hxaioa ctx dispatch 接入)");
+  },
+};
+
+// hxaioa ctx idle (#1853 d13): 无人干活对账上一轮的记录; --run 立即跑一轮, --force 忽略 3 小时去重
+const KIND = { idle: "无人干活", pending: "待报到超时", board: "看板假进行中", close: "可结单" };
+const stamp = (at) => new Date(at).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+
+/** 一轮对账的文字: 首行 时间 判出 N (按类) 去重 M 要送 K, 每条送达一行 群 [第几条] 发给谁 #seq 键, 或 没发出: 原因。 */
+export function idleLines(run) {
+  if (!run) return ["(还没跑过对账; hxaioa ctx idle --run 立即跑一轮)"];
+  const kinds = Object.entries(run.byKind ?? {}).map(([k, n]) => `${KIND[k] ?? k} ${n}`).join(", ");
+  const head = `${stamp(run.at)}${run.force ? " (force)" : ""} | 判出 ${run.items}${kinds ? ` (${kinds})` : ""} | 去重 ${run.deduped}${run.force ? " (已忽略)" : ""} | 要送 ${run.due}${run.skippedNoTo ? ` | 没调度方可 @ 丢掉 ${run.skippedNoTo}` : ""}`;
+  const rows = (run.rooms ?? []).map((r) => `- 群 ${r.room}${r.part ? ` 第 ${r.part} 条` : ""} | ${r.sent ? `已发给 ${r.to.join(", ")}${r.seq !== undefined ? ` #${r.seq}` : ""}` : `没发出 (要 @ ${r.to.join(", ")}): ${r.error ?? "未知"}`} | ${r.keys.join(" ")}`);
+  return [head, ...(run.error ? [`判卡点失败: ${run.error}`] : []), ...rows, ...(!run.rooms?.length && !run.error ? [run.due ? "(没有送出)" : "(本轮没有要送的)"] : [])];
+}
+
+export const IDLE_SUB = {
+  async idle(p, v) {
+    const r = v.run ? await call(p, "POST", PATH_CTX_IDLE, { force: !!v.force }, { retry5xx: false }) : await call(p, "GET", PATH_CTX_IDLE);
+    if (v.json) return out(JSON.stringify(r, null, 2));
+    out(idleLines(r.run).join("\n"));
   },
 };

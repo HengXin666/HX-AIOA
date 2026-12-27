@@ -75,13 +75,13 @@ test("#1783 cron: 经切点判与送, 每群一条静音消息只 @ 调度方, �
     pipeline: { fromInput: async (input: never, origin: never, route: never) => void posted.push({ input, origin, route }) },
     l2a: { aspects: (p: string) => (p === "ctx.idle.scan" ? [{ plugin: "t", run: async () => scan }] : p === "ctx.idle.alert" && quiet ? [{ plugin: "t", run: async () => ({ sent: false }) }] : []) },
   } as never;
-  assert.equal(await idleWatch(core, storage, NOW), 2);
+  assert.equal((await idleWatch(core, storage, NOW)).rooms.filter((r) => r.sent).length, 2);
   assert.deepEqual(posted.map((p) => [p.input.channel, p.input.mentions, p.origin.by, p.route.action]), [["r1", ["ctx:pm"], "u_owner", "silent"], ["r2", ["ctx:pm"], "u_owner", "silent"]]);
   const text = String((posted[0]!.input.data as { text?: string; summary?: string }).text ?? JSON.stringify(posted[0]!.input));
   assert.ok(text.includes("@NeKo-PM") && text.includes(IDLE_ALL_TEXT), text);
-  assert.equal(await idleWatch(core, storage, NOW + 60_000), 0, "同一卡点不重复");
+  assert.equal((await idleWatch(core, storage, NOW + 60_000)).rooms.length, 0, "同一卡点不重复");
   quiet = true;
-  assert.equal(await idleWatch(core, storage, NOW + IDLE_REPEAT_MS + 1), 0, "切面把送达改成静默");
+  assert.equal((await idleWatch(core, storage, NOW + IDLE_REPEAT_MS + 1)).rooms.filter((r) => r.sent).length, 0, "切面把送达改成静默");
 });
 
 test("#1853 送达后没报到超时 (人员池超时未回复, 不算忙) 照样单列卡点, 写的是没报到不是叫不醒", () => {

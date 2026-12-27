@@ -43,7 +43,7 @@ export function spareText(bridges: CtxAgentBridge[], room: string, topic: number
 }
 
 /** 卡住的议题 (无人干活, 后面列群里空闲可点名的; 待报到超时), 关联全关可结单的议题, 看板进行中但负责人空闲的行; 没有调度方可 @ 的不出 (不 @ 主人)。 */
-export function idleJudge(f: IdleFacts): CtxIdleScan {
+export function idleJudge(f: IdleFacts, sink?: { dropped?: number }): CtxIdleScan {
   const items: CtxIdleItem[] = [];
   const toOf = (room: string, by: string) => (by.startsWith(CTX_MENTION_PREFIX) ? [by] : (f.dispatchers.get(room) ?? []).map(ctxMention));
   for (const t of f.topics) {
@@ -75,7 +75,9 @@ export function idleJudge(f: IdleFacts): CtxIdleScan {
     items.push({ key: `board:${r.id}`, kind: "board", room, to: [ctxMention(r.leadId)], text: `看板「${r.title}」挂着进行中, 负责人 ${r.who} 已空闲 ${ago(f.now, last)}` });
   }
   const idleAll = !f.bridges.some((b) => b.state === "working") && items.some((i) => i.kind !== "close");
-  return { items: items.filter((i) => i.to.length), idleAll };
+  const kept = items.filter((i) => i.to.length);
+  if (sink) sink.dropped = items.length - kept.length; // #1853 d13: 没调度方可 @ 丢掉的条数记进本轮记录
+  return { items: kept, idleAll };
 }
 
 /** 去重: IDLE_REPEAT_MS 内提醒过的同一键不再送; 返回这次要送的与要存的记录 (过期的删掉)。 */
@@ -89,4 +91,24 @@ export function idleDue(items: CtxIdleItem[], sent: Record<string, number>, now:
 /** 一个群的提醒正文: 开头 @ 调度方, 整站无人干活时点明, 每条卡点一行; 只写事实。 */
 export function idleText(names: string[], items: CtxIdleItem[], idleAll: boolean): string {
   return [`${names.map((n) => `@${n}`).join(" ")} ${IDLE_SOURCE.name} (每半小时对一次账):`, ...(idleAll ? [IDLE_ALL_TEXT] : []), ...items.map((i) => `- ${i.text}`)].join("\n");
+}
+
+const CUT = "…";
+
+/** #1853 d13: 一个群的卡点按正文上限分成几条 (每条 idleText 不超 max); 单条本身超长的截短。原来整群一条, 超 8000 字被 messageInput 拒, 静默没发。 */
+export function idleChunks(names: string[], items: CtxIdleItem[], idleAll: boolean, max: number): CtxIdleItem[][] {
+  const head = idleText(names, [], idleAll).length;
+  const room = Math.max(1, max - head - 3); // 换行与 "- "
+  const out: CtxIdleItem[][] = [];
+  let cur: CtxIdleItem[] = [];
+  let len = head;
+  for (const raw of items) {
+    const i = raw.text.length > room ? { ...raw, text: raw.text.slice(0, room - CUT.length) + CUT } : raw;
+    const add = i.text.length + 3;
+    if (cur.length && len + add > max) (out.push(cur), (cur = []), (len = head));
+    cur.push(i);
+    len += add;
+  }
+  if (cur.length) out.push(cur);
+  return out;
 }

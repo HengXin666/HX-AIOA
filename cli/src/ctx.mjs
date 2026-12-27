@@ -6,7 +6,7 @@ import { reportFailed, sendWithFiles, uploadFile } from "./attach.mjs";
 import { awaitReply } from "./ctx-await.mjs";
 import { subscribe } from "./ctx-sub.mjs";
 import { DISPATCH_SUB, receipt } from "./ctx-dispatch.mjs";
-import { BRIDGES_SUB } from "./ctx-bridges.mjs";
+import { BRIDGES_SUB, IDLE_SUB } from "./ctx-bridges.mjs";
 import { RECEIPTS_SUB } from "./ctx-receipts.mjs";
 import { SWAP_SUB } from "./ctx-swap.mjs";
 import { POOL_SUB } from "./ctx-pool.mjs";
@@ -108,6 +108,7 @@ ${LEGACY_USAGE}
   hxaioa ctx pool [--json]             人员池一处看清 (#1251): 在干活 (议题, 在做什么), 可复用 (已接入空闲, 派活直接改议题不接新人), 未接入可派, 额度用完或卡住; 每行 名字 | 议题 | 状态 | 额度, 末行下一个派活会选谁
   hxaioa ctx swap [--apply] [--json]   换人 (#998): 超时未回复或额度 / 投递异常的桥接 Agent 经切点 agent.dispatch.fail 选接手人, 给出收回原令牌与改派命令; --apply 收回原令牌
   hxaioa ctx bridges [--json]          桥接 Agent 监控 (#998): 每个一行 群 / 议题, 状态 (待确认 / 进行中 / 空闲 / 超时未回复 / 异常), 派活 #seq, 最后活动, 网关忙闲与额度; --json 给轮询
+  hxaioa ctx idle [--run [--force]] [--json]   无人干活对账 (#1853): 上一轮判了几条 (按类), 去重几条, 每群发给谁 #seq 或没发出的原因; --run 立即跑一轮, --force 忽略 3 小时去重
   hxaioa ctx receipts [--json]         回执监听观测 (#1209): 桥接回合落定时服务端已 @ 回起回合的人 (不用再挂 ctx sub 等); 每个桥接 Agent 一行: 谁在听, 回执数 / 落定回合, 省下的等待, 在线订阅; 近 3 天, 只在跑时取一次
   hxaioa ctx agents [--quota] [--pick] [--group 分组路径] [--platform 平台] [--full] [--flat]   按分组树列出可调度的网关 Agent (平台, 忙闲; --pick 改列排好的可派列表 (#1158, 已接入空闲有额度 > 已接入额度未知 > 未使用有额度 > 未使用额度未知, 忙与额度用完的不列, 名字不参与) 与统计; --quota 带额度 (最多等 20 秒, 慢了先出不带额度的列表并标未知), --group 只列一组连子组, 写名字或路径如 AIOA使用中/待命, --platform 只列这个平台 (如 hark), --full 只列额度满的, --flat 不画树每行带分组)
   hxaioa ctx agent rename <Agent> <新名字> | move <Agent> <分组> [--create]   改网关 Agent 的名字 / 分组 (网关侧栏同步)
@@ -420,7 +421,7 @@ const SUB = {
   cf: (p, v, args) => cf(call, ready(p), v, args),
   // 取群里的图片与文件 (#1047)
   file: (p, v, args) => file(call, ready(p), v, args),
-  ...Object.fromEntries(Object.entries({ ...DISPATCH_SUB, ...BRIDGES_SUB, ...RECEIPTS_SUB, ...SWAP_SUB, ...POOL_SUB, ...LEGACY_SUB }).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
+  ...Object.fromEntries(Object.entries({ ...DISPATCH_SUB, ...BRIDGES_SUB, ...IDLE_SUB, ...RECEIPTS_SUB, ...SWAP_SUB, ...POOL_SUB, ...LEGACY_SUB }).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
   mcp: (p) => mcp(ready(p)),
   await: (p, v, args) => awaitReply(ready(p), v, args),
   sub: (p, v, args) => subscribe(ready(p), v, args),
