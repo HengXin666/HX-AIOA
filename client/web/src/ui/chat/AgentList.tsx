@@ -103,7 +103,7 @@ export function useAgentMenu() {
           open
           onOpenChange={(v) => !v && setRedoing(null)}
           title={`${RAIL_RECONNECT_VERB} ${redoing.bot.name}?`}
-          description="收回它现在的令牌, 同一个 Agent 按原群或议题, 原名字带工作区重新接, 接入说明直送它本人; 议题开着, 在跑也照样重开"
+          description="收回它现在的令牌, 同一个 Agent 按原范围, 原名字带工作区重新接, 接入说明直送它本人; 议题开着, 在跑也照样重开"
           action={RAIL_RECONNECT_VERB}
           onConfirm={() => redo(redoing)}
         />

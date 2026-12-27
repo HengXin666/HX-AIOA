@@ -104,7 +104,7 @@ class CtxApi(private val context: Context) {
     suspend fun reset(id: String): Result<CtxGrant> =
         call("POST", listOf(Ctx.SEG_GRANTS, id, "reset"), org.json.JSONObject()).toResult { b -> b.optJSONObject("grant")?.let(CtxJson::grant) ?: error(BAD_REPLY) }
 
-    /** 取消重开 (#1821): 收回旧令牌, 同一网关 Agent 按原群 / 议题 / 名字带工作区重新接; 议题开着, 群里待命都行。回新令牌与带没带上工作区。 */
+    /** 取消重开 (#1821): 收回旧令牌, 同一网关 Agent 按原范围 / 名字带工作区重新接; 议题开着, 群里待命都行。回新令牌与带没带上工作区。 */
     suspend fun reconnect(id: String): Result<Pair<CtxGrant, Boolean>> =
         call("POST", listOf(Ctx.SEG_GRANTS, id, "reconnect"), org.json.JSONObject()).toResult { b -> (b.optJSONObject("grant")?.let(CtxJson::grant) ?: error(BAD_REPLY)) to b.optBoolean("workspace") }
 
