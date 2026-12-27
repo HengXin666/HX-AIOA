@@ -39,6 +39,8 @@ private object PreviewLinks : ExtLinkSource {
 }
 
 private val URL_RE = Regex("https?://[^\\s\u3000-\u303F\uFF00-\uFFEF]+")
+// 作者写了文字的链接 [文字](网址) 与裸链接 (#1991: 带文字的要露出真实域名, 预览与截图也要能画)
+private val LINK_RE = Regex("\\[([^\\]\n]*)]\\((https?://[^)\\s]+)\\)|" + URL_RE.pattern)
 
 /** 一段正文里的裸链接画成胶囊 (预览与截图用; 群聊正文走 app 的 MarkdownText, 同一套占位)。 */
 @Composable
@@ -46,7 +48,7 @@ fun ExtLinkText(text: String, style: TextStyle, fg: Color, mine: Boolean = false
     val prefs = LocalExtLinkPrefs.current
     val self = LocalExtLinks.current?.self ?: emptyList()
     val found = remember(text, prefs, self) {
-        URL_RE.findAll(text).mapNotNull { m -> extLinkHit(m.value, null, prefs, self)?.let { m to it } }.toList()
+        LINK_RE.findAll(text).mapNotNull { m -> m.groupValues[2].ifEmpty { null }.let { url -> extLinkHit(url ?: m.value, if (url != null) m.groupValues[1] else null, prefs, self) }?.let { m to it } }.toList()
     }
     val inline = rememberExtLinkInline(found.map { it.second }, style, fg, mine)
     val linkColor = if (mine) fg else Aioa.colors.accent
