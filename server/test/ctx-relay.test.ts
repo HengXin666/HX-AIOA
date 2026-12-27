@@ -493,7 +493,7 @@ test("#1794 议题范围令牌的群尾巴: relay_model=2 给带 topics 的页�
     await flush();
     const frames = ws.frames.filter((f) => f.t === "ctx_stream" || (f.t === "ctx_relay_dirty" && f.what === "row"));
     if (topic) assert.equal(frames.find((f) => f.t === "ctx_stream")?.events[0].msg.seq, ev.seq, "议题里的进流, 带 msg");
-    else assert.deepEqual(frames.map(({ ts: _ts, ...f }) => f), [{ t: "ctx_relay_dirty", what: "row", room: G1, seq: ev.seq }], "群流的只推 row 帧, 不带 topic");
+    else assert.deepEqual(frames.map(({ ts: _ts, ...f }) => f), [{ t: "ctx_stream", events: [], cursor: ev.seq, head: ev.seq }, { t: "ctx_relay_dirty", what: "row", room: G1, seq: ev.seq }], "群流的只推空批 (推副本流游标, #1897) 与 row 帧, 不带 topic");
     steps.push({ frames, messages: (await g.get(`/messages?room=${G1}&limit=4`)).text, full: (await g.get(`/messages?room=${G1}&limit=6&max_chars=0`)).text, anchor: (await g.get(`/messages?room=${G1}&anchor=${ev.seq}&limit=3&max_chars=0`)).text });
   }
   if (process.env.RELAY_FIXTURE_TOPICS) (await import("node:fs")).writeFileSync(process.env.RELAY_FIXTURE_TOPICS, JSON.stringify({ messages: model.body.relay, full: fullModel.body.relay, room: G1, topicId: id, topicBody: topicModel.text, topicJson: topicJson.text, steps }, null, 1));
