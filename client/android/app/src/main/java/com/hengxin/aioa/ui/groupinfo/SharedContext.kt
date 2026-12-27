@@ -33,7 +33,7 @@ private suspend fun contextCall(context: android.content.Context, group: String,
 
 /** 群文件页顶部置顶的 共享上下文/ 目录行, 点开进子页。 */
 @Composable
-internal fun ContextDirRow(group: String, onOpen: () -> Unit) {
+internal fun ContextDirEntry(group: String, onOpen: () -> Unit) {
     val context = LocalContext.current
     var view by remember(group) { mutableStateOf<JSONObject?>(null) }
     LaunchedEffect(group) { view = runCatching { contextCall(context, group) }.getOrNull() }

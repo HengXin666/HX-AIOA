@@ -91,7 +91,7 @@ internal fun GroupSearchPage(model: ChatModel, group: String, files: Boolean, on
     val title = if (files) "群文件" else "查找记录"
     GiPage(title, model.groups.directory.title(group), onBack) {
         // 共享上下文 (#2127) 置顶在群文件最上面, 同 Web
-        if (files && onContext != null) ContextDirRow(group, onContext)
+        if (files && onContext != null) ContextDirEntry(group, onContext)
         SearchBox(q, if (files) "搜索文件名" else "搜索本群消息") { q = it }
         if (!files && q.isBlank()) {
             GiNote("输入关键字, 在本机已有的本群消息里查找")
