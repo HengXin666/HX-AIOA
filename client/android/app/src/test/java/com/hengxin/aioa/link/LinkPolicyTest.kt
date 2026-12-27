@@ -125,4 +125,13 @@ class LinkPolicyTest {
         assertEquals(Constants.LIVE_TIMEOUT_MS, LinkPolicy.liveTimeout(500, 1_000))
         assertEquals(60_000 + Constants.LIVE_AFTER_UNTIL_MS, LinkPolicy.liveTimeout(61_000, 1_000))
     }
+
+    // #23111: 只 ack 服务端真在等的 (会响, 实时, 按提醒设置会提醒); 提醒设置没拿到时照旧 ack
+    @Test fun ackOnlyWhatServerWaitsFor() {
+        assertTrue(LinkPolicy.needsAck(ringing = true, replayed = false, quiet = false, rulesKnown = true))
+        assertFalse(LinkPolicy.needsAck(ringing = false, replayed = false, quiet = false, rulesKnown = true))
+        assertFalse("补拉的早过了 1.5 秒", LinkPolicy.needsAck(ringing = true, replayed = true, quiet = false, rulesKnown = true))
+        assertFalse("按提醒设置不提醒, 服务端没等", LinkPolicy.needsAck(ringing = true, replayed = false, quiet = true, rulesKnown = true))
+        assertTrue("提醒设置还没拿到: 宁可多 ack", LinkPolicy.needsAck(ringing = true, replayed = false, quiet = true, rulesKnown = false))
+    }
 }

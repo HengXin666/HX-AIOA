@@ -33,6 +33,13 @@ object LinkPolicy {
     /** 读到失败或关闭时连接已空闲多久: 超过边缘上限就是正常回收, 不算异常断线。 */
     fun idleClosed(idleMs: Long): Boolean = idleMs >= Constants.EDGE_IDLE_MS
 
+    /**
+     * 这条要不要给服务端 ack (#23111): 服务端只为会响 (路由 push / alert) 且按我的提醒设置会提醒的事件等 1.5 秒 ack 再决定走不走厂商推送 (Pipeline.armFallback)。
+     * 补拉的早过了那 1.5 秒, 按提醒设置不提醒的服务端根本没等; 这两种 ack 只白白叫醒一次主 Hub。提醒设置还没拿到 (rulesKnown = false) 照旧 ack, 宁可多叫醒不重复推送。
+     */
+    fun needsAck(ringing: Boolean, replayed: Boolean, quiet: Boolean, rulesKnown: Boolean): Boolean =
+        ringing && !replayed && !(rulesKnown && quiet)
+
     /** 补拉 (seq <= welcome.head) 的事件是否照常提醒: 首次同步与 resync 不提醒, 太旧的不提醒, 每次重连有上限。 */
     fun notifyReplay(since: Long, resync: Boolean, evTs: Long, now: Long, notified: Int): Boolean =
         since > 0 && !resync && now - evTs <= Constants.REPLAY_NOTIFY_MAX_AGE_MS && notified < Constants.REPLAY_NOTIFY_MAX
