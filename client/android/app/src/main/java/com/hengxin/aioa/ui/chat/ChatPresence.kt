@@ -60,6 +60,9 @@ class ChatPresence {
     /** 这个群里正在工作 (输入) 的 id, 成员栏里 Agent 标工作中 (#661); 出错与超时的桥接 Agent 不算 (#681)。 */
     fun busy(channel: String, now: Long): Set<String> = frames[channel]?.typing?.filter { (it.until == 0L || it.until > now) && working(it, now) }?.map { it.id }?.toSet().orEmpty()
 
+    /** 这个群此刻的 typing (没过期的), 议题列表的 "N 个在干活" 按它判谁在工作中 (切点 ui.chat.topic.rail)。 */
+    fun typingIn(channel: String, now: Long): List<PresenceEntry> = frames[channel]?.typing?.filter { it.until == 0L || it.until > now }.orEmpty()
+
     /** 这个群里正在监听的 id (Agent 为 keyId)。 */
     fun listening(channel: String, now: Long): Set<String> = listeners(channel, now).map { it.id }.toSet()
 }

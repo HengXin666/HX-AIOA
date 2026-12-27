@@ -2,6 +2,7 @@ package com.hengxin.aioa.ui.chat
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,8 +13,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.proto.FaceTag
+import com.hengxin.aioa.proto.RailWorker
+import com.hengxin.aioa.proto.RailWorkers
 import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.Card
+import com.hengxin.hxui.Dot
 import com.hengxin.hxui.HxButton
 import com.hengxin.hxui.HxButtonSize
 import com.hengxin.hxui.HxButtonVariant
@@ -29,6 +34,7 @@ import com.hengxin.hxui.KitTagChip
 import com.hengxin.hxui.KitTone
 import com.hengxin.hxui.Point
 import com.hengxin.hxui.Text
+import com.hengxin.hxui.color
 import com.hengxin.hxui.pointerTap
 
 // 议题 (#833) 在群流与列表里的画法, 只依赖 kit 与本包的 TopicModel: App 与截图测试画同一份 (同 Web 样图 docs/design/mockups/topic.html f1 f2)
@@ -115,7 +121,7 @@ fun TopicEntry(open: Int, onClick: () -> Unit) =
  * 每行 状态点 + 标题, 次行 "现在" (已结写结论), 再一行 参与 · 条数 · 多久前; 四态: 加载骨架, 出错重试, 空 (分清筛选造成的空), 有内容。
  */
 @Composable
-fun TopicListView(topics: List<Topic>?, error: String?, filter: TopicFilter, onFilter: (TopicFilter) -> Unit, now: Long, onOpen: (Topic) -> Unit, onRetry: () -> Unit, onNew: () -> Unit) = Point(Topics.POINT_LIST) {
+fun TopicListView(topics: List<Topic>?, error: String?, filter: TopicFilter, onFilter: (TopicFilter) -> Unit, now: Long, onOpen: (Topic) -> Unit, onRetry: () -> Unit, rail: TopicRail? = null, onNew: () -> Unit) = Point(Topics.POINT_LIST) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val all = topics.orEmpty()
         KitChips(TopicFilter.entries, { it == filter }, { it.text }, onFilter, count = { f -> if (topics == null || f == TopicFilter.All) null else Topics.count(all, f) })
@@ -126,12 +132,61 @@ fun TopicListView(topics: List<Topic>?, error: String?, filter: TopicFilter, onF
             else -> {
                 val shown = Topics.filter(all, filter)
                 if (shown.isEmpty()) KitQuiet(if (filter == TopicFilter.Open) "没有进行中的议题" else "还没有结束的议题", icon = "topic", action = { HxButton("看全部", { onFilter(TopicFilter.All) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm) })
-                else KitRowGroup { shown.forEach { t -> TopicRow(t, now) { onOpen(t) } } }
+                else KitRowGroup {
+                    shown.forEach { t ->
+                        val workers = if (t.open && rail != null) rail.workers(t) else emptyList()
+                        TopicRow(t, now, if (workers.isEmpty() || rail == null) null else { { TopicRailWorkers(workers, rail.open(t), { rail.toggle(t) }, rail.face) } }) { onOpen(t) }
+                    }
+                }
             }
         }
     }
 }
 
+/** 议题列表的一行; below 常驻在文字下面 (进行中议题的 "N 个在干活")。 */
 @Composable
-fun TopicRow(t: Topic, now: Long, onClick: () -> Unit) =
-    KitRow(t.title, Topics.line(t), tags = listOf(KitTag(t.status.text, if (t.open) KitTone.Primary else if (t.status == TopicStatus.Done) KitTone.Success else KitTone.Muted)), status = Topics.facts(t, now), dim = !t.open, subLines = 2, onClick = onClick)
+fun TopicRow(t: Topic, now: Long, below: (@Composable ColumnScope.() -> Unit)? = null, onClick: () -> Unit) =
+    KitRow(t.title, Topics.line(t), tags = listOf(KitTag(t.status.text, if (t.open) KitTone.Primary else if (t.status == TopicStatus.Done) KitTone.Success else KitTone.Muted)), status = Topics.facts(t, now), dim = !t.open, subLines = 2, onClick = onClick, below = below)
+
+/** 议题列表里 "N 个在干活" 的数据与开合 (切点 ui.chat.topic.rail): workers 给一个进行中议题里在干活的, open 是它展开了没有, toggle 开合, face 画头像。 */
+class TopicRail(val workers: (Topic) -> List<RailWorker>, val open: (Topic) -> Boolean, val toggle: (Topic) -> Unit, val face: TopicFace)
+
+private val RAIL_FACE = 20.dp
+private val RAIL_ICON = 14.dp
+private const val RAIL_SP = 12
+
+private fun railTone(t: FaceTag): KitTone = KitTone.entries.firstOrNull { it.key == t.tone } ?: KitTone.Default
+
+/**
+ * 切点 ui.chat.topic.rail 的 core (#1282, 同 Web topic/RailWorkers.tsx): 进行中议题行下常驻; 默认收起 (RailWorkers.OPEN, #30230), 只露 › + 一排状态色点 + "N 个在干活";
+ * 点开后每个 Agent 一行: 头像, 名字, 行尾状态标签, 下面当前进度一行与细进度条 (AgentWorkBar)。点这一行只开合, 不进议题。
+ */
+@Composable
+fun TopicRailWorkers(workers: List<RailWorker>, open: Boolean, onToggle: () -> Unit, face: TopicFace) = Point(RailWorkers.POINT) {
+    val c = Aioa.colors
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.pointerTap(onToggle), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(if (open) "chevron-down" else "chevron-right", c.textSecondary, RAIL_ICON)
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { workers.forEach { w -> Dot(railTone(w.state).color(c.text)) } }
+            Text(RailWorkers.label(workers.size), c.textSecondary, RAIL_SP)
+        }
+        if (open) workers.forEach { w -> RailWorkerRow(w, face) }
+    }
+}
+
+@Composable
+private fun RailWorkerRow(w: RailWorker, face: TopicFace) {
+    val c = Aioa.colors
+    val tone = railTone(w.state)
+    Row(Modifier.fillMaxWidth().padding(start = RAIL_ICON / 2), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        face(TopicPerson(w.id, w.name, agent = true), RAIL_FACE)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(w.name, c.text, 13, Modifier.weight(1f), weight = FontWeight.Medium)
+                KitTagChip(KitTag(w.state.text, tone, live = w.live), tone.color(c.textSecondary))
+            }
+            if (w.line.isNotEmpty()) Text(w.line, c.textSecondary, RAIL_SP, maxLines = 2)
+            w.work?.let { AgentWorkBar(it) }
+        }
+    }
+}
