@@ -105,7 +105,11 @@ export type MsgCardPart = (
 // 回合卡的显示模型 (#687): 服务端每次改卡时按 turnFace 算好写进卡里, 两端只读字段画, 不再自己推
 // upd 是卡上内容最近一次变的时间 (卡头 "更新于"), live 是上游此刻在做什么 (#712, 思考 / 正在执行 X), liveAt 是 live 最近一次变的时间
 export type MsgCardFact = { label: string; value: string };
-export type MsgCardFace = { title: string; state: { label: string; tone: ViewTone }; series: number; at: number; end?: number; upd?: number; live?: string; liveAt?: number; src?: number; facts: MsgCardFact[] };
+// conv (#2120 一): 这一回合送进的网关会话, 回合开始时盖上, 换号 / 改目标后旧卡仍回这段; 两端只给接入人出 看对话 的嵌窗
+export type MsgCardConv = { grant: string; gateway: string; accountId: string; projectId?: string };
+export const TURN_CONV_TITLE = "看对话";
+export const TURN_CONV_STALE = "这是换号前的对话, 它现在在别的会话里干活";
+export type MsgCardFace = { title: string; state: { label: string; tone: ViewTone }; series: number; at: number; end?: number; upd?: number; live?: string; liveAt?: number; src?: number; conv?: MsgCardConv; facts: MsgCardFact[] };
 // 一段对话 (#861): 我发的那条 (user) 与 Agent 的每条回复 (assistant) 各一段, 带发送者与时间; 旧卡片没有 segs, 照 parts 画; 有 face 的回合卡不用它
 export const MSG_CARD_ROLES = ["user", "assistant"] as const;
 export type MsgCardWho = { id?: string; name: string };
@@ -147,7 +151,8 @@ function faceOf(v: unknown): MsgCardFace | undefined {
     return o && short(o.label) && short(o.value) ? [{ label: short(o.label)!, value: short(o.value)! }] : [];
   });
   const upd = stamp(f.upd), liveAt = stamp(f.liveAt), src = stamp(f.src);
-  return { title: short(f.title)!, state: { label: short(st.label)!, tone }, series: f.series, at: f.at, ...(typeof f.end === "number" ? { end: f.end } : {}), ...(upd ? { upd } : {}), ...(short(f.live) ? { live: short(f.live) } : {}), ...(liveAt ? { liveAt } : {}), ...(src ? { src } : {}), facts };
+  const c = obj(f.conv), conv = c && short(c.grant) && short(c.gateway) && short(c.accountId) ? { grant: short(c.grant)!, gateway: short(c.gateway)!, accountId: short(c.accountId)!, ...(short(c.projectId) ? { projectId: short(c.projectId) } : {}) } : undefined;
+  return { title: short(f.title)!, state: { label: short(st.label)!, tone }, series: f.series, at: f.at, ...(typeof f.end === "number" ? { end: f.end } : {}), ...(upd ? { upd } : {}), ...(short(f.live) ? { live: short(f.live) } : {}), ...(liveAt ? { liveAt } : {}), ...(src ? { src } : {}), ...(conv ? { conv } : {}), facts };
 }
 
 function cardMedia(v: unknown): MsgCardMedia | null {
@@ -235,7 +240,7 @@ export const TURN_LIVE_MAX = 120;
 /** 改卡的一步: append 按来源顺序接部件 (附件按 id 去重), media 把占位换成存好的文件 (没 file 表示取不到), live 写上游此刻在做什么 (空串回到默认一句), settle 落定。 */
 export type TurnStep = { op: "append"; parts: MsgCardPart[] } | { op: "insert"; seq: number; by: string; uid?: string; text: string; at: number } | { op: "media"; id: string; file?: FileRef } | { op: "live"; text: string } | { op: "settle"; state: MsgCardState; note?: string };
 /** 卡头: 标题 (这回合回的是哪句), 谁 (色条按它), 开始时间; src 是发起这回合的那条 @ 的 seq (#712, 两端按它取完整执行记录)。 */
-export type TurnHead = { title: string; who: string; at: number; src?: number };
+export type TurnHead = { title: string; who: string; at: number; src?: number; conv?: MsgCardConv };
 
 const mediaIds = (parts: MsgCardPart[]): Set<string> => new Set(parts.flatMap((p) => (p.type === "media" ? p.media.flatMap((m) => (m.id ? [m.id] : [])) : [])));
 
@@ -325,7 +330,7 @@ export function turnFace(card: MsgCard, head: TurnHead, end?: number, t: TurnLiv
     ...(step ? [{ label: "操作", value: `${step} 步` }] : []),
     ...(end !== undefined ? [{ label: "用时", value: turnTook(end - head.at) }] : []),
   ];
-  return { title: head.title.slice(0, MAX_CARD_SHORT), state: { label: TURN_STATE_LABEL[card.state], tone: TURN_STATE_TONE[card.state] }, series: viewSeriesOf(head.who), at: head.at, ...(end !== undefined ? { end } : {}), ...(t.upd ? { upd: t.upd } : {}), ...(card.state === "going" ? { live: t.live || TURN_LIVE, ...(t.live && t.liveAt ? { liveAt: t.liveAt } : {}) } : {}), ...(head.src ? { src: head.src } : {}), facts };
+  return { title: head.title.slice(0, MAX_CARD_SHORT), state: { label: TURN_STATE_LABEL[card.state], tone: TURN_STATE_TONE[card.state] }, series: viewSeriesOf(head.who), at: head.at, ...(end !== undefined ? { end } : {}), ...(t.upd ? { upd: t.upd } : {}), ...(card.state === "going" ? { live: t.live || TURN_LIVE, ...(t.live && t.liveAt ? { liveAt: t.liveAt } : {}) } : {}), ...(head.src ? { src: head.src } : {}), ...(head.conv ? { conv: head.conv } : {}), facts };
 }
 
 /** 回合卡走一步 (纯函数, 不改入参): 没有卡时从空卡开始; 落定后再 append 也照接 (迟到的回复), 已完成不回退, 出错的回到进行中。 */

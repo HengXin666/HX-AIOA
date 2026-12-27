@@ -170,6 +170,8 @@ export type TodoItem = {
   bid?: string;
   // 评审件 (#2025): 状态, 等级, 负责人, 图与流转记录, 只由服务端经评审切点写
   review?: TodoReview;
+  // 关联的议题 id (#2149): 议题结单, 评审件点头时经切点 todo.topic.follow 跟着改状态
+  topic?: number;
 };
 export type TodoGh = { state: "open" | "closed"; comments: number; parent?: number; subs?: number; title?: string; synced: number };
 export type TodoInput = {
@@ -191,6 +193,7 @@ export type TodoInput = {
   who?: string | null;
   link?: string | null;
   after?: string[] | null;
+  topic?: number | null;
   // 只由服务端按外接令牌写, parseTodoInput 不收
   lead?: string;
   leadId?: string;
@@ -222,6 +225,8 @@ export const PATH_EXT_MD = `${API_V1}/ext/todos.md`;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const ID_RE = /^[\w.:-]{1,64}$/;
+export const isTopicId = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
+export const ERR_TODO_TOPIC = "topic 是议题 id (正整数)";
 export const isRepoName = (v: unknown): v is string => typeof v === "string" && /^[\w.-]{1,39}\/[\w.-]{1,100}$/.test(v);
 
 // 单条待办的增量: 只校验出现的字段, 新建时由服务端要求 title
@@ -268,6 +273,10 @@ export function parseTodoInput(raw: unknown): TodoInput | string {
   if (raw.src !== undefined) {
     if (raw.src !== null && !(typeof raw.src === "number" && Number.isInteger(raw.src) && raw.src > 0)) return "src 必须是消息 seq";
     out.src = raw.src as number | null;
+  }
+  if (raw.topic !== undefined) {
+    if (raw.topic !== null && !isTopicId(raw.topic)) return ERR_TODO_TOPIC;
+    out.topic = raw.topic as number | null;
   }
   return parsePlan(raw, out);
 }

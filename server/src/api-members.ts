@@ -1,6 +1,7 @@
 import { MEMBERS_DEFAULT_LIMIT, MEMBERS_MAX_LIMIT, QUERY_CURSOR, QUERY_LIMIT, QUERY_Q, dmPeers, type ChatPresence, type RoomMember, type RoomMembers, type RoomRole, type UserPublic, type UserRooms } from "@hx-aioa/protocol";
 import { CODE_FORBIDDEN, ERR_FORBIDDEN } from "./constants";
 import type { Core, ReqCtx } from "./core";
+import { fnv } from "./agent-prompt";
 import { clampInt, etagged, fail, json } from "./http";
 import { ownerSeesRoom } from "./perm";
 import { closedRoom, mustRole } from "./room-access";
@@ -84,7 +85,9 @@ export function chatPresence(c: ReqCtx): Response {
   return json(out);
 }
 
-/** GET /chats/{c}/members?cursor=&limit=&q= (#130): ETag 为成员数 + 群资料版本 (成员变动与成员改头像都会让它 +1)。 */
+/** GET /chats/{c}/members?cursor=&limit=&q= (#130): ETag 是这一页内容的指纹 (#29806)。
+ * 原来是 "成员数-群资料版本": 人数与版本没变但内容变了 (账号刚解析出来, 改昵称, 主人可见性, 换部署改了出参) 时一直回 304,
+ * 浏览器拿着缓存里的旧页 (含一次空页) 不放, 成员列表就一直空。整页在内存里算, 不读库。 */
 export function listMembers(c: ReqCtx): Response {
   const grp = decodeURIComponent(c.params[0] ?? "");
   mustRole(c.core, c.who, grp, "member");
@@ -92,8 +95,8 @@ export function listMembers(c: ReqCtx): Response {
   const q = (sp.get(QUERY_Q) ?? "").trim().toLowerCase();
   const limit = Math.max(1, clampInt(sp.get(QUERY_LIMIT), MEMBERS_DEFAULT_LIMIT, MEMBERS_MAX_LIMIT));
   const after = parseCursor(sp.get(QUERY_CURSOR) ?? "");
-  const tag = `${c.core.rooms.count(grp)}-${c.core.chats.revOf(grp)}`;
-  return etagged(c.req, tag, () => membersPage(c.core, grp, q, after, limit));
+  const page = membersPage(c.core, grp, q, after, limit);
+  return etagged(c.req, `m-${fnv(JSON.stringify(page))}`, () => page);
 }
 
 const multi = (core: Core, uid: string) => core.rooms.roomsOf(uid).map((m) => m.grp).filter((g) => !closedRoom(g));

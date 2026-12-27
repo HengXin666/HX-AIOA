@@ -2,7 +2,7 @@
   "id": "hengxin666.todo",
   "name": "点子待办",
   "summary": "在群里随手丢想法, Agent 整理成待办, 并对值得做的点子写可行性分析; 可关联 GitHub issue, issue 关闭时待办自动完成。",
-  "version": "3.7.0",
+  "version": "3.8.0",
   "api": "2",
   "server": true,
   "tenancy": {
@@ -93,7 +93,8 @@
           "link": "string",
           "after": "array",
           "bid": "string",
-          "review": "object"
+          "review": "object",
+          "topic": "number"
         }
       }
     ],

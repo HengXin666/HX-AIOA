@@ -305,6 +305,8 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "protocol/src/v1/ctx-renew.ts": "写死: #2142 自动重接审计的路径常量与类型 CtxRenewAudit / CtxRenewList, 纯数据没有行为 (不放 ctx.ts 是 check-lines 棘轮)",
+    "server/src/ctx/renew-audit.ts": "写死: #2142 自动重接 (renewed) 审计行的建表, 写一行与查询, 只在切点 ctx.dispatch.bridge 的 core (bridgeCore) 里写, 查询经 op.gateway.agents 切点 (runOp) 的 GET /ctx/agents/renewed; 审计是事后核对的事实记录, 不该给插件改写或短路",
     "server/src/ctx/bridge-anchor.ts": "写死: #2107 群范围桥接只进接入说明送到的对话的判定 (anchor, 需重接标记, 批量体检), 只在切点 agent.mention.forward / ctx.dispatch.send / ctx.dispatch.bridge 的 core 里用; 插件要改送活或调度整条可在这三个切点叠切面, 判定本身是防拒接的硬规矩不该给插件改",
     "server/src/ctx/stale-route.ts": "写死: #2107 存量污染接入体检接口 (GET/POST /ctx/agents/stale) 的处理函数, 经 op.gateway.agents / op.gateway.dispatch 切点 (runOp) 调, 判定在 bridge-anchor.ts",
     "server/src/ctx/bridge-init.ts": "写死: #2061 送活前补初始化说明的判定 (哪个上游对话收过 agent-init) 与渲染, 只在切点 agent.mention.forward / ctx.dispatch.send 的 core 里用, 正文走提示词 agent-init (提示词页与 prompt.render 可改); 插件要改送活整条可在这两个切点叠切面, 判定本身不该给插件改",
@@ -860,7 +862,10 @@
     "client/web/src/ui/chat/reveal.ts": "ui.chat.message.reveal",
     "protocol/src/v1/msg-reveal.ts": "ui.chat.message.reveal",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/MsgReveal.kt": "ui.chat.message.reveal",
-    "client/web/src/ui/chat/reveal.check.ts": "ui.chat.message.reveal"
+    "client/web/src/ui/chat/reveal.check.ts": "ui.chat.message.reveal",
+    "server/src/plugins/todo-topic.ts": "todo.topic.follow",
+    "server/src/plugins/todo-ctx-read.ts": "op.read.todos.run",
+    "cli/src/ctx-todos.mjs": "op.read.todos.run"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",
