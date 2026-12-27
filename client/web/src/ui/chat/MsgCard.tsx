@@ -302,7 +302,7 @@ function TurnCardView({ card, face, channel, seq }: { card: MsgCard; face: MsgCa
           </p>
         )}
       </div>
-      {conv && channel && face.conv && <TurnConvChat channel={channel} conv={face.conv} at={seq} onClose={() => setConv(false)} />}
+      {conv && channel && face.conv && <TurnConvChat channel={channel} conv={face.conv} at={seq} turnAt={face.at} onClose={() => setConv(false)} />}
     </div>
   );
 }

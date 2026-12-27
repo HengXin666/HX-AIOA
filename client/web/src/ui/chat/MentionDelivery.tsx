@@ -1,4 +1,4 @@
-import { TURN_CONV_STALE, TURN_CONV_TITLE, type MsgCardConv, MENTION_AGENT_PREFIX, MENTION_STATUS_FRAME, type MentionStatusFrame, pollChatNote, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotTag, PATH_CHAT_MENTION_STATUSES, MENTION_STATUS_SEQS_Q, type MentionDeliveriesAt, connectTargetPath, navHref, kindTitle, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDelivery, mentionName } from "@hx-aioa/protocol";
+import { ctxSourceId, TURN_CONV_STALE, TURN_CONV_TITLE, type MsgCardConv, MENTION_AGENT_PREFIX, MENTION_STATUS_FRAME, type MentionStatusFrame, pollChatNote, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotTag, PATH_CHAT_MENTION_STATUSES, MENTION_STATUS_SEQS_Q, type MentionDeliveriesAt, connectTargetPath, navHref, kindTitle, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDelivery, mentionName } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, LocateFixed, MessageCircle, Reply } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -79,7 +79,7 @@ export function MentionDeliveryLine({ channel, seq, text }: { channel: string; s
 // 它在群里最新的一条 (已加载的记录里), 给 "在群里查看"
 const lastFrom = (channel: string, id: string | undefined): number | undefined => (id ? [...(chats.thread(channel)?.items ?? [])].reverse().find((m) => m.source.id === id && !m.deleted)?.seq : undefined);
 
-export function AgentChat({ channel, bot, poll, name, status, quote, at, conv, onClose }: { channel: string; bot?: CtxChatBot; poll?: CtxPollAgent; name?: string; status?: MentionDelivery; quote?: string; at?: number; conv?: MsgCardConv; onClose: () => void }) {
+export function AgentChat({ channel, bot, poll, name, status, quote, at, conv, turnAt, onClose }: { channel: string; bot?: CtxChatBot; poll?: CtxPollAgent; name?: string; status?: MentionDelivery; quote?: string; at?: number; conv?: MsgCardConv; turnAt?: number; onClose: () => void }) {
   const me = useUser();
   const mine = bot?.target && bot.issuer.id === me?.id ? bot.target : undefined;
   // conv (#2120 一): 从回合卡 看对话 进来, 嵌这一回合送进的那段, 不是目标现在指的; 换过号的顶上一行提示
@@ -146,7 +146,7 @@ export function AgentChat({ channel, bot, poll, name, status, quote, at, conv, o
       )}
       {target ? (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/60" data-agent-chat-conv="">
-          <TargetChat target={target} onAccount={(a) => setAccount(a?.name || null)} />
+          <TargetChat target={target} focusAt={conv ? turnAt : undefined} onAccount={(a) => setAccount(a?.name || null)} />
         </div>
       ) : (
         note && <KitQuiet icon={<MessageCircle />}>{note}</KitQuiet>
@@ -155,8 +155,8 @@ export function AgentChat({ channel, bot, poll, name, status, quote, at, conv, o
   );
 }
 
-/** 切点 ui.chat.turn.open-conv (#2120 一): 回合卡 看对话; 我接入的嵌卡上盖的那段对话 (换号前的顶上提示), 别人接入的只一句在哪和它说话, 读不到账号由嵌窗给重试。 */
-export function TurnConvChat({ channel, conv, at, onClose }: { channel: string; conv: MsgCardConv; at?: number; onClose: () => void }) {
+/** 切点 ui.chat.turn.open-conv (#2120 一): 回合卡 看对话; 我接入的嵌卡上盖的那段对话并定位到这一回合送进的那句 (turnAt = 开卡时刻, 换号前的顶上提示), 别人接入的只一句在哪和它说话, 读不到账号由嵌窗给重试。 */
+export function TurnConvChat({ channel, conv, at, turnAt, onClose }: { channel: string; conv: MsgCardConv; at?: number; turnAt?: number; onClose: () => void }) {
   const bots = useChatBots(channel);
   if (bots === undefined)
     return (
@@ -164,5 +164,5 @@ export function TurnConvChat({ channel, conv, at, onClose }: { channel: string; 
         <KitLoading rows={4} />
       </KitOverlay>
     );
-  return <AgentChat channel={channel} bot={bots.find((b) => b.id === conv.grant)} name={TURN_CONV_TITLE} at={at} conv={conv} onClose={onClose} />;
+  return <AgentChat channel={channel} bot={bots.find((b) => b.id === ctxSourceId(conv.grant))} name={TURN_CONV_TITLE} at={at} conv={conv} turnAt={turnAt} onClose={onClose} />;
 }
