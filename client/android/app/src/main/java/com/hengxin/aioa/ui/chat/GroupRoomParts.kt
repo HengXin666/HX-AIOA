@@ -162,7 +162,7 @@ internal class GroupHandler(
     override fun extras(): List<ChatAction> = extras
     override fun onReachTop() = g.loadOlder()
     override fun onUnreadAbove() = unreadAbove()
-    override fun onQuote(id: String) { seqOf(id)?.let(g::jumpTo) }
+    override fun onQuote(id: String) { seqOf(id)?.let { s -> g.jumpTo(s, g.replyIdOf(s)) } }
 
     // 每条都由 App 画 (#462): 自己是账号头像, 别人是主人设的图 > 成员头像 > 品牌 > 中性人形; 不落回组件库只认 id 的默认
     override fun avatar(who: Who): (@Composable (Dp) -> Unit) =

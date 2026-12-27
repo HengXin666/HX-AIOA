@@ -34,12 +34,17 @@ class ChatHistory(private val context: Context) {
         return body.optInt(UNREAD_BEFORE) + if (edge != null && Unread.isUnread(SeenItem(edge.seq, edge.mine, edge.deleted != null), read)) 1 else 0
     }
 
-    /** 原消息在哪 (#2126, GET /events/seq, 服务端按读权限过滤, 撤回删除的不回): 所在群与议题; 取不到为 null, 请求失败为 failure。 */
-    fun probe(seq: Long): Result<RevealPlace?> {
-        val r = Api.call(context, GET, listOf(EVENTS_SEQ), query = mapOf(QUERY_SEQS to seq.toString()))
+    /**
+     * 原消息在哪 (#2126, GET /events/seq, 服务端按读权限过滤, 撤回删除的不回): 所在群与议题, 和它现在的 seq; 取不到为 null, 请求失败为 failure。
+     * 带引用快照的 id (#2143): 卡落定, 回执并卡会同 id 换新 seq, 旧 seq 查不到时服务端按 id 给当前版。
+     */
+    fun probe(seq: Long, id: String? = null): Result<RevealHit?> {
+        val q = if (id == null) mapOf(QUERY_SEQS to seq.toString()) else mapOf(QUERY_SEQS to seq.toString(), QUERY_ID to id)
+        val r = Api.call(context, GET, listOf(EVENTS_SEQ), query = q)
         val arr = r.body?.optJSONArray(EVENTS) ?: return Result.failure(Exception(r.error ?: FAILED))
-        val m = (0 until arr.length()).firstNotNullOfOrNull { i -> runCatching { V1Decode.envelope(arr.getJSONObject(i)).toMsg() }.getOrNull()?.takeIf { it.seq == seq } }
-        return Result.success(m?.let { RevealPlace(it.groupKey(), it.topic) })
+        val all = (0 until arr.length()).mapNotNull { i -> runCatching { V1Decode.envelope(arr.getJSONObject(i)).toMsg() }.getOrNull() }
+        val m = all.firstOrNull { it.seq == seq } ?: id?.let { want -> all.firstOrNull { it.id == want } }
+        return Result.success(m?.let { RevealHit(RevealPlace(it.groupKey(), it.topic), it.seq) })
     }
 
     /** mode: recall (自己发的, 随时可撤) 或 delete; 成功返回墓碑。 */
@@ -58,6 +63,7 @@ class ChatHistory(private val context: Context) {
         const val QUERY_LIMIT = "limit"
         const val QUERY_MODE = "mode"
         const val QUERY_SEQS = "seqs"
+        const val QUERY_ID = "id"
         const val EVENTS = "events"
         const val FAILED = "请求失败"
         const val QUERY_UNREAD_AFTER = "unreadAfter"

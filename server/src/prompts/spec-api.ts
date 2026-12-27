@@ -4,6 +4,7 @@ import {
   PATH_PROMPT_MODEL_PREVIEW,
   PATH_PROMPT_MODEL_STEP,
   PATH_PROMPT_MODELS,
+  PATH_PROMPT_VENDOR_STEP,
   type SpecCreate,
   type SpecModelsFrame,
 } from "@hx-aioa/protocol";
@@ -57,6 +58,19 @@ async function remove(c: ReqCtx): Promise<Response> {
   return out ? bad(out) : changed(c);
 }
 
+async function putVendorStep(c: ReqCtx): Promise<Response> {
+  const body = (await readJson(c.req)) as { text?: unknown } | undefined;
+  if (typeof body?.text !== "string") return fail(400, "缺少正文 text");
+  const out = await c.core.prompts.putVendorStep(param(c, 0), param(c, 1), body.text, byOf(c), (book, prompt, full) => checkLogin(book, prompt, full));
+  return typeof out === "string" ? bad(out) : changed(c, { model: out });
+}
+
+async function resetVendorStep(c: ReqCtx): Promise<Response> {
+  const out = await c.core.prompts.resetVendorStep(param(c, 0), param(c, 1));
+  if (out === false) return fail(404, `这一步没给这个厂商改过 ${param(c, 1)}`, CODE_NOT_FOUND);
+  return typeof out === "string" ? bad(out) : changed(c, { model: out });
+}
+
 function preview(c: ReqCtx): Response {
   const out = c.core.prompts.modelPreview(param(c, 0), c.url.searchParams.get("step") ?? undefined);
   return typeof out === "string" ? bad(out) : json(out);
@@ -70,4 +84,6 @@ export const SPEC_ROUTES: Route[] = [
   route(PUT, PATH_PROMPT_MODEL_STEP, OWNER, putStep),
   route(DELETE, PATH_PROMPT_MODEL_STEP, OWNER, resetStep),
   route(DELETE, PATH_PROMPT_MODEL, OWNER, remove),
+  route(PUT, PATH_PROMPT_VENDOR_STEP, OWNER, putVendorStep),
+  route(DELETE, PATH_PROMPT_VENDOR_STEP, OWNER, resetVendorStep),
 ];

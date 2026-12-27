@@ -36,6 +36,8 @@ const HOUR_MS = 3_600_000;
 const rwText = (x) => `读 ${fmt(x?.r)} 写 ${fmt(x?.w)}`;
 const hhmm = (ms) => utc(ms).slice(11);
 // 前一天结算到日末, 写 24:00
+const mmdd = (ms) => utc(ms).slice(5, 10);
+const utcDay = (ms) => Math.floor(ms / 86_400_000);
 const endHhmm = (ms) => (ms % 86_400_000 === 0 ? "24:00" : hhmm(ms));
 const minus = (a, b) => ({ r: (a?.r ?? 0) - (b?.r ?? 0), w: (a?.w ?? 0) - (b?.w ?? 0) });
 // #1394: 账单与计量切在同一结算点
@@ -197,7 +199,10 @@ export function perCall(cur, base) {
   const b = base.w / base.n;
   return { cmp: "ok", rel: b ? (a - b) / b : a ? Infinity : 0 };
 }
-function perCallLines(last, prev, byEntry, which) {
+// ref: 最新一小时; 对照两小时有一个不在它那个 UTC 日, 两边都写日期 (#2151)
+function perCallLines(last, prev, byEntry, which, ref) {
+  const dated = utcDay(last.at) !== utcDay(ref) || utcDay(prev.at) !== utcDay(ref);
+  const when = (ms) => (dated ? `${mmdd(ms)} ${hhmm(ms)}` : hhmm(ms));
   const a = byEntry(last);
   const b = byEntry(prev);
   const calls = (h, k) => h.entries?.[k] ?? 0;
@@ -206,10 +211,10 @@ function perCallLines(last, prev, byEntry, which) {
     const base = { w: b.get(k) ?? 0, n: calls(prev, k) };
     return { k, cur, base, ...perCall(cur, base) };
   }).filter((x) => x.cur.w || x.base.w);
-  const head = `  每次调用的行写, 同一入口 ${hhmm(last.at)} 对 ${hhmm(prev.at)} UTC (${which}; 调用次数差 20% 以上不可比, 不到 ${QUANT_MIN_DEN} 次样本太少):`;
+  const head = `  每次调用的行写, 同一入口 ${when(last.at)} 对 ${when(prev.at)} UTC (${which}; 调用次数差 20% 以上不可比, 不到 ${QUANT_MIN_DEN} 次样本太少):`;
   const up = rows.filter((x) => x.cmp === "ok" && x.rel >= FLAT_REL).sort((x, y) => y.rel - x.rel).slice(0, PER_TOP);
   const pctText = (r) => (Number.isFinite(r) ? `多 ${(r * 100).toFixed(1)}%, 变差` : "原来每次 0 行写, 变差");
-  const out = up.map((x) => `    ${x.k} ${perText(x.cur.w, x.cur.n)}, ${hhmm(prev.at)} ${perText(x.base.w, x.base.n)}, ${pctText(x.rel)}`);
+  const out = up.map((x) => `    ${x.k} ${perText(x.cur.w, x.cur.n)}, ${when(prev.at)} ${perText(x.base.w, x.base.n)}, ${pctText(x.rel)}`);
   const count = (c) => rows.filter((x) => x.cmp === c).length;
   const ok = count("ok");
   // 写量最大的不可比入口点名一个, 免得读的人以为它没变
@@ -265,11 +270,16 @@ function hourLines(sql) {
   if (prev) {
     // 最新一小时还在走, 有两个完整小时就比完整的
     const full = hours.length >= 3;
-    lines.push(...perCallLines(full ? prev : last, full ? hours.at(-3) : prev, byEntry, full ? "最近两个完整小时" : "最新一小时没收完"));
+    lines.push(...perCallLines(full ? prev : last, full ? hours.at(-3) : prev, byEntry, full ? "最近两个完整小时" : "最新一小时没收完", last.at));
     // #1511: 满载口径, 取完整小时 (最后一小时还在走) 里写最多的一小时 × 24, 不拿闲时摊平
-    const peak = hours.slice(0, -1).reduce((a, h) => (h.rowsWritten > a.rowsWritten ? h : a));
-    const perDay = peak.rowsWritten * 24;
-    lines.push(`  计量峰值小时 (${hhmm(peak.at)}) 写 ${fmt(peak.rowsWritten)} × 24 = 全天行写约 ${fmt(perDay)} (免费额度 ${((perDay / WRITE_LIMIT) * 100).toFixed(1)}%)`);
+    // #2151: 计量窗口约 26 小时会跨 UTC 零点, 只取最新一小时那个 UTC 日的完整小时 (与满载推算同一天), 写日期
+    const today = hours.slice(0, -1).filter((h) => utcDay(h.at) === utcDay(last.at));
+    if (!today.length) lines.push(`  计量峰值小时: ${mmdd(last.at)} UTC 还没有过完的整点, 不推算全天`);
+    else {
+      const peak = today.reduce((a, h) => (h.rowsWritten > a.rowsWritten ? h : a));
+      const perDay = peak.rowsWritten * 24;
+      lines.push(`  计量峰值小时 (${mmdd(peak.at)} ${hhmm(peak.at)} UTC, 当天 ${today.length} 个完整小时里) 写 ${fmt(peak.rowsWritten)} × 24 = 全天行写约 ${fmt(perDay)} (免费额度 ${((perDay / WRITE_LIMIT) * 100).toFixed(1)}%)`);
+    }
   }
   return lines;
 }

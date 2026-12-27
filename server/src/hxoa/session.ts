@@ -3,7 +3,7 @@ import { CODE_CONFLICT, CODE_FORBIDDEN, ERR_FORBIDDEN } from "../constants";
 import type { Core } from "../core";
 import { adapterFor, sendSession, workspacesToAgent, type GrantAdvices, type GrantPoints } from "../ctx/grant-points";
 import { ApiFail } from "../http";
-import { say } from "../prompts/book";
+import { agentBook, say } from "../prompts/book";
 import { postAsGrant } from "../ctx/send";
 import { agentInitText } from "../ctx/bridge-init";
 import { mappingAllowed } from "./mapping-api";
@@ -83,9 +83,9 @@ function live(s: AgentSession | null): AgentSession | null {
 
 const adapterOf = (o: Op) => adapterFor(o.core, o.grant.product);
 // 与 Hark 交流的指南 (#899): 给不给由产品适配器定 (Hark 类不给, #1167), 正文是提示词 agent-hark-guide (提示词页与 prompt.render 可改写)
-const harkGuide = async (o: Op): Promise<string> => (await adapterOf(o)).guide(() => say(o.core.prompts, HARK_GUIDE));
+const harkGuide = async (o: Op): Promise<string> => (await adapterOf(o)).guide(() => say(agentBook(o.core.prompts, o.grant), HARK_GUIDE));
 // 知识库与引用规矩 (#972): 能读群 (有 read, 才查得了 hxaioa ctx kb) 的都给, 正文是提示词 agent-kb-guide
-const kbGuide = (o: Op): string => (o.grant.perms.includes(READ_PERM) ? say(o.core.prompts, KB_GUIDE) : "");
+const kbGuide = (o: Op): string => (o.grant.perms.includes(READ_PERM) ? say(agentBook(o.core.prompts, o.grant), KB_GUIDE) : "");
 
 /** 初始化提示 (提示词页可改): 接了什么, 有哪些工具, 怎么回报; 不含任何令牌, 登录已按网页指引做过。 */
 async function initText(o: Op): Promise<string> {
@@ -96,7 +96,7 @@ async function initText(o: Op): Promise<string> {
 // 工作区一段只随初始化提示给 (#854): 同一轮对话里再派活不补, 后加的绑定与登录 Agent 自己 hxaioa workspaces 查
 async function lead(o: Op, s: AgentSession, step: SessionStep): Promise<string[]> {
   if (step === "init") return [await initText(o)];
-  return step === "delta" ? [say(o.core.prompts, DELTA, { name: o.grant.name, from: String(s.initVersion), to: String(o.version), kbGuide: kbGuide(o), harkGuide: await harkGuide(o) })] : [];
+  return step === "delta" ? [say(agentBook(o.core.prompts, o.grant), DELTA, { name: o.grant.name, from: String(s.initVersion), to: String(o.version), kbGuide: kbGuide(o), harkGuide: await harkGuide(o) })] : [];
 }
 
 const pasteLine = (s: AgentSession, step: SessionStep): string => (step !== "init" ? MANUAL_PASTE_LINE.reuse : s.gen > 1 ? MANUAL_PASTE_LINE.reset : MANUAL_PASTE_LINE.init);

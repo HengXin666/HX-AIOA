@@ -18,6 +18,7 @@ import { REACT_USAGE, react, reactions } from "./ctx-react.mjs";
 import { VOTE_USAGE, vote } from "./ctx-vote.mjs";
 import { EDIT_USAGE, edit, pathCtxEdit } from "./ctx-edit.mjs";
 import { PIN_USAGE, pin, pins, unpin } from "./ctx-pin.mjs";
+import { CONTEXT_USAGE, context } from "./ctx-context.mjs";
 import { BOARD_USAGE, board } from "./ctx-board.mjs";
 import { CF_USAGE, cf } from "./ctx-cf.mjs";
 import { FILE_USAGE, file } from "./ctx-file.mjs";
@@ -90,11 +91,9 @@ const USAGE = `用法:
   hxaioa ctx send <群> <文字|-> [--reply seq] [--mention 账号id|ctx:<id>[,...]] [--cause seq] [--cid 去重键] [--topic id] [--file 路径 ...]
                                    --file 可写多次: 每个文件一条消息, 正文跟第一个文件走; 图片与普通文件自动判类型, 大文件按服务端给的分片传;
                                    某个文件失败只报它 (stderr, 退出码 1), 其余照发; 上限与存哪由服务端定
-${FILE_USAGE}
-${REACT_USAGE}
-${VOTE_USAGE}
-${EDIT_USAGE}
-${PIN_USAGE}
+${FILE_USAGE}\n${REACT_USAGE}
+${VOTE_USAGE}\n${EDIT_USAGE}
+${PIN_USAGE}\n${CONTEXT_USAGE}
 ${BOARD_USAGE}
 ${CF_USAGE}
 ${LEGACY_USAGE}\n${IDLE_USAGE}
@@ -415,6 +414,7 @@ const SUB = {
   pin: (p, v, args) => pin(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
   unpin: (p, v, args) => unpin(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
   pins: (p, v, args) => pins(call, ready(p), v, args, loadCtx().profiles?.[p.name]?.id),
+  context: (p, v, args) => context(call, ready(p), v, args, p.name), // 共享上下文 (#2127): 装载并回执, --set 改群层
   // 任务看板 (#1062): 读整块板, 写自己那组
   board: (p, v, args) => board(call, ready(p), v, args),
   // CF 计量 (#1106): 用量与 SQL 明细, 跑一次查一次

@@ -571,7 +571,19 @@
     "title": "附件降级 · 文本文件展开"
    }
   ],
-  "stale": []
+  "stale": [],
+  "vendors": {
+   "cloud:hark": "hark",
+   "cloud:grok": "hark",
+   "cloud:muse": "hark",
+   "local:claude": "hark",
+   "local:codex": "hark",
+   "local:antigravity": "hark",
+   "local:opencode": "hark",
+   "local:pi": "hark",
+   "local:dsh": "hark",
+   "local:omp": "hark"
+  }
  },
  "previews": {
   "default": {

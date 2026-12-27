@@ -305,6 +305,8 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "protocol/src/v1/ctx-renew.ts": "写死: #2142 自动重接审计的路径常量与类型 CtxRenewAudit / CtxRenewList, 纯数据没有行为 (不放 ctx.ts 是 check-lines 棘轮)",
+    "server/src/ctx/renew-audit.ts": "写死: #2142 自动重接 (renewed) 审计行的建表, 写一行与查询, 只在切点 ctx.dispatch.bridge 的 core (bridgeCore) 里写, 查询经 op.gateway.agents 切点 (runOp) 的 GET /ctx/agents/renewed; 审计是事后核对的事实记录, 不该给插件改写或短路",
     "server/src/ctx/bridge-anchor.ts": "写死: #2107 群范围桥接只进接入说明送到的对话的判定 (anchor, 需重接标记, 批量体检), 只在切点 agent.mention.forward / ctx.dispatch.send / ctx.dispatch.bridge 的 core 里用; 插件要改送活或调度整条可在这三个切点叠切面, 判定本身是防拒接的硬规矩不该给插件改",
     "server/src/ctx/stale-route.ts": "写死: #2107 存量污染接入体检接口 (GET/POST /ctx/agents/stale) 的处理函数, 经 op.gateway.agents / op.gateway.dispatch 切点 (runOp) 调, 判定在 bridge-anchor.ts",
     "server/src/ctx/bridge-init.ts": "写死: #2061 送活前补初始化说明的判定 (哪个上游对话收过 agent-init) 与渲染, 只在切点 agent.mention.forward / ctx.dispatch.send 的 core 里用, 正文走提示词 agent-init (提示词页与 prompt.render 可改); 插件要改送活整条可在这两个切点叠切面, 判定本身不该给插件改",
@@ -607,6 +609,14 @@
     "server/src/msg-pin/points.ts": "msg.pin.allow",
     "server/src/msg-pin/api.ts": "msg.pin.allow",
     "cli/src/ctx-pin.mjs": "写死: CLI 群内消息置顶 (#1033 片7) 只照服务端接口置顶 / 取消 / 列并打印, 不在本地判权; 谁能置顶由服务端切点 msg.pin.allow 定",
+    "cli/src/ctx-context.mjs": "写死: CLI 共享上下文 (#2127) 只照服务端接口取正文, 本地做增删行与回执, 不判权; 谁能改由服务端切点 context.write.allow 定",
+    "protocol/src/v1/aop-points-context.ts": "context.write.allow",
+    "protocol/src/v1/inherit.ts": "写死: 通用继承合成 (#2127) 是纯函数 (近层覆盖远层, 远层锁定下层只读), 谁能改哪层走切点 context.write.allow",
+    "protocol/src/v1/shared-context.ts": "写死: 共享上下文 (#2127) 的契约, 分节与增删行纯函数; 判权走切点 context.write.allow, 子页切点 ui.chat.info.context",
+    "server/src/context/api.ts": "context.write.allow",
+    "server/src/context/points.ts": "context.write.allow",
+    "server/src/context/service.ts": "context.write.allow",
+    "server/src/context/store.ts": "写死: 共享上下文 (#2127) 的修订与回执两张表, 只存取不判权",
     "cli/src/ctx-file.mjs": "写死: CLI 取文件 (#1047) 只照服务端给的短时地址下载并打印路径, 不在本地判权; 谁能取由服务端切点 agent.file.read 定",
     "client/web/src/core/react-model.ts": "写死: 表情反应纯逻辑 (#999 片2), 群聊消息行唯一实现, 接口地址集中一处, 不引新切面",
     "client/web/src/core/reactions.ts": "写死: 表情反应接真接口与推送 (#999 片2), 只把 react-model 接到 api 与 link, 不引新切面",

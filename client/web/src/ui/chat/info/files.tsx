@@ -11,7 +11,9 @@ import { openFile } from "../../../core/files";
 import { shortTime } from "../../ChatList";
 import { KitAlbum, KitQuiet, KitRow, KitRowGroup } from "../../kit";
 import { ChatImages, GalleryViewer, sizeText, useMediaSrcs } from "../../MessageParts";
+import { ContextDirRow, useContextView } from "./context";
 import { filesOf, photosOf, type GroupFile } from "./model";
+import { infoHref } from "./who";
 
 const EMPTY = "还没有人发过文件";
 const ALBUM_EMPTY = "还没有人发过图片";
@@ -100,14 +102,25 @@ export function FileList({ channel, files, compact }: { channel: string; files: 
 const Hint = ({ children }: { children: string }) => <p className="text-xs text-muted-foreground tabular-nums">{children}</p>;
 
 /** 子页 files (切点 ui.chat.info.files): 全部群文件, 不含图片; 更早的消息按需往前取。 */
-export function FilesPage({ channel }: { channel: string }) {
+export function FilesPage({ channel, context }: { channel: string; context?: boolean }) {
   const { files, more } = useGroupFiles(channel);
   return (
     <div className="flex flex-col gap-3" data-point={POINT_INFO_FILES}>
+      {context && <ContextDir channel={channel} />}
       <Hint>{files.length ? `${files.length} 个 · 新的在前; 图片在群相册` : "图片在群相册"}</Hint>
       {files.length ? <FileList channel={channel} files={files} /> : <KitQuiet icon={<FolderOpen />}>{EMPTY}</KitQuiet>}
       {more && <Older channel={channel} />}
     </div>
+  );
+}
+
+/** 群文件顶部置顶的 共享上下文/ 目录 (#2127): 群绑定的活规章, 点开预览, 变更, 回执与编辑。 */
+function ContextDir({ channel }: { channel: string }) {
+  const { view } = useContextView(channel);
+  return (
+    <KitRowGroup empty={false}>
+      <ContextDirRow href={infoHref(channel, "context")} view={view} />
+    </KitRowGroup>
   );
 }
 

@@ -1,6 +1,6 @@
 # 提示词业务地图 (#313)
 
-主账号在 Web `#/me/prompts` 改写与 review 发给 Agent 的提示词。本文先讲清楚: 哪些 Agent 会来接, 为什么接, 在这里做什么, 在哪个时刻经哪条路收到哪段文字; 哪些 Agent 根本不需要提示词。注册表与接口见 [api/prompts.md](../api/prompts.md)。
+主账号在 Web `#/me/prompts` 改写与 review 发给 Agent 的提示词。打开先是按厂商的两栏 (#2049): 左边选厂商 (Hark, Codex...), 右边只列这个厂商会收到的提示词, 改了只对它生效 (协议 `spec-model.ts` 的 `vendorSteps` / `vendorModel`, 服务端发给 Agent 时经 `agentBook` 按授权的种类与产品取); 不分厂商的地图与全部提示词在 `#/me/prompts/_all`。本文先讲清楚: 哪些 Agent 会来接, 为什么接, 在这里做什么, 在哪个时刻经哪条路收到哪段文字; 哪些 Agent 根本不需要提示词。注册表与接口见 [api/prompts.md](../api/prompts.md)。
 
 ## 1. 四类 Agent
 

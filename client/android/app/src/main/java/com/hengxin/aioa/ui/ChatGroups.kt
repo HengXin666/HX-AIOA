@@ -323,9 +323,9 @@ class ChatGroups(
     }
 
     /** 点引用与各处定位跳到原消息 (#2126, 切点 ui.chat.message.reveal, 同 Web): 见 chat/RevealJump.kt 的 revealIn。 */
-    fun jumpTo(seq: Long) {
+    fun jumpTo(seq: Long, id: String? = null) {
         val key = open ?: return
-        scope.launch { revealIn(key, seq) }
+        scope.launch { revealIn(key, seq, id) }
     }
 
     /** 往前翻页直到已读位置之后的第一条在本地 (或翻完), 最多 pages 页。 */

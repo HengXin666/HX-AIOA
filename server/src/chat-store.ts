@@ -5,6 +5,7 @@ import { FeedVps } from "./feed-store";
 import { OWNER_ID } from "./constants";
 import { TopicStore } from "./topic/store";
 import { MsgPinStore } from "./msg-pin/store";
+import { ContextStore } from "./context/store";
 import { SNAP_TABLE, ensureColumns, hasTable, snapGet, snapPut } from "./schema";
 import { LegacyUseStore } from "./legacy-use";
 
@@ -55,6 +56,7 @@ export class ChatStore {
   readonly topics: TopicStore;
   // 群内消息置顶 (#1033), 不是群置顶偏好 pinned
   readonly msgPins: MsgPinStore;
+  readonly context: ContextStore;
   // 旧收消息入口的调用计量 (#1195)
   readonly legacy: LegacyUseStore;
   // Agent 最近活跃 (#129): 只在内存, 合进主人视图, 库里的旧于 6 小时才落一次 (#1400)
@@ -84,6 +86,7 @@ export class ChatStore {
     this.feed = new FeedVps(sql);
     this.topics = new TopicStore(sql);
     this.msgPins = new MsgPinStore(sql);
+    this.context = new ContextStore(sql);
     this.legacy = new LegacyUseStore(sql);
     sql.exec("CREATE TABLE IF NOT EXISTS favorite (account TEXT NOT NULL, seq INTEGER NOT NULL, saved INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq))");
     sql.exec("CREATE TABLE IF NOT EXISTS avatar (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL, created INTEGER NOT NULL)");
@@ -221,6 +224,7 @@ export class ChatStore {
     const rev = this.rev() + 1;
     this.sql.exec("DELETE FROM chat_meta WHERE channel = ?", channel);
     this.msgPins.dropChannel(channel);
+    this.context.dropChannel(channel);
     this.revCache = rev;
     this.metas?.delete(channel);
     this.saveSnap();

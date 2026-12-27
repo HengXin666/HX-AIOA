@@ -112,14 +112,16 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
     LaunchedEffect(tps.focus, ready) {
         val seq = tps.focus?.takeIf { ready } ?: return@LaunchedEffect
         tps.focus = null
+        val want = tps.focusId.also { tps.focusId = null }
         val local = { RevealLocal(loaded.any { it.seq == seq }, !head, loaded.firstOrNull()?.seq) }
-        val end = runReveal(RevealPlace(group, id), seq, local, { withContext(Dispatchers.IO) { ChatHistory(context).probe(seq) } }) { limit ->
+        val end = runReveal(RevealPlace(group, id), seq, local, { withContext(Dispatchers.IO) { ChatHistory(context).probe(seq, want) } }) { limit ->
             tps.page(group, id, loaded.firstOrNull()?.seq, limit).onSuccess { (_, older) -> head = older.size < limit; loaded = (older + loaded).distinctBy { it.seq } }
         }
         when (end) {
             RevealEnd.Here -> repeat(FOCUS_TRIES) { gr.idOfSeq(seq)?.let { room.focus(it); return@LaunchedEffect }; delay(FOCUS_POLL_MS) }
             is RevealEnd.Elsewhere -> g.revealAt(end.to, seq)
-            is RevealEnd.Miss -> revealMiss(end) { tps.focus = seq }
+            is RevealEnd.Miss -> revealMiss(end) { tps.focusId = want; tps.focus = seq }
+            is RevealEnd.Moved -> tps.focus = end.seq
         }
     }
     // 进行中的回合卡在插件后端时不在消息里 (#22166): 打开议题时取一次这个群的, 之后跟长连接的临时帧
@@ -198,7 +200,7 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
             if (head) return
             scope.launch { tps.page(group, id, first).onSuccess { (_, older) -> head = older.isEmpty(); loaded = (older + loaded).distinctBy { it.seq } } }
         }
-        override fun onQuote(quoted: String) { seqOf(quoted)?.let { tps.focus = it } }
+        override fun onQuote(quoted: String) { seqOf(quoted)?.let { s -> tps.focusId = loaded.firstNotNullOfOrNull { m -> m.reply?.takeIf { it.seq == s }?.id }; tps.focus = s } }
     }
     val t = topic
     val now = rememberNow()

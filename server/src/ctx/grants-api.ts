@@ -61,7 +61,7 @@ import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, GET, POST, PUT }
 import { ROOM, type Core, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { bad, body, idParam, uidOf } from "../projects/access";
-import { DEFAULT_BOOK, say, sayPart, type PromptBook } from "../prompts/book";
+import { agentBook, DEFAULT_BOOK, say, sayPart, type PromptBook } from "../prompts/book";
 import { sayConnect, tidy } from "../prompts/connect";
 import { checkTarget, issuerSeesScope, scopeArg, scopeText } from "./access";
 import { gwJobQueued } from "../cloud-agent/gw-prefetch";
@@ -231,12 +231,13 @@ export async function deliverText(c: Site, g: CtxGrant, token: string, cause: Ha
   const gv = grantVars(g, workspace, await adapterFor(c.core, g.product));
   const listen = g.perms.includes("listen") && g.triggers.includes("mention");
   const others = ctxHearsMention(g) && (g.mention ?? CTX_MENTION_DEFAULT).mode !== "self";
-  const taskPart = g.task ? sayPart(c.core.prompts, CONNECT_PARTS_PROMPT, "task", { task: g.task }) : "";
+  const book = agentBook(c.core.prompts, g); // 按厂商取 (#2049)
+  const taskPart = g.task ? sayPart(book, CONNECT_PARTS_PROMPT, "task", { task: g.task }) : "";
   // 交接包 (#877, 切点 agent.handoff.inject): 新开对话的接入语里带一次, 不进桥接转发 (第 4 节第 9 条)
   const handoff = await handoffForPrompt(c.core, handoffOf, cause);
   // 知识库与引用规矩 (#972): 能读群的才给 (没有 read 查不了 hxaioa ctx kb); 桥接 (dispatch-bridge) 与自动接入, 重置都经这里
-  const kbGuide = g.perms.includes("read") ? say(c.core.prompts, KB_GUIDE_PROMPT) : "";
-  return tidy(say(c.core.prompts, DELIVER_PROMPT, { ...vars, handoff, name: g.name, base: baseOf(c.url), scope: scopeText(c.core, g.scope), token, install: CLI_INSTALL, roomId, workspace: workspace ? ON : "", listen: listen ? ON : "", others: others ? ON : "", mention: gv.mention ?? "", gateway: gv.gateway ?? "", archive: gv.archive ?? "", bridge: gv.bridge ?? "", taskPart, kbGuide }));
+  const kbGuide = g.perms.includes("read") ? say(book, KB_GUIDE_PROMPT) : "";
+  return tidy(say(book, DELIVER_PROMPT, { ...vars, handoff, name: g.name, base: baseOf(c.url), scope: scopeText(c.core, g.scope), token, install: CLI_INSTALL, roomId, workspace: workspace ? ON : "", listen: listen ? ON : "", others: others ? ON : "", mention: gv.mention ?? "", gateway: gv.gateway ?? "", archive: gv.archive ?? "", bridge: gv.bridge ?? "", taskPart, kbGuide }));
 }
 
 /** 选了网关账号 (#645): 接入说明由服务端经网关发过去, 对话记进授权目标; 送不到就收回刚发的令牌, 不留半条。 */
