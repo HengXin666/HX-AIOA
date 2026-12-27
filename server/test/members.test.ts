@@ -47,12 +47,31 @@ test("成员 ETag: 没变 304, 有人进群或改头像后失效 (#130)", async 
   const a = await call(t.core, ROOM_ROUTES, ownerWho, "GET", path());
   const same = await call(t.core, ROOM_ROUTES, ownerWho, "GET", path(), undefined, { "If-None-Match": a.etag! });
   assert.equal(same.status, 304);
+  t.people.set("u_00", { ...t.people.get("u_00")!, avatar: "new00000" });
   profileChanged(t.core, "u_00");
   const b = await call(t.core, ROOM_ROUTES, ownerWho, "GET", path(), undefined, { "If-None-Match": a.etag! });
   assert.equal(b.status, 200);
+  t.people.set("u_new", { ...t.people.get("u_00")!, id: "u_new", name: "u_new", display: "u_new" });
   t.rooms.add(CH, "u_new", "member");
   const c = await call(t.core, ROOM_ROUTES, ownerWho, "GET", path(), undefined, { "If-None-Match": b.etag! });
   assert.equal(c.status, 200);
+});
+
+test("成员 ETag 跟内容走: 人数与群资料版本没变但这一页变了 (账号才解析出来, 改昵称) 不回 304 (#29806)", async () => {
+  const t = setup(2);
+  const u01 = t.people.get("u_01")!;
+  t.people.delete("u_01"); // 冷唤醒那一下账号没解析出来: 这一页少一个人
+  const a = await call(t.core, ROOM_ROUTES, ownerWho, "GET", path());
+  assert.deepEqual((a.body.members as RoomMember[]).map((m) => m.id), [OWNER_UID, "u_00"]);
+  t.people.set("u_01", u01);
+  const b = await call(t.core, ROOM_ROUTES, ownerWho, "GET", path(), undefined, { "If-None-Match": a.etag! });
+  assert.equal(b.status, 200);
+  assert.deepEqual((b.body.members as RoomMember[]).map((m) => m.id), [OWNER_UID, "u_00", "u_01"]);
+  t.people.set("u_00", { ...t.people.get("u_00")!, display: "改了名" });
+  const c = await call(t.core, ROOM_ROUTES, ownerWho, "GET", path(), undefined, { "If-None-Match": b.etag! });
+  assert.equal(c.status, 200);
+  const d = await call(t.core, ROOM_ROUTES, ownerWho, "GET", path(), undefined, { "If-None-Match": c.etag! });
+  assert.equal(d.status, 304);
 });
 
 test("共同群 (#139): 子号之间取交集, 不含单聊; 主人与子号是子号在的群; 自己和 key 没有", async () => {
