@@ -1,7 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
 import kotlinx.coroutines.delay
-import org.json.JSONObject
 
 // 主人写直连 (#1737 v2 P3, 同协议 cloud-agent-direct.ts 的写操作): 发送 / 新开会话被上游 403 时换这个账号的出口再发, 最多 3 次 (协议 withDirectRotate);
 // 换完等新出口, 宽限内连不上或 5xx 同一 IP 退避重试; 最后抛上游原话加 "已自动换 IP N 次"
@@ -55,10 +54,4 @@ internal suspend fun <T> withDirectRotate(run: suspend () -> T, rotate: suspend 
             settledAt = System.currentTimeMillis()
         }
     }
-}
-
-/** 新建会话的回包 -> CaProject (同协议 normalizeNewProject)。 */
-internal fun newProjectOf(raw: JSONObject, title: String): CaProject {
-    val p = raw.optJSONObject("project") ?: JSONObject()
-    return CaProject(p.optString("id"), p.optString("kind").ifEmpty { "project" }, p.optString("title").ifEmpty { title })
 }
