@@ -8,6 +8,7 @@ import { api, fill } from "../../../core/auth";
 import { chats, textOf, type Message } from "../../../core/chats";
 import { shortTime } from "../../ChatList";
 import { agentStats, spanText, STAT_DAYS } from "../agent-stats";
+import { hintId } from "../reveal";
 import { ago } from "../agent-status";
 import { KitLoading } from "../../kit";
 
@@ -161,7 +162,10 @@ export function AgentRunsTab({ channel, a, now, onLeave }: { channel: string; a:
               k={shortTime(m.ts)}
               v={<span className="line-clamp-2">{textOf(m)}</span>}
               href={link("chat", channel, String(m.seq))}
-              onNav={onLeave}
+              onNav={() => {
+                hintId(m.seq, m.id);
+                onLeave();
+              }}
             />
           ))}
         </Section>
