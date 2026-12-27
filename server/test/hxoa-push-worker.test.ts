@@ -194,19 +194,24 @@ test("不带保活的 hxoad 也缓一拍: Hub 两次收到之间不超过约 150
   assert.equal(r.into.length, 2);
 });
 
-test("进 Hub 的推送按原因与连接记计量入口 (#23241): 冷实例 miss, 换步 changed, 旧 hxoad 不带保活 nokeep, 跨实例 unchained, 签名不对 sig", async () => {
+test("进 Hub 的推送按原因与连接记计量入口 (#23241): 冷实例 miss, 换步 step, 代理状态变 lane, 工作区名单变 ws, 旧 hxoad 不带保活 nokeep, 跨实例 unchained, 签名不对 sig", async () => {
   const r = await rig();
   const conn = r.conn.replace(/[^\w-]/g, "").slice(0, 8);
   const why = () => r.into.at(-1)!.key.match(/回落 (push_\w+) · (\S+)$/)?.slice(1);
   await r.send(kbeat(T0, [lane("1/3")]), T0);
   assert.deepEqual(why(), ["push_miss", conn]);
   await r.send(kbeat(T0 + MIN, [lane("2/3")]), T0 + MIN);
-  assert.deepEqual(why(), ["push_changed", conn]);
-  await r.send(kbeat(T0 + 4 * MIN, [lane("2/3")]), T0 + 4 * MIN);
+  assert.deepEqual(why(), ["push_step", conn], "只换步");
+  await r.send(kbeat(T0 + 2 * MIN, [{ ...lane("2/3"), state: "idle" }]), T0 + 2 * MIN);
+  assert.deepEqual(why(), ["push_lane", conn], "代理状态变了");
+  const ws2 = kbeat(T0 + 3 * MIN, [{ ...lane("2/3"), state: "idle" }]);
+  await r.send({ ...ws2, workspaces: [...ws2.workspaces, { id: "z9z9", name: "新库", tokens: 0, online: [] }] }, T0 + 3 * MIN);
+  assert.deepEqual(why(), ["push_ws", conn], "工作区名单变了");
+  await r.send(kbeat(T0 + 6 * MIN, [lane("2/3")]), T0 + 6 * MIN);
   assert.deepEqual(why(), ["push_unchained", conn]);
-  await r.send(beat(T0 + 5 * MIN, [lane("2/3")], ["c3d4"]), T0 + 5 * MIN);
-  await r.send(beat(T0 + 6 * MIN, [lane("2/3")], ["c3d4"]), T0 + 6 * MIN);
+  await r.send(beat(T0 + 7 * MIN, [lane("2/3")], ["c3d4"]), T0 + 7 * MIN);
+  await r.send(beat(T0 + 8 * MIN, [lane("2/3")], ["c3d4"]), T0 + 8 * MIN);
   assert.deepEqual(why(), ["push_nokeep", conn]);
-  await r.send(kbeat(T0 + 7 * MIN), T0 + 7 * MIN, { secret: "x".repeat(64) });
+  await r.send(kbeat(T0 + 9 * MIN), T0 + 9 * MIN, { secret: "x".repeat(64) });
   assert.deepEqual(why(), ["push_sig", conn]);
 });
