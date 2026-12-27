@@ -47,6 +47,11 @@ const EXTERNAL = [
   [/^\/api\/v1\/mail\/hx-email$/, "HX-Email 服务的投递钩子 (docs/features/mail.md), 调用方在仓外"],
   [/^\/api\/v1\/cf\/sql$/, "线上入口计量有调用 (routes-unused 2026-12-24 计 1 次), 调用方在仓外, 留"],
   [/^\/api\/v1\/chat-agent\/legacy-use$/, "旧入口退场的证据接口 (#1239 加), 线上计量有调用, 留到旧入口收完"],
+  // #1911 死接口核对 (线上计量 2026-12-26, hxaioa ctx cf --prev)
+  [/^\/api\/v1\/chats\/\{[^}]*\}\/turns\/\{[^}]*\}\/record$/, "线上计量 2026-12-26 有调用 (无标注), 仓里 Web 执行记录随 #1835 去掉, 调用方是旧版客户端, 在仓外"],
+  [/^\/api\/v1\/ctx\/workspaces\/fill$/, "服务端内部路径: Worker 代取各台状态后改写 pathname 交回 DO (server/src/ctx/workspaces.ts, #1590), 线上计量记在 · cli 名下"],
+  [/^\/api\/v1\/ctx\/overview\/token$/, "线上计量 2026-12-26 有调用 (· 接口, · 接口 curl), Agent 照 ops-agent.ts overview-token 直调, 调用方在仓外"],
+  [/^\/api\/v1\/ctx\/e2e-rooms\/\{[^}]*\}\/session$/, "线上计量 2026-12-26 有调用 (· 接口 curl), 调用方在仓外"],
 ];
 // 原脚本漏判, 人工核过有调用方的 (巡检 findings-2 第 1.3 节)
 const KNOWN = [
@@ -56,7 +61,14 @@ const KNOWN = [
   ["POST", "/api/v1/ctx/plugin-actions/{x}/{x}", "cli/src/plugin.mjs hxaioa plugin run 经 `${base}/${id}/${action}` 拼 (外接令牌)"],
 ];
 
-function brokenOf(CALL, routes) {
+// hxoad 读副本的路由 (协议 CTX_RELAY_*, 前缀 /v1/aioa): CLI 发 /api/v1/... 给 hxoad, 服务端没有不算断链
+export function relayPaths(VAL) {
+  const pre = VAL.CTX_RELAY_PREFIX;
+  if (!pre) return [];
+  return Object.entries(VAL).filter(([k, v]) => k.startsWith("CTX_RELAY_") && v.startsWith(`${pre}/`)).map(([, v]) => (VAL.API_V1 ?? "/api/v1") + v.slice(pre.length));
+}
+
+function brokenOf(CALL, routes, relays) {
   const paths = routes.map((r) => r.path).filter((p) => !p.startsWith("?"));
   const subs = paths.filter((p) => p.endsWith("/{sub}")).map((p) => p.slice(0, -6));
   const served = (cp0) => {
@@ -65,13 +77,15 @@ function brokenOf(CALL, routes) {
     return paths.some((rp) => matches(rp, cp)) || subs.some((s) => cp.startsWith(s)) || paths.some((rp) => norm(rp).startsWith(`${norm(cp)}/`));
   };
   const out = [];
+  const relay = [];
   for (const s of SIDES) {
     for (const [cp, locs] of CALL[s]) {
       const real = locs.filter((l) => !l.includes("~rel"));
-      if (real.length && /^\/api\/v1\/[A-Za-z0-9_\-/{}.]*$/.test(cp) && !served(cp)) out.push(`${s} ${cp} ${real.slice(0, 3).join(" ")}`);
+      if (!real.length || !/^\/api\/v1\/[A-Za-z0-9_\-/{}.]*$/.test(cp) || served(cp)) continue;
+      (relays.some((rp) => matches(rp, cp)) ? relay : out).push(`${s} ${cp} ${real.slice(0, 3).join(" ")}`);
     }
   }
-  return out;
+  return { out, relay };
 }
 
 function mechanismsOf(repo) {
@@ -106,7 +120,7 @@ export function twinsOf(routes) {
 }
 
 export function routeMetrics(repo) {
-  const { routes, CALL } = collect(repo);
+  const { routes, CALL, VAL } = collect(repo);
   const prepared = Object.fromEntries(SIDES.map((s) => [s, [...CALL[s]].map(([cp, locs]) => ({ cp, n: norm(cp), g: gluedRx(norm(cp)), locs }))]));
   for (const r of routes) {
     r.callers = {};
@@ -130,7 +144,7 @@ export function routeMetrics(repo) {
   // 仓外入口与人工核过有调用方的, 有 e2e 覆盖也不算 "只有 e2e"
   const vouched = (r) => EXTERNAL.some(([re]) => re.test(r.path)) || KNOWN.some(([m, p]) => m === r.method && norm(r.path) === p);
   const e2eOnly = toolsOnly.filter((r) => !vouched(r) && r.callers.tools.every((l) => /^tools\/e2e-/.test(l)));
-  const broken = brokenOf(CALL, routes);
+  const broken = brokenOf(CALL, routes, relayPaths(VAL));
   const mech = mechanismsOf(repo);
   const twins = twinsOf(routes);
   const coverage = Object.fromEntries(SIDES.map((s) => [s, routes.filter((r) => r.callers[s]).length]));
@@ -141,7 +155,7 @@ export function routeMetrics(repo) {
       total: { value: routes.length, how: "server/src 里 route()/r()/gh() 与 {method, path} 路由表条目, 加 14 条写死分发 (钩子正则, 旧接口, WS 升级, 健康检查, 文件直传, 网盘, 公开页); 路径按协议与服务端常量解析", files: new Set(routes.map((r) => r.file)).size, unresolved: unresolved.map(at), coverage, oneSide },
       dead: { value: dead.length, how: "web/android/cli/tools/agent 文档 五端都匹配不到调用方的路由 (模板匹配, 不分方法), 减去仓外与服务端签发入口 (写死分发与插件资源) 和人工核过的漏判", raw: raw.length, external: external.map(at), knownCallers: known.map(at), items: dead.map(at) },
       e2eOnly: { value: e2eOnly.length, how: "调用方只有 tools/e2e-*.mjs 的路由 (只有 tools 调用的总数另记 toolsOnly, 含探针 probe.mjs 这类产品脚本)", toolsOnly: toolsOnly.length, items: e2eOnly.map(at) },
-      broken: { value: broken.length, how: "调用方有, 服务端无: 调用方路径 (不算相对拼接) 匹配不到任何路由, 也不是 {sub} 或某路由前缀", items: broken },
+      broken: { value: broken.out.length, how: "调用方有, 服务端无: 调用方路径 (不算相对拼接) 匹配不到任何路由, 也不是 {sub} 或某路由前缀; 对得上协议 CTX_RELAY_* (hxoad 读副本, /v1/aioa 换成 /api/v1) 的由 hxoad 答, 单列 relay 不计入", relay: broken.relay, items: broken.out },
       mechanisms: { value: mech.helpers.length + mech.hand.length, how: "自己编路径正则的路由表助手 (签名 (method: string, path: string, ...), 附近有 new RegExp) 种数 (只包一层 route() 的记 wrappers), 加手写正则或常量比较分发 (new RegExp(`^${PATH_..}`), pathname === PATH_, new Set([PATH_..])) 处数", helpers: mech.helpers.length, wrappers: mech.wrappers.map((h) => `${h.file}:${h.line}`), handDispatch: mech.hand.length, objShapeFiles: mech.shapes.length, items: [...mech.helpers, ...mech.hand].map((h) => `${h.file}:${h.line}`) },
       agentNotRunOp: agentRouteMetric(repo, routes),
       twins: { value: twins.split.length, how: "/api/v1/ctx/<后缀> 与 /api/v1/chats/{群}/<后缀> 方法相同, 后缀模板相同的成对路由里, 两边处理函数不是同一个的对数 (同一文件挂同一个处理函数, 只换鉴权适配器的算共用, 记 shared)", pairs: twins.split.length + twins.shared.length, shared: twins.shared, items: twins.split },

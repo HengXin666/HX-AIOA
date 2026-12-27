@@ -12,7 +12,8 @@ import { diff, summary } from "./arch-patrol/report.mjs";
 import { Repo } from "./arch-patrol/repo.mjs";
 import { routeMetrics } from "./arch-patrol/routes.mjs";
 
-const SCHEMA = 1;
+// 2 (#1911): 断链认 hxoad 读副本, 死接口加仓外入口与安卓包装拼接, 产品代码排除生成物
+const SCHEMA = 2;
 // 每组的字段固定, 某组整个算不出来时这些键照样出现, 值为 null
 const GROUPS = {
   agent: [["productBranches", "kindBranches", "adapterRegistry"], (r) => ({ metrics: agentMetrics(r), notes: [] })],

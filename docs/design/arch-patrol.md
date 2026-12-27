@@ -22,13 +22,13 @@
 | `--root <目录>` | 扫别的副本 (默认当前目录) |
 | `--self-test` | 每条规则一个小样本断言 (`tools/arch-patrol/selftest.mjs`) |
 
-JSON 顶层: `meta` (`schema: 1`, 生成时间, git HEAD, 列文件方式), `metrics` (分组固定), `notes` (算不出的项写原因, 该项为 `null`)。文件列表用 `git ls-files --cached --others --exclude-standard`, 拿不到时遍历目录, 都跳过 `node_modules` `dist` 与生成物; "产品代码" 不含测试, 自测, mock, harness。
+JSON 顶层: `meta` (`schema: 2`, 生成时间, git HEAD, 列文件方式), `metrics` (分组固定), `notes` (算不出的项写原因, 该项为 `null`)。文件列表用 `git ls-files --cached --others --exclude-standard`, 拿不到时遍历目录, 都跳过 `node_modules` `dist`; "产品代码" 不含测试, 自测, mock, harness 与生成物 (`.gen.` 等, 是别处的副本, #1911)。
 
 ## 指标与测法
 
 | 字段 | 含义 | 测法 (完整一句见 JSON 的 `how`) |
 | --- | --- | --- |
-| `agent.productBranches` | 按产品 (Hark) 写死的分支 | src 去注释后按行数 `sessionViaOf(` `harkClassOf(` `isManual(` `MANUAL_PRODUCTS` `origin` 与 `"hark"` `hark_forbidden` `^hark_` 与 `via` 和 manual/gateway 比较; 去掉定义行与 import |
+| `agent.productBranches` | 按产品 (Hark) 写死的分支 | src 去注释后按行数 `sessionViaOf(` `harkClassOf(` `isManual(` `MANUAL_PRODUCTS` `origin` 与 `"hark"` `hark_forbidden` `^hark_` 与 `via` 和 manual/gateway 比较; 去掉定义行, import 与生成物 (三项 agent 指标都不扫 `.gen.`) |
 | `agent.kindBranches` | 按 Agent 种类写死的分支 | TS `(kind\|k) === "local\|cloud-user\|cloud-poll"` 与 `family ===` (只认看得到种类的文件, 不与上项重复); 安卓 main/java 的 `AgentKind.X` 与 `family == AgentFamily.` |
 | `agent.adapterRegistry` | 按产品多态的 adapter | `AgentAdapter` 接口 / 实现类 / `abstract class *Agent*` 个数 |
 | `aop.points` `aop.contracted` | 切点总数, 带协议契约的数与比例 | 协议 `AOP_POINTS`, 服务端 `GrantPoints`, CLI `POINT_*` 取并集; 契约 = 在 `AOP_POINTS` (含按域拆出的 `protocol/src/v1/aop-points-*.ts` 块) |
@@ -40,13 +40,15 @@ JSON 顶层: `meta` (`schema: 1`, 生成时间, git HEAD, 列文件方式), `met
 | `poll.android` | 安卓轮询 (粗计) | main 与 pages 下 `delay(` 参数含 POLL / REFRESH_MS / WATCH_MS / SAFETY_ / `every *` |
 | `poll.pluginEverySec` | 插件界面定时重取 | server/src 的 `everySec:` (不算 SDK 定义) |
 | `poll.serverAlarmUpstream` | 服务端盯上游 | `*_POLL_MS` `*_EVERY_MS` `TIMER_*FOLLOW*` 常量 + wrangler `crons` |
+| `routes.broken` 的 `relay` | hxoad 读副本的调用 (#1911) | CLI 发给 hxoad 的 `/api/v1/...`, 对得上协议 `CTX_RELAY_*` (`/v1/aioa` 换成 `/api/v1`) 的单列 `relay`, 不计入断链 |
+| `routes.dead` 的 `external` | 仓外入口 | `routes.mjs` 的 `EXTERNAL`: 线上计量有调用而调用方在仓外 (curl, 旧版客户端, 服务端内部改写路径), 每条写出处与日期; 安卓 `listOf(API) + segs` 包装, 全限定对象常量, `"/$X/..?q"` 字面量算调用方 |
 | `routes.*` | 路由可达性 | 移植自 `routes-audit.py`: 路由表 × 五端 (web, android, cli, tools, agent 文档) 模板匹配; `dead` 去掉写死分发入口与人工核过的漏判, `e2eOnly` 只有 `tools/e2e-*`, `broken` 调用方有服务端无, `mechanisms` 自编正则的助手 + 手写分发, `twins` ctx 与群侧同后缀成对; `agentNotRunOp` (#1168 第 2 块) Agent 专用路由 (`/ctx/` `/chat-agent/`) 里对得上 `ops-agent.ts` 某行 http, 条目却没带 op id 或仓里没有 `runOp` 的条数 (`tools/arch-patrol/routes-op.mjs`) |
 | `dup.cliWebSockets` | CLI 各写一套长连 | `cli/src` 含 `new WebSocket(` 的文件 |
 | `dup.legacyFiles` | 旧协议与一次性迁移 | src 下文件名含 legacy / compat / migrate |
 | `dup.pathConstCopies` | 手抄路径常量 | CLI 解析为 `/api` 的常量 + 安卓 `const val X = "api/v1…"`; 另记同协议值与安卓内部重复 |
 | `dup.pragmaTableInfo` | 加列惯用法 | server/src 含 `pragma_table_info` 的行 |
 | `dup.kernelPluginIdFiles` | 内核点名插件 | 引用协议 `*PLUGIN*` id 常量的 server/src 文件, 排除插件自有目录 |
-| `size.over500` `size.near500` | 规范 4.1 行数 | 代码文件换行数 >500 / 451-500 |
+| `size.over500` `size.near500` | 规范 4.1 行数 | 代码文件换行数 >500 / 451-500; 门禁 `tools/check-lines.mjs` 同口径, >500 按文件棘轮, 451-500 的个数记 `lines-ratchet.json` 的 `near` 只减不增 (#1911) |
 | `plugins.matrix` | 官方插件逐个 | views 数, 客户端点名文件数, 专属界面目录文件数, everySec, `INSERT OR REPLACE`, 共享, CLI, 清单 actions |
 
 ## 每轮怎么比
