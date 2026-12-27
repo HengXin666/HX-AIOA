@@ -93,5 +93,25 @@ export function selfTest({ DIRECT, compare, listed, rewrite, scan }) {
     ...["server/src/z.mts", "server/src/z.cts", "client/web/src/agentgui/z.ts"].map((f) => [`${f} 里的直调也数`, scan([f], () => 'import { fires } from "./ctx/service";\nfires(a);').calls.fires[f] === 1]),
     ["类型声明与 .test.mts 不算行为", errs(tree({ "client/web/src/agentgui/x.d.ts": "", "server/src/x.test.mts": "" })).length === 0],
     ["--write 会往下收", w(tree({ "server/src/a.ts": "" })).out.calls.AGENT_KINDS["server/src/a.ts"] === undefined],
+    ...idCases(tree, scan, compare, base),
+  ];
+}
+
+// 内核点名插件 id (#1912): 插件自有目录以外引用协议插件 id 常量的 server/src 文件只减不增, 每个写理由
+function idCases(tree, scan, compare, base) {
+  const proto = { "protocol/src/v1/p.ts": 'export const TODO_PLUGIN = "hengxin666.todo";' };
+  const ref = 'import { TODO_PLUGIN } from "@hx-aioa/protocol";\nf(TODO_PLUGIN);';
+  const named = { ...proto, "server/src/k.ts": ref, "server/src/todo/own.ts": ref, "server/src/plugins/todo-x.ts": ref, "server/src/c.ts": "// TODO_PLUGIN 只在注释里" };
+  const run = (extra, pr) => {
+    const t = tree({ ...named, ...extra });
+    return compare(base, pr ?? base, scan(t.files, t.read), new Set(t.files));
+  };
+  const why = (ids) => ({ ...base, pluginIds: ids });
+  return [
+    ["点名插件 id 的内核文件只数插件自有目录以外, 注释不算", JSON.stringify(scan(tree(named).files, tree(named).read).ids) === '["server/src/k.ts"]'],
+    ["没登记理由拦下", run({}).errors.some((e) => e.includes("server/src/k.ts") && e.includes("pluginIds"))],
+    ["写了理由放过, base 没登记的交主人放行", (() => { const t = tree(named); const r = compare(why({}), why({ "server/src/k.ts": "登记表" }), scan(t.files, t.read), new Set(t.files)); return !r.errors.some((e) => e.includes("pluginIds")) && r.review.some((x) => x.includes("server/src/k.ts")); })()],
+    ["base 已登记同一理由不再要放行", (() => { const b = why({ "server/src/k.ts": "登记表" }); const t = tree(named); const r = compare(b, b, scan(t.files, t.read), new Set(t.files)); return !r.errors.some((e) => e.includes("pluginIds")) && !r.review.some((x) => x.includes("点名")); })()],
+    ["不再点名的提示删掉", run({ "server/src/k.ts": "" }, why({ "server/src/k.ts": "登记表" })).notes.some((n) => n.includes("server/src/k.ts"))],
   ];
 }

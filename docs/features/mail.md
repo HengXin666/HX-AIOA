@@ -77,6 +77,7 @@ HX-Email → 设置 → 通知 → Webhook:
 - `GET /api/v1/mail?category=&vendor=&account=&q=&before=&limit=`: 按时间倒序, `q` 匹配主题与发件地址, `before` 为上一页最后一封的 `ts`, 返回 `{ messages, more }` (不带内联 HTML)
 - `GET /api/v1/mail/{id}/body`: 完整正文 `{ html }`, 纯文本已转成可显示的 HTML; 没有完整正文的信返回 404
 - `GET /api/v1/mail/facets`: `{ categories, vendors, accounts }`, 每项 `{ key, count, last }`
+- Agent 动作 (#1912, `hxaioa plugin run hengxin666.mail <动作>`): `list` (同上的筛选入参), `facets`, `read` (摘要加完整正文, 短信只有摘要), `remove` (写); 读给主人与主人账号下带 `events:read` 的 key, 删只给主人本人, 见 [api/plugins.md](../api/plugins.md)
 
 ## 厂商与分类
 

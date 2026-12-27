@@ -12,8 +12,9 @@ import { TranslateStore } from "./translate/store";
 import { applyDefaultOn, forgetAccount, pluginParts, retireDev } from "./plugins/seed";
 import { runTimer } from "./timer-jobs";
 import { DurableObject } from "cloudflare:workers";
-import { HXOA_PLUGIN } from "@hx-aioa/protocol";
+import { CAP_WORKSPACE_LINK } from "@hx-aioa/protocol";
 import type { HxoaHub } from "./hxoa/plugin";
+import { capOf } from "./plugins/caps";
 import type { WatchOp } from "./hxoa/watch-core";
 import {
   ACCESS_PREFIX,
@@ -372,7 +373,7 @@ export class Hub extends DurableObject<Env> {
   // RPC (cron 每 30 分钟): CF 额度检查与各服务端插件的定时任务合成一次 DO 请求
   // RPC (HxoaWatcher, #1080): 外包出去的 hxoa 提醒一轮里真有事 (要提醒, 断线状态变了) 才叫到这里
   async hxoaWatch(ops: WatchOp[]): Promise<void> {
-    await (this.core.l2a.get(HXOA_PLUGIN) as HxoaHub).applyWatch(ops);
+    await capOf<HxoaHub>(this.core, CAP_WORKSPACE_LINK)?.applyWatch(ops);
   }
 
   async halfHourly(): Promise<string> {

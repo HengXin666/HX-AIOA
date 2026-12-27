@@ -1,5 +1,6 @@
-import { CLOUD_AGENT_PLUGIN, CTX_SCOPE_KINDS, CTX_SCOPE_KIND_LABEL, CTX_TOPIC_LABEL, DOMAIN_TARGET_PREFIX, connectGateway, connectRoute, type AgentKind, type AgentMode, type CtxGrant, type CtxGrantTarget, type CtxScope } from "@hx-aioa/protocol";
+import { CAP_AGENT_GATEWAY, CTX_SCOPE_KINDS, CTX_SCOPE_KIND_LABEL, CTX_TOPIC_LABEL, DOMAIN_TARGET_PREFIX, connectGateway, connectRoute, type AgentKind, type AgentMode, type CtxGrant, type CtxGrantTarget, type CtxScope } from "@hx-aioa/protocol";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
+import { capOn } from "../plugins/caps";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
 import { ERR_CTX_SCOPE, ERR_SCOPE_READ_OFF, ERR_TARGET_KIND, ERR_TARGET_SHAPE, scopeLeak } from "./constants";
@@ -56,8 +57,9 @@ export function inScope(core: Core, scope: CtxScope, channel: string): boolean {
 export async function checkTarget(core: Core, uid: string, kind: AgentKind, v: unknown, mode?: AgentMode): Promise<CtxGrantTarget | undefined> {
   const target = targetArg(kind, v, mode);
   if (!target) return target;
-  if (!core.l2a.on(CLOUD_AGENT_PLUGIN, uid)) throw new ApiFail(403, "forbidden", "没有云 Agent 网关");
-  const svc = (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(uid);
+  const hub = capOn<CloudAgentHub>(core, CAP_AGENT_GATEWAY, uid);
+  if (!hub) throw new ApiFail(403, "forbidden", "没有云 Agent 网关");
+  const svc = hub.of(uid);
   if (!(await svc.list()).some((g) => g.id === target.gateway)) throw new ApiFail(403, "forbidden", "网关不属于你");
   const ws = await svc.workspace(target.gateway);
   const agent = ws.agents.find((a) => a.id === target.agentId);

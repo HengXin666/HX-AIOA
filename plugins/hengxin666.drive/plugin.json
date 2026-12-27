@@ -2,7 +2,7 @@
   "id": "hengxin666.drive",
   "name": "网盘",
   "summary": "资源下的 网盘 入口: 文件, 传输与预览; 成员只看得到主人授权的文件夹。停用后资源下不再显示网盘。",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "icon": "hard-drive",
   "category": [
     "工具"
@@ -18,7 +18,7 @@
     "title": "网盘"
   },
   "api": "2",
-  "server": false,
+  "server": true,
   "tenancy": {
     "audience": "all",
     "data": "own"
@@ -44,6 +44,62 @@
         "host": "res.drive",
         "title": "网盘",
         "order": 40
+      }
+    ],
+    "actions": [
+      {
+        "id": "hengxin666.drive.list",
+        "title": "列文件",
+        "summary": "列网盘里一个文件夹的文件与子文件夹 (子号只看得到主人授权的文件夹)",
+        "input": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "网盘内路径, 默认 /"
+            }
+          }
+        }
+      },
+      {
+        "id": "hengxin666.drive.search",
+        "title": "搜文件",
+        "summary": "按名字搜网盘里的文件与文件夹, 带各自路径",
+        "input": {
+          "type": "object",
+          "properties": {
+            "q": {
+              "type": "string",
+              "description": "搜索词, 1 到 100 字"
+            }
+          },
+          "required": [
+            "q"
+          ]
+        }
+      },
+      {
+        "id": "hengxin666.drive.stats",
+        "title": "网盘用量",
+        "summary": "文件数, 文件夹数与占用字节"
+      },
+      {
+        "id": "hengxin666.drive.mkdir",
+        "title": "新建文件夹",
+        "summary": "按网盘内路径新建文件夹",
+        "write": true,
+        "input": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "网盘内路径, 如 /资料/2026"
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
       }
     ]
   }

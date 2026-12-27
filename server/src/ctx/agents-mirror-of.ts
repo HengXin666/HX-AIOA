@@ -1,6 +1,7 @@
-import { CLOUD_AGENT_PLUGIN, bridgeGrantOf, type AgentsMirror, type CtxGrant, type CtxRelayAgents, type CtxRelayAgentsGw } from "@hx-aioa/protocol";
+import { CAP_AGENT_GATEWAY, bridgeGrantOf, type AgentsMirror, type CtxGrant, type CtxRelayAgents, type CtxRelayAgentsGw } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
+import { capOn } from "../plugins/caps";
 import { bookMirror } from "../cloud-agent/quota-known";
 import { PREFIX } from "../cloud-agent/service";
 import type { Core } from "../core";
@@ -17,8 +18,9 @@ export type Frame = Omit<CtxRelayAgents, "ts">;
 
 /** 这把令牌此刻的人员池镜像; 不能调度 (没 dispatch, 颁发人没开云 Agent 插件) 给 null。 */
 export async function agentsMirrorOf(core: Core, g: CtxGrant, now = Date.now()): Promise<Frame> {
-  if (!g.perms.includes(PERM) || !core.l2a?.on(CLOUD_AGENT_PLUGIN, g.uid)) return { t: "ctx_relay_agents", mirror: null };
-  const svc = (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(g.uid);
+  const hub = g.perms.includes(PERM) ? capOn<CloudAgentHub>(core, CAP_AGENT_GATEWAY, g.uid) : undefined;
+  if (!hub) return { t: "ctx_relay_agents", mirror: null };
+  const svc = hub.of(g.uid);
   const list = await svc.list();
   const gw: CtxRelayAgentsGw[] = [];
   const runs: AgentsMirror["runs"] = {};

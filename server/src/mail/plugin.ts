@@ -1,6 +1,7 @@
 import { MAIL_CHANNEL, MAIL_PLUGIN } from "@hx-aioa/protocol";
 import manifest from "../../../plugins/hengxin666.mail/plugin.json";
 import { defineServerPlugin, type PluginRoute } from "../plugins/sdk/types";
+import { MAIL_ACTIONS } from "./actions";
 import { MAIL_ROUTES } from "./api";
 import { mailNet } from "./icon";
 import { applyRules, MAIL_RULE_ROUTES } from "./rules";
@@ -19,6 +20,7 @@ export const mailPlugin = defineServerPlugin({
   manifest,
   create: (ctx) => (mailNet.use(ctx.fetch), new MailService(ctx.env.TEMP_MAIL_DB, ctx.sql, ctx.core, ctx.timers)),
   routes: (): PluginRoute[] => [...MAIL_ROUTES, ...MAIL_RULE_ROUTES],
+  actions: MAIL_ACTIONS,
   aspects: {
     "ingest.mail": async (svc, jp, next, ctx) => {
       const { dedupe } = jp.input;

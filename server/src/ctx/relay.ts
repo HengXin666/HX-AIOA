@@ -1,7 +1,8 @@
-import { CTX_RELAY_TTL_S, CTX_STREAM_Q, HXOA_PLUGIN, HXOA_RELAY_RO_SINCE, hxoaAtLeast, type CtxGrant, type CtxRelayHost, type CtxRelayReply, type CtxStreamFilter } from "@hx-aioa/protocol";
+import { CAP_WORKSPACE_LINK, CTX_RELAY_TTL_S, CTX_STREAM_Q, HXOA_RELAY_RO_SINCE, hxoaAtLeast, type CtxGrant, type CtxRelayHost, type CtxRelayReply, type CtxStreamFilter } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import type { Core } from "../core";
 import type { HxoaHub } from "../hxoa/plugin";
+import { capOn } from "../plugins/caps";
 import { HXOA_WS_TAG_PREFIX } from "../hxoa/push-live";
 import type { Attachment } from "../sockets";
 import { ApiFail, json } from "../http";
@@ -22,8 +23,8 @@ const RELAY_UNSURE_TTL_S = 600;
 
 /** 颁发人推送已登记总览公钥的 hxoad (同总览直连的主机口径), 带最近心跳报的版本; hxoa 插件没开给空。 */
 function issuerConns(core: Core, g: CtxGrant): (CtxRelayHost & { server: string })[] {
-  if (!core.l2a?.on(HXOA_PLUGIN)) return [];
-  const hub = core.l2a.get(HXOA_PLUGIN) as HxoaHub;
+  const hub = capOn<HxoaHub>(core, CAP_WORKSPACE_LINK);
+  if (!hub) return [];
   return hub
     .of(g.uid)
     .bases()
@@ -56,8 +57,8 @@ const ERR_RELAY_WS = "relay 只走 WS";
 
 /** 读副本连接带 hxoa=<接入 id> 且那条推送登记归颁发人时, 打标签与附件让 Hub 按这条 WS 判 hxoad 在线 (#1426); 不合就当没带, 不报错。 */
 export function relayHxoa(core: Core, g: CtxGrant, conn: string | null): { tags: string[]; att?: Partial<Attachment> } {
-  if (!conn || !core.l2a?.on(HXOA_PLUGIN, g.uid)) return { tags: [] };
-  const hub = core.l2a.get(HXOA_PLUGIN) as HxoaHub;
+  const hub = conn ? capOn<HxoaHub>(core, CAP_WORKSPACE_LINK, g.uid) : undefined;
+  if (!conn || !hub) return { tags: [] };
   if (hub.push.get(conn)?.u !== g.uid) return { tags: [] };
   return { tags: [HXOA_WS_TAG_PREFIX + conn], att: { hxoa: conn } };
 }

@@ -1439,7 +1439,7 @@
       "id": "hengxin666.hosts",
       "name": "主机",
       "summary": "资源下的 主机, 终端, Docker 入口: 主机经探针上报指标; 终端与 Docker 经探针长连, 只给主人。停用后资源下不再显示这三项。",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "HengXin666",
       "icon": "monitor",
       "tags": [
@@ -1467,7 +1467,7 @@
         "id": "hengxin666.hosts",
         "name": "主机",
         "summary": "资源下的 主机, 终端, Docker 入口: 主机经探针上报指标; 终端与 Docker 经探针长连, 只给主人。停用后资源下不再显示这三项。",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "icon": "monitor",
         "category": [
           "工具"
@@ -1484,7 +1484,7 @@
           "title": "主机"
         },
         "api": "2",
-        "server": false,
+        "server": true,
         "tenancy": {
           "audience": "all",
           "data": "own"
@@ -1525,6 +1525,27 @@
               "title": "Docker",
               "order": 60
             }
+          ],
+          "actions": [
+            {
+              "id": "hengxin666.hosts.list",
+              "title": "列主机",
+              "summary": "探针上报的主机卡片: 在线与否, 系统信息, 最近一次指标"
+            },
+            {
+              "id": "hengxin666.hosts.metrics",
+              "title": "主机指标",
+              "summary": "主机最新一次上报的指标; 不给主机时给全部主机",
+              "input": {
+                "type": "object",
+                "properties": {
+                  "subject": {
+                    "type": "string",
+                    "description": "主机标识 (列主机返回的 subject)"
+                  }
+                }
+              }
+            }
           ]
         }
       }
@@ -1533,7 +1554,7 @@
       "id": "hengxin666.drive",
       "name": "网盘",
       "summary": "资源下的 网盘 入口: 文件, 传输与预览; 成员只看得到主人授权的文件夹。停用后资源下不再显示网盘。",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "HengXin666",
       "icon": "hard-drive",
       "tags": [
@@ -1560,7 +1581,7 @@
         "id": "hengxin666.drive",
         "name": "网盘",
         "summary": "资源下的 网盘 入口: 文件, 传输与预览; 成员只看得到主人授权的文件夹。停用后资源下不再显示网盘。",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "icon": "hard-drive",
         "category": [
           "工具"
@@ -1576,7 +1597,7 @@
           "title": "网盘"
         },
         "api": "2",
-        "server": false,
+        "server": true,
         "tenancy": {
           "audience": "all",
           "data": "own"
@@ -1603,6 +1624,62 @@
               "title": "网盘",
               "order": 40
             }
+          ],
+          "actions": [
+            {
+              "id": "hengxin666.drive.list",
+              "title": "列文件",
+              "summary": "列网盘里一个文件夹的文件与子文件夹 (子号只看得到主人授权的文件夹)",
+              "input": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "网盘内路径, 默认 /"
+                  }
+                }
+              }
+            },
+            {
+              "id": "hengxin666.drive.search",
+              "title": "搜文件",
+              "summary": "按名字搜网盘里的文件与文件夹, 带各自路径",
+              "input": {
+                "type": "object",
+                "properties": {
+                  "q": {
+                    "type": "string",
+                    "description": "搜索词, 1 到 100 字"
+                  }
+                },
+                "required": [
+                  "q"
+                ]
+              }
+            },
+            {
+              "id": "hengxin666.drive.stats",
+              "title": "网盘用量",
+              "summary": "文件数, 文件夹数与占用字节"
+            },
+            {
+              "id": "hengxin666.drive.mkdir",
+              "title": "新建文件夹",
+              "summary": "按网盘内路径新建文件夹",
+              "write": true,
+              "input": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "网盘内路径, 如 /资料/2026"
+                  }
+                },
+                "required": [
+                  "path"
+                ]
+              }
+            }
           ]
         }
       }
@@ -1612,7 +1689,7 @@
       "name": "邮件",
       "summary": "邮件群的列表索引, 按厂商 / 账号 / 分类筛选计数, 显示偏好与自动转发规则; 索引放临时邮箱的 D1, 不占 Hub 的写额度。收信, 验证码提取, 冒充判断与推送在内核, 停用后照常收信, 只是邮件页没有列表与筛选。",
       "author": "HengXin666",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "icon": "mail",
       "tags": [
         "邮件",
@@ -1637,7 +1714,7 @@
         "id": "hengxin666.mail",
         "name": "邮件",
         "summary": "邮件群的列表索引, 按厂商 / 账号 / 分类筛选计数, 显示偏好与自动转发规则; 索引放临时邮箱的 D1, 不占 Hub 的写额度。收信, 验证码提取, 冒充判断与推送在内核, 停用后照常收信, 只是邮件页没有列表与筛选。",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "icon": "mail",
         "category": [
           "工具",
@@ -1673,7 +1750,85 @@
         "listens": [
           "core.chat.deleted",
           "core.chat.cleared"
-        ]
+        ],
+        "contributes": {
+          "actions": [
+            {
+              "id": "hengxin666.mail.list",
+              "title": "列邮件",
+              "summary": "最近的邮件摘要 (新的在前), 可按发件方, 收件账号, 分类, 关键词筛",
+              "input": {
+                "type": "object",
+                "properties": {
+                  "limit": {
+                    "type": "integer",
+                    "description": "条数, 默认 50, 最多 200"
+                  },
+                  "vendor": {
+                    "type": "string",
+                    "description": "发件方 (邮件筛选项里的 vendors)"
+                  },
+                  "account": {
+                    "type": "string",
+                    "description": "收件账号 (筛选项里的 accounts)"
+                  },
+                  "category": {
+                    "type": "string",
+                    "description": "分类 (筛选项里的 categories)"
+                  },
+                  "before": {
+                    "type": "integer",
+                    "description": "翻页: 只要这个时间 (毫秒) 之前的"
+                  },
+                  "q": {
+                    "type": "string",
+                    "description": "关键词, 匹配主题与发件地址"
+                  }
+                }
+              }
+            },
+            {
+              "id": "hengxin666.mail.facets",
+              "title": "邮件筛选项",
+              "summary": "按发件方, 收件账号, 分类分组的封数与最近时间"
+            },
+            {
+              "id": "hengxin666.mail.read",
+              "title": "读一封",
+              "summary": "一封邮件的摘要与完整正文 (HTML)",
+              "input": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "邮件 id (列邮件返回的 id)"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            },
+            {
+              "id": "hengxin666.mail.remove",
+              "title": "删一封",
+              "summary": "删掉一封邮件 (只限存在邮件插件里的新信)",
+              "write": true,
+              "input": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "邮件 id"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
       }
     }
   ]
