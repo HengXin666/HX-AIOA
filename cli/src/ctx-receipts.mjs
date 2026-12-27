@@ -48,3 +48,6 @@ export const RECEIPTS_SUB = {
     out(receiptsText(r));
   },
 };
+
+// 无人干活对账送达簿 (#1918) 与回执监听同属桥接观测命令, 经这里一起交给 ctx.mjs
+export { IDLE_SUB, IDLE_USAGE } from "./ctx-idle.mjs";

@@ -6,7 +6,7 @@ export type IdleBoard = Pick<BoardItem, "id" | "title" | "state" | "who" | "upda
 // dispatchers: 群 -> 有调度权限的令牌 id; leadRoom: 看板派活方令牌 id -> 它所在的群; closed: 已关闭或已合入的 GitHub issue / PR (owner/repo#n, 小写)
 export type IdlePoints = {
   "ctx.idle.scan": { in: { uid: string; now: number }; out: CtxIdleScan };
-  "ctx.idle.alert": { in: { uid: string; room: string; to: string[]; items: CtxIdleItem[]; text: string }; out: { sent: boolean } };
+  "ctx.idle.alert": { in: { uid: string; room: string; to: string[]; items: CtxIdleItem[]; text: string }; out: { sent: boolean; seq?: number } };
 };
 export type IdleFacts = { now: number; topics: IdleTopic[]; bridges: CtxAgentBridge[]; fails: DispatchFailRow[]; board: IdleBoard[]; closed: ReadonlySet<string>; dispatchers: ReadonlyMap<string, string[]>; leadRoom: ReadonlyMap<string, string> };
 
@@ -16,6 +16,7 @@ const NO_AGENT = "议题里没有接入的 Agent";
 const NO_JOIN = "接入说明送达后没报到";
 // #1853 d9: 无人干活的议题后面列群里空闲的接入, 最多这么多个; 只摆清谁空闲, 由派活的人点名, 不自动派
 export const IDLE_SPARE_MAX = 5;
+const SPARE_KEY = ":可点名";
 
 /** GitHub issue / PR 链接的键 owner/repo#n (小写); 别的链接给 null。 */
 export function ghKey(url: string): string | null {
@@ -63,7 +64,9 @@ export function idleJudge(f: IdleFacts): CtxIdleScan {
     const fails = f.fails.filter((r) => r.room === t.room && r.topic === t.id && f.now - r.at < IDLE_FAIL_RECENT_MS).map((r) => `${r.name} ${DISPATCH_FAIL_LABEL[r.kind]}`);
     const why = [...new Set([...mine.map(stateText), ...fails])];
     const reason = why.length ? why.join("; ") : NO_AGENT;
-    items.push({ key: `idle:${t.id}:${reason}`, kind: "idle", ...at, text: `${head} ${ago(f.now, last)}没人在干活: ${reason}${spareText(f.bridges, t.room, t.id)}` });
+    const spare = spareText(f.bridges, t.room, t.id);
+    // 有无可点名进键, 名单本身不进 (#1918): 部署前提醒过的同一卡点不再吞掉带可点名的新提醒, 名单换人也不刷屏
+    items.push({ key: `idle:${t.id}:${reason}${spare ? SPARE_KEY : ""}`, kind: "idle", ...at, text: `${head} ${ago(f.now, last)}没人在干活: ${reason}${spare}` });
   }
   for (const r of f.board) {
     const room = r.leadId ? f.leadRoom.get(r.leadId) : undefined;
@@ -75,7 +78,7 @@ export function idleJudge(f: IdleFacts): CtxIdleScan {
     items.push({ key: `board:${r.id}`, kind: "board", room, to: [ctxMention(r.leadId)], text: `看板「${r.title}」挂着进行中, 负责人 ${r.who} 已空闲 ${ago(f.now, last)}` });
   }
   const idleAll = !f.bridges.some((b) => b.state === "working") && items.some((i) => i.kind !== "close");
-  return { items: items.filter((i) => i.to.length), idleAll };
+  return { items: items.filter((i) => i.to.length), idleAll, noTo: items.filter((i) => !i.to.length) };
 }
 
 /** 去重: IDLE_REPEAT_MS 内提醒过的同一键不再送; 返回这次要送的与要存的记录 (过期的删掉)。 */
