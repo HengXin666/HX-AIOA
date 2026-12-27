@@ -94,7 +94,7 @@ test("#1853 取消重开 (reconnect) 不复用; 在干与报到时限内待报�
   await t.issue("服务端开发-小统", "b1", TOPIC, { joined: NOW - 600_000 });
   assert.equal(topicHeldAll(t.core, ISSUER, req("b9"))[0]?.b.name, "服务端开发-小统", "空闲优先");
   const u = setup();
-  await u.issue("前端开发-小界", "b3", TOPIC, { delivered: NOW - 60_000 });
+  await u.issue("前端开发-小界", "b3", TOPIC, { delivered: NOW - 60_000, anchor: "p_b3" }); // #2107 直送记下了接入说明的对话
   assert.equal(topicHeldAll(u.core, ISSUER, req("b9"))[0]?.b.state, "pending");
   const v = setup();
   await v.issue("前端开发-老接", "b4", TOPIC, { joined: NOW - 600_000, workspace: undefined });

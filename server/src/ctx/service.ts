@@ -1,5 +1,6 @@
 import { CTX_BRIDGE_SLOTS, bridgeLastAt, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
 import { initLead, noteInited, withInit } from "./bridge-init";
+import { assertAnchored, offAnchorReason } from "./bridge-anchor";
 import { hopOf, senderUid } from "../bots";
 import { eventText } from "../event-text";
 import type { Core } from "../core";
@@ -137,8 +138,7 @@ export class CtxService {
   async forward(x: { grant: CtxGrant; channel: string; seq: number; by: string; text: string; files?: FileRef[]; fresh?: boolean }): Promise<{ handled: boolean; messageId?: string }> {
     const { grant: g, grant: { target: t } } = x;
     if (!t) return { handled: false };
-    const core = this.core();
-    const own = ownSessions(g);
+    const core = this.core(), own = ownSessions(g);
     const row: Bridge = { gid: g.id, seq: x.seq, room: x.channel, gateway: t.gateway, mid: "", state: "forwarded", reason: "", at: Date.now(), done: 0 };
     const was = this.store.bridgeOf(g.id, x.seq)?.state;
     // 判坑位到占坑之间不让同一把令牌的别的转发插进来, 免得同时放过第 4 个
@@ -153,8 +153,7 @@ export class CtxService {
       await this.requeue(g); await syncBridge(core, this.store); // 排队的登记行 (#1869) 存进 VPS
       return { handled: true };
     }
-    const u = core.users.get(x.by);
-    const name = await botName(core, g, x.channel);
+    const u = core.users.get(x.by), name = await botName(core, g, x.channel);
     const { media, marks } = await mediaOf(core.files, x.files ?? []);
     // 结构化 @ (mentions) 里除了它还有别人, 正文原样转 (谁 @ 了谁它要看得到)
     const others = ((await core.store.bySeq(x.seq))?.mentions ?? []).some((m) => m !== ctxMention(g.id));
@@ -174,6 +173,7 @@ export class CtxService {
     const text = withInit(lead, say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope, scene, topic: await forwardTopic(core, x.seq) }));
     const off = this.sending.add({ g, b: row, gateway: t.gateway, ...(to.accountId ? { accountId: to.accountId } : {}) });
     try {
+      assertAnchored(core, g, to); // #2107 直送过接入说明的群范围桥接只进那个对话, 别的对话 (新开的, 换过议题的) 不发, 标需重接
       const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...to, title: own ? `${g.name}${SESSION_TITLE_SEP}${room}` : g.name, text, ...(media.length ? { media } : {}), bridge: true });
       if (init && out.projectId && (!x.fresh || own)) this.store.opened(g, own ? x.channel : null, { accountId: out.accountId ?? to.accountId!, projectId: out.projectId });
       this.store.bridge({ ...row, mid: out.messageId ?? "" }); noteInited(core, g.id, lead, out.projectId ?? to.projectId, to.accountId);
@@ -183,7 +183,7 @@ export class CtxService {
       return { handled: true, ...(out.messageId ? { messageId: out.messageId } : {}) };
     } catch (e) {
       console.warn("桥接转发失败:", e);
-      this.store.bridge({ ...row, state: "failed", reason: bridgeFailReason("sendFail", e instanceof Error ? e.message : String(e)), done: Date.now() });
+      this.store.bridge({ ...row, state: "failed", reason: offAnchorReason(e) ?? bridgeFailReason("sendFail", e instanceof Error ? e.message : String(e)), done: Date.now() });
       this.told(row);
       const fail = opFail(e);
       // 上游说额度用完 (402, usage limit, #1266): 记下, 人员池与派活不再选它

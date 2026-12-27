@@ -7,6 +7,7 @@ import { bad, body, idParam, uidOf } from "../projects/access";
 import { roleIn } from "../room-access";
 import { topicNote } from "../topic/service";
 import { revokeGrant } from "./grant-points";
+import { anchored } from "./bridge-anchor";
 import { aop } from "../aop/run";
 import { pushBots } from "./mention";
 import { errCtxPermMissing, ERR_CTX_RELEASE_ACTION, ERR_CTX_RELEASE_SCOPE, ERR_CTX_RELEASE_WHO } from "./constants";
@@ -46,11 +47,11 @@ async function releaseAs(core: Core, uid: string, g: CtxGrant | undefined, act: 
   return { action, ...(revoked !== undefined ? { revoked } : {}) };
 }
 
-/** 回到群里: 范围去掉议题, 记下谁何时从哪个议题放的; 清掉记下的上游对话, 下一次 @ 在同一网关账号下新开。 */
+/** 回到群里: 范围去掉议题, 记下谁何时从哪个议题放的; 直送过接入说明的留在那个对话 (#2107, 新对话会被拒接), 其余清掉记下的上游对话, 下一次 @ 在同一网关账号下新开。 */
 function backToRoom(core: Core, g: CtxGrant, by: string, now = Date.now()): void {
   const s = g.scope as Extract<CtxGrant["scope"], { kind: "room" }>;
   const { projectId: _old, ...target } = g.target ?? ({} as NonNullable<CtxGrant["target"]>);
-  core.ctx.store.update({ ...g, scope: { kind: "room", channel: s.channel }, released: { by, at: now, topic: s.topic! }, ...(g.target ? { target } : {}) });
+  core.ctx.store.update({ ...g, scope: { kind: "room", channel: s.channel }, released: { by, at: now, topic: s.topic! }, ...(g.target ? { target: anchored(g) ? g.target : target } : {}) });
   core.ctx.store.dropSessions(g.id);
   pushBots(core, [g]); // 放回群里: 各端就地换在读 (#1913)
 }

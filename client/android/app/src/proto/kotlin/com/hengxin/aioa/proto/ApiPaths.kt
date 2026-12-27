@@ -113,6 +113,7 @@ object ApiPaths {
     const val PATH_CTX = "api/v1/ctx"
     const val PATH_CTX_AGENT = "api/v1/ctx/agents/{gateway}/{agentId}"
     const val PATH_CTX_AGENTS = "api/v1/ctx/agents"
+    const val PATH_CTX_AGENTS_STALE = "api/v1/ctx/agents/stale"
     const val PATH_CTX_BOARD = "api/v1/ctx/board"
     const val PATH_CTX_BRIDGES = "api/v1/ctx/bridges"
     const val PATH_CTX_BUNDLE = "api/v1/ctx/bundle/{seq}"
