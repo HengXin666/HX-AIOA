@@ -22,7 +22,7 @@ import type { DispatchPoints } from "./dispatch-points";
 import type { IdlePoints } from "./idle-watch";
 import { pruneReceiptDue } from "./receipt";
 import { pruneGoneOwners } from "./store-gone";
-import { pushBots } from "./bots-push";
+import { pushBots } from "./mention";
 
 // 服务端切点的入参与结果类型 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面
 // 契约 (subject / reach / 每字段种类) 在协议 AOP_POINTS, 链由切点运行时 aop.run 组 (server/src/aop/run.ts, #578 P1 #1168)

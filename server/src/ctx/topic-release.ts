@@ -8,7 +8,7 @@ import { roleIn } from "../room-access";
 import { topicNote } from "../topic/service";
 import { revokeGrant } from "./grant-points";
 import { aop } from "../aop/run";
-import { pushBots } from "./bots-push";
+import { pushBots } from "./mention";
 import { errCtxPermMissing, ERR_CTX_RELEASE_ACTION, ERR_CTX_RELEASE_SCOPE, ERR_CTX_RELEASE_WHO } from "./constants";
 
 const DISPATCH = "dispatch";

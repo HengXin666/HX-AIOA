@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CTX_BOTS_FRAME, type CtxChatBots, type CtxGrant } from "@hx-aioa/protocol";
 import type { Core } from "../src/core";
-import { pushBots } from "../src/ctx/bots-push";
+import { pushBots } from "../src/ctx/mention";
 
 // #1913: 派活, 报到, 收回改到在读时, 服务端按各人视图推 ctx_bots, 端上就地换, 不再整份重读 GET chats/{群}/ctx
 const view = (uid: string): CtxChatBots => ({ bots: [], polls: [], featured: { local: [], cloud: [] }, templates: [{ id: uid } as never] });
