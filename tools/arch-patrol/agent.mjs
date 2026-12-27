@@ -6,7 +6,8 @@ const TS_DIRS = ["server/src/", "protocol/src/", "client/web/src/", "cli/src/"];
 export const PRODUCT_RE = /\b(?:sessionViaOf|harkClassOf|isManual)\(|\bMANUAL_PRODUCTS\b|\borigin\s*(?:===|!==|:)\s*"hark"|hark_forbidden|\^hark_|\bvia\s*[!=]==\s*"(?:manual|gateway)"/;
 // 定义处: 声明这几个名字的那一行, 以及 import 行
 const PRODUCT_DEF = /^\s*(?:export\s+)?(?:const|function)\s+(?:MANUAL_PRODUCTS|harkClassOf|sessionViaOf|isManual)\b|^\s*import\b/;
-export const KIND_RE = /\b(?:kind|k)\s*[!=]==\s*"(?:local|cloud-user|cloud-poll)"|\bfamily\s*[!=]==\s*"/;
+// 种类也可能是函数返回值 (kindOfSlot(c.slot) === "cloud-poll", #1144 复扫漏网)
+export const KIND_RE = /\b(?:kind|k)\s*[!=]==\s*"(?:local|cloud-user|cloud-poll)"|\bkindOf\w*\([^()]*\)\s*[!=]==\s*"(?:local|cloud-user|cloud-poll)"|\bfamily\s*[!=]==\s*"/;
 // "local" 也可能是本机删除, 路线种类: 只认看得到 Agent 种类的文件
 const KIND_CTX = /AgentKind|AGENT_KINDS|AgentFamily|"cloud-user"|"cloud-poll"|agentKind/;
 // 安卓只认比较与 when 分支 (#1167): 把常量当实参传 (AgentLine.of(.., AgentKind.CLOUD_POLL, ..)) 或作兜底值不是分支

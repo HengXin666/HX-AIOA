@@ -49,7 +49,7 @@ async function issue(channel: string, slot: Slot, { name, task, values, workspac
 
 /** 接入进度重读 (#653 #693): 外接令牌读授权列表, 定时巡群读群资料里的这个 Agent (服务端改了会同步过来)。 */
 const reloadLive = (channel: string, c: Cred) => async (): Promise<LiveGrant | undefined> => {
-  if (kindOfSlot(c.slot) === "cloud-poll") {
+  if (keyKind(kindOfSlot(c.slot))) {
     const a = chats.meta(channel)?.agents?.find((x) => x.keyId === c.ref);
     return a ? pollLive(a) : undefined;
   }
@@ -59,7 +59,7 @@ const reloadLive = (channel: string, c: Cred) => async (): Promise<LiveGrant | u
 };
 
 // 生成了却没复制的凭据, 关窗或换格时收回, 不留没人用的令牌或 Agent
-const drop = (channel: string, c: Cred) => (kindOfSlot(c.slot) === "cloud-poll" ? api(fill(PATH_CHAT_AGENT, channel, c.ref), { method: "DELETE" }) : ctx.revoke(c.ref));
+const drop = (channel: string, c: Cred) => (keyKind(kindOfSlot(c.slot)) ? api(fill(PATH_CHAT_AGENT, channel, c.ref), { method: "DELETE" }) : ctx.revoke(c.ref));
 
 // 群的工作区映射 (#612 P8): 读不到 (没装 hxoa 插件, 无权) 按没有算; null 是还在读, 409 后重读也先回到 null
 function useWorkspace(channel: string): [WorkspaceState | null, () => void] {
