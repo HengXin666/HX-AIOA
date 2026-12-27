@@ -121,6 +121,8 @@ fun ChatThread(
     inThread: (ChatMsg) -> Boolean = { false },
     // 同一个根下前面已有别的 Agent 的一串 (#867 评审 r3): 这串上方留一道空, 竖线断开, 不读成同一串
     threadGap: (ChatMsg) -> Boolean = { false },
+    // 云 Agent 回合卡移到近处 (#29821): 原位与卡之间的这条左侧串一条虚线
+    turnLink: (ChatMsg) -> Boolean = { false },
     picked: Set<String>? = null,
     onPick: (ChatMsg) -> Unit = {},
     onAvatarLong: ((Who) -> Unit)? = null,
@@ -176,7 +178,7 @@ fun ChatThread(
                     val inBlock = threaded && i > 0 && inThread(msgs[i - 1])
                     val shown = (if (flat) m.divider else divider).takeUnless { inBlock }
                     if (!shown.isNullOrEmpty()) TimeDivider(shown)
-                    Column(if (threaded) Modifier.threadRail(Aioa.colors.border) else Modifier) {
+                    Column(if (threaded) Modifier.threadRail(Aioa.colors.border) else if (turnLink(m)) Modifier.turnLinkRail() else Modifier) {
                     // 同一块里换回复人时留空, 空白在竖线里面, 线不断 (#877 盲审, 切点 ui.chat.thread.multi)
                     if (threaded && threadGap(m)) Spacer(Modifier.height(THREAD_GAP))
                     if (!m.notice) before(m)?.invoke()

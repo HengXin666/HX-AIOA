@@ -4,11 +4,11 @@ import { test } from "node:test";
 
 // 云 Agent 群消息两种版式 (#1835): 协议 turnLayout 按样例排, 安卓 TurnLayoutTest 读同一份; 卡尾小字解析与续写
 const P = await import("@hx-aioa/protocol");
-type Want = { slots: (number | string)[]; locate: [number, number][] };
+type Want = { slots: (number | string)[]; locate: [number, number][]; link?: [number, number][] };
 type Case = { name: string; rows: Parameters<typeof P.turnLayout>[0]; latest: Want; locate: Want };
 const fx = JSON.parse(readFileSync(new URL("../../protocol/fixtures/turn-layout/cases.json", import.meta.url), "utf8")) as { cases: Case[] };
 
-const slotText = (s: ReturnType<typeof P.turnLayout>["slots"][number]) => ("seq" in s ? s.seq : `moved:${s.moved}`);
+const slotText = (s: ReturnType<typeof P.turnLayout>["slots"][number]) => ("seq" in s ? s.seq : `${s.near ? "near" : "moved"}:${s.moved}`);
 
 test("两种版式按协议样例排群流", () => {
   for (const c of fx.cases) {
@@ -16,6 +16,7 @@ test("两种版式按协议样例排群流", () => {
       const out = P.turnLayout(c.rows, mode);
       assert.deepEqual(out.slots.map(slotText), c[mode].slots, `${c.name} (${mode})`);
       assert.deepEqual([...out.locate], c[mode].locate, `${c.name} (${mode}) 定位`);
+      assert.deepEqual([...out.link], c[mode].link ?? [], `${c.name} (${mode}) 虚线`);
     }
   }
 });

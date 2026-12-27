@@ -139,7 +139,7 @@ export async function turnTarget(core: Core, g: CtxGrant, room: string, seq: num
     const uid = senderUid(core, ask);
     const by = (uid && core.users.get(uid)?.display) || "";
     // 补充是人说的, 网关会话里重建不出来 (#1350): 这一步原地落库
-    await postTurn(core, g, room, key, { op: "insert", seq, by, text: eventText(ask), at: ask.ts }, head, anchor, Date.now(), { durable: true });
+    await postTurn(core, g, room, key, { op: "insert", seq, by, ...(uid ? { uid } : {}), text: eventText(ask), at: ask.ts }, head, anchor, Date.now(), { durable: true });
   }
   return { key, head, anchor };
 }

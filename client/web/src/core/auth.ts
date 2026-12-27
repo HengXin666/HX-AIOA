@@ -1,4 +1,4 @@
-import { PATH_AUTH_LOGIN, PATH_AUTH_LOGOUT, PATH_AUTH_REFRESH, PATH_JOIN, PATH_SETUP, type JoinResult, type TokenPair, type UserPublic } from "@hx-aioa/protocol";
+import { EDGE_BOOT_HEADER, EDGE_BOOT_MS, PATH_AUTH_LOGIN, PATH_AUTH_LOGOUT, PATH_AUTH_REFRESH, PATH_JOIN, PATH_SETUP, type JoinResult, type TokenPair, type UserPublic } from "@hx-aioa/protocol";
 import { clearCache } from "./cache";
 import { DEVICE_PREFIX, LOCK_REFRESH, PLATFORM_WEB, REFRESH_EARLY_MS, STORAGE_DEVICE, STORAGE_REFRESH, TXT_NETWORK } from "./constants";
 import { Emitter } from "./emitter";
@@ -137,13 +137,16 @@ export async function logout(): Promise<void> {
 
 export type ApiResult<T> = { status: number; data: T | null; etag: string | null };
 
+// 页面启动窗口内的 GET 带启动头 (#2140): Worker 对同会话拿过的设置, 贡献点, 成员可从边缘回; 之后的重取不带, 一律进 Hub 拿新的
+const bootHeader = (init: RequestInit): Record<string, string> => ((init.method ?? "GET") === "GET" && performance.now() < EDGE_BOOT_MS ? { [EDGE_BOOT_HEADER]: "1" } : {});
+
 // 带凭证的请求; 401 时换一次令牌重试, 仍然 401 就回登录页
 export async function apiRaw<T>(path: string, init: RequestInit = {}, retried = false): Promise<ApiResult<T>> {
   const token = await accessToken();
   if (!token) throw new ApiError(401, "登录已失效");
   let res: Response;
   try {
-    res = await fetch(path, { ...init, headers: { "content-type": "application/json", ...init.headers, authorization: `Bearer ${token}` } });
+    res = await fetch(path, { ...init, headers: { "content-type": "application/json", ...bootHeader(init), ...init.headers, authorization: `Bearer ${token}` } });
   } catch {
     throw new ApiError(0, TXT_NETWORK);
   }
