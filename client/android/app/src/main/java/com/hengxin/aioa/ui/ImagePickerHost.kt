@@ -20,6 +20,8 @@ import com.hengxin.hxui.LocalKitImageMenu
 import com.hengxin.hxui.KitImageSource
 import com.hengxin.hxui.KitPicked
 import com.hengxin.hxui.KitSourceImage
+import com.hengxin.aioa.kit.LocalKitAvatarMotion
+import com.hengxin.aioa.ui.chat.AvatarMotion
 import com.hengxin.aioa.ui.chat.Avatars
 import com.hengxin.aioa.ui.chat.FileTransfer
 import com.hengxin.aioa.ui.chat.Photos
@@ -85,7 +87,8 @@ fun ImagePickerRoot(content: @Composable () -> Unit) {
     host.one = { one.launch(it) }
     host.many = { many.launch(it) }
     val share = remember { listOf(imageShareCore(context)) }
-    CompositionLocalProvider(LocalKitImageMenu provides share) { KitImagePicker(host, content) }
+    // 动图头像 (#2190): 列表首帧加 GIF 标, KitAvatarEdit 里按 AvatarMotion 解出的帧播
+    CompositionLocalProvider(LocalKitImageMenu provides share, LocalKitAvatarMotion provides AvatarMotion) { KitImagePicker(host, content) }
 }
 
 /** 选好的图写进附件目录 (与拍照同一处, 7 天后清), 给按 Uri 发文件的老路径用。 */
