@@ -72,7 +72,7 @@ fun FeedView(messages: List<ServerFrame.Msg>, group: String, modifier: Modifier 
         },
         LocalFeedArticleBody provides { md ->
             val c = Aioa.colors
-            MarkdownText(md, MdColors(c.text, c.textSecondary, c.accent, c.surfaceAlt), Modifier)
+            MarkdownText(md, MdColors(c.text, c.textSecondary, c.accent, c.surfaceAlt), Modifier, extLinks = false)
         },
     ) {
         FeedWall(all, marks, open, { open = it }, actions, modifier, onRefill = { feedRefill(context, group) })

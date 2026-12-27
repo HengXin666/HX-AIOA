@@ -35,6 +35,13 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hengxin.aioa.kit.ExtLinkHit
+import com.hengxin.aioa.kit.ExtLinkPrefs
+import com.hengxin.aioa.kit.LocalExtLinkPrefs
+import com.hengxin.aioa.kit.LocalExtLinks
+import com.hengxin.aioa.kit.appendExtLink
+import com.hengxin.aioa.kit.extLinkHit
+import com.hengxin.aioa.kit.rememberExtLinkInline
 import com.hengxin.aioa.kit.TopicRefInfo
 import com.hengxin.aioa.kit.TopicRefs
 import com.hengxin.aioa.kit.appendTopicRef
@@ -58,7 +65,8 @@ sealed interface MdBlock {
 /** 渲染用到的颜色, 由气泡决定。 */
 /** at: 要高亮的 @名字 (#131), 长的在前。 */
 /** refs: 正文里看得到的 议题#号 (#1782), 画成胶囊占位; 由 MarkdownText 按 LocalTopicRefs 填, 调用方不用给。 */
-data class MdColors(val text: Color, val muted: Color, val link: Color, val codeBg: Color, val at: List<String> = emptyList(), val refs: Map<Long, TopicRefInfo> = emptyMap())
+/** ext: 外链胶囊的版式与开关 (#1852), null = 照旧画原文 (第二期入口); self: 本站域名; 都由 MarkdownText 按 LocalExtLinkPrefs / LocalExtLinks 填。 */
+data class MdColors(val text: Color, val muted: Color, val link: Color, val codeBg: Color, val at: List<String> = emptyList(), val refs: Map<Long, TopicRefInfo> = emptyMap(), val ext: ExtLinkPrefs? = null, val self: List<String> = emptyList())
 
 private const val FENCE = "```"
 private const val MAX_HEADING = 6
@@ -170,12 +178,17 @@ fun inlineMarkdown(src: String, c: MdColors): AnnotatedString = buildAnnotatedSt
                 val end = if (close > i) src.indexOf(')', close) else -1
                 if (close > i && end > close) {
                     val url = src.substring(close + 2, end).trim()
-                    withLink(LinkAnnotation.Url(url, links)) { append(inlineMarkdown(src.substring(i + 1, close), c.copy(refs = emptyMap()))) }
+                    val label = src.substring(i + 1, close)
+                    // 外部链接 (#1852, 切点 ui.chat.message.link): 按外观里的版式换成胶囊占位, 作者写的文字当短名; 原样网址时照旧
+                    val ext = c.ext?.let { extLinkHit(url, label, it, c.self) }
+                    if (ext != null) appendExtLink(ext, src.substring(i, end + 1))
+                    else withLink(LinkAnnotation.Url(url, links)) { append(inlineMarkdown(label, c.copy(refs = emptyMap()))) }
                     i = end + 1
                 } else { append(ch); i++ }
             }
             bare != null -> {
-                withLink(LinkAnnotation.Url(bare, links)) { append(bare) }
+                val ext = c.ext?.let { extLinkHit(bare, null, it, c.self) }
+                if (ext != null) appendExtLink(ext, bare) else withLink(LinkAnnotation.Url(bare, links)) { append(bare) }
                 i += bare.length
             }
             isAt(ch) && c.at.isNotEmpty() -> {
@@ -190,12 +203,31 @@ fun inlineMarkdown(src: String, c: MdColors): AnnotatedString = buildAnnotatedSt
     }
 }
 
+private val MD_LINK = Regex("\\[([^\\]\n]*)]\\(([^)\\s]+)\\)")
+
+/** 正文里的外链 (裸链接与 [文字](链接)), 按出现顺序; 与 inlineMarkdown 认法一致, 代码里的多认几个也只是用不上的占位。 */
+private fun extHits(text: String, prefs: ExtLinkPrefs, self: List<String>): List<ExtLinkHit> {
+    val out = ArrayList<ExtLinkHit>()
+    MD_LINK.findAll(text).forEach { m -> extLinkHit(m.groupValues[2].trim(), m.groupValues[1], prefs, self)?.let(out::add) }
+    var i = 0
+    while (i < text.length) {
+        val bare = if (text[i] in BARE_HEADS) LinkRoute.bareAt(text, i) else null
+        if (bare != null) { extLinkHit(bare, null, prefs, self)?.let(out::add); i += bare.length } else i++
+    }
+    return out
+}
+
+/** extLinks: 外链画不画胶囊 (#1852 分期), 第二期入口 (云 Agent 对话, 信息流文章, 插件 readme) 传 false 照旧画原文。 */
 @Composable
-fun MarkdownText(text: String, colors: MdColors, modifier: Modifier = Modifier) {
+fun MarkdownText(text: String, colors: MdColors, modifier: Modifier = Modifier, extLinks: Boolean = true) {
     val blocks = remember(text) { parseMarkdown(text) }
     val refs = topicRefsOf(text)
-    val c = if (refs.isEmpty()) colors else colors.copy(refs = refs)
-    val inline = rememberTopicRefInline(refs, TextStyle(fontSize = BODY_SP.sp, lineHeight = LINE_SP.sp), colors.text)
+    val prefs = LocalExtLinkPrefs.current.takeIf { extLinks && it.look != com.hengxin.aioa.kit.ExtLinkLook.Raw }
+    val self = LocalExtLinks.current?.self ?: emptyList()
+    val hits = remember(text, prefs, self) { prefs?.let { extHits(text, it, self) } ?: emptyList() }
+    val c = colors.copy(refs = refs.ifEmpty { colors.refs }, ext = prefs, self = self)
+    val style = TextStyle(fontSize = BODY_SP.sp, lineHeight = LINE_SP.sp)
+    val inline = rememberTopicRefInline(refs, style, colors.text) + rememberExtLinkInline(hits, style, colors.text, mine = colors.link == colors.text)
     // 纯文本消息最常见, 直接一个 Text, 少一层布局
     val single = blocks.singleOrNull() as? MdBlock.Para
     if (single != null) {
@@ -225,7 +257,7 @@ private fun Block(b: MdBlock, c: MdColors, inline: Map<String, InlineTextContent
         is MdBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min)) {
             Box(Modifier.width(3.dp).fillMaxHeight().background(c.link, CODE_SHAPE))
             Column(Modifier.padding(start = 8.dp)) {
-                MarkdownText(b.lines.joinToString("\n"), c.copy(text = c.muted, refs = emptyMap()))
+                MarkdownText(b.lines.joinToString("\n"), c.copy(text = c.muted, refs = emptyMap()), extLinks = c.ext != null)
             }
         }
         is MdBlock.Bullets -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

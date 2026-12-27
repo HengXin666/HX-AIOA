@@ -1379,6 +1379,66 @@
               },
               {
                 "t": "section",
+                "title": "KitExtLink",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (消息正文里的外部链接: 图标 + 本机拆出的短名 + 本机已有的标题, 外观里可换紧凑, 文字链与原样网址, 不发请求)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "消息正文里一条外部链接 (#1852): 内置字形图标 + 本机拆出的短名 (HX-AIOA #1836, topic-ref.ts:7, Durable Objects 文档, 未知站点 域名/路径) + 本机已有的标题 (打开过的 GitHub 页, 没有不补); 版式 胶囊 (默认) / 紧凑 / 文字链 / 原样网址 在外观里选; href 仍是原 URL, 悬停 (Web) / 长按 (安卓) 出 KitExtLinkCard; 自己的气泡里跟气泡字色"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "为了标题或图标发请求 (og:title, favicon, unfurl); 改消息里存的原 URL; 代码里的网址也画胶囊",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitExtLinkCard",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (外部链接的悬停 / 长按详情卡: 站点, 类型, 仓库或路径, 本机标题与来源, 不发请求)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "外部链接的悬停 / 长按详情卡 (#1852): 短名, 原 URL, 站点, 类型, 仓库或路径, 本机标题与它来自哪, 打开与复制链接; 未知站点只有域名与路径"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "悬停或长按时请求网页; 编造本机没有的标题",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitSteps",
                 "nodes": [
                   {
@@ -3200,7 +3260,7 @@
                 ]
               }
             ],
-            "badge": "53"
+            "badge": "55"
           },
           {
             "id": "slots",

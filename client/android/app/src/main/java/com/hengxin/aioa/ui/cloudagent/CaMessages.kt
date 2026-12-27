@@ -32,7 +32,7 @@ internal fun CaBody(m: CaMessage, fg: Color, text: String = m.text) {
     val c = Aioa.colors
     val md = MdColors(fg, fg.copy(alpha = MUTED_ALPHA), if (m.mine) fg else c.accent, fg.copy(alpha = CODE_BG_ALPHA))
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (m.mine) { if (text.isNotBlank()) MarkdownText(text, md) }
+        if (m.mine) { if (text.isNotBlank()) MarkdownText(text, md, extLinks = false) }
         else replyBlocks(m).forEach { Block(it, fg, md) }
         if (m.media.isNotEmpty()) MediaList(m.media)
     }
@@ -55,7 +55,7 @@ private val DONE_STATE = Regex("^(completed?|done|succeeded|success|finished|ok)
 private fun Block(b: CaBlock, fg: Color, md: MdColors) {
     val c = Aioa.colors
     when (b) {
-        is CaBlock.Md -> MarkdownText(b.text, md)
+        is CaBlock.Md -> MarkdownText(b.text, md, extLinks = false)
         is CaBlock.Tool -> ChatToolCard(b.name, toolState(b.status), fg, b.summary)
         is CaBlock.Status -> if (b.state == "working") Text(b.text ?: "正在工作中…", c.accent, 13, weight = FontWeight.Medium)
         else if (!DONE_STATE.matches(b.state)) SoftTag(b.text ?: b.state, fg.copy(alpha = MUTED_ALPHA))

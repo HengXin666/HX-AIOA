@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { APPEARANCE_DEFAULT, chatLookOf, parseAppearance, topicRefBodyOf, topicRefLookOf, turnLayoutPref, type Appearance, type ChatLook, type ThemePlugin } from "./appearance-model";
+import { APPEARANCE_DEFAULT, chatLookOf, extLinkPrefsOf, type ExtLinkPrefs, parseAppearance, topicRefBodyOf, topicRefLookOf, turnLayoutPref, type Appearance, type ChatLook, type ThemePlugin } from "./appearance-model";
 import type { TopicRefBody, TopicRefLook, TurnLayout } from "@hx-aioa/protocol";
 import { STORAGE_APPEARANCE } from "./constants";
 import { Emitter } from "./emitter";
@@ -57,3 +57,11 @@ export const useTopicRefBody = (): TopicRefBody => useSyncExternalStore(subscrib
 // 云 Agent 群消息版式 (#1835, 外观 → 云 Agent 消息), 群流照它排 (切点 ui.chat.turn.layout)
 const turnLayoutNow = (): TurnLayout => turnLayoutPref(user);
 export const useTurnLayout = (): TurnLayout => useSyncExternalStore(subscribe, turnLayoutNow, turnLayoutNow);
+// 正文里外部链接的版式与三个开关 (#1852, 外观 → 外部链接); 引用不变才不重画
+let extPrefs: ExtLinkPrefs = extLinkPrefsOf(user);
+const extLinkPrefsNow = (): ExtLinkPrefs => {
+  const next = extLinkPrefsOf(user);
+  if (next.look !== extPrefs.look || next.title !== extPrefs.title || next.card !== extPrefs.card || next.site !== extPrefs.site) extPrefs = next;
+  return extPrefs;
+};
+export const useExtLinkPrefs = (): ExtLinkPrefs => useSyncExternalStore(subscribe, extLinkPrefsNow, extLinkPrefsNow);

@@ -33,6 +33,7 @@ export * from "./v1/msg-conv";
 export * from "./v1/turn-layout";
 export * from "./v1/topic";
 export * from "./v1/topic-ref";
+export * from "./v1/ext-link";
 export * from "./v1/aop";
 export * from "./v1/ops";
 export * from "./v1/room";
