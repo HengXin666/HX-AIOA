@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -19,10 +22,18 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.proto.AgentProgress
+import com.hengxin.aioa.proto.CtxWork
+import com.hengxin.aioa.proto.PresenceEntry
+import com.hengxin.aioa.proto.ProgressCard
+import com.hengxin.aioa.proto.ProgressStep
+import com.hengxin.aioa.proto.RailBot
+import com.hengxin.aioa.proto.RailWorkers
 import com.hengxin.aioa.proto.Reactions
 import com.hengxin.aioa.ui.chat.ReactionRow
 import com.hengxin.aioa.ui.chat.Topic
@@ -40,6 +51,7 @@ import com.hengxin.aioa.ui.chat.TopicListView
 import com.hengxin.aioa.ui.chat.TopicPanelView
 import com.hengxin.aioa.ui.chat.TopicPerson
 import com.hengxin.aioa.ui.chat.TopicPickBar
+import com.hengxin.aioa.ui.chat.TopicRail
 import com.hengxin.aioa.ui.chat.TopicSendLabel
 import com.hengxin.aioa.ui.chat.TopicSlot
 import com.hengxin.aioa.ui.chat.TopicStatus
@@ -227,9 +239,24 @@ private fun SheetShot(content: @Composable androidx.compose.foundation.layout.Co
     }
 }
 
+// 进行中议题下 "N 个在干活" (切点 ui.chat.topic.rail, #30230): 登录页白屏 两个 (参与者 小明的助手 在跑单测, 范围在本议题的 审查助手 只有心跳进度), 发版前回归 一个卡住的
+private val RAIL_BOTS = listOf(
+    RailBot("ctx:bot", "小明的助手", card = ProgressCard(831, "小明的助手", "working", title = "登录页白屏", step = ProgressStep(2, 4, "写修复"), at = NOW - MIN)),
+    RailBot("ctx:review", "审查助手", topic = WHITE.id, progress = AgentProgress("working", 831, "登录页白屏", step = ProgressStep(0, 3, "读 diff"), at = NOW - MIN)),
+    RailBot("ctx:qa", "回归助手", card = ProgressCard(840, "回归助手", "blocked", title = "发版前回归", step = ProgressStep(1, 2, "跑回归"), blocker = "要主人批测试机", at = NOW - MIN)),
+)
+private val RAIL_TYPING = listOf(
+    PresenceEntry("ctx:bot", "小明的助手", NOW + MIN, CtxWork(CtxWork.WORKING, due = NOW + 10 * MIN, live = "跑单测")),
+    PresenceEntry("ctx:qa", "回归助手", NOW + MIN, CtxWork(CtxWork.WORKING, due = NOW + 10 * MIN)),
+)
+private val RAIL_PEOPLE = mapOf(WHITE.id to listOf("hong" to "小红", "ctx:bot" to "小明的助手"), REGRESS.id to listOf("ming" to "小明", "ctx:qa" to "回归助手"))
+private fun railWorkers(t: Topic) = RailWorkers.of(t.id, RAIL_PEOPLE[t.id].orEmpty(), RAIL_BOTS, RAIL_TYPING, emptyList(), NOW)
+
 @Composable
-private fun ListPage(filter: TopicFilter) = PageFrame("议题", {}, sub = "AIOA 开发群", action = PageAction("新议题", "plus") {}) {
-    TopicListView(listOf(WHITE, BUILD, REGRESS, DROPPED), null, filter, {}, NOW, {}, {}, {})
+private fun ListPage(filter: TopicFilter, railOpen: Set<Long> = emptySet()) = PageFrame("议题", {}, sub = "AIOA 开发群", action = PageAction("新议题", "plus") {}) {
+    var opened by remember { mutableStateOf(railOpen) }
+    val rail = TopicRail(::railWorkers, { (it.id in opened) != RailWorkers.OPEN }, { t -> opened = if (t.id in opened) opened - t.id else opened + t.id }, face)
+    TopicListView(listOf(WHITE, BUILD, REGRESS, DROPPED), null, filter, {}, NOW, {}, {}, rail) {}
 }
 
 @OptIn(ExperimentalTestApi::class)
@@ -270,10 +297,29 @@ class TopicShotTest {
 
     @Test fun 群流_Multica_暗色_展开() = shot("03-stream-multica-dark", look = ChatLook.Multica) { StreamRoom(setOf(WHITE.id)) }
 
+    // 进行中议题下默认收起 (#30230, 同 Web 右栏): 只露 "N 个在干活", 不列 Agent
     @Test fun 议题列表_暗色() = shot("04-list-dark", test = {
         onNodeWithText("登录页白屏").assertExists()
         onNodeWithText("构建慢了一分钟").assertDoesNotExist()
+        onNodeWithText(RailWorkers.label(2)).assertExists()
+        onNodeWithText(RailWorkers.label(1)).assertExists()
+        onNodeWithText("审查助手").assertDoesNotExist()
+        onNodeWithText("回归助手").assertDoesNotExist()
     }) { ListPage(TopicFilter.Open) }
+
+    // 点 "2 个在干活" 展开: 每个 Agent 一行, 状态, 当前进度; 别的议题仍收着
+    @Test fun 议题列表_在干活_展开_暗色() = shot("04-list-workers-open-dark", test = {
+        onNodeWithText(RailWorkers.label(2)).performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithText("审查助手").assertExists()
+        onNodeWithText("第 3/4 步 · 写修复 · 跑单测").assertExists()
+        onNodeWithText("第 1/3 步 · 读 diff").assertExists()
+        onNodeWithText("回归助手").assertDoesNotExist()
+    }) { ListPage(TopicFilter.Open) }
+
+    @Test fun 议题列表_在干活_全展开_亮色() = shot("04-list-workers-open-light", dark = false, test = {
+        onNodeWithText("第 2/2 步 · 跑回归 · 要主人批测试机").assertExists()
+    }) { ListPage(TopicFilter.Open, setOf(WHITE.id, REGRESS.id)) }
 
     @Test fun 议题列表_全部_亮色() = shot("05-list-all-light", dark = false) { ListPage(TopicFilter.All) }
 

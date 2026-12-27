@@ -303,6 +303,7 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/RailWorkers.kt": "ui.chat.topic.rail",
     "protocol/src/v1/agent-replace.ts": "写死: #2153 无损替换的常量, 类型与纯文案 (七步名, 保留 / 会变清单), 纯数据没有行为; 行为在切点 agent.replace.apply / ui.chat.agent.replace / ui.chat.turn.open-conv",
     "server/src/ctx/replace.ts": "agent.replace.apply",
     "server/src/ctx/replace-side.ts": "写死: #2153 替换前后两侧上游对话的读取与放回 (各群会话, 接入说明对话, 收过初始化的对话), 只在切点 agent.replace.apply 的 core 里用; 插件要改替换整条可在该切点叠切面",
