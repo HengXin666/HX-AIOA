@@ -181,15 +181,7 @@ test("直连谁: 颁发人推送登记过的 hxoad, 去掉末尾斜杠, 带缓�
   assert.deepEqual((await (await off.grant(["read", "listen"])).get("/relay")).body, { hosts: [], ttlS: CTX_RELAY_TTL_S });
 });
 
-test("#1923 登录顺带回直连谁: ctx/me?relay=1 带与 /ctx/relay 同一份, 不带 relay=1 照旧不带", async () => {
-  const g = await setup([{ name: "vps", base: "https://hxoa.example" }]).grant(["read", "send"]);
-  const plain = (await g.get("/me")).body;
-  assert.equal(plain.relay, undefined);
-  const me = (await g.get("/me?relay=1")).body;
-  assert.deepEqual(me.relay, (await g.get("/relay")).body);
-  assert.equal(me.relay.hosts.length, 1);
-});
-
+test("#1923 登录顺带回直连谁: ctx/me?relay=1 带与 /ctx/relay 同一份, 不带照旧不带", async () => { const g = await setup([{ name: "vps", base: "https://hxoa.example" }]).grant(["read", "send"]); assert.equal((await g.get("/me")).body.relay, undefined); const me = (await g.get("/me?relay=1")).body; assert.deepEqual(me.relay, (await g.get("/relay")).body); assert.equal(me.relay.hosts.length, 1); });
 test("#1730 直连谁按副本答不答得了: 没有 read 的给空; 没有 listen 的只给心跳报 ro 版本起的 hxoad, 没心跳当旧", async () => {
   const VPS = [{ name: "vps", base: "https://hxoa.example" }];
   const relay = async (server: string, perms: string[]) => (await (await setup(VPS, server).grant(perms)).get("/relay")).body;
