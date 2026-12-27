@@ -14,6 +14,8 @@ const GH_RE = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/(\d+
 const MINUTE = 60_000;
 const NO_AGENT = "议题里没有接入的 Agent";
 const NO_JOIN = "接入说明送达后没报到";
+// #1853 d9: 无人干活的议题后面列群里空闲的接入, 最多这么多个; 只摆清谁空闲, 由派活的人点名, 不自动派
+export const IDLE_SPARE_MAX = 5;
 
 /** GitHub issue / PR 链接的键 owner/repo#n (小写); 别的链接给 null。 */
 export function ghKey(url: string): string | null {
@@ -31,7 +33,16 @@ function stateText(b: CtxAgentBridge): string {
   return `${b.name} 空闲`;
 }
 
-/** 卡住的议题 (无人干活, 待报到超时), 关联全关可结单的议题, 看板进行中但负责人空闲的行; 没有调度方可 @ 的不出 (不 @ 主人)。 */
+/** 群里空闲的接入 (本议题的在前, 同 Agent 名只列一次), 给 "空闲可点名: A (议题 #x), B (群里待命)"; 没有给空串。 */
+export function spareText(bridges: CtxAgentBridge[], room: string, topic: number): string {
+  const idle = bridges.filter((b) => b.room === room && b.state === "idle" && !bridges.some((o) => o.name === b.name && o.state === "working"));
+  const names = new Map<string, string>();
+  for (const b of [...idle.filter((b) => b.topic === topic), ...idle.filter((b) => b.topic !== topic)]) if (!names.has(b.name)) names.set(b.name, `${b.name} (${b.topic ? `议题 #${b.topic}` : "群里待命"})`);
+  const list = [...names.values()].slice(0, IDLE_SPARE_MAX);
+  return list.length ? `; 空闲可点名: ${list.join(", ")}` : "";
+}
+
+/** 卡住的议题 (无人干活, 后面列群里空闲可点名的; 待报到超时), 关联全关可结单的议题, 看板进行中但负责人空闲的行; 没有调度方可 @ 的不出 (不 @ 主人)。 */
 export function idleJudge(f: IdleFacts): CtxIdleScan {
   const items: CtxIdleItem[] = [];
   const toOf = (room: string, by: string) => (by.startsWith(CTX_MENTION_PREFIX) ? [by] : (f.dispatchers.get(room) ?? []).map(ctxMention));
@@ -52,7 +63,7 @@ export function idleJudge(f: IdleFacts): CtxIdleScan {
     const fails = f.fails.filter((r) => r.room === t.room && r.topic === t.id && f.now - r.at < IDLE_FAIL_RECENT_MS).map((r) => `${r.name} ${DISPATCH_FAIL_LABEL[r.kind]}`);
     const why = [...new Set([...mine.map(stateText), ...fails])];
     const reason = why.length ? why.join("; ") : NO_AGENT;
-    items.push({ key: `idle:${t.id}:${reason}`, kind: "idle", ...at, text: `${head} ${ago(f.now, last)}没人在干活: ${reason}` });
+    items.push({ key: `idle:${t.id}:${reason}`, kind: "idle", ...at, text: `${head} ${ago(f.now, last)}没人在干活: ${reason}${spareText(f.bridges, t.room, t.id)}` });
   }
   for (const r of f.board) {
     const room = r.leadId ? f.leadRoom.get(r.leadId) : undefined;

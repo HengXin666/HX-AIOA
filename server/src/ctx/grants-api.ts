@@ -70,12 +70,15 @@ import { CTX_MENTION_ROUTES, agentKinds, mentionArg, roomNames, scopeNames } fro
 import { kindPermsOk } from "../perm";
 import { CTX_RELEASE_ROUTES } from "./topic-release";
 import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_NO_WORKSPACE, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE, ERR_CTX_WORKSPACE, ERR_CTX_TASK, ERR_CTX_RESET_BRIDGE, ERR_CTX_RESET_OWNER } from "./constants";
+import { topicHeld } from "./pool";
 
 const ID_MAX = 64;
 const DELIVER_PROMPT: PromptId = "agent-connect-deliver";
 const KB_GUIDE_PROMPT: PromptId = "agent-kb-guide";
 const ON = "1";
 const conflict = (t: string) => new ApiFail(409, CODE_CONFLICT, t);
+const HELD_STATE: Record<string, string> = { idle: "空闲", working: "在干", pending: "待报到" };
+const heldText = (name: string, state: string, topic?: number) => `${topic ? `议题 #${topic}` : "群里"} 已有 ${name} (${HELD_STATE[state] ?? state}), 不再接入新的; 要派活请在${topic ? "议题" : "群"}里 @ 它`;
 const notFound = (t: string) => new ApiFail(404, CODE_NOT_FOUND, t);
 const isStrList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 const subset = <T extends string>(v: unknown, all: readonly T[]): v is T[] => isStrList(v) && v.length > 0 && v.every((x) => (all as readonly string[]).includes(x));
@@ -188,6 +191,11 @@ export async function issueAs(c: Site, uid: string, b: Record<string, unknown>):
   const product = productArg(kinds, kind, b.product);
   const target = await checkTarget(c.core, uid, kind, b.target);
   const task = taskArg(b.task);
+  // 同议题已有接入 (#1853 主人定的规则): Web / 安卓接入弹窗代发也拦, 与 ctx dispatch 同一判法 (topicHeld), 不重复接新的人
+  if (target && scope.kind === "room") {
+    const held = topicHeld(c.core, uid, { room: scope.channel, ...(scope.topic ? { topic: scope.topic } : {}), gateway: target.gateway, agentId: target.agentId, workspace: !!workspace });
+    if (held) throw conflict(heldText(held.b.name, held.b.state, scope.topic));
+  }
   // 权限收窄走切点 agent.grant.scope (#635): core: Hark 只留读与发 (归档), 谁能 @ 只有我; 插件可改
   const asked = b.mention === undefined ? undefined : mentionArg(c.core, b.mention);
   const { perms, mention } = await grantScope(c.core, { uid, kind, ...(product ? { product } : {}), perms: b.perms, ...(asked ? { mention: asked } : {}), workspace, ...(target ? { target } : {}) });

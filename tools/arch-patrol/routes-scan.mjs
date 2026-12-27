@@ -193,6 +193,18 @@ const KT_CONST = /(?:const\s+)?val\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*String)?\
 const KT_GEN_ALIAS = /const\s+val\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*String)?\s*=\s*ApiPaths\.([A-Z][A-Z0-9_]*)/g;
 let API_PATHS_KT = {};
 const ktConsts = (t) => ({ ...Object.fromEntries([...t.matchAll(KT_CONST)].map((m) => [m[1], m[2]])), ...Object.fromEntries([...t.matchAll(KT_GEN_ALIAS)].filter((m) => Object.hasOwn(API_PATHS_KT, m[2])).map((m) => [m[1], API_PATHS_KT[m[2]]])) });
+// 对象里的常量另记 对象名.常量: 全限定引用 (com.x.MentionDeliveries.SEG) 按它取, 各对象同名的 SEG 不混
+function ktQual(t) {
+  const objs = [...t.matchAll(/\bobject\s+(\w+)/g)];
+  const out = {};
+  for (const m of t.matchAll(KT_CONST)) {
+    const o = objs.filter((x) => x.index < m.index).pop();
+    if (o) out[`${o[1]}.${m[1]}`] = m[2];
+  }
+  return out;
+}
+// 段拼接的包装: Api.call(.., listOf(API) + segs, ..), 本文件 call(M, listOf(..)) 的段前面补上 API
+const KT_WRAP = /listOf\(([A-Za-z_][\w.]*)\)\s*\+\s*segs\b/;
 
 /** 安卓调用方: const 表 + listOf(A, b, "c") 这类段拼接 + "…api/v1…" 字面量 + 常量名引用。 */
 export function androidCallerPaths(repo) {
@@ -200,7 +212,7 @@ export function androidCallerPaths(repo) {
   const gen = kt.find((f) => f.endsWith("/proto/ApiPaths.kt"));
   API_PATHS_KT = gen ? Object.fromEntries([...repo.read(gen).matchAll(KT_CONST)].map((m) => [m[1], m[2]])) : {};
   const ktv = {};
-  for (const p of kt) for (const [k, v] of Object.entries(ktConsts(repo.read(p)))) if (!Object.hasOwn(ktv, k)) ktv[k] = v;
+  for (const p of kt) for (const [k, v] of Object.entries({ ...ktConsts(repo.read(p)), ...ktQual(repo.read(p)) })) if (!Object.hasOwn(ktv, k)) ktv[k] = v;
   const CONSTS_KT = ktConsts(repo.read("client/android/app/src/main/java/com/hengxin/aioa/Constants.kt"));
   const out = new Map();
   let FILE_KT = {};
@@ -208,6 +220,8 @@ export function androidCallerPaths(repo) {
   const ktArg = (a0) => {
     const a = a0.trim();
     if (/^"[^"]*"$/.test(a)) return a.slice(1, -1).replace(/\$\{[^}]*\}|\$[A-Za-z_][A-Za-z0-9_]*/g, (m) => local[m.replace(/^[${}]+|[${}]+$/g, "")] ?? "{x}");
+    const q = a.split(".").slice(-2).join(".");
+    if (a.includes(".") && Object.hasOwn(local, q)) return local[q];
     const n = a.split(".").pop();
     if (a.startsWith("Constants.") && Object.hasOwn(CONSTS_KT, n)) return CONSTS_KT[n];
     // 空串多半是别处 data class 的默认值 (val id: String = ""), 不是路径段: 当变量
@@ -218,13 +232,21 @@ export function androidCallerPaths(repo) {
   for (const rel of kt.filter((f) => f !== gen)) {
     const t = repo.read(rel);
     FILE_KT = ktConsts(t);
-    local = { ...ktv, ...FILE_KT };
+    local = { ...ktv, ...FILE_KT, ...ktQual(t) };
+    const wrap = t.match(KT_WRAP);
+    const pre = wrap ? ktArg(wrap[1]) : "";
     t.split("\n").forEach((ln, idx) => {
       const at = `${rel}:${idx + 1}`;
-      for (const m of ln.matchAll(/\(([^()]*)\)/g)) {
+      // 段里的 seq.toString() 这类零参调用当变量, 不然最内层括号是空的 ()
+      const flat = ln.replace(/\.\w+\(\)/g, "");
+      for (const m of flat.matchAll(/\(([^()]*)\)/g)) {
         const args = m[1].split(/,(?![^[]*\])/).filter((x) => x.trim());
         if (!args.length) continue;
         const segs = args.map((a) => ktArg(a.includes("=") && !a.trim().startsWith('"') ? a.split("=").pop() : a));
+        if (!segs[0].startsWith("api/v1") && pre.startsWith("api/v1") && flat.slice(0, m.index).endsWith("listOf") && /\bcall\(/.test(flat)) {
+          args.unshift(`"${pre}"`);
+          segs.unshift(pre);
+        }
         if (!segs[0].startsWith("api/v1")) continue;
         const path = [];
         for (let k = 0; k < segs.length; k++) {
@@ -234,7 +256,11 @@ export function androidCallerPaths(repo) {
         }
         add(out, `/${path.join("/")}`, at);
       }
-      for (const m of ln.matchAll(/"((?:\$\{?[A-Za-z_.]+\}?\/)?api\/v1[^"]*)"/g)) add(out, `/${ktArg(`"${m[1]}"`).replace(/^\/+/, "")}`, at);
+      // "…api/v1…" 字面量, 和以常量开头的 "/$CA_PATH/x/${id}/media?.."; 去掉查询串
+      for (const m of ln.matchAll(/"\/?((?:\$\{?[A-Za-z_.]+\}?\/)?api\/v1[^"]*|\$\{?[A-Za-z_]\w*\}?\/[^"]*)"/g)) {
+        const v = ktArg(`"${m[1]}"`).replace(/^\/+/, "").split("?")[0];
+        if (v.startsWith("api/v1")) add(out, `/${v}`, at);
+      }
       for (const m of ln.matchAll(new RegExp(String.raw`(?<!${W})([A-Z][A-Z0-9_]+)(?!${W})`, "gu"))) {
         const v = FILE_KT[m[1]] || ktv[m[1]];
         if (v && v.startsWith("api/v1") && !ln.includes("const val")) add(out, `/${v}`, at);

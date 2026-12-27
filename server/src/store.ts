@@ -6,6 +6,7 @@ import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, RECENT_SCAN } from "./constant
 import { migrateLegacy } from "./event-text";
 import { EdgeRuns, type RunsEdge } from "./store-runs";
 import { ReplyMemo } from "./store-reply";
+import { DedupeMemo } from "./store-dedupe";
 import { ensureColumns, hasTable } from "./schema";
 import type { StatOld } from "./topic/store";
 import type { StatSink } from "./store-stat";
@@ -61,6 +62,7 @@ export class EventStore {
   private readonly scan: EdgeRuns; // 段跨冷唤醒存边缘 (#1687)
   private readonly pending = new PendingCards(); // 动态开张还没正文的回合卡只在内存 (#1631)
   private readonly late = new LateSettles(); // 段里推迟的原地落定 (#1861)
+  private readonly dk = new DedupeMemo(); // 去重键查过的行与查无 (#1910), 写 ev 的语句经 this.sql 时作废
   durable = 0; // durable 原地落库的次数 (#1350): 单测与计量分开数
   topicStat: StatSink | null = null; // 议题汇总表 (#1435), Hub 接上; 别的后端 (#1649) 接只记不做的
   private top: number | null = null; // 游标的头 (#22727): ctx/me 每次都要, 写入时跟着推, 删行才重读
@@ -72,7 +74,7 @@ export class EventStore {
     private readonly edge: TailEdge | null = null,
     runsEdge: RunsEdge | null = null,
   ) {
-    this.scan = new EdgeRuns(this.runs, runsEdge);
+    (this.sql = this.dk.wrap(sql)), (this.scan = new EdgeRuns(this.runs, runsEdge));
     this.cards.load = (id) => this.topicStat?.cardOf(id) ?? null;
     sql.exec(`CREATE TABLE IF NOT EXISTS ev (
       seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -169,8 +171,8 @@ export class EventStore {
     else this.mine.delete(ev.id);
     const old = fresh ? [] : this.sql.exec<StatOld & { grp: string | null }>(`DELETE FROM ev WHERE id = ? RETURNING seq, ts, grp, topic, gone, ${WHO} AS who, json_extract(body, '$.mentions') AS ments`, ev.id).toArray();
     const ins = { seq: insertEv(this.sql, (this.revHi ??= maxRev(this.sql)), [ev.id, ev.ts, ev.kind, EventStore.dedupeOf(ev), strip(ev), groupOf(ev), ev.deleted?.at ?? null, ev.cid ?? null, ev.topic ?? null]) };
-    this.revHi = 0;
-    const saved = { ...ev, seq: ins.seq };
+    const saved = { ...ev, seq: ins.seq }, dk = EventStore.dedupeOf(ev);
+    (this.revHi = 0), dk && this.dk.set(dk, { seq: ins.seq, body: strip(ev) }); // 刚插的这行就是这个键 seq 最大的一行
     if (this.top !== null) this.top = Math.max(this.top, ins.seq);
     if (old[0]) this.scan.gone(old[0].seq, old[0].grp), this.replies.touch(old[0].seq, old[0].grp);
     this.topicStat?.statMove(old[0], saved), this.pages.put(parse({ seq: saved.seq, body: strip(saved) }), groupOf(saved), old[0]), this.replies.put(parse({ seq: saved.seq, body: strip(saved) }), groupOf(saved));
@@ -356,13 +358,10 @@ export class EventStore {
     const more = this.cards.touched(since, grps && new Set(grps)).filter((id) => !have.has(id)).flatMap((id) => this.get(id) ?? []);
     return more.length ? [...evs, ...more] : evs;
   }
-
   tsAt = (seq: number): number => this.bySeq(seq)?.ts ?? 0; // 触发时刻 (#1741): 门面 EvStore 记住普通消息的, 这里只给直接拿 EventStore 当宿主的单测
-
   bySeq(seq: number): Envelope | null {
     return this.fresh(this.tail?.length && seq >= this.tail[0]!.seq ? tailAt(this.tail, seq) : first(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE seq = ?`, seq).toArray())) ?? this.pending.bySeq(seq); // 尾巴里的先查尾巴 (#1546)
   }
-
   /** 按 seq 批量取 (合并转发详情), 升序; 不存在的不返回。 */
   bySeqs(seqs: number[]): Envelope[] {
     if (!seqs.length) return [];
@@ -376,7 +375,8 @@ export class EventStore {
   }
 
   byDedupe(key: string): Envelope | null {
-    return this.fresh(first(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE dedupe = ? ORDER BY seq DESC LIMIT 1`, key).toArray())) ?? this.pending.byDedupe(key);
+    const had = this.dk.get(key), row = had !== undefined ? had : this.dk.set(key, this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE dedupe = ? ORDER BY seq DESC LIMIT 1`, key).toArray()[0] ?? null);
+    return this.fresh(row && parse(row)) ?? this.pending.byDedupe(key);
   }
 
   // 去重键以 prefix 开头的全部 (走 dedupe 索引的范围扫描)

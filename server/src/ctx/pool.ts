@@ -1,4 +1,4 @@
-import { agentBridgeOf, agentKey, bridgeGrantOf, betterBridge, bridgeBlocked, bridgeBusy, withBridgesOf, POOL_ERR_STUCK, POOL_ERR_BUSY, POOL_ERR_REFUSED, POOL_REUSE_MIN_LEFT_MS, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
+import { agentBridgeOf, agentKey, bridgeGrantOf, betterBridge, bridgeBlocked, bridgeBusy, withBridgesOf, POOL_ERR_STUCK, POOL_ERR_BUSY, POOL_ERR_REFUSED, POOL_HELD, POOL_REUSE_MIN_LEFT_MS, type CtxAgentBridge, type CtxBridgeState, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxGatewayAgent, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
@@ -42,6 +42,18 @@ function byAgent(list: Live[]): Map<string, Live> {
     if (betterBridge(x.b, out.get(k)?.b)) out.set(k, x);
   }
   return out;
+}
+
+type Held = { room: string; topic?: number; gateway: string; agentId: string; workspace?: boolean };
+/**
+ * 同议题已有接入 (#1853): 颁发人在同一群同一议题 (都没议题也算) 已有空闲, 在干, 待报到的别的 Agent 就给它 (空闲优先, 再在干, 再待报到, 同档取最近活动);
+ * 同一 Agent 的重接交给 unjoined / dropStale / reuseBridge; 要工作区时没带工作区的老接入不算; 自动换人没换成记过的 (autoSwap, 本身卡着) 不算。
+ */
+export function topicHeld(core: Core, uid: string, req: Held, now = Date.now(), states: readonly CtxBridgeState[] = POOL_HELD): Live | undefined {
+  const rank = (x: Live) => states.indexOf(x.b.state);
+  return liveBridges(core, uid, now)
+    .filter((x) => x.b.room === req.room && x.b.topic === req.topic && states.includes(x.b.state) && !(x.g.target!.gateway === req.gateway && x.g.target!.agentId === req.agentId) && (!req.workspace || !!x.g.workspace) && !(x.g as CtxGrantSwap).autoSwap)
+    .sort((a, b) => rank(a) - rank(b) || b.b.lastActive - a.b.lastActive)[0];
 }
 
 /** agents 行加 bridge; 桥接在跑或待报到算忙 (网关桌面没开时快照报不了忙)。 */

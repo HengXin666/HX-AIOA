@@ -6,7 +6,7 @@ import { pluginMatrix, sizeMetrics } from "./plugins.mjs";
 import { pollMetrics, webPollAt } from "./poll.mjs";
 import { diff, summary } from "./report.mjs";
 import { blankComments, evalNum, Repo } from "./repo.mjs";
-import { matches, routeMetrics, twinsOf } from "./routes.mjs";
+import { matches, relayPaths, routeMetrics, twinsOf } from "./routes.mjs";
 import { agentRouteMetric } from "./routes-op.mjs";
 import { androidCallerPaths, handlerOf, resolveExpr, tsCallerPaths } from "./routes-scan.mjs";
 
@@ -69,6 +69,21 @@ const OP_PARTS = mem({
   "server/src/ctx/grant-points.ts": 'export type GrantPoints = {\n  "agent.a.b": { in: {}; out: {} };\n  [op: AopOpPoint]: { in: {}; out: {} };\n};\n',
 });
 
+// #1911: hxoad 读副本路由不算断链, 仓外入口不算死接口, 生成物不算产品分支
+const RELAY = mem({
+  "protocol/src/v1/r.ts": 'export const API_V1 = "/api/v1";\nexport const CTX_RELAY_PREFIX = "/v1/aioa";\nexport const CTX_RELAY_OPS = `${CTX_RELAY_PREFIX}/ctx/ops`;\nexport const PATH_CTX = `${API_V1}/ctx`;\nexport const PATH_CTX_OVERVIEW_TOKEN = `${API_V1}/ctx/overview/token`;\n',
+  "server/src/api.ts": "route(GET, PATH_CTX, ROOM, h);\nroute(GET, PATH_CTX_OVERVIEW_TOKEN, ROOM, h);\n",
+  "cli/src/w.mjs": "const OPS = `${PATH_CTX}/ops`;\nawait get(`${PATH_CTX}/nope`);\n",
+});
+const GEN = mem({ "cli/src/a.gen.mjs": 'if (sessionViaOf(p) === "manual") go();\n', "cli/src/b.mjs": 'if (sessionViaOf(p) === "manual") go();\n' });
+const KT_WRAP_SRC = {
+  "client/android/app/src/main/java/a/CtxApi.kt": 'private const val API = ApiPaths.API_V1\nclass CtxApi {\n  private suspend fun call(m: String, segs: List<String>) = Api.call(c, m, listOf(API) + segs)\n  fun st(ch: String, seq: Long) = call(GET, listOf(Ctx.SEG_CHATS, ch, com.x.proto.MentionDeliveries.SEG, seq.toString()))\n}\n',
+  "client/android/app/src/main/java/a/Media.kt": 'internal const val CA_PATH = ApiPaths.PATH_CLOUD_AGENT\nfun u(g: String) = "/$CA_PATH/gateways/${enc(g)}/media?ref=${enc(g)}"\n',
+  "client/android/app/src/main/java/a/Ctx.kt": 'object Ctx {\n  const val SEG_CHATS = "chats"\n}\nobject Other {\n  const val SEG = "other"\n}\n',
+  "client/android/app/src/main/java/a/Mentions.kt": 'object MentionDeliveries {\n  const val SEG = "mentions"\n}\n',
+  "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ApiPaths.kt": 'object ApiPaths {\n    const val API_V1 = "api/v1"\n    const val PATH_CLOUD_AGENT = "api/v1/cloud-agent"\n}\n',
+};
+
 export function selfTest() {
   const agent = agentMetrics(tree);
   const aop = aopMetrics(tree).metrics;
@@ -130,6 +145,10 @@ export function selfTest() {
       ]);
       return t.shared.length === 1 && t.split.length === 2 && t.shared[0].includes("list");
     })()],
+    ["读副本路由: 对得上 CTX_RELAY_* (/v1/aioa 换成 /api/v1) 的单列 relay, 其余照算断链", ((b) => relayPaths({ API_V1: "/api/v1", CTX_RELAY_PREFIX: "/v1/aioa", CTX_RELAY_OPS: "/v1/aioa/ctx/ops", CTX_RELAY_TTL_S: "1" }).join() === "/api/v1/ctx/ops" && b.value === 1 && b.items[0].includes("/ctx/nope") && b.relay.length === 1 && b.relay[0].includes("/ctx/ops"))(routeMetrics(RELAY).metrics.broken)],
+    ["仓外入口 (线上计量有调用) 不算死接口", ((d) => d.external.some((i) => i.includes("/ctx/overview/token")) && !d.items.some((i) => i.includes("/ctx/overview/token")))(routeMetrics(RELAY).metrics.dead)],
+    ["安卓: listOf(API) + segs 包装补前缀, 全限定对象常量, seq.toString() 段, \"/$CA_PATH/..?q\" 字面量去查询串", ((c) => c.has("/api/v1/chats/{x}/mentions/{x}") && c.has("/api/v1/cloud-agent/gateways/{x}/media"))(androidCallerPaths(mem({ ...KT_WRAP_SRC })))],
+    ["产品分支: 生成物 (.gen.) 是副本不算", agentMetrics(GEN).productBranches.items.join() === "cli/src/b.mjs:1"],
     ["CLI WS 文件, legacy 文件, 加列, 路径常量", dup.cliWebSockets.value === 1 && dup.legacyFiles.value === 1 && dup.pragmaTableInfo.value === 1 && dup.pathConstCopies.cli === 1 && dup.pathConstCopies.android === 2 && dup.pathConstCopies.androidRepeatedValues === 1],
     ["内核点名插件: 插件自有目录不算", dup.kernelPluginIdFiles.items.join() === "server/src/hub.ts" && ownedBy("server/src/plugins/todo-svc.ts", ["todo"])],
     ["超 500 行", size.over500.value === 1 && size.over500.items[0] === "server/src/big.ts 501"],

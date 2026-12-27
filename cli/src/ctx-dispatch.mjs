@@ -17,6 +17,8 @@ export { PATH_DISPATCH };
 export { PATH_DISPATCH_BRIDGE };
 const pathRelease = (id) => `${PATH_CTX}/grants/${enc(id)}/release`;
 const RELEASE_ACTIONS = ["room", "revoke"];
+// 同议题已有接入的状态说法 (#1853)
+const HELD_TEXT = { idle: "空闲", working: "在干", pending: "待报到" };
 // 取消重开 (#1821): 来源 protocol/src/v1/ctx.ts PATH_CTX_GRANT_RECONNECT_BY_CTX
 const pathReconnect = (id) => `${PATH_CTX}/grants/${enc(id)}/reconnect`;
 const RECONNECT_USAGE = "用法: hxaioa ctx reconnect <令牌id|名字> | --stale  (--stale 把没带工作区的旧接入都取消重开)";
@@ -333,6 +335,8 @@ export const DISPATCH_SUB = {
     const { body, res: r, attempts } = await dispatchWithFailover(p, origin, { send, confirm: confirm > 0 ? confirm : 0, log: note });
     if (v.json) return out(JSON.stringify({ ...r, attempts }, null, 2));
     const where = body.topic ? `议题 #${body.topic}` : `群 ${body.room}`;
+    // #1853: 同议题已有别人接着就复用它, 服务端没接新人
+    if (r.reused?.name) return out(`${where} 已有 ${r.reused.name} (${HELD_TEXT[r.reused.state] ?? r.reused.state}), 复用它, 没有新接入; 要派活请在${body.topic ? "议题" : "群"}里 @ 它`);
     if (r.reused) return out(`已复用 ${r.grant.name} (ctx:${r.grant.id}${r.reused.from ? `, 原议题 #${r.reused.from}` : ", 原在群里待命"}) 接进${where}${receipt(r, "派")}, 没接新人没改名; 在${where}里 @ 它派活`);
     if (r.placed) out(`已移到 ${r.placed.path.join("/")}, 改名 ${r.placed.name}`);
     out(`已把 ${r.grant.name} (ctx:${r.grant.id}) 接进${where}${receipt(r, "派")}, 接入说明已直送它本人; 它报到后在${where}里 @ 它派活, 议题结了用 hxaioa ctx release ${r.grant.id} room 让它回群`);
