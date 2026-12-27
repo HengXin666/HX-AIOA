@@ -188,7 +188,7 @@ export const PATH_CTX_FILE = `${PATH_CTX}/file/{id}`;
 export const PATH_CTX_WORKING = `${PATH_CTX}/working`;
 // 调度网关 Agent (#861, 要 dispatch 权限, 切点 ctx.dispatch.*): 列出颁发人网关里的 Agent, 发活, 按 messageId 取回复
 export const PATH_CTX_AGENTS = `${PATH_CTX}/agents`;
-export const PATH_CTX_AGENTS_STALE = `${PATH_CTX}/agents/stale`; // 存量污染接入体检 (#2107): GET 列出颁发人不能再用的群范围桥接并标需重接, POST {"revoke":true} 一并收回
+export const PATH_CTX_AGENTS_STALE = `${PATH_CTX}/agents/stale`; // 存量污染接入体检 (#2107): GET 只列颁发人不能再用的群范围桥接, POST 标需重接, 带 {"revoke":true} 一并收回
 export const PATH_CTX_DISPATCH = `${PATH_CTX}/dispatch`;
 export const PATH_CTX_DISPATCH_BRIDGE = `${PATH_CTX}/dispatch-bridge`; // 调度经桥接 (#893): 给网关 Agent 颁桥接令牌接进群 / 议题, 接入说明由服务端直送它本人; 结议题后经令牌让它回群或删除
 export const PATH_CTX_GRANT_RELEASE_BY_CTX = `${PATH_CTX}/grants/{id}/release`;

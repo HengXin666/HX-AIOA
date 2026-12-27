@@ -117,7 +117,7 @@ test("换议题跟回 (#2087) 与回群: 直送过接入说明的留在那个对
   assert.equal(moveBridge(t.core, h, "1", 29147).target?.projectId, undefined);
 });
 
-test("存量污染接入批量体检: GET 只标需重接, POST revoke 收回; 拒接过的也算; 好的不动", async () => {
+test("存量污染接入批量体检: GET 只列, POST 标需重接, POST revoke 收回; 拒接过的也算; 好的不动", async () => {
   const { staleList, staleSweep } = await import("../src/ctx/stale-route");
   const { noteFail } = await import("../src/ctx/dispatch-fail");
   const t = await setup();
@@ -129,7 +129,9 @@ test("存量污染接入批量体检: GET 只标需重接, POST revoke 收回; �
   const req = (method: string, body?: unknown) => ({ core: t.core, grant: t.grant(["read", "dispatch"]), url: URL0, params: [], req: new Request(URL0, { method, ...(body ? { body: JSON.stringify(body) } : {}) }) }) as never;
   const listed = (await (await staleList(req("GET"))).json()) as { stale: { id: string; why: string; revoked?: boolean }[] };
   assert.deepEqual(listed.stale.map((x) => [x.id, x.why]).sort(), [[lost.id, WHY_LOST], [refused.id, WHY_REFUSED]].sort());
-  assert.ok(t.store.grant(lost.id)!.stale, "标需重接");
+  assert.equal(t.store.grant(lost.id)!.stale, undefined, "GET 只列不写");
+  await staleSweep(req("POST", {}));
+  assert.ok(t.store.grant(lost.id)!.stale, "POST 标需重接");
   assert.equal(t.store.grant(good.id)!.stale, undefined);
   const swept = (await (await staleSweep(req("POST", { revoke: true }))).json()) as { stale: { id: string; revoked?: boolean }[] };
   assert.deepEqual(swept.stale.map((x) => x.revoked), [true, true]);

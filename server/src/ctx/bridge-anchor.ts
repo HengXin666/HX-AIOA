@@ -81,15 +81,15 @@ export function staleWhy(core: Core, g: CtxGrant): string {
 
 export type StaleRow = { id: string; name: string; agentId: string; gateway: string; room: string; topic?: number; why: string; revoked?: boolean };
 
-/** 存量污染接入批量体检 (#2107): 颁发人没过期的群范围桥接逐把判, 不能用的标需重接; revoke 时一并收回 (回合真在跑的不动)。 */
-export async function sweepStale(core: Core, uid: string, revoke: boolean, busy: (g: CtxGrant) => boolean, now = Date.now()): Promise<StaleRow[]> {
+/** 存量污染接入批量体检 (#2107): 颁发人没过期的群范围桥接逐把判; list 只列不写, mark 标需重接, revoke 标完一并收回 (回合真在跑的不动)。 */
+export async function sweepStale(core: Core, uid: string, mode: "list" | "mark" | "revoke", busy: (g: CtxGrant) => boolean, now = Date.now()): Promise<StaleRow[]> {
   const out: StaleRow[] = [];
   for (const g of core.ctx.store.grants(uid)) {
     if (g.expires <= now || g.scope.kind !== "room") continue;
     const why = staleWhy(core, g);
     if (!why) continue;
-    markStale(core, g.id, why, now);
-    const gone = revoke && !busy(g) ? (await revokeGrant(core, g, "revoke")).revoked : undefined;
+    if (mode !== "list") markStale(core, g.id, why, now);
+    const gone = mode === "revoke" && !busy(g) ? (await revokeGrant(core, g, "revoke")).revoked : undefined;
     out.push({ id: g.id, name: g.name, agentId: g.target!.agentId, gateway: g.target!.gateway, room: g.scope.channel, ...(g.scope.topic !== undefined ? { topic: g.scope.topic } : {}), why, ...(gone !== undefined ? { revoked: gone } : {}) });
   }
   return out;
