@@ -2,7 +2,8 @@ import { CAP_AGENT_GATEWAY, bridgeGrantOf, type AgentsMirror, type CtxGrant, typ
 import { aop } from "../aop/run";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import { capOn } from "../plugins/caps";
-import { bookMirror } from "../cloud-agent/quota-known";
+import { bookMirror, quotaBookOf } from "../cloud-agent/quota-known";
+import { wholeMirror } from "./dispatch";
 import { PREFIX } from "../cloud-agent/service";
 import type { Core } from "../core";
 import { runsOf } from "../cloud-agent/bridge-runs";
@@ -42,7 +43,11 @@ export async function agentsMirrorOf(core: Core, g: CtxGrant, now = Date.now()):
     }),
     runs,
     marks: marksOf(g.uid, now),
-    books: list.map((x) => bookMirror(g.uid, x.id, fillPlan(g.uid, x.id), now)),
+    books: list.map((x) => {
+      const b = bookMirror(g.uid, x.id, fillPlan(g.uid, x.id), now);
+      const whole = wholeMirror(svc, x.id, quotaBookOf(g.uid, x.id, now).rows, now);
+      return whole ? { ...b, whole } : b;
+    }),
     // 近 3 天, 与 ctx agents?pick=1 和调度统计同一口径 (#1736)
     fails: failWindow(core, () => true, now, (gid) => grantOwnerOf(core, gid) === g.uid).counts,
     core: aop.bare(core, "ctx.dispatch.agents", { grant: g, quota: true }) && aop.bare(core, "ctx.dispatch.pick", { grant: g, agents: [] }) && aop.bare(core, "ctx.dispatch.recycle", { grant: g, gateway: "", agentIds: [] }),

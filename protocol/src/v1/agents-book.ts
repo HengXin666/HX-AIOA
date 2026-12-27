@@ -14,6 +14,8 @@ export const QUOTA_REFRESH_MS = 3 * HOUR;
 export const QUOTA_FAIL_MS = 2 * HOUR;
 // 整份 /quota 失败或超时一次, 这么久内不再取整份
 export const QUOTA_WHOLE_OFF_MS = 30 * MIN;
+// 整份 /quota 的结果缓存多久内直接用, 不再打网关 (主 DO cachedQuota; 读副本按镜像里的同一份同一时限合成, #1950)
+export const QUOTA_TTL_MS = 30_000;
 // 排进补读后这么久内不再排, 让补读按队轮转
 export const QUOTA_RETRY_MS = 10 * MIN;
 // 每次带额度的调用每个网关最多补读这么多个; 选人回填后仍无人可派时单查前几个, 最多等这么久

@@ -1,7 +1,7 @@
 // 人员池读副本 (#1803): 主 DO 把颁发人的调度状态与额度读数簿镜像推给 hxoad, hxoad 照 Worker 的方式直取网关 /workspace 与单账号额度;
 // CLI 用与主 DO 同一份拼行与读数簿代码合成 GET /ctx/agents 的回应。主 DO 这次要做副本做不了的事 (取整份 /quota, 移出待命池, 有切面) 或取不全时回落 CF 原路。
 import { dispatchPickCore, type CtxQuotaFill } from "./agent-pick";
-import { FILL_MAX, PICK_FILL_MS, QUOTA_WHOLE_OFF, backfillRows, bookFillView, dueRows, failUntil, pickFillRows, type QuotaBook } from "./agents-book";
+import { FILL_MAX, PICK_FILL_MS, QUOTA_TTL_MS, QUOTA_WHOLE_OFF, backfillRows, bookFillView, dueRows, failUntil, pickFillRows, type QuotaBook } from "./agents-book";
 import { agentBridgeOf, agentKey, betterBridge, gatewayRowsOf, markRowsOf, recycleFree, runningSet, withBridgesOf, type AgentsBridgeGrant, type AgentsGroup, type AgentsRun } from "./agents-rows";
 import { normalizeQuotaAccount, normalizeWorkspace } from "./cloud-agent-shape";
 import type { CtxAgents, CtxGatewayAgent } from "./ctx";
@@ -14,7 +14,9 @@ import { cloudQuotaLeft } from "./plugin-cloud-agent-account";
 export const AGENTS_FILL_WAIT_MS = 8_000;
 
 /** 一个网关的读数簿镜像: rows [账号, 读的时刻, 读数], fails [账号, 原因, 时刻, 退避到], tried [账号, 排过的时刻]; off 是整份 /quota 熔断到哪一刻; next 是主 DO 排下、Worker 下一次要代取的; total / last 是补读结果累计与最近一批 (quotaFill)。 */
-export type AgentsBook = { gateway: string; rows: [string, number, CloudQuotaAccount][]; fails: [string, string, number, number][]; tried: [string, number][]; off: number; next: string[]; total: CtxQuotaFill["total"]; last?: CtxQuotaFill["last"] };
+export type AgentsBook = { gateway: string; rows: [string, number, CloudQuotaAccount][]; fails: [string, string, number, number][]; tried: [string, number][]; off: number; next: string[]; total: CtxQuotaFill["total"]; last?: CtxQuotaFill["last"]; whole?: AgentsWhole };
+/** 主 DO 的整份 /quota 缓存 (#1950): at 是取到的时刻 (QUOTA_TTL_MS 内主 DO 不再取, 直接拿它回填); same 是读数簿 rows 里就是这份读数的账号, extra 是读数簿里没有或不同的 (多半是出错的账号)。 */
+export type AgentsWhole = { at: number; same: string[]; extra: [string, CloudQuotaAccount][] };
 
 /** 主 DO 推给读副本的颁发人调度状态; 时间相关的都带时刻, 合成时按此刻判。 */
 export type AgentsMirror = {
@@ -86,6 +88,20 @@ export function booksOf(m: AgentsMirror, reads: readonly AgentsRead[] = []): Map
 }
 
 const NO_READING = "网关没给额度读数";
+
+/** 镜像里还在 QUOTA_TTL_MS 内的整份缓存 (按镜像原样的读数簿, 不并副本补读, 同主 DO 的 slot.map); 没有或过期给 null, 主 DO 这次会取整份。 */
+function wholeOf(b: AgentsBook | undefined, now: number): Map<string, CloudQuotaAccount> | null {
+  const w = b?.whole;
+  if (!w || now - w.at >= QUOTA_TTL_MS) return null;
+  const rows = new Map(b.rows.map(([id, , q]) => [id, q]));
+  const out = new Map<string, CloudQuotaAccount>(w.extra);
+  for (const id of w.same) {
+    const q = rows.get(id);
+    if (!q) return null;
+    out.set(id, q);
+  }
+  return out;
+}
 const EMPTY: Book = { rows: new Map(), fails: new Map(), tried: new Map(), off: 0, next: [], total: { ok: 0, hard: 0, soft: 0, late: 0 } };
 
 /**
@@ -117,9 +133,12 @@ export function composeAgents(src: AgentsSrc, q: AgentsQuery, now: number, done:
       continue;
     }
     // 整份 /quota 没在熔断里: 主 DO 这次会取整份 (记读数, 判越线预警), 交回主 DO
-    if (bookOf(gw.id).off <= now) return { fallback: "whole" };
-    errors.push({ gateway: gw.id, error: QUOTA_WHOLE_OFF });
-    const out = markRowsOf(r.rows, backfillRows(r.rows, new Map(), bookOf, now, true), marked, now);
+    // 整份没熔断: 主 DO 的整份缓存还在时限内就照它回填 (主 DO 这次也只拿缓存, #1950), 否则主 DO 会取整份并判越线, 回落
+    const off = bookOf(gw.id).off > now;
+    const whole = off ? new Map<string, CloudQuotaAccount>() : wholeOf(m.books.find((b) => b.gateway === gw.id), now);
+    if (!whole) return { fallback: "whole" };
+    if (off) errors.push({ gateway: gw.id, error: QUOTA_WHOLE_OFF });
+    const out = markRowsOf(r.rows, backfillRows(r.rows, whole, bookOf, now, true), marked, now);
     if (out.length) {
       const want = new Set(out);
       const bridged = new Set(m.targets.filter((g) => g.gateway === gw.id && g.expires > now).map((g) => g.agentId));

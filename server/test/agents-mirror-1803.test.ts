@@ -153,7 +153,7 @@ test("#1803 该补读的由副本照 Worker 取法读, 交回主 DO 后两边逐
 test("#1803 主 DO 这次会做副本做不了的: 整份没熔断要取整份, 要移出待命池, 选人要单查, 有非 core 切面", async () => {
   const t = await setup();
   rememberQuota(ISSUER, t.id, normalizeQuotaReport(t.gw.quota()).accounts);
-  assert.deepEqual(await t.replica({ quota: true }), { fallback: "whole" }, "整份 /quota 没在熔断里: 主 DO 会取整份");
+  assert.deepEqual(await t.replica({ quota: true }), { fallback: "whole" }, "整份 /quota 没在熔断里且主 DO 没有整份缓存: 主 DO 会取整份");
   assert.ok("reply" in (await t.replica({ quota: false })), "不带额度不取整份, 副本照答");
   t.gw.used.a4 = 100;
   t.seed();
@@ -181,4 +181,26 @@ test("#1803 没有 dispatch 不给镜像; 额度用完分组里的照标但不�
   t.gw.used.a4 = 100;
   t.seed();
   same(await t.do_("?quota=1"), reply(await t.replica({ quota: true }), "额度用完分组里"));
+});
+
+test("#1950 整份没熔断: 主 DO 整份缓存 30 秒内读副本照它合成, 与主 DO 逐字一致; 过了时限回落 whole", async () => {
+  const t = await setup();
+  // 主 DO 取一次整份 (缓存进 slot, 读数记进读数簿); a3 网关回错, 只在整份缓存里
+  t.gw.used.a3 = Number.NaN;
+  const quota = t.gw.quota;
+  Object.assign(t.gw, { quota: () => ({ ok: true, quotas: [...quota().quotas.filter((x) => x.accountId !== "a3"), { accountId: "a3", error: "上游 503" }] }) });
+  const first = await t.do_("?quota=1");
+  const now = Date.now();
+  const src = await t.srcOf(now);
+  const w = src.mirror.books[0]!.whole;
+  assert.ok(w && w.same.length === 3 && w.extra.length === 1 && w.extra[0]![0] === "a3", `镜像带整份缓存: ${JSON.stringify(w)}`);
+  for (const [q, v] of [["?quota=1", { quota: true }], ["?pick=1", { quota: true, pick: true }], ["?quota=1&full=1", { quota: true, full: true }], ["?quota=1&platform=hark", { quota: true, platform: "hark" }]] as const) {
+    same(await t.do_(q), reply(composeAgents(await t.srcOf(), v, Date.now()), `缓存内 ${q}`));
+  }
+  assert.equal(reply(composeAgents(src, { quota: true }, now), "缓存内").agents.find((a) => a.accountId === "a3")?.quotaError, first.agents.find((a) => a.accountId === "a3")?.quotaError, "出错账号的原因照整份缓存");
+  // 副本补读到更新的读数也不盖整份缓存里的 (主 DO 回填先用整份)
+  src.reads = [{ gateway: t.id, accountId: "a1", q: { accountId: "a1", quota: { dailyUsed: 0, dailyLimit: 10_000_000 } }, at: now + 1 }];
+  assert.equal(reply(composeAgents(src, { quota: true }, now, new Set(["fill"])), "并补读").agents.find((a) => a.accountId === "a1")?.quotaLeft, 60);
+  assert.deepEqual(composeAgents(await t.srcOf(now), { quota: true }, now + 30_000), { fallback: "whole" }, "过了 30 秒: 主 DO 这次会取整份并判越线");
+  assert.ok("reply" in composeAgents(await t.srcOf(now), { quota: false }, now + 30_000), "不带额度照答");
 });

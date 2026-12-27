@@ -2,7 +2,7 @@ import { CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, CTX_AGENT_NAME_HINT, CTX_A
 import { markCtx } from "./store-schema";
 import { bridgedSent, runsOf } from "../cloud-agent/bridge-runs";
 import { accountQuota, cachedAccountQuota } from "../cloud-agent/account-ops";
-import { QUOTA_PENDING, QUOTA_WHOLE_OFF, cloudAgentBusy, gatewayRowsOf, groupLocalLocked, groupPath, isLocalLockedAgent, matchGroups, normalizeQuotaReport, platformLabel, runningSet, withAgentQuota } from "@hx-aioa/protocol";
+import { QUOTA_PENDING, QUOTA_TTL_MS, QUOTA_WHOLE_OFF, type AgentsWhole, cloudAgentBusy, gatewayRowsOf, groupLocalLocked, groupPath, isLocalLockedAgent, matchGroups, normalizeQuotaReport, platformLabel, runningSet, withAgentQuota } from "@hx-aioa/protocol";
 export { QUOTA_PENDING, QUOTA_WHOLE_OFF, groupPath, matchGroups, platformLabel };
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import { capOn } from "../plugins/caps";
@@ -65,8 +65,8 @@ const QUOTA_FANOUT_MAX = 20;
 const QUOTA_CONCURRENCY = 4;
 // 列表最多等额度这么久 (#1033 片5): 网关 /quota 慢时先回不带额度的列表, 额度在后台取完进缓存, 下次查直接用
 export const QUOTA_WAIT_MS = 8_000;
-// 额度缓存多久内直接用, 不再打网关 (CLI 重试与连查不重复触发网关 /quota)
-export const QUOTA_TTL_MS = 30_000;
+// 额度缓存多久内直接用, 不再打网关 (CLI 重试与连查不重复触发网关 /quota); 值在协议, 读副本按同一时限用镜像里的这份 (#1950)
+export { QUOTA_TTL_MS };
 
 /** 一个网关的额度: 一次 GET /quota 取全部账号; 网关不给整份时账号少才逐个查。 */
 export async function quotaMap(svc: CloudAgentService, gateway: string, accounts: string[]): Promise<Map<string, CloudQuotaAccount>> {
@@ -84,6 +84,19 @@ export async function quotaMap(svc: CloudAgentService, gateway: string, accounts
 type QuotaSlot = { at: number; map?: Map<string, CloudQuotaAccount>; flight?: Promise<Map<string, CloudQuotaAccount>>; later?: boolean };
 // 每个颁发人的网关服务一份: 网关 id → 最近一次额度与在飞的请求 (服务实例随 DO 常驻, 换实例自然清空)
 export const quotaSlots = new WeakMap<CloudAgentService, Map<string, QuotaSlot>>();
+
+/** 人员池镜像 (#1950): 这个网关的整份缓存还在 QUOTA_TTL_MS 内时, 读数簿 rows 里就是这份读数的只列 id, 其余原样带; 没有或过期给 undefined。 */
+export function wholeMirror(svc: CloudAgentService, gateway: string, rows: ReadonlyMap<string, { q: CloudQuotaAccount }>, now = Date.now()): AgentsWhole | undefined {
+  const slot = quotaSlots.get(svc)?.get(gateway);
+  if (!slot?.map || now - slot.at >= QUOTA_TTL_MS) return undefined;
+  const same: string[] = [];
+  const extra: AgentsWhole["extra"] = [];
+  for (const [id, q] of slot.map) {
+    if (rows.get(id)?.q === q) same.push(id);
+    else extra.push([id, q]);
+  }
+  return { at: slot.at, same, extra };
+}
 
 type QuotaRead = { map: Map<string, CloudQuotaAccount>; pending: boolean };
 /**

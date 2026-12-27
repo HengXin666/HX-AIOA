@@ -80,11 +80,11 @@ hxoad 按文本回给 CLI (`prefix + text`, `X-Ctx-Cursor`), 本地按窗口照 
 
 只走读副本, 不迁群消息存储; 忙闲与额度的时效同 Worker 代取 (每次现取网关工作区, 单账号额度照 Worker 的超时与等待), 不新增轮询。
 
-- hxoad 拨 relay 流时多带 `agents=1`; 令牌有 `dispatch` 时 Hub 给这条连接打人员池标签, 连上与之后颁发人的调度状态变了 (桥接令牌与转发行, 在跑的发送, 额度记号, 拒接, 读数簿, 整份熔断, 下一次代取清单, 接入表) 在事件末重算镜像, 和上次推给这条连接的不同才推 `ctx_relay_agents { mirror: AgentsMirror | null, gw?: [{ id, base, token }], ts }` (`protocol/src/v1/agents-mirror.ts`)。`mirror` 为 null 是这把令牌此刻不能调度; `gw` 是网关直连地址与令牌, 只留在 hxoad 内存, 不给 CLI。
+- hxoad 拨 relay 流时多带 `agents=1`; 令牌有 `dispatch` 时 Hub 给这条连接打人员池标签, 连上与之后颁发人的调度状态变了 (桥接令牌与转发行, 在跑的发送, 额度记号, 拒接, 读数簿, 整份熔断, 下一次代取清单, 接入表) 在事件末重算镜像, 和上次推给这条连接的不同才推 `ctx_relay_agents { mirror: AgentsMirror | null, gw?: [{ id, base, token }], ts }` (每本读数簿另带 `whole: { at, same, extra }`: Hub 整份 /quota 缓存取到的时刻, 读数簿里就是这份读数的账号 id, 其余读数原样; 只在缓存 30 秒内带, #1950) (`protocol/src/v1/agents-mirror.ts`)。`mirror` 为 null 是这把令牌此刻不能调度; `gw` 是网关直连地址与令牌, 只留在 hxoad 内存, 不给 CLI。
 - `GET /v1/aioa/ctx/agents/src`: 镜像 + 现取的各网关 `/workspace` 原样回包 (取不到给 `wsError`) + 还没交回 Hub 的补读 (`reads`, 留 15 分钟)。镜像没到回 409 `agents_wait`, 不能调度回 409 `agents_none`。
 - `GET /v1/aioa/ctx/agents/fill?wait=<毫秒>&id=<网关>:<账号>` (可多个, 最多 64): 照 Worker 的取法直取单账号额度 (`/accounts/<id>/quota`, 超时 30 秒, 同时 4 个), 等到 wait (最多 10 秒) 回已到的 `{ reads: AgentsRead[] }`, 晚到的记着。网关回错照 Hub `callWith` 的文字 (PASS 状态用原文, 其余 `云端接口返回 <状态>`), 超时与连不上不带 q 也不带 error。
 - 补读结果攒一批 (最多 60 秒, 一帧最多 200 条) 经 relay 连接上行 `ctx_relay_quota { reads }`; Hub 只认有 dispatch 的令牌与颁发人自己的网关, 照 Worker 代取送回读进读数簿 (读到记读数, 网关回错记失败退避, 都算排过), 交回的账号从下一次代取清单去掉。
-- CLI 用与 Hub 同一份协议代码 (`composeAgents`, 打包成 `cli/src/agents-compose.gen.mjs`, `pnpm run gen:agents`) 合成: 有该补读的 (Hub 排下的与到期的, 每网关最多 24) 先 fill 一轮 (等 8 秒), 选人回填后仍无人可派先单查前 3 个 (等 6 秒), 读完再合成。Hub 这次要做副本做不了的事时回落 CF, 原因 `agents_<原因>`: `whole` (整份 /quota 没在熔断里, Hub 会取整份并判越线预警), `recycle` (要移出待命池), `aop` (切点有非 core 切面), `ws` (网关工作区取不到); 副本本身答不了的原因同上 (`agents_wait` `agents_none` `relay_down` ...)。
+- CLI 用与 Hub 同一份协议代码 (`composeAgents`, 打包成 `cli/src/agents-compose.gen.mjs`, `pnpm run gen:agents`) 合成: 有该补读的 (Hub 排下的与到期的, 每网关最多 24) 先 fill 一轮 (等 8 秒), 选人回填后仍无人可派先单查前 3 个 (等 6 秒), 读完再合成。Hub 这次要做副本做不了的事时回落 CF, 原因 `agents_<原因>`: `whole` (整份 /quota 没在熔断里, 且镜像里 Hub 的整份缓存已过 30 秒 `QUOTA_TTL_MS`: Hub 这次会取整份并判越线预警; 缓存还在时限内时副本照它回填, 与 Hub 同一份同一时限, #1950), `recycle` (要移出待命池), `aop` (切点有非 core 切面), `ws` (网关工作区取不到); 副本本身答不了的原因同上 (`agents_wait` `agents_none` `relay_down` ...)。
 
 ## 等待挂在副本上 (#1837)
 

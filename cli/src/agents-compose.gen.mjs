@@ -626,6 +626,7 @@ var QUOTA_KNOWN_MS = 6 * HOUR2;
 var QUOTA_REFRESH_MS = 3 * HOUR2;
 var QUOTA_FAIL_MS = 2 * HOUR2;
 var QUOTA_WHOLE_OFF_MS = 30 * MIN;
+var QUOTA_TTL_MS = 3e4;
 var QUOTA_RETRY_MS = 10 * MIN;
 var FILL_MAX = 24;
 var PICK_FILL_MAX = 3;
@@ -727,6 +728,18 @@ function booksOf(m, reads = []) {
   return out;
 }
 var NO_READING = "网关没给额度读数";
+function wholeOf(b, now) {
+  const w = b?.whole;
+  if (!w || now - w.at >= QUOTA_TTL_MS) return null;
+  const rows2 = new Map(b.rows.map(([id, , q]) => [id, q]));
+  const out = new Map(w.extra);
+  for (const id of w.same) {
+    const q = rows2.get(id);
+    if (!q) return null;
+    out.set(id, q);
+  }
+  return out;
+}
 var EMPTY = { rows: /* @__PURE__ */ new Map(), fails: /* @__PURE__ */ new Map(), tried: /* @__PURE__ */ new Map(), off: 0, next: [], total: { ok: 0, hard: 0, soft: 0, late: 0 } };
 function composeAgents(src, q, now, done = /* @__PURE__ */ new Set()) {
   const m = src.mirror;
@@ -752,9 +765,11 @@ function composeAgents(src, q, now, done = /* @__PURE__ */ new Set()) {
       markRowsOf(r.rows, /* @__PURE__ */ new Map(), marked, now);
       continue;
     }
-    if (bookOf(gw.id).off <= now) return { fallback: "whole" };
-    errors.push({ gateway: gw.id, error: QUOTA_WHOLE_OFF });
-    const out = markRowsOf(r.rows, backfillRows(r.rows, /* @__PURE__ */ new Map(), bookOf, now, true), marked, now);
+    const off = bookOf(gw.id).off > now;
+    const whole = off ? /* @__PURE__ */ new Map() : wholeOf(m.books.find((b) => b.gateway === gw.id), now);
+    if (!whole) return { fallback: "whole" };
+    if (off) errors.push({ gateway: gw.id, error: QUOTA_WHOLE_OFF });
+    const out = markRowsOf(r.rows, backfillRows(r.rows, whole, bookOf, now, true), marked, now);
     if (out.length) {
       const want = new Set(out);
       const bridged = new Set(m.targets.filter((g) => g.gateway === gw.id && g.expires > now).map((g) => g.agentId));
