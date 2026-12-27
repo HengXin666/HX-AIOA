@@ -1,4 +1,4 @@
-import { Bell, ChevronRight, Container, Database, HardDrive, Info, Keyboard, Megaphone, Palette, Puzzle, ScrollText, Share2, UserRound, Users, Workflow } from "lucide-react";
+import { Images, Bell, ChevronRight, Container, Database, HardDrive, Info, Keyboard, Megaphone, Palette, Puzzle, ScrollText, Share2, UserRound, Users, Workflow } from "lucide-react";
 import { OP_PAGE_TITLE } from "@hx-aioa/protocol";
 import { useShares } from "../../core/shares";
 import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
@@ -20,6 +20,7 @@ const PAGES: Page[] = [
   { id: "profile", label: "个人信息", icon: <UserRound />, group: "账号", hidden: true, load: lazy(() => import("./Profile")) },
   { id: "notify", label: "通知", icon: <Bell />, group: "常用", load: lazy(() => import("./Notify")) },
   { id: "look", label: "外观", icon: <Palette />, group: "常用", load: lazy(() => import("./Look")) },
+  { id: "avatars", label: "头像", icon: <Images />, group: "常用", wide: true, load: lazy(() => import("./Avatars")) },
   { id: "sources", label: "数据源与接入", icon: <Database />, group: "数据", owner: true, load: lazy(() => import("./Sources")) },
   { id: "senders", label: "系统发送者", icon: <Megaphone />, group: "数据", owner: true, load: lazy(() => import("./Senders")) },
   { id: "plugins", label: "插件", icon: <Puzzle />, group: "数据", wide: true, load: lazy(() => import("./Plugins")) },
