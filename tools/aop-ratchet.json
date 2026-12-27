@@ -874,6 +874,11 @@
     "protocol/src/v1/msg-reveal.ts": "ui.chat.message.reveal",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/MsgReveal.kt": "ui.chat.message.reveal",
     "client/web/src/ui/chat/reveal.check.ts": "ui.chat.message.reveal",
+    "protocol/src/v1/global-progress.ts": "ui.overview.progress",
+    "client/web/src/ui/overview/Progress.tsx": "ui.overview.progress",
+    "client/web/src/ui/overview/progress-sample.ts": "写死: #2216 全局进展截图入口与自测的样例数据 (议题 #31327 真实在途快照), 不进行为路径",
+    "client/web/src/ui/overview/progress.check.ts": "写死: #2216 全局进展分道自测, 不进应用包",
+    "client/web/src/ui/overview/progress.harness.tsx": "写死: #2216 ?mock=progress 截图入口, 生产包里剔除",
     "server/src/plugins/todo-topic.ts": "todo.topic.follow",
     "server/src/plugins/todo-ctx-read.ts": "op.read.todos.run",
     "cli/src/ctx-todos.mjs": "op.read.todos.run"

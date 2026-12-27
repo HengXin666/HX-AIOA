@@ -1,0 +1,388 @@
+[
+{
+"id": 31332,
+"title": "常驻调研 · B站沉淀",
+"who": "产品调研-接手fysm",
+"run": true,
+"now": "下一步 第二批条目 PR #2203 合入",
+"links": [
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2193"
+},
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2203"
+}
+]
+},
+{
+"id": 29821,
+"title": "截图多需求",
+"who": "前端开发-截图续3",
+"run": true,
+"now": "卡在未见 issue / PR · 下一步 摆 PR + 截图证据",
+"links": []
+},
+{
+"id": 29479,
+"title": "node 维护",
+"who": "服务端开发-node维护续3",
+"run": true,
+"now": "卡在ghcr unauthorized, CI 卡 · 下一步 合入换镜像 + compact 实测",
+"links": [
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-Jungle/pull/143"
+}
+]
+},
+{
+"id": 24456,
+"title": "活动页",
+"who": "前端开发-活动页续4",
+"run": true,
+"now": "已合 · 下一步 收尾证据",
+"links": [
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2162"
+}
+]
+},
+{
+"id": 23241,
+"title": "CF DO 压降",
+"who": "服务端开发-CF数字3",
+"run": true,
+"now": "已合 · 下一步 满载数字续降 · 已实测 900→120 次/h",
+"links": [
+{
+"kind": "issue",
+"url": "https://github.com/HengXin666/HX-AIOA/issues/2021"
+},
+{
+"kind": "issue",
+"url": "https://github.com/HengXin666/HX-AIOA/issues/2198"
+},
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2202"
+},
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2208"
+}
+]
+},
+{
+"id": 23915,
+"title": "原话绑定",
+"who": "产品调研-原话绑定3",
+"run": true,
+"now": "图例 v2 等你确认 · 下一步 你点头后实装 #2169 → #2170",
+"links": [
+{
+"kind": "issue",
+"url": "https://github.com/HengXin666/HX-AIOA/issues/1691"
+},
+{
+"kind": "issue",
+"url": "https://github.com/HengXin666/HX-AIOA/issues/2169"
+},
+{
+"kind": "issue",
+"url": "https://github.com/HengXin666/HX-AIOA/issues/2170"
+},
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2180"
+}
+]
+},
+{
+"id": 29480,
+"title": "主机监控",
+"who": "服务端开发-主机监控2",
+"run": true,
+"now": "等你定专用令牌 + sudo · 下一步 探针 403 修复合入, 告警进群实测",
+"links": [
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2131"
+},
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2158"
+},
+{
+"kind": "issue",
+"url": "https://github.com/HengXin666/HX-AIOA/issues/2155"
+}
+]
+},
+{
+"id": 29530,
+"title": "引用跳转",
+"who": "服务端开发-引用4",
+"run": true,
+"now": "已合 · 下一步 安卓 #2124 PR + 实测",
+"links": [
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2122"
+},
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2132"
+},
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2150"
+},
+{
+"kind": "issue",
+"url": "https://github.com/HengXin666/HX-AIOA/issues/2124"
+}
+]
+},
+{
+"id": 29353,
+"title": "对话跳转",
+"who": "前端开发-对话跳转6",
+"run": true,
+"now": "已合 · 下一步 #2120 剩余一片图例 / PR",
+"links": [
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2154"
+},
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2173"
+},
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2175"
+},
+{
+"kind": "issue",
+"url": "https://github.com/HengXin666/HX-AIOA/issues/2120"
+}
+]
+},
+{
+"id": 25768,
+"title": "经验沉淀 · 共享上下文",
+"who": "产品调研-小图",
+"run": true,
+"now": "下一步 上线核验, 安卓 #2206 合入",
+"links": [
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2141"
+},
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2182"
+},
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2196"
+},
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2206"
+}
+]
+},
+{
+"id": 31639,
+"title": "重新接入报错",
+"who": "服务端开发-重新接入查修",
+"run": true,
+"now": "卡在未见 issue / PR · 下一步 根因 + PR",
+"links": []
+},
+{
+"id": 31165,
+"title": "看板优化 BV1FqStzxEZE",
+"who": "前端开发-接手d1bb",
+"run": true,
+"now": "已合 · 下一步 图例对照真实 UI, 安卓同口径另开单",
+"links": [
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2185"
+}
+]
+},
+{
+"id": 30230,
+"title": "手机一体卡套",
+"who": "安卓开发-一体卡套续2",
+"run": true,
+"now": "已合 · 下一步 不默认展开实测",
+"links": [
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2164"
+},
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2188"
+}
+]
+},
+{
+"id": 29482,
+"title": "导出防覆盖",
+"who": "最新两位均空闲",
+"run": false,
+"now": "卡在没人在跑 · 下一步 同 accountId 覆盖修复验证",
+"links": []
+},
+{
+"id": 23111,
+"title": "CF 热点压降",
+"who": "服务端开发-CF热点续 (空闲)",
+"run": false,
+"now": "卡在回合结束无人续派 · 下一步 续压满载热点",
+"links": [
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2186"
+},
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2148"
+}
+]
+},
+{
+"id": 31334,
+"title": "回合卡三处标记",
+"who": "前端开发-回合卡同步 (空闲, 网关忙)",
+"run": false,
+"now": "你说要确认, 确认前不合 · 下一步 溯源 + 图例给你看",
+"links": [
+{
+"kind": "issue",
+"url": "https://github.com/HengXin666/HX-AIOA/issues/2189"
+}
+]
+},
+{
+"id": 29355,
+"title": "头像管理",
+"who": "前端开发-头像2 (空闲, 网关忙)",
+"run": false,
+"now": "卡在网关忙 · 下一步 迁移 A 合入",
+"links": [
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2177"
+},
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2201"
+},
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2121"
+},
+{
+"kind": "issue",
+"url": "https://github.com/HengXin666/HX-AIOA/issues/2194"
+}
+]
+},
+{
+"id": 29806,
+"title": "HX-UI 成员空",
+"who": "前端开发-成员空续3 (空闲, 网关忙)",
+"run": false,
+"now": "已合 · 卡在网关忙 · 下一步 成员数据 / 渲染修复证据",
+"links": [
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2166"
+}
+]
+},
+{
+"id": 25810,
+"title": "高优 UI 去废话",
+"who": "13 小时无动静",
+"run": false,
+"now": "卡在13 小时无动静 · 下一步 向 HX-UI 提案落地",
+"links": [
+{
+"kind": "issue",
+"url": "https://github.com/HengXin666/HX-AIOA/issues/1846"
+}
+]
+},
+{
+"id": 30999,
+"title": "群登录掉线",
+"who": "负责人令牌无 listen 权限",
+"run": false,
+"now": "已合, 待实测 · 卡在差 listen 写游标后发消息实测 · 下一步 有 listen 权限的令牌实测一次后结单",
+"links": [
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2176"
+},
+{
+"kind": "pr",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2199"
+}
+]
+},
+{
+"id": 31327,
+"title": "全局进展 (本图)",
+"who": "产品调研-全局进展3",
+"run": false,
+"now": "已合, 待实测 · 下一步 你确认图例后落实",
+"links": []
+},
+{
+"id": 29128,
+"title": "智乃接入",
+"who": "拒接暂停",
+"run": false,
+"now": "暂停 · 等你拒接 · 下一步 等你口径",
+"links": []
+},
+{
+"id": 29497,
+"title": "聊天记录 API",
+"who": "拒接暂停",
+"run": false,
+"now": "暂停 · 等单账号口径或你亲测 VPS · 下一步 等你口径",
+"links": []
+},
+{
+"id": 29871,
+"title": "云 Agent 额度共享",
+"who": "拒接暂停",
+"run": false,
+"now": "暂停 · 等你拒接 · 下一步 等你口径",
+"links": []
+},
+{
+"id": 24451,
+"title": "插件共享",
+"who": "P1-P3 已上线",
+"run": false,
+"now": "暂停 · P6 未上 VPS, P4/P5 等你点头 · 下一步 你点头后续 P4/P5",
+"links": [
+{
+"kind": "issue",
+"url": "https://github.com/HengXin666/HX-AIOA/issues/1737"
+}
+]
+}
+]
