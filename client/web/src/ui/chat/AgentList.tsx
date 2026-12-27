@@ -1,4 +1,4 @@
-import { agentAccess, agentLine, AGENT_ME_WHO, AGENT_NOT_JOINED, AGENT_OWNER_WHO, AGENT_QUOTA_LINES, botTrigger, CTX_MENTION_PREFIX, ctxBotMentionable, ctxSourceId, ctxWorkOf, ctxOnlineOf, pollListening, pollTrigger, POINT_AGENTS_GROUP, POINT_AGENTS_LIST, POINT_RAIL_AGENT_MENU, type ChatAgent, type CtxChatBot, type CtxPollAgent } from "@hx-aioa/protocol";
+import { agentAccess, agentLine, AGENT_ME_WHO, AGENT_NOT_JOINED, AGENT_OWNER_WHO, AGENT_QUOTA_LINES, botTrigger, CTX_MENTION_PREFIX, ctxBotMentionable, ctxSourceId, ctxWorkOf, ctxOnlineOf, pollListening, pollTrigger, POINT_AGENTS_GROUP, POINT_AGENTS_LIST, POINT_RAIL_AGENT_MENU, WS_RECONNECT_NO_WS, WS_RECONNECT_PENDING, type ChatAgent, type CtxChatBot, type CtxPollAgent } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { VirtualList } from "@hx/ui/ui/virtual-list";
 import { Copy, Ellipsis, ExternalLink, MessageCircle, Pencil, RefreshCw, Settings2, UserMinus } from "lucide-react";
@@ -62,7 +62,7 @@ export function useAgentMenu() {
   const redo = (x: InRoom<{ bot: CtxChatBot }>) =>
     ctx
       .reconnectBot(x.channel, x.bot.id.slice(CTX_MENTION_PREFIX.length))
-      .then((r) => void (r.workspace ? kitToast.success(`${r.grant.name} 已重新接入, 带上了工作区`) : kitToast.error(`${r.grant.name} 已重新接入, 但没带上工作区${r.workspaceReport?.[0]?.reason ? `: ${r.workspaceReport[0].reason}` : ""}`)))
+      .then((r) => void (r.workspace ? kitToast.success(`${r.grant.name} ${WS_RECONNECT_PENDING}`) : kitToast.error(`${r.grant.name} ${WS_RECONNECT_NO_WS}${r.workspaceReport?.[0]?.reason ? `: ${r.workspaceReport[0].reason}` : ""}`)))
       .catch((e: unknown) => void kitToast.error(e instanceof Error ? e.message : String(e)));
   const items = (x: AgentMenuIn): KitMenuItem[] => {
     const mine = x.bot && x.bot.issuer.id === user?.id ? x.bot : undefined;

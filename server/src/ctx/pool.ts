@@ -53,7 +53,7 @@ type Held = { room: string; topic?: number; gateway: string; agentId: string; wo
 export function topicHeldAll(core: Core, uid: string, req: Held, now = Date.now(), states: readonly CtxBridgeState[] = POOL_HELD): Live[] {
   const rank = (x: Live) => states.indexOf(x.b.state);
   return liveBridges(core, uid, now)
-    .filter((x) => x.b.room === req.room && x.b.topic === req.topic && states.includes(x.b.state) && !(x.g.target!.gateway === req.gateway && x.g.target!.agentId === req.agentId) && (!req.workspace || !!x.g.workspace) && !(x.g as CtxGrantSwap).autoSwap)
+    .filter((x) => x.b.room === req.room && x.b.topic === req.topic && states.includes(x.b.state) && !(x.g.target!.gateway === req.gateway && x.g.target!.agentId === req.agentId) && (!req.workspace || !x.b.wsBlock) && !(x.g as CtxGrantSwap).autoSwap)
     .sort((a, b) => rank(a) - rank(b) || b.b.lastActive - a.b.lastActive);
 }
 
