@@ -339,7 +339,7 @@ const SUB = {
     const cursor = again ? p.cursor : me.head;
     // relay=1 (#1923): 登录顺带回直连谁存进本档, 之后读不再单独问 /ctx/relay; 旧服务端不带照旧第一次读时问
     saveProfile(p.name, { server: next.server, token, id: me.id, name: me.name, cursor, ...(Array.isArray(me.relay?.hosts) ? { relay: { hosts: me.relay.hosts, ttlS: me.relay.ttlS, at: Date.now(), miss: {} } } : {}) });
-    out(`${again ? "已登录过, 沿用" : "已登录"}外接令牌: ${meLine(me)}\n配置存在 ${ctxPath} (档 ${p.name}), 监听从 #${cursor} 之后开始${await autoSelfcheck(call, { ...next, name: p.name })}`);
+    out(`${again ? "已登录过, 沿用" : "已登录"}外接令牌: ${meLine(me)}\n配置存在 ${ctxPath} (档 ${p.name}), 监听从 #${cursor} 之后开始${me.workspaces?.length ? await autoSelfcheck(call, { ...next, name: p.name }) : ""}`);
   },
   async me(p, v) {
     const me = await call(ready(p), "GET", `${PATH_CTX}/me`);
