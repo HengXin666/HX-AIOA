@@ -1,4 +1,5 @@
 import { edgeHitsOf } from "./bus/edge-read";
+import type { Attachment } from "./sockets";
 import type { SqlMeter } from "./sql-meter";
 import { fetchKey, frameKey, inCall } from "./sql-meter-day";
 import { holds, installHolds } from "./sql-meter-hold";
@@ -7,7 +8,22 @@ type Fn = (...args: never[]) => unknown;
 type Hosted = { meter: SqlMeter };
 
 // 关闭码分桶 (#1165): 1000 正常, 1001 走开 (部署, 关页), 1006 异常断开, 4xxx 本服务自定的
-const closeKey = (code: unknown) => `ws close ${typeof code === "number" ? code : "?"}`;
+// 再带是哪类连接 (#2198): hxoad 读副本带接入前 8 位, 外接令牌的流, Worker 代等; 人的连接照旧不带
+const closeKey = (code: unknown, ws?: unknown) => `ws close ${typeof code === "number" ? code : "?"}${closeWho(ws)}`;
+
+export function closeWho(ws: unknown): string {
+  let a: Partial<Attachment> | null = null;
+  try {
+    a = (ws as { deserializeAttachment?: () => unknown } | undefined)?.deserializeAttachment?.() as Partial<Attachment> | null;
+  } catch {
+    return "";
+  }
+  if (!a) return "";
+  if (a.relay) return ` · relay${a.hxoa ? ` · ${a.hxoa.slice(0, 8)}` : ""}`;
+  if (a.held) return " · 代等";
+  if (a.stream) return " · ctx流";
+  return "";
+}
 // kick / wipe 也是 RPC 入口 (#1344): 不套计量时它们唤醒的 init 读写会记到上一个入口名下, wipe 的 deleteAll 行数仍不计 (删号极少, 见 cf-baseline 计量覆盖段)
 export const HUB_METHODS = ["fetch", "webSocketMessage", "webSocketClose", "webSocketError", "alarm", "halfHourly", "hxoaWatch", "fileDone", "fileSweep", "mailIn", "mailBatch", "mailPrune", "meterReport", "kick", "wipe"];
 
@@ -17,7 +33,7 @@ export function meterHub(cls: { prototype: object }, methods: string[] = HUB_MET
   const label: Record<string, (args: unknown[]) => string> = {
     fetch: ([req]) => fetchKey(req as Request),
     webSocketMessage: ([, data]) => frameKey(data as string | ArrayBuffer),
-    webSocketClose: ([, code]) => closeKey(code),
+    webSocketClose: ([ws, code]) => closeKey(code, ws),
     webSocketError: () => "ws error",
     alarm: () => "alarm",
     halfHourly: () => "cron halfHourly",
