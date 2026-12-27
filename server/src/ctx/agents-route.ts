@@ -2,7 +2,7 @@ import { CLOUD_AGENT_TIMEOUT_MS, CTX_AGENTS_QUERY, PATH_CTX_AGENTS, dispatchPick
 import { aop } from "../aop/run";
 import { accountQuotaId, gwFetchAll, parseGwHits, withGwHits, type GwFetch, type GwHit, type GwLater } from "../cloud-agent/gw-prefetch";
 import { cachedAccountQuota } from "../cloud-agent/account-ops";
-import { GwNextCache, HEADER_GW_NEXT, HEADER_GW_USED, gwNextFetches, gwNextKey, gwNextWho, parseGwNext, type GwNext } from "./agents-next";
+import { GwNextCache, HEADER_GW_NEXT, HEADER_GW_USED, gwNextFetches, gwNextKey, gwNextWho, parseGwNext, type GwNext, type NextEdge } from "./agents-next";
 import { PREFIX } from "../cloud-agent/service";
 import { CODE_NOT_FOUND, ERR_NOT_FOUND, GET, POST } from "../constants";
 import type { Core } from "../core";
@@ -176,15 +176,15 @@ export class GwLateStore {
 const lates = new GwLateStore();
 
 /**
- * Worker 侧: 记着这把令牌的清单就直接代取, 一次交回 Hub (一拍); 没记着 (实例新起, 过期) 照两拍先问清单。
+ * Worker 侧: 记着这把令牌的清单 (本实例内存或同机房边缘) 就直接代取, 一次交回 Hub (一拍); 两处都没记着 (过期) 照两拍先问清单。
  * Hub 没给清单 (出错, 没接入) 就把它的回包原样给调用方; 慢额度后台送回; Hub 交的下一次清单记下, 不给调用方。
  */
-export async function agentsViaWorker(hub: HubStub, req: Request, url: URL, headers: Headers, waitUntil: (p: Promise<unknown>) => void, net: typeof fetch = fetch, cache: GwNextCache = nexts, store: GwLateStore = lates): Promise<Response | null> {
+export async function agentsViaWorker(hub: HubStub, req: Request, url: URL, headers: Headers, waitUntil: (p: Promise<unknown>) => void, net: typeof fetch = fetch, cache: GwNextCache = nexts, store: GwLateStore = lates, edge: NextEdge | null = null): Promise<Response | null> {
   if (req.method !== GET || url.pathname !== PATH_CTX_AGENTS || req.headers.has(HEADER_UPGRADE)) return null;
   const who = await gwNextWho(req.headers.get("Authorization"));
   const q = url.searchParams;
   const wantQuota = [CTX_AGENTS_QUERY.quota, CTX_AGENTS_QUERY.full, CTX_AGENTS_QUERY.pick].some((k) => q.get(k) === ON);
-  const known = who ? cache.get(who) : null;
+  const known = who ? await cache.find(who, edge) : null;
   let list: GwFetch[];
   if (known) list = gwNextFetches(known, wantQuota);
   else {
@@ -219,7 +219,7 @@ export async function agentsViaWorker(hub: HubStub, req: Request, url: URL, head
     res = await post(HEADER_GW_FILL, [...hits, ...more.hits]);
   }
   const next = parseGwNext(res.headers.get(HEADER_GW_NEXT));
-  if (who) cache.set(who, res.ok ? next : null);
+  if (who) waitUntil(cache.save(who, res.ok ? next : null, edge));
   if (!res.headers.has(HEADER_GW_NEXT)) return res;
   const out = new Response(res.body, res);
   out.headers.delete(HEADER_GW_NEXT);
