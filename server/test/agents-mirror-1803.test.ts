@@ -37,6 +37,7 @@ function gateway() {
   const used: Record<string, number> = { a1: 40, a2: 10, a3: 95, a4: 20 };
   const quota = () => ({ ok: true, quotas: Object.entries(used).map(([accountId, dailyUsed]) => ({ accountId, quota: { dailyUsed: dailyUsed * 100_000, dailyLimit: 10_000_000 } })) });
   const calls: string[] = [];
+  const fail = { meta: false };
   const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input)).pathname.replace("/api/v1", "");
     const k = `${init?.method ?? "GET"} ${path}`;
@@ -44,10 +45,10 @@ function gateway() {
     if (k === "GET /health") return Response.json({ ok: true });
     if (k === "GET /workspace") return Response.json({ ok: true, workspace: ws });
     if (k === "GET /quota") return Response.json(quota());
-    if (k === "POST /workspace/metadata") return Response.json({ ok: true });
+    if (k === "POST /workspace/metadata") return fail.meta ? Response.json({ ok: false, error: { message: "rev 落后" } }, { status: 409 }) : Response.json({ ok: true });
     return Response.json({ ok: false, error: { message: "没有" } }, { status: 404 });
   }) as typeof globalThis.fetch;
-  return { ws, used, quota, fetch, calls };
+  return { ws, used, quota, fetch, calls, fail };
 }
 
 async function setup() {
@@ -227,4 +228,18 @@ test("#2009 网关收了移组提交仍留原组: 30 分钟内主 DO 不再重�
   assert.ok(src.mirror.recycled?.some((x) => x.agentId === "bot4" && x.until > Date.now()), "镜像带上提交记录");
   src.mirror.recycled = src.mirror.recycled!.map((x) => ({ ...x, until: Date.now() - 1 }));
   assert.deepEqual(composeAgents(src, { quota: true }, Date.now()), { fallback: "recycle" }, "过了 30 分钟副本照旧回落, 主 DO 再移一次");
+});
+
+test("#2009 网关一直回 rev 落后 (提交失败): 同样 30 分钟内不重提, 读副本不回落", async () => {
+  const t = await setup();
+  t.gw.fail.meta = true;
+  t.gw.used.a4 = 100;
+  t.seed();
+  const meta = () => t.gw.calls.filter((k) => k === "POST /workspace/metadata").length;
+  const first = await t.do_("?quota=1");
+  const n = meta();
+  assert.ok(n >= 1, "第一次照旧提交 (失败照旧不影响列表)");
+  same(await t.do_("?quota=1"), first);
+  assert.equal(meta(), n, "失败的也不再每次重提");
+  same(await t.do_("?quota=1"), reply(await t.replica({ quota: true }), "提交失败过的也不回落"));
 });

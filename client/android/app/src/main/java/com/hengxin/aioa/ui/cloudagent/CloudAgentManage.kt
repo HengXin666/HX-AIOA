@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import com.hengxin.hxui.KitConfirm
 import com.hengxin.hxui.KitOverlay
 import com.hengxin.hxui.kitToast
@@ -18,12 +19,18 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun GatewaysDialog(api: CloudAgentApi, onDismiss: () -> Unit, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var list by remember { mutableStateOf<List<CaGateway>?>(null) }
     var adding by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<CaGateway?>(null) }
     var dropping by remember { mutableStateOf<CaGateway?>(null) }
     val toast = { t: String -> kitToast(t) }
-    suspend fun load() { list = runCatching { api.gateways(health = true) }.onFailure { toast(it.message ?: "加载失败") }.getOrDefault(emptyList()) }
+    // 列表读本机清单, 健康逐条直探网关 (#1737 P1)
+    suspend fun load() {
+        val gws = runCatching { api.gateways() }.onFailure { toast(it.message ?: "加载失败") }.getOrDefault(emptyList())
+        list = gws
+        gws.forEach { g -> scope.launch { val p = CaRegistry.probe(context, api, g); list = list?.map { if (it.id == p.id) p else it } } }
+    }
     fun changed() { scope.launch { load() }; onChanged() }
     LaunchedEffect(Unit) { load() }
     KitOverlay(onDismiss) {
@@ -31,7 +38,7 @@ internal fun GatewaysDialog(api: CloudAgentApi, onDismiss: () -> Unit, onChanged
             GatewaysView(list, renaming?.id, adding),
             onRename = { g, v -> api.rename(g.id, v); changed() },
             onRenaming = { renaming = it },
-            onHealth = { g -> scope.launch { runCatching { api.health(g.id) }.onSuccess { v -> toast(if (v != null) "${g.name} 连通 · $v" else "${g.name} 连不上") }.onFailure { toast(it.message ?: "") } } },
+            onHealth = { g -> scope.launch { val p = CaRegistry.probe(context, api, g); toast(if (p.ok) "${g.name} 连通 · ${p.version ?: "在线"}" else "${g.name} 连不上") } },
             onDrop = { dropping = it },
             onAdding = { adding = it },
             onAdd = { name, base, token -> runCatching { api.add(name, base, token) }.onSuccess { adding = false; changed() }.onFailure { toast(it.message ?: "接入失败") } },

@@ -96,6 +96,7 @@ export * from "./v1/host-pages";
 export * from "./v1/plugin-cloud-agent";
 export * from "./v1/plugin-cloud-agent-account";
 export * from "./v1/plugin-cloud-agent-media";
+export * from "./v1/plugin-cloud-agent-registry";
 export * from "./v1/cloud-agent-shape";
 export * from "./v1/agents-rows";
 export * from "./v1/agents-book";

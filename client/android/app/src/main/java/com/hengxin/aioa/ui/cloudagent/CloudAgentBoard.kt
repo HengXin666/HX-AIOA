@@ -138,8 +138,8 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
         session = projectId
         keep = projectId != null
     }
-    suspend fun loadGws() {
-        runCatching { api.gateways() }.onSuccess { l ->
+    suspend fun loadGws(force: Boolean = false) {
+        runCatching { api.gateways(force) }.onSuccess { l ->
             gws = l
             if (l.none { it.id == gw }) pickGw(l.firstOrNull()?.id.orEmpty())
         }.onFailure { e -> if ((e as? CloudAgentApi.CaError)?.code in HIDDEN) off = true else { gws = gws ?: emptyList(); toastOf(context, e.message) } }
@@ -290,7 +290,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
                             HOST_DISPATCH_STATS -> TopBarRound(a.icon ?: "chart-column", false, a.title) { stats = true }
                             HOST_RECEIPT_STATS -> TopBarRound(a.icon ?: "bell-ring", false, a.title) { receipts = true }
                         }
-                        TopBarRound("refresh-cw", false) { scope.launch { loadGws(); loadList(); loadRuns() } }
+                        TopBarRound("refresh-cw", false) { scope.launch { loadGws(force = true); loadList(); loadRuns() } }
                         HxButton("管理接入", { manage = true }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "settings")
                     }
                     val l = list

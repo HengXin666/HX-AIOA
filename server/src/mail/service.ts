@@ -6,6 +6,7 @@ import { MailD1, type MailQuery } from "./d1";
 import { MailDocs, docIdOf, isDoc, type CardBatch } from "./docs";
 import { draftMail, ensureMailChat, sameMail } from "./ingest";
 import { migrateHubMail, type MigrateReport } from "./migrate";
+import { mailScope, type MailScope } from "./scope";
 
 // 规则转发过的信 (按去重键) 保留 30 天: 重投时不再转, 转完删掉的也不会复活
 const FWD_KEEP_MS = 30 * 86_400_000;
@@ -56,7 +57,7 @@ export class MailService {
   constructor(
     db: D1Database | null | undefined,
     private readonly sql: SqlStorage,
-    core: () => Core,
+    private readonly core: () => Core,
     private readonly timers: Pick<Timers, "set" | "clear"> | null = null,
   ) {
     this.d1 = new MailD1(db ?? null);
@@ -67,12 +68,39 @@ export class MailService {
   async peek(dedupe: string | null): Promise<Peek | null> {
     const id = await docIdOf(dedupe);
     try {
+      const pre = await this.peekScoped(dedupe, id);
+      if (pre !== undefined) return { id, prev: pre };
       const r = await this.docs.peek(id, !this.restored);
       if (r.batch !== undefined) await this.restore(r.batch);
       return { id, prev: r.prev };
     } catch {
       return null;
     }
+  }
+
+  /** 一批收信里 (#2021): 第一封时整批的旧信一次取齐, 之后各封从这里拿; 不在批里或没取到给 undefined (照单封取)。 */
+  private async peekScoped(dedupe: string | null, id: string): Promise<Envelope | null | undefined> {
+    const s = this.scopeOf(dedupe);
+    if (!s) return undefined;
+    s.peek ??= (async () => {
+      try {
+        const ids = await Promise.all([...s.dedupes].map((d) => docIdOf(d)));
+        const r = await this.docs.peekMany(ids, !this.restored);
+        if (r.batch !== undefined) await this.restore(r.batch);
+        return r.prev;
+      } catch {
+        return null;
+      }
+    })();
+    const m = await s.peek;
+    return m?.has(id) ? m.get(id)! : undefined;
+  }
+
+  // 这封的去重键在正在处理的一批里才用批里取齐的结果
+  private scopeOf(dedupe: string | null): MailScope | undefined {
+    if (!dedupe || typeof this.core !== "function") return undefined; // 单测里有不带 Core 的服务
+    const s = mailScope(this.core());
+    return s?.dedupes.has(dedupe) ? s : undefined;
   }
 
   /**
@@ -98,6 +126,9 @@ export class MailService {
       return null;
     }
     await core.files.track(prev, doc);
+    // 同一批里同一 Message-ID 再来一封要看到刚存的这封 (#2021)
+    const s = this.scopeOf(x.dedupe);
+    if (s?.peek) (await s.peek)?.set(id, doc);
     this.recent.push(doc);
     if (this.recent.length > RECENT_DOCS) this.recent.shift();
     await Promise.all([this.index(doc), plan.apply()]);
@@ -230,12 +261,21 @@ export class MailService {
 
   async forwarded(dedupe: string): Promise<boolean> {
     await this.init();
+    // 一批收信 (#2021) 的转发记录第一封时一次查齐
+    const s = this.scopeOf(dedupe);
+    if (s) {
+      s.fwd ??= this.d1.forwardedMany([...s.dedupes]).catch(() => null);
+      const got = await s.fwd;
+      if (got) return got.has(dedupe);
+    }
     return this.d1.forwarded(dedupe);
   }
 
   async markForwarded(dedupe: string): Promise<void> {
     await this.init();
     await this.d1.markForwarded(dedupe);
+    const s = this.scopeOf(dedupe);
+    if (s?.fwd) (await s.fwd)?.add(dedupe);
   }
 
   async list(q: MailQuery): Promise<string[]> {

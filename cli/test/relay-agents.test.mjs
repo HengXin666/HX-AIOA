@@ -64,7 +64,7 @@ test("#2014 GET /ctx/bridges 用副本包的镜像合成, 不取额度; 状态�
   const bridges = [g("ctx_a", { seq: 9, state: "replied", at: NOW - 2 * HOUR, done: NOW - 2 * HOUR + 5, reason: "" }), g("ctx_b", { seq: 12, state: "forwarded", at: NOW - 60_000, done: 0, reason: "", live: "正在跑测试" }, { topic: 7 }), g("ctx_old", null, { expires: NOW - 1 })];
   const r = relay({ mirror: { ...mirror([]), bridges }, gw: {} }, () => assert.fail("不该补读"));
   const out = await bridgesViaRelay(r, {}, 1000, () => NOW);
-  assert.deepEqual(r.calls, ["/api/v1/ctx/agents/src"]);
+  assert.deepEqual(r.calls, ["/api/v1/ctx/agents/src?ws=0"], "只要镜像, hxoad 不取网关 (#2019)");
   assert.deepEqual(out.data.now, NOW);
   assert.deepEqual(out.data.bridges.map((b) => [b.id, b.state, b.reason, b.task?.seq, b.topic]), [["ctx_b", "working", "正在跑测试", 12, 7], ["ctx_a", "idle", undefined, 9, undefined]]);
   assert.deepEqual(await bridgesViaRelay({ get: async () => ({ why: "agents_none" }) }, {}, 1000, () => NOW), { why: "agents_none" });

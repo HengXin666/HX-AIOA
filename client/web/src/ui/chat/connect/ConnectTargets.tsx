@@ -6,7 +6,8 @@ import { ChevronRight, CircleCheck, Cloud, Folder, FolderOpen, FolderPlus, Image
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { NavLink } from "../../../app/nav-link";
 import { currentUser } from "../../../core/auth";
-import { caAccounts, caAddGroupWith, caGateways, caPatchAccount, caWorkspace } from "../../../core/cloud-agent";
+import { caAccounts, caAddGroupWith, caPatchAccount, caWorkspace } from "../../../core/cloud-agent";
+import { caRegistry } from "../../../core/ca-registry";
 import { accountEditItems } from "../../cloudagent/AccountMenu";
 import { CA_LABEL_MAX, STORAGE_CA_TARGET_SHUT, TXT_CA_NEW_GROUP } from "../../cloudagent/constants";
 import { useKitMenu, type KitMenuItem } from "../../kit/KitMenu";
@@ -35,7 +36,7 @@ export function useCloudTargets(): [ConnectTarget[] | null, TargetEdit] {
   useEffect(() => {
     let on = true;
     void (async () => {
-      const gws = await caGateways().catch(() => []);
+      const gws = await caRegistry().catch(() => []);
       if (!on) return;
       if (!gws.length) {
         setList([]);

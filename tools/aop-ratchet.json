@@ -727,6 +727,8 @@
     "server/src/mail/service.ts": "ingest.mail",
     "server/src/mail/card.ts": "ingest.mail",
     "server/src/mail/docs.ts": "store.vps.call",
+    "server/src/mail/hold.ts": "写死: Worker email 入口前的传输层 (#2021), 在 Hub 之前, 只决定经 hxoad 合批还是照原路 rpc mailIn; 进 Hub 后照旧走切点 ingest.mail",
+    "server/src/mail/scope.ts": "ingest.mail",
     "server/src/mail/d1.ts": "写死: 邮件插件自己在 D1 上的索引, 计数, 设置与转发记录读写, 只经 ingest.mail 切面与插件路由调用 (#1408)",
     "server/src/mail/migrate.ts": "写死: Hub 旧邮件表搬进 D1 的一次性迁移, 搬完删表 (#1408)",
     "server/src/workflow/d1.ts": "写死: 工作流插件 D1 存储 (#1440), 用户工作流与评审运行记录的读写, 只经 workflow.* 与 agent.workflow.* 切点调用",
@@ -827,7 +829,10 @@
     "protocol/src/v1/todo-review-view.ts": "写死: 评审件队列, 横幅与详情段拼成插件界面的纯函数, 只出通用节点; 借看板的 app.page 挂载, 可被别的插件 views 替换 (#2025)",
     "server/src/plugins/todo-points.ts": "写死: 评审件三个切点的入参出参类型, 纯类型无行为 (#2025)",
     "server/src/plugins/todo-review.ts": "review.register.match",
-    "server/src/plugins/todo-review-seed.ts": "写死: 存量四件 (#1736 #1737 #1739 #1780) 一次性种子, 只种进有 UI/UX产研大群 的部署, 写入走 setReview (#2025)"
+    "server/src/plugins/todo-review-seed.ts": "写死: 存量四件 (#1736 #1737 #1739 #1780) 一次性种子, 只种进有 UI/UX产研大群 的部署, 写入走 setReview (#2025)",
+    "protocol/src/v1/plugin-cloud-agent-registry.ts": "cloud-agent.registry.cache",
+    "server/src/cloud-agent/registry.ts": "cloud-agent.registry.cache",
+    "client/web/src/core/ca-registry.ts": "cloud-agent.registry.cache"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",
