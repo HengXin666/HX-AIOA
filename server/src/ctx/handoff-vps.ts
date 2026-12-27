@@ -24,6 +24,12 @@ const VPS_MS = 3_000;
 const ID_TTL_MS = 60_000;
 const REACH_TTL_MS = 10 * 60_000;
 const ID_MAX = 512;
+/** 交接包走了哪条路 (worker / hub) 与 Hub 上一次写 VPS 的结果, 放回包头便于核对 (不含正文与密钥)。 */
+export const HEADER_HANDOFF_VIA = "X-Aioa-Handoff-Via";
+export const HEADER_HANDOFF_MIRROR = "X-Aioa-Handoff-Mirror";
+const NOTE_MAX = 120;
+let lastMirror = "";
+const noteOf = (e: unknown) => encodeURIComponent((e instanceof Error ? e.message : String(e)).slice(0, NOTE_MAX)); // 头只收 ASCII
 
 /** VPS 里一个令牌 id 的那份: body 四段, updated 存的时刻; h 现在的令牌 hash, exp 到期, dead 吊销或重置; bare: 存交接包的两个切点此刻只跑 core。 */
 export type HandoffDoc = { body: Record<HandoffPart, string>; updated: number; h: string; exp: number; dead?: boolean; bare: boolean };
@@ -73,7 +79,9 @@ export async function handoffMirror(core: Core, g: CtxGrant, h: CtxHandoff, hash
     const records: { key: string; value: unknown }[] = [{ key: docKey(g.id), value: doc }];
     if (hash) records.push({ key: idKey(hash), value: { g: g.id } satisfies IdDoc });
     await vpsStore(core, NS_HANDOFF, { op: "put", records });
+    lastMirror = "ok";
   } catch (e) {
+    lastMirror = `err ${noteOf(e)}`;
     console.warn("交接包写 VPS 失败, Worker 照原路进 Hub:", e instanceof Error ? e.message : String(e));
   }
 }
@@ -91,6 +99,7 @@ export async function handoffRetire(core: Core, gid: string): Promise<void> {
 
 /** Worker 问了 (头 "1") 就在回包头给直连地址: 只有 hxoa 插件给了地址才给; 地址里的管理令牌是库里那份密文。 */
 export async function withHandoffReach(core: Core, req: Request, res: Response): Promise<Response> {
+  if (lastMirror) res.headers.set(HEADER_HANDOFF_MIRROR, lastMirror);
   if (req.headers.get(HEADER_HANDOFF_ASK) !== ON) return res;
   const r = await aop.run(core, "store.vps.reach", { uid: core.users.ownerId() }, async () => ({})).catch(() => ({}) as { base?: string; token?: string });
   if (r.base && r.token) res.headers.set(HEADER_HANDOFF_REACH, JSON.stringify({ base: r.base, token: r.token } satisfies Reach));
@@ -149,9 +158,9 @@ async function viaHub(hub: HubStub, req: Request, headers: Headers, body: string
   h.set(HEADER_HANDOFF_ASK, ON);
   const res = await hub.fetch(new Request(req.url, { method: req.method, headers: h, ...(body === null ? {} : { body }) }));
   c.learn(res, now);
-  if (!res.headers.has(HEADER_HANDOFF_REACH)) return res;
   const out = new Response(res.body, res);
   out.headers.delete(HEADER_HANDOFF_REACH);
+  out.headers.set(HEADER_HANDOFF_VIA, "hub");
   return out;
 }
 
@@ -201,7 +210,7 @@ export async function handoffViaWorker(hub: HubStub, req: Request, url: URL, hea
   const reach = c.reach && now - c.reach.at <= REACH_TTL_MS ? c.reach : null;
   if (reach && secret) {
     const out = await direct(req, token, body, reach, secret, c, net, now).catch(() => null);
-    if (out) return out;
+    if (out) return out.headers.set(HEADER_HANDOFF_VIA, "worker"), out;
   }
   return viaHub(hub, req, headers, body, c, now);
 }
