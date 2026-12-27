@@ -30,7 +30,7 @@ import kotlin.test.assertEquals
 
 // 周报头两块 (#2041 第二刀): 渲染 app/src/pages 的真页面 (WeekHero, WeekMessages) 与真口径 (perDayText), 出到 app-shots 产物
 private const val W = 412
-private const val H = 1480
+private const val H = 1080
 private const val SCALE = 2f
 private const val SETTLE_MS = 2200L
 private const val FRAME_MS = 100L
