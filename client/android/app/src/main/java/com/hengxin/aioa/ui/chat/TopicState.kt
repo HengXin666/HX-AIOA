@@ -33,6 +33,8 @@ class TopicState(private val context: Context) {
         private set
     /** 打开议题后要定位的消息 seq (#2126, 切点 ui.chat.message.reveal), 议题内页定位后置空。 */
     var focus by mutableStateOf<Long?>(null)
+    /** 点引用定位时原消息的 id (#2143), 换了新 seq 时靠它找 */
+    var focusId: String? = null
     /** 每个群展开了哪些议题卡下的收进消息。 */
     val unfolded = mutableStateMapOf<String, Set<Long>>()
     /** 每个群的议题 (all=1 全量, 由 topic.list.order 排好), 列表页与群流的 "议题 N" 共用。 */

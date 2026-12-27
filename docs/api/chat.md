@@ -90,7 +90,7 @@
 - 子号只能引用, 转发, 合并自己所在群的消息, 看不到的当不存在。
 - `mentions` (#131): 被 @ 的, 元素为账号 id, `agent:<keyId>` 或 `all`, 去重后最多 50 个, 原样存进消息 `Envelope.mentions`。客户端 (安卓 `:link`) 收到 `ev` 时看 `mentions` 里有没有自己的 uid 或 `all`, 按提醒设置判定 (默认档提醒, 免打扰时 @ 也不提醒, #843)。云 Agent 的 `GET /api/v1/chat-agent/next` 里, `mentions` 含 `agent:<它的 keyId>` 或 `all` 的条目带 `mentioned: true`。
 - `bundle` (#132): 合并转发, `seqs` 最多 100 条。服务端生成新消息, 正文 `[聊天记录] <from>`, `data.bundle = { from, count, refs: [seq], head: [{ src, text }] }`: `refs` 按 seq 升序, 已撤回 / 删除 / 看不到的不算; `head` 为前 4 条, `text` 截 60 字。一条都没有时返回 err。
-- 详情: `GET /api/v1/events/seq?seqs=1,2,3` (最多 100 个) → `{ events: [Envelope] }`, 按 seq 升序。主人都能取; 子号与 `events:read` 的 key 只返回自己能读的群里的; 撤回 / 删除 / 不存在的不出现在结果里。
+- 详情: `GET /api/v1/events/seq?seqs=1,2,3` (最多 100 个) → `{ events: [Envelope] }`, 按 seq 升序。主人都能取; 子号与 `events:read` 的 key 只返回自己能读的群里的; 撤回 / 删除 / 不存在的不出现在结果里。可带 `&id=<事件 id>` (#2143): 点引用定位用, 引用快照里的那条换了新 seq (回合卡落定, 回执并卡, 议题卡改状态) 时按 id 补上它的当前版, 同样只给能读的; 两端据此按新 seq 定位。
 - 详情带 `via=<卡片 seq>`: 能读到这张卡片的人, 就能取它 `data.bundle.refs` 里的消息, 不管原消息在哪个群 (像 QQ 的聊天记录)。不在 refs 里的 seq 仍按上面的规则。卡片里套的卡片用 `via=<外层>,<内层>` (最多 2 层): 第一张自己要能读, 后面每张都要在上一张的 refs 里, 返回最后一张的 refs。via 格式不对 400, via 不是能读到的卡片 (被撤回, 不是合并转发, 读不到, 不在上一层 refs 里) 403。安卓的聊天记录详情只展开一层, 请求带 `via=<卡片 seq>`。
 
 ## 收藏
@@ -157,3 +157,13 @@
 - 消息: `POST /api/v1/messages {text, html}`, `text` 仍必填 (通知, 列表摘要, 旧客户端用它)。
 - 事件 / 报告: `data.html`。
 - 上限 64KB。App 在沙箱 WebView 里渲染: 不执行脚本, 不联网 (样式写内联 `<style>`, 图片用 `data:`), 链接交给浏览器打开。聊天里内联显示 (最高 420dp, 可全屏), 总览点开整页显示。
+
+
+## 共享上下文 (#2127)
+
+群绑定的活规章 skill (约束规章: 能做, 不能做, 交付标准)。每层 (项目 / 域 / 群) 一份纯 Markdown `共享上下文/SKILL.md`, 正文存进主人的存储路由, 服务端只记修订与装载回执; `## 标题` 分节, 标题带 `(锁定)` 的节下层只读 (协议 `inherit.ts` 合成, 近层覆盖远层)。契约见 `protocol/src/v1/shared-context.ts`。
+
+- `GET /api/v1/chats/{channel}/context`: `ContextView` (生效版 rev / sha / 正文, 每节出处, 各层与看的人能不能改, 修订历史新的在前, 最近一次修订的增删行 `last.lines`, 影响 `impact {agents, acked, behind}`, 回执 `acks`)
+- `PUT /api/v1/chats/{channel}/context` `{ level, text, reason }`: 保存一层, 理由必填; 判权只经切点 `context.write.allow` (`core:` 群层群里的人都能改, 项目 / 域层只有主账号); 被上层锁定的节 403; 正文没变回 `changed: false` 不写
+- `GET /api/v1/chats/{channel}/context/diff?level=&rev=`: 某一版相对上一版的增删行
+- `POST /api/v1/chats/{channel}/context/ack` `{ rev, sha, mode: full|delta|same }`: 装载回执, 同版同方式不重写

@@ -63,8 +63,8 @@ const star = (m: Message) =>
 
 const pick = (m: Message, t: PickTarget) => (forward([m], t.channel) ? kitToast.success(`已收录到 ${t.title}`) : kitToast.error("没连上, 稍后再试"));
 
-// 点引用 (#2118, 切点 ui.chat.message.reveal): 收在桥接线程里先展开那串 (#861); 没加载就往前取, 在议题或别的群就换过去
-const jump = (m: Message, seq: number): void => void revealMsg(placeOfMsg(m), seq);
+// 点引用 (#2118, 切点 ui.chat.message.reveal): 收在桥接线程里先展开那串 (#861); 没加载就往前取, 在议题或别的群就换过去; 带引用快照的 id, 原消息换了新 seq 也找得到 (#2143)
+const jump = (m: Message, seq: number, id?: string): void => void revealMsg(placeOfMsg(m), seq, id);
 
 const NO_FOLD: readonly Message[] = [];
 export const ASK_FOLDED = "收进回合卡";
@@ -150,7 +150,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const quote = turn && ask ? (
     <AskQuote m={ask} />
   ) : m.reply && (
-    <button type="button" onClick={() => jump(m, m.reply!.seq)} className="flex w-full min-w-0 flex-col text-left opacity-90 hover:opacity-100">
+    <button type="button" onClick={() => jump(m, m.reply!.seq, m.reply!.id)} className="flex w-full min-w-0 flex-col text-left opacity-90 hover:opacity-100">
       {turn || flat ? (
         <span className="flex min-w-0 items-center gap-1">
           <CornerUpLeft className="size-3 shrink-0" />

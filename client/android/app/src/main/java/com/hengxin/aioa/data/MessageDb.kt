@@ -361,7 +361,7 @@ class MessageDb private constructor(private val app: Context) :
                     // 库里存的是群键; 只有推送方写了 channel 的才还原成 group
                     val g = c.getString(grp)?.takeIf { it != rawSrc && it != MEMO_GROUP }
                     val x = c.getString(extra)?.let { runCatching { JSONObject(it) }.getOrNull() }
-                    val reply = x?.optJSONObject(X_REPLY)?.let { MsgRef(it.optLong(C_SEQ), it.optString(C_SRC), it.optString(C_TEXT)) }
+                    val reply = x?.optJSONObject(X_REPLY)?.let { MsgRef(it.optLong(C_SEQ), it.optString(C_SRC), it.optString(C_TEXT), it.optString(C_ID).ifEmpty { null }) }
                     val fwd = x?.optJSONObject(X_FWD)?.let { FwdInfo(it.optString(C_SRC), it.optLong(C_TS)) }
                     val html = x?.optString(X_HTML)?.ifEmpty { null }
                     val del = x?.optString(X_DELETED)?.ifEmpty { null }
@@ -419,7 +419,7 @@ class MessageDb private constructor(private val app: Context) :
         private fun extraOf(m: ServerFrame.Msg): String? {
             if (m.reply == null && m.fwd == null && m.html == null && m.deleted == null && m.file == null && m.feed == null && m.mentions.isEmpty() && m.bundle == null && m.nav == null && m.agentKind == null && m.agentMode == null && m.progress == null && m.card == null && m.topic == null && m.topicCard == null && m.srcIcon == null && m.srcType == null && !m.systemLine && m.kb == null && m.reactions == null) return null
             val o = JSONObject()
-            m.reply?.let { o.put(X_REPLY, JSONObject().put(C_SEQ, it.seq).put(C_SRC, it.src).put(C_TEXT, it.text)) }
+            m.reply?.let { o.put(X_REPLY, JSONObject().put(C_SEQ, it.seq).put(C_SRC, it.src).put(C_TEXT, it.text).apply { it.id?.let { id -> put(C_ID, id) } }) }
             m.fwd?.let { o.put(X_FWD, JSONObject().put(C_SRC, it.src).put(C_TS, it.ts)) }
             m.html?.let { o.put(X_HTML, it) }
             m.file?.let { o.put(X_FILE, it.toJson()) }

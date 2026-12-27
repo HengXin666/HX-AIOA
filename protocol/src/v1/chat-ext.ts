@@ -25,6 +25,8 @@ export const QUERY_SEQS = "seqs";
 // ?via=<卡片 seq>: 能读到这张卡片的人就能读它 refs 里的消息; 卡片里套的卡片用 via=外层,内层, 最多 BUNDLE_VIA_DEPTH 层
 export const QUERY_VIA = "via";
 export const BUNDLE_VIA_DEPTH = 2;
+// &id=<事件 id> (#2143): 卡落定, 回执并卡, 撤回都是同 id 换新 seq, 旧 seq 查不到; 引用快照带 id, 按 id 兜底取当前版 (同样按读权限过滤)
+export const QUERY_ID = "id";
 export type EventsBySeqs = { events: Envelope[] };
 
 // 单聊 (#133): 群名由双方账号 id 字典序拼成, 两人都是普通成员

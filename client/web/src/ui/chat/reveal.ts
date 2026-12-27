@@ -1,5 +1,5 @@
 import { useEffect, type RefObject } from "react";
-import { PATH_EVENTS_BY_SEQS, QUERY_SEQS, REVEAL_TEXT, revealStep, type EventsBySeqs, type RevealLocal, type RevealPlace as Place } from "@hx-aioa/protocol";
+import { PATH_EVENTS_BY_SEQS, QUERY_ID, QUERY_SEQS, REVEAL_TEXT, revealStep, type EventsBySeqs, type RevealLocal, type RevealPlace as Place } from "@hx-aioa/protocol";
 import { nav } from "../../app/router";
 import { api } from "../../core/auth";
 import { chats, groupOf, type Message } from "../../core/chats";
@@ -11,17 +11,22 @@ import { goToMsg } from "./BridgeConv";
 const TOAST_ID = "aioa-reveal";
 const WAIT_MS = 250;
 
-const where = new Map<number, Place | null>();
+type Found = { at: Place; seq: number };
+const where = new Map<number, Found | null>();
 
-/** 服务端说原消息在哪 (GET /events/seq, 已按权限过滤, 撤回删除的不回); 只问一次 */
-async function placeOf(seq: number): Promise<Place | null> {
+/**
+ * 服务端说原消息在哪 (GET /events/seq, 已按权限过滤, 撤回删除的不回); 只问一次。
+ * 带引用快照的 id (#2143): 卡落定, 回执并卡会同 id 换新 seq, 旧 seq 查不到时按 id 拿到它现在的 seq。
+ */
+async function placeOf(seq: number, id?: string): Promise<Found | null> {
   if (where.has(seq)) return where.get(seq)!;
-  const r = await api<EventsBySeqs>(`${PATH_EVENTS_BY_SEQS}?${QUERY_SEQS}=${seq}`);
-  const ev = r?.events.find((e) => e.seq === seq);
+  const q = `${QUERY_SEQS}=${seq}${id ? `&${QUERY_ID}=${encodeURIComponent(id)}` : ""}`;
+  const r = await api<EventsBySeqs>(`${PATH_EVENTS_BY_SEQS}?${q}`);
+  const ev = r?.events.find((e) => e.seq === seq) ?? (id ? r?.events.find((e) => e.id === id) : undefined);
   const ch = ev ? groupOf(ev) : null;
-  const at = ev && ch ? { channel: ch, ...(ev.topic !== undefined ? { topic: ev.topic } : {}) } : null;
-  where.set(seq, at);
-  return at;
+  const found = ev && ch ? { at: { channel: ch, ...(ev.topic !== undefined ? { topic: ev.topic } : {}) }, seq: ev.seq } : null;
+  where.set(seq, found);
+  return found;
 }
 
 function localOf(p: Place, seq: number): RevealLocal {
@@ -52,16 +57,19 @@ async function flashSoon(seq: number): Promise<boolean> {
  * 切点 ui.chat.message.reveal 的 core (#2118): 跳到 seq 那条并高亮。在 DOM 里 (含收在桥接线程, 回合卡顶) 直接跳;
  * 否则问服务端它在哪: 别的群 / 议题里换过去 (那边打开后再走一次这里); 在这里就往前取页直到它到本地; 取不到给明确原因, 网络失败带重试, 翻页上限带继续加载。
  */
-export async function revealMsg(here: Place, seq: number): Promise<void> {
+export async function revealMsg(here: Place, seq: number, id?: string): Promise<void> {
   if (document.getElementById(`m-${seq}`) && goToMsg(seq)) return;
   if (localOf(here, seq).has && goToMsg(seq)) return;
-  let at: Place | null;
+  let found: Found | null;
   try {
-    at = await placeOf(seq);
+    found = await placeOf(seq, id);
   } catch (e) {
-    kitToast.error(`${REVEAL_TEXT.failed}: ${(e as Error).message}`, { id: TOAST_ID, retry: () => revealMsg(here, seq) });
+    kitToast.error(`${REVEAL_TEXT.failed}: ${(e as Error).message}`, { id: TOAST_ID, retry: () => revealMsg(here, seq, id) });
     return;
   }
+  // 换了新 seq (#2143): 按它现在的 seq 再走一遍 (本地已有就直接跳, 没加载就往前取)
+  if (found && found.seq !== seq) return revealMsg(here, found.seq);
+  const at = found?.at ?? null;
   for (let pages = 0; ; pages++) {
     const local = localOf(here, seq);
     const step = revealStep(here, at, local, seq, pages);

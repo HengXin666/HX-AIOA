@@ -1,4 +1,4 @@
-import { BUNDLE_VIA_DEPTH, MAX_BUNDLE, PATH_EVENTS_BY_SEQS, QUERY_SEQS, QUERY_VIA, parseSeqList, type Envelope, type EventData, type EventsBySeqs } from "@hx-aioa/protocol";
+import { BUNDLE_VIA_DEPTH, MAX_BUNDLE, PATH_EVENTS_BY_SEQS, QUERY_ID, QUERY_SEQS, QUERY_VIA, parseSeqList, type Envelope, type EventData, type EventsBySeqs } from "@hx-aioa/protocol";
 import { canReadEv } from "./api-chats";
 import { GET } from "./constants";
 import { ROOM, type ReqCtx, type Route, route } from "./core";
@@ -34,7 +34,8 @@ async function viaRefs(c: ReqCtx, chain: number[]): Promise<RefOk | null> {
 }
 
 /**
- * GET /events/seq?seqs=1,2,3[&via=卡片] (#132): 合并转发详情一次取全, 最多 MAX_BUNDLE 条。
+ * GET /events/seq?seqs=1,2,3[&via=卡片][&id=事件 id] (#132): 合并转发详情一次取全, 最多 MAX_BUNDLE 条。
+ * id (#2143): 点引用定位用, 引用的那条换了新 seq (卡落定, 回执并卡) 时按 id 补上它的当前版, 同样只给能读的。
  * 主人, 子号与 key 都只给自己能读的群里的 (主人按群列表, #485), 以及能读到的 via 卡片 refs 里的; 撤回 / 删除 / 不存在的不出现在结果里。
  */
 async function bySeqs(c: ReqCtx): Promise<Response> {
@@ -48,7 +49,10 @@ async function bySeqs(c: ReqCtx): Promise<Response> {
     via = await viaRefs(c, chain);
     if (!via) return fail(403, ERR_VIA_DENIED);
   }
-  const events = (await c.core.store.bySeqs(seqs)).filter((ev) => !ev.deleted && (via?.(ev) || readable(c, ev)));
+  const id = c.url.searchParams.get(QUERY_ID);
+  const found = await c.core.store.bySeqs(seqs);
+  const moved = id && !found.some((ev) => ev.id === id) ? await c.core.store.get(id) : null;
+  const events = (moved ? [...found, moved] : found).filter((ev) => !ev.deleted && (via?.(ev) || readable(c, ev)));
   return json({ events } satisfies EventsBySeqs);
 }
 
