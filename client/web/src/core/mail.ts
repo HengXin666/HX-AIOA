@@ -15,6 +15,7 @@ import {
   QUERY_VENDOR,
   type MailBody,
   type MailFacets,
+  type MailForwardInput,
   type MailList,
 } from "@hx-aioa/protocol";
 import { api, fill } from "./auth";
@@ -39,7 +40,12 @@ export async function mailBody(id: string): Promise<string> {
 }
 
 export async function mailForward(id: string, channel: string): Promise<void> {
-  await api(fill(PATH_MAIL_FORWARD, id), { method: "POST", body: JSON.stringify({ channel }) });
+  await api(fill(PATH_MAIL_FORWARD, id), { method: "POST", body: JSON.stringify({ channel } satisfies MailForwardInput) });
+}
+
+/** 转发到已验证的邮箱 (#2284): 服务端发纯文本, 不带附件。 */
+export async function mailForwardEmail(id: string, email: string): Promise<void> {
+  await api(fill(PATH_MAIL_FORWARD, id), { method: "POST", body: JSON.stringify({ email } satisfies MailForwardInput) });
 }
 
 

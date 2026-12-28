@@ -122,4 +122,5 @@ HX-Email → 设置 → 通知 → Webhook:
 - 先解析再转: `postal-mime` 读完 `message.raw` 之后 `forward()` 照样能用 (CF 文档 "Test email routing locally" 的示例就是先 `PostalMime.parse(message.raw)` 再 `forward`; mailda 2026-10-02 实测读完整个流后转发成功)
 - 快照同步: `PUT rules`, 主人启用插件时重写, 停用 / 撤销放行时删掉, 有变化才写
 - 目标地址: `GET /api/v1/mail/dests` `{ dests: [{ email, verified }], error? }` 经 CF API 列出 (缓存在 D1 设置的 `dests` 键), `POST {email}` 添加 (CF 给对方发验证信)。要 secret `CF_MAIL_TOKEN` (权限 Email Routing Addresses: Edit) 与 `CF_ACCOUNT_ID`; 没配时回 `error: "没配 CF_MAIL_TOKEN, 在 CF 后台验证转发地址后填进来"`, 两端规则编辑器改为手填地址
-- 手动转到邮箱 (`send_email` 绑定) 不在这一版
+- 手动转到邮箱: `POST /api/v1/mail/{id}/forward` `{ email }` (切点 `mail.forward` 的邮箱目标) 经 Worker 的 `send_email` 绑定 `MAIL_OUT` 发一封纯文本信: 主题 `Fwd: 原主题`, 正文先写原信的发件人, 收件, 时间, 主题, 再是纯文本正文 (不超过 10 万字), 附件不随信转出 (两端界面写明), 带 `X-AIOA-Fwd` 防环头。发信地址是 CF 投给 Worker 的那个地址 (`mail.rcpt`, 没有时 `mail.to`), 所以只有 CF 入口收的信能转; 目标在同一个域名上的拒绝, 缓存的目标地址里记着没验证的拒绝, CF 拒收回 502 带原因。回 `{ email }`
+- 规则命中的邮箱目标只在 Worker 收信时转 (原信含附件), Hub 侧按规则转发时跳过邮箱目标, 不会再发一封
