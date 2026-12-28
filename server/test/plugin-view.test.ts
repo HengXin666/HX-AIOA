@@ -43,7 +43,7 @@ function world(bad = false) {
           if (call === "patch") return { toast: "换了", patch: [ui.patch("line", ui.text("新"))] };
           return call === "toast" ? { toast: "好了" } : undefined;
         },
-        calls: ["send", "toast", "bad", "x", "ep.*"],
+        calls: ["send", "toast", "bad", "patch", "x", "ep.*"],
       },
     },
   };
