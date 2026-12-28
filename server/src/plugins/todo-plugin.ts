@@ -1,4 +1,4 @@
-import { TODO_BOARD_VIEW, TODO_CHIPS_VIEW, TODO_EXT_VIEW, TODO_FLOW_VIEW, TODO_FOCUS_VIEW, TODO_LIST_VIEW, TODO_PLUGIN, TODO_SHARED_VIEW, TODO_SHARE_AREA, checkTodoBody, todoAreaOf, type TodoBody } from "@hx-aioa/protocol";
+import { BOARD_CALL, ITEM_CALL, REVIEW_VIEW_CALL, TODO_LIST_CALL, TODO_BOARD_VIEW, TODO_CHIPS_VIEW, TODO_EXT_VIEW, TODO_FLOW_VIEW, TODO_FOCUS_VIEW, TODO_LIST_VIEW, TODO_PLUGIN, TODO_SHARED_VIEW, TODO_SHARE_AREA, checkTodoBody, todoAreaOf, type TodoBody } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import manifest from "../../../plugins/hengxin666.todo/plugin.json";
@@ -9,9 +9,9 @@ import { newRemind } from "./todo-notice";
 import { TIMER_TODO, TODO_AT } from "./todo-remind";
 import { TodoStore, normTodo, todoGuard, todosIn } from "./todos";
 import { todoShareWrite } from "./todo-share";
-import { actFlow, renderFlow } from "./todo-flow";
-import { actExt, renderExt } from "./todo-ext-view";
-import { actShared, renderShared } from "./todo-shared-view";
+import { CALL as FLOW_CALL, actFlow, renderFlow } from "./todo-flow";
+import { EXT_CALL, actExt, renderExt } from "./todo-ext-view";
+import { SHARED_CALL, actShared, renderShared } from "./todo-shared-view";
 import { actBoard, renderBoard } from "./todo-board-view";
 import { actItem, itemAt, renderItem } from "./todo-item-view";
 import { actList, groupOf, renderChips, renderFocus, renderList } from "./todo-list-view";
@@ -22,6 +22,10 @@ import { withLedger } from "./todo-ledger";
 import type { TodoSvc } from "./todo-svc";
 import { reviewOnMessage } from "./todo-review";
 import { seedReviews } from "./todo-review-seed";
+
+// 看板一项同时接看板与详情 (ctx.path 指到一条时) 的动作
+const BOARD_CALLS = [...Object.values(BOARD_CALL), ...Object.values(ITEM_CALL), ...Object.values(REVIEW_VIEW_CALL)];
+const LIST_CALLS = Object.values(TODO_LIST_CALL);
 
 /**
  * 点子待办: 数据在 pdata (hengxin666.todo/items), 归个人; 存储与到点提醒都是这个插件的服务。
@@ -80,20 +84,21 @@ export const todoPlugin = defineServerPlugin({
   },
   // 依赖流界面 (#1104): 接下来 + 分区的列表轨道与关系图; 外部接入挂插件详情, 共享给我的挂空间面板 (#1362), 两端不再手写
   views: {
-    [TODO_FLOW_VIEW]: { render: (svc, uid) => withLedger(svc, uid, () => renderFlow(svc, uid)), act: (svc, uid, call, args, ctx) => withLedger(svc, uid, () => actFlow(svc, uid, call, args, ctx)) },
-    [TODO_EXT_VIEW]: { render: (_svc, uid, ctx) => renderExt(ctx, uid), act: (_svc, uid, call, args, ctx, _at, client) => actExt(ctx, uid, call, args, client) },
-    [TODO_SHARED_VIEW]: { render: (svc, uid, ctx) => renderShared(svc, uid, ctx), act: (svc, uid, call, args, ctx) => actShared(svc, uid, call, args, ctx) },
+    [TODO_FLOW_VIEW]: { render: (svc, uid) => withLedger(svc, uid, () => renderFlow(svc, uid)), act: (svc, uid, call, args, ctx) => withLedger(svc, uid, () => actFlow(svc, uid, call, args, ctx)), calls: Object.values(FLOW_CALL) },
+    [TODO_EXT_VIEW]: { render: (_svc, uid, ctx) => renderExt(ctx, uid), act: (_svc, uid, call, args, ctx, _at, client) => actExt(ctx, uid, call, args, client), calls: Object.values(EXT_CALL) },
+    [TODO_SHARED_VIEW]: { render: (svc, uid, ctx) => renderShared(svc, uid, ctx), act: (svc, uid, call, args, ctx) => actShared(svc, uid, call, args, ctx), calls: Object.values(SHARED_CALL) },
     // 待办看板 (#1309): 总览, 群里的待办页 (app.page, ctx.path = chat/<群>) 与待办空间整页 (space.panel), 两端不再手写看板
     // 待办详情与编辑 (#1310) 借同一项挂载: ctx.path = todo/<群>/<id> 时画详情, 两端不再手写详情与编辑
     // 原话即待办 (#2259): 画与动作前先算一次主人原话绑定生成的待办 (todo-ledger.ts), 不写库
     [TODO_BOARD_VIEW]: {
       render: (svc, uid, ctx, at) => withLedger(svc, uid, () => (itemAt(at) ? renderItem(svc, uid, ctx, itemAt(at)!) : renderBoard(svc, uid, ctx, at))),
       act: (svc, uid, call, args, ctx, at) => withLedger(svc, uid, () => (itemAt(at) ? actItem(svc, uid, call, args, ctx, itemAt(at)!) : actBoard(svc, uid, call, args, ctx, at))),
+      calls: BOARD_CALLS,
     },
     // 精简列表 (space.panel, 存量的 todo 组件), 重点待办 (overview.card), 消息下挂的待办 (chat.message, ctx.path = chat/<群>), #1311: 两端不再手写
-    [TODO_LIST_VIEW]: { render: (svc, uid, ctx) => withLedger(svc, uid, () => renderList(svc, uid, undefined, groupOf(ctx))), act: (svc, uid, call, args, ctx) => withLedger(svc, uid, () => actList(svc, uid, call, args, ctx, () => renderList(svc, uid, undefined, groupOf(ctx)))) },
-    [TODO_FOCUS_VIEW]: { render: (svc, uid) => withLedger(svc, uid, () => renderFocus(svc, uid)), act: (svc, uid, call, args, ctx) => withLedger(svc, uid, () => actList(svc, uid, call, args, ctx, () => renderFocus(svc, uid))) },
-    [TODO_CHIPS_VIEW]: { render: (svc, uid, _ctx, at) => withLedger(svc, uid, () => renderChips(svc, uid, at)), act: (svc, uid, call, args, ctx, at) => withLedger(svc, uid, () => actList(svc, uid, call, args, ctx, () => renderChips(svc, uid, at))) },
+    [TODO_LIST_VIEW]: { render: (svc, uid, ctx) => withLedger(svc, uid, () => renderList(svc, uid, undefined, groupOf(ctx))), act: (svc, uid, call, args, ctx) => withLedger(svc, uid, () => actList(svc, uid, call, args, ctx, () => renderList(svc, uid, undefined, groupOf(ctx)))), calls: LIST_CALLS },
+    [TODO_FOCUS_VIEW]: { render: (svc, uid) => withLedger(svc, uid, () => renderFocus(svc, uid)), act: (svc, uid, call, args, ctx) => withLedger(svc, uid, () => actList(svc, uid, call, args, ctx, () => renderFocus(svc, uid))), calls: LIST_CALLS },
+    [TODO_CHIPS_VIEW]: { render: (svc, uid, _ctx, at) => withLedger(svc, uid, () => renderChips(svc, uid, at)), act: (svc, uid, call, args, ctx, at) => withLedger(svc, uid, () => actList(svc, uid, call, args, ctx, () => renderChips(svc, uid, at))), calls: LIST_CALLS },
   },
   // 通用动作 (#1170): 列, 加, 改待办; Agent 经 hxaioa plugin, 外部接入经 MCP
   actions: TODO_ACTIONS,

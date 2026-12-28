@@ -6,7 +6,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths: ["plugins/**", "protocol/**", "tools/check-plugins.ts", "tools/plugin-index.ts", "tools/client-builds.ts", "tools/private-plugins*.ts", "tools/fixtures/private-plugins/**", "server/src/plugins/**", "client/web/src/ui/pview/**", "client/web/src/core/pview*"]
+    paths: ["plugins/**", "protocol/**", "tools/check-plugins.ts", "tools/check-plugin-contract.ts", "tools/plugin-contract/**", "tools/plugin-contract-ratchet.json", "tools/plugin-index.ts", "tools/client-builds.ts", "tools/private-plugins*.ts", "tools/fixtures/private-plugins/**", "server/src/plugins/**", "client/web/src/ui/pview/**", "client/web/src/core/pview*"]
 
 jobs:
   check:
@@ -40,6 +40,8 @@ jobs:
       - run: pnpm run check:plugins
         env:
           GH_TOKEN: ${{ github.token }}
+      # 插件前后端契约 (#2272): 清单, 路由, act 分支, 设置键, 截断上限对不上就红; 先跑改坏夹具自测
+      - run: pnpm run check:contract
       # 插件界面 (#209) 的 Web 通用渲染: 纯逻辑与服务端渲染出的文字
       - name: 插件界面渲染自测
         working-directory: client/web

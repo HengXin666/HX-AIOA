@@ -14,7 +14,7 @@
 | 启用 / 停用 / 依赖检查, 错误码 (`plugin_needs_deps` 等), 门控 | `references/runtime.md` |
 | `client-caps.ts` 的结构或维护规则, `plugin-clients.ts` 的需求算法 | `references/clients.md`; 只是登记新构建号时更新 `references/ext-points.md` 总表的 "各端支持" 一列 |
 | 额度相关常量 (`PLUGIN_DAILY_BUDGET`, `MIN_AGENT_POLL_S`, pdata 上限) | `references/budget.md`, `references/ext-points.md` |
-| 市场 CI (`tools/check-plugins.ts`, `tools/plugin-index.ts`), 源规则, 部署流程 | `references/manifest.md` 的 CI 一节, `steps/5-publish/index.md` |
+| 市场 CI (`tools/check-plugins.ts`, `tools/plugin-index.ts`), 契约扫描 (`tools/check-plugin-contract.ts`), 源规则, 部署流程 | `references/manifest.md` 的 CI 与契约两节, `steps/5-publish/index.md` |
 
 ## 做法
 

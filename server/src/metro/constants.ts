@@ -61,3 +61,6 @@ export const PROVIDER_TIMETABLE = "timetable";
 export const METRO_SHARE_TRIP = "trip";
 export const METRO_SHARE_LIVE = "live";
 export const METRO_SHARE_TITLE = "实时行程";
+
+// 地铁页按钮的动作; 手机感知上报另走协议的 METRO_SENSE_CALL
+export const METRO_CALL = { add: "add", toggle: "toggle", remove: "remove", stop: "stop", walk: "walk", board: "board", start: "start" } as const;

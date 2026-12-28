@@ -1,4 +1,6 @@
 import type { SenseSpec, HookAdapter, PluginBudget, PluginChange, PluginView, ShareAccess, ShareResource, ShareRole, ShareState, SlotId, ViewFetched, ViewReply, ViewScalar } from "@hx-aioa/protocol";
+import { ApiFail } from "@hx-aioa/protocol";
+import { CODE_BAD_REQUEST } from "../../constants";
 import type { Core, ReqCtx, Route } from "../../core";
 import type { GrantAdvices, GrantPoint } from "../../ctx/grant-points";
 import type { AspectMeta } from "../../aop/types";
@@ -104,12 +106,26 @@ export type ViewArgs = Record<string, ViewScalar>;
 export type ViewAt = { slot: SlotId; ctx: Record<string, string> };
 /** 发请求的客户端 (#1097): net 为真表示它会按界面的 fetch 用用户自己的网络去取, 插件就不必自己出网; base 是请求打到的服务端地址 (拼给外部用的链接, #1362)。 */
 export type ViewClient = { net: boolean; base?: string };
-export type ViewDef<S> = {
+type ViewAct<S> = (svc: S, uid: string, call: string, args: ViewArgs, ctx: PluginContext, at?: ViewAt, client?: ViewClient) => ViewReply | void | Promise<ViewReply | void>;
+/** 按钮能发的动作名: 写全名, 或以 * 结尾认一族前缀 (如 "ep.*" 认 "ep.mark")。 */
+export type ViewCall = string;
+/** calls 列出 act 接的全部动作 (#2272): 没列的宿主直接 400, 不再静默重画; 不写 act 的界面不收任何动作。 */
+type ViewActs<S> = { act: ViewAct<S>; calls: readonly ViewCall[] } | { act?: undefined; calls?: undefined };
+export type ViewDef<S> = ViewActs<S> & {
   render: (svc: S, uid: string, ctx: PluginContext, at?: ViewAt, client?: ViewClient) => PluginView | Promise<PluginView>;
-  act?: (svc: S, uid: string, call: string, args: ViewArgs, ctx: PluginContext, at?: ViewAt, client?: ViewClient) => ViewReply | void | Promise<ViewReply | void>;
   /** 客户端按 fetch 取回的回包 (#1097): 插件自己核 key 与解析入库; 不回 view 时宿主重画。 */
   fetched?: (svc: S, uid: string, got: ViewFetched, ctx: PluginContext, client?: ViewClient) => ViewReply | void | Promise<ViewReply | void>;
 };
+
+/** 动作名是否在 calls 里: 全名相等, 或命中 "前缀*" (单独一个 * 不算, 不许全收)。 */
+export const viewCallDeclared = (calls: readonly ViewCall[] | undefined, call: string): boolean =>
+  !!calls?.some((c) => (c.length > 1 && c.endsWith("*") ? call.startsWith(c.slice(0, -1)) : c === call));
+
+/** 宿主接动作前的门: 没写 act 或动作不在 calls 里就 400, 中文原因原样给客户端。 */
+export function actOf<S>(def: ViewDef<S>, call: string): ViewAct<S> {
+  if (!def.act || !viewCallDeclared(def.calls, call)) throw new ApiFail(400, CODE_BAD_REQUEST, `这个按钮的动作没有实现: ${call}`);
+  return def.act;
+}
 
 export type ServerPluginDef<S = unknown> = {
   id: string;

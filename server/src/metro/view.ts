@@ -2,7 +2,7 @@ import { METRO_SENSE_CALL, type MetroFix, type PluginView, type ViewReply, type 
 import { recipes } from "../plugins/sdk/recipes";
 import type { ViewArgs } from "../plugins/sdk/types";
 import { ui } from "../plugins/sdk/view";
-import { MAX_ROUTES, MAX_WALK_MIN } from "./constants";
+import { MAX_ROUTES, MAX_WALK_MIN, METRO_CALL } from "./constants";
 import { wgsToGcj } from "./coord";
 import type { MetroService } from "./service";
 import type { CommuteRoute } from "./store";
@@ -123,18 +123,18 @@ export function senseFix(a: ViewArgs): MetroFix {
 
 export async function actPage(svc: MetroService, u: string, call: string, args: ViewArgs): Promise<ViewReply | void> {
   const id = String(args.id ?? "");
-  if (call === "add") return void (await svc.addRoute(u, args));
-  if (call === "toggle") return void (await svc.toggleRoute(u, id));
-  if (call === "remove") return void (await svc.removeRoute(u, id));
-  if (call === "stop") return void (await svc.stop(u));
-  if (call === "walk") return void svc.editWalk(u, id, args);
-  if (call === "board") {
+  if (call === METRO_CALL.add) return void (await svc.addRoute(u, args));
+  if (call === METRO_CALL.toggle) return void (await svc.toggleRoute(u, id));
+  if (call === METRO_CALL.remove) return void (await svc.removeRoute(u, id));
+  if (call === METRO_CALL.stop) return void (await svc.stop(u));
+  if (call === METRO_CALL.walk) return void svc.editWalk(u, id, args);
+  if (call === METRO_CALL.board) {
     const t = await svc.board(u);
     return t ? { toast: `已上车, 预计 ${clock(eta(t))} 到 ${t.plan.to}` } : { toast: "没有进行中的行程" };
   }
   // 手机感知 (#223): 进出常用路线起终点站的围栏时手机上报一次定位与气压
   if (call === METRO_SENSE_CALL) return void (await svc.report(u, senseFix(args)));
-  if (call === "start") {
+  if (call === METRO_CALL.start) {
     const t = await svc.start(u, { route: id, dir: typeof args.dir === "string" ? args.dir : undefined });
     const leave = leaveAt(t);
     return { toast: `${t.plan.from} → ${t.plan.to}, ${leave !== null ? `${clock(leave)} 出门, ` : ""}预计 ${clock(t.plan.arrive)} 到` };

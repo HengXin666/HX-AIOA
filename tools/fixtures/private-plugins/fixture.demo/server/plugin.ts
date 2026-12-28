@@ -11,6 +11,6 @@ export default defineServerPlugin({
   manifest,
   create: (ctx) => ({ table: ctx.table("hits") }),
   // 界面 (#209): 私有插件的界面也只写在自己的服务端代码里
-  views: { [DEMO_VIEW]: { render: (_svc, uid) => ui.view([ui.text(`你好 ${uid}`), ui.actions([ui.action("ping", "点一下")])]), act: () => ({ toast: "收到" }) } },
+  views: { [DEMO_VIEW]: { render: (_svc, uid) => ui.view([ui.text(`你好 ${uid}`), ui.actions([ui.action("ping", "点一下")])]), act: () => ({ toast: "收到" }), calls: ["ping"] } },
   routes: (ctx) => [route(GET, PATH_DEMO, ROOM, (c) => json({ uid: personOf(c.core, c.who), table: ctx.table("hits") }))],
 });
