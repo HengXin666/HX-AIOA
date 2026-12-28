@@ -300,7 +300,7 @@ export const AOP_POINTS_REGISTER = {
     subject: "issuer",
     subjectAt: "grant.uid", reach: REACH_DEPLOY,
     input: { grant: ctx("CtxGrant"), gateway: ctx("string"), agentId: ctx("string"), patch: scalar("CtxAgentPatchReq") },
-    output: { gateway: scalar("string"), gatewayName: scalar("string"), agentId: scalar("string"), name: scalar("string"), accountId: scalar("string?"), platform: scalar("string?"), groupId: scalar("string?"), group: scalar("string?"), busy: scalar("boolean"), busySource: scalar("\"gateway\" | \"run\"?"), activity: scalar("string?"), quotaLeft: scalar("number?"), quotaFull: scalar("boolean?"), quotaMeters: list("CtxQuotaMeter[]?"), quotaError: scalar("string?"), attached: scalar("boolean?"), quotaOut: scalar("boolean?"), quotaResetAt: scalar("number?") },
+    output: { gateway: scalar("string"), gatewayName: scalar("string"), agentId: scalar("string"), name: scalar("string"), accountId: scalar("string?"), platform: scalar("string?"), groupId: scalar("string?"), group: scalar("string?"), busy: scalar("boolean"), busySource: scalar("\"gateway\" | \"run\"?"), activity: scalar("string?"), activityAt: scalar("number?"), quotaLeft: scalar("number?"), quotaFull: scalar("boolean?"), quotaMeters: list("CtxQuotaMeter[]?"), quotaError: scalar("string?"), attached: scalar("boolean?"), quotaOut: scalar("boolean?"), quotaResetAt: scalar("number?") },
     core: "core:dispatch-patch (server/src/ctx/dispatch.ts)",
     issue: "#877",
   },

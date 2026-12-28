@@ -66,7 +66,7 @@ export function gatewayRowsOf(gw: { id: string; name: string }, ws: CloudAgentWo
       const attached = groupPath(ws.groups, a.groupId)[0] === ATTACHED_ROOT.name;
       const localOnly = isLocalLockedAgent(ws, a);
       const plat = platformOfAccount(ws, a.accountId);
-      return { gateway: gw.id, gatewayName: gw.name, agentId: a.id, name: a.name, ...(a.accountId ? { accountId: a.accountId } : {}), ...(plat ? { platform: plat } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(names.get(a.groupId) ? { group: names.get(a.groupId) } : {}), busy: live || run, ...(live ? { busySource: "gateway" as const } : run ? { busySource: "run" as const } : {}), ...(a.activity ? { activity: a.activity } : {}), ...(attached ? { attached } : {}), ...(localOnly ? { localOnly } : {}) };
+      return { gateway: gw.id, gatewayName: gw.name, agentId: a.id, name: a.name, ...(a.accountId ? { accountId: a.accountId } : {}), ...(plat ? { platform: plat } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(names.get(a.groupId) ? { group: names.get(a.groupId) } : {}), busy: live || run, ...(live ? { busySource: "gateway" as const } : run ? { busySource: "run" as const } : {}), ...(a.activity ? { activity: a.activity } : {}), ...(live && a.lastActivityAt ? { activityAt: a.lastActivityAt } : {}), ...(attached ? { attached } : {}), ...(localOnly ? { localOnly } : {}) };
     });
   const groups = ws.groups.map((g) => ({ gateway: gw.id, id: g.id, name: g.name, ...(g.parentId ? { parentId: g.parentId } : {}), count: ws.agents.filter((a) => a.groupId === g.id).length }));
   return { rows, groups };

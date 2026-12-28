@@ -103,3 +103,17 @@ test("#1033 片5 ctx agents --quota: 额度接口慢到超时, 先出不带额�
     await srv.close();
   }
 });
+
+// #2254: 回合已落定却网关报忙的, 网关一栏写明回合已落定与快照动态, 不像在干活
+test("ctx bridges: 空闲但网关报忙写 忙 (回合已落定, 快照动态 X, N 分钟前)", async () => {
+  const agents = { agents: [{ gateway: "gw1", agentId: "bot3", name: "丙", busy: true, busySource: "gateway", activity: "Using my computer", activityAt: NOW - 40 * 60_000, quotaLeft: 50 }] };
+  const { srv, dir } = await logged(() => ({ json: agents }));
+  try {
+    const r = await run(dir, srv.base, ["ctx", "bridges"]);
+    assert.match(r.stdout, /测试-丙 \| 群 2 \| 空闲 \| 派活 无 \| 最后活动 刚刚 \| 网关 忙 \(回合已落定, 快照动态 Using my computer, 40 分钟前\) 额度剩 50%/);
+    const j = JSON.parse((await run(dir, srv.base, ["ctx", "bridges", "--json"])).stdout);
+    assert.deepEqual([j.bridges[2].busySource, j.bridges[2].activity], ["gateway", "Using my computer"]);
+  } finally {
+    await srv.close();
+  }
+});

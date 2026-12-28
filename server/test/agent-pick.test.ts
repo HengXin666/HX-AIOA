@@ -51,8 +51,8 @@ test("忙的和额度用完 (剩 0) 的不进; 统计分开数", () => {
   const list = [R("busy", { attached: true, busy: true, quotaLeft: 99 }), R("out", { attached: true, quotaLeft: 0 }), R("ok", { quotaLeft: 40 }), R("low", { attached: true, quotaLeft: 14 }), R("unknown")];
   const r = dispatchPickCore(list);
   assert.deepEqual(r.pick.map((a) => a.agentId), ["ok"], "已用超过 85% 与额度未知的不自动选");
-  assert.deepEqual(r.stats, { total: 5, attached: 3, idle: 4, idleWithQuota: 1, quotaOut: 1, quotaLow: 1, quotaUnknown: 1, quotaSmall: 0, busy: 1, working: 0, pending: 0, reusable: 0 });
-  assert.deepEqual(dispatchStats([]), { total: 0, attached: 0, idle: 0, idleWithQuota: 0, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, quotaSmall: 0, busy: 0, working: 0, pending: 0, reusable: 0 });
+  assert.deepEqual(r.stats, { total: 5, attached: 3, idle: 4, idleWithQuota: 1, quotaOut: 1, quotaLow: 1, quotaUnknown: 1, quotaSmall: 0, busy: 1, working: 0, pending: 0, reusable: 0, busySettled: 0, busyElsewhere: 1 });
+  assert.deepEqual(dispatchStats([]), { total: 0, attached: 0, idle: 0, idleWithQuota: 0, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, quotaSmall: 0, busy: 0, working: 0, pending: 0, reusable: 0, busySettled: 0, busyElsewhere: 0 });
 });
 
 test("名字不参与: 换名字排序不变", () => {
@@ -68,4 +68,13 @@ test("桥接状态: 空闲可复用, 在跑与卡住的不进", () => {
   const r = dispatchPickCore(list);
   assert.deepEqual(r.pick.map((a) => a.agentId), ["reuse", "fresh"]);
   assert.deepEqual([r.stats.working, r.stats.pending, r.stats.reusable], [1, 1, 1]);
+});
+
+// #2254: 忙按来源拆开, 回合在跑 + 待报到 + 回合已落定 (网关快照报忙) + 没有本服务桥接 = 忙, 差值有名
+test("忙拆成 在干活, 待报到, 回合已落定, 别处忙, 加起来等于忙", () => {
+  const br = (state: "working" | "pending" | "idle" | "error") => ({ id: `t_${state}`, name: state, room: "1", state, lastActive: 1 });
+  const list = [R("run", { busy: true, bridge: br("working"), quotaLeft: 60 }), R("join", { busy: true, bridge: br("pending"), quotaLeft: 60 }), R("gwIdle", { busy: true, bridge: br("idle"), quotaLeft: 60 }), R("gwErr", { busy: true, bridge: br("error"), quotaLeft: 60 }), R("solo", { busy: true, quotaLeft: 60 }), R("free", { bridge: br("idle"), quotaLeft: 60 })];
+  const s = dispatchStats(list);
+  assert.deepEqual([s.busy, s.working, s.pending, s.busySettled, s.busyElsewhere], [5, 1, 1, 2, 1]);
+  assert.equal(s.working + s.pending + s.busySettled + s.busyElsewhere, s.busy);
 });
