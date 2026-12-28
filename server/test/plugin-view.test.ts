@@ -15,8 +15,8 @@ const VIEWS = { contributes: { views: [{ id: VIEW, title: "看板", legacy: "old
 const owner = { owner: true };
 const bob = { owner: false, key: { id: "member:b", scopes: [] }, member: { user: { id: BOB, role: "member" }, session: "" } };
 
-async function call(core: unknown, who: unknown, method: string, view: string, body?: unknown) {
-  const url = new URL(`https://hub.test/api/v1/plugin-view/${ID}/${encodeURIComponent(view)}`);
+async function call(core: unknown, who: unknown, method: string, view: string, body?: unknown, q = "") {
+  const url = new URL(`https://hub.test/api/v1/plugin-view/${ID}/${encodeURIComponent(view)}${q}`);
   const r = VIEW_ROUTES.find((x) => x.method === method && x.re.test(url.pathname))!;
   const req = new Request(url, { method, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
   try {
@@ -40,6 +40,7 @@ function world(bad = false) {
           seen.push({ uid, call, args });
           svc.n += 1;
           if (call === "bad") return { view: bad ? ({ v: 1, nodes: [{ t: "nope" }] } as never) : undefined };
+          if (call === "patch") return { toast: "换了", patch: [ui.patch("line", ui.text("新"))] };
           return call === "toast" ? { toast: "好了" } : undefined;
         },
       },
@@ -127,4 +128,15 @@ test("界面的 kpi: 至多 4 格, delta 与 spark 照行的规则校验 (#426)"
   const bad = { v: 1, nodes: [], kpi: [{ label: "x", delta: "↓", spark: ["a"] }] };
   const errs = checkPluginView(bad);
   assert.ok(errs.some((e) => e.includes("delta")) && errs.some((e) => e.includes("spark")), errs.join(" | "));
+});
+
+test("回包 patch 只给声明 ?patch=1 的客户端, 旧端拿到整份界面", async () => {
+  const w = world();
+  const old = (await call(w.core, owner, "POST", VIEW, { call: "patch" })).body;
+  assert.equal(old.patch, undefined);
+  assert.equal(old.toast, "换了");
+  assert.match(JSON.stringify(old.view), /"text":"u-owner:1"/);
+  const neu = (await call(w.core, owner, "POST", VIEW, { call: "patch" }, "?patch=1")).body;
+  assert.equal(neu.view, undefined);
+  assert.deepEqual(neu.patch, [{ key: "line", node: { t: "text", text: "新", key: "line" } }]);
 });

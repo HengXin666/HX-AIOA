@@ -179,7 +179,7 @@
 | GET | `/api/v1/plugin-settings/{id}` | 本账号的设置项 `{ plugin, items: [{ id, title, type, default?, value }] }`, `value` 已合并清单默认值 |
 | PUT | `/api/v1/plugin-settings/{id}` | `{ "values": { "<设置 id>": 值 } }`, 值为 `null` 回到默认; 返回同 GET |
 | GET | `/api/v1/plugin-view/{id}/{view}` | 插件界面 (#209): 这个账号启用了插件且清单 `views` 声明了这个界面时, 回插件服务端拼的 `PluginView` (`protocol/src/v1/plugin-view.ts`, 下发前校验); 否则 404 |
-| POST | `/api/v1/plugin-view/{id}/{view}` | 界面上的动作: 体 `{ call, args?, form? }` (值只能是字符串, 数字, 布尔; args 覆盖同名 form), 回 `{ view?, toast? }`, 插件没回界面时宿主重画; 插件报错原样返回 |
+| POST | `/api/v1/plugin-view/{id}/{view}` | 界面上的动作: 体 `{ call, args?, form? }` (值只能是字符串, 数字, 布尔; args 覆盖同名 form), 回 `{ view?, patch?, toast?, copy?, go? }`, 插件既没回界面也没回 patch 时宿主重画; `patch` (按节点 key 局部替换, #2283) 只给带 `?patch=1` 的客户端, 不带的旧端宿主换成整份界面; 插件报错原样返回 |
 | POST | `/api/v1/plugin-view/{id}/{view}/fetched` | 界面要客户端用自己的网络取数时 (GET 带 `?net=1`), 客户端把回包 `{ key, ok, status, body }` 交回, 插件入库后回 `{ view?, toast? }` (#1097); 缺字段 400 |
 | GET | `/api/v1/plugin-view-diag/{id}` | 主账号在这个插件上最近的界面诊断 `{ plugin, items }` (#214), 别人 404 |
 | GET | `/api/v1/plugin-actions` | 本账号启用的插件里这把身份能用的动作 `{ actions }`; 外部接入 key 只列清单标了 `ext` 的 |

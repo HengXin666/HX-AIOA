@@ -69,7 +69,7 @@ export async function actReview(svc: BgmService, uid: string, call: string, args
   if (!r) return { view: await detail(id), toast: "这部番没有待写回的评价" };
   try {
     const out = await svc.review(uid, id, { rate: r.rate, comment: r.comment, tags: r.tags, ...("private" in r && typeof r.private === "boolean" ? { private: r.private } : {}) });
-    return { view: await detail(id), toast: out.synced ? "评价已写回 bgm.tv" : `评价先记在本地, bgm.tv 没写上 (${out.error ?? ""}), 可以重试写回` };
+    return { view: await detail(id), toast: out.synced ? (svc.later ? "已记下评价, 正在写回 bgm.tv" : "评价已写回 bgm.tv") : `评价先记在本地, bgm.tv 没写上 (${out.error ?? ""}), 可以重试写回` };
   } catch (e) {
     if (e instanceof ApiFail && e.code === BGM_CODE_BAD_TOKEN) return { view: await detail(id), toast: e.message };
     throw e;

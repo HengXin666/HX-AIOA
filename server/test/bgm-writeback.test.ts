@@ -73,11 +73,12 @@ test("bgm 后台写回: 写请求卡住时点击照样回包, 回包按本地待
   assert.deepEqual(bgm.st.writes, [], "回包时 bgm 还没写");
   assert.equal((await actPage(svc, U, "ep.mark", { subject: SID, ep: epId(7), done: true }))?.toast, "已标成看过");
   assert.equal((await actPage(svc, U, "collect", { subject: SID, type: 4 }))?.toast, "已改成搁置");
+  assert.equal((await actPage(svc, U, "review", { subject: SID, rate: 8 }))?.toast, "已记下评价, 正在写回 bgm.tv", "回包时还没写上, 不说已写回");
   bgm.st.open();
   await drain();
-  assert.deepEqual(bgm.st.writes, [`PATCH /v0/users/-/collections/${SID}/episodes`, `PUT /v0/users/-/collections/-/episodes/${epId(7)}`, `POST /v0/users/-/collections/${SID}`], "同一部按点的顺序写");
+  assert.deepEqual(bgm.st.writes, [`PATCH /v0/users/-/collections/${SID}/episodes`, `PUT /v0/users/-/collections/-/episodes/${epId(7)}`, `POST /v0/users/-/collections/${SID}`, `PATCH /v0/users/-/collections/${SID}`], "同一部按点的顺序写");
   assert.deepEqual([store.pending(U), store.wants(U), svc.eps!.pending(U)], [[], [], []]);
-  assert.deepEqual(pushed, [U, U, U]);
+  assert.deepEqual(pushed, [U, U, U, U]);
   const reads = bgm.st.reads;
   const after = JSON.stringify((await actPage(svc, U, "detail", { subject: SID }))?.view?.nodes);
   assert.equal(bgm.st.reads, reads, "写上后就地改缓存, 再打开详情不等 bgm");

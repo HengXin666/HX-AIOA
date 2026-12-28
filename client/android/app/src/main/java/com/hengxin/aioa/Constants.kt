@@ -200,6 +200,9 @@ object Constants {
     const val PLUGIN_SLOT_API = ApiPaths.PATH_PLUGIN_SLOT_ROOT
     const val QUERY_SLOT = "slot"
     const val QUERY_SLOT_CTX = "ctx"
+    // 动作请求带 patch=1 (#2283, 协议 plugin-view-ext.ts QUERY_VIEW_PATCH): 本端认得回包的局部替换, 不带的旧端服务端回整份界面
+    const val QUERY_VIEW_PATCH = "patch"
+    const val VIEW_PATCH_ON = "1"
     // 插件界面诊断 (#214, 只给主账号): GET plugin-view-diag/{插件} 回最近的校验错误与写法告警
     const val PLUGIN_VIEW_DIAG_API = ApiPaths.PATH_PLUGIN_VIEW_DIAG_ROOT
     // 共享与邀请 (#204); 待办按分区共享

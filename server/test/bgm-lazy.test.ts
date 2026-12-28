@@ -40,6 +40,15 @@ function setup(priv = false) {
 
 const text = (v: PluginView) => JSON.stringify(v.nodes);
 const settle = () => new Promise((r) => setTimeout(r, 10));
+/** 后台取数落定才往下走: 轮询条件 (至多 2 秒), 不按固定时长猜, 机器慢也不抖。 */
+async function until(ok: () => boolean | Promise<boolean>, what: string): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    if (await ok()) return;
+    await settle();
+  }
+  assert.fail(`等不到: ${what}`);
+}
+const loading = (v: PluginView) => tabOf(v, "在看").some((n) => JSON.stringify(n).includes("正在从 bgm.tv 取"));
 const fetchOf = (v: PluginView, path: string): ViewFetch | undefined => v.fetch?.find((f) => new URL(f.url).pathname === path);
 const fakeClient = (f: ViewFetch, body: unknown) => ({ key: f.key, ok: true, status: 200, body: JSON.stringify(body) });
 
@@ -76,22 +85,20 @@ test("bgm 客户端直连失败由服务端兜底再取; 不会直连的客户�
   const b = setup();
   const v = await drawPage(b.svc, "t2", undefined, OLD);
   assert.ok(!v.fetch && /正在从 bgm\.tv 取/.test(text(v)));
-  await settle();
-  assert.ok(findNode(await drawPage(b.svc, "t2", undefined, OLD), "posters", (n) => n.items.some((p) => p.title === "中30")));
+  await until(async () => !!findNode(await drawPage(b.svc, "t2", undefined, OLD), "posters", (n) => n.items.some((p) => p.title === "中30")), "服务端取完放送");
 });
 
 test("bgm 出网失败: 块上给错误与重试, 退避期内不反复出网; 点重试再取", async () => {
   const { svc, state } = setup();
   state.down = true;
   await drawPage(svc, "t3", undefined, OLD);
-  await settle();
-  const v = await drawPage(svc, "t3", undefined, OLD);
-  assert.match(text(v), /读不到每日放送/);
+  await until(async () => /读不到每日放送/.test(text(await drawPage(svc, "t3", undefined, OLD))), "块上出错误");
   await settle();
   assert.equal(state.calls.length, 1);
   state.down = false;
   await actPage(svc, "t3", "retry", {}, undefined, OLD);
   await drawPage(svc, "t3", undefined, OLD);
+  await until(() => state.calls.length >= 2, "点重试再取");
   await settle();
   assert.equal(state.calls.length, 2);
 });
@@ -102,11 +109,10 @@ test("bgm 收藏: 当天先由服务端带令牌核一次没有私密条目, 之
   state.calls.length = 0;
   const first = await drawPage(svc, "t4", undefined, NET);
   assert.ok(!fetchOf(first, "/v0/users/neko/collections"));
-  assert.ok(tabOf(first, "在看").some((n) => JSON.stringify(n).includes("正在从 bgm.tv 取")));
-  // 五个状态页签各取一类, 服务端解令牌后并行取, 等到出网为止 (至多 1 秒)
-  const authed = () => state.calls.some((c) => c.path === "/v0/users/neko/collections" && c.auth);
-  for (let i = 0; i < 100 && !authed(); i++) await settle();
-  assert.ok(authed());
+  assert.ok(loading(first));
+  // 五个状态页签各取一类, 服务端解令牌后并行取; 等到取完入缓存
+  await until(async () => !loading(await drawPage(svc, "t4", undefined, NET)), "服务端带令牌取完收藏");
+  assert.ok(state.calls.some((c) => c.path === "/v0/users/neko/collections" && c.auth));
   clock.now += 6 * 60_000;
   const later = await drawPage(svc, "t4", undefined, NET);
   const coll = fetchOf(later, "/v0/users/neko/collections");
@@ -116,8 +122,7 @@ test("bgm 收藏: 当天先由服务端带令牌核一次没有私密条目, 之
 test("bgm 收藏有私密条目: 一直由服务端带令牌取, 不交给客户端", async () => {
   const { svc, clock } = setup(true);
   await svc.putPat("t5", "tok");
-  await drawPage(svc, "t5", undefined, NET);
-  await settle();
+  await until(async () => !loading(await drawPage(svc, "t5", undefined, NET)), "服务端带令牌取完收藏");
   clock.now += 6 * 60_000;
   assert.ok(!fetchOf(await drawPage(svc, "t5", undefined, NET), "/v0/users/neko/collections"));
 });

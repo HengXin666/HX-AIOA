@@ -1,4 +1,4 @@
-import { MOUNTS_POINT, PATH_PLUGIN_VIEW, PATH_PLUGIN_VIEW_FETCHED, QUERY_SLOT, QUERY_VIEW_NET, VIEW_NET_ON, parseViewFetched, QUERY_SLOT_CTX, VIEWS_POINT, checkPluginView, checkSlotView, checkViewAct, checkViewPatch, isSlotId, lintPluginView, slotCtx, type PluginView, type ViewActBody, type ViewReply } from "@hx-aioa/protocol";
+import { MOUNTS_POINT, PATH_PLUGIN_VIEW, PATH_PLUGIN_VIEW_FETCHED, QUERY_SLOT, QUERY_VIEW_NET, QUERY_VIEW_PATCH, VIEW_NET_ON, VIEW_PATCH_ON, parseViewFetched, QUERY_SLOT_CTX, VIEWS_POINT, checkPluginView, checkSlotView, checkViewAct, checkViewPatch, isSlotId, lintPluginView, slotCtx, type PluginView, type ViewActBody, type ViewReply } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_NOT_FOUND, GET, POST } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { baseOf } from "../api-chats";
@@ -55,7 +55,8 @@ function replied(t: { uid: string; id: string; view: string; at?: ViewAt }, r: V
 }
 
 // ?net=1 (#1097): 客户端会按界面的 fetch 用用户自己的网络去取
-const clientOf = (c: ReqCtx): ViewClient => ({ net: c.url.searchParams.get(QUERY_VIEW_NET) === VIEW_NET_ON, base: baseOf(c.url) });
+// ?patch=1 (#2283): 客户端认得回包的 patch, 不带就回整份界面
+const clientOf = (c: ReqCtx): ViewClient => ({ net: c.url.searchParams.get(QUERY_VIEW_NET) === VIEW_NET_ON, patch: c.url.searchParams.get(QUERY_VIEW_PATCH) === VIEW_PATCH_ON, base: baseOf(c.url) });
 
 async function getView(c: ReqCtx): Promise<Response> {
   const t = target(c);
