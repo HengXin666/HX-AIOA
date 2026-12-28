@@ -94,6 +94,8 @@ export const DISPATCH_ASPECTS: GrantAdvices<HxoaHub> = {
     const base: ProgressCard = { issue: x.issue, ...(info.title ? { title: info.title } : {}), ...(info.url ? { url: info.url } : {}), agent: x.grant.name, state: "queued", origin: "group", at: x.now };
     const card = await send(core, hub, link.conn, x, base);
     await openCard(core, hub, { channel: x.channel, issue: x.issue, grant: x.grant.id, conn: link.conn, tok: link.tok, u: hit.mapping.owner, card }, x.now);
+    const topic = (await core.store.bySeq(x.seq))?.topic;
+    core.chats.bindings.apply(x.channel, x.seq, { kind: "dispatch", agent: x.grant.name, issue: x.issue, ...(topic ? { topic } : {}), at: x.now });
     return { handled: true };
   },
 };

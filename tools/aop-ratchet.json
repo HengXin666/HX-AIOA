@@ -303,6 +303,8 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "protocol/src/v1/binding.ts": "写死: #2169 原话绑定的类型, 路径常量与纯函数 applyBindingEvent (集合只增, 阶段只前进); 是事后核对的事实记录, 给插件改写就失去对账意义",
+    "server/src/topic/binding-store.ts": "写死: #2169 原话绑定的建表与主键 upsert, 只在已有入口里记事实 (开议题收原话, 切点 workspace.dispatch 的 hxoa 层, 切点 workspace.card.update 之后状态离开排队, 切点 vcs.pr.event 之后); 读经议题接口 GET .../topics/{id}/bindings; 记录本身不该给插件改写或短路",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/RailWorkers.kt": "ui.chat.topic.rail",
     "protocol/src/v1/agent-replace.ts": "写死: #2153 无损替换的常量, 类型与纯文案 (七步名, 保留 / 会变清单), 纯数据没有行为; 行为在切点 agent.replace.apply / ui.chat.agent.replace / ui.chat.turn.open-conv",
     "server/src/ctx/replace.ts": "agent.replace.apply",
