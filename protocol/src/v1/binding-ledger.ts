@@ -26,7 +26,7 @@ export type LedgerRow = Binding & {
   said?: LedgerSaid;
   issueItems: LedgerItem[];
   prItems: LedgerItem[];
-  fake: boolean;
+  fakeDone: boolean;
 };
 // total 几句原话; going 在途 (没到部署也不是假完成); fake 假完成; done 已落实 (部署或验收过, 不是假完成)
 export type LedgerSummary = { total: number; going: number; fake: number; done: number; byStage: Record<BindingStage, number> };

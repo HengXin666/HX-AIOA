@@ -51,7 +51,7 @@ export async function listBindings(c: ReqCtx): Promise<Response> {
     const roomTitle = core.chats.chat(b.room)?.title;
     const topicTitle = b.topic ? core.chats.topics.get(b.topic)?.title : undefined;
     const s = said(evs.get(b.seq));
-    return { ...b, ...(roomTitle ? { roomTitle } : {}), ...(topicTitle ? { topicTitle } : {}), ...(s ? { said: s } : {}), ...ledgerItems(b, open), fake: fake.has(ledgerKey(b)) };
+    return { ...b, ...(roomTitle ? { roomTitle } : {}), ...(topicTitle ? { topicTitle } : {}), ...(s ? { said: s } : {}), ...ledgerItems(b, open), fakeDone: fake.has(ledgerKey(b)) };
   });
   const next = hits.length > limit ? ledgerCursor(page[page.length - 1]!) : undefined;
   return json({ rows, summary: judged.summary, known: open.known, ...(next ? { next } : {}) } satisfies BindingLedger);

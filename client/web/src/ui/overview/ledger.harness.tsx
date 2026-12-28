@@ -6,7 +6,7 @@ import { sampleLedger } from "./ledger-sample";
 export default function LedgerHarness() {
   const l = useMemo(() => sampleLedger(Date.now()), []);
   const [filter, setFilter] = useState<Parameters<typeof LedgerBoard>[0]["filter"]>(null);
-  const shown = useMemo(() => ({ ...l, rows: l.rows.filter((r) => !filter || (filter === "fake" ? r.fake : r.stage === filter)) }), [l, filter]);
+  const shown = useMemo(() => ({ ...l, rows: l.rows.filter((r) => !filter || (filter === "fake" ? r.fakeDone : r.stage === filter)) }), [l, filter]);
   return (
     <div className="min-h-screen bg-sem-background p-6">
       <div className="mx-auto max-w-5xl">

@@ -30,7 +30,7 @@ export function sampleLedger(now: number): BindingLedger {
     roomTitle: "HX-AIOA 开发群",
     said: { text, by: "u_owner", name: "Heng_Xin", ts: b.updatedAt - (i + 1) * 600_000 },
     ...ledgerItems(b, OPEN),
-    fake: fake.has(ledgerKey(b)),
+    fakeDone: fake.has(ledgerKey(b)),
   }));
   return { rows, summary: judged.summary, known: true };
 }

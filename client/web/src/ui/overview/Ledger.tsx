@@ -67,7 +67,7 @@ function Row({ r }: { r: LedgerRow }) {
   const meta = chats.meta(r.room);
   const room = meta ? titleOf(meta) : (r.roomTitle ?? r.room);
   const who = r.said ? `${r.said.name} · ${ago(r.said.ts)}` : "原话已撤回";
-  const badges: KitBadge[] = r.fake ? [{ text: "假完成", tone: "danger" }] : [];
+  const badges: KitBadge[] = r.fakeDone ? [{ text: "假完成", tone: "danger" }] : [];
   const items = [...r.issueItems.map((it) => <Item key={`i${it.n}`} it={it} kind="issue" />), ...r.prItems.map((it) => <Item key={`p${it.n}`} it={it} kind="PR" />)];
   return (
     <KitRow
@@ -77,7 +77,7 @@ function Row({ r }: { r: LedgerRow }) {
       badges={badges}
       value={ago(r.updatedAt)}
       href={link("chat", r.room, String(r.seq))}
-      attrs={{ "data-ledger-row": `${r.room}:${r.seq}`, "data-ledger-fake": String(r.fake) }}
+      attrs={{ "data-ledger-row": `${r.room}:${r.seq}`, "data-ledger-fake": String(r.fakeDone) }}
       below={
         <span className="flex flex-col gap-1">
           <Cells stage={r.stage} />

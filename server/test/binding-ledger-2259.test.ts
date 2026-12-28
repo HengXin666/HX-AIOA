@@ -79,7 +79,7 @@ test("假完成: issue 全关了却没部署 (合入停在黄) 算; 还开着的
   const all = await get();
   assert.deepEqual([all.summary.fake, all.summary.going, all.summary.done], [1, 2, 1]);
   const r1 = all.rows.find((r) => r.seq === seqs.s1)!;
-  assert.equal(r1.fake, true);
+  assert.equal(r1.fakeDone, true);
   assert.deepEqual(r1.issueItems.map((i) => i.state), ["closed"]);
   assert.deepEqual(r1.prItems.map((i) => i.state), ["merged"]);
   assert.equal(all.rows.find((r) => r.seq === seqs.s2)!.issueItems[0]!.state, "open");
@@ -90,7 +90,7 @@ test("假完成: issue 全关了却没部署 (合入停在黄) 算; 还开着的
 test("部署了但 PR 还开着也算假完成", async () => {
   const { get, seqs } = await seed({ known: true, issues: [12, 13], prs: [24] });
   const all = await get();
-  assert.equal(all.rows.find((r) => r.seq === seqs.s4)!.fake, true);
+  assert.equal(all.rows.find((r) => r.seq === seqs.s4)!.fakeDone, true);
   assert.deepEqual([all.summary.fake, all.summary.done], [2, 0]);
 });
 
