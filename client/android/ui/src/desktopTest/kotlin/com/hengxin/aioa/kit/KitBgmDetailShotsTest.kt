@@ -72,10 +72,10 @@ class KitBgmDetailShotsTest {
     fun dark() = shot("detail-dark") {}
 
     @Test
-    fun statusMenu() = shot("detail-menu") { onNodeWithText(STATUS).performClick() }
+    fun statusMenu() = shot("detail-menu") { onNodeWithText("在看", substring = true).performClick() }
 
     @Test
-    fun reviewSheet() = shot("detail-sheet") { onNodeWithText(SHEET).performClick() }
+    fun reviewSheet() = shot("detail-sheet") { onNodeWithText("改评分", substring = true).performClick() }
 
     private fun shot(name: String, step: androidx.compose.ui.test.ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(PHONE, SHOT_H) {
         setContent {
