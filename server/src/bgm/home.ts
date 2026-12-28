@@ -1,21 +1,18 @@
-import { BGM_CODE_BAD_TOKEN, BGM_COLLECTION_LABEL, MAX_POSTER_TAGS, type BgmCollection, type BgmDay, type BgmStatus, type BgmSubject, type PluginView, type ViewNode, type ViewPoster } from "@hx-aioa/protocol";
+import { BGM_CODE_BAD_TOKEN, BGM_COLLECTION_LABEL, MAX_POSTER_TAGS, type BgmCollection, type BgmCollectionType, type BgmDay, type BgmStatus, type BgmSubject, type PluginView, type ViewAction, type ViewNode, type ViewPatch, type ViewPoster } from "@hx-aioa/protocol";
 import { ApiFail } from "../http";
 import { ui } from "../plugins/sdk/view";
 import { calendarNodes, searchNodes, weekdayCn } from "./browse";
-import { LIVE, PAGE_CALL, PAGE_MAX, VIA_OAUTH } from "./constants";
-import { detailAction } from "./detail";
+import { LIVE, PAGE_CALL, VIA_OAUTH } from "./constants";
+import { DETAIL_CALL, detailAction } from "./detail";
 import { NO_FILTER, type SearchFilter } from "./filter";
 import { outboxOf, outboxText, outboxTotal } from "./outbox";
 import { itemRow, todayOf, unwatched, type BgmTodayItem } from "./remind";
 import { BgmPending, loadingNodes } from "./lazy";
 import type { BgmService } from "./service";
-import { shelfNodes } from "./shelf";
-import type { Pending } from "./store";
+import { arrange, loadShelves, localOverlay, STATUS_TABS, WATCHED, WATCHING, WISH, type Got, type Overlay, type Shelf, type Shelves } from "./tabs";
 
-// 已连接主页 (#1069): 第一页签 "追番" 首屏是今日更新 / 待看与在看墙, 卡下常显 "看完下一集"; 收藏, 放送, 发现, 我的收进后面的页签
-const WATCHING = 3;
-const WATCHED = 2;
-const WISH = 1;
+// 已连接主页 (#1069, 第二轮对齐 Animeko): 按收藏状态分页签, 在看在前, 首屏是今日更新 / 待看与在看墙;
+// 插件是标记看过和追番的, 卡下常显 "看完下一话", 长按改状态, 点击只换受影响的卡 (patch), 不整页刷新
 const failText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 // find: 画搜索结果用的服务 (不会直连的客户端搜索要等结果, 重取会丢搜索词)
@@ -71,19 +68,43 @@ async function calendarOf(svc: BgmService): Promise<BgmDay[]> {
   return r?.data ?? [];
 }
 
+// 局部替换的键 (#bgm2): 一类收藏一个分组, 今日更新一块 (协议的 patch 只换节点, 海报在分组的海报墙里)
+export const groupKey = (t: BgmCollectionType) => `grp:${t}`;
+export const TODAY_KEY = "today";
+export const HOME_CALL = { mark: "mark" } as const;
+// 长按 / 右键菜单的顺序 (主人: 标看过 / 搁置 / 抛弃 / 想看 / 取消收藏), 不在看的再给 "在看"
+const MENU: readonly [BgmCollectionType, string][] = [[WATCHED, "标看过"], [WATCHING, "在看"], [4, "搁置"], [5, "抛弃"], [WISH, "想看"]];
+
 /**
- * 在看卡 (#927): 本地待写的进度先叠上去 (bgm 已经追上的待写顺手清掉); 点卡进详情,
- * 没看完的卡下常显 "看完第 n 集" (quick), 一点写回, 不用进详情。
+ * 海报菜单: 改到别的状态 (当前这类不列), 最后取消收藏; 标看过且还有没看的集先确认 (同详情的状态下拉),
+ * "全部标看过" 连集数一起标满, "只改状态" 只改收藏状态。tag 是在看墙当前筛的标签, 局部替换时保留筛选。
  */
-function watchingPoster(svc: BgmService, uid: string, c: BgmCollection, air: AirCtx, pend: ReadonlyMap<number, Pending>): ViewPoster {
-  const p = pend.get(c.subject.id);
-  if (p && p.ep <= c.ep) svc.store.dropPending(uid, p.subject, p.ep);
-  const ep = p && p.ep > c.ep ? p.ep : c.ep;
-  const poster = posterOf({ ...c, ep }, air);
-  if (ep > c.ep) poster.hint = ui.badge("待写回", "warning");
-  poster.action = detailAction(c.subject.id);
-  if (!c.subject.eps || ep < c.subject.eps) poster.quick = ui.action(PAGE_CALL.next, `✓ 看完第 ${ep + 1} 话`, { tone: "primary", args: { subject: c.subject.id, ep: ep + 1 } });
-  return poster;
+export function posterMenu(c: BgmCollection, tag = ""): ViewAction[] {
+  const id = c.subject.id;
+  const extra: Record<string, string> = tag ? { tag } : {};
+  const left = c.subject.eps ? c.subject.eps - c.ep : 0;
+  const items = MENU.filter(([t]) => t !== c.type).map(([t, label]) => {
+    const args = { subject: id, type: t, ...extra };
+    if (t !== WATCHED || left <= 0) return ui.action(HOME_CALL.mark, label, { args });
+    const ask = `标成看过? 还有 ${left} 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。`;
+    return { ...ui.action(HOME_CALL.mark, label, { args: { ...args, all: true }, confirm: ask }), yes: "全部标看过", alt: ui.action(HOME_CALL.mark, "只改状态", { args }) };
+  });
+  return [...items, ui.action(DETAIL_CALL.uncollect, "取消收藏", { tone: "danger", args: { subject: id } })];
+}
+
+/**
+ * 一张收藏海报: 点卡进详情, 长按菜单改状态; 在看且没看完的卡下常显 "看完第 n 话" (quick), 一点写回只换这张卡。
+ * 本地还没写回 bgm 的 (进度或状态) 提示待写回。
+ */
+export function cardOf(c: BgmCollection, air: AirCtx, local: boolean, tag = ""): ViewPoster {
+  const p = posterOf(c, air);
+  if (local) p.hint = ui.badge("待写回", "warning");
+  p.action = detailAction(c.subject.id);
+  p.menu = posterMenu(c, tag);
+  if (c.type === WATCHING && (!c.subject.eps || c.ep < c.subject.eps)) {
+    p.quick = { ...ui.action(PAGE_CALL.next, `✓ 看完第 ${c.ep + 1} 话`, { tone: "primary", args: { subject: c.subject.id, ep: c.ep + 1, ...(tag ? { tag } : {}) } }), pending: "记下了" };
+  }
+  return p;
 }
 
 /** 在看墙按 #标签 筛 (#2204): 墙上出现过的标签按部数多到少列, 至多 TAG_FILTERS 个; 选中的再点回到全部。 */
@@ -105,37 +126,75 @@ export function behindText(ep: number, aired: number | undefined, eps?: number):
   return `播到第 ${aired} 话 · ${lag ? `落后 ${lag} 话` : "已追上"}`;
 }
 
-/** 今日更新 / 待看: 只列待看的, 次行写播到第几话, 落后几话, 行尾常显看完下一话; 放送表取不到就不出这块, 在看墙照常。 */
-function todayNodes(items: BgmTodayItem[], aired: ReadonlyMap<number, number | undefined>): ViewNode[] {
+/** 今日更新 / 待看: 只列待看的, 次行写播到第几话, 落后几话, 行尾常显看完下一话; 放送表取不到就不出这块。 */
+function todayGroup(items: BgmTodayItem[], now: number, watching: readonly BgmCollection[]): ViewNode {
+  const aired = new Map(watching.map((c) => [c.subject.id, airedOf(c.subject, now)]));
   const todo = items.filter(unwatched);
   const count = `${items.length} 部更新 · ${todo.length} 部待看`;
   const rows = todo.map((x) => ({ ...itemRow(x, PAGE_CALL.next), subtitle: behindText(x.ep, aired.get(x.id), x.eps) }));
   // 没有待看时只给一行淡字, 不占首屏, 在看墙往上提
   const body = todo.length ? ui.list(rows) : ui.text(items.length ? "今天更新的都看到最新了。" : "在看的番今天都没有更新。", { tone: "muted", size: "s" });
-  return [ui.group("今日更新", [body], { count })];
+  return ui.group("今日更新", [body], { count, key: TODAY_KEY });
 }
 
-async function chaseNodes(svc: BgmService, uid: string, now: number, tag = ""): Promise<ViewNode[]> {
-  try {
-    const [r, days] = await Promise.all([svc.collections(uid, WATCHING, PAGE_MAX, 0), calendarOf(svc)]);
-    // 先拼今日更新 (读待写叠加), 再拼海报 (顺手清掉 bgm 已追上的待写)
-    const aired = new Map(r.data.items.map((c) => [c.subject.id, airedOf(c.subject, now)]));
-    const upd = days.length ? todayNodes(todayOf(svc, uid, days, r.data.items, now), aired) : [];
-    const today = new Set(days.find((d) => d.weekday === weekdayCn(now))?.items.map((s) => s.id) ?? []);
-    const airing = new Set(days.flatMap((d) => d.items.map((s) => s.id)));
-    const pend = new Map(svc.store.pending(uid).map((p) => [p.subject, p]));
-    const all = r.data.items.map((c) => watchingPoster(svc, uid, c, { today, airing, now }, pend));
-    const shown = tag ? all.filter((p) => p.tags?.includes(tag)) : all;
-    const wall = ui.posters(shown, tag ? `在看里没有带 #${tag} 的番。` : "还没有在看的番。在 \"发现\" 或 \"放送\" 里点开一部番加入在看, 这里就会出现。");
-    const head = r.stale ? [ui.banner("warning", `bgm.tv 暂时连不上, 先显示上次取到的数据。${r.error ?? ""}`, { action: ui.action(PAGE_CALL.retry, "重试") })] : [];
-    const box = outboxOf(svc, uid);
-    if (outboxTotal(box)) head.push(ui.banner("warning", outboxText(box), { title: "待写回", action: ui.action(PAGE_CALL.sync, "重试写回") }));
-    return [...head, ...upd, ui.group("在看", [...tagFilter(all, tag), wall], { count: tag ? `#${tag} ${shown.length} / ${r.data.total} 部` : `${r.data.total} 部` })];
-  } catch (e) {
-    if (e instanceof BgmPending) return loadingNodes("在看");
-    if (e instanceof ApiFail && e.code === BGM_CODE_BAD_TOKEN) return [ui.banner("danger", "Bangumi 令牌失效或过期了, 到 \"我的\" 更换令牌重新连接。", { title: "需要重新连接", action: ui.action(PAGE_CALL.repat, "更换令牌") })];
-    return [ui.banner("danger", `读不到在看列表: ${failText(e)}`, { title: "bgm.tv 出错", action: ui.action(PAGE_CALL.retry, "重试") })];
+const EMPTY: Record<BgmCollectionType, string> = {
+  3: "还没有在看的番。在 \"发现\" 或 \"放送\" 里点开一部番加入在看, 这里就会出现。",
+  1: "还没有想看的番。长按在看的卡, 或在详情里选想看。",
+  2: "还没有看过的番。看完最后一话会自动移到这里。",
+  4: "没有搁置的番。",
+  5: "没有抛弃的番。",
+};
+
+/** 一类收藏的分组 (局部替换的单位): 在看带 #标签 筛选, 别的只是海报墙。 */
+function shelfGroup(t: BgmCollectionType, s: Shelf, air: AirCtx, local: ReadonlySet<number>, tag: string): ViewNode {
+  const all = s.items.map((c) => cardOf(c, air, local.has(c.subject.id), t === WATCHING ? tag : ""));
+  const label = BGM_COLLECTION_LABEL[t];
+  if (t !== WATCHING) return ui.group(label, [ui.posters(all, EMPTY[t])], { count: `${s.total} 部`, key: groupKey(t) });
+  const shown = tag ? all.filter((p) => p.tags?.includes(tag)) : all;
+  const wall = ui.posters(shown, tag ? `在看里没有带 #${tag} 的番。` : EMPTY[t]);
+  return ui.group(label, [...tagFilter(all, tag), wall], { count: tag ? `#${tag} ${shown.length} / ${s.total} 部` : `${s.total} 部`, key: groupKey(t) });
+}
+
+function failNodes(t: BgmCollectionType, e: unknown): ViewNode[] {
+  const label = BGM_COLLECTION_LABEL[t];
+  if (e instanceof BgmPending) return loadingNodes(label);
+  if (e instanceof ApiFail && e.code === BGM_CODE_BAD_TOKEN) return [ui.banner("danger", "Bangumi 令牌失效或过期了, 到 \"我的\" 更换令牌重新连接。", { title: "需要重新连接", action: ui.action(PAGE_CALL.repat, "更换令牌") })];
+  return [ui.banner("danger", `读不到${label}列表: ${failText(e)}`, { title: "bgm.tv 出错", action: ui.action(PAGE_CALL.retry, "重试") })];
+}
+
+/** 放送情况: 今天放送的与本季在播的 (每日放送表里的)。 */
+function airOf(days: readonly BgmDay[], now: number): AirCtx {
+  const today = new Set(days.find((d) => d.weekday === weekdayCn(now))?.items.map((s) => s.id) ?? []);
+  return { today, airing: new Set(days.flatMap((d) => d.items.map((s) => s.id))), now };
+}
+
+/** 一个状态页签: 在看页签首屏先今日更新与待写回条, 再是在看墙。 */
+function statusTab(svc: BgmService, uid: string, t: BgmCollectionType, g: Got, days: readonly BgmDay[], o: Overlay, now: number, tag: string): ViewNode[] {
+  if (!g.ok) return failNodes(t, g.e);
+  const head = g.s.stale ? [ui.banner("warning", `bgm.tv 暂时连不上, 先显示上次取到的数据。${g.s.error ?? ""}`, { action: ui.action(PAGE_CALL.retry, "重试") })] : [];
+  if (t !== WATCHING) return [...head, shelfGroup(t, g.s, airOf(days, now), o.local, "")];
+  const box = outboxOf(svc, uid);
+  if (outboxTotal(box)) head.push(ui.banner("warning", outboxText(box), { title: "待写回", action: ui.action(PAGE_CALL.sync, "重试写回") }));
+  const upd = days.length ? [todayGroup(todayOf(svc, uid, days, g.s.items, now), now, g.s.items)] : [];
+  return [...head, ...upd, shelfGroup(t, g.s, airOf(days, now), o.local, tag)];
+}
+
+/**
+ * 动作的局部替换 (#bgm2): 按快照与叠加重拼受影响的几类分组 (在看动了连今日更新一起); 有一类没读到给 null,
+ * 宿主找不到要换的就整页重取。
+ */
+export async function homePatch(svc: BgmService, uid: string, got: Shelves, o: Overlay, types: ReadonlySet<BgmCollectionType>, tag = ""): Promise<ViewPatch[] | null> {
+  const now = svc.now();
+  const arranged = arrange(got, o);
+  const days = types.has(WATCHING) ? await calendarOf(svc) : [];
+  const out: ViewPatch[] = [];
+  for (const t of types) {
+    const g = arranged.get(t);
+    if (!g?.ok) return null;
+    out.push({ key: groupKey(t), node: shelfGroup(t, g.s, airOf(days, now), o.local, t === WATCHING ? tag : "") });
+    if (t === WATCHING && days.length) out.push({ key: TODAY_KEY, node: todayGroup(todayOf(svc, uid, days, g.s.items, now), now, g.s.items) });
   }
+  return out;
 }
 
 /** 我的: 账号, 方式, 到期; 更换令牌 (框不预填) 与断开。令牌本身任何时候都不出现。 */
@@ -146,10 +205,13 @@ function mineNodes(st: BgmStatus): ViewNode[] {
   return [ui.section("Bangumi 账号", [ui.kv(facts), ui.actions(acts)])];
 }
 
-/** 已连接主页: 五个页签, 追番在前; 搜索结果画在 "发现" 页签 (客户端按页签 id 记着当前页)。 */
+/** 已连接主页: 先按收藏状态分页签 (在看默认, 想看, 看过, 搁置, 抛弃), 再是放送, 发现, 我的; 搜索结果画在 "发现" 页签。 */
 export async function homeView(svc: BgmService, uid: string, st: BgmStatus, opt: HomeOpt = {}): Promise<PluginView> {
   const now = opt.now ?? svc.now();
-  const [chase, shelf, cal, find] = await Promise.all([chaseNodes(svc, uid, now, opt.tag ?? ""), shelfNodes(svc, uid, { type: WISH }), calendarNodes(svc, now), searchNodes(opt.find ?? svc, opt.q ?? "", opt.f ?? NO_FILTER, now)]);
-  const tabs = ui.tabs([ui.tab("chase", "追番", chase), ui.tab("shelf", "收藏", shelf), ui.tab("air", "放送", cal), ui.tab("find", "发现", find), ui.tab("me", "我的", mineNodes(st))]);
+  const [got, days, cal, find] = await Promise.all([loadShelves(svc, uid), calendarOf(svc), calendarNodes(svc, now), searchNodes(opt.find ?? svc, opt.q ?? "", opt.f ?? NO_FILTER, now)]);
+  const o = localOverlay(svc, uid, got);
+  const arranged = arrange(got, o);
+  const shelf = STATUS_TABS.map((t) => ui.tab(`s${t}`, BGM_COLLECTION_LABEL[t], statusTab(svc, uid, t, arranged.get(t)!, days, o, now, opt.tag ?? "")));
+  const tabs = ui.tabs([...shelf, ui.tab("air", "放送", cal), ui.tab("find", "发现", find), ui.tab("me", "我的", mineNodes(st))]);
   return ui.view([tabs], { refresh: LIVE });
 }

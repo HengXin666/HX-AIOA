@@ -5,13 +5,14 @@ import type { PluginContext, ViewArgs, ViewClient } from "../plugins/sdk/types";
 import { ui } from "../plugins/sdk/view";
 import { PAGE_CALL } from "./constants";
 import { BROWSE_CALL, cleanQuery, weekdayCn } from "./browse";
-import { actDetail, DETAIL_CALL, detailView } from "./detail";
+import { actDetail, DETAIL_CALL, detailPatch, detailView } from "./detail";
 import { actReview, REVIEW_CALL } from "./review";
 import { EP_CALL } from "./episodes";
 import { retryOutbox } from "./outbox";
 import { filterOf, NO_FILTER, type SearchFilter } from "./filter";
 import { guideView, repatView, type GuideErr } from "./guide";
-import { homeView, WALL_CALL } from "./home";
+import { HOME_CALL, homeView, WALL_CALL } from "./home";
+import { markHome, nextHome } from "./mark";
 import { changed } from "./live";
 import { clearFails, Lazy, parseFetched, settle, takeIssued } from "./lazy";
 import { actPerson, PERSON_CALL } from "./person";
@@ -108,12 +109,12 @@ async function linkPat(svc: BgmService, uid: string, args: ViewArgs, ctx?: Plugi
 }
 
 export async function actPage(svc: BgmService, uid: string, call: string, args: ViewArgs, ctx?: PluginContext, client?: ViewClient): Promise<ViewReply | void> {
-  // 集数动作 (#942) 在详情页里点, 回包带回详情页, 不跳回主页
+  // 集数动作 (#942) 在详情页里点, 回包只换详情的状态, 集数格与评价, 不跳回主页
   if (svc.eps && call.startsWith(EP_CALL)) {
     const r = await svc.eps.act(uid, call, args);
     if (r?.go) return r;
     changed(ctx, uid);
-    return typeof args.subject === "number" ? { ...r, view: await detailView(svc, uid, args.subject) } : r;
+    return typeof args.subject === "number" ? { ...r, ...(await detailPatch(svc, uid, args.subject)) } : r;
   }
   if (call === BROWSE_CALL.search) {
     clearFails(uid);
@@ -142,7 +143,7 @@ export async function actPage(svc: BgmService, uid: string, call: string, args: 
     changed(ctx, uid);
     return;
   }
-  if (call === CALL.next || call === CALL.sync) return written(ctx, uid, await writeBack(svc, uid, call, args));
+  if (call === CALL.next || call === CALL.sync || call === HOME_CALL.mark) return written(ctx, uid, await writeBack(svc, uid, call, args));
 }
 
 /** 写类动作走完 (写上或先记本地都算数据变了) 推一次, 别的端与卡片实时重取。 */
@@ -153,20 +154,23 @@ function written<T>(ctx: PluginContext | undefined, uid: string, r: T): T {
 
 const RELINK = "Bangumi 授权失效了, 进度先记在本地; 到 \"我的\" 更换令牌后, 再点重试写回";
 
-/** 看完下一集 / 重试写回: bgm 没写上不报错, 待写留着, 界面重取后卡上显示待写回并给重试条。 */
+/** 看完下一集 / 改状态 / 重试写回: bgm 没写上不报错, 待写留着, 界面重取后卡上显示待写回并给重试条。 */
 async function writeBack(svc: BgmService, uid: string, call: string, args: ViewArgs): Promise<ViewReply> {
   try {
     if (call === CALL.sync) {
       const r = await retryOutbox(svc, uid);
       return { toast: r.left ? `还有 ${r.left} 部没写上: ${r.error ?? ""}` : `已写回 ${r.done} 部` };
     }
+    // 主页上的 (看完第 n 话, 长按改状态) 回包只带受影响分组的局部替换
+    if (call === HOME_CALL.mark) return await markHome(svc, uid, args);
+    if (args.from !== DETAIL_CALL.detail) return await nextHome(svc, uid, args);
     const subject = args.subject;
     const ep = args.ep;
     if (typeof subject !== "number" || typeof ep !== "number") throw new ApiFail(400, CODE_BAD_REQUEST, "缺少条目或集数");
     const r = await svc.progress(uid, subject, ep);
     const toast = r.synced ? `已记看完第 ${ep} 集` : `进度先记在本地, bgm.tv 没写上 (${r.error ?? ""}), 可以重试写回`;
     // 从详情点的 (from: detail) 回包带回详情, 不跳回主页
-    return args.from === DETAIL_CALL.detail ? { toast, view: await detailView(svc, uid, subject) } : { toast };
+    return { toast, ...(await detailPatch(svc, uid, subject)) };
   } catch (e) {
     if (e instanceof ApiFail && e.code === BGM_CODE_BAD_TOKEN) return { toast: RELINK };
     throw e;

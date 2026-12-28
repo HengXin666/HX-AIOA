@@ -102,9 +102,11 @@ test("bgm 收藏: 当天先由服务端带令牌核一次没有私密条目, 之
   state.calls.length = 0;
   const first = await drawPage(svc, "t4", undefined, NET);
   assert.ok(!fetchOf(first, "/v0/users/neko/collections"));
-  assert.ok(tabOf(first, "追番").some((n) => JSON.stringify(n).includes("正在从 bgm.tv 取")));
-  await settle();
-  assert.ok(state.calls.some((c) => c.path === "/v0/users/neko/collections" && c.auth));
+  assert.ok(tabOf(first, "在看").some((n) => JSON.stringify(n).includes("正在从 bgm.tv 取")));
+  // 五个状态页签各取一类, 服务端解令牌后并行取, 等到出网为止 (至多 1 秒)
+  const authed = () => state.calls.some((c) => c.path === "/v0/users/neko/collections" && c.auth);
+  for (let i = 0; i < 100 && !authed(); i++) await settle();
+  assert.ok(authed());
   clock.now += 6 * 60_000;
   const later = await drawPage(svc, "t4", undefined, NET);
   const coll = fetchOf(later, "/v0/users/neko/collections");

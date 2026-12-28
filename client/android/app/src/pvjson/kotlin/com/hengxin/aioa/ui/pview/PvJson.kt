@@ -48,12 +48,57 @@ private const val K_ACTION = "action"
 private const val K_ACTIONS = "actions"
 private const val K_NOTE = "note"
 private const val K_PEEK = "peek"
+private const val K_KEY = "key"
+private const val K_NODE = "node"
+private const val K_MENU = "menu"
 
 /** 插件界面 JSON (protocol/src/v1/plugin-view.ts, 1.1 含行 facts 与 tabs, 1.3 含 Agent 节点) 转成共享组件库的模型; 认不出的节点跳过, 不让整页挂掉。 */
 object PvJson {
     fun view(o: JSONObject): PluginView {
         val r = o.optJSONObject("refresh")
         return PluginView(o.str(K_TITLE), nodes(o.optJSONArray(K_NODES)), r?.optBoolean("data") == true, r?.optInt("everySec")?.takeIf { it > 0 }, o.optJSONArray("kpi").map(::kpi), o.str("accent"))
+            .apply { src = o }
+    }
+
+    /**
+     * 回包的局部替换 (协议 ViewReply.patch): 在界面 JSON 的副本里把 key 相同的节点原地换掉 (node 为 null 删掉), 其余不动;
+     * 有一个 key 找不到就回 null, 宿主退回重取整页。
+     */
+    fun patch(view: JSONObject, ops: JSONArray): JSONObject? {
+        val out = JSONObject(view.toString())
+        for (i in 0 until ops.length()) {
+            val op = ops.optJSONObject(i) ?: return null
+            val key = op.str(K_KEY) ?: return null
+            if (!swap(out, key, if (op.isNull(K_NODE)) null else op.optJSONObject(K_NODE))) return null
+        }
+        return out
+    }
+
+    private fun JSONObject.keyed(key: String) = str(K_KEY) == key
+
+    private fun swap(o: JSONObject, key: String, node: JSONObject?): Boolean {
+        for (k in o.keys().asSequence().toList()) {
+            when (val v = o.opt(k)) {
+                is JSONObject -> if (v.keyed(key)) {
+                    if (node == null) o.remove(k) else o.put(k, node)
+                    return true
+                } else if (swap(v, key, node)) return true
+                is JSONArray -> if (swapIn(v, key, node)) return true
+            }
+        }
+        return false
+    }
+
+    private fun swapIn(a: JSONArray, key: String, node: JSONObject?): Boolean {
+        for (i in 0 until a.length()) {
+            val v = a.optJSONObject(i) ?: continue
+            if (v.keyed(key)) {
+                if (node == null) a.remove(i) else a.put(i, node)
+                return true
+            }
+            if (swap(v, key, node)) return true
+        }
+        return false
     }
 
     private fun kpi(o: JSONObject): PvKpi {
@@ -75,7 +120,7 @@ object PvJson {
     private fun time(o: JSONObject?): PvTime? = o?.let { PvTime(it.optLong("at"), it.optString("fmt"), it.str(K_LABEL)) }
 
     private fun action(o: JSONObject?): PvAction? = o?.let {
-        PvAction(it.optString("call"), it.optString(K_LABEL), scalars(it.optJSONObject("args")), it.str("confirm"), it.str(K_TONE), it.str("icon"), it.optJSONArray("menu").map(::action), it.str("yes"), action(it.optJSONObject("alt")))
+        PvAction(it.optString("call"), it.optString(K_LABEL), scalars(it.optJSONObject("args")), it.str("confirm"), it.str(K_TONE), it.str("icon"), it.optJSONArray(K_MENU).map(::action), it.str("yes"), action(it.optJSONObject("alt")), it.str("pending"))
     }
 
     private fun badge(o: JSONObject) = PvBadge(o.optString(K_TEXT), o.str(K_TONE), o.optBoolean("live"))
@@ -118,7 +163,7 @@ object PvJson {
         o.optJSONObject("progress")?.let { PvPosterProgress(it.optInt("i"), if (it.has("n")) it.optInt("n") else null, it.str(K_LABEL), it.str("at") == "cover") },
         o.optBoolean("dim"), action(o.optJSONObject(K_ACTION)), action(o.optJSONObject("quick")),
         o.optJSONObject("tag")?.let { PvPosterTag(it.optString(K_TEXT), it.optBoolean("on")) }, o.str("corner"),
-        strings(o.optJSONArray("tags")).take(MAX_POSTER_TAGS), o.optJSONObject("hint")?.let(::badge),
+        strings(o.optJSONArray("tags")).take(MAX_POSTER_TAGS), o.optJSONObject("hint")?.let(::badge), o.optJSONArray(K_MENU).map(::action),
     )
 
     private fun gridCell(o: JSONObject) = PvGridCell(o.optString("id"), o.optString(K_LABEL), o.optBoolean("on"), o.str(K_TONE), o.optBoolean("dim"), o.str(K_NOTE), action(o.optJSONObject(K_ACTION)), o.optBoolean("next"), o.str("count"))
@@ -165,7 +210,7 @@ object PvJson {
         "digest" -> PvNode.Digest(o.optString(K_TITLE), o.optJSONArray(K_ITEMS).map(::cell), o.str("quiet"), o.str(K_NOTE), action(o.optJSONObject(K_ACTION)))
         // 1.4 (#909): 海报墙
         "posters" -> PvNode.Posters(o.optJSONArray(K_ITEMS).map(::poster), o.str(K_EMPTY))
-        "grid" -> PvNode.Grid(o.optJSONArray(K_ITEMS).map(::gridCell), o.str(K_TITLE), o.str(K_NOTE), o.str(K_EMPTY), o.optJSONArray("menu").map(::action))
+        "grid" -> PvNode.Grid(o.optJSONArray(K_ITEMS).map(::gridCell), o.str(K_TITLE), o.str(K_NOTE), o.str(K_EMPTY), o.optJSONArray(K_MENU).map(::action))
         // 1.7 (#1104): 依赖流
         "flow" -> PvNode.Flow(
             o.optJSONArray(K_ITEMS).map(::flowItem), o.str(K_TITLE), o.str("count"), o.optBoolean("graph"), o.str("show") ?: "list", o.str(K_EMPTY),

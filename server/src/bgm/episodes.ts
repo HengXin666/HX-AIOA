@@ -30,6 +30,8 @@ const num = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >
 const epOf = (a: ViewArgs) => num(a.ep) || num(Number(a.cell));
 /** 讨论数写进格子右下角: 999 以内原样, 再多写 1.2k。 */
 export const countText = (n: number) => (n < K ? String(n) : `${(n / K).toFixed(n < 10 * K ? 1 : 0).replace(/\.0$/, "")}k`);
+// 格子的局部替换键 (详情点集数时连同进度一起换)
+const GRID_KEY = "grid";
 const labelOf = (e: BgmEp) => {
   const s = Number.isInteger(e.sort) ? String(e.sort) : e.sort.toFixed(1);
   return [...s].length > MAX_LABEL ? `#${[...s].slice(-3).join("")}` : s;
@@ -80,7 +82,7 @@ export class BgmEpisodes {
       const t = await this.svc.token(u);
       await this.svc.bgm.call(`${API}/v0/users/-/collections/-/episodes/${p.ep}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: p.type }) }, t.token, true);
       this.drop(u, p.ep, p.type);
-      this.svc.store.dropCollections(u);
+      this.svc.landEp(u, p.subject, p.ep, p.type === EP_WATCHED);
       return true;
     } catch (e) {
       if (!(e instanceof BgmError)) throw e;
@@ -95,7 +97,11 @@ export class BgmEpisodes {
     if (!this.svc.store.link(u)) throw new ApiFail(400, BGM_CODE_UNLINKED, "还没连接 bgm.tv");
     const p = { subject, ep, type: type ?? (done ? EP_WATCHED : EP_NONE), at: this.now(), error: "" };
     this.put(u, p);
-    return this.flush(u, p);
+    const latest = async () => {
+      const cur = this.pending(u, subject).find((x) => x.ep === ep);
+      return { synced: cur ? await this.flush(u, cur) : true };
+    };
+    return (await this.svc.queue(u, subject, latest, { synced: true })).synced;
   }
 
   /** 重试这部 (不给就全部) 的待写; 回还没写上的条数。 */
@@ -105,16 +111,16 @@ export class BgmEpisodes {
     return left;
   }
 
-  /** 详情页的集数段: 未连接给引导连接; 读不到给说清原因的错误条; 否则格子 + 批量标到某集 + 待写回条。 */
+  /** 详情页的集数段: 未连接给引导连接; 读不到给说清原因的错误条; 否则格子 + 收成一个按钮的批量标到某集 + 待写回条。 */
   async nodes(u: string, subject: number): Promise<ViewNode[]> {
     const st = this.svc.status(u);
     if (!st.linked) return [ui.banner("primary", "连接 Bangumi 后可以在这里标记看过的集。", { title: "还没连接", action: ui.action("home", "去连接", { tone: "primary" }) })];
     let eps: BgmEp[];
     try {
-      eps = await this.svc.bgm.episodes((await this.svc.token(u)).token, subject);
+      eps = (await this.svc.episodes(u, subject)).data;
     } catch (e) {
-      if (e instanceof BgmError && e.status === 401) return [ui.banner("danger", "Bangumi 授权失效了, 回番剧记录断开后重新连接。", { title: "需要重新连接" })];
-      if (e instanceof BgmError) return [ui.banner("danger", `读不到集数: ${e.message}`, { title: "bgm.tv 出错", action: ui.action("detail", "重试", { args: { subject } }) })];
+      if (e instanceof ApiFail && e.code === BGM_CODE_BAD_TOKEN) return [ui.banner("danger", "Bangumi 授权失效了, 回番剧记录断开后重新连接。", { title: "需要重新连接" })];
+      if (e instanceof ApiFail) return [ui.banner("danger", `读不到集数: ${e.message}`, { title: "bgm.tv 出错", action: ui.action("detail", "重试", { args: { subject } }) })];
       throw e;
     }
     const pend = new Map(this.pending(u, subject).map((p) => [p.ep, p]));
@@ -124,10 +130,10 @@ export class BgmEpisodes {
     const part = shown.length < cells.length ? ` · 只显示第 ${shown[0]!.label} 到 ${shown.at(-1)!.label} 话, 其余用下面标到第几集` : "";
     const out: ViewNode[] = [];
     if (pend.size) out.push(ui.banner("warning", `${pend.size} 集的状态先记在本地, 还没写回 bgm.tv。${[...pend.values()].find((p) => p.error)?.error ?? ""}`, { title: "待写回", action: ui.action(CALL.sync, "重试写回", { args: { subject } }) }));
-    out.push(ui.grid(shown, { title: `正片 ${eps.length} 集`, note: `看过 ${seen}${pend.size ? ` · ${pend.size} 集待写回` : ""}${part}`, empty: "bgm.tv 上这部番还没有正片集数", menu: epMenu(subject) }));
+    out.push(ui.grid(shown, { key: GRID_KEY, title: `正片 ${eps.length} 集`, note: `看过 ${seen}${pend.size ? ` · ${pend.size} 集待写回` : ""}${part}`, empty: "bgm.tv 上这部番还没有正片集数", menu: epMenu(subject) }));
     if (eps.length) {
       const field = { name: "upto", label: "标看过到第几集", type: "number" as const, placeholder: String(Math.min(eps.length, seen + 1)) };
-      out.push(ui.form("upto", [field], [ui.action(CALL.upto, "标到这集", { args: { subject } })]));
+      out.push(ui.form("upto", [field], [ui.action(CALL.upto, "标到这集", { args: { subject } })], false, "标看过到第几集…"));
     }
     return out;
   }

@@ -1,4 +1,4 @@
-import { isInAppHref, pluginViewFetchedPath, pluginViewPath, QUERY_SLOT, QUERY_SLOT_CTX, QUERY_VIEW_NET, VIEW_NET_ON, type PluginView, type SlotId, type ViewAction, type ViewReply } from "@hx-aioa/protocol";
+import { applyViewPatch, isInAppHref, pluginViewFetchedPath, pluginViewPath, QUERY_SLOT, QUERY_SLOT_CTX, QUERY_VIEW_NET, VIEW_NET_ON, type PluginView, type SlotId, type ViewAction, type ViewReply } from "@hx-aioa/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { kitCopy, kitToast } from "../ui/kit/feedback";
 import { api } from "./auth";
@@ -57,11 +57,25 @@ export function usePluginView(plugin: string, view: string, opts: ViewOpts = {})
   const [st, set] = useState<ViewState>(() => (opts.initial ? { view: opts.initial, error: null, loading: false } : { view: null, error: null, loading: true }));
   const visible = useVisible();
   const first = useRef(!!opts.initial);
+  const cur = useRef(st.view);
+  cur.current = st.view;
   const reload = useCallback(() => {
     api<PluginView>(path)
       .then((v) => set({ view: v, error: null, loading: false }))
       .catch((e: unknown) => set((s) => ({ ...s, error: errOf(e), loading: false })));
   }, [path]);
+  // 回包换界面: view 整份换上 (同一棵组件树, 不卸载, 滚动与折叠照旧); 只有 patch 时按 key 原地换节点, 找不到 key 才重取
+  const take = useCallback(
+    (r: ViewReply) => {
+      if (r.view) return set({ view: r.view, error: null, loading: false });
+      if (!r.patch?.length) return;
+      const next = cur.current && applyViewPatch(cur.current, r.patch);
+      if (!next) return reload();
+      cur.current = next;
+      set({ view: next, error: null, loading: false });
+    },
+    [reload],
+  );
   useEffect(() => {
     // 插槽批量接口已经给了界面的, 第一次不再取
     if (first.current) first.current = false;
@@ -97,9 +111,9 @@ export function usePluginView(plugin: string, view: string, opts: ViewOpts = {})
     for (const f of freshFetches(asks, started.current))
       void pullOne(f)
         .then((got) => api<ViewReply>(done, { method: "POST", body: JSON.stringify(got) }))
-        .then((r) => alive.current && r.view && set({ view: r.view, error: null, loading: false }))
+        .then((r) => alive.current && take(r))
         .catch((e: unknown) => alive.current && set((s) => ({ ...s, error: errOf(e) })));
-  }, [asks, plugin, view]);
+  }, [asks, plugin, view, take]);
   const every = st.view?.refresh?.everySec;
   useEffect(() => {
     if (!every || !visible) return;
@@ -110,7 +124,7 @@ export function usePluginView(plugin: string, view: string, opts: ViewOpts = {})
     async (a: ViewAction, form?: FormValues) => {
       try {
         const r = await api<ViewReply>(path, { method: "POST", body: JSON.stringify({ call: a.call, ...(a.args ? { args: a.args } : {}), ...(form ? { form } : {}) }) });
-        if (r.view) set({ view: r.view, error: null, loading: false });
+        take(r);
         if (r.copy) await kitCopy(r.copy);
         if (r.toast) kitToast.success(r.toast);
         if (r.go) goTo(r.go);
@@ -120,7 +134,7 @@ export function usePluginView(plugin: string, view: string, opts: ViewOpts = {})
         return false;
       }
     },
-    [path],
+    [path, take],
   );
   return { ...st, act, reload };
 }

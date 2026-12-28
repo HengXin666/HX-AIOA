@@ -124,7 +124,7 @@ export function accentStyle(hex?: string): CSSProperties | undefined {
   return vars as CSSProperties;
 }
 
-/** 一个动作按钮: 写了 confirm 先弹确认; 有 menu (#2204) 时点按弹出下拉 (如 "● 在看 ▾"), 选一项再执行那一项; 执行中禁用。form 给了就把表单值一起带上; quiet 是常显在行尾的中性小按钮, 红色只在确认键上 (#612)。 */
+/** 一个动作按钮: 写了 confirm 先弹确认; 有 menu (#2204) 时点按弹出下拉 (如 "● 在看 ▾"), 选一项再执行那一项; 执行中禁用, 写了 pending 就先显示它。form 给了就把表单值一起带上; quiet 是常显在行尾的中性小按钮, 红色只在确认键上 (#612)。 */
 const ICON_SIZE = { xs: "size-3", sm: "size-3.5" } as const;
 export function ActionButton({
   a,
@@ -176,7 +176,7 @@ export function ActionButton({
             className={ICON_SIZE[size]}
           />
         )}
-        {a.label}
+        {busy && a.pending ? a.pending : a.label}
       </Button>
       {a.menu && (
         <KitMenu at={at} onClose={() => setAt(null)} label={a.label}>

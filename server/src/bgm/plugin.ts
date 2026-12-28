@@ -9,6 +9,7 @@ import { defineServerPlugin, type PluginRoute } from "../plugins/sdk/types";
 import { BgmClient, type OAuthApp } from "./client";
 import { BgmEpisodes } from "./episodes";
 import { actToday, BgmRemind, REMIND_VIEW, renderToday } from "./remind";
+import { changed } from "./live";
 import { BGM_ACCENT, PAGE_MAX, QUERY_MAX } from "./constants";
 import { BgmService } from "./service";
 import { BgmStore } from "./store";
@@ -58,6 +59,9 @@ export const bgmPlugin = defineServerPlugin({
     });
     svc.eps = new BgmEpisodes(ctx.sql, ctx.table("eps"), svc, Date.now);
     svc.remind = new BgmRemind(ctx.sql, ctx.table("remind"));
+    // 写回 bgm 不挡点击 (主人: "你不会在后台异步吗?"): 与 lazy.settle 一样在 DO 里回包后接着跑, 落定推 pdata_sync
+    svc.later = (job) => void job;
+    svc.settled = (u) => changed(ctx, u);
     svc.friends = (u) =>
       ctx.shared(u, BGM_SHARE_SHELF).map((s) => {
         const p = ctx.core().users.get(s.owner);

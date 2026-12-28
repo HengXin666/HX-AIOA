@@ -7,8 +7,18 @@
 // - 字段 type "stars": 星级, value 是 0 到 max (默认 10) 的整数, 0 是没打; options 可给每个分值的说法 ({value: "8", label: "力荐"})
 // - form.sheet: 表单收成一个按钮 (文字就是 sheet), 点开在弹层里填 (手机从底部弹出), 提交后关上
 // - PluginView.accent: 这个界面的主色 (#RRGGBB), 两端只在这棵界面里换掉强调色 (如番剧记录按博客粉 #ff88ff), 不动全局外观
+// - 节点 key: 视图内唯一且稳定; ViewReply.patch 按 key 原地换掉 (node 为 null 删除), 宿主不整页重画, 不重置滚动, 折叠与页签; 找不到 key 时退回重取界面
+// - ViewPoster.menu: 海报长按 (安卓) / 右键或卡角 ⋯ (Web) 的菜单, 执行时 args 加上 poster: 海报 id (同 grid.menu 带 cell)
+// - ViewAction.pending: 点下立即显示的乐观文案 (如 "标记中"), 回包到了照常换成新界面
+
+import type { ViewNode } from "./plugin-view";
 
 export const MAX_VIEW_MENU = 8;
+export const MAX_VIEW_KEY = 64;
+export const MAX_VIEW_PATCH = 50;
+export const MAX_VIEW_PENDING = 20;
+export type ViewKeyed = { key?: string };
+export type ViewPatch = { key: string; node: ViewNode | null };
 export const MAX_GRID_COUNT = 5;
 export const MAX_VIEW_STARS = 10;
 const MAX_YES = 20;
@@ -24,6 +34,7 @@ export function checkActionExt(a: O, each: (x: unknown, sub: string) => void): s
     if (a.menu.some((m) => isObj(m) && m.menu !== undefined)) return "menu 里的动作不能再带 menu";
     a.menu.forEach((m, i) => each(m, `menu[${i}]`));
   }
+  if (a.pending !== undefined && (typeof a.pending !== "string" || !a.pending || a.pending.length > MAX_VIEW_PENDING)) return `pending 是 1 到 ${MAX_VIEW_PENDING} 字`;
   if (a.yes !== undefined && (typeof a.yes !== "string" || !a.yes || a.yes.length > MAX_YES || !a.confirm)) return `yes 是确认键文字 (至多 ${MAX_YES} 字), 只在写了 confirm 时用`;
   if (a.alt !== undefined) {
     if (!a.confirm) return "alt 只在写了 confirm 时用";
@@ -44,3 +55,25 @@ export function starsOk(f: O): boolean {
 }
 
 export const accentOk = (v: unknown) => v === undefined || (typeof v === "string" && HEX_RE.test(v));
+
+export const viewKeyOk = (k: unknown): k is string => typeof k === "string" && k.length > 0 && k.length <= MAX_VIEW_KEY;
+
+/** 一棵节点树里带 key 的节点 (任何有 t 的对象都算, 包括行与卡片的 detail); each 收 key 与位置。 */
+export function walkViewKeys(v: unknown, at: string, each: (key: unknown, at: string) => void): void {
+  if (Array.isArray(v)) return v.forEach((x, i) => walkViewKeys(x, `${at}[${i}]`, each));
+  if (!isObj(v)) return;
+  if (typeof v.t === "string" && v.key !== undefined) each(v.key, at);
+  for (const [k, x] of Object.entries(v)) if (typeof x === "object") walkViewKeys(x, `${at}.${k}`, each);
+}
+
+/** 节点 key: 1 到 MAX_VIEW_KEY 字, 整个界面里不重复。 */
+export function checkViewKeys(nodes: unknown): string[] {
+  const seen = new Set<string>();
+  const errs: string[] = [];
+  walkViewKeys(nodes, "nodes", (k, at) => {
+    if (!viewKeyOk(k)) errs.push(`${at}: key 是 1 到 ${MAX_VIEW_KEY} 字`);
+    else if (seen.has(k)) errs.push(`${at}: key "${k}" 重复`);
+    else seen.add(k);
+  });
+  return errs;
+}

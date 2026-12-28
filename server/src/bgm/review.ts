@@ -13,6 +13,7 @@ const RATE_WORDS = ["不打分", "不忍直视", "很差", "差", "较差", "不
 const STAR_WORDS = RATE_WORDS.map((w, i) => ({ value: String(i), label: w }));
 const STARS = BGM_REVIEW_LIMIT.rate;
 const TAG_SPLIT = /[\s,，、]+/;
+const RATE_KEY = "rate";
 
 /** 我的评分一行: "★★★★★★★★☆☆ 8 力荐"; 没打分写 "未评分", 不显示 0。 */
 export const rateText = (rate: number) => (rate ? `${"★".repeat(rate)}${"☆".repeat(STARS - rate)} ${rate} ${RATE_WORDS[rate]}` : "未评分");
@@ -45,18 +46,18 @@ function form(id: number, r: BgmReview): ViewNode {
   );
 }
 
-/** 详情里的 "我的评价": 已收藏给当前评分, 标签, 短评与改评价表单; 本地有没写回的评价给提示与重试; 没收藏引导先加入。 */
-export function reviewNodes(svc: BgmService, uid: string, st: BgmStatus, id: number, mine: BgmMine): ViewNode[] {
-  if (!st.linked) return [];
+/** 详情里的 "我的评价" (键 rate): 已收藏给当前评分, 标签, 短评与改评价表单; 本地有没写回的评价给提示与重试; 没收藏引导先加入。 */
+export function reviewNodes(svc: BgmService, uid: string, st: BgmStatus, id: number, mine: BgmMine): ViewNode | null {
+  if (!st.linked) return null;
   const draft = svc.store.review(uid, id);
-  if (!mine && !draft) return [ui.section("我的评价", [ui.empty("先加入想看或在看, 再打分, 写短评和标签。")])];
+  if (!mine && !draft) return ui.section("我的评价", [ui.empty("先加入想看或在看, 再打分, 写短评和标签。")], { key: RATE_KEY });
   const cur: BgmReview = draft ?? { rate: mine!.rate, comment: mine!.comment, tags: mine!.tags, ...(mine!.private ? { private: true } : {}) };
   const head = draft ? [ui.banner("warning", `评价先记在本地, 还没写回 bgm.tv。${draft.error}`, { title: "评价待写回", action: ui.action(REVIEW_CALL.retry, "重试写回", { args: { subject: id } }) })] : [];
   const show: ViewNode[] = [ui.text(rateText(cur.rate), cur.rate ? {} : { tone: "muted" })];
   if (cur.tags.length) show.push(ui.chips(cur.tags.map((t) => `#${t}`)));
   show.push(cur.comment ? ui.text(cur.comment) : ui.text("还没写短评。", { tone: "muted", size: "s" }));
   if (cur.private) show.push(ui.text("仅自己可见", { tone: "muted", size: "s" }));
-  return [...head, ui.section("我的评价", [...show, form(id, cur)])];
+  return ui.section("我的评价", [...head, ...show, form(id, cur)], { key: RATE_KEY });
 }
 
 /** review: 保存表单里的评价; reviewRetry: 把本地待写的评价再写一次。界面由调用方按详情重画。 */

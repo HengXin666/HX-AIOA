@@ -1,9 +1,9 @@
 // 插件界面通用渲染自测 (服务端渲染成 HTML 再查文字): node --import tsx client/web/src/ui/pview/render.check.tsx (不进应用包)
-import type { PluginView } from "@hx-aioa/protocol";
+import { applyViewPatch, type PluginView } from "@hx-aioa/protocol";
 import AGENTS from "../../../../../protocol/fixtures/plugin-view/agents.json";
 import { renderToStaticMarkup } from "react-dom/server";
 import { accentStyle, NowCtx } from "./ctx";
-import { Nodes } from "./nodes";
+import { nodeKeys, Nodes } from "./nodes";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -62,4 +62,15 @@ ok(!open.includes("docs/design/ui-spec/patterns/README.md"), "时间线默认只
 const pink = accentStyle("#ff88ff") as Record<string, string>;
 ok(pink["--primary"] === "#ff88ff" && pink["--sem-accent"] === "#ff88ff" && pink["--primary-foreground"] === "#0D0D0D" && pink["--sem-on-accent"] === "#0D0D0D", "插件主色也换按钮与页签用的 --primary, 粉底上配深字 (#2271)");
 ok(accentStyle() === undefined, "没给主色不改");
+// 局部替换: patch 只换同 key 的节点; 前面多一条提示时, 后面的段与页签 React key 不变 (不重挂, 折叠/页签/滚动保住)
+const ep = (on: boolean): PluginView["nodes"][number] => ({ t: "grid", key: "eps", title: "选集", items: [{ id: "1", label: "1", on, note: on ? "已看第 1 话" : "未看第 1 话" }] });
+const det: PluginView = { v: 1, nodes: [{ t: "section", title: "简介", fold: true, nodes: [{ t: "text", text: "长简介" }] }, ep(false), { t: "tabs", items: [{ id: "a", title: "在看", nodes: [] }] }] };
+const patched = applyViewPatch(det, [{ key: "eps", node: ep(true) }])!;
+ok(patched.nodes[0] === det.nodes[0] && patched.nodes[2] === det.nodes[2], "patch 外的节点原样保留");
+const ph = renderToStaticMarkup(<Nodes nodes={patched.nodes} />);
+ok(ph.includes("已看第 1 话") && !ph.includes("未看第 1 话") && !ph.includes("长简介"), "patch 后格子换成新的, 折叠段仍收起");
+ok(applyViewPatch(det, [{ key: "nope", node: null }]) === null, "找不到 key 回 null, 宿主退回重取");
+const before = nodeKeys(det.nodes);
+const after = nodeKeys([{ t: "banner", tone: "warning", text: "待写回" }, ...det.nodes]);
+ok(JSON.stringify(after.slice(1)) === JSON.stringify(before) && before[1] === "k:eps", "顶上多一条 banner, 段/格子/页签的 key 不变");
 console.log(`render.check: ${n} 项通过`);

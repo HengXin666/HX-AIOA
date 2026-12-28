@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkPluginView, MAX_VIEW_LIST } from "@hx-aioa/protocol";
+import { applyViewPatch, checkPluginView, checkViewPatch, MAX_VIEW_LIST } from "@hx-aioa/protocol";
 import { memSql } from "./sql";
 
 const { BgmClient } = await import("../src/bgm/client");
@@ -107,7 +107,7 @@ test("bgm 剧集格 (#2204): 看过 on, 下一话描边, 已播没看普通格, 
   assert.equal(unaired.dim, true);
   assert.equal(unaired.action, undefined, "未播不能点");
   assert.match(String(unaired.note), /2027-01-06 放送/);
-  assert.ok(nodes.some((n) => n.t === "form" && n.id === "upto"));
+  assert.ok(nodes.some((n) => n.t === "form" && n.id === "upto" && n.sheet === "标看过到第几集…"), "标到第几集收成一个按钮, 点开弹层");
 });
 
 test("bgm 剧集格菜单: 想看 / 抛弃这一话写对单集状态, 打开讨论跳 bgm 这一话", async () => {
@@ -162,7 +162,9 @@ test("bgm 单集: 写回失败不丢, 格子先显示改后的状态与待写回
   bgm.st.mode = "down";
   assert.equal(await eps.mark(U, SID, epId(7), true), false);
   assert.match(eps.pending(U)[0]?.error ?? "", /连不上 bgm.tv/);
-  assert.match(JSON.stringify(await section(eps)), /读不到集数: 连不上 bgm.tv/);
+  assert.match(JSON.stringify(await section(eps)), /"看过 6 · 1 集待写回"/, "章节缓存还在: 照常给格子, 待写叠上");
+  svc.store.prune("e:", Infinity);
+  assert.match(JSON.stringify(await section(eps)), /读不到集数: 连不上 bgm.tv/, "缓存过期又连不上才报错");
 });
 
 test("bgm 单集: 授权失效提示重新连接, 待写留着; 删号清掉", async () => {
@@ -182,7 +184,7 @@ test("bgm 单集: 未连接只给引导连接, 不出格子; 接口直接拦", a
   await assert.rejects(eps.mark(U, SID, epId(5), true), /还没连接/);
 });
 
-test("bgm 详情页接上集数段: 连上了详情里有格子, 点一集回包仍是详情页", async () => {
+test("bgm 详情页接上集数段: 连上了详情里有格子, 点一集回包只换格子与进度 (#2204)", async () => {
   const { svc } = await setup();
   const r = await actPage(svc, U, "detail", { subject: SID });
   assert.ok(r && r.view);
@@ -190,8 +192,20 @@ test("bgm 详情页接上集数段: 连上了详情里有格子, 点一集回包
   assert.match(JSON.stringify(r.view.nodes), /"title":"集数".*"t":"grid"/);
   const m = await actPage(svc, U, "ep.mark", { subject: SID, ep: epId(5), done: true });
   assert.equal(m?.toast, "已标成看过");
-  assert.match(JSON.stringify(m?.view?.nodes), /"title":"集数"/);
-  assert.match(JSON.stringify(m?.view?.nodes), /"id":"7005","label":"5","note":"第 5 话 · 看过 · 50 条讨论","on":true/);
+  assert.equal(m?.view, undefined, "不回整页");
+  assert.deepEqual(m?.patch?.map((p) => p.key), ["track", "eps", "rate"]);
+  const page = JSON.stringify(r.view.nodes);
+  for (const p of m!.patch!) assert.ok(page.includes(`"key":"${p.key}"`), `详情里有键 ${p.key}`);
+  const eps = m!.patch![1]!.node;
+  assert.ok(eps?.t === "section" && eps.nodes.some((n) => n.t === "grid" && n.key === "grid"));
+  assert.match(JSON.stringify(eps), /"id":"7005","label":"5","note":"第 5 话 · 看过 · 50 条讨论","on":true/);
+  assert.deepEqual(checkViewPatch(m!.patch!), []);
+  const applied = applyViewPatch(r.view, m!.patch!);
+  assert.ok(applied, "宿主按键换得上, 不退回整页重取");
+  assert.deepEqual(checkPluginView(applied), []);
+  expectView(ui.view(m!.patch!.map((p) => p.node!)), { slot: "space.panel" });
+  const up = await actPage(svc, U, "ep.upto", { subject: SID, upto: 8 });
+  assert.deepEqual(up?.patch?.map((p) => p.key), ["track", "eps", "rate"], "标到第几集同样只换这几块");
 });
 
 test("bgm 详情页未连接: 只有我的段的引导连接, 不出集数段", async () => {
@@ -215,6 +229,7 @@ test("bgm 长剧集 (#2271): 1000 集只给 200 格, 从第一格没看的起, �
   assert.deepEqual(g.items[0]!.action?.args, { subject: SID, upto: 5 }, "点格子标到的仍是这一话在全部里的位置");
   assert.equal(g.note, "看过 4 · 只显示第 5 到 204 话, 其余用下面标到第几集");
   for (let i = 1; i <= 990; i++) bgm.st.done.add(i);
+  svc.store.prune("e:", Infinity);
   const tail = gridOf(await section(eps));
   assert.deepEqual([tail.items[0]!.label, tail.items.at(-1)!.label], ["801", "1000"]);
 });

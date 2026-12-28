@@ -222,11 +222,12 @@ export class PluginHost<D extends Defs> {
     return this.defs[plugin]!.actions![name]!(this.get(plugin), uid, args, req, this.ctx(plugin));
   }
 
-  /** 界面上的动作: 插件没写 act 或没回新界面, 就重画当前界面。 */
+  /** 界面上的动作: 插件没写 act 或既没回新界面也没回 patch, 就重画当前界面。 */
   async act(plugin: string, view: string, uid: string, call: string, args: ViewArgs, at?: ViewAt, client?: ViewClient): Promise<ViewReply> {
     const def = this.defs[plugin]!.views![view]!;
     const r = (await def.act?.(this.get(plugin), uid, call, args, this.ctx(plugin), at, client)) ?? {};
-    return r.view ? { ...r, view: this.polled(plugin, view, r.view) } : { ...r, view: await this.view(plugin, view, uid, at, client) };
+    if (r.view) return { ...r, view: this.polled(plugin, view, r.view) };
+    return r.patch ? r : { ...r, view: await this.view(plugin, view, uid, at, client) };
   }
 
   /** 客户端按界面 fetch 取回的回包 (#1097): 插件没写 fetched 就丢掉, 照常重画。 */

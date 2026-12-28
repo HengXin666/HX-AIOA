@@ -1,4 +1,4 @@
-import { BGM_CODE_BAD_TOKEN, BGM_COLLECTION_LABEL, type BgmCollectionType, type BgmMine, type BgmStatus, type BgmSubjectDetail, type PluginView, type ViewAction, type ViewCell, type ViewNode, type ViewReply } from "@hx-aioa/protocol";
+import { BGM_CODE_BAD_TOKEN, BGM_COLLECTION_LABEL, type BgmCollectionType, type BgmMine, type BgmReply, type BgmStatus, type BgmSubjectDetail, type PluginView, type ViewAction, type ViewCell, type ViewNode, type ViewPatch, type ViewReply } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import type { ViewArgs } from "../plugins/sdk/types";
@@ -16,6 +16,10 @@ const WATCHING: BgmCollectionType = 3;
 const WATCHED: BgmCollectionType = 2;
 const MENU_TYPES: readonly BgmCollectionType[] = [1, WATCHING, WATCHED, 4, 5];
 const subjectPage = (id: number) => `https://bgm.tv/subject/${id}`;
+// 局部替换的键: 点集数, 看完下一话, 改状态只换 track, eps 与评价 (键 rate, 在 review.ts) 三块; status, progress 在 track 里
+export const DETAIL_KEY = { track: "track", status: "status", progress: "progress", eps: "eps" } as const;
+const COVER_H = 140;
+const SUMMARY_PEEK = 40;
 
 const failText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const back = () => ui.action(DETAIL_CALL.home, "返回番剧记录");
@@ -32,21 +36,21 @@ function facts(d: BgmSubjectDetail): ViewCell[] {
   return out;
 }
 
-/** 我的状态: 没连接引导连接; 连上了给当前状态, 进度与加入按钮; 本地有没写回的状态给提示与重试。 */
-function mineNodes(svc: BgmService, uid: string, st: BgmStatus, d: BgmSubjectDetail, mine: BgmMine): ViewNode[] {
+/** 我的状态 (键 track): 没连接引导连接; 连上了给状态下拉, 看完下一话与进度一行; 本地有没写回的状态给提示与重试。 */
+function mineNodes(svc: BgmService, uid: string, st: BgmStatus, d: BgmSubjectDetail, mine: BgmMine): ViewNode {
   if (!st.linked) {
     // 令牌为主 (#1069): 回主页的引导页连接, 不直跳授权
-    return [ui.section("我的", [ui.empty("连接 Bangumi 后可以把这部番加入想看或在看, 还能打分和写短评。"), ui.actions([ui.action(DETAIL_CALL.home, "去连接", { tone: "primary" })])])];
+    return ui.section("我的", [ui.empty("连接 Bangumi 后可以把这部番加入想看或在看, 还能打分和写短评。"), ui.actions([ui.action(DETAIL_CALL.home, "去连接", { tone: "primary" })])], { key: DETAIL_KEY.track });
   }
   const want = svc.store.wants(uid).find((w) => w.subject === d.id);
   const cur = want ? (want.type as BgmCollectionType) : mine?.type;
-  // 本地待写的进度叠上去 (#927); 在看且没看完给 "✓ 看完第 n 话" 一键 (收尾 #8710: 在看墙点卡改进详情)
+  // 本地待写的进度叠上去 (#927); 在看且没看完给 "✓ 看完第 n 话" 一键
   const pend = svc.store.pending(uid).find((p) => p.subject === d.id);
   const ep = Math.max(mine?.ep ?? 0, pend?.ep ?? 0);
-  const cells = mine || pend ? [ui.cell("进度", `看到 ${ep}${d.eps ? ` / ${d.eps}` : ""} 话${pend ? " (待写回)" : ""}`)] : [];
+  const progress = mine || pend ? [ui.text(`看到第 ${ep}${d.eps ? ` / ${d.eps}` : ""} 话${pend ? " (待写回)" : ""}`, { key: DETAIL_KEY.progress })] : [];
   const next = cur === WATCHING && (!d.eps || ep < d.eps) ? [ui.action("next", `✓ 看完第 ${ep + 1} 话`, { args: { subject: d.id, ep: ep + 1, from: DETAIL_CALL.detail } })] : [];
   const head = want ? [ui.banner("warning", `"${BGM_COLLECTION_LABEL[want.type as BgmCollectionType] ?? "收藏"}" 先记在本地, 还没写回 bgm.tv。${want.error}`, { title: "待写回", action: ui.action(DETAIL_CALL.collect, "重试写回", { args: { subject: d.id, type: want.type } }) })] : [];
-  return [...head, ui.section("我的", [ui.actions([statusMenu(d, cur, d.eps ? d.eps - ep : 0), ...next]), ...(cells.length ? [ui.kv(cells)] : [])])];
+  return ui.section("我的", [...head, { ...ui.actions([statusMenu(d, cur, d.eps ? d.eps - ep : 0), ...next]), key: DETAIL_KEY.status }, ...progress], { key: DETAIL_KEY.track });
 }
 
 /**
@@ -66,25 +70,47 @@ export function statusMenu(d: Pick<BgmSubjectDetail, "id">, cur: BgmCollectionTy
   return { ...ui.action(DETAIL_CALL.status, cur ? `● ${BGM_COLLECTION_LABEL[cur]} ▾` : "＋ 收藏 ▾", { tone: "primary" }), menu: items };
 }
 
-/** 详情: 大封面, 中文名与原名, 评分, 集数, 放送日, 简介, 我的状态与进度。 */
+type Track = { d: BgmReply<BgmSubjectDetail>; nodes: ViewNode[]; patch: ViewPatch[] | null };
+
+/** 追番首屏 (#2204): 我的状态与进度, 集数格, 我的评价; 详情, 收藏与集数格并行读。读不到我的收藏只给错误条, 没有局部替换。 */
+async function track(svc: BgmService, uid: string, id: number): Promise<Track> {
+  const st = svc.status(uid);
+  const mineP = svc.mine(uid, id).then((r) => ({ ok: true as const, data: r.data }), (e: unknown) => ({ ok: false as const, e }));
+  const [d, mine, eps] = await Promise.all([svc.detail(id), mineP, svc.eps && st.linked ? svc.eps.nodes(uid, id) : null]);
+  if (!mine.ok) return { d, nodes: mineFail(mine.e, id), patch: null };
+  // 集数格子 (#942): 连上且读得到我的状态才给
+  const parts = [mineNodes(svc, uid, st, d.data, mine.data), eps ? ui.section("集数", eps, { key: DETAIL_KEY.eps }) : null, reviewNodes(svc, uid, st, id, mine.data)].filter((n): n is ViewNode => n !== null);
+  return { d, nodes: parts, patch: parts.map((n) => ui.patch(n.key!, n)) };
+}
+
+/** 简介收起时露的一行。 */
+const peek = (s: string) => {
+  const one = [...s.replace(/\s+/g, " ").trim()];
+  return one.length > SUMMARY_PEEK ? `${one.slice(0, SUMMARY_PEEK).join("")}…` : one.join("");
+};
+
+/** 详情: 首屏是小封面与标题, 我的状态与进度, 集数格, 评分; 简介, 角色与声优, 关联作品, 关系图谱收起在下面。 */
 export async function detailView(svc: BgmService, uid: string, id: number): Promise<PluginView> {
   try {
-    const st = svc.status(uid);
-    const cast = castNodes(svc, id); // 与详情并行读, 自己兜错 (#960)
-    const [d, mine] = await Promise.all([svc.detail(id), svc.mine(uid, id).then((r) => ({ ok: true as const, data: r.data }), (e: unknown) => ({ ok: false as const, e }))]);
-    const info = d.data;
-    const top: ViewNode[] = [...(info.cover ? [ui.image(info.cover, info.nameCn || info.name)] : []), ui.kv(facts(info)), ...(info.summary ? [ui.text(clipSummary(info.summary))] : [ui.empty("bgm.tv 上还没有简介。")])];
-    const head = d.stale ? [ui.banner("warning", `bgm.tv 暂时连不上, 先显示上次的资料。${d.error ?? ""}`, { action: ui.action(DETAIL_CALL.detail, "重试", { args: { subject: id } }) })] : [];
-    const my = mine.ok ? [...mineNodes(svc, uid, st, info, mine.data), ...reviewNodes(svc, uid, st, id, mine.data)] : mineFail(mine.e, id);
-    // 集数格子 (#942): 连上且读得到我的状态才给 (没连接由 "我的" 段引导, 授权失效由 mineFail 提示)
-    const eps = svc.eps && st.linked && mine.ok ? [ui.section("集数", await svc.eps.nodes(uid, id))] : [];
+    // 角色与关联是公开资料, 与首屏并行读, 自己兜错 (#960, #963)
+    const cast = castNodes(svc, id);
+    const rel = relatedNodes(svc, id);
+    const t = await track(svc, uid, id);
+    const info = t.d.data;
     const title = info.nameCn && info.name && info.nameCn !== info.name ? `${info.nameCn} · ${info.name}` : info.nameCn || info.name || `#${id}`;
-    // 关联作品 (#963): 公开资料, 未连接也给
-    const rel = await relatedNodes(svc, id);
-    return ui.view([...head, ui.section(title, top), ...my, ...eps, ...(await cast), ...rel, ui.actions([back()])]);
+    const top: ViewNode[] = [...(info.cover ? [{ ...ui.image(info.cover, info.nameCn || info.name), height: COVER_H }] : []), ui.kv(facts(info))];
+    const head = t.d.stale ? [ui.banner("warning", `bgm.tv 暂时连不上, 先显示上次的资料。${t.d.error ?? ""}`, { action: ui.action(DETAIL_CALL.detail, "重试", { args: { subject: id } }) })] : [];
+    const intro = info.summary ? ui.section("简介", [ui.text(clipSummary(info.summary))], { fold: true, summary: peek(info.summary) }) : ui.section("简介", [ui.empty("bgm.tv 上还没有简介。")], { fold: true, summary: "还没有简介" });
+    return ui.view([...head, ui.section(title, top), ...t.nodes, intro, ...(await cast), ...(await rel), ui.actions([back()])]);
   } catch (e) {
     return ui.view([ui.banner("danger", `读不到这部番的资料: ${failText(e)}`, { title: "bgm.tv 出错", action: ui.action(DETAIL_CALL.detail, "重试", { args: { subject: id } }) }), ui.actions([back()])]);
   }
+}
+
+/** 详情里点了集数, 看完下一话或改状态: 只换我的状态, 集数格与评价三块; 读不到我的收藏就整页重画。 */
+export async function detailPatch(svc: BgmService, uid: string, id: number): Promise<Pick<ViewReply, "view" | "patch">> {
+  const t = await track(svc, uid, id).catch(() => null);
+  return t?.patch ? { patch: t.patch } : { view: await detailView(svc, uid, id) };
 }
 
 function mineFail(e: unknown, id: number): ViewNode[] {
@@ -113,7 +139,7 @@ export async function actDetail(svc: BgmService, uid: string, call: string, args
     const p = eps ? await svc.progress(uid, id, eps) : null;
     const r = await svc.collect(uid, id, type);
     const done = p && !p.synced ? `, 集数先记在本地 (${p.error ?? ""})` : p ? `, ${eps} 话都标看过了` : "";
-    return { view: await detailView(svc, uid, id), toast: r.synced ? `已改成${label}${done}` : `状态先记在本地, bgm.tv 没写上 (${r.error ?? ""}), 可以重试写回${done}` };
+    return { ...(await detailPatch(svc, uid, id)), toast: r.synced ? `已改成${label}${done}` : `状态先记在本地, bgm.tv 没写上 (${r.error ?? ""}), 可以重试写回${done}` };
   } catch (e) {
     if (e instanceof ApiFail && e.code === BGM_CODE_BAD_TOKEN) return { view: await detailView(svc, uid, id), toast: e.message };
     throw e;

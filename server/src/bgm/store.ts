@@ -1,3 +1,5 @@
+import type { BgmCollection, BgmCollectionType, BgmPage } from "@hx-aioa/protocol";
+
 /** 一个账号的 bgm 连接: token / refresh 是密文 (AES-GCM), 明文只在出网那一刻解开。 */
 export type Link = { via: "oauth" | "pat"; token: string; refresh: string; exp: number; user: string };
 type LinkRow = { via: string; token: string; refresh: string; exp: number; user_: string };
@@ -18,6 +20,8 @@ export type Pending = { subject: number; ep: number; at: number; error: string }
 
 /** 前缀区间的上界: 末字符加一 ("s:" -> "s;"), 主键按字节序比较, 区间正好是这个前缀下的全部键。 */
 export const prefixEnd = (prefix: string): string => prefix.slice(0, -1) + String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1);
+// 收藏列表缓存的键头 (service 的 c:账号:状态:条数:起点)
+const listsOf = (u: string) => `c:${u}:`;
 
 export class BgmStore {
   private ready = false;
@@ -72,9 +76,11 @@ export class BgmStore {
     this.sql.exec(`INSERT INTO ${this.t.review} (u, subject, rate, comment, tags, at, error) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (u, subject) DO UPDATE SET rate = excluded.rate, comment = excluded.comment, tags = excluded.tags, at = excluded.at, error = excluded.error`, u, r.subject, r.rate, r.comment, JSON.stringify(r.tags), r.at, r.error);
   }
 
-  dropReview(u: string, subject: number): void {
+  /** at 给了只删那一版 (写的同时又改了一次, 新的留着)。 */
+  dropReview(u: string, subject: number, at?: number): void {
     this.init();
-    this.sql.exec(`DELETE FROM ${this.t.review} WHERE u = ? AND subject = ?`, u, subject);
+    if (at === undefined) this.sql.exec(`DELETE FROM ${this.t.review} WHERE u = ? AND subject = ?`, u, subject);
+    else this.sql.exec(`DELETE FROM ${this.t.review} WHERE u = ? AND subject = ? AND at = ?`, u, subject, at);
   }
 
   wants(u: string): Want[] {
@@ -87,15 +93,62 @@ export class BgmStore {
     this.sql.exec(`INSERT INTO ${this.t.want} (u, subject, type, at, error) VALUES (?, ?, ?, ?, ?) ON CONFLICT (u, subject) DO UPDATE SET type = excluded.type, at = excluded.at, error = excluded.error`, u, w.subject, w.type, w.at, w.error);
   }
 
-  dropWant(u: string, subject: number): void {
+  /** type 给了只删那个状态 (写的同时又改成别的, 新的留着)。 */
+  dropWant(u: string, subject: number, type?: number): void {
     this.init();
-    this.sql.exec(`DELETE FROM ${this.t.want} WHERE u = ? AND subject = ?`, u, subject);
+    if (type === undefined) this.sql.exec(`DELETE FROM ${this.t.want} WHERE u = ? AND subject = ?`, u, subject);
+    else this.sql.exec(`DELETE FROM ${this.t.want} WHERE u = ? AND subject = ? AND type = ?`, u, subject, type);
   }
 
-  /** 收藏变了: 在看列表与这部番的 "我的状态" 缓存作废。 */
-  dropMine(u: string, subject: number): void {
+  /** 收藏列表作废 (收藏状态变了, 分页签要重分)。 */
+  dropLists(u: string): void {
     this.init();
-    this.sql.exec(`DELETE FROM ${this.t.cache} WHERE u = ? AND (k LIKE 'c:%' OR k = ?)`, u, `m:${u}:${subject}`);
+    this.sql.exec(`DELETE FROM ${this.t.cache} WHERE k >= ? AND k < ?`, listsOf(u), prefixEnd(listsOf(u)));
+  }
+
+  /** 就地改一条缓存 (时间不变); f 回 undefined 是删掉这条。没有这条不动。 */
+  patchCache<T>(k: string, f: (v: T) => T | undefined): void {
+    const hit = this.cached(k);
+    if (!hit) return;
+    const next = f(JSON.parse(hit.body) as T);
+    if (next === undefined) this.sql.exec(`DELETE FROM ${this.t.cache} WHERE k = ?`, k);
+    else this.sql.exec(`UPDATE ${this.t.cache} SET body = ? WHERE k = ?`, JSON.stringify(next), k);
+  }
+
+  /** 这个账号各页收藏列表逐页改 (键 c:账号:状态:条数:起点, 状态 0 是全部); 改了的页才写回。 */
+  private patchPages(u: string, f: (page: BgmPage<BgmCollection>, type: number, offset: number) => BgmPage<BgmCollection>): BgmCollection[] {
+    this.init();
+    const head = listsOf(u);
+    const all: BgmCollection[] = [];
+    for (const r of this.sql.exec<{ k: string; body: string }>(`SELECT k, body FROM ${this.t.cache} WHERE k >= ? AND k < ?`, head, prefixEnd(head)).toArray()) {
+      const [type, , offset] = r.k.slice(head.length).split(":").map(Number);
+      const page = JSON.parse(r.body) as BgmPage<BgmCollection>;
+      all.push(...page.items);
+      const next = f(page, type ?? 0, offset ?? 0);
+      if (next !== page) this.sql.exec(`UPDATE ${this.t.cache} SET body = ? WHERE k = ?`, JSON.stringify(next), r.k);
+    }
+    return all;
+  }
+
+  /** 各页列表里这部的条目逐个改 (写上进度后改看到第几集)。 */
+  patchCollections(u: string, f: (c: BgmCollection) => BgmCollection): void {
+    this.patchPages(u, (page) => {
+      const items = page.items.map(f);
+      return items.some((c, i) => c !== page.items[i]) ? { ...page, items } : page;
+    });
+  }
+
+  /** 收藏状态写上了: 列表就地挪 (全部页改状态, 原状态页删掉, 新状态首页放最前); 哪页都没有这部 (新收藏) 就作废列表。 */
+  moveCollection(u: string, subject: number, type: BgmCollectionType): void {
+    const known = this.patchPages(u, (page) => page).find((c) => c.subject.id === subject);
+    if (!known) return this.dropLists(u);
+    const moved = { ...known, type };
+    this.patchPages(u, (page, t, offset) => {
+      const has = page.items.some((c) => c.subject.id === subject);
+      if (!t || (t === type && has)) return has ? { ...page, items: page.items.map((c) => (c.subject.id === subject ? moved : c)) } : page;
+      if (t === type) return offset ? page : { total: page.total + 1, items: [moved, ...page.items] };
+      return has ? { total: page.total - 1, items: page.items.filter((c) => c.subject.id !== subject) } : page;
+    });
   }
 
   dropCollections(u: string): void {

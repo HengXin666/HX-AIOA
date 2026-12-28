@@ -659,6 +659,8 @@
     "client/web/src/ui/chat/connect/PushBots.tsx": "bot.send",
     "server/src/bgm/guide.ts": "hengxin666.bgm.view",
     "server/src/bgm/home.ts": "hengxin666.bgm.view",
+    "server/src/bgm/tabs.ts": "hengxin666.bgm.view",
+    "server/src/bgm/mark.ts": "hengxin666.bgm.view",
     "server/src/bgm/live.ts": "hengxin666.bgm.view",
     "server/src/bgm/lazy.ts": "hengxin666.bgm.read",
     "protocol/src/v1/plugin-view-fetch.ts": "写死: 界面 fetch 的形状, 校验与路径常量, 纯函数无行为",

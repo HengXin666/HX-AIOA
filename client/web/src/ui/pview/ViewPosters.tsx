@@ -1,13 +1,20 @@
 import { confirmParts, type ViewAction, type ViewNode, type ViewPoster } from "@hx-aioa/protocol";
-import { useContext, useState } from "react";
-import { KitConfirm, KitPoster, KitPosterGrid } from "../kit";
-import { ActCtx } from "./ctx";
+import { Button } from "@hx/ui/ui/button";
+import { Ellipsis } from "lucide-react";
+import { useContext, useState, type MouseEvent } from "react";
+import { KitConfirm, KitMenu, KitMenuItems, KitPoster, KitPosterGrid } from "../kit";
+import { ActCtx, useAsk } from "./ctx";
 
-// 插件界面 1.4 (#909): 海报墙节点 → KitPosterGrid + KitPoster; 点整张执行 action, quick (#1069) 只执行 quick, 写了 confirm 都先确认
+type Point = { x: number; y: number };
+
+// 插件界面 1.4 (#909): 海报墙节点 → KitPosterGrid + KitPoster; 点整张执行 action, quick (#1069) 只执行 quick, 写了 confirm 都先确认;
+// 有 menu 时 (#bgm2) 右键 (触屏长按同样触发 contextmenu) 或卡角 ⋯ 弹出菜单, 执行时 args 带上 poster: 海报 id; quick 写了 pending 点下就先显示它
 function Poster({ p }: { p: ViewPoster }) {
   const act = useContext(ActCtx);
-  const [ask, setAsk] = useState<ViewAction | null>(null);
+  const ask = useAsk();
+  const [conf, setConf] = useState<ViewAction | null>(null);
   const [busy, setBusy] = useState(false);
+  const [menu, setMenu] = useState<Point | null>(null);
   const run = async (a: ViewAction) => {
     if (a !== p.quick) return void act(a);
     setBusy(true);
@@ -17,12 +24,22 @@ function Poster({ p }: { p: ViewPoster }) {
       setBusy(false);
     }
   };
-  const tap = (a: ViewAction) => (a.confirm ? setAsk(a) : void run(a));
+  const tap = (a: ViewAction) => (a.confirm ? setConf(a) : void run(a));
   const a = p.action;
   const q = p.quick;
-  const parts = ask?.confirm ? confirmParts(ask.confirm, ask.label) : null;
+  const items = p.menu;
+  const parts = conf?.confirm ? confirmParts(conf.confirm, conf.label) : null;
+  const openAt = (e: MouseEvent) => {
+    e.preventDefault();
+    setMenu({ x: e.clientX, y: e.clientY });
+  };
+  const openBtn = (e: MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    const r = e.currentTarget.getBoundingClientRect();
+    setMenu({ x: r.right, y: r.bottom });
+  };
   return (
-    <>
+    <div className="group relative min-w-0" onContextMenu={items ? openAt : undefined}>
       <KitPoster
         title={p.title}
         cover={p.cover}
@@ -35,10 +52,28 @@ function Poster({ p }: { p: ViewPoster }) {
         tags={p.tags}
         hint={p.hint}
         onOpen={a ? () => tap(a) : undefined}
-        quick={q ? { label: q.label, tone: q.tone, busy, onQuick: () => tap(q) } : undefined}
+        quick={q ? { label: busy && q.pending ? q.pending : q.label, tone: q.tone, busy, onQuick: () => tap(q) } : undefined}
       />
-      {ask && parts && <KitConfirm open onOpenChange={(o) => !o && setAsk(null)} title={parts.title} description={parts.description} action={ask.label} danger={ask.tone === "danger"} onConfirm={() => void run(ask)} />}
-    </>
+      {items && (
+        <>
+          <Button
+            size="icon-sm"
+            variant="secondary"
+            aria-label={`${p.title} 菜单`}
+            onClick={openBtn}
+            className="absolute top-1 right-1 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 data-[open=true]:opacity-100"
+            data-open={menu !== null}
+          >
+            <Ellipsis />
+          </Button>
+          <KitMenu at={menu} onClose={() => setMenu(null)} label={p.title}>
+            <KitMenuItems items={items.map((m) => ({ label: m.label, danger: m.tone === "danger", onSelect: () => ask.go({ ...m, args: { ...m.args, poster: p.id } }) }))} />
+          </KitMenu>
+          {ask.dialog}
+        </>
+      )}
+      {conf && parts && <KitConfirm open onOpenChange={(o) => !o && setConf(null)} title={parts.title} description={parts.description} action={conf.label} danger={conf.tone === "danger"} onConfirm={() => void run(conf)} />}
+    </div>
   );
 }
 

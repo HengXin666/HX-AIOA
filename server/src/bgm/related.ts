@@ -9,6 +9,7 @@ import type { BgmService } from "./service";
 // 详情关联作品段 (#963): 读 bgm 公开接口 /v0/subjects/{id}/subjects, 走本插件 cache 表 (一天);
 // 海报卡 + 关系角标, 点开进对应详情; 没有关联说清; 取不到有旧的照常给并提示, 没有就一行提示带重试, 不挡详情其它段
 const KEY = "rel:";
+const TITLE = "关联作品";
 const MAX = 12;
 const ANIME = 2;
 const TYPE_LABEL: Record<number, string> = { 1: "书籍", 2: "动画", 3: "音乐", 4: "游戏", 6: "三次元" };
@@ -59,17 +60,17 @@ async function load(svc: BgmService, id: number, now: number): Promise<{ list: B
   }
 }
 
-/** 详情里的 "关联作品" 段; 未连接也能看。 */
+/** 详情里的 "关联作品" 段, 默认收起; 未连接也能看。 */
 export async function relatedNodes(svc: BgmService, id: number, now = Date.now()): Promise<ViewNode[]> {
   try {
     const r = await load(svc, id, now);
     const all = sortRelated(r.list);
     const head = r.stale ? [ui.banner("warning", `bgm.tv 暂时连不上, 先显示上次的关联作品。${r.stale}`)] : [];
     const more = all.length > MAX ? [ui.text(`还有 ${all.length - MAX} 部在 bgm.tv`, { tone: "muted", size: "s" })] : [];
-    // 关系图谱 (#978): 同一份数据按关系分组, 默认收起
-    return [ui.group("关联作品", [...head, ui.posters(all.slice(0, MAX).map(poster), "bgm.tv 上这部没有关联作品。"), ...more], { count: `${all.length} 部` }), ...graphNodes(all)];
+    // 关系图谱 (#978): 同一份数据按关系分组, 同样收起
+    return [ui.section(TITLE, [...head, ui.posters(all.slice(0, MAX).map(poster), "bgm.tv 上这部没有关联作品。"), ...more], { fold: true, summary: `${all.length} 部` }), ...graphNodes(all)];
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
-    return [ui.group("关联作品", [ui.banner("warning", `关联作品暂时取不到: ${why}`, { action: ui.action("detail", "重试", { args: { subject: id } }) })])];
+    return [ui.section(TITLE, [ui.banner("warning", `关联作品暂时取不到: ${why}`, { action: ui.action("detail", "重试", { args: { subject: id } }) })], { fold: true, summary: "暂时取不到" })];
   }
 }
