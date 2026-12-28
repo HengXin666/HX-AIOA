@@ -1,4 +1,4 @@
-import { AGENT_KIND_CAPS, AUTO_SWAP_MAX, BRIDGE_REASON, CTX_AGENT_NAME_RE, SWAP_ATTEMPT, SWAP_NONE, bridgeJoinLate, dispatchFailCore, swapCandidates, swapDoneTail, swapHandedNote, swapNoneTail, swapPassTail, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, AUTO_SWAP_MAX, BRIDGE_REASON, CTX_AGENT_NAME_RE, DISPATCH_DECLINE_RE, SWAP_ATTEMPT, SWAP_DECLINE_WHY, SWAP_NONE, swapReinitNote, swapReinitTail, bridgeJoinLate, dispatchFailCore, swapCandidates, swapDoneTail, swapHandedNote, swapNoneTail, swapPassTail, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import { senderUid } from "../bots";
 import type { Core } from "../core";
@@ -11,6 +11,7 @@ import { systemLine } from "./quota-watch";
 import type { Bridge } from "./store";
 import { homeTopic, topicReachStrict } from "./topic-scope";
 import { handoverGrant } from "./workspaces";
+import { reconnect } from "./reconnect";
 
 // 没开工自动换人 (#1853): 回合落定为没开工 / 开工后没动静, 或接入说明送达后过了报到时限没报到时, 按 ctx swap 同一套候选经切点 agent.dispatch.fail 选接手的,
 // 给它在同一群 / 议题开桥接, 收回原令牌, 它报到时把原派活那条转给它; 换没换成都写进原转发记录的原因与群里一行系统提示
@@ -32,7 +33,8 @@ const UNSTARTED: readonly string[] = [BRIDGE_REASON.unstarted, BRIDGE_REASON.sta
 const JOIN_WHY = "接入说明送达后没报到";
 type G = CtxGrant & CtxGrantSwap;
 type Room = Extract<CtxGrant["scope"], { kind: "room" }>;
-export type SwapDue = { g: G; why: string; seq?: number };
+// decline (#2234): 回合回复认出拒接 / 工作区未装, 先同一 Agent 规范初始化新对话重接一次, 重接过的再拒接才换人
+export type SwapDue = { g: G; why: string; seq?: number; decline?: true };
 
 // 新桥接的接入说明要服务地址: 只在内存记最近一次外接令牌请求的地址, 回收后第一次请求前不换 (对账下一轮再试)
 // 服务地址: 外接令牌请求只改内存 (读路径不碰库); 内存没有 (DO 回收后) 读开桥接时记进库的那份 (dispatch keepBase, #1853)
@@ -50,8 +52,10 @@ const idOf = (a: { gateway: string; agentId: string }) => `${a.gateway}/${a.agen
 export function swapDue(g: G, b: CtxAgentBridge, last: Bridge | null, now: number): SwapDue | null {
   if (g.autoSwap && now - g.autoSwap.at < AUTO_SWAP_RETRY_MS) return null;
   if (bridgeJoinLate(b)) return now - (g.delivered ?? 0) < AUTO_SWAP_WINDOW_MS ? { g, why: JOIN_WHY, ...(last ? { seq: last.seq } : {}) } : null;
+  const fresh = !!last && now - (last.done || last.at) < AUTO_SWAP_WINDOW_MS;
+  if (b.state === "error" && DISPATCH_DECLINE_RE.test(b.reason ?? "")) return fresh ? { g, why: SWAP_DECLINE_WHY, seq: last!.seq, decline: true } : null;
   const why = b.state === "error" ? UNSTARTED.find((r) => b.reason?.startsWith(r)) : undefined;
-  return why && last && now - (last.done || last.at) < AUTO_SWAP_WINDOW_MS ? { g, why, seq: last.seq } : null;
+  return why && fresh ? { g, why, seq: last!.seq } : null;
 }
 
 /** 落定或换人的结果写下来: 原转发记录 (异常的那条) 原因接上结果; 没换成记在令牌上 (到时再试, 人员池原因带上); 结果变了才在群里说一行。 */
@@ -74,6 +78,11 @@ async function swapOnce(core: Core, d: SwapDue, now: number): Promise<string | u
   const seq = d.seq ?? g.handover?.seq ?? 0;
   if (n > AUTO_SWAP_MAX) return void (await note(core, d, swapNoneTail(SWAP_NONE.spent), false, now));
   const by: CtxGrant = { ...g, perms: g.perms.includes(DISPATCH) ? g.perms : [...g.perms, DISPATCH] };
+  // #2234: 拒接 / 工作区未装先规范初始化新对话重接同一 Agent (一次); 没接成或重接过的往下换人
+  if (d.decline && !g.handover?.reinit) {
+    const again = await reinit(core, d, by, { seq, from: g.name, n, reinit: true }, now);
+    if (again) return again;
+  }
   // #1929: 议题里的人也要额度可派才转给它, 同派活 auto
   const mate = await topicHeldUsable(core, by, () => serviceOf(core, by), { room: s.channel, ...(s.topic ? { topic: s.topic } : {}), gateway: t.gateway, agentId: t.agentId, ...(g.workspace ? { workspace: true } : {}) }, now, PASS_TO);
   if (mate) return passOn(core, d, mate, seq, now);
@@ -101,6 +110,22 @@ async function swapOnce(core: Core, d: SwapDue, now: number): Promise<string | u
   }
   const none = tried.length ? `试了 ${tried.join("; ")} 都没接成` : had ? SWAP_NONE.skip : SWAP_NONE.candidate;
   return void (await note(core, d, swapNoneTail(none), false, now));
+}
+
+/** 规范初始化重接 (#2234): 走取消重开 (收回旧令牌, 同一网关 Agent 按原范围带工作区新接, 接入说明直送新对话), 新令牌记下原活, 报到时转给它; 没接成给 undefined。 */
+async function reinit(core: Core, d: SwapDue, by: CtxGrant, handover: NonNullable<CtxGrantSwap["handover"]>, now: number): Promise<string | undefined> {
+  const at = baseOf(core);
+  if (!at) return undefined;
+  try {
+    const out = await reconnect(core, at, by, d.g);
+    const to = core.ctx.store.grant(out.grant.id) ?? out.grant;
+    core.ctx.store.update({ ...to, handover } as G);
+    await note(core, d, swapReinitTail(d.g.name), true, now);
+    return d.g.name;
+  } catch (e) {
+    console.warn(`规范初始化重接 ${d.g.name} 没成, 换人:`, e);
+    return undefined;
+  }
 }
 
 // 账号短记号: agentId 的 djb2 取 36 进制末几位 (agentId 尾部常是同一个域名, 直接截尾会撞)
@@ -148,6 +173,13 @@ export async function autoSwap(core: Core, d: SwapDue, now = Date.now()): Promis
   }
 }
 
+/** 回合落定认出拒接 / 工作区未装 (#2234) 马上二次调度, 不等半小时对账; 等主人评审 / 本人动作的议题不动。 */
+export async function swapDeclined(core: Core, b: Pick<Bridge, "gid" | "seq">): Promise<string | undefined> {
+  const g = core.ctx.store.grant(b.gid) as G | null;
+  if (!g || (g.scope.kind === "room" && topicWaitOf(core, g.scope.topic))) return undefined;
+  return autoSwap(core, { g, why: SWAP_DECLINE_WHY, seq: b.seq, decline: true });
+}
+
 /** 盯梢判没开工 / 开工后没动静落定后马上换 (b 是那条转发记录)。 */
 export async function swapUnstarted(core: Core, b: Pick<Bridge, "gid" | "seq">, why: string): Promise<string | undefined> {
   const g = core.ctx.store.grant(b.gid) as G | null;
@@ -172,5 +204,5 @@ export async function handOver(core: Core, g: G): Promise<void> {
   if (!h?.seq || g.scope.kind !== "room") return;
   const ev = await core.store.bySeq(h.seq);
   if (!ev || ev.deleted) return;
-  await forwardMention(core, { grant: g, channel: g.scope.channel, seq: h.seq, by: senderUid(core, ev) ?? "", text: `${eventText(ev)}\n${swapHandedNote(h.from)}` }).catch((e: unknown) => console.warn("接手的报到后转派原活失败:", e));
+  await forwardMention(core, { grant: g, channel: g.scope.channel, seq: h.seq, by: senderUid(core, ev) ?? "", text: `${eventText(ev)}\n${h.reinit ? swapReinitNote(h.from) : swapHandedNote(h.from)}` }).catch((e: unknown) => console.warn("接手的报到后转派原活失败:", e));
 }

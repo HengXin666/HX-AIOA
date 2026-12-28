@@ -126,7 +126,7 @@ export async function subscribed(core: Core, from: TurnReceiptFrom | null, agent
 type Decline = { kind: DispatchFailKind; why: string; said: string };
 /**
  * 明确拒接 (#1266) 或说工作区没开 (#1294) 的完成回合改记成失败: 转发记录写 failed + 原因, 自动换人据此接手。
- * 说工作区没开只是字眼 (#2024): 它的令牌自检过了就不算 (真连过压过回复字眼, #27878 误判), 也不进 "不再派" (只有策略拒接进)。
+ * 说工作区没开只是字眼 (#2024): 它的令牌自检过了就不算 (真连过压过回复字眼, #27878 误判), 也不进拒接冷却 (只有策略拒接进, 冷却 30 分钟, #2234); 两类都先规范初始化重接 (swapDeclined)。
  */
 async function refused(core: Core, b: Bridge, now: number): Promise<Decline | null> {
   const said = declineOf(await turnOutput(core, b, TURN_KEY)) ?? null;
@@ -157,6 +157,8 @@ export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, 
     const g = core.ctx.store.grant(b.gid);
     const failWhy = refuse || (state === "error" ? (core.ctx.store.bridgeOf(b.gid, b.seq)?.reason ?? b.reason) : "");
     if (g && state === "error") await noteTurnFail(core, g, b, decline, failWhy, now).catch((e: unknown) => console.warn("派活没接成没记上:", e));
+    // #2234: 拒接 / 工作区未装不当终态, 马上规范初始化重接 (重接过的换人); 动态引入避开 auto-swap → dispatch 的环
+    if (g && decline) await import("./auto-swap").then((m) => m.swapDeclined(core, b)).catch((e: unknown) => console.warn("拒接二次调度没成:", e));
     // 插件跟着回合落定走 (#1358, 如待办插件改挂起任务面板上的活); 内核这层什么也不做, board 是要进回执的标题
     const board = g ? (await aop.run(core, "agent.turn.settled", { grant: g, state, reason: failWhy, now }, async () => ({ board: [] as string[] })).catch((e: unknown) => (console.warn("回合落定切点失败:", e), { board: [] as string[] }))).board : [];
     const ref = await core.store.bySeq(b.seq);

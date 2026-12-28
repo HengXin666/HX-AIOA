@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AUTO_SWAP_MAX, BRIDGE_REASON, CTX_BRIDGE_JOIN_MS, agentBridgeOf, bridgeGrantOf, dispatchFailCore, swapCandidates, type CtxDispatchBridgeReq, type CtxGatewayAgent, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
+import { AUTO_SWAP_MAX, BRIDGE_REASON, CTX_BRIDGE_JOIN_MS, SWAP_DECLINE_WHY, agentBridgeOf, bridgeGrantOf, dispatchFailCore, swapCandidates, type CtxDispatchBridgeReq, type CtxGatewayAgent, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
 import { AUTO_SWAP_RETRY_MS, AUTO_SWAP_WINDOW_MS, handName, handOver, noteBase, swapDue, swapLate, swapUnstarted } from "../src/ctx/auto-swap";
 import { keepBase } from "../src/ctx/dispatch";
 import { CtxStore } from "../src/ctx/store";
@@ -63,6 +63,11 @@ test("该不该换: 送达后没报到超时与没开工 / 没动静的异常换
   for (const why of [BRIDGE_REASON.unstarted, BRIDGE_REASON.stalled]) {
     const last = fail(why);
     assert.deepEqual(swapDue(g, agentBridgeOf(bridgeGrantOf(g, last), NOW), last, NOW), { g, why, seq: 25783 });
+  }
+  // #2234: 回复拒接 / 工作区未装不当终态, 进二次调度 (decline: 先规范初始化重接)
+  for (const why of [`它回复拒绝接活 ("不支持从外部看板接活"), 宿主不接外部派活, 请接入它的人检查后再用`, `它回复工作区没开 ("工作区没开, 接不了"), 接入时要开工作区授权, 请接入它的人检查后再用`]) {
+    const last = fail(why);
+    assert.deepEqual(swapDue(g, agentBridgeOf(bridgeGrantOf(g, last), NOW), last, NOW), { g, why: SWAP_DECLINE_WHY, seq: 25783, decline: true });
   }
   const other = fail("网关没送到 (502), 请接入它的人看下网关后再 @");
   assert.equal(swapDue(g, agentBridgeOf(bridgeGrantOf(g, other), NOW), other, NOW), null, "投递失败不在自动换的范围");

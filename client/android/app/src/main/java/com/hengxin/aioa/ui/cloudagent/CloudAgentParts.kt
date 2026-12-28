@@ -76,7 +76,7 @@ internal fun statusColor(s: String?): Color {
 }
 
 // 一条发送的完成情况 (云端回调写回) 怎么显示
-internal val RUN_TEXT = mapOf(RUN_RUNNING to "回复中", "done" to "已回复", "error" to "出错", "interrupted" to "被中断", "timeout" to "超时")
+internal val RUN_TEXT = mapOf(RUN_RUNNING to "回复中", "done" to "已回复", "error" to "出错", "interrupted" to "被中断", "timeout" to "超时 · 可换人重试")
 
 @Composable
 internal fun runColor(status: String): Color {

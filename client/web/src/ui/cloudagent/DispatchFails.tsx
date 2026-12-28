@@ -1,4 +1,4 @@
-import { DISPATCH_FAIL_KINDS, DISPATCH_FAIL_LABEL, DISPATCH_FAILS_TITLE, DISPATCH_REFUSED_MARK, PATH_DISPATCH_FAILS, dispatchFailTotal, dispatchFailCountText, dispatchRefused, quantDescription, type DispatchFailKind, type DispatchFailRow, type DispatchFails } from "@hx-aioa/protocol";
+import { DISPATCH_FAIL_KINDS, DISPATCH_FAIL_LABEL, DISPATCH_FAILS_TITLE, DISPATCH_REFUSED_MARK, PATH_DISPATCH_FAILS, dispatchFailTotal, dispatchFailCountText, dispatchRefusedLive, quantDescription, type DispatchFailKind, type DispatchFailRow, type DispatchFails } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { RefreshCw, UserX } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -35,14 +35,15 @@ export function useDispatchFails() {
 }
 
 /** 拒接过的账号 id (云 Agent 页账号行标记用)。 */
-export const refusedAccounts = (d: DispatchFails | null): Map<string, DispatchFailKind> => new Map((d?.rows ?? []).flatMap((r) => (r.accountId && dispatchRefused(r.kind) ? [[r.accountId, r.kind] as const] : [])));
+// #2234: 只标冷却里 (30 分钟内) 的拒接, 过了照常可派
+export const refusedAccounts = (d: DispatchFails | null): Map<string, DispatchFailKind> => new Map((d?.rows ?? []).flatMap((r) => (r.accountId && dispatchRefusedLive(r, d!.now) ? [[r.accountId, r.kind] as const] : [])));
 
 /** 原话那条消息: 议题里的进议题, 群里的定位到那条。 */
 const hrefOf = (r: DispatchFailRow) => (r.topic ? link("chat", r.room, "topic", String(r.topic)) : link("chat", r.room, String(r.seq)));
 const saidOf = (r: DispatchFailRow) => `"${r.said.length > SAID_MAX ? `${r.said.slice(0, SAID_MAX)}…` : r.said}"`;
 
-function FailRow({ r }: { r: DispatchFailRow }) {
-  const refused = dispatchRefused(r.kind);
+function FailRow({ r, now }: { r: DispatchFailRow; now: number }) {
+  const refused = dispatchRefusedLive(r, now);
   const badges = [{ text: DISPATCH_FAIL_LABEL[r.kind], tone: TONE_OF[r.kind] }, ...(refused ? [{ text: DISPATCH_REFUSED_MARK, tone: "danger" as const }] : [])];
   const where = r.topic ? `议题 #${r.topic}` : "群里";
   return <KitRow title={r.name} sub={`${saidOf(r)} · ${shortTime(r.at)} · ${where}`} value={dispatchFailCountText(r.count)} tone={TONE_OF[r.kind]} badges={badges} href={hrefOf(r)} attrs={{ "data-fail": r.kind, ...(refused ? { "data-refused": "1" } : {}) }} />;
@@ -61,14 +62,14 @@ export function DispatchFailsView({ data, fail, load }: ReturnType<typeof useDis
       <KitChips label="近 3 天按原因筛选" options={options} all="全部" allCount={total} value={kind} onChange={setKind} />
       <KitRowGroup empty={data.rows.length ? `「${kind ? DISPATCH_FAIL_LABEL[kind] : ""}」这一类没有记录` : <KitQuiet icon={<UserX />}>{EMPTY}</KitQuiet>}>
         {rows.map((r) => (
-          <FailRow key={`${r.gateway}/${r.agentId}/${r.kind}`} r={r} />
+          <FailRow key={`${r.gateway}/${r.agentId}/${r.kind}`} r={r} now={data.now} />
         ))}
       </KitRowGroup>
     </div>
   );
 }
 
-const refusedCount = (d: DispatchFails | null) => new Set((d?.rows ?? []).filter((r) => dispatchRefused(r.kind)).map((r) => `${r.gateway}/${r.agentId}`)).size;
+const refusedCount = (d: DispatchFails | null) => new Set((d?.rows ?? []).filter((r) => dispatchRefusedLive(r, d!.now)).map((r) => `${r.gateway}/${r.agentId}`)).size;
 
 /** 总览一块。 */
 export function DispatchFailsBlock() {
@@ -82,7 +83,7 @@ export function DispatchFailsBlock() {
         icon={<UserX />}
         count={total}
         danger={n > 0}
-        hint={n || s.data?.quant?.length ? <QuantText lines={[n ? `${n} 人拒接过, 不再派` : "", ...(s.data?.quant ?? []).map((q) => q.text)]} /> : undefined}
+        hint={n || s.data?.quant?.length ? <QuantText lines={[n ? `${n} 人拒接冷却中, 正在重接` : "", ...(s.data?.quant ?? []).map((q) => q.text)]} /> : undefined}
         action={
           <Button size="icon-xs" variant="ghost" aria-label="刷新" onClick={s.load}>
             <RefreshCw />

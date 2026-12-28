@@ -1,7 +1,7 @@
 import { resetAccountQuotaCache } from "../src/cloud-agent/account-ops";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BOARD_GROUP, BRIDGE_REASON, MENTION_REASON, TODO_PLUGIN, bridgeFailReason, declineOf, declineRecheck, dispatchFailOf, pickTier, refusalOf, type CtxGatewayAgent } from "@hx-aioa/protocol";
+import { BOARD_GROUP, BRIDGE_REASON, DISPATCH_REFUSE_TTL_MS, MENTION_REASON, TODO_PLUGIN, bridgeFailReason, declineOf, declineRecheck, dispatchFailOf, pickTier, refusalOf, type CtxGatewayAgent } from "@hx-aioa/protocol";
 import { CtxService } from "../src/ctx/service";
 import { handleCtx } from "../src/ctx/route";
 import { boardSettled } from "../src/plugins/todo-board-follow";
@@ -120,18 +120,24 @@ test("拒绝接活的判法: 只认明确拒绝的短回复", () => {
   assert.equal(refusalOf(`接不了的活${"很长".repeat(300)}`), undefined, "长篇正文不判");
 });
 
-test("拒接过的人 (#1294): 令牌换了也不再选, 人员池行带拒接标记且不可派; 没额度与超时不算拒接", async () => {
+test("拒接过的人 (#1294, #2234): 冷却 30 分钟内令牌换了也不选, 人员池行带拒接标记且不可派, 过了冷却照常可派; 没额度与超时不算拒接", async () => {
   const t = setup();
   const g = await t.bridge("写手");
   const gate = () => agentGate(t.core, OWNER_UID, "gw", "a1", { name: "写手" });
   await noteFail(t.core, g, { room: G1, seq: 5, reason: "x", decline: "no_quota", said: "usage limit" });
   gate();
   await noteFail(t.core, g, { room: G1, seq: 6, reason: "它回复拒绝接活", decline: "policy_refused", said: "我不接外部的活" });
-  assert.throws(gate, (e: unknown) => e instanceof ApiFail && e.status === 409 && /策略拒接.*不再派/.test(e.message));
+  assert.throws(gate, (e: unknown) => e instanceof ApiFail && e.status === 409 && /策略拒接.*正在重接.*30 分钟内不另派/.test(e.message));
   const row: CtxGatewayAgent = { gateway: "gw", gatewayName: "VPS", agentId: "a1", name: "写手", accountId: "acc", busy: false, attached: true };
   withBridges(t.core, OWNER_UID, [row]);
   assert.equal(row.refused?.kind, "policy_refused");
   assert.equal(pickTier(row), undefined);
+  // #2234: 30 分钟后不再挡, 不永久拉黑
+  const later = Date.now() + DISPATCH_REFUSE_TTL_MS + 1;
+  agentGate(t.core, OWNER_UID, "gw", "a1", { name: "写手" }, later);
+  const row2: CtxGatewayAgent = { gateway: "gw", gatewayName: "VPS", agentId: "a1", name: "写手", accountId: "acc", busy: false, attached: true };
+  withBridges(t.core, OWNER_UID, [row2], later);
+  assert.equal(row2.refused, undefined);
 });
 
 const REPORT_1328 = "做完了，图在这儿，也已贴到 PR #1299 和 #1294。总览那块写着策略拒接 3、工作区没开 1、没额度 2、超时没回应 4，名单带最后一句原话。";

@@ -6,7 +6,7 @@ import { QUOTA_PENDING, agentBridgeOf, agentKey, betterBridge, gatewayRowsOf, ma
 import { normalizeQuotaAccount, normalizeQuotaReport, normalizeWorkspace } from "./cloud-agent-shape";
 import type { CtxAgents, CtxGatewayAgent } from "./ctx";
 import type { CtxAgentBridge } from "./agent-pool";
-import type { CtxAgentRefused, DispatchFailKind } from "./dispatch-fail";
+import { refusedLive, type CtxAgentRefused, type DispatchFailKind } from "./dispatch-fail";
 import type { CloudQuotaAccount } from "./plugin-cloud-agent";
 import { cloudQuotaLeft } from "./plugin-cloud-agent-account";
 
@@ -112,7 +112,8 @@ export function composeAgents(src: AgentsSrc, q: AgentsQuery, now: number, done:
   const m = src.mirror;
   if (!m.core) return { fallback: "aop" };
   const bridges = bridgesOf(m, now);
-  const refused = (gw: string, id: string) => m.refused.find((x) => x.gateway === gw && x.agentId === id)?.r;
+  // #2234: 镜像里的拒接只在冷却里算 (副本可能比主 DO 晚重算)
+  const refused = (gw: string, id: string) => m.refused.find((x) => x.gateway === gw && x.agentId === id && refusedLive(x.r, now))?.r;
   const marked = markOf(m, now);
   const books = booksOf(m, src.reads);
   const bookOf = (gw: string) => books.get(gw) ?? EMPTY;
