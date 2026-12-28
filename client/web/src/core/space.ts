@@ -12,6 +12,9 @@ const q = (o: Record<string, string>) => `?${new URLSearchParams(o)}`;
 
 export const cachedTree = (channel: string): SpaceTree | null => trees.get(channel) ?? null;
 
+/** 本机缓存里某一版的正文 (按指纹): 修订对比用, raw 只给当前版。 */
+export const cachedBody = (channel: string, level: FileLevel, path: string, sha: string): string | undefined => bodies.get(bodyKey(channel, level, path, sha));
+
 /** 取合成树: 手上有指纹就带 have, 服务端回 same 时沿用缓存的文件表。 */
 export async function loadTree(channel: string): Promise<SpaceTree> {
   const prev = trees.get(channel);

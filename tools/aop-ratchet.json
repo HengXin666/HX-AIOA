@@ -908,7 +908,8 @@
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/AgentReplace.kt": "ui.chat.agent.replace",
     "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/groupinfo/AgentReplaceView.kt": "ui.chat.agent.replace",
     "client/android/app/src/main/java/com/hengxin/aioa/ui/ctx/AgentReplace.kt": "ui.chat.agent.replace",
-    "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/GroupRoomCtxSheets.kt": "ui.chat.agent.replace"
+    "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/GroupRoomCtxSheets.kt": "ui.chat.agent.replace",
+    "client/web/src/ui/chat/info/file-icon-shim.tsx": "ui.chat.info.files"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",
