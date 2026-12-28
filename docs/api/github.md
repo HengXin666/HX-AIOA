@@ -45,6 +45,15 @@ GitHub 接入是内置插件 `hengxin666.github` (清单 `plugins/hengxin666.git
 - `push` 更新 `lastPush` 和活跃分支列表 (只认分支, 忽略 tag 与空推送; `deleted: true` 的推送把该分支从列表拿掉), 详情带 `branches: [{ branch, at, by, commits, sha?, ci? }]`, 最近的在前, 最多 8 个, `ci` 从已存的 runs 现算; `pull_request` opened / reopened / ready_for_review / converted_to_draft / edited 写入, closed (含合并) 删除; `issues` opened / reopened / edited 写入, closed 删除, 带 `pull_request` 的忽略; `workflow_run` 按 run id 覆盖; `release` published, `star` created, `issue_comment` created 进 timeline。
 - 账号启用了插件且有令牌 (自己绑的, 主人没绑时用 `GITHUB_TOKEN`) 时, Worker 的 cron 每 30 分钟自动回填一次; 多个账号时一次最多 3 个, 按最久没同步的轮流, 子请求额度平分。回填和 CF 额度检查合成同一次 RPC (`Hub.halfHourly`), 停用插件不再多花 DO 请求。
 
+## PR 切点
+
+webhook 落进 GitHub 页面之后, GitHub 插件把 PR 相关的事件发成两个切点 (契约在协议 `AOP_POINTS`, 不点名谁接, 实现在 `server/src/github/vcs-points.ts`), 不多写库:
+
+- `vcs.pr.event` (`pull_request`): `action` 为 `opened` (opened / edited / ready_for_review), `synced` (synchronize, #2273), `reopened` (#2273), `merged`, `closed`; 字段 `repo`, `number`, `url`, `title`, `body`, `branch` (head 分支), `head` / `base` (提交 sha), `baseRef` (目标分支), `draft`, `author` (PR 作者登录名)。进度卡与原话绑定照旧只认打开 / 合入 / 关掉: 重开按打开记, `synced` 不动它们。
+- `vcs.pr.thread` (#2273): `pull_request_review_comment` 的 created / edited 带 `comment`, `replyTo` (回复时), `body`, `author`; `pull_request_review_thread` 的 resolved / unresolved 带 `thread` (讨论串的 GraphQL id) 与 `resolved`。两种都带 `root` (串第一条评论的 id), `path`, `line?`, `side?` (`LEFT` / `RIGHT`), `sender`, `prAuthor`。core: 没人接 (`handled: false`)。删评论不发。
+
+这两种行评事件要在仓库 webhook 里另勾 Pull request review comments 与 Pull request review threads (见 [features/sources.md](../features/sources.md)); 它们不进消息流, 也不改 GitHub 页面。
+
 ## 提交热力图 (#134)
 
 `GET /api/v1/github/heatmap?year=2024` (owner 或 `events:read`) → `{ days: [{ date: "YYYY-MM-DD", commits }], updated, year?, years, backfill }`, 从早到晚, 日期按主人设置的时区 (设置 `tz`, 默认 Asia/Shanghai)。
