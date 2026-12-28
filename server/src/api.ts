@@ -1,4 +1,4 @@
-import { API_MESSAGES_PATH, API_SEND_PATH, API_V1, PATH_AGENT_GUI, PATH_CLOUD_AGENT_HOOK, PATH_CHAT, PATH_GITHUB_TRACKED, PATH_HOOKS, PATH_HXOA_PUSH, PATH_WORKFLOW_REVIEW, QUERY_LIMIT, QUERY_SINCE, isBody, type SendRequest } from "@hx-aioa/protocol";
+import { API_MESSAGES_PATH, API_SEND_PATH, API_V1, PATH_AGENT_GUI, PATH_CLOUD_AGENT_HOOK, PATH_CHAT, PATH_GITHUB_TRACKED, PATH_HOOKS, PATH_HXOA_PUSH, PATH_WORKFLOW_REVIEW, QUERY_LIMIT, QUERY_SINCE, isBody, type Scope, type SendRequest } from "@hx-aioa/protocol";
 import { routeKey } from "./sql-meter-day";
 import { whoOfPrincipal } from "./sql-meter-who";
 import { AGENT_ROUTES } from "./api-agent";
@@ -134,10 +134,13 @@ export async function principalOf(core: Core, req: Request, url: URL): Promise<P
   return key ? { owner: false, key } : null;
 }
 
+const LEGACY_SEND_SCOPES: readonly Scope[] = ["messages:send", "probe"];
+
 // 旧接口: /api/send 等价于 /api/v1/messages 直发给母号, /api/messages 返回旧 msg 帧
 async function legacy(core: Core, req: Request, url: URL, who: Principal): Promise<Response | null> {
   if (url.pathname === API_SEND_PATH && req.method === POST) {
-    if (!allowed(who, "messages:send")) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
+    // 探针告警 (tools/probe.mjs) 用探针自己的 key 发给母号, 探针 key 只有 probe scope (api-probes.ts)
+    if (!LEGACY_SEND_SCOPES.some((s) => allowed(who, s))) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
     const payload = (await readJson(req)) as SendRequest | undefined;
     if (!payload || !isBody(payload.body)) return fail(400, ERR_BAD_BODY);
     const input = messageInput({ text: payload.body.text });

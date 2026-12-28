@@ -11,9 +11,20 @@ CPU, 内存这类指标只在有人看时才需要实时, 所以采用懒更新,
 5. Hub 只转发给在看这个主体的连接, 内存里缓存最后一个点, 新开始看时先给它。
 
 空闲时探针那条连接只有 ping/pong (自动应答, 不唤醒 DO), 不消耗额度; 全程不写 SQLite。
-告警在探针本地判断 (`tools/probe-alert.mjs`, #2128): 每分钟采样, 看 CPU, 内存, 温度, 每核负载, swap, 内存压力 (PSI some avg60); 连续 3 次超限发一条消息 (`src` 为 `probe-<主体>`), 同一分钟触发的几项合并成一条, 恢复后再发一条; 同一项发过后 30 分钟内再超限不重复发 (冷却)。消息走 `/api/send`, 手机不在线时会走兜底推送; 安卓总览页 "需要我" 显示近 24 小时的告警。
+告警在探针本地判断 (`tools/probe-alert.mjs`, #2128): 每分钟采样, 看 CPU, 内存, 温度, 每核负载, swap, 内存压力 (PSI some avg60); 连续 3 次超限发一条消息 (`src` 为 `probe-<主体>`), 同一分钟触发的几项合并成一条, 恢复后再发一条; 同一项发过后 30 分钟内再超限不重复发 (冷却)。消息用探针自己的 key 走 `/api/send` (这条接口认 `messages:send` 或探针的 `probe` scope, 探针 key 只有后者), 手机不在线时会走兜底推送; 安卓总览页 "需要我" 显示近 24 小时的告警。
 
 告警进群 @ 调度方 (议题 #29480 方案 C, 服务端零改动): 探针配了外接令牌 `AIOA_ALERT_CTX_TOKEN` (hxc_, 要 send 权限) 与群 `AIOA_ALERT_ROOM` 时, 同一条告警再经 `/api/ctx/send` 发进群, `mentions` 取 `AIOA_ALERT_MENTION` (账号 id 或 ctx_ 令牌 id, 逗号分隔), 可选 `AIOA_ALERT_TOPIC` 发进议题, `AIOA_ALERT_CTX_SERVER` 默认同 `AIOA_SERVER`。每条带新的 `cid`, 发不出去只记日志。
+
+进群配置示例 (写进探针的 env 文件, 如 `/opt/hx-aioa-probe/env`, 再重启探针; 令牌用主人为告警单独发的一把, 只开本群 send):
+
+```
+AIOA_ALERT_CTX_TOKEN=hxc_...
+AIOA_ALERT_ROOM=100008
+AIOA_ALERT_TOPIC=29480
+AIOA_ALERT_MENTION=ctx_895b94b53ca6a3ee,ctx_93e415fec16ac870
+```
+
+`AIOA_ALERT_MENTION` 填调度方当前的外接令牌 id (上例为 NekoPM总监与 4B-Muse之王); 令牌换过 id 就变, 用 `hxaioa ctx read <群> --json` 看消息的 `from` (`ctx:` 后面那段) 取最新的。
 
 ## 帧
 
