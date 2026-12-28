@@ -2,6 +2,7 @@ package com.hengxin.aioa.net
 
 import android.content.Context
 import com.hengxin.aioa.Constants
+import com.hengxin.aioa.config.AppConfig
 import com.hengxin.aioa.config.ConfigStore
 import com.hengxin.aioa.config.JsonFile
 import com.hengxin.aioa.link.DebugForward
@@ -52,15 +53,16 @@ object Net {
         }
     }
 
-    fun proxy(context: Context, forLink: Boolean): Proxy {
-        val config = ConfigStore.load(context) ?: return Proxy.NO_PROXY
-        if (!config.proxyEnabled || (forLink && !config.proxyLink)) return Proxy.NO_PROXY
-        if (!ProxyCore.listening()) return Proxy.NO_PROXY
-        return Proxy(Proxy.Type.SOCKS, InetSocketAddress(Constants.LOOPBACK, Constants.PROXY_PORT))
-    }
+    fun proxy(context: Context, forLink: Boolean): Proxy = proxyFor(ConfigStore.read(context), forLink) { ProxyCore.listening() }
 
     fun client(context: Context, forLink: Boolean = false): OkHttpClient =
         base.newBuilder().proxy(proxy(context, forLink)).addInterceptor(DebugForward.Http(context.applicationContext)).build()
+}
+
+/** 走不走代理只看保存的配置与内核是否在听, 不看登录态: 掉登录后登录请求也要能走代理 (#2268); listening 要连一次本机端口, 放最后。 */
+internal fun proxyFor(saved: AppConfig?, forLink: Boolean, listening: () -> Boolean): Proxy {
+    if (saved == null || !saved.proxyEnabled || (forLink && !saved.proxyLink) || !listening()) return Proxy.NO_PROXY
+    return Proxy(Proxy.Type.SOCKS, InetSocketAddress(Constants.LOOPBACK, Constants.PROXY_PORT))
 }
 
 data class ProxyStatus(val node: String, val delayMs: Int, val at: Long, val nodes: Int)

@@ -1,4 +1,5 @@
 import { CTX_BUDGET_CHARS, CTX_DEFAULT_MAX_CHARS, CTX_FULL_CHARS, CTX_QUOTE_CHARS, type CtxMsg, type CtxTriggerPacket } from "./ctx";
+import type { CtxFilesStamp } from "./scoped-files";
 import type { CtxSharedStamp } from "./shared-context";
 import { renderTopicCard } from "./topic";
 
@@ -121,10 +122,15 @@ export function ctxSharedLine(room: string, s: CtxSharedStamp): string {
   return `shared=v${s.rev}.${s.sha} 本群有共享上下文 (约束规章), 动手前装载: hxaioa ctx context ${room}`;
 }
 
+/** 触发包首部的作用域文件行 (#2263): "files=<指纹>" 给 CLI 认 (本地缓存的树指纹不同才同步), 后半句给读包的 Agent。 */
+export function ctxFilesLine(room: string, s: CtxFilesStamp): string {
+  return `files=${s.sha} 本群有作用域文件 (skill, 记忆, 文档, 规章), 动手前同步: hxaioa ctx space ${room}`;
+}
+
 /** 触发包: 头部 (群关联的 Git 项目, 议题卡), 触发消息, 引用链, 前文 (在议题里是议题内的消息), 显示名在整包内一致。触发消息就是派的活, 总是全文 (#872); 引用链与前文按 maxChars。 */
 export function renderCtxPacket(p: CtxTriggerPacket, opts: CtxRenderOpts = {}): string {
   const names = opts.names ?? new CtxNames();
   const part = (title: string, list: CtxMsg[], o: CtxRenderOpts = opts) => (list.length ? [`## ${title}`, renderCtx(list, { ...o, names }).text] : []);
-  const head = [`cursor=${p.cursor}${p.gap ? " gap" : ""}${p.topic ? ` topic=${p.topic.id}` : ""}`, ...(p.repo ? [`repo=${p.repo}`] : []), ...(p.shared ? [ctxSharedLine(p.trigger.room, p.shared)] : []), ...(p.topic ? [renderTopicCard(p.topic)] : [])];
+  const head = [`cursor=${p.cursor}${p.gap ? " gap" : ""}${p.topic ? ` topic=${p.topic.id}` : ""}`, ...(p.repo ? [`repo=${p.repo}`] : []), ...(p.shared ? [ctxSharedLine(p.trigger.room, p.shared)] : []), ...(p.files ? [ctxFilesLine(p.trigger.room, p.files)] : []), ...(p.topic ? [renderTopicCard(p.topic)] : [])];
   return [...head, ...part("触发", [p.trigger], { ...opts, maxChars: CTX_FULL_CHARS }), ...part("引用链", p.chain), ...part(p.topic ? "议题前文" : "前文", p.context)].join("\n");
 }

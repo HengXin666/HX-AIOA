@@ -1,10 +1,11 @@
-import { POINT_CONTEXT_WRITE_ALLOW, type ContextWriteAllowIn, type ContextWriteAllowOut } from "@hx-aioa/protocol";
+import { POINT_CONTEXT_WRITE_ALLOW, type ContextWriteAllowIn, type ContextWriteAllowOut, type FilesWriteAllowIn, type FilesWriteAllowOut } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import type { Core } from "../core";
 
-// 共享上下文的切点 (#2127): 谁能改哪层由这里的 core: 定, 插件在同名切点上包切面 (收紧到群主, 放宽到项目管理员, 改完要上级确认等)
+// 共享上下文的切点 (#2127): 谁能改哪层由这里的 core: 定, 插件在同名切点上包切面 (收紧到群主, 放宽到项目管理员, 改完要上级确认等); 作用域文件 (#2263) 的 files.write.allow 同族, core: 在 space/points.ts
 export type ContextPoints = {
   "context.write.allow": { in: ContextWriteAllowIn; out: ContextWriteAllowOut };
+  "files.write.allow": { in: FilesWriteAllowIn; out: FilesWriteAllowOut };
 };
 
 export const ERR_CONTEXT_OWNER_ONLY = "项目层与域层只有主账号能改";

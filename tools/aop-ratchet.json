@@ -629,6 +629,7 @@
     "server/src/msg-pin/api.ts": "msg.pin.allow",
     "cli/src/ctx-pin.mjs": "写死: CLI 群内消息置顶 (#1033 片7) 只照服务端接口置顶 / 取消 / 列并打印, 不在本地判权; 谁能置顶由服务端切点 msg.pin.allow 定",
     "cli/src/ctx-context.mjs": "写死: CLI 共享上下文 (#2127) 只照服务端接口取正文, 本地做增删行与回执, 不判权; 谁能改由服务端切点 context.write.allow 定",
+    "cli/src/ctx-space.mjs": "写死: CLI 作用域文件 (#2263) 只照服务端给的合成树落盘与写回, 本地只比指纹与链 skills, 不判权; 谁能写由服务端切点 files.write.allow 定",
     "protocol/src/v1/aop-points-context.ts": "context.write.allow",
     "protocol/src/v1/inherit.ts": "写死: 通用继承合成 (#2127) 是纯函数 (近层覆盖远层, 远层锁定下层只读), 谁能改哪层走切点 context.write.allow",
     "protocol/src/v1/shared-context.ts": "写死: 共享上下文 (#2127) 的契约, 分节与增删行纯函数; 判权走切点 context.write.allow, 子页切点 ui.chat.info.context",
@@ -636,6 +637,11 @@
     "server/src/context/points.ts": "context.write.allow",
     "server/src/context/service.ts": "context.write.allow",
     "server/src/context/store.ts": "写死: 共享上下文 (#2127) 的修订与回执两张表, 只存取不判权",
+    "protocol/src/v1/scoped-files.ts": "files.write.allow",
+    "server/src/space/api.ts": "files.write.allow",
+    "server/src/space/points.ts": "files.write.allow",
+    "server/src/space/service.ts": "files.write.allow",
+    "server/src/space/store.ts": "写死: 作用域文件 (#2263) 的索引与修订两张表, 只存取不判权",
     "cli/src/ctx-file.mjs": "写死: CLI 取文件 (#1047) 只照服务端给的短时地址下载并打印路径, 不在本地判权; 谁能取由服务端切点 agent.file.read 定",
     "client/web/src/core/react-model.ts": "写死: 表情反应纯逻辑 (#999 片2), 群聊消息行唯一实现, 接口地址集中一处, 不引新切面",
     "client/web/src/core/reactions.ts": "写死: 表情反应接真接口与推送 (#999 片2), 只把 react-model 接到 api 与 link, 不引新切面",
@@ -892,6 +898,8 @@
     "client/web/src/ui/overview/Ledger.tsx": "ui.overview.ledger",
     "client/web/src/ui/overview/ledger-sample.ts": "写死: #2259 落实总账截图入口的样例数据, 不进行为路径",
     "client/web/src/ui/overview/ledger.harness.tsx": "写死: #2259 ?mock=ledger 截图入口, 生产包里剔除",
+    "client/web/src/core/space.ts": "ui.chat.info.files",
+    "client/web/src/ui/chat/info/space-model.ts": "ui.chat.info.files",
     "server/src/plugins/todo-topic.ts": "todo.topic.follow",
     "server/src/plugins/todo-ctx-read.ts": "op.read.todos.run",
     "cli/src/ctx-todos.mjs": "op.read.todos.run",
@@ -900,7 +908,8 @@
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/AgentReplace.kt": "ui.chat.agent.replace",
     "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/groupinfo/AgentReplaceView.kt": "ui.chat.agent.replace",
     "client/android/app/src/main/java/com/hengxin/aioa/ui/ctx/AgentReplace.kt": "ui.chat.agent.replace",
-    "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/GroupRoomCtxSheets.kt": "ui.chat.agent.replace"
+    "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/GroupRoomCtxSheets.kt": "ui.chat.agent.replace",
+    "client/web/src/ui/chat/info/file-icon-shim.tsx": "ui.chat.info.files"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",

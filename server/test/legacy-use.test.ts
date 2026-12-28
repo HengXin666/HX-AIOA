@@ -36,6 +36,7 @@ function setup() {
     chats,
     prompts: DEFAULT_BOOK,
     kernel: { get: () => undefined },
+    projects: { placeOf: () => null, projectOf: () => undefined },
     market: { sources: () => [] },
     sockets: { toAllClients() {}, toV1Clients() {}, toEach() {}, chatSockets: () => [] },
     presence: { polled() {}, sent() {} },

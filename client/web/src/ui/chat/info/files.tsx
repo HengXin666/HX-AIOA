@@ -1,6 +1,6 @@
 import { POINT_INFO_ALBUM, POINT_INFO_FILES, type FileRef } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { File, FileArchive, FileAudio, FileImage, FileText, FileVideo, FolderOpen, Images, MessageSquareText } from "lucide-react";
+import { FolderOpen, Images, MessageSquareText } from "lucide-react";
 import { useEffect, useState } from "react";
 import { kitToast } from "../../kit/feedback";
 import { useChats } from "../../../app/hooks";
@@ -9,11 +9,11 @@ import { link, nav } from "../../../app/router";
 import { chats } from "../../../core/chats";
 import { openFile } from "../../../core/files";
 import { shortTime } from "../../ChatList";
-import { KitAlbum, KitQuiet, KitRow, KitRowGroup } from "../../kit";
+import { KitAlbum, KitQuiet, KitRow, KitRowGroup, KitSegment } from "../../kit";
 import { ChatImages, GalleryViewer, sizeText, useMediaSrcs } from "../../MessageParts";
-import { ContextDirRow, useContextView } from "./context";
+import { useSpaceTree } from "../../../core/space";
+import { FileIcon, ScopedFiles, useSpaceUrl } from "./space";
 import { filesOf, photosOf, type GroupFile } from "./model";
-import { infoHref } from "./who";
 
 const EMPTY = "还没有人发过文件";
 const ALBUM_EMPTY = "还没有人发过图片";
@@ -47,15 +47,6 @@ function Older({ channel }: { channel: string }) {
   );
 }
 
-function FaceIcon({ mime }: { mime: string }) {
-  if (mime.startsWith("image/")) return <FileImage />;
-  if (mime.startsWith("video/")) return <FileVideo />;
-  if (mime.startsWith("audio/")) return <FileAudio />;
-  if (mime.startsWith("text/") || mime.includes("pdf") || mime.includes("json")) return <FileText />;
-  if (/zip|tar|gzip|compressed|7z|rar/.test(mime)) return <FileArchive />;
-  return <File />;
-}
-
 const open = (f: FileRef) => void openFile(f.id, f.name).catch((e: Error) => kitToast.error(e.message));
 
 /** 一个文件: 点开下载 / 预览, 右侧去聊天里看那一条。 */
@@ -64,7 +55,7 @@ export function FileRow({ channel, g, compact }: { channel: string; g: GroupFile
     <KitRow
       size={compact ? "sm" : "default"}
       title={g.file.name}
-      media={<FaceIcon mime={g.file.mime} />}
+      media={<FileIcon name={g.file.name} />}
       icon
       onOpen={() => open(g.file)}
       sub={compact ? `${sizeText(g.file.size)} · ${g.from}` : `${sizeText(g.file.size)} · ${g.from} · ${shortTime(g.ts)}`}
@@ -101,26 +92,32 @@ export function FileList({ channel, files, compact }: { channel: string; files: 
 /** 子页的说明行: 顶栏已有标题, 这里只写张数与排序 (#691 盲审: 不再套同名卡片头)。 */
 const Hint = ({ children }: { children: string }) => <p className="text-xs text-muted-foreground tabular-nums">{children}</p>;
 
-/** 子页 files (切点 ui.chat.info.files): 全部群文件, 不含图片; 更早的消息按需往前取。 */
-export function FilesPage({ channel, context }: { channel: string; context?: boolean }) {
+/** 聊天附件: 本群消息里发过的文件, 不含图片; 更早的消息按需往前取。 */
+function ChatFiles({ channel }: { channel: string }) {
   const { files, more } = useGroupFiles(channel);
   return (
-    <div className="flex flex-col gap-3" data-point={POINT_INFO_FILES}>
-      {context && <ContextDir channel={channel} />}
+    <>
       <Hint>{files.length ? `${files.length} 个 · 新的在前; 图片在群相册` : "图片在群相册"}</Hint>
       {files.length ? <FileList channel={channel} files={files} /> : <KitQuiet icon={<FolderOpen />}>{EMPTY}</KitQuiet>}
       {more && <Older channel={channel} />}
-    </div>
+    </>
   );
 }
 
-/** 群文件顶部置顶的 共享上下文/ 目录 (#2127): 群绑定的活规章, 点开预览, 变更, 回执与编辑。 */
-function ContextDir({ channel }: { channel: string }) {
-  const { view } = useContextView(channel);
+/** 子页 files (切点 ui.chat.info.files, #2263): 作用域文件 (skill, 记忆, 文档, 规章) 为主, 聊天附件是另一个分段; 树打开时取一次。 */
+export function FilesPage({ channel, context, owner }: { channel: string; context?: boolean; owner?: boolean }) {
+  const { tree, err, reload, set } = useSpaceTree(channel);
+  const { files } = useGroupFiles(channel);
+  const url = useSpaceUrl(true);
+  const views = [
+    { value: "space" as const, label: `作用域文件${tree?.files.length ? ` ${tree.files.length}` : ""}` },
+    { value: "chat" as const, label: `聊天附件${files.length ? ` ${files.length}` : ""}` },
+  ];
   return (
-    <KitRowGroup empty={false}>
-      <ContextDirRow href={infoHref(channel, "context")} view={view} />
-    </KitRowGroup>
+    <div className="flex flex-col gap-3" data-point={POINT_INFO_FILES} data-files-view={url.view}>
+      <KitSegment label="文件种类" options={views} value={url.view} onChange={(v) => url.set({ view: v, open: null, mode: null })} fill />
+      {url.view === "chat" ? <ChatFiles channel={channel} /> : <ScopedFiles channel={channel} tree={tree} err={err} reload={reload} onTree={set} context={Boolean(context)} owner={Boolean(owner)} />}
+    </div>
   );
 }
 

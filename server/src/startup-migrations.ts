@@ -1,4 +1,5 @@
 import { adoptSettingsAvatar, type Acct } from "./accounts/adopt-avatar";
+import { sessionSchema } from "./accounts/directory";
 import { TrustedIps } from "./accounts/trusted";
 import { GRP_IDS_DONE_KEY, migrateGroupIds } from "./chat-ids-migrate";
 import type { Core } from "./core";
@@ -13,6 +14,7 @@ import { migrateProjects } from "./projects/migrate";
 import { bindingSchema } from "./topic/binding-store";
 import { dropStatTriggers, migrateStatV2, topicSchema } from "./topic/store";
 import { packStat } from "./topic/sum";
+import { spaceSchema } from "./space/store";
 
 const AVATAR_DONE_KEY = "avatar_v1";
 // 议题汇总改由入库写 (#1435), 旧库上的 ev 触发器删一次
@@ -58,10 +60,12 @@ async function step(label: string, fn: () => unknown): Promise<void> {
 export async function initSchema(core: Core, sql: SqlStorage, tx: Tx): Promise<void> {
   await step("议题", () => topicSchema(sql));
   await step("原话绑定", () => bindingSchema(sql));
+  await step("作用域文件", () => spaceSchema(sql));
   await step("派发失败", () => dispatchFailSchema(core));
   await step("每日汇总", () => quantDaySchema(core.ctx.store.sql));
   await step("测试群", () => core.e2e?.table());
   await step("登录 IP", () => new TrustedIps(sql).table());
+  await step("登录会话", () => sessionSchema(sql));
   await step("旧令牌计量", () => core.chats.legacy.table());
   await step("感知", () => core.l2a.sense.init());
   await step("插件设置", () => core.psettings.init());

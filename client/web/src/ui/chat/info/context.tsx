@@ -23,7 +23,7 @@ import { api, fill } from "../../../core/auth";
 import { shortTime } from "../../ChatList";
 import { KitBlock, KitError, KitLoading, KitQuiet, KitRow, KitRowGroup, KitSegment, KitStats, KitTable, KitCopy, kitToast } from "../../kit";
 
-// 共享上下文子页 (#2127, 切点 ui.chat.info.context): 群文件顶部的 "共享上下文/" 点进来; 生效内容逐节看出处, 最近一次变更的增删行与影响, 谁装了哪一版, 修订历史, 编辑 (必须写理由)
+// 共享上下文子页 (#2127, 切点 ui.chat.info.context): 文件页 (作用域文件, #2263) 规章组的 context/SKILL.md 点进来; 生效内容逐节看出处, 最近一次变更的增删行与影响, 谁装了哪一版, 修订历史, 编辑 (必须写理由)
 const SAVE = "保存新版";
 const NO_REASON = "写一句为什么改, 会记进修订历史";
 const lvl = (l: ContextLevel) => INHERIT_LEVEL_LABEL[l];
@@ -41,11 +41,9 @@ export function useContextView(channel: string) {
   return { view, setView, err, load };
 }
 
-/** 群文件页顶部置顶的目录行: 版本与谁还没重载, 点开进子页。 */
-export function ContextDirRow({ href, view }: { href: string; view: ContextView | null }) {
-  const sub = !view ? "群绑定的活规章: 任何人可改, 改了 Agent 必须重载" : view.sha ? `v${view.rev} · ${view.impact.acked}/${view.impact.agents} 个 Agent 已重载${view.impact.behind ? ` · ${view.impact.behind} 个待重载` : ""}` : "还没有内容, 点开写第一版";
-  return <KitRow title={`${CONTEXT_DIR}/`} sub={sub} media={<FolderLock />} icon href={href} tone={view?.impact.behind ? "warning" : undefined} attrs={{ "data-context-dir": "1" }} lines={1} />;
-}
+/** 作用域文件树里 context/SKILL.md 那一行的次行: 版本与谁还没重载。 */
+export const contextDirSub = (view: ContextView | null): string =>
+  !view ? "群绑定的活规章: 任何人可改, 改了 Agent 必须重载" : view.sha ? `v${view.rev} · ${view.impact.acked}/${view.impact.agents} 个 Agent 已重载${view.impact.behind ? ` · ${view.impact.behind} 个待重载` : ""}` : "还没有内容, 点开写第一版";
 
 function Lines({ added, removed }: { added: string[]; removed: string[] }) {
   if (!added.length && !removed.length) return <p className="text-xs text-muted-foreground">这一版只改了空行</p>;
