@@ -42,6 +42,11 @@ export async function mailForward(id: string, channel: string): Promise<void> {
   await api(fill(PATH_MAIL_FORWARD, id), { method: "POST", body: JSON.stringify({ channel }) });
 }
 
+/** 手动转到已验证的邮箱 (#2284): 服务端经 CF send_email 发正文, 不含附件。 */
+export async function mailForwardBox(id: string, email: string): Promise<void> {
+  await api(fill(PATH_MAIL_FORWARD, id), { method: "POST", body: JSON.stringify({ email }) });
+}
+
 
 // 已读 (对照安卓 MailSeen): 本机记, 第一次用之前的信都算读过; 最多记这么多条
 const SEEN_KEY = "aioa.mail.seen";

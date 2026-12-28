@@ -71,6 +71,10 @@ bucket_name = "hx-aioa-files"
 binding = "DRIVE"
 service = "hx-cf-drive"
 
+# 手动转到邮箱 (#2284): 发给 CF 邮件路由账号下已验证的目标地址, 发信地址用 MAIL_FROM 或那封信的投递地址 (须在开了邮件路由的域名上)
+[[send_email]]
+name = "MAIL_OUT"
+
 [vars]
 CFD_ORIGIN = "https://cfdb.woa.qzz.io"
 

@@ -9,7 +9,7 @@ import { mailNet } from "./icon";
 import type { MailService } from "./service";
 
 // 转发目标邮箱 (#2284): CF 邮件路由账号下的目标地址, 只有已验证的才能被 Worker 的 forward() 转到; 列表缓存在 D1 设置的 dests 键
-const KEY_DESTS = "dests";
+export const KEY_DESTS = "dests";
 const CF_API = "https://api.cloudflare.com/client/v4";
 const PER_PAGE = 50;
 // CF 每个账号最多 200 个目标地址

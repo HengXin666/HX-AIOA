@@ -1,28 +1,30 @@
-import type { MailInfo } from "@hx-aioa/protocol";
+import { isMailAddr, type MailDests, type MailInfo } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@hx/ui/ui/command";
-import { Copy, Languages, Send, ShieldAlert } from "lucide-react";
+import { Copy, Forward, Languages, Send, ShieldAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { kitCopy, kitToast } from "../../kit/feedback";
 import { chats, titleOf, type Message } from "../../../core/chats";
 import { EXTERNAL, LOCALE } from "../../../core/constants";
-import { mailBody, mailForward } from "../../../core/mail";
+import { mailBody, mailForward, mailForwardBox } from "../../../core/mail";
+import { loadMailDests } from "../../../core/mail-prefs";
 import { translateHtml, trLangOf } from "../../../core/mail-translate";
 import { PageHeader } from "../../kit/Panes";
-import { KitAvatar, KitLoading } from "../../kit";
+import { KitAvatar, KitLoading, KitNameDialog } from "../../kit";
 import { MailAvatar } from "./MailAvatar";
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 const copy = (text: string, ok: string) => void kitCopy(text, ok);
 
-// 邮件详情 (对照安卓 ch-maildetail): 验证码, 要点, 关键链接, 正文 (沙箱, 不跑脚本), 外文给翻译条, 可转进群
+// 邮件详情 (对照安卓 ch-maildetail): 验证码, 要点, 关键链接, 正文 (沙箱, 不跑脚本), 外文给翻译条, 可转进群或转到已验证的邮箱
 export function MailDetail({ m, back }: { m: Message; back?: () => void }) {
   const d = m.kind === "event" ? m.data : null;
   const mail = d?.mail as MailInfo | undefined;
   const [html, setHtml] = useState<string | null>(null);
   const [tr, setTr] = useState<{ on: boolean; html?: string; busy?: boolean }>({ on: false });
   const [fwd, setFwd] = useState(false);
+  const [box, setBox] = useState(false);
 
   useEffect(() => {
     setHtml(null);
@@ -51,7 +53,13 @@ export function MailDetail({ m, back }: { m: Message; back?: () => void }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PageHeader title={d.title || "(无主题)"} sub={mail.vendor} back={back} actions={<Button size="icon-sm" variant="ghost" aria-label="转进群" title="转进群" onClick={() => setFwd(true)}><Send /></Button>} />
+      <PageHeader title={d.title || "(无主题)"} sub={mail.vendor} back={back} actions={
+          <>
+            <Button size="icon-sm" variant="ghost" aria-label="转发到邮箱" title="转发到邮箱" onClick={() => setBox(true)}><Forward /></Button>
+            <Button size="icon-sm" variant="ghost" aria-label="转进群" title="转进群" onClick={() => setFwd(true)}><Send /></Button>
+          </>
+        }
+      />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
         <div className="flex items-center gap-3">
           <MailAvatar addr={mail.from} label={mail.name || mail.vendor || mail.from} />
@@ -122,6 +130,7 @@ export function MailDetail({ m, back }: { m: Message; back?: () => void }) {
         </div>
       </div>
       {fwd && <PickChat onPick={(c) => void mailForward(m.id, c).then(() => kitToast.success(`已转到 ${titleOf(chats.meta(c) ?? { channel: c, updated: 0 })}`)).catch((e: Error) => kitToast.error(e.message))} onClose={() => setFwd(false)} />}
+      {box && <PickBox onPick={(e) => mailForwardBox(m.id, e).then(() => kitToast.success(`已转到 ${e}`))} onClose={() => setBox(false)} />}
     </div>
   );
 }
@@ -149,6 +158,38 @@ export function PickChat({ onPick, onClose }: { onPick: (channel: string) => voi
                 {titleOf(c)}
               </CommandItem>
             ))}
+        </CommandGroup>
+      </CommandList>
+    </CommandDialog>
+  );
+}
+
+const BOX_NOTE = "只发标题, 发件人和纯文本正文, 不含附件; 只能转到在 CF 验证过的邮箱";
+const addrOk = (v: string) => (isMailAddr(v.trim().toLowerCase()) ? null : "邮箱地址不合法");
+
+/** 转发到邮箱: 列 CF 里已验证的目标地址 (待验证的不能选); 没配令牌列不出时手填。 */
+export function PickBox({ onPick, onClose }: { onPick: (email: string) => Promise<unknown>; onClose: () => void }) {
+  const [dests, setDests] = useState<MailDests | null>(null);
+  const [manual, setManual] = useState(false);
+  useEffect(() => void loadMailDests().then(setDests, (e: unknown) => setDests({ dests: [], error: e instanceof Error ? e.message : String(e) })), []);
+  const send = (email: string) => {
+    onClose();
+    void onPick(email).catch((e: Error) => kitToast.error(e.message));
+  };
+  if (manual || (dests && !dests.dests.length))
+    return <KitNameDialog open onClose={onClose} title="转发到邮箱" confirm="转发" description={`${BOX_NOTE}${dests?.error ? `。${dests.error}` : ""}`} placeholder="name@example.com" maxLength={254} validate={addrOk} onSubmit={(v) => send(v.trim().toLowerCase())} />;
+  return (
+    <CommandDialog open onOpenChange={(o) => !o && onClose()} title="转发到邮箱" description={BOX_NOTE}>
+      <CommandInput placeholder="转发到邮箱..." />
+      <CommandList>
+        {!dests ? <KitLoading /> : <CommandEmpty>没有匹配的邮箱</CommandEmpty>}
+        <CommandGroup heading={BOX_NOTE}>
+          {dests?.dests.map((d) => (
+            <CommandItem key={d.email} value={d.email} disabled={!d.verified} onSelect={() => send(d.email)}>
+              {d.verified ? d.email : `${d.email} (待验证)`}
+            </CommandItem>
+          ))}
+          {dests && <CommandItem value="手填" onSelect={() => setManual(true)}>手填已验证的邮箱...</CommandItem>}
         </CommandGroup>
       </CommandList>
     </CommandDialog>

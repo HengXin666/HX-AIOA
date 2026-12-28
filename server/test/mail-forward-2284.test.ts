@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MAIL_EDGE_KEY, MAIL_FWD_HEADER, PATH_MAIL_DESTS, PATH_MAIL_RULES, parseMailRules, rulesHit, type MailInfo, type MailInput, type MailRule } from "@hx-aioa/protocol";
+import { MAIL_EDGE_KEY, MAIL_FWD_HEADER, PATH_MAIL, PATH_MAIL_DESTS, PATH_MAIL_FORWARD, PATH_MAIL_RULES, parseMailRules, rulesHit, type MailInfo, type MailInput, type MailRule } from "@hx-aioa/protocol";
 import { FileStore } from "../src/files/store";
 import { forwardEdge, resetEdgeCache } from "../src/mail/edge";
 import { mailNet } from "../src/mail/icon";
 import { mailIn } from "../src/mail/ingest";
+import { ERR_NO_MAIL_OUT, ERR_OWN_DOMAIN, ERR_UNVERIFIED, mailOut } from "../src/mail/rules";
 import { Pipeline } from "../src/pipeline";
 import { SenderStore } from "../src/senders";
 import { OWNER_UID, call, chatCore, ownerWho } from "./chat-core";
@@ -157,4 +158,36 @@ test("目标地址: 没令牌给原因并回缓存; 有令牌查 CF 并缓存, P
   const down = (await call(h.t.core, h.routes, ownerWho, "GET", PATH_MAIL_DESTS)).body as unknown as { dests: unknown[]; error?: string };
   assert.equal(down.dests.length, 2, "CF 出错回缓存");
   assert.match(down.error ?? "", /Authentication error/);
+});
+
+test("手动转到邮箱: 只发给已验证的地址, 发正文带防环头, 规则命中的不在 Hub 再发; 没绑 send_email 给原因", async () => {
+  const h = harness();
+  await put(h, [{ target: { email: BOX }, domain: "github.com" }]);
+  await mailIn(h.t.core, input({ subject: "构建失败", text: "第 3 步挂了" }), "cf");
+  const list = (await call(h.t.core, h.routes, ownerWho, "GET", PATH_MAIL)).body as unknown as { messages: { id: string }[] };
+  const id = list.messages[0]!.id;
+  const fwd = (body: unknown) => call(h.t.core, h.routes, ownerWho, "POST", PATH_MAIL_FORWARD.replace("{id}", id), body);
+  const sent: { from: string; to: string; raw: string }[] = [];
+  mailOut.make = async (from, to, raw) => ({ from, to, raw }) as never;
+  assert.deepEqual([(await fwd({ email: BOX })).status, ((await fwd({ email: BOX })).body as { error?: string }).error], [409, ERR_NO_MAIL_OUT]);
+  Object.assign(h.t.core.env, { MAIL_OUT: { send: async (m: (typeof sent)[number]) => void sent.push(m) } });
+  assert.equal(sent.length, 0, "规则命中的邮箱目标由 Worker 转, Hub 不发");
+  await h.svc().setConf("dests", [{ email: BOX, verified: true }, { email: "b@x.com", verified: false }]);
+  const ok = await fwd({ email: " Me@Gmail.com " });
+  assert.deepEqual([ok.status, ok.body], [200, { id: "", email: BOX }]);
+  assert.equal(sent.length, 1);
+  const m = sent[0]!;
+  assert.deepEqual([m.from, m.to], [ROUTING, BOX], "发信地址用这封信的投递地址");
+  assert.match(m.raw, new RegExp(`^${MAIL_FWD_HEADER}: 1\r$`, "m"));
+  assert.match(m.raw, /^Subject: =\?UTF-8\?B\?/m);
+  const text = Buffer.from(m.raw.split("\r\n\r\n")[1]!.replace(/\r\n/g, ""), "base64").toString("utf8");
+  assert.match(text, /第 3 步挂了/);
+  assert.match(text, /附件未随转发/);
+  for (const [email, err] of [["b@x.com", ERR_UNVERIFIED], ["c@x.com", ERR_UNVERIFIED], ["x@woa.qzz.io", ERR_OWN_DOMAIN]] as const) {
+    const r = await fwd({ email });
+    assert.deepEqual([r.status, (r.body as { error?: string }).error], [409, err], email);
+  }
+  assert.equal((await fwd({ email: "not-mail" })).status, 400);
+  assert.equal(sent.length, 1, "没验证 / 本路由域名的都没发");
+  assert.equal((await fwd({ channel: DEV })).status, 200, "转进群照旧");
 });

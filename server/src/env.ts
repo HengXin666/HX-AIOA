@@ -34,6 +34,9 @@ export interface Env {
   CF_ACCOUNT_ID?: string;
   // 可选, 邮件插件转发目标邮箱 (#2284): CF 令牌, 权限 Email Routing Addresses Edit, 账号 id 同上
   CF_MAIL_TOKEN?: string;
+  // 可选, 手动转到邮箱 (#2284): CF send_email 绑定 (只能发给账号下已验证的地址), 发信地址 (CF 路由域名上的); 没配 MAIL_FROM 时用那封信的投递地址
+  MAIL_OUT?: SendEmail;
+  MAIL_FROM?: string;
   // 可选, 计量流水 (#1749): Workers Analytics Engine 数据集, SQL 计量每次并入的增量另写一份, ctx cf 按丢段补回; 没绑时不记
   METER_TAPE?: AnalyticsEngineDataset;
   // 可选, 临时邮箱库, 每天清理超期邮件

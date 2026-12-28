@@ -102,15 +102,15 @@ export const AOP_POINTS_CORE = {
     core: "core:mail-rules-hit (协议 rulesHit)",
     issue: "#2284",
   },
-  // 邮件转发 (#2284): 手动转与规则命中都经过; target 是群或邮箱; core: 转进群用 forwardMail, 转邮箱由 Worker 收信时做, 这里回 ok 为假
+  // 邮件转发 (#2284): 手动转与规则命中都经过; target 是群或邮箱; core: 转进群用 forwardMail; 转邮箱: 手动 (manual) 经 send_email 发正文, 规则命中的已由 Worker 收信时转过, 回 ok 为假
   "mail.forward": {
     run: "server",
     sync: false,
     subject: "deploy",
     reach: REACH_DEPLOY,
-    input: { ev: ctx("Envelope"), target: scalar("MailTarget"), by: ctx("string?") },
-    output: { ok: scalar("boolean"), id: scalar("string?") },
-    core: "core:mail-forward-chat (server/src/mail/rules.ts forwardMail)",
+    input: { ev: ctx("Envelope"), target: scalar("MailTarget"), by: ctx("string?"), manual: ctx("boolean?") },
+    output: { ok: scalar("boolean"), id: scalar("string?"), error: scalar("string?") },
+    core: "core:mail-forward-chat (server/src/mail/rules.ts forwardMail; 手动转邮箱 sendOut 经 send_email)",
     issue: "#2284",
   },
   // 权限判定 (H10, #1168 第 3 块): uid 想对资源做 action (room.see 看得到群, ctx.see 外接令牌读得到群, agent.perms 颁发的权限在种类上限里); 非 core 切面只能收紧, 结果与 core 取与 (deny-wins)

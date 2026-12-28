@@ -5,7 +5,7 @@ import { domainOf, isKnownSender, type MailCategory, type MailInfo } from "./mai
 
 export const PATH_MAIL_PREFS = `${API_V1}/mail/prefs`;
 export const PATH_MAIL_RULES = `${API_V1}/mail/rules`;
-/** 把一封信转进群 (群里有 Agent 时 Agent 会被叫醒处理)。 */
+/** 把一封信转进群 (群里有 Agent 时 Agent 会被叫醒处理), 或转到已验证的邮箱 (只发正文, 不含附件)。 */
 export const PATH_MAIL_FORWARD = `${API_V1}/mail/{id}/forward`;
 /** 账号下的转发目标邮箱 (CF 邮件路由的目标地址): GET 列出, POST {email} 添加 (CF 给对方发验证信)。 */
 export const PATH_MAIL_DESTS = `${API_V1}/mail/dests`;
@@ -53,8 +53,9 @@ export type MailRule = {
 };
 export const MAIL_RULES_MAX = 50;
 export type MailRules = { rules: MailRule[] };
-export type MailForwardInput = { channel: string };
-export type MailForwarded = { id: string; channel: string };
+export type MailForwardInput = { channel: string } | { email: string };
+/** 转进群回新消息 id 与群; 转到邮箱回 id 为空串与地址。 */
+export type MailForwarded = { id: string; channel: string } | { id: string; email: string };
 /** Worker 收信时的规则快照: 只含影响转邮箱的规则 (转邮箱的与带 stop 的), 顺序同原表。 */
 export type MailEdge = { rules: MailRule[] };
 /** verified 为假是 CF 已发验证信, 对方还没点。 */

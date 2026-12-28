@@ -121,6 +121,13 @@ class MailApi(private val context: Context) {
         Unit
     }
 
+    /** 手动转到已验证的邮箱 (#2284): 服务端经 CF send_email 发正文, 不含附件。 */
+    suspend fun forwardBox(id: String, email: String): Result<Unit> = io {
+        val r = Api.call(context, POST, listOf(PATH, id, "forward"), JSONObject().put("email", email))
+        r.body ?: error(r.error ?: FAILED)
+        Unit
+    }
+
     /**
      * 群列表 (转发时选群), 带 Agent (#139): 先用群目录里已有的 (长连接实时更新), 再退到磁盘缓存,
      * 都没有才请求一次; 不再每次整表重拉 /chats。
