@@ -4,6 +4,7 @@ import { aop } from "../aop/run";
 import type { Core } from "../core";
 import { prEvent, type GrantAdvices, type GrantPoints } from "../ctx/grant-points";
 import { num, obj } from "./map";
+import type { DeployFact } from "../topic/binding-store";
 import type { GithubService } from "./service";
 
 type PrIn = GrantPoints["vcs.pr.event"]["in"];
@@ -48,6 +49,25 @@ export async function emitPr(core: Core, kind: string, body: unknown, users: str
   if (!x) return;
   await prEvent(core, x);
   core.chats.bindings.applyPr(x);
+}
+
+const DEPLOY_RE = /deploy|部署/i;
+
+/** GitHub 的 workflow_run webhook 认部署成功 (#2169 第 4 步): 跑完且成功, 在默认分支, 工作流文件名或名字带 deploy / 部署; 给跑在哪个提交的标题与运行链接。 */
+export function deployInput(kind: string, body: unknown, now: number): DeployFact | null {
+  if (kind !== "workflow_run") return null;
+  const b = obj(body);
+  const run = obj(b.workflow_run);
+  if (s(b.action) !== "completed" || s(run.conclusion) !== "success") return null;
+  const main = s(obj(b.repository).default_branch) || "main";
+  if (s(run.head_branch) !== main || !DEPLOY_RE.test(`${s(run.path).split("/").pop()} ${s(run.name)}`)) return null;
+  return { title: s(obj(run.head_commit).message), url: s(run.html_url), at: now };
+}
+
+/** 部署成功的运行记进跟那个 PR 的原话绑定 (deployed + 部署证据)。 */
+export function emitDeploy(core: Core, kind: string, body: unknown, now = Date.now()): void {
+  const x = deployInput(kind, body, now);
+  if (x) core.chats.bindings.applyDeploy(x);
 }
 
 /** 切点 vcs.issue.read 上 GitHub 插件的一层: 在这个账号关注的仓库里找这个号的 issue, 正好一个仓库有才给。 */

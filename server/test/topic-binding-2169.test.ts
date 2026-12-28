@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyBindingEvent, issueOfBranchTail } from "@hx-aioa/protocol";
+import { applyBindingEvent, issueOfBranchTail, prOfCommitTitle } from "@hx-aioa/protocol";
 import { BindingStore, bindingSchema, type PrFact } from "../src/topic/binding-store";
 import { memSql } from "./sql";
 
@@ -69,7 +69,9 @@ test("进度卡开工按 issue 推进到 started, 只认同群; 没合就关的 
 test("reducer: 阶段只前进, 议题先到先得, 没变时返回同一个对象", () => {
   const key = { room: ROOM, seq: SEQ };
   const a = applyBindingEvent(undefined, key, { kind: "collect", topic: TOPIC, at: 1 });
-  const b = applyBindingEvent(a, key, { kind: "verify", ref: "实测通过", at: 2 });
+  assert.equal(applyBindingEvent(a, key, { kind: "verify", ref: "单测过", at: 2 }), a, "部署之前的 verify 不算实测");
+  const d = applyBindingEvent(a, key, { kind: "deploy", ref: "run/1", at: 2 });
+  const b = applyBindingEvent(d, key, { kind: "verify", ref: "实测通过", at: 2 });
   assert.equal(b.stage, "verified");
   const c = applyBindingEvent(b, key, { kind: "dispatch", agent: AGENT, topic: 1, at: 3 });
   assert.equal(c.topic, TOPIC);
@@ -78,3 +80,44 @@ test("reducer: 阶段只前进, 议题先到先得, 没变时返回同一个对�
   assert.equal(issueOfBranchTail(BRANCH), ISSUE);
   assert.equal(issueOfBranchTail("hxoa/3-06d634-edcfcc40"), null);
 });
+
+test("部署钩子 (#2169 第 4 步): 提交标题 (#PR) 连回跟这个 PR 的原话, deployed + 部署证据; 重放 0 写; 之后的实测才到 verified; 清空群连 PR 反查一起删", () => {
+  const { store, sql } = fresh();
+  run(store);
+  assert.deepEqual(store.applyDeploy({ title: "feat: 别的 (#9)", url: "run/0", at: 5 }), []);
+  assert.deepEqual(store.applyDeploy({ title: "feat: 没有号", url: "run/0", at: 5 }), []);
+  const [b] = store.applyDeploy({ title: `feat(topic): 原话绑定 (#${PR})\n\n* 正文 (#1)`, url: "run/1", at: 5 });
+  assert.equal(b?.stage, "deployed");
+  assert.deepEqual(b?.evidence.map((e) => [e.kind, e.ref]), [["pr", `https://github.com/o/r/pull/${PR}`], ["deploy", "run/1"]]);
+  const w = meter(sql);
+  store.applyDeploy({ title: `x (#${PR})`, url: "run/1", at: 6 });
+  store.applyIssue(ISSUE, { kind: "start", at: 7 }, ROOM);
+  assert.equal(w(), 0);
+  store.applyIssue(ISSUE, { kind: "verify", ref: "线上实测", at: 8 }, ROOM);
+  assert.equal(store.get(ROOM, SEQ)?.stage, "verified");
+  store.dropRoom(ROOM);
+  assert.deepEqual(store.applyDeploy({ title: `x (#${PR})`, url: "run/2", at: 9 }), []);
+});
+
+test("实测只认部署之后: 合入未部署时来的 verify 不改阶段也不写库", () => {
+  const { store, sql } = fresh();
+  run(store);
+  const w = meter(sql);
+  store.applyIssue(ISSUE, { kind: "verify", ref: "单测过", at: 5 }, ROOM);
+  assert.equal(w(), 0);
+  assert.equal(store.get(ROOM, SEQ)?.stage, "merged");
+  assert.equal(prOfCommitTitle("feat: x (#2180)"), 2180);
+  assert.equal(prOfCommitTitle("perf(cli): 掉线改挂 (#2245) (#2246)"), 2246);
+  assert.equal(prOfCommitTitle("chore: 只有 #12"), null);
+});
+
+function meter(sql: SqlStorage): () => number {
+  const exec = sql.exec.bind(sql);
+  let writes = 0;
+  sql.exec = ((q: string, ...a: unknown[]) => {
+    const r = exec(q, ...(a as never[]));
+    writes += r.rowsWritten;
+    return r;
+  }) as typeof sql.exec;
+  return () => writes;
+}

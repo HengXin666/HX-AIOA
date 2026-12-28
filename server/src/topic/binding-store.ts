@@ -1,12 +1,13 @@
-import { applyBindingEvent, closesIssues, issueOfBranchTail, type Binding, type BindingEvent } from "@hx-aioa/protocol";
+import { applyBindingEvent, closesIssues, issueOfBranchTail, prOfCommitTitle, type Binding, type BindingEvent } from "@hx-aioa/protocol";
 
-// 原话绑定 (#2169): 每句原话一行, 主键 (room, seq); issue -> 原话的反查另一张表, 只在绑定新增 issue 时插
+// 原话绑定 (#2169): 每句原话一行, 主键 (room, seq); issue -> 原话, PR -> 原话的反查各一张表, 只在绑定新增 issue / PR 时插
 type Row = { body: string };
 type Key = { room: string; seq: number };
 const DDL = [
   "CREATE TABLE IF NOT EXISTS topic_bind (room TEXT NOT NULL, seq INTEGER NOT NULL, topic INTEGER, body TEXT NOT NULL, PRIMARY KEY (room, seq)) WITHOUT ROWID",
   "CREATE INDEX IF NOT EXISTS topic_bind_topic ON topic_bind (topic) WHERE topic IS NOT NULL",
   "CREATE TABLE IF NOT EXISTS topic_bind_issue (issue INTEGER NOT NULL, room TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (issue, room, seq)) WITHOUT ROWID",
+  "CREATE TABLE IF NOT EXISTS topic_bind_pr (pr INTEGER NOT NULL, room TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (pr, room, seq)) WITHOUT ROWID",
 ];
 
 /** 绑定表 (#1751): Hub 的 init 里第一次建; 请求里的兜底由 SchemaVer 跳过。 */
@@ -16,6 +17,8 @@ export function bindingSchema(sql: SqlStorage): void {
 
 // PR 事件过切点 vcs.pr.event 的那几项
 export type PrFact = { action: "opened" | "merged" | "closed"; number: number; url: string; body: string; branch: string; at: number };
+// 部署成功的那次运行: 跑在哪个提交 (标题末尾 (#PR)) 与运行链接
+export type DeployFact = { title: string; url: string; at: number };
 
 export class BindingStore {
   private ready = false;
@@ -32,7 +35,7 @@ export class BindingStore {
     return r ? (JSON.parse(r.body) as Binding) : undefined;
   }
 
-  /** 一个事件并进这句原话的绑定; 没变不写, 变了一次主键 upsert, 新认的 issue 各插一行反查。 */
+  /** 一个事件并进这句原话的绑定; 没变不写, 变了一次主键 upsert, 新认的 issue / PR 各插一行反查。 */
   apply(room: string, seq: number, ev: BindingEvent): Binding {
     const was = this.get(room, seq);
     const b = applyBindingEvent(was, { room, seq }, ev);
@@ -40,6 +43,7 @@ export class BindingStore {
     const db = this.db();
     db.exec("INSERT INTO topic_bind (room, seq, topic, body) VALUES (?, ?, ?, ?) ON CONFLICT (room, seq) DO UPDATE SET topic = excluded.topic, body = excluded.body", room, seq, b.topic ?? null, JSON.stringify(b));
     for (const n of b.issues) if (!was?.issues.includes(n)) db.exec("INSERT OR IGNORE INTO topic_bind_issue (issue, room, seq) VALUES (?, ?, ?)", n, room, seq);
+    for (const n of b.prs) if (!was?.prs.includes(n)) db.exec("INSERT OR IGNORE INTO topic_bind_pr (pr, room, seq) VALUES (?, ?, ?)", n, room, seq);
     return b;
   }
 
@@ -63,6 +67,14 @@ export class BindingStore {
     return [...keys.values()].map((k) => this.apply(k.room, k.seq, { kind: "pr", action: x.action as "opened" | "merged", pr: x.number, url: x.url, at: x.at }));
   }
 
+  /** 部署成功: 提交标题末尾 (#PR) 认 PR, 跟这个 PR 的每句原话记部署证据并推进到 deployed; 认不出不读库。 */
+  applyDeploy(x: DeployFact): Binding[] {
+    const pr = prOfCommitTitle(x.title);
+    if (!pr) return [];
+    const keys = this.db().exec<Key>("SELECT room, seq FROM topic_bind_pr WHERE pr = ?", pr).toArray();
+    return keys.map((k) => this.apply(k.room, k.seq, { kind: "deploy", ref: x.url, at: x.at }));
+  }
+
   /** 议题下的绑定, 按原话 seq 排。 */
   ofTopic(topic: number): Binding[] {
     return this.db().exec<Row>("SELECT body FROM topic_bind WHERE topic = ? ORDER BY seq", topic).toArray().map((r) => JSON.parse(r.body) as Binding);
@@ -73,5 +85,6 @@ export class BindingStore {
     const db = this.db();
     db.exec("DELETE FROM topic_bind WHERE room = ? AND seq < ?", room, before);
     db.exec("DELETE FROM topic_bind_issue WHERE room = ? AND seq < ?", room, before);
+    db.exec("DELETE FROM topic_bind_pr WHERE room = ? AND seq < ?", room, before);
   }
 }

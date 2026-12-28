@@ -8,6 +8,7 @@ import {
   closesIssues,
   ctxSourceId,
   issueOfBranch,
+  issueOfBranchTail,
   issueOfText,
   laneDigest,
   progressItems,
@@ -123,11 +124,37 @@ async function harkCard(core: Core, hub: HxoaHub, conn: string, a: AgentObs, now
   await openCard(core, hub, { channel, issue, grant: g.id, conn, tok: a.tok, u: hit.mapping.owner, card: first }, now);
 }
 
+// 进度心跳里已并进原话绑定的 (分支, verify 检查点), 每个连接令牌一条; 只在内存, 同一条不重复读库
+const bound = new WeakMap<HxoaHub, Map<string, string>>();
+
+/**
+ * 原话绑定走进度心跳 (#2169 第 2, 4 步), 不另起事件: 分支名末尾 -iN 是 hxoa start 开的 issue, 和派活的 issue 不同就回填进那张卡跟的原话;
+ * verify 检查点是 Agent 贴的实测, 记进分支与卡的 issue 跟的原话 (部署之后才算, reducer 判)。卡已收 (合入后) 时按 issue 找所有群的原话。
+ */
+function bindLane(core: Core, hub: HxoaHub, conn: string, a: AgentObs, row: CardRow | undefined, now: number): void {
+  const tail = issueOfBranchTail(a.branch) ?? issueOfBranch(a.branch);
+  // 派活之前的检查点是上一件活的, 不算
+  const ck = a.ckpt?.phase.toLowerCase() === "verify" && a.ckpt.decision && Date.parse(a.ckpt.at) >= (row?.created ?? 0) ? a.ckpt : undefined;
+  if (!tail && !ck) return;
+  const memo = bound.get(hub) ?? new Map<string, string>();
+  bound.set(hub, memo);
+  const key = `${conn}\u0000${a.tok}`;
+  const mark = `${a.branch ?? ""}\u0000${ck ? `${ck.at}\u0000${ck.decision}` : ""}`;
+  if (memo.get(key) === mark) return;
+  memo.set(key, mark);
+  const binds = core.chats.bindings;
+  if (row && tail && tail !== row.issue) binds.applyIssue(row.issue, { kind: "issue", issue: tail, at: now }, row.channel);
+  if (!ck) return;
+  const ref = ck.result ? `${ck.decision} (${ck.result})` : ck.decision;
+  for (const issue of new Set([row?.issue, tail].filter((n): n is number => !!n))) binds.applyIssue(issue, { kind: "verify", ref, at: now }, row?.channel);
+}
+
 /** 一批 Agent 进度 (推送心跳或轮询的群工作区状态): 每个连接令牌只有最新一张开着的卡跟进度; 没有卡的看是不是 Hark 的活。 */
 export async function observeAgents(core: Core, hub: HxoaHub, conn: string, obs: readonly AgentObs[], now: number): Promise<void> {
   for (const a of obs) {
     if (a.stepTitle && a.planStep !== undefined) hub.live.stepTitle(conn, a.tok, a.planStep, a.stepTitle, a.stepItems);
     const row = hub.cards.openOf(conn, a.tok)[0];
+    bindLane(core, hub, conn, a, row, now);
     if (!row) await harkCard(core, hub, conn, a, now);
     else if (a.last === undefined || a.last >= row.created) await applyCard(core, hub, row, agentEvent(a, row.created, now), now);
   }

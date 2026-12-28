@@ -29,7 +29,7 @@ import type { GrantAdvices } from "../src/ctx/grant-points";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { CTX_MENTION_ROUTES } from "../src/ctx/mention";
 import { CtxService } from "../src/ctx/service";
-import { emitPr } from "../src/github/vcs-points";
+import { emitDeploy, emitPr } from "../src/github/vcs-points";
 import { ApiFail } from "../src/http";
 import { CARD_ASPECTS } from "../src/hxoa/cards";
 import { DISPATCH_ASPECTS } from "../src/hxoa/dispatch";
@@ -427,4 +427,49 @@ test("进度卡同状态的进度只发实时帧: 20 次 ev 与 p_hengxin666_hxo
   assert.equal(t.cardMsg(g.id, row.id)!.data.progress?.state, "done");
   assert.equal(w.by.ev, 2);
   assert.equal(t.hub.cards.get(row.id)!.done, true);
+});
+
+test("原话绑定 (#2169 第 2, 4 步): 派活 #12 → 心跳里分支 -i21 回填 issue → PR 合入 → 部署钩子 deployed → 部署后的 verify 检查点 verified; 部署前的 verify 不算", async () => {
+  const t = await setup();
+  const g = await t.issue({ product: "muse", name: "Muse" });
+  const link = t.hub.mappings.linkByGrant(g.id)!;
+  const said = await t.say("u_in", "@Muse 做 #12 拆子单实装", [ctxMention(g.id)]);
+  const binds = t.core.chats.bindings;
+  const now = () => binds.get(G1, said.seq)!;
+  assert.deepEqual([now().issues, now().agents, now().stage], [[12], ["Muse"], "dispatched"]);
+
+  // hxoa start 开了子单 #21: worker 分支末尾 -i21, 心跳到时回填进原话, 卡离开排队推进到 started
+  t.f.branch.set(link.tok, "hxoa/muse-ab12cd34-i21");
+  const T = Date.now();
+  await readMapped(t.hub, t.m, ORIGIN, T);
+  await t.beat(T + 1000, [t.lane(link.tok, T + 1000, "1/3", "impl: 开子单 #21")]);
+  assert.deepEqual([now().issues, now().stage], [[12, 21], "started"]);
+  assert.deepEqual(binds.keysOf(21).map((k) => ({ ...k })), [{ room: G1, seq: said.seq }]);
+
+  // 合入前跑的测试不是线上实测
+  await t.beat(T + 2000, [t.lane(link.tok, T + 2000, "2/3", "verify: 单测 31 过")]);
+  assert.equal(now().stage, "started");
+  assert.equal(now().evidence.some((e) => e.kind === "verify"), false);
+
+  // PR 正文只写 Closes #21 (子单), 也连回派 #12 的那句原话
+  await t.pr("opened", false, "Closes #21", T + 3000);
+  await t.pr("closed", true, "Closes #21", T + 4000);
+  assert.deepEqual([now().prs, now().stage], [[40], "merged"]);
+
+  // 部署钩子: 默认分支上的部署工作流成功, 提交标题末尾 (#40); 别的工作流, 失败, 别的分支不算
+  const run = (over: Record<string, unknown>, title = "feat: 进度卡 (#40)") => ({ action: "completed", repository: { full_name: REPO, default_branch: "main" }, workflow_run: { name: "服务端部署", path: ".github/workflows/deploy.yml", head_branch: "main", conclusion: "success", html_url: "https://github.com/o/r/actions/runs/9", head_commit: { message: `${title}\n\n* 正文` }, ...over } });
+  emitDeploy(t.core, "workflow_run", run({ name: "server-test", path: ".github/workflows/server-test.yml" }), T + 5000);
+  emitDeploy(t.core, "workflow_run", run({ conclusion: "failure" }), T + 5000);
+  emitDeploy(t.core, "workflow_run", run({ head_branch: "hxoa/x" }), T + 5000);
+  emitDeploy(t.core, "workflow_run", run({}, "feat: 别的 (#41)"), T + 5000);
+  assert.equal(now().stage, "merged");
+  emitDeploy(t.core, "workflow_run", run({}), T + 6000);
+  assert.equal(now().stage, "deployed");
+  assert.deepEqual(now().evidence.filter((e) => e.kind === "deploy").map((e) => e.ref), ["https://github.com/o/r/actions/runs/9"]);
+
+  // 卡已收, 部署后的 verify 检查点按分支 -i21 找到原话; 同一条心跳重放不重复记
+  await t.beat(T + 7000, [t.lane(link.tok, T + 7000, "3/3", "verify: 线上派一句新活, 落实 tab 看到绑定")]);
+  await t.beat(T + 8000, [t.lane(link.tok, T + 7000, "3/3", "verify: 线上派一句新活, 落实 tab 看到绑定")]);
+  assert.equal(now().stage, "verified");
+  assert.deepEqual(now().evidence.filter((e) => e.kind === "verify").map((e) => e.ref), ["线上派一句新活, 落实 tab 看到绑定"]);
 });
