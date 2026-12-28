@@ -294,6 +294,7 @@ CLI `hxaioa ctx vote create|cast|show`。还没做: 账号 (Web / 安卓) 侧的
 ### 本群待办 `/api/v1/ctx/todos` (#2149)
 
 - `GET /api/v1/ctx/todos?room=<群>[&topic=<议题 id>]` (需 `read` 权限, 令牌范围要看得到该群, 同读议题的闸; 议题范围的令牌只能按它的议题读): 回 `{ room, topic?, todos }`, `todos` 是颁发人账号里这个群的待办, 加看板上关联到本群议题的活 (看板行 id 是 `b.<令牌 id>.<活 id>`, 带 `lead`)。给了 `topic` 时群可省 (按议题定群), 只回关联这个议题的 (`topic` 字段等于它, 或没写 `topic` 而标题写着 `议题#N`)。颁发人没启用点子待办 404, 看不到的群 403, 议题不存在或看不到 404。op `read.todos` (切点 `op.read.todos.run`), CLI `hxaioa ctx todos <群> [--topic id]`。
+- `GET /api/v1/ctx/ledger[?room=<群>][&topic=<议题 id>][&stage=<阶段|fake>][&before=<游标>][&limit=N]` (需 `read` 权限, #2259): 外接令牌读落实总账, 形状同 `GET /api/v1/bindings` (`{ rows, summary, known, next? }`), 只含令牌范围看得到的群, 议题范围的令牌只给它议题下的原话; 每行多 `notices`: 这句原话已发的落实提醒 `{ step, id, ts }` (`step` 是 `merged` / `deployed` / `verified` 或 `fake-open-pr` / `fake-no-deploy`, 去重键 `群:seq:步`, 同一步只会有一条, 用来核重放不重发)。看不到的群 403, 议题不存在或不在范围 404。op `read.ledger` (切点 `op.read.ledger.run`)。
 - 原话即待办 (#2259): 颁发人是主人时, `todos` 还带本群主人原话绑定读时生成的待办 (id `ledger-<原话 seq>`, 标题是原话, `lead` 是 议题 / issue / PR / 阶段, 到实测或原话没写实测时到部署算完成, 议题结单 / 放弃跟着完成 / 放弃; 同群已有手动待办的 `src` 或 `topic` 指着它时不重复出), 不落库, 写这类 id 一律 400 (切点 `todo.ledger.rows`)。
 
 ## 5. 触发规则
