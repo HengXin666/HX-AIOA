@@ -99,7 +99,7 @@ fun AgentReplaceSheet(bot: CtxChatBot, targets: List<ConnectTarget>, featured: A
         onPick = { pick = it; err = "" },
         onWait = { wait = it },
         onStart = {
-            val t = list.firstOrNull { it.value == pick }?.target ?: return
+            val t = list.firstOrNull { it.value == pick }?.target ?: return@AgentReplaceView
             run(ReplaceReq("start", t, product, wait))
         },
         onUndo = { run(ReplaceReq("undo")) },
