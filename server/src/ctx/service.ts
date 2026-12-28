@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_SLOTS, bridgeLastAt, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_SLOTS, bridgeLastAt, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, gatewayHopOf, quotaErrorLike, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
 import { initLead, noteInited, withInit } from "./bridge-init";
 import { assertAnchored, offAnchorReason } from "./bridge-anchor";
 import { hopOf, senderUid } from "../bots";
@@ -182,10 +182,11 @@ export class CtxService {
       if (was === "queued") await replyMention(core, { grant: g, channel: x.channel, seq: x.seq, ok: true, step: { op: "live", text: "" } }).catch(() => undefined);
       return { handled: true, ...(out.messageId ? { messageId: out.messageId } : {}) };
     } catch (e) {
-      console.warn("桥接转发失败:", e);
-      this.store.bridge({ ...row, state: "failed", reason: offAnchorReason(e) ?? bridgeFailReason("sendFail", e instanceof Error ? e.message : String(e)), done: Date.now() });
+      const fail = opFail(e), msg = e instanceof Error ? e.message : String(e);
+      // 网关一跳的类别打进日志 (#2305), CF 日志按 hop 统计; 额度用完 (上游原话像额度) 单独一句, 不记成网关没送到; 409 没网关之类仍是网关没送到
+      console.warn(`桥接转发失败 hop=${gatewayHopOf(msg) ?? "other"} reason=${fail.reason ?? "-"} gateway=${t.gateway}:`, e);
+      this.store.bridge({ ...row, state: "failed", reason: offAnchorReason(e) ?? bridgeFailReason(quotaErrorLike(msg) ? "quota" : "sendFail", msg), done: Date.now() });
       this.told(row);
-      const fail = opFail(e);
       // 上游说额度用完 (402, usage limit, #1266): 记下, 人员池与派活不再选它
       if (fail.reason === "no_quota") markQuotaOut(g.uid, t.gateway, t.agentId);
       this.stream.op(opOf(g, row, "failed", fail));

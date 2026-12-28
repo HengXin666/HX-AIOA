@@ -310,11 +310,29 @@ export const MENTION_REASON = {
   relaying: "正在转进它建定时任务的对话",
   patrol: "它下一轮巡群时处理",
 } as const;
-const CAUSE_MAX = 80;
-/** 桥接失败的原因带上网关给的错误 (#681), 紧跟出了什么事: "它回复出错 (超过 30 分钟仍未回完), 可以稍后再 @ 一次"; 状态行与投递状态同一句。 */
-export const bridgeFailReason = (kind: "sendFail" | "replyFail", cause?: string): string => {
+// 网关原话放得下整句 (#2305): 80 字会把 "云端 POST /accounts/<账号>/projects/<对话>/messages 20 秒没回" 截在路径中间, 看不到是超时还是报错
+const CAUSE_MAX = 400;
+// 额度用完单列 (#2305): 不再记成 "网关没送到"
+const QUOTA_FAIL = ["额度用完", "换有额度的人或等额度恢复再 @"] as const;
+/** 网关往云端那一跳失败的类别 (#2305): 发之前读网关就超时 (肯定没发出, 可直接重来), 发消息超时 (网关可能已收下, 先看对话再重来), 网关接口报错, 连不上网关。 */
+export type GatewayHop = "pre_send_timeout" | "send_timeout" | "upstream_status" | "unreachable";
+export const GATEWAY_HOP_LABEL: Record<GatewayHop, string> = { pre_send_timeout: "发之前读网关超时, 没发出", send_timeout: "发消息超时, 网关可能已收下", upstream_status: "网关接口报错", unreachable: "连不上网关" };
+const HOP_TIMEOUT_RE = /^云端 (GET|POST|PUT|PATCH|DELETE) \S+ \d+ 秒没回/;
+/** 从网关原话认出这一跳的类别; 认不出给 undefined (原话照写, 不贴类别)。只有 POST 发消息算 "可能已收下", 别的读超时都还没发。 */
+export function gatewayHopOf(cause: string): GatewayHop | undefined {
+  const t = HOP_TIMEOUT_RE.exec(cause);
+  if (t) return t[1] === "POST" && /\/messages\b/.test(cause) ? "send_timeout" : "pre_send_timeout";
+  if (/^云端接口返回 \d+/.test(cause)) return "upstream_status";
+  if (/^连不上云端/.test(cause)) return "unreachable";
+  return undefined;
+}
+/** 桥接失败的原因带上网关给的错误 (#681), 紧跟出了什么事: "它回复出错 (超过 30 分钟仍未回完), 可以稍后再 @ 一次"; 状态行与投递状态同一句。
+ * 送达失败认得出网关一跳的类别时写在前头 (#2305): "网关没送到 [发消息超时, 网关可能已收下] (原话), ..."; quota 是额度用完, 单独一句。 */
+export const bridgeFailReason = (kind: "sendFail" | "replyFail" | "quota", cause?: string): string => {
   const c = (cause ?? "").replace(/\s+/g, " ").trim().slice(0, CAUSE_MAX);
-  return c ? `${BRIDGE_FAIL[kind][0]} (${c}), ${BRIDGE_FAIL[kind][1]}` : MENTION_REASON[kind];
+  if (kind === "quota") return c ? `${QUOTA_FAIL[0]} (${c}), ${QUOTA_FAIL[1]}` : `${QUOTA_FAIL[0]}, ${QUOTA_FAIL[1]}`;
+  const hop = kind === "sendFail" && c ? gatewayHopOf(c) : undefined;
+  return c ? `${BRIDGE_FAIL[kind][0]}${hop ? ` [${GATEWAY_HOP_LABEL[hop]}]` : ""} (${c}), ${BRIDGE_FAIL[kind][1]}` : MENTION_REASON[kind];
 };
 export const mentionStatusLine = (d: MentionDelivery): string => (d.reason && d.state === "failed" ? `${MENTION_STATE_LABEL[d.state]}: ${d.reason}` : MENTION_STATE_LABEL[d.state]);
 /** 一条在线状态的工作状态: 没有 work 是读写模式 Agent 自己报的处理中, 当工作中; 到 due 还在工作中就是超时。 */
