@@ -37,6 +37,9 @@ function topOf(act: Map<string, { ms: number; c: number }>, n: number): CfDurEnt
  * 每小时: 账单 GB-s, 计量 GB-s, 空转秒, 冷唤醒, setAlarm 写行与闹钟触发次数, 行写残差, 前 3 个时长入口。
  * 合计只拿已结算且整小时都有时长计量的小时 (上线那小时不全, 不算); 前 5 个时长入口拿窗口里全部小时。
  */
+// 成批移出账 (#23241): 毫秒表 → 秒表
+const secOf = (ms: Record<string, number>) => Object.fromEntries(Object.entries(ms).map(([k, v]) => [k, Math.round(v / 100) / 10]));
+
 export function durationOf({ billed, hours, hourly, startHour, settledAt, at, dayEnd }: DurIn): CfDuration {
   const bill = new Map<number, number>();
   let unmeteredGbs = 0;
@@ -88,6 +91,7 @@ export function durationOf({ billed, hours, hourly, startHour, settledAt, at, da
       ...(cold ? { idlePerCold: round(idleSec / cold) } : {}),
       ...(m?.keepMs !== undefined ? { keepSec: round(keepSec), keepTop: topOf(keep, TOP_HOUR), ...(hold.size ? { holdTop: topOf(hold, TOP_KEEP) } : {}), ...(cold ? { tailPerCold: round((idleSec - keepSec) / cold) } : {}) } : {}),
       ...(m?.chainMs !== undefined ? { chainSec: round(m.chainMs / 1000), ...(m.gaps ? { gaps: m.gaps } : {}), saveTop: topOf(solo, TOP_KEEP) } : {}),
+      ...(m?.restMs !== undefined ? { clsSec: secOf(m.soloCls ?? {}), restSec: round(m.restMs / 1000) } : {}),
       alarmW: m?.alarmW ?? 0,
       alarmFires: Object.entries(m?.entries ?? {}).filter(([k]) => isAlarm(k)).reduce((n, [, v]) => n + v, 0),
       blindW: c && c.settled && c.comparable ? c.billedWritten - c.meteredWritten : 0,
@@ -116,6 +120,7 @@ export function durationOf({ billed, hours, hourly, startHour, settledAt, at, da
     ...(dayKeep.size ? { keepSec: round(sum((h) => h.keepSec ?? 0)), keepTop: topOf(dayKeep, TOP_KEEP) } : {}),
     ...(dayHold.size ? { holdTop: topOf(dayHold, TOP_KEEP) } : {}),
     ...(daySolo.size ? { chainSec: round(sum((h) => h.chainSec ?? 0)), saveTop: topOf(daySolo, TOP_KEEP) } : {}),
+    ...(done.some((h) => h.restSec !== undefined) ? { clsSec: secOf(done.reduce<Record<string, number>>((o, h) => { for (const [k, v] of Object.entries(h.clsSec ?? {})) o[k] = (o[k] ?? 0) + v * 1000; return o; }, {})), restSec: round(sum((h) => h.restSec ?? 0)) } : {}),
     alarm: { w: sum((h) => h.alarmW), fires: sum((h) => h.alarmFires), blindW: sum((h) => h.blindW) },
   };
 }
