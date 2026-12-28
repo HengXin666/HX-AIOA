@@ -125,7 +125,7 @@ function rankDispatch(list) {
   return rows2.sort((x, y) => x.tier - y.tier || y.room - x.room || y.left - x.left || x.i - y.i).map((r) => r.a);
 }
 function dispatchStats(list) {
-  const s = { total: list.length, attached: 0, idle: 0, idleWithQuota: 0, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, quotaSmall: 0, busy: 0, working: 0, pending: 0, reusable: 0 };
+  const s = { total: list.length, attached: 0, idle: 0, idleWithQuota: 0, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, quotaSmall: 0, busy: 0, working: 0, pending: 0, reusable: 0, busySettled: 0, busyElsewhere: 0 };
   for (const a of list) {
     if (a.attached) s.attached++;
     if (quotaOutOf(a)) s.quotaOut++;
@@ -135,8 +135,11 @@ function dispatchStats(list) {
     if (bridgeWorking(a.bridge)) s.working++;
     else if (a.bridge?.state === "pending") s.pending++;
     if (a.bridge?.state === "idle" && pickTier(a) !== void 0) s.reusable++;
-    if (a.busy) s.busy++;
-    else {
+    if (a.busy) {
+      s.busy++;
+      if (!a.bridge) s.busyElsewhere++;
+      else if (!bridgeBusy(a.bridge)) s.busySettled++;
+    } else {
       s.idle++;
       if (!quotaBlock(a)) s.idleWithQuota++;
     }
@@ -629,7 +632,7 @@ function gatewayRowsOf(gw, ws, running, group2, platform) {
     const attached = groupPath(ws.groups, a.groupId)[0] === ATTACHED_ROOT.name;
     const localOnly = isLocalLockedAgent(ws, a);
     const plat = platformOfAccount(ws, a.accountId);
-    return { gateway: gw.id, gatewayName: gw.name, agentId: a.id, name: a.name, ...a.accountId ? { accountId: a.accountId } : {}, ...plat ? { platform: plat } : {}, ...a.groupId ? { groupId: a.groupId } : {}, ...names.get(a.groupId) ? { group: names.get(a.groupId) } : {}, busy: live || run, ...live ? { busySource: "gateway" } : run ? { busySource: "run" } : {}, ...a.activity ? { activity: a.activity } : {}, ...attached ? { attached } : {}, ...localOnly ? { localOnly } : {} };
+    return { gateway: gw.id, gatewayName: gw.name, agentId: a.id, name: a.name, ...a.accountId ? { accountId: a.accountId } : {}, ...plat ? { platform: plat } : {}, ...a.groupId ? { groupId: a.groupId } : {}, ...names.get(a.groupId) ? { group: names.get(a.groupId) } : {}, busy: live || run, ...live ? { busySource: "gateway" } : run ? { busySource: "run" } : {}, ...a.activity ? { activity: a.activity } : {}, ...live && a.lastActivityAt ? { activityAt: a.lastActivityAt } : {}, ...attached ? { attached } : {}, ...localOnly ? { localOnly } : {} };
   });
   const groups = ws.groups.map((g) => ({ gateway: gw.id, id: g.id, name: g.name, ...g.parentId ? { parentId: g.parentId } : {}, count: ws.agents.filter((a) => a.groupId === g.id).length }));
   return { rows: rows2, groups };

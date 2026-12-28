@@ -10,6 +10,9 @@ const LABEL = { pending: "待确认", working: "进行中", idle: "空闲", time
 const QUOTA_OUT = "额度用完";
 const UNKNOWN = "忙闲额度未知";
 const MIN = 60_000;
+// 回合在跑或待报到的忙是本服务的 (#2254); 其余状态下的忙是网关快照报的, 回合已落定
+const OWN_BUSY = ["working", "pending"];
+export const settledBusy = (b) => b.busy === true && !OWN_BUSY.includes(b.state);
 
 const out = (s) => process.stdout.write(`${s}\n`);
 
@@ -27,14 +30,15 @@ export function merge(b, a) {
   const state = empty && b.state !== "error" ? "error" : b.state;
   const was = b.state === "idle" ? "" : `, ${LABEL[b.state] ?? b.state}${b.reason ? `: ${b.reason}` : ""}`;
   const reason = empty && b.state !== "error" ? `${QUOTA_OUT}${was}` : b.reason;
-  return { ...b, state, label: LABEL[state] ?? state, ...(reason ? { reason } : {}), busy: a.busy, ...(a.quotaLeft !== undefined ? { quotaLeft: a.quotaLeft } : a.quotaError ? { quotaError: a.quotaError } : {}), ...(a.quotaFull === true ? { quotaFull: true } : {}) };
+  return { ...b, state, label: LABEL[state] ?? state, ...(reason ? { reason } : {}), busy: a.busy, ...(a.busySource ? { busySource: a.busySource } : {}), ...(a.activity ? { activity: a.activity } : {}), ...(a.activityAt ? { activityAt: a.activityAt } : {}), ...(a.quotaLeft !== undefined ? { quotaLeft: a.quotaLeft } : a.quotaError ? { quotaError: a.quotaError } : {}), ...(a.quotaFull === true ? { quotaFull: true } : {}) };
 }
 
 export function bridgeLine(b, now) {
   const where = `群 ${b.room}${b.topic ? ` 议题 #${b.topic}` : ""}`;
   const state = b.reason ? `${b.label}: ${b.reason}` : b.label;
   const task = b.task ? `派活 #${b.task.seq}` : "派活 无";
-  const gw = b.busy === undefined ? `网关 ${b.gateway} ${UNKNOWN}` : `网关 ${b.busy ? "忙" : "闲"}${b.quotaLeft !== undefined ? ` 额度剩 ${b.quotaLeft}%` : b.quotaError ? " 额度未知" : ""}`;
+  const busy = settledBusy(b) ? `忙 (回合已落定${b.activity ? `, 快照动态 ${b.activity}` : ""}${b.activityAt ? `, ${ago(b.activityAt, now)}` : ""})` : b.busy ? "忙" : "闲";
+  const gw = b.busy === undefined ? `网关 ${b.gateway} ${UNKNOWN}` : `网关 ${busy}${b.quotaLeft !== undefined ? ` 额度剩 ${b.quotaLeft}%` : b.quotaError ? " 额度未知" : ""}`;
   return `${b.name} | ${where} | ${state}${b.wsBlock ? ` | ${b.wsBlock} (hxaioa ctx reconnect ${b.id})` : ""} | ${task} | 最后活动 ${ago(b.lastActive, now)} | ${gw}`;
 }
 

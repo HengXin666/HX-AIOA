@@ -1,5 +1,5 @@
 import type { CtxGatewayAgent } from "./ctx";
-import { bridgeBlocked, bridgeWorking } from "./agent-pool";
+import { bridgeBlocked, bridgeBusy, bridgeWorking } from "./agent-pool";
 
 // 派活选人 (#1158): 同一模型的 Agent 只差名字, 先用已接入 (在 AIOA使用中 下), 空闲, 有额度的; 名字与职位不参与。切点 ctx.dispatch.pick 的 core
 
@@ -68,12 +68,12 @@ export function rankDispatch<T extends PickRow>(list: readonly T[]): T[] {
   return rows.sort((x, y) => x.tier - y.tier || y.room - x.room || y.left - x.left || x.i - y.i).map((r) => r.a);
 }
 
-// working: 桥接有回合在跑; pending: 待报到, 没开工 (#1795); reusable: 已接入且桥接空闲可直接复用 (#1251, 不铸新令牌); quotaLow: 没用完但已用超过 PICK_USED_MAX; quotaUnknown: 额度读不出 (#1495); quotaSmall: 总量太小或未知 (#1929)
-export type DispatchStats = { total: number; attached: number; idle: number; idleWithQuota: number; quotaOut: number; quotaLow: number; quotaUnknown: number; quotaSmall: number; busy: number; working: number; pending: number; reusable: number };
+// working: 桥接有回合在跑; pending: 待报到, 没开工 (#1795); reusable: 已接入且桥接空闲可直接复用 (#1251, 不铸新令牌); busySettled: 忙但桥接回合已落定 (多为网关快照报忙, #2254); busyElsewhere: 忙但没有本服务的桥接; busy = working + pending + busySettled + busyElsewhere (回合在跑但工作区不通的另计, 见人员池 工作区不通); quotaLow: 没用完但已用超过 PICK_USED_MAX; quotaUnknown: 额度读不出 (#1495); quotaSmall: 总量太小或未知 (#1929)
+export type DispatchStats = { total: number; attached: number; idle: number; idleWithQuota: number; quotaOut: number; quotaLow: number; quotaUnknown: number; quotaSmall: number; busy: number; working: number; pending: number; reusable: number; busySettled: number; busyElsewhere: number };
 
 /** 现场的数 (#1158 前后对比): 总数, 已接入, 空闲, 空闲有额度 (额度上可派, 同 quotaBlock #1929), 额度用完, 快用完, 读不出, 总量太小或未知, 忙。 */
 export function dispatchStats(list: readonly PickRow[]): DispatchStats {
-  const s: DispatchStats = { total: list.length, attached: 0, idle: 0, idleWithQuota: 0, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, quotaSmall: 0, busy: 0, working: 0, pending: 0, reusable: 0 };
+  const s: DispatchStats = { total: list.length, attached: 0, idle: 0, idleWithQuota: 0, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, quotaSmall: 0, busy: 0, working: 0, pending: 0, reusable: 0, busySettled: 0, busyElsewhere: 0 };
   for (const a of list) {
     if (a.attached) s.attached++;
     if (quotaOutOf(a)) s.quotaOut++;
@@ -83,8 +83,11 @@ export function dispatchStats(list: readonly PickRow[]): DispatchStats {
     if (bridgeWorking(a.bridge)) s.working++;
     else if (a.bridge?.state === "pending") s.pending++;
     if (a.bridge?.state === "idle" && pickTier(a) !== undefined) s.reusable++;
-    if (a.busy) s.busy++;
-    else {
+    if (a.busy) {
+      s.busy++;
+      if (!a.bridge) s.busyElsewhere++;
+      else if (!bridgeBusy(a.bridge)) s.busySettled++;
+    } else {
       s.idle++;
       if (!quotaBlock(a)) s.idleWithQuota++;
     }
