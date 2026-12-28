@@ -44,6 +44,8 @@ issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后�
 
 写, 改, 审插件 (清单, 扩展点, 服务端插件 SDK, 上架) 先读 skill `.agents/skills/hx-aioa-plugin/SKILL.md`; 插件链路有变化时同一个 PR 更新它。
 
+做看板, 调度, Agent 协作, UI 类需求前先查调研沉淀 skill `.agents/skills/hx-aioa-research/SKILL.md` (B站等处学来的做法, 每条带来源和落点 issue); 用了哪条就把它的落点改成你的 issue
+
 两端界面先用 AIOA Kit (#214, 设计 `docs/design/ui-kit.md`): 目录 `protocol/src/v1/ui-kit.ts` 是唯一真源, Web `client/web/src/ui/kit` 与安卓 `kit` 包同名实现; 插件界面一律经 `views` + 插槽 `mounts` (`protocol/src/v1/ui-slots.ts`), 不在两端写插件专属界面; 改了目录或插槽后跑 `pnpm run gen:ui-docs`。
 
 界面改动提交前自审, 不等人提醒 (#214), 结果写进提交正文或 issue 评论:
