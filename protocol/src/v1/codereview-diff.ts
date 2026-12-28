@@ -1,6 +1,8 @@
 // 代码评审行号 diff (#2273 S2): 解析 GitHub unified diff, 渲染成每行带新文件行号的文本与锚点表
+import type { CrSide } from "./codereview";
+import type { VcsPrFile } from "./vcs-pr";
+
 export type CrFileStatus = "added" | "modified" | "deleted" | "renamed";
-export type CrSide = "RIGHT" | "LEFT";
 
 export type CrLine = { kind: "add"; newLine: number; text: string } | { kind: "ctx"; newLine: number; oldLine: number; text: string } | { kind: "del"; oldLine: number; text: string };
 
@@ -166,6 +168,32 @@ export function parseUnifiedDiff(diff: string): CrDiffFile[] {
   return out;
 }
 
+function hunksOf(patch: string): CrHunk[] {
+  const lines = patch.split("\n");
+  const hunks: CrHunk[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const m = HUNK_RE.exec(lines[i]!);
+    if (!m) {
+      i++;
+      continue;
+    }
+    const [h, next] = readHunk(lines, i + 1, m);
+    hunks.push(h);
+    i = next;
+  }
+  return hunks;
+}
+
+/** 托管方按文件给的补丁 (vcs.pr.read 的 files) 换成 CrDiffFile; 没有补丁且有增删的 (过大) 只留计数, 都为 0 的当二进制。 */
+export function crDiffFiles(files: VcsPrFile[]): CrDiffFile[] {
+  return files.map((f) => {
+    const binary = f.patch === undefined && f.added + f.removed === 0;
+    const d = finish({ oldPath: f.prev ?? f.path, newPath: f.path, isNew: f.status === "added", isDel: f.status === "deleted", binary, hunks: f.patch === undefined ? [] : hunksOf(f.patch) });
+    return f.patch === undefined ? { ...d, added: f.added, removed: f.removed } : d;
+  });
+}
+
 function head(f: CrDiffFile): string {
   const name = f.status === "renamed" ? `${f.prev}${CR_DIFF_RENAME_ARROW}${f.path}` : f.path;
   const counts = f.added || f.removed ? ` (+${f.added} -${f.removed})` : "";
@@ -216,9 +244,10 @@ export function renderNumberedDiff(files: CrDiffFile[]): CrNumberedDiff {
       out.push(CR_DIFF_NOTE_BINARY);
     } else {
       const size = f.body.hunks.reduce((n, h) => n + h.lines.length, 0);
-      if (size > CR_DIFF_FILE_MAX_LINES) {
+      // 托管方嫌大没给补丁的 (没有块却有增删) 同样只给摘要
+      if (size > CR_DIFF_FILE_MAX_LINES || (!f.body.hunks.length && f.added + f.removed > 0)) {
         shown = "summarized";
-        out.push(crDiffNoteHuge(size));
+        out.push(crDiffNoteHuge(size || f.added + f.removed));
       } else renderHunks(f.path, f.body.hunks, out, anchors);
     }
     rendered.push({ path: f.path, ...(f.status === "renamed" ? { prev: f.prev } : {}), status: f.status, added: f.added, removed: f.removed, shown });

@@ -1,7 +1,4 @@
-import type { CrFinding, CrFindingStatus, CrRepo, CrRound, CrRoundState, CrRun, CrRunKey, CrRunState } from "@hx-aioa/protocol";
-
-// 台账的一步: add 只在这条 fp 还没有时插入; set 只在当前状态等于 from 时整条替换; 重跑同一批收敛到同一结果
-export type LedgerOp = { kind: "add"; finding: CrFinding } | { kind: "set"; from: CrFindingStatus; finding: CrFinding };
+import type { CrFinding, CrLedgerOp, CrRepo, CrRound, CrRoundState, CrRun, CrRunKey, CrRunState } from "@hx-aioa/protocol";
 
 /** 评审插件唯一的存储边界 (D1 实现在 d1-store.ts; 别的实现过了契约单测 test/review-store.contract.ts 才算能用); 写方法都是条件写, 回 false 表示期望状态不符, 一次没写。 */
 export interface ReviewStore {
@@ -21,6 +18,6 @@ export interface ReviewStore {
   openRounds(): Promise<CrRound[]>;
   ledger(k: CrRunKey): Promise<CrFinding[]>;
   // 一个事务: 任一步失败整批不留痕; 线程映射随发现一起写
-  applyLedger(k: CrRunKey, ops: LedgerOp[]): Promise<void>;
+  applyLedger(k: CrRunKey, ops: CrLedgerOp[]): Promise<void>;
   runs(uid: string, limit: number, before?: number): Promise<CrRun[]>;
 }

@@ -55,7 +55,8 @@ export type CrRun = CrRunKey & {
   updated: number;
 };
 
-export type CrRoundMeta = Record<string, string | number | Record<string, string>>;
+// files: 文件补丁哈希 (基线丢失时用); ms: 耗时; rejected: 闸门拒了几条; submission: 过了闸门的那份结果, 发布时据它发行评与线程回复
+export type CrRoundMeta = { files?: Record<string, string>; ms?: number; rejected?: number; submission?: import("./codereview-submit").CrSubmission };
 
 export type CrRound = CrRunKey & {
   n: CrRoundNo;
@@ -101,3 +102,6 @@ export type CrFinding = CrRunKey & {
   reason: string;
   reopened: number;
 };
+
+// 台账的一步: add 只在这条 fp 还没有时插入; set 只在当前状态等于 from 时整条替换; 重跑同一批收敛到同一结果
+export type CrLedgerOp = { kind: "add"; finding: CrFinding } | { kind: "set"; from: CrFindingStatus; finding: CrFinding };

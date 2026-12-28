@@ -86,6 +86,8 @@ export * from "./v1/plugin-metro";
 export * from "./v1/plugin-bgm";
 export * from "./v1/plugin-mail";
 export * from "./v1/codereview";
+export * from "./v1/codereview-submit";
+export * from "./v1/vcs-pr";
 export * from "./v1/plugin-page-dedupe";
 export * from "./v1/plugin-view";
 export * from "./v1/plugin-actions";

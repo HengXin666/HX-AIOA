@@ -1,6 +1,6 @@
-import type { CrFinding, CrRepo, CrRound, CrRoundState, CrRun, CrRunKey, CrRunState } from "@hx-aioa/protocol";
+import type { CrFinding, CrLedgerOp, CrRepo, CrRound, CrRoundState, CrRun, CrRunKey, CrRunState } from "@hx-aioa/protocol";
 import { FINDING_T, REPO_T, REVIEW_SCHEMA, ROUND_T, RUN_T } from "./schema";
-import type { LedgerOp, ReviewStore } from "./store";
+import type { ReviewStore } from "./store";
 
 type Arg = string | number | null;
 type Row = Record<string, Arg>;
@@ -136,7 +136,7 @@ export class D1ReviewStore implements ReviewStore {
     return this.all(FINDING, "uid = ? AND repo = ? AND number = ? ORDER BY first, fp", runArgs(k));
   }
 
-  async applyLedger(k: CrRunKey, ops: LedgerOp[]): Promise<void> {
+  async applyLedger(k: CrRunKey, ops: CrLedgerOp[]): Promise<void> {
     if (!ops.length) return;
     await this.ready();
     const stmts = ops.map((op) => {
