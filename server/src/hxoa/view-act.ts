@@ -68,6 +68,9 @@ async function materialize(svc: HxoaService, conn: string, key: string): Promise
 }
 
 /** 界面动作 (#216): 参数一律经 protocol 的解析器校验, 只动 uid 这个账号自己的接入; 不回 view 时宿主重画整页。 */
+// actHxoa 的 switch 接的全部动作, 两个 hxoa 界面都声明它 (#2272)
+export const HXOA_CALLS = ["refresh", "addConn", "watch", "dropConn", "browse", "mkdir", "addWs", "patchWs", "setLib", "nomap", "materialize", "dropWs", "newHome", "addToken", "prompt", "promptAnyway", "seen", "seenAll", "merge", "dropToken"] as const;
+
 export async function actHxoa(svc: HxoaService, call: string, a: Args): Promise<ViewReply | void> {
   switch (call) {
     case "refresh":

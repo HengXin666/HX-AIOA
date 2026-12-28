@@ -14,7 +14,10 @@ const all = args.includes("--all");
 const root = args.find((a) => !a.startsWith("--")) ?? "plugins";
 // 维护者可以动任何命名空间 (含旧 id 的插件)
 const MAINTAINERS = (process.env.MAINTAINERS ?? "hengxin666").toLowerCase().split(",");
+// 主人的 Agent 经 hxoa 开的 PR 作者是这个 GitHub App 机器人, 按主人算
+const OWNER_AGENTS = (process.env.OWNER_AGENTS ?? "lolisuperagent[bot]").toLowerCase().split(",");
 const author = (process.env.PR_AUTHOR ?? "").toLowerCase();
+const maintainer = MAINTAINERS.includes(author) || OWNER_AGENTS.includes(author);
 const changed = new Set((process.env.CHANGED ?? "").split(",").filter(Boolean));
 const errors: string[] = [];
 const warns: string[] = [];
@@ -39,7 +42,7 @@ for (const dir of dirs) {
   if (listed.get(m.id) !== m.version) errors.push(`${m.id}: index.json 里的版本 ${listed.get(m.id) ?? "缺失"} 与清单 ${m.version} 不一致`);
   for (const f of [m.readme, m.prompt]) if (!existsSync(join(root, dir.name, f))) errors.push(`${m.id}: 缺少文件 ${f}`);
   checkAssets(root, m, index.plugins.find((p) => p.id === m.id), errors);
-  if (author && changed.has(dir.name) && !MAINTAINERS.includes(author)) {
+  if (author && changed.has(dir.name) && !maintainer) {
     const ns = pluginNamespace(m.id);
     if (ns !== author) errors.push(`${m.id}: 命名空间必须是 PR 作者的 GitHub 登录名 ${author}`);
   }

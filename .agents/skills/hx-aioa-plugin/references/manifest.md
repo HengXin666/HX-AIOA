@@ -92,3 +92,11 @@ api 1 清单写了下面任一字段都报 `用 X 需要 "api": "2"`。
 - 带 `--all` (官方源与主人私有源的 CI) 时每个插件都按严格规则查, 不管升没升版本。
 - 图片 (#203): `iconImage` 与 `gallery` 的文件存在, 格式看文件头, 大小与尺寸在上限内; 索引条目的 `assets` (sha256) 与目录一致 (跑 `pnpm run build:index`); 严格时必须写 `category`。
 - 写了 `agent.skill` 的插件必须带 `skill/manifest.json`, 版本一致, `files` 与目录一一对应; skill 改了要升 `agent.skill`。
+
+## 前后端契约 (`pnpm run check:contract`, `tools/check-plugin-contract.ts`, #2272)
+
+- 只查内置与挂上的服务端插件: 进程内加载 `SERVER_PLUGINS` 与核心路由, 用 TS checker 把界面按钮的 `call` 解成字面量。
+- 错误: action 的 `call` 没命中本插件路由 (方法与路径参数都核), 无 `call` 的 action 与 `def.actions` 不双向, 清单界面没有代码, mount / widget 指向没声明的界面, 命令 `run.api` 没命中本插件的 POST 路由, `ctx.settings` 读的键清单没声明, 界面发出的 `call` 没有 `act()` 分支认或没列在界面的 `calls` 里, 按 call 分支的 `act` 漏认 `calls` 里的一项, 截文本或列表 (含一页取数) 的常量流进界面且大于 `MAX_VIEW_TEXT` / `MAX_VIEW_LIST`。
+- 警告: 代码界面清单没声明, `act()` 认的 `call` 没界面发, 路径参数不在 `required`, 挂载的 host 两端源码找不到; "入参看不出读过" 是启发式, 只列为提示, 不失败。
+- 已知问题写进 `tools/plugin-contract-ratchet.json` 的 `waivers` (键是扫描打印的棘轮键, 值是一行中文理由), 只减不增, 修好后条目不再出现也算失败。
+- `--self-test` 在内存里改坏 13 处 (夹具 `tools/plugin-contract/cases.ts`), 每处都要报出; 插件 CI `plugins.yml` 每个 PR 都跑。

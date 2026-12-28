@@ -1,4 +1,4 @@
-/* 由 site/scripts/sync-hxui.mjs 生成, 请勿手改 (#2220): @hx/ui 2.27.0 ink 暗色 + design/theme.json web.skins.ink.dark (与 Web 端运行时同值); 只有暗色 */
+/* 由 site/scripts/sync-hxui.mjs 生成, 请勿手改 (#2220): @hx/ui 2.29.0 ink 暗色 + design/theme.json web.skins.ink.dark (与 Web 端运行时同值); 只有暗色 */
 :root {
   color-scheme: dark;
   --background: #1D2127;

@@ -19,7 +19,7 @@ import { ForwardGate, OVERVIEW_ASPECTS } from "./overview-forward";
 import { MIRROR_ASPECTS } from "./gh-mirror";
 import { MappingStore } from "./mapping";
 import { MAPPING_ROUTES } from "./mapping-api";
-import { HxoaOrderStore, ORDER_ROUTES, actOrder } from "./order";
+import { HxoaOrderStore, ORDER_MOVE, ORDER_ROUTES, actOrder } from "./order";
 import { StatusCache } from "./mapping-status";
 import { PUSH_ROUTES } from "./push-api";
 import { STORE_ASPECTS, WATCH_ASPECTS, hxoaWsClosed } from "./push";
@@ -33,7 +33,7 @@ import { PushStore } from "./push-store";
 import { HxoaDown, HxoaService, setupHxoa } from "./service";
 import { ARCHIVE_ASPECTS, SESSION_ASPECTS, Serial } from "./session";
 import { HXOA_VIEW, renderHxoa } from "./view";
-import { actHxoa } from "./view-act";
+import { HXOA_CALLS, actHxoa } from "./view-act";
 import { HxoaWatch, WATCH_EVERY_MS, WATCH_TIMER, type WatchConn, type WatchNotice, watchedConns } from "./watch";
 import { emitNotice } from "../notice/emit";
 
@@ -275,6 +275,7 @@ export const hxoaPlugin = defineServerPlugin({
         await hub.arm();
         return r;
       },
+      calls: [...HXOA_CALLS, ORDER_MOVE],
     },
     [HXOA_ACTIVITY_VIEW]: {
       render: (hub, uid) => renderActivity(hub.of(uid), Date.now(), (conn, act) => noteStepTitles(hub, conn, act), (conn) => hub.push.get(conn)?.state === "on"),
@@ -283,6 +284,7 @@ export const hxoaPlugin = defineServerPlugin({
         await hub.arm();
         return r;
       },
+      calls: HXOA_CALLS,
     },
   },
   purge: async (hub, uid) => (await hub.purge(uid)) + hub.push.purge(uid) + hub.cards.purge(uid) + hub.order.purge(uid) + hub.grantWs.purge(uid),

@@ -78,6 +78,9 @@ const HANDLERS: Record<string, (c: Ctx) => EventInput[]> = {
   issue_comment: comment,
   release,
   star: (c) => (s(c.body.action) === "created" ? [event(`[${c.repo}] 收到 star (${s(obj(c.body.repository).stargazers_count)})`, INFO, common(c))] : []),
+  // PR 行评与讨论串 (#2273) 只过切点 vcs.pr.thread, 不进消息流: 一次评审几十条行评, 每条一行写库不值
+  pull_request_review_comment: () => [],
+  pull_request_review_thread: () => [],
   ping: (c) => [event(`[${c.repo}] GitHub Webhook 已连接`, INFO, common(c, { dedupeKey: "ping" }))],
 };
 

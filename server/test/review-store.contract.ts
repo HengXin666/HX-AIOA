@@ -103,9 +103,13 @@ export function reviewStoreContract(name: string, make: () => Promise<ReviewStor
     const s = await make();
     await s.claimRound(roundOf());
     await s.claimRound(roundOf({ n: "2", grant: "g2", meta: null }));
-    assert.equal(await s.moveRound(roundOf({ state: "published" }), "submitted"), false);
-    assert.equal(await s.moveRound(roundOf({ state: "submitted", tries: 1 }), "dispatched"), true);
-    assert.equal(await s.moveRound(roundOf({ state: "published", done: 9 }), "submitted"), true);
+    assert.equal(await s.moveRound(roundOf({ state: "published" }), { state: "submitted", tries: 0 }), false);
+    assert.equal(await s.moveRound(roundOf({ state: "submitted", tries: 1 }), { state: "dispatched", tries: 0 }), true);
+    assert.equal(await s.moveRound(roundOf({ state: "published", done: 9 }), { state: "submitted", tries: 1 }), true);
+    // 两个并发退回都读到 tries 0: 只有一个能把次数记上, 另一个拿 false
+    const r2 = roundOf({ n: "2", grant: "g2", meta: null, tries: 1 });
+    assert.equal(await s.moveRound(r2, { state: "dispatched", tries: 0 }), true);
+    assert.equal(await s.moveRound(r2, { state: "dispatched", tries: 0 }), false);
     assert.deepEqual(await s.roundByGrant("g1"), roundOf({ state: "published", done: 9 }));
     assert.deepEqual((await s.openRounds()).map((r) => r.n), ["2"]);
   });

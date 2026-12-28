@@ -22,8 +22,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +56,8 @@ fun MailView(head: String?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val s = remember { MailState(MailApi(context.applicationContext), MailSeen.of(context)) }
     val scope = rememberCoroutineScope()
+    // 邮件设置 (#2284): 页头进; 邮件在插件空间整页时也能改偏好与转发规则
+    var settings by remember { mutableStateOf(false) }
     // 群里来了新信 (head 变了: 聚合卡换新 seq 或原地改了标题, #1594) 或筛选变了就刷新第一页
     LaunchedEffect(head, s.account, s.category, s.vendor, s.query) { s.reload() }
     LaunchedEffect(Unit) { s.loadPrefs() }
@@ -63,7 +68,7 @@ fun MailView(head: String?, modifier: Modifier = Modifier) {
     CompositionLocalProvider(LocalLiuli provides true) {
         Box(modifier.background(c.page)) {
             Column(Modifier.fillMaxSize()) {
-                AccountBar(s)
+                AccountBar(s) { settings = true }
                 SearchPill(s)
                 FilterChips(s)
                 s.error?.let { Text(it, c.danger, 12, Modifier.padding(horizontal = MAIL_PAD.dp, vertical = 4.dp), maxLines = Int.MAX_VALUE) }
@@ -81,10 +86,11 @@ fun MailView(head: String?, modifier: Modifier = Modifier) {
         }
     }
     if (s.sheet) AccountSheet(s) { s.sheet = false }
+    if (settings) MailPrefsSheet(s) { settings = false }
 }
 
 @Composable
-private fun AccountBar(s: MailState) {
+private fun AccountBar(s: MailState, openSettings: () -> Unit) {
     val c = Aioa.colors
     Row(Modifier.fillMaxWidth().padding(start = MAIL_PAD.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.clip(PILL).pressable { s.sheet = true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -94,6 +100,7 @@ private fun AccountBar(s: MailState) {
         }
         Spacer(Modifier.weight(1f))
         TopBarRound("check-check", false) { s.seen.allRead() }
+        TopBarRound("sliders-horizontal", false) { openSettings() }
     }
 }
 

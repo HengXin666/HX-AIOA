@@ -196,16 +196,49 @@ export const AOP_POINTS_FLOW = {
     core: "core:no-post (server/src/workflow/points.ts prComment)",
     issue: "#769",
   },
-  // 代码托管的 PR 打开 / 合入 / 关掉: users 是收这个仓库事件的账号; cards 是改了几张卡
+  // 以 uid 的代码托管授权读 PR (#2273): meta 是标题正文与两端提交, files 是每个文件的补丁; 给了 base 时按 base...head 比 (钉住这一轮看的提交), truncated 为文件太多只读了前面一段
+  "vcs.pr.read": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), repo: ctx("string"), number: ctx("number"), base: ctx("string?"), head: ctx("string") },
+    output: { meta: scalar("VcsPrMeta | null"), files: list("VcsPrFile[]"), truncated: scalar("boolean") },
+    core: "core:no-read (server/src/vcs/pr-read.ts prRead)",
+    issue: "#2273",
+  },
+  // 以 uid 的代码托管授权读仓库里某个提交的一个文件 (#2273): text 是原文, 读不到或太大没有
+  "vcs.pr.file.read": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), repo: ctx("string"), ref: ctx("string"), path: ctx("string") },
+    output: { text: scalar("string?") },
+    core: "core:no-read (server/src/vcs/pr-read.ts prFileRead)",
+    issue: "#2273",
+  },
+  // 代码托管的 PR 打开 / 推了新提交 (synced, #2273) / 重开 / 合入 / 关掉: users 是收这个仓库事件的账号; head / base 是提交 sha, baseRef 是目标分支, author 是 PR 作者; cards 是改了几张卡
   "vcs.pr.event": {
     run: "server",
     sync: false,
     subject: "deploy",
     reach: REACH_DEPLOY,
-    input: { users: ctx("string[]"), repo: ctx("string"), action: ctx("\"opened\" | \"merged\" | \"closed\""), number: ctx("number"), url: ctx("string"), title: ctx("string"), body: ctx("string"), branch: ctx("string"), at: ctx("number") },
+    input: { users: ctx("string[]"), repo: ctx("string"), action: ctx("\"opened\" | \"synced\" | \"reopened\" | \"merged\" | \"closed\""), number: ctx("number"), url: ctx("string"), title: ctx("string"), body: ctx("string"), branch: ctx("string"), head: ctx("string"), base: ctx("string"), baseRef: ctx("string"), draft: ctx("boolean"), author: ctx("string"), at: ctx("number") },
     output: { cards: scalar("number") },
     core: "core:no-change (server/src/ctx/grant-points.ts prEvent)",
     issue: "#612",
+  },
+  // PR 行评新建 / 改了, 讨论串已解决 / 重开 (#2273): root 是串第一条评论的 id, thread 是串的 GraphQL id (只有串事件带), comment / replyTo / body / author 只有评论事件带; handled 是有没有人认这个串
+  "vcs.pr.thread": {
+    run: "server",
+    sync: false,
+    subject: "deploy",
+    reach: REACH_DEPLOY,
+    input: { users: ctx("string[]"), repo: ctx("string"), number: ctx("number"), action: ctx("\"created\" | \"edited\" | \"resolved\" | \"unresolved\""), thread: ctx("string?"), root: ctx("number"), comment: ctx("number?"), replyTo: ctx("number?"), path: ctx("string"), line: ctx("number?"), side: ctx("\"LEFT\" | \"RIGHT\"?"), body: ctx("string?"), author: ctx("string?"), resolved: ctx("boolean?"), sender: ctx("string"), prAuthor: ctx("string"), at: ctx("number") },
+    output: { handled: scalar("boolean") },
+    core: "core:unhandled (server/src/github/vcs-points.ts emitThread)",
+    issue: "#2273",
   },
   // 这个账号的代码托管数据有没有别处 (VPS 上的 hxoad) 新鲜地镜像着 (#1405 P3): fresh 时 CF 的定时同步可以跳过; at 是镜像上次拉取的时刻
   "vcs.mirror.fresh": {

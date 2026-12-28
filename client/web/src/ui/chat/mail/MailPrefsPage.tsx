@@ -6,9 +6,13 @@ import { Forward, ImageIcon, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { kitToast } from "../../kit/feedback";
 import { chats, titleOf } from "../../../core/chats";
-import { loadMailDests, loadMailPrefs, loadMailRules, saveMailPrefs, saveMailRules } from "../../../core/mail-prefs";
+import { addMailDest, loadMailDests, loadMailPrefs, loadMailRules, saveMailPrefs, saveMailRules } from "../../../core/mail-prefs";
 import { KitBlock, KitQuiet, KitRow, KitRowGroup, KitLoading, KitNameDialog } from "../../kit";
 import { PickChat } from "./MailDetail";
+import { PageHeader } from "../../kit/Panes";
+import { INFO_TITLE } from "../info/model";
+
+export const TXT_MAIL_PREFS = INFO_TITLE.mail;
 
 // 邮件会话设置 (#416, 对照安卓 MailPrefsSheet): 远程图片默认策略与按发件人的偏好, 自动转发规则 (条件全满足就转进群或转到邮箱); 规则与发件人偏好在安卓邮件详情里加, 这里看, 开关, 改目标, 删
 const err = (e: unknown) => kitToast.error(e instanceof Error ? e.message : String(e));
@@ -21,6 +25,8 @@ const nameOf = (ch: string) => {
 };
 
 const MAX_ADDR = 254;
+type PickKind = "chat" | "email" | "add";
+const addrOk = (v: string) => (isMailAddr(v.trim().toLowerCase()) ? null : "邮箱地址不合法");
 const targetText = (t: MailTarget) => ("email" in t ? `转到 ${t.email}` : `转进 ${nameOf(t.chat)}`);
 
 /** 一条规则的条件, 合成一行。 */
@@ -92,7 +98,7 @@ function PrefsBlock() {
 }
 
 /** 一条规则的目标: 当前目标, CF 里的目标邮箱 (待验证的不能选), 换群, 手填邮箱, 命中后停。 */
-function TargetMenu({ r, dests, onTarget, onStop, onPick }: { r: MailRule; dests: MailDest[]; onTarget: (t: MailTarget) => void; onStop: (v: boolean) => void; onPick: (kind: "chat" | "email") => void }) {
+function TargetMenu({ r, dests, onTarget, onStop, onPick }: { r: MailRule; dests: MailDest[]; onTarget: (t: MailTarget) => void; onStop: (v: boolean) => void; onPick: (kind: PickKind) => void }) {
   const cur = mailTargetKey(r.target);
   const listed = dests.some((d) => mailTargetKey({ email: d.email }) === cur);
   return (
@@ -108,6 +114,7 @@ function TargetMenu({ r, dests, onTarget, onStop, onPick }: { r: MailRule; dests
       </DropdownMenuRadioGroup>
       <DropdownMenuItem onSelect={() => onPick("chat")}>换一个群...</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => onPick("email")}>手填已验证的邮箱...</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onPick("add")}>添加转发邮箱...</DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuCheckboxItem checked={r.stop} onCheckedChange={(v) => onStop(v === true)}>
         命中后不再看后面的规则
@@ -119,7 +126,7 @@ function TargetMenu({ r, dests, onTarget, onStop, onPick }: { r: MailRule; dests
 function RulesBlock() {
   const [rules, setRules] = useState<MailRule[] | null>(null);
   const [dests, setDests] = useState<MailDests>({ dests: [] });
-  const [pick, setPick] = useState<{ id: string; kind: "chat" | "email" } | null>(null);
+  const [pick, setPick] = useState<{ id: string; kind: PickKind } | null>(null);
   useEffect(() => void loadMailRules().then(setRules, err), []);
   useEffect(() => void loadMailDests().then(setDests, (e: unknown) => setDests({ dests: [], error: e instanceof Error ? e.message : String(e) })), []);
   const save = async (next: MailRule[]) => {
@@ -169,8 +176,23 @@ function RulesBlock() {
         description="填在 CF 后台验证过的地址, 没验证的转不出去"
         placeholder="name@example.com"
         maxLength={MAX_ADDR}
-        validate={(v) => (isMailAddr(v.trim().toLowerCase()) ? null : "邮箱地址不合法")}
+        validate={addrOk}
         onSubmit={(v) => pick && patch(pick.id, { target: { email: v.trim().toLowerCase() } })}
+      />
+      <KitNameDialog
+        open={pick?.kind === "add"}
+        onClose={() => setPick(null)}
+        title="添加转发邮箱"
+        confirm="添加"
+        description="CF 会给这个地址发验证信, 对方点了链接后才能选"
+        placeholder="name@example.com"
+        maxLength={MAX_ADDR}
+        validate={addrOk}
+        onSubmit={async (v) => {
+          const email = v.trim().toLowerCase();
+          setDests(await addMailDest(email));
+          kitToast.success(`已添加 ${email}, 待验证`);
+        }}
       />
     </KitBlock>
   );
@@ -183,5 +205,19 @@ export function MailPrefsPage() {
       <PrefsBlock />
       <RulesBlock />
     </>
+  );
+}
+
+/** 邮件页页头进的设置页 (#2284): 邮件在插件空间整页时群信息页进不去, 从这里改偏好与规则。 */
+export function MailPrefsPane({ back }: { back: () => void }) {
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <PageHeader title={TXT_MAIL_PREFS} back={back} />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-4 pb-8">
+          <MailPrefsPage />
+        </div>
+      </div>
+    </div>
   );
 }

@@ -86,7 +86,8 @@ fun MailPrefsSheet(s: MailState, close: () -> Unit) {
                     Switch(r.on, { on -> scope.launch { s.saveRules(s.rules.map { if (it.id == r.id) it.copy(on = on) else it }) } })
                     Icon("trash-2", c.textSecondary, 18.dp, Modifier.padding(start = 10.dp).clip(RoundedCornerShape(AioaShape.tag)).kitClickable { scope.launch { s.saveRules(s.rules.filter { it.id != r.id }) } })
                 }
-                if (editing == r.id) RuleTarget(r, dests, chats) { next -> scope.launch { s.saveRules(s.rules.map { if (it.id == r.id) next else it }) } }
+                val addDest = { addr: String -> scope.launch { s.api.addDest(addr).onSuccess { dests = it }.onFailure { dests = dests.copy(error = it.message) } }; Unit }
+                if (editing == r.id) RuleTarget(r, dests, chats, addDest) { next -> scope.launch { s.saveRules(s.rules.map { if (it.id == r.id) next else it }) } }
             }
         }
     }
@@ -94,7 +95,7 @@ fun MailPrefsSheet(s: MailState, close: () -> Unit) {
 
 /** 一条规则的目标: 群或邮箱二选一 (邮箱从 CF 里已验证的选, 或手填), 命中后停。 */
 @Composable
-private fun RuleTarget(r: MailRule, dests: MailDests, chats: List<ChatMeta>, save: (MailRule) -> Unit) {
+private fun RuleTarget(r: MailRule, dests: MailDests, chats: List<ChatMeta>, addDest: (String) -> Unit, save: (MailRule) -> Unit) {
     var email by remember(r.id) { mutableStateOf(r.email != null) }
     var typed by remember(r.id) { mutableStateOf("") }
     val addr = typed.trim().lowercase()
@@ -109,6 +110,7 @@ private fun RuleTarget(r: MailRule, dests: MailDests, chats: List<ChatMeta>, sav
             dests.dests.forEach { d -> SheetRow("mail", d.email, if (d.verified) null else "待验证, 还转不出去", checked = r.email == d.email) { if (d.verified) save(r.withEmail(d.email)) } }
             Field(typed, { typed = it }, Modifier.padding(PAD.dp, 4.dp).fillMaxWidth(), label = "手填已验证的邮箱", placeholder = "name@example.com", error = if (addr.isNotEmpty() && !isMailAddr(addr)) "邮箱地址不合法" else "")
             if (isMailAddr(addr)) SheetRow("check", "转到 $addr") { save(r.withEmail(addr)) }
+            if (isMailAddr(addr) && dests.dests.none { it.email == addr }) SheetRow("plus", "添加 $addr 为转发邮箱", "CF 会发验证信, 点了链接才转得出去") { addDest(addr) }
         }
         SwitchRow("命中后不再看后面的规则", r.stop) { save(r.copy(stop = it)) }
     }

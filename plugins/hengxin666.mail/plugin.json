@@ -2,7 +2,7 @@
   "id": "hengxin666.mail",
   "name": "邮件",
   "summary": "邮件群的列表索引, 按厂商 / 账号 / 分类筛选计数, 显示偏好与自动转发规则; 索引放临时邮箱的 D1, 不占 Hub 的写额度。收信, 验证码提取, 冒充判断与推送在内核, 停用后照常收信, 只是邮件页没有列表与筛选。",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "icon": "mail",
   "category": [
     "工具",
@@ -26,10 +26,13 @@
     "data": "own"
   },
   "engines": {
-    "aioa": "^2"
+    "aioa": "^2",
+    "android": ">=1150",
+    "web": ">=1140"
   },
   "clients": [
-    "*"
+    "android",
+    "web"
   ],
   "permissions": [
     "net:www.google.com",
@@ -115,6 +118,35 @@
             "id"
           ]
         }
+      }
+    ],
+    "widgets": [
+      {
+        "id": "hengxin666.mail.main",
+        "title": "邮件",
+        "panel": {
+          "id": "main",
+          "title": "邮件",
+          "icon": "mail",
+          "size": "full",
+          "refresh": {
+            "mode": "push"
+          },
+          "items": [
+            {
+              "id": "mail",
+              "type": "list"
+            }
+          ]
+        }
+      }
+    ],
+    "mounts": [
+      {
+        "id": "hengxin666.mail.space",
+        "slot": "space.page",
+        "host": "mail.space",
+        "title": "邮件"
       }
     ]
   }

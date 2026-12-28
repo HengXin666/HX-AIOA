@@ -914,12 +914,21 @@
     "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/groupinfo/AgentReplaceView.kt": "ui.chat.agent.replace",
     "client/android/app/src/main/java/com/hengxin/aioa/ui/ctx/AgentReplace.kt": "ui.chat.agent.replace",
     "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/GroupRoomCtxSheets.kt": "ui.chat.agent.replace",
-    "client/web/src/ui/chat/info/file-icon-shim.tsx": "ui.chat.info.files",
     "protocol/src/v1/codereview.ts": "写死: 代码评审插件 id 常量与数据形状 (#2273), 纯类型与常量无行为",
     "server/src/codereview/store.ts": "写死: 代码评审插件的存储接口 ReviewStore (#2273), 只有类型; 行为切点 codereview.* 在后续切片登记",
     "server/src/codereview/schema.ts": "写死: 代码评审插件自己 D1 (REVIEW_DB) 的建表语句 (#2273), 只在插件 schema 钩子里执行",
     "server/src/codereview/d1-store.ts": "写死: 代码评审插件在自己 D1 (REVIEW_DB) 上的条件读写 (#2273), 只经插件服务调用, 不与别的库共用",
-    "server/src/codereview/plugin.ts": "写死: 代码评审插件骨架 (#2273), 只建存储与没绑 REVIEW_DB 时停开新轮; 切面与 codereview.* 切点在后续切片"
+    "server/src/codereview/plugin.ts": "写死: 代码评审插件骨架 (#2273), 只建存储与没绑 REVIEW_DB 时停开新轮; 切面与 codereview.* 切点在后续切片",
+    "protocol/src/v1/aop-points-codereview.ts": "codereview.finding.gate",
+    "protocol/src/v1/codereview-submit.ts": "写死: 代码评审 submit 入参的形状校验与每轮预算表 (#2273), 纯函数; 是否收下走切点 codereview.finding.gate, 动作外层 plugin.action.run",
+    "protocol/src/v1/vcs-pr.ts": "写死: 切点 vcs.pr.read / vcs.pr.file.read 结果的纯类型 (#2273), 无行为",
+    "server/src/codereview/actions.ts": "plugin.action.run",
+    "server/src/codereview/card.ts": "plugin.action.run",
+    "server/src/codereview/constants.ts": "写死: 代码评审动作的上限与报错文字 (#2273), 无行为; 动作结果经 plugin.action.run 可改",
+    "server/src/codereview/points.ts": "codereview.finding.gate",
+    "server/src/ctx/grant-actions.ts": "写死: 颁令牌时核对写动作只能是发起插件自己清单里的 (#2273), 是安全边界不给切面放宽; 颁发本身仍走 agent.grant.issue",
+    "server/src/gh/pr-read.ts": "vcs.pr.read",
+    "server/src/vcs/pr-read.ts": "vcs.pr.read"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",

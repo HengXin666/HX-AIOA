@@ -10,8 +10,7 @@ import { shortTime } from "../../ChatList";
 import { KitCopy, KitError, KitLoading, KitNotice, KitQuiet, KitSegment } from "../../kit";
 import { sizeText } from "../../MessageParts";
 import { contextDirSub, useContextView } from "./context";
-// TODO(#2267): 换成 @hx/ui/ui/file-icon
-import { FileIcon } from "./file-icon-shim";
+import { FileIcon } from "@hx/ui/ui/file-icon";
 import { FileSheet, NewFileSheet } from "./space-sheet";
 import {
   countOf,

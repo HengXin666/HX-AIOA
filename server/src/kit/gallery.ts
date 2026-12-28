@@ -261,6 +261,9 @@ export function renderGallery(now = Date.now()): PluginView {
 }
 
 /** 示例动作: 不改任何数据, 只回一句提示 (表单把填的值带回来)。 */
+// 示例按钮都发 demo, 迭代看板的三个操作照看板件的写法各发自己的
+export const GALLERY_CALLS = ["demo", "check", "open", "move"] as const;
+
 export function actGallery(call: string, args: Record<string, unknown>): { toast: string } {
   const what = typeof args.what === "string" ? args.what : call;
   const filled = Object.entries(args).filter(([k]) => k !== "what").map(([k, v]) => `${k}=${String(v)}`);
