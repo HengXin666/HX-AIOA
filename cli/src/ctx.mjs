@@ -19,6 +19,7 @@ import { VOTE_USAGE, vote } from "./ctx-vote.mjs";
 import { EDIT_USAGE, edit, pathCtxEdit } from "./ctx-edit.mjs";
 import { PIN_USAGE, pin, pins, unpin } from "./ctx-pin.mjs";
 import { CONTEXT_USAGE, context, contextPrefix, ctxRoute } from "./ctx-context.mjs";
+import { SPACE_SUB, SPACE_USAGE, ctxSpaceRoute, spacePrefix } from "./ctx-space.mjs";
 import { BOARD_USAGE, board } from "./ctx-board.mjs";
 import { TODOS_USAGE, todos, todosQuery, todosText } from "./ctx-todos.mjs";
 import { CF_USAGE, cf } from "./ctx-cf.mjs";
@@ -69,8 +70,8 @@ const USAGE = `用法:
   hxaioa ctx read <群> [--around seq|时间] [--before n] [--after n] [--limit n]
   hxaioa ctx thread <seq> [--around n] | bundle <seq>
   hxaioa ctx search <关键词> [--room 群] [--from 名字] [--has file] [--after 时间] [--before 时间] [--limit n]
-  hxaioa ctx listen [--follow] [--exec 命令] [--timeout 秒] [--poll [--wait 秒]] [--no-context]
-                                   触发包首部有 shared= (群里写过共享上下文, #2172) 时交出前自动装载并回执, 装载结果前置在包前; --no-context 关掉
+  hxaioa ctx listen [--follow] [--exec 命令] [--timeout 秒] [--poll [--wait 秒]] [--no-context] [--no-space]
+                                   触发包首部有 shared= (群里写过共享上下文, #2172) 时交出前自动装载并回执, 装载结果前置在包前; --no-context 关掉; 有 files= (作用域文件, #2263) 且与本地不同时先同步到 .hx-aioa/files/<群>, 前置一行摘要; --no-space 关掉
                                    --follow (0.9.29 起, #1166): 常驻, 一条连接依次交出每条触发 (打印或 --exec, 命令非 0 只记一行接着等), 不用 while 循环反复建连
   hxaioa ctx watch [--mention-only] [--room 群[,群]] [--topic id[,id]] [--from 名字[,名字]] [--kind text[,file,op_state]] [--cursor n] [--exec 命令] [--poll [--wait 秒]] [--timeout 秒]
                                    全局消息流 (#1033): 常驻一条连接收令牌可读的所有群, 一行一条 NDJSON
@@ -95,7 +96,7 @@ const USAGE = `用法:
                                    某个文件失败只报它 (stderr, 退出码 1), 其余照发; 上限与存哪由服务端定
 ${FILE_USAGE}\n${REACT_USAGE}
 ${VOTE_USAGE}\n${EDIT_USAGE}
-${PIN_USAGE}\n${CONTEXT_USAGE}
+${PIN_USAGE}\n${CONTEXT_USAGE}\n${SPACE_USAGE}
 ${BOARD_USAGE}\n${TODOS_USAGE}\n${CF_USAGE}
 ${LEGACY_USAGE}\n${IDLE_USAGE}
   hxaioa ctx topics <群> [--all]      本群议题: 进行中在前, 按最近动静从新到旧
@@ -421,12 +422,12 @@ const SUB = {
   cf: (p, v, args) => cf(call, ready(p), v, args),
   // 取群里的图片与文件 (#1047)
   file: (p, v, args) => file(call, ready(p), v, args),
-  ...Object.fromEntries(Object.entries({ ...DISPATCH_SUB, ...BRIDGES_SUB, ...RECEIPTS_SUB, ...IDLE_SUB, ...SWAP_SUB, ...POOL_SUB, ...LEGACY_SUB }).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
+  ...Object.fromEntries(Object.entries({ ...DISPATCH_SUB, ...BRIDGES_SUB, ...RECEIPTS_SUB, ...IDLE_SUB, ...SWAP_SUB, ...POOL_SUB, ...LEGACY_SUB, ...SPACE_SUB }).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
   mcp: (p) => mcp(ready(p)),
   await: (p, v, args) => awaitReply(ready(p), v, args),
   sub: (p, v, args) => subscribe(ready(p), v, args),
   watch: (p, v) => streamWatch(p, v, { get, ready, saved: () => progressOf(p.name).watchCursor, save: (watchCursor) => saveCtxState(p.name, { watchCursor }) }),
-  listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => (saveCtxState(p.name, { cursor, ...(trigger ? { trigger } : {}) }), healLogin(p) && note(`自检 (#30999): ${ctxPath} 档 ${p.name} 的令牌被冲掉了, 已用本次启动时的令牌写回`)), context: (room, stamp) => contextPrefix(ctxRoute(call, ready(p), room), room, p.name, stamp) }),
+  listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => (saveCtxState(p.name, { cursor, ...(trigger ? { trigger } : {}) }), healLogin(p) && note(`自检 (#30999): ${ctxPath} 档 ${p.name} 的令牌被冲掉了, 已用本次启动时的令牌写回`)), context: (room, stamp) => contextPrefix(ctxRoute(call, ready(p), room), room, p.name, stamp), space: (room, stamp) => spacePrefix(ctxSpaceRoute(call, ready(p), room), room, stamp) }),
 };
 
 /** ctx 下的全部子命令名, 单测拿它对照 USAGE 与 docs/client/cli.md (漏写即红)。 */

@@ -629,6 +629,7 @@
     "server/src/msg-pin/api.ts": "msg.pin.allow",
     "cli/src/ctx-pin.mjs": "写死: CLI 群内消息置顶 (#1033 片7) 只照服务端接口置顶 / 取消 / 列并打印, 不在本地判权; 谁能置顶由服务端切点 msg.pin.allow 定",
     "cli/src/ctx-context.mjs": "写死: CLI 共享上下文 (#2127) 只照服务端接口取正文, 本地做增删行与回执, 不判权; 谁能改由服务端切点 context.write.allow 定",
+    "cli/src/ctx-space.mjs": "写死: CLI 作用域文件 (#2263) 只照服务端给的合成树落盘与写回, 本地只比指纹与链 skills, 不判权; 谁能写由服务端切点 files.write.allow 定",
     "protocol/src/v1/aop-points-context.ts": "context.write.allow",
     "protocol/src/v1/inherit.ts": "写死: 通用继承合成 (#2127) 是纯函数 (近层覆盖远层, 远层锁定下层只读), 谁能改哪层走切点 context.write.allow",
     "protocol/src/v1/shared-context.ts": "写死: 共享上下文 (#2127) 的契约, 分节与增删行纯函数; 判权走切点 context.write.allow, 子页切点 ui.chat.info.context",

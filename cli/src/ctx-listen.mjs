@@ -1,6 +1,7 @@
 // hxaioa ctx listen (#321): 默认走服务端休眠 WS, 连不上退回长轮询; --exec 期间在群里显示 "处理中"
 import { spawn } from "node:child_process";
 import { stampOf } from "./ctx-context.mjs";
+import { filesStampOf } from "./ctx-space.mjs";
 import { ApiError, call, headers } from "./http.mjs";
 import { link, pollLoop } from "./stream-link.mjs";
 import { PATH_CTX, PATH_CTX_WORKING } from "./paths.gen.mjs";
@@ -160,14 +161,24 @@ async function wsTimeout(p, v, st, io) {
   return EXIT_TIMEOUT;
 }
 
-/** 交出前自动装载共享上下文 (#2172): 文本包首部有 shared= 戳才装, 结果前置在包前; --json 与 --no-context 不动。 */
+/** 交出前自动装载 (#2172 #2263): 首部 files= 戳与本地不同先同步作用域文件, shared= 戳装共享上下文, 结果前置在包前; --json 只同步不前置, --no-space / --no-context 各关一项。 */
 async function withContext(v, io, hit) {
-  if (v.json || v["no-context"] || !hit.room || !io.context) return hit;
-  const head = hit.input.split("\n## ")[0];
-  const stamp = stampOf(head);
-  if (!stamp) return hit;
-  const pre = await io.context(hit.room, stamp);
+  if (!hit.room) return hit;
+  const head = v.json ? parseJson(hit.input) : hit.input.split("\n## ")[0];
+  const files = !v["no-space"] && io.space ? filesStampOf(head) : null;
+  const space = files ? await io.space(hit.room, files) : "";
+  if (v.json) return hit;
+  const stamp = !v["no-context"] && io.context ? stampOf(head) : null;
+  const pre = [space, stamp ? await io.context(hit.room, stamp) : ""].filter(Boolean).join("\n\n");
   return pre ? { ...hit, input: `${pre}\n\n${hit.input}` } : hit;
+}
+
+function parseJson(s) {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return null;
+  }
 }
 
 /** 常驻时交出一条: 打印或跑 --exec; 命令失败只记一行, 游标照样推进 (同 ctx sub --follow)。 */
