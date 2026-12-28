@@ -33,6 +33,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -93,15 +94,19 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
     fun act(plugin: String, view: String, a: PvAction, form: Map<String, Any>?, q: Map<String, String> = emptyMap(), go: (String) -> Unit = {}, done: (Boolean) -> Unit) {
         val k = key(plugin, view, q)
         scope.launch(Dispatchers.IO) {
-            val r = Api.call(context, "POST", listOf(Constants.PLUGIN_VIEW_API, plugin, view), PvJson.actBody(a, form), q)
+            val r = Api.call(context, "POST", listOf(Constants.PLUGIN_VIEW_API, plugin, view), PvJson.actBody(a, form), q + (Constants.QUERY_VIEW_PATCH to Constants.VIEW_PATCH_ON))
             val v = r.body?.optJSONObject("view")?.let { runCatching { PvJson.view(it) }.getOrNull() }
+            val ops = r.body?.optJSONArray("patch")?.takeIf { v == null && it.length() > 0 }
             withContext(Dispatchers.Main) {
                 // 动作回了 copy (如连接提示): 放进剪贴板, 提示照常显示 (#216)
                 r.body?.optString("copy")?.ifEmpty { null }?.let { text ->
                     clipWrite(context, text)
                 }
                 val cur = slots[k] ?: PvSlot()
-                slots[k] = cur.copy(view = v ?: cur.view, note = r.error ?: r.body?.optString("toast")?.ifEmpty { null })
+                // patch (协议 ViewReply.patch): 只换同 key 的节点, 界面不重载, 滚动与展开都留着; 换不上 (找不到 key, 没有来源) 退回重取
+                val patched = ops?.let { o -> (cur.view?.src as? JSONObject)?.let { runCatching { PvJson.patch(it, o)?.let(PvJson::view) }.getOrNull() } }
+                slots[k] = cur.copy(view = v ?: patched ?: cur.view, note = r.error ?: r.body?.optString("toast")?.ifEmpty { null })
+                if (ops != null && patched == null) load(plugin, view, q)
                 done(r.error == null)
                 r.body?.optString("go")?.ifEmpty { null }?.let(go)
             }

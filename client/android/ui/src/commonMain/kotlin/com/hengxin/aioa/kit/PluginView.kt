@@ -4,7 +4,7 @@ import com.hengxin.hxui.*
 
 // 插件界面 (plugin-view v1.1, #209 #214) 的数据模型: 与 protocol/src/v1/plugin-view.ts 一一对应, App 从 JSON 解析成它, 这里只管画
 data class PvTime(val at: Long, val fmt: String, val label: String? = null)
-// menu: 点按弹出下拉, 不执行 call; yes: 确认键文字; alt: 确认框第二个选项 (#2204, 协议 plugin-view-ext.ts)
+// menu: 点按弹出下拉, 不执行 call; yes: 确认键文字; alt: 确认框第二个选项 (#2204, 协议 plugin-view-ext.ts); pending: 点下到回包前按钮上的乐观文案
 data class PvAction(
     val call: String,
     val label: String,
@@ -15,6 +15,7 @@ data class PvAction(
     val menu: List<PvAction> = emptyList(),
     val yes: String? = null,
     val alt: PvAction? = null,
+    val pending: String? = null,
 )
 data class PvCell(val label: String, val value: String? = null, val time: PvTime? = null, val tone: String? = null)
 data class PvBadge(val text: String, val tone: String? = null, val live: Boolean = false)
@@ -85,7 +86,7 @@ data class PvGridCell(val id: String, val label: String, val on: Boolean = false
 data class PvPosterProgress(val i: Int, val n: Int? = null, val label: String? = null, val atCover: Boolean = false)
 /** 海报左上状态标签 (#2204): 深灰底白字, on 时字用主色。 */
 data class PvPosterTag(val text: String, val on: Boolean = false)
-// 第二版 (#2204): tag 左上状态标签, corner 右上等宽角标, tags 卡下 #标签, hint 卡下带色点的提示
+// 第二版 (#2204): tag 左上状态标签, corner 右上等宽角标, tags 卡下 #标签, hint 卡下带色点的提示; menu 长按弹出, 执行时 args 带 poster: 海报 id
 data class PvPoster(
     val id: String,
     val title: String,
@@ -100,6 +101,7 @@ data class PvPoster(
     val corner: String? = null,
     val tags: List<String> = emptyList(),
     val hint: PvBadge? = null,
+    val menu: List<PvAction> = emptyList(),
 )
 data class PvTab(val id: String, val title: String, val badge: String? = null, val nodes: List<PvNode> = emptyList())
 data class PvTreeNode(
@@ -167,7 +169,10 @@ sealed interface PvNode {
 /** 1.2: 界面最重点的几个数字, 铃铛数据道的单行小看板读它 (#431)。 */
 data class PvKpi(val label: String, val value: String? = null, val time: PvTime? = null, val tone: String? = null, val delta: PvBadge? = null, val spark: List<Float> = emptyList())
 
-data class PluginView(val title: String?, val nodes: List<PvNode>, val refreshData: Boolean = false, val everySec: Int? = null, val kpi: List<PvKpi> = emptyList(), val accent: String? = null)
+data class PluginView(val title: String?, val nodes: List<PvNode>, val refreshData: Boolean = false, val everySec: Int? = null, val kpi: List<PvKpi> = emptyList(), val accent: String? = null) {
+    /** 解析来源 (宿主的 JSON): 回包的 patch 在它上面按 key 换节点再重解析; 不参与相等比较, copy 后为空 (宿主退回重取)。 */
+    var src: Any? = null
+}
 
 /** 渲染器要宿主给的: 现在时刻, 本地时间格式 (clock / date / datetime), 执行动作 (回调是否成功), 打开链接。 */
 interface PvHost {

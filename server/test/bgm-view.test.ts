@@ -128,7 +128,7 @@ test("bgm 引导页: 连接并验证成功直达追番主页, 令牌在任何界
   assert.equal(ok.toast, "已连接 loli");
   expectView(ok.view, { slot: "space.panel" });
   const tabs = ok.view.nodes[0]!;
-  assert.ok(tabs.t === "tabs" && tabs.items[0]!.title === "追番", "第 ③ 步: 直接进追番主页");
+  assert.ok(tabs.t === "tabs" && tabs.items[0]!.title === "在看", "第 ③ 步: 直接进追番主页 (在看页签)");
   const views = [ok, await renderPage(svc, U, NOW), await renderToday(svc, U, NOW), await actPage(svc, U, "repat", {})];
   for (const x of views) assert.ok(!JSON.stringify(x).includes(PAT), "令牌不回显");
 });
@@ -157,8 +157,8 @@ test("bgm 界面 (#2204): 在看海报按图例, 状态标签, 右上评分, 9 /
   expectView(v, { slot: "space.panel" });
   const tabs = v.nodes[0]!;
   assert.ok(tabs.t === "tabs");
-  assert.deepEqual(tabs.items.map((t) => t.title), ["追番", "收藏", "放送", "发现", "我的"]);
-  const chase = tabOf(v, "追番");
+  assert.deepEqual(tabs.items.map((t) => t.title), ["在看", "想看", "看过", "搁置", "抛弃", "放送", "发现", "我的"]);
+  const chase = tabOf(v, "在看");
   const upd = chase[0]!;
   assert.ok(upd.t === "group" && upd.title === "今日更新" && upd.count === "1 部更新 · 1 部待看", "首屏先今日更新 / 待看");
   assert.match(JSON.stringify(upd), /"subtitle":"播到第 12 话 · 落后 8 话"/, "今日更新写播到第几话, 落后几话");
@@ -171,7 +171,9 @@ test("bgm 界面 (#2204): 在看海报按图例, 状态标签, 右上评分, 9 /
   assert.deepEqual(filter.items.map((a) => a.label), ["全部", "#治愈", "#奇幻"]);
   const wall = group.nodes[1]!;
   assert.ok(wall.t === "posters");
-  const [a, b, c] = wall.items;
+  const [full, b, c] = wall.items;
+  const { menu, ...a } = full!;
+  assert.deepEqual(menu?.map((m) => m.label), ["标看过", "搁置", "抛弃", "想看", "取消收藏"], "长按菜单 (在看的卡不列在看)");
   assert.deepEqual(a, {
     id: "1",
     title: "中1",
@@ -183,7 +185,7 @@ test("bgm 界面 (#2204): 在看海报按图例, 状态标签, 右上评分, 9 /
     progress: { i: 4, n: 12, label: "看到", at: "cover" },
     hint: { text: "有新话", tone: "primary", live: true },
     action: { call: "detail", label: "看详情", args: { subject: 1 } },
-    quick: { call: "next", label: "✓ 看完第 5 话", tone: "primary", args: { subject: 1, ep: 5 } },
+    quick: { call: "next", label: "✓ 看完第 5 话", tone: "primary", args: { subject: 1, ep: 5 }, pending: "记下了" },
   });
   assert.equal(b!.hint?.text, "看完了", "集数看满还在在看写看完了");
   assert.deepEqual(b!.tags, ["治愈"], "我打的标签优先");
@@ -201,7 +203,7 @@ test("bgm 界面 (#2204): 点 #标签 只留带这个标签的在看, 再点回�
   const { svc } = setup();
   await actPage(svc, U, "pat", { token: PAT });
   const r = await actPage(svc, U, "wall.tag", { tag: "奇幻" });
-  const group = tabOf(r!.view!, "追番").find((n) => n.t === "group" && n.title === "在看");
+  const group = tabOf(r!.view!, "在看").find((n) => n.t === "group" && n.title === "在看");
   assert.ok(group && group.t === "group");
   assert.equal(group.count, "#奇幻 1 / 3 部");
   const wall = group.nodes[1]!;

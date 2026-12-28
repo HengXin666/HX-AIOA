@@ -2,6 +2,7 @@ package com.hengxin.aioa.ui.pview
 
 import com.hengxin.aioa.kit.PvAction
 import com.hengxin.aioa.kit.PvNode
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -83,5 +84,24 @@ class PvJsonTest {
         assertEquals(mapOf<String, Any>("ep" to 5), items[0].quick?.args)
         assertEquals("确定?", items[0].quick?.confirm)
         assertEquals(null, items[1].quick)
+    }
+
+    // 局部替换 (ViewReply.patch): 同 key 的节点原地换掉, null 删掉, 别的不动; 找不到 key 回 null 让宿主重取
+    @Test
+    fun patch() {
+        val raw = JSONObject("""{"v":1,"nodes":[{"t":"section","title":"在看","nodes":[
+          {"t":"posters","key":"w","items":[{"id":"a","title":"芙莉莲","quick":{"call":"watched","label":"看完第 5 集","pending":"标记中"},
+            "menu":[{"call":"status","label":"搁置","args":{"to":"hold"}}]}]}]},{"t":"text","key":"tip","text":"提示"}]}""")
+        val v = PvJson.view(raw)
+        assertTrue(v.src === raw)
+        val p = ((v.nodes[0] as PvNode.Section).nodes[0] as PvNode.Posters).items[0]
+        assertEquals("标记中", p.quick?.pending)
+        assertEquals("status", p.menu.single().call)
+        val ops = JSONArray("""[{"key":"w","node":{"t":"posters","key":"w","items":[]}},{"key":"tip","node":null}]""")
+        val out = PvJson.view(PvJson.patch(raw, ops)!!)
+        assertEquals(1, out.nodes.size)
+        assertTrue(((out.nodes[0] as PvNode.Section).nodes[0] as PvNode.Posters).items.isEmpty())
+        assertEquals(2, raw.getJSONArray("nodes").length(), "原 JSON 不动")
+        assertEquals(null, PvJson.patch(raw, JSONArray("""[{"key":"nope","node":null}]""")))
     }
 }

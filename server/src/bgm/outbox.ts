@@ -24,7 +24,7 @@ export function outboxText(o: Outbox): string {
 
 /**
  * 一次重试全部待写: 进度走 retryAll, 收藏状态与评价逐条重写; 授权失效 (bad_token) 原样抛给调用方, 待写都留着。
- * 评价的番已取消收藏时 svc.review 会清掉这条并抛 bad_request, 这里吞掉当作已处理。
+ * 就地等写完 (不走后台), 回包报实数; 评价的番已取消收藏时 flushReview 会清掉这条并抛 bad_request, 这里吞掉当作已处理。
  */
 export async function retryOutbox(svc: BgmService, u: string): Promise<{ done: number; left: number; error?: string }> {
   let done = 0;
@@ -34,13 +34,13 @@ export async function retryOutbox(svc: BgmService, u: string): Promise<{ done: n
     else error ??= p.error;
   }
   for (const w of svc.store.wants(u)) {
-    const r = await svc.collect(u, w.subject, w.type);
+    const r = await svc.flushWant(u, w.subject);
     if (r.synced) done++;
     else error ??= r.error;
   }
   for (const d of svc.store.reviews(u)) {
     try {
-      const r = await svc.review(u, d.subject, { rate: d.rate, comment: d.comment, tags: d.tags });
+      const r = await svc.flushReview(u, d.subject);
       if (r.synced) done++;
       else error ??= r.error;
     } catch (e) {

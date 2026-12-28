@@ -65,7 +65,7 @@ test("详情里的关系图谱: 在关联作品之后, 默认收起, 摘要写�
   assert.equal(g.fold, true);
   assert.equal(g.summary, "系列 3 · 主线与番外 1 · 原作与改编 2 · 衍生 1 · 音乐 1 · 游戏 1 · 其他 1");
   const at = r.view.nodes.indexOf(g);
-  assert.ok(r.view.nodes[at - 1]?.t === "group" && (r.view.nodes[at - 1] as { title: string }).title === "关联作品");
+  assert.ok(r.view.nodes[at - 1]?.t === "section" && (r.view.nodes[at - 1] as { title: string }).title === "关联作品");
   const next = await actPage(svc, U, "detail", { subject: 3 });
   assert.match(json(next?.view?.nodes), /葬送的芙莉莲/);
 });

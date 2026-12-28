@@ -1,4 +1,4 @@
-import { MOUNTS_POINT, PATH_PLUGIN_VIEW, PATH_PLUGIN_VIEW_FETCHED, QUERY_SLOT, QUERY_VIEW_NET, VIEW_NET_ON, parseViewFetched, QUERY_SLOT_CTX, VIEWS_POINT, checkPluginView, checkSlotView, checkViewAct, isSlotId, lintPluginView, slotCtx, type PluginView, type ViewActBody, type ViewReply } from "@hx-aioa/protocol";
+import { MOUNTS_POINT, PATH_PLUGIN_VIEW, PATH_PLUGIN_VIEW_FETCHED, QUERY_SLOT, QUERY_VIEW_NET, QUERY_VIEW_PATCH, VIEW_NET_ON, VIEW_PATCH_ON, parseViewFetched, QUERY_SLOT_CTX, VIEWS_POINT, checkPluginView, checkSlotView, checkViewAct, checkViewPatch, isSlotId, lintPluginView, slotCtx, type PluginView, type ViewActBody, type ViewReply } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_NOT_FOUND, GET, POST } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { baseOf } from "../api-chats";
@@ -46,8 +46,17 @@ function checked(t: { uid: string; id: string; view: string; at?: ViewAt }, v: P
   return v;
 }
 
+/** 动作回包: 新界面整份校验, patch 逐个节点校验 (宿主按 key 原地换上)。 */
+function replied(t: { uid: string; id: string; view: string; at?: ViewAt }, r: ViewReply): ViewReply {
+  const errs = r.patch && !r.view ? checkViewPatch(r.patch) : [];
+  if (errs.length) noteView(t.uid, t.id, t.view, errs, []);
+  if (errs.length) throw new ApiFail(500, CODE_BAD_VIEW, `插件 ${t.id} 给的局部替换不合法: ${errs.slice(0, 3).join("; ")}`);
+  return { ...r, ...(r.view ? { view: checked(t, r.view), patch: undefined } : {}) };
+}
+
 // ?net=1 (#1097): 客户端会按界面的 fetch 用用户自己的网络去取
-const clientOf = (c: ReqCtx): ViewClient => ({ net: c.url.searchParams.get(QUERY_VIEW_NET) === VIEW_NET_ON, base: baseOf(c.url) });
+// ?patch=1 (#2283): 客户端认得回包的 patch, 不带就回整份界面
+const clientOf = (c: ReqCtx): ViewClient => ({ net: c.url.searchParams.get(QUERY_VIEW_NET) === VIEW_NET_ON, patch: c.url.searchParams.get(QUERY_VIEW_PATCH) === VIEW_PATCH_ON, base: baseOf(c.url) });
 
 async function getView(c: ReqCtx): Promise<Response> {
   const t = target(c);
@@ -69,7 +78,7 @@ async function act(c: ReqCtx): Promise<Response> {
   const err = checkViewAct(body);
   if (err) throw new ApiFail(400, CODE_BAD_REQUEST, err);
   const r = await c.core.l2a.act(t.id, t.view, t.uid, body!.call, { ...(body!.form ?? {}), ...(body!.args ?? {}) }, t.at, clientOf(c));
-  return json({ ...r, ...(r.view ? { view: checked(t, r.view) } : {}) } satisfies ViewReply);
+  return json(replied(t, r));
 }
 
 export const VIEW_ROUTES: Route[] = [route(GET, PATH_PLUGIN_VIEW, ROOM, getView), route(POST, PATH_PLUGIN_VIEW, ROOM, act), route(POST, PATH_PLUGIN_VIEW_FETCHED, ROOM, fetched)];

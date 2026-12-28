@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkPluginView, MAX_VIEW_TEXT, type PluginView, type ViewReply } from "@hx-aioa/protocol";
+import { checkPluginView, checkViewPatch, MAX_VIEW_TEXT, type PluginView, type ViewReply } from "@hx-aioa/protocol";
 import { memSql } from "./sql";
 
 const { BgmClient } = await import("../src/bgm/client");
@@ -8,6 +8,7 @@ const { BgmService } = await import("../src/bgm/service");
 const { BgmStore } = await import("../src/bgm/store");
 const { actPage, renderPage } = await import("../src/bgm/view");
 const { expectView } = await import("./expect-view");
+const { ui } = await import("../src/plugins/sdk/view");
 
 const U = "u-owner";
 const PAT = "pat-secret-123";
@@ -56,6 +57,13 @@ const viewOf = (r: ViewReply | void): PluginView => {
   return r.view;
 };
 const json = (v: PluginView) => JSON.stringify(v.nodes);
+/** 局部替换的回包 (#2204): 没有整页, 只有带键的块, 拼成一页校验。 */
+const patchOf = (r: ViewReply | void) => {
+  assert.ok(r && r.patch && !r.view, "回包是局部替换, 不是整页");
+  assert.deepEqual(checkViewPatch(r.patch), []);
+  expectView(ui.view(r.patch.map((p) => p.node!)), { slot: "space.panel" });
+  return JSON.stringify(r.patch);
+};
 const open = async (svc: InstanceType<typeof BgmService>) => viewOf(await actPage(svc, U, "detail", { subject: 7 }));
 
 test("bgm 详情: 搜索结果的海报点开是详情, 大封面, 中文名与原名, 评分人数, 排名, 集数, 放送日, 简介", async () => {
@@ -91,9 +99,10 @@ test("bgm 详情: 加入在看写回 bgm, 我的状态立刻变成在看, 在看
   const r = await actPage(svc, U, "collect", { subject: 7, type: 3 });
   assert.equal(r?.toast, "已改成在看");
   assert.deepEqual(bgm.state.posts, [{ subject: "7", type: 3 }]);
-  const after = json(viewOf(r));
+  const after = patchOf(r);
+  assert.deepEqual(r?.patch?.map((p) => p.key), ["track", "rate"], "改状态只换我的状态与评价两块 (测试里没挂集数格)");
   assert.match(after, /"call":"status","label":"● 在看 ▾"/);
-  assert.match(after, /看到 0 \/ 28 话/);
+  assert.match(after, /看到第 0 \/ 28 话/);
   assert.equal(svc.store.wants(U).length, 0);
 });
 
@@ -126,7 +135,7 @@ test("bgm 详情: bgm 写不上时状态留在本地, 详情顶部待写回条�
   bgm.state.mode = "fail";
   const r = await actPage(svc, U, "collect", { subject: 7, type: 1 });
   assert.match(r?.toast ?? "", /先记在本地/);
-  const v = json(viewOf(r));
+  const v = patchOf(r);
   assert.match(v, /\\"想看\\" 先记在本地, 还没写回 bgm.tv/);
   assert.match(v, /"call":"collect","label":"重试写回","args":\{"subject":7,"type":1\}/);
   assert.match(v, /"label":"● 想看 ▾"/);
@@ -178,4 +187,37 @@ test("简介截断按字符 (#2271): 截点落在 emoji 上不留半个字符, �
   assert.ok(s.length <= MAX_VIEW_TEXT);
   assert.ok(s.endsWith("…"));
   assert.ok(!/[\uD800-\uDBFF]…$/.test(s));
+});
+
+test("bgm 详情追番为先 (#2204): 首屏是标题与小封面, 我的状态, 进度, 评价; 简介, 角色与声优, 关联作品收起在后面", async () => {
+  const { svc } = setup();
+  await actPage(svc, U, "pat", { token: PAT });
+  await actPage(svc, U, "collect", { subject: 7, type: 3 });
+  const v = await open(svc);
+  assert.deepEqual(checkPluginView(v), []);
+  const [top, track, rate] = v.nodes;
+  assert.ok(top?.t === "section" && top.title === "葬送的芙莉莲 · Sousou no Frieren");
+  assert.ok(top.nodes[0]?.t === "image" && top.nodes[0].height === 140, "封面收小");
+  assert.doesNotMatch(JSON.stringify(top), /勇者一行/, "简介不在首屏");
+  assert.ok(track?.t === "section" && track.key === "track");
+  assert.deepEqual(track.nodes.map((n) => n.key), ["status", "progress"]);
+  assert.match(JSON.stringify(track), /看到第 0 \/ 28 话/);
+  assert.ok(rate?.t === "section" && rate.key === "rate" && rate.title === "我的评价");
+  const folded = v.nodes.filter((n) => n.t === "section" && n.fold).map((n) => (n.t === "section" ? n.title : ""));
+  assert.deepEqual(folded.slice(0, 3), ["简介", "角色与声优", "关联作品"]);
+  const intro = v.nodes.find((n) => n.t === "section" && n.title === "简介");
+  assert.ok(intro?.t === "section" && intro.summary === "勇者一行打倒魔王之后的故事。");
+  const keys = JSON.stringify(v.nodes).match(/"key":"[^"]+"/g) ?? [];
+  assert.equal(new Set(keys).size, keys.length, "键在整页里唯一");
+});
+
+test("bgm 详情: 看完下一话从详情点, 回包只换带键的块, 键都在原来的详情页里", async () => {
+  const { svc } = setup();
+  await actPage(svc, U, "pat", { token: PAT });
+  await actPage(svc, U, "collect", { subject: 7, type: 3 });
+  const page = JSON.stringify((await open(svc)).nodes);
+  const r = await actPage(svc, U, "next", { subject: 7, ep: 1, from: "detail" });
+  const s = patchOf(r);
+  for (const p of r!.patch!) assert.ok(page.includes(`"key":"${p.key}"`), p.key);
+  assert.match(s, /✓ 看完第 2 话/);
 });

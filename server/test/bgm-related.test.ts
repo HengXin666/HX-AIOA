@@ -50,10 +50,10 @@ test("关联回包: 白名单读, 坏条目丢掉; 排序先动画, 剧情相关
   assert.deepEqual(relatedOf({ data: [] }), []);
 });
 
-test("关联作品段: 海报卡带关系角标与类别, 点开进对应详情, 未连接也给", async () => {
+test("关联作品段: 默认收起, 海报卡带关系角标与类别, 点开进对应详情, 未连接也给", async () => {
   const { svc, now } = setup();
   const [g] = await relatedNodes(svc, ID, now());
-  assert.ok(g?.t === "group" && g.title === "关联作品" && g.count === "4 部");
+  assert.ok(g?.t === "section" && g.title === "关联作品" && g.fold === true && g.summary === "4 部");
   const wall = g.nodes[0];
   assert.ok(wall?.t === "posters");
   assert.deepEqual(wall.items[0], { id: "4", title: "关联 4", action: { call: "detail", label: "看详情", args: { subject: 4 } }, cover: "https://lain.bgm.tv/pic/4.jpg", sub: "动画", badge: { text: "续集", tone: "primary" } });
@@ -69,11 +69,11 @@ test("关联作品段: 海报卡带关系角标与类别, 点开进对应详情,
 test("关联作品段: 没有关联说清; 多于 12 部只给 12 张并说还有几部", async () => {
   const { svc, bgm, now } = setup();
   bgm.st.mode = "none";
-  assert.match(json(await relatedNodes(svc, ID, now())), /"count":"0 部".*bgm.tv 上这部没有关联作品/);
+  assert.match(json(await relatedNodes(svc, ID, now())), /"summary":"0 部".*bgm.tv 上这部没有关联作品/);
   const b = setup();
   b.bgm.st.mode = "many";
   const [g] = await relatedNodes(b.svc, ID, b.now());
-  assert.ok(g?.t === "group" && g.nodes[0]?.t === "posters" && g.nodes[0].items.length === 12);
+  assert.ok(g?.t === "section" && g.nodes[0]?.t === "posters" && g.nodes[0].items.length === 12);
   assert.match(json(g), /还有 3 部在 bgm.tv/);
 });
 

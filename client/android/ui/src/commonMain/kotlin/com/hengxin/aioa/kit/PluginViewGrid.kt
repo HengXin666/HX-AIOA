@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.dp
 
 // 插件界面 1.5 (#942) 的格子节点, 与 Web pview/ViewGrid.tsx + kit/cells.tsx 同规则: 点一格执行 action, 写了 confirm 先确认;
 // 四态 (#2204, 学 Animeko): on 浅主色底 + 左上 ✓ (看过), next 主色描边 (下一话), 普通格 (已播没看), dim 虚线变淡 (未播);
-// count 右下角小字 (讨论数); 有 menu 时长按一格弹出菜单, 执行时 args 带上 cell: 那一格的 id
+// count 右下角小字 (讨论数); 有 menu 时长按一格弹出菜单, 执行时 args 带上 cell: 那一格的 id; 点下到回包前那一格显示动作的 pending 文案
 private val CELL_H = 44.dp
 private val GAP = 6.dp
 private val TONE_DOT = 6.dp
@@ -79,7 +79,15 @@ internal fun PvGrid(n: PvNode.Grid) {
     val c = Aioa.colors
     var ask by remember { mutableStateOf<PvAction?>(null) }
     var menuAt by remember { mutableStateOf<String?>(null) }
+    var busyAt by remember { mutableStateOf<String?>(null) }
     val run = { a: PvAction -> if (a.confirm != null) ask = a else host.act(a, null) {} }
+    val runCell = { id: String, a: PvAction ->
+        if (a.confirm != null) ask = a
+        else {
+            busyAt = id
+            host.act(a, null) { if (busyAt == id) busyAt = null }
+        }
+    }
     if (n.items.isEmpty()) return KitQuiet(n.empty ?: "暂时没有")
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (n.title != null || n.note != null) {
@@ -97,7 +105,8 @@ internal fun PvGrid(n: PvNode.Grid) {
                             val g = row.getOrNull(k) ?: return@Box
                             val a = g.action
                             val menu = n.menu.takeIf { it.isNotEmpty() && a != null }
-                            PvCell(g, Modifier.fillMaxWidth(), a?.let { { run(it) } }, menu?.let { { menuAt = g.id } })
+                            val shown = if (busyAt == g.id) a?.pending?.let { g.copy(label = it) } ?: g else g
+                            PvCell(shown, Modifier.fillMaxWidth(), a?.let { { runCell(g.id, it) } }, menu?.let { { menuAt = g.id } })
                             if (menu != null) KitMenu(menuAt == g.id, { menuAt = null }, menu.map { m -> KitMenuItem(m.label, danger = m.tone == "danger", onClick = { run(m.copy(args = m.args + ("cell" to g.id))) }) })
                         }
                     }

@@ -5,7 +5,7 @@ import { checkFlowNode, type ViewFlowNode } from "./plugin-view-flow";
 import { checkBarsNode, type ViewBarsNode } from "./plugin-view-bars";
 import { checkHeatNode, type ViewHeatNode } from "./plugin-view-heat";
 import { checkKanbanNode, type ViewKanbanNode } from "./plugin-view-kanban";
-import { accentOk, checkActionExt, gridExtOk, MAX_GRID_COUNT, MAX_VIEW_STARS, starsOk } from "./plugin-view-ext";
+import { accentOk, checkActionExt, checkViewKeys, gridExtOk, MAX_GRID_COUNT, MAX_VIEW_STARS, starsOk, type ViewKeyed, type ViewPatch } from "./plugin-view-ext";
 
 // 插件界面 (plugin-view v1, #209): 服务端插件用自己的代码拼出一棵声明式组件树, 两端用同一套通用渲染器画;
 // 没有任意 HTML / JS, 按钮与表单只能回到这个插件自己的 act 处理函数。公开仓库因此不需要任何插件专属界面代码。
@@ -36,21 +36,19 @@ export const MAX_VIEW_TEXT = 500;
 export const MAX_VIEW_BYTES = 256_000;
 export const MAX_VIEW_LIST = 200;
 export const MAX_VIEW_ARGS = 20;
-// 活动类界面要几秒一刷; 客户端只在页面可见时轮询
-export const MIN_VIEW_POLL_S = 5;
+export const MIN_VIEW_POLL_S = 5; // 活动类界面要几秒一刷; 客户端只在页面可见时轮询
 export const MAX_VIEW_SPARK = 240;
 export const MAX_VIEW_TREE_DEPTH = 6;
 export const MAX_VIEW_TABS = 8;
 export const MAX_VIEW_FACTS = 6;
 export const MAX_VIEW_KPI = 4;
-// 1.3 (#612): 行尾常显的动作最多几个; 时间线, 文件片默认露几条
-export const MAX_VIEW_PIN = 3;
+export const MAX_VIEW_PIN = 3; // 1.3 (#612): 行尾常显的动作最多几个; VIEW_PEEK: 时间线, 文件片默认露几条
 export const VIEW_PEEK = 6;
 
 export type ViewScalar = string | number | boolean;
 export type ViewTime = { at: number; fmt: ViewTimeFmt };
-/** 动作: call 是插件自己定义的动作名; args 原样带回; confirm 给了先让用户确认; menu / alt 见 plugin-view-ext.ts。 */
-export type ViewAction = { call: string; label: string; args?: Record<string, ViewScalar>; confirm?: string; tone?: ViewTone; icon?: string; menu?: ViewAction[]; alt?: ViewAction; yes?: string };
+/** 动作: call 是插件自己定义的动作名; args 原样带回; confirm 给了先让用户确认; menu / alt / pending 见 plugin-view-ext.ts。 */
+export type ViewAction = { call: string; label: string; args?: Record<string, ViewScalar>; confirm?: string; tone?: ViewTone; icon?: string; menu?: ViewAction[]; alt?: ViewAction; yes?: string; pending?: string };
 // url 是 http(s) 外链, 或 "#/" 开头的站内地址 (#1361, 同 Web 的 hash 路由, 如 #/res/gh/<仓库>, #/plugins/<插件>/<页面>): 两端在应用里跳转, 不开浏览器
 export type ViewLink = { label: string; url: string };
 export const VIEW_IN_APP = "#/";
@@ -95,7 +93,7 @@ export type ViewRow = {
 };
 /** 树 (分组聚合): 一组的标题, 汇总格子 (如组内最低价, 项数, 降价数), 子组与组内的行; 展开状态由客户端自己记。 */
 export type ViewTreeNode = { id: string; title: string; summary?: ViewCell[]; badges?: ViewBadge[]; open?: boolean; children?: ViewTreeNode[]; rows?: ViewRow[] };
-export type ViewNode =
+export type ViewNode = ViewKeyed & (
   // fold: 默认收起, 只露标题与 summary 一行 (次要信息, 如账号详情), 点标题展开; 不认识它的老客户端照常全部展开
   // anchor (1.12, #1311): 锚点, 宿主按它把这一段放到对应位置 (chat.message 插槽: 消息 seq); 别的位置不看它
   | { t: "section"; title?: string; summary?: string; fold?: boolean; anchor?: string; nodes: ViewNode[] }
@@ -134,7 +132,7 @@ export type ViewNode =
   // 1.10 (#1196): 热力格, 一天一格按周排列; 形状见 plugin-view-heat.ts
   | ViewHeatNode
   // 1.11 (#1308): 看板, 一列一种状态, 卡片可勾选, 打开, 移列; 形状见 plugin-view-kanban.ts
-  | ViewKanbanNode;
+  | ViewKanbanNode);
 /** 自动提交的表单里打字的字段停顿多久才提交; 两端同值 (安卓 PluginViewForm.kt 的 AUTO_DEBOUNCE_MS)。 */
 export const VIEW_AUTO_DEBOUNCE_MS = 400;
 /** 打字的字段: 自动提交时防抖, 别的字段 (选择, 开关, 数字) 改了立刻提交。 */
@@ -195,7 +193,7 @@ export type ViewPosterTag = { text: string; on?: boolean };
 export const MAX_POSTER_TAGS = 3; // 海报 #标签 至多几个, 两端同值
 // 一张海报: 2:3 封面 (取不到画占位), 标题两行, 次行, 封面角标, 底部进度, dim 变淡; action 整张可点; quick (#1069) 卡底常显的全宽快捷按钮, 只执行 quick
 // 第二版 (#2204): tag 左上状态标签; corner 右上等宽角标 (如 "★ 7.8"); tags 卡下 #标签; hint 卡下带色点的提示 (有 tag 时不画 badge); 老客户端不认就不画
-export type ViewPoster = { id: string; title: string; cover?: string; sub?: string; badge?: ViewBadge; progress?: ViewPosterProgress; dim?: boolean; action?: ViewAction; quick?: ViewAction; tag?: ViewPosterTag; corner?: string; tags?: string[]; hint?: ViewBadge };
+export type ViewPoster = { id: string; title: string; cover?: string; sub?: string; badge?: ViewBadge; progress?: ViewPosterProgress; dim?: boolean; action?: ViewAction; quick?: ViewAction; tag?: ViewPosterTag; corner?: string; tags?: string[]; hint?: ViewBadge; menu?: ViewAction[] };
 // ---- 1.5 (#942): 格子 (集数, 章节, 签到日通用); 通用节点, 不点名哪种媒体 ----
 /** 格子标签最多几个字 (一格放得下, 如 "12" "SP1" "第3话"); 两端同值。 */
 export const MAX_GRID_LABEL = 4;
@@ -207,10 +205,10 @@ export type ViewRefresh = { data?: boolean; everySec?: number };
 export type ViewKpi = ViewCell & { delta?: ViewBadge; spark?: number[] };
 // fetch (1.6, #1097): 请客户端用用户自己的网络取的请求, 见 plugin-view-fetch.ts
 export type PluginView = { v: typeof VIEW_VERSION; title?: string; nodes: ViewNode[]; refresh?: ViewRefresh; kpi?: ViewKpi[]; fetch?: ViewFetch[]; accent?: string };
-/** 动作的回包: 新界面 (不给就由宿主重取当前界面) 与一句提示。 */
+/** 动作的回包: 新界面 (view 与 patch 都不给就由宿主重取当前界面), 局部替换 (patch, 见 plugin-view-ext.ts) 与一句提示。 */
 // copy: 客户端放进剪贴板 (如新建令牌的连接提示, 只给这一次), 两端随后照常给 toast (#216)
 // go (#1311): 动作做完要去的地方 (站内地址 #/ 或 https), 两端照点链接那样跳 (如依赖流点行打开待办详情)
-export type ViewReply = { view?: PluginView; toast?: string; copy?: string; go?: string };
+export type ViewReply = { view?: PluginView; patch?: ViewPatch[]; toast?: string; copy?: string; go?: string };
 export const MAX_VIEW_ANCHOR = 64;
 export type ViewActBody = { call: string; args?: Record<string, ViewScalar>; form?: Record<string, ViewScalar> };
 
@@ -347,6 +345,7 @@ function poster(c: Ctx, at: string, v: unknown): void {
   if (v.tags !== undefined && !(Array.isArray(v.tags) && v.tags.length <= MAX_POSTER_TAGS && v.tags.every((x) => typeof x === "string" && x && text(x)))) fail(c, `${at}.tags`, `tags 至多 ${MAX_POSTER_TAGS} 个非空字符串`);
   if (v.action !== undefined) action(c, `${at}.action`, v.action);
   if (v.quick !== undefined) action(c, `${at}.quick`, v.quick);
+  if (v.menu !== undefined) action(c, `${at}.menu`, { call: "menu", label: "海报菜单", menu: v.menu });
 }
 
 function gridCell(c: Ctx, at: string, v: unknown): void {
@@ -488,6 +487,7 @@ export function checkPluginView(v: unknown): string[] {
   if (!text(v.title, true) || !accentOk(v.accent)) c.errs.push("title 太长, 或 accent 不是 #RRGGBB");
   if (v.fetch !== undefined) c.errs.push(...checkViewFetch(v.fetch));
   nodes(c, "nodes", v.nodes, 1);
+  c.errs.push(...checkViewKeys(v.nodes));
   if (c.n > MAX_VIEW_NODES) c.errs.push(`节点超过 ${MAX_VIEW_NODES} 个`);
   return c.errs;
 }

@@ -9,6 +9,7 @@ import { defineServerPlugin, type PluginRoute } from "../plugins/sdk/types";
 import { BgmClient, type OAuthApp } from "./client";
 import { BgmEpisodes } from "./episodes";
 import { actToday, BgmRemind, REMIND_CALL, REMIND_VIEW, renderToday } from "./remind";
+import { changed } from "./live";
 import { BGM_ACCENT, PAGE_CALL, PAGE_MAX, QUERY_MAX } from "./constants";
 import { BgmService } from "./service";
 import { BgmStore } from "./store";
@@ -17,7 +18,7 @@ import { actPage, drawPage, fetchedPage } from "./view";
 import { BROWSE_CALL } from "./browse";
 import { DETAIL_CALL } from "./detail";
 import { EP_CALL } from "./episodes";
-import { WALL_CALL } from "./home";
+import { WALL_CALL, HOME_CALL } from "./home";
 import { PERSON_CALL } from "./person";
 import { REVIEW_CALL } from "./review";
 import { SHELF_CALL } from "./shelf";
@@ -31,7 +32,7 @@ const bad = (text: string) => new ApiFail(400, CODE_BAD_REQUEST, text);
 const tint = (v: PluginView): PluginView => ({ ...v, accent: BGM_ACCENT });
 const tinted = <R extends ViewReply | void>(r: R): R => (r && r.view ? { ...r, view: tint(r.view) } : r);
 // actPage 接的全部动作 (#2272); 集数动作按前缀一族
-const PAGE_CALLS = [`${EP_CALL}*`, ...Object.values(BROWSE_CALL), WALL_CALL, DETAIL_CALL.home, DETAIL_CALL.detail, DETAIL_CALL.collect, DETAIL_CALL.uncollect, PERSON_CALL, SHELF_CALL, ...Object.values(REVIEW_CALL), ...Object.values(PAGE_CALL)];
+const PAGE_CALLS = [`${EP_CALL}*`, ...Object.values(BROWSE_CALL), WALL_CALL, DETAIL_CALL.home, DETAIL_CALL.detail, DETAIL_CALL.collect, DETAIL_CALL.uncollect, PERSON_CALL, SHELF_CALL, ...Object.values(REVIEW_CALL), ...Object.values(HOME_CALL), ...Object.values(PAGE_CALL)];
 
 async function field(c: ReqCtx, name: string): Promise<string> {
   const b = (await readJson(c.req)) as Record<string, unknown> | null;
@@ -67,6 +68,9 @@ export const bgmPlugin = defineServerPlugin({
     });
     svc.eps = new BgmEpisodes(ctx.sql, ctx.table("eps"), svc, Date.now);
     svc.remind = new BgmRemind(ctx.sql, ctx.table("remind"));
+    // 写回 bgm 不挡点击 (主人: "你不会在后台异步吗?"): 与 lazy.settle 一样在 DO 里回包后接着跑, 落定推 pdata_sync
+    svc.later = (job) => void job;
+    svc.settled = (u) => changed(ctx, u);
     svc.friends = (u) =>
       ctx.shared(u, BGM_SHARE_SHELF).map((s) => {
         const p = ctx.core().users.get(s.owner);

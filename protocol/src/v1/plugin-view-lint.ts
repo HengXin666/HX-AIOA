@@ -94,7 +94,7 @@ function nodes(c: Ctx, at: string, list: readonly ViewNode[], loud: boolean): vo
       case "cards":
         return n.items.forEach((x, j) => x.detail && nodes(c, `${here}.items[${j}].detail`, x.detail, false));
       case "posters":
-        return n.items.forEach((x, j) => (icon(c, `${here}.items[${j}]`, x.action), icon(c, `${here}.items[${j}].quick`, x.quick)));
+        return n.items.forEach((x, j) => (icon(c, `${here}.items[${j}]`, x.action), icon(c, `${here}.items[${j}].quick`, x.quick), x.menu?.forEach((m, k) => icon(c, `${here}.items[${j}].menu[${k}]`, m))));
       case "grid":
         return n.items.forEach((x, j) => icon(c, `${here}.items[${j}]`, x.action));
       case "flow":

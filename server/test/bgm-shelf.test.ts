@@ -67,12 +67,10 @@ const wallOf = (v: PluginView) => {
 };
 const shelf = async (svc: InstanceType<typeof BgmService>, args: Record<string, string | number>) => viewOf(await actPage(svc, U, "shelf", args));
 
-test("bgm 收藏: 主页 \"收藏\" 页签默认是想看, 收藏页顶部是自动提交的分类与排序下拉, 五类齐全", async () => {
+test("bgm 收藏: 主页按状态分页签 (看过页签是看过的海报), 收藏页顶部是自动提交的分类与排序下拉, 五类齐全", async () => {
   const { svc } = await setup();
-  const tab = tabOf(await renderPage(svc, U, NOW), "收藏");
-  const pick = tab[0]!;
-  assert.ok(pick.t === "form" && pick.id === "shelf" && pick.fields[0]!.value === "1");
-  assert.ok(tab.some((n) => n.t === "group" && n.title === "想看"));
+  const tab = tabOf(await renderPage(svc, U, NOW), "看过");
+  assert.ok(tab.some((n) => n.t === "group" && n.title === "看过" && n.count === "3 部"));
   const v = await shelf(svc, { type: 3, sort: "updated" });
   const f = v.nodes[0]!;
   assert.ok(f.t === "form" && f.id === "shelf" && f.auto === true);

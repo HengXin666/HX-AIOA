@@ -87,7 +87,7 @@ test("bgm 章节解析: 只留正片按集排好, 坏条目丢掉", () => {
   ]);
 });
 
-test("bgm 进度写入: 在看卡点进详情, 详情里点一下看完第 5 集, 写回 bgm 并作废收藏缓存, 回包仍是详情且进度变 5", async () => {
+test("bgm 进度写入: 在看卡点进详情, 详情里点一下看完第 5 集, 写回 bgm 并就地改收藏缓存, 回包只换详情的进度块且进度变 5", async () => {
   const { svc, bgm, store } = await linked();
   assert.match(await wall(svc), /"call":"detail","label":"看详情","args":\{"subject":400602\}/);
   const before = await detail(svc);
@@ -95,14 +95,17 @@ test("bgm 进度写入: 在看卡点进详情, 详情里点一下看完第 5 集
   const reads = bgm.st.reads;
   const r = await actPage(svc, U, "next", { subject: SID, ep: 5, from: "detail" });
   assert.equal(r?.toast, "已记看完第 5 集");
-  assert.match(JSON.stringify(r?.view?.nodes), /✓ 看完第 6 话.*看到 5 \/ 12 话/);
-  assert.deepEqual(await actPage(svc, U, "next", { subject: SID, ep: 6 }), { toast: "已记看完第 6 集" }, "不带 from 只回提示 (旧客户端与接口)");
+  assert.equal(r?.view, undefined, "回包只换详情里带键的块 (#2204)");
+  assert.match(JSON.stringify(r?.patch), /✓ 看完第 6 话.*看到第 5 \/ 12 话/);
+  const home = await actPage(svc, U, "next", { subject: SID, ep: 6 });
+  assert.equal(home?.toast, "已记看完第 6 集");
+  assert.deepEqual(home?.patch?.map((p) => p.key), ["grp:3"], "不带 from 是主页上点的, 只换在看分组");
   bgm.st.patches.pop();
   assert.deepEqual(bgm.st.patches, [[epId(5)]]);
   assert.deepEqual(store.pending(U), []);
   const after = await wall(svc);
-  assert.equal(bgm.st.reads, reads + 2, "写上后收藏缓存作废, 再打开重取 (追番页签的在看与收藏页签的想看各一次)");
-  assert.match(after, /"i":6,"label":"看到","n":12/);
+  assert.equal(bgm.st.reads, reads, "写上后就地改收藏缓存里的进度, 再打开不用重取整份收藏");
+  assert.match(after, /"i":6,"n":12,"label":"看到"/);
   assert.doesNotMatch(after, /待写回/);
 });
 
@@ -131,7 +134,7 @@ test("bgm 进度写入: bgm 写失败不丢本地动作, 卡上先显示待写�
   assert.match(v, /"text":"待写回","tone":"warning"/);
   assert.match(v, /1 部的进度先记在本地, 还没写回 bgm.tv。bgm.tv 返回 502/);
   assert.match(v, /"call":"sync","label":"重试写回"/);
-  assert.match(await detail(svc), /✓ 看完第 7 话.*看到 6 \/ 12 话 \(待写回\)/);
+  assert.match(await detail(svc), /✓ 看完第 7 话.*看到第 6 \/ 12 话 \(待写回\)/);
   bgm.st.mode = "ok";
   assert.deepEqual(await actPage(svc, U, "sync", {}), { toast: "已写回 1 部" });
   assert.deepEqual(bgm.st.patches, [[epId(5), epId(6)]]);

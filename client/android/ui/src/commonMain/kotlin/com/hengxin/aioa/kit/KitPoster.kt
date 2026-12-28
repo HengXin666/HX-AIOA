@@ -77,7 +77,7 @@ fun kitPosterCols(widthDp: Float): Int = maxOf(MIN_COLS, ((widthDp + GAP_X.value
 /** 第二版字段 (#2204): 左上状态标签 (有它时不画 badge), 右上等宽角标, 卡下 #标签, 卡下带色点的一行提示。 */
 data class KitPosterExtra(val tag: KitPosterTag? = null, val corner: String? = null, val tags: List<String> = emptyList(), val hint: KitTag? = null)
 
-/** 一张海报; [onOpen] 给了整张可点 (写了确认的由调用方先弹 KitConfirm); [quick] 给了最下面常显一个全宽快捷按钮; [extra] 是第二版的标签, 角标与提示。 */
+/** 一张海报; [onOpen] 给了整张可点 (写了确认的由调用方先弹 KitConfirm); [quick] 给了最下面常显一个全宽快捷按钮; [extra] 是第二版的标签, 角标与提示; [onMenu] 给了长按整张调它 (调用方弹 KitMenu)。 */
 @Composable
 fun KitPoster(
     title: String,
@@ -90,11 +90,12 @@ fun KitPoster(
     onOpen: (() -> Unit)? = null,
     quick: KitPosterQuick? = null,
     extra: KitPosterExtra = KitPosterExtra(),
+    onMenu: (() -> Unit)? = null,
 ) {
-    if (quick == null) return PosterCard(title, modifier, cover, sub, badge, progress, dim, onOpen, extra)
+    if (quick == null) return PosterCard(title, modifier, cover, sub, badge, progress, dim, onOpen, extra, onMenu)
     // 快捷按钮放在整张可点的区域外面: 点它不触发 onOpen, 变淡也不作用在它身上
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(QUICK_GAP)) {
-        PosterCard(title, Modifier, cover, sub, badge, progress, dim, onOpen, extra)
+        PosterCard(title, Modifier, cover, sub, badge, progress, dim, onOpen, extra, onMenu)
         HxButton(
             quick.label,
             quick.onQuick,
@@ -108,12 +109,12 @@ fun KitPoster(
 }
 
 @Composable
-private fun PosterCard(title: String, modifier: Modifier, cover: String?, sub: String?, badge: KitTag?, progress: KitPosterProgress?, dim: Boolean, onOpen: (() -> Unit)?, extra: KitPosterExtra) {
+private fun PosterCard(title: String, modifier: Modifier, cover: String?, sub: String?, badge: KitTag?, progress: KitPosterProgress?, dim: Boolean, onOpen: (() -> Unit)?, extra: KitPosterExtra, onMenu: (() -> Unit)?) {
     val c = Aioa.colors
     val shape = RoundedCornerShape(AioaShape.control)
     val titleH = with(LocalDensity.current) { (TITLE_SP * LINE_H * TITLE_LINES).sp.toDp() }
     Column(
-        modifier.fillMaxWidth().then(if (onOpen != null) Modifier.pressable(onOpen) else Modifier).alpha(if (dim) DIM_ALPHA else 1f).semantics(mergeDescendants = true) { contentDescription = title },
+        modifier.fillMaxWidth().then(if (onOpen != null || onMenu != null) Modifier.pressable(onClick = onOpen, onLongClick = onMenu) else Modifier).alpha(if (dim) DIM_ALPHA else 1f).semantics(mergeDescendants = true) { contentDescription = title },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(POSTER_ASPECT).clip(shape).background(c.surfaceAlt).border(1.dp, c.border, shape)) {

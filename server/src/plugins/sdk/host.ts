@@ -222,10 +222,10 @@ export class PluginHost<D extends Defs> {
     return this.defs[plugin]!.actions![name]!(this.get(plugin), uid, args, req, this.ctx(plugin));
   }
 
-  /** 界面上的动作: 界面 calls 里没列的直接 400 (#2272); 插件没回新界面, 就重画当前界面。 */
+  /** 界面上的动作: 界面 calls 里没列的直接 400 (#2272); 插件既没回新界面也没回 patch 就重画; 客户端没声明认得 patch (旧端) 时 patch 也换成整份界面。 */
   async act(plugin: string, view: string, uid: string, call: string, args: ViewArgs, at?: ViewAt, client?: ViewClient): Promise<ViewReply> {
     const r = (await actOf(this.defs[plugin]!.views![view]!, call)(this.get(plugin), uid, call, args, this.ctx(plugin), at, client)) ?? {};
-    return r.view ? { ...r, view: this.polled(plugin, view, r.view) } : { ...r, view: await this.view(plugin, view, uid, at, client) };
+    return r.view ? { ...r, view: this.polled(plugin, view, r.view) } : r.patch && client?.patch ? r : { ...r, patch: undefined, view: await this.view(plugin, view, uid, at, client) };
   }
 
   /** 客户端按界面 fetch 取回的回包 (#1097): 插件没写 fetched 就丢掉, 照常重画。 */

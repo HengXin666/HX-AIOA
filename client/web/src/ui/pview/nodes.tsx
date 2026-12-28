@@ -114,12 +114,24 @@ function Node({ n, top }: { n: ViewNode; top?: boolean }) {
   }
 }
 
+/** 节点的 React key: 插件给的 key, 否则 "类型-同类第几个"; 前面多出或少了一条提示不会让后面的段与页签重挂 (折叠, 选中页签, 滚动都保住)。 */
+export function nodeKeys(nodes: readonly ViewNode[]): string[] {
+  const seen = new Map<string, number>();
+  return nodes.map((n) => {
+    if (n.key) return `k:${n.key}`;
+    const i = seen.get(n.t) ?? 0;
+    seen.set(n.t, i + 1);
+    return `${n.t}-${i}`;
+  });
+}
+
 /** 一串节点, 竖排; top 见 Node。 */
 export function Nodes({ nodes, top }: { nodes: ViewNode[]; top?: boolean }) {
+  const keys = nodeKeys(nodes);
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {nodes.map((n, i) => (
-        <Node key={`${n.t}-${i}`} n={n} top={top} />
+        <Node key={keys[i]} n={n} top={top} />
       ))}
     </div>
   );

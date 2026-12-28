@@ -62,9 +62,11 @@ const castSection = (v: PluginView) => {
   return s;
 };
 const wallOf = (v: PluginView) => {
-  const w = castSection(v).nodes.find((n) => n.t === "posters");
-  assert.ok(w && w.t === "posters");
-  return w;
+  const s = castSection(v);
+  assert.equal(s.fold, true, "详情里默认收起 (#2204)");
+  const w = s.nodes.find((n) => n.t === "list");
+  assert.ok(w && w.t === "list");
+  return { items: w.rows };
 };
 
 test("bgm 角色: 解析丢掉坏数据, 主角在前 (同级保持 bgm 顺序), 声优名与头像", () => {
@@ -75,16 +77,17 @@ test("bgm 角色: 解析丢掉坏数据, 主角在前 (同级保持 bgm 顺序),
   assert.deepEqual(castOf({ not: "array" }), []);
 });
 
-test("bgm 角色: 未连接也显示角色与声优段, 主角带角标, 次行是 CV, 有声优的卡点开进声优页 (#967), 段在关联作品与返回按钮前", async () => {
+test("bgm 角色: 未连接也显示收起的角色与声优段, 一角色一行, 主角带角标, 次行是 CV, 有声优的行点开进声优页 (#967), 段在关联作品与返回按钮前", async () => {
   const { svc } = await setup(false);
   const v = await open(svc);
   const w = wallOf(v);
-  assert.deepEqual(w.items[0], { id: "1", title: "芙莉莲", action: { call: "person", label: "种崎敦美", args: { person: 10, from: 7 } }, cover: "https://lain.bgm.tv/pic/crt/1.jpg", sub: "CV 种崎敦美", badge: { text: "主角", tone: "primary" } });
-  assert.equal(w.items[3]!.sub, undefined);
-  assert.equal(w.items[3]!.action, undefined, "没有声优的卡不带动作");
+  assert.deepEqual(w.items[0], { id: "1", title: "芙莉莲", subtitle: "CV 种崎敦美", badges: [{ text: "主角", tone: "primary" }], actions: [{ call: "person", label: "种崎敦美", args: { person: 10, from: 7 } }], pin: true });
+  assert.equal(castSection(v).summary, "4 个角色 · 主角 芙莉莲, 费伦");
+  assert.equal(w.items[3]!.subtitle, undefined);
+  assert.equal(w.items[3]!.actions, undefined, "没有声优的行不带动作");
   assert.equal(v.nodes.at(-1)!.t, "actions");
   const at = v.nodes.indexOf(castSection(v));
-  const rel = v.nodes.findIndex((n) => n.t === "group" && n.title === "关联作品");
+  const rel = v.nodes.findIndex((n) => n.t === "section" && n.title === "关联作品");
   assert.ok(at > 0 && at < v.nodes.length - 1 && rel > at, "角色段在关联作品与返回按钮之前");
 });
 
@@ -101,7 +104,7 @@ test("bgm 角色: 已连接同样显示; 超过 12 个只列前 12 并写明总�
 test("bgm 角色: 没有角色资料写明空; 接口报错只坏这一段, 详情照常, 给带条目的重试", async () => {
   const empty = await setup();
   empty.bgm.state.cast = "empty";
-  assert.match(JSON.stringify(wallOf(await open(empty.svc))), /bgm.tv 上还没有这部番的角色资料/);
+  assert.match(JSON.stringify(castSection(await open(empty.svc))), /bgm.tv 上还没有这部番的角色资料/);
   const bad = await setup();
   bad.bgm.state.cast = "fail";
   const v = await open(bad.svc);
