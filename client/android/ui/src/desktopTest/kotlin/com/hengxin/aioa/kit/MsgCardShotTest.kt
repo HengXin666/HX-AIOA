@@ -133,7 +133,7 @@ private fun GroupFile(f: MsgCardFile) {
 // 群里先有一条人说的话 (林), 再是我 @Hark 的那句, 后面是回合卡: 卡总画头像与名字, 引用 (回复 HX) 在卡顶, 卡尾一块写 状态 · 此刻在做什么 · 时间 与并进来的通知 (#1835);
 // 时间都取同一个钟 (消息头 = 卡开张, @ 早半分钟); 工作中时输入框上方是工作轨
 @Composable
-private fun TurnRoom(cards: List<String>, rail: ChatRail? = null, turns: Map<String, MsgCard> = TURNS, above: (ChatMsg) -> (@Composable () -> Unit)? = { null }, ask: String = "@Hark $TURN_ASK", folded: Boolean = false) {
+private fun TurnRoom(cards: List<String>, rail: ChatRail? = null, turns: Map<String, MsgCard> = TURNS, above: (ChatMsg) -> (@Composable () -> Unit)? = { null }, ask: String = "@Hark $TURN_ASK", folded: Boolean = false, onConv: ((com.hengxin.aioa.proto.MsgCardConv, com.hengxin.aioa.proto.MsgCardFace) -> Unit)? = null) {
     val first = turnOpen(cards.first())
     val room = remember {
         ChatRoomState(ME) { hm(TURN_NOW) }.apply {
@@ -151,7 +151,7 @@ private fun TurnRoom(cards: List<String>, rail: ChatRail? = null, turns: Map<Str
             override fun before(msg: ChatMsg): (@Composable () -> Unit)? = above(msg)
             override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? = turns[msg.id.removePrefix("t-")]?.let { card ->
                 { fg: Color ->
-                    MsgCardView(card, fg, { Md(it, fg) }, { Media(it) }, file = { GroupFile(it) }, bitmap = { m -> CAT.takeIf { m.file != null } }, now = TURN_NOW, insAvatar = { _, n -> KitAvatar(n, SEG_AVATAR, Face.Person(null)) })
+                    MsgCardView(card, fg, { Md(it, fg) }, { Media(it) }, file = { GroupFile(it) }, bitmap = { m -> CAT.takeIf { m.file != null } }, now = TURN_NOW, insAvatar = { _, n -> KitAvatar(n, SEG_AVATAR, Face.Person(null)) }, onConv = onConv)
                 }
             }
         }
@@ -322,6 +322,15 @@ class MsgCardShotTest {
         onNodeWithText("已完成").assertExists()
         onNodeWithText("执行记录").assertDoesNotExist()
         onNodeWithText("28 分钟前").assertExists()
+    }
+
+    // 看对话 (#2120 一): 卡尾首行右端 看对话 ↗, 只给盖了 conv 的桥接回合; 平时截图不给 (onConv = null), 这里显式给并核对键在
+    @Test fun 回合卡_看对话_暗色() = shot(true, "11-turn-conv-dark", {
+        val conv = com.hengxin.aioa.proto.MsgCardConv("ctx_grok", "botark", "acc-1", "proj-1")
+        TurnRoom(listOf("done"), turns = TURNS.mapValues { (_, c) -> c.copy(face = c.face?.copy(conv = conv)) }, onConv = { _, _ -> })
+    }, TURN_DONE_H) {
+        onNodeWithText("${MsgCards.CONV_TITLE} ↗").assertExists()
+        onNodeWithText("已完成").assertExists()
     }
 
     // 中途补充靠右 (#827): 头行右对齐, 原话是自己发言同色的气泡; 暗色与亮色

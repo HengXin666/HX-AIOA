@@ -77,7 +77,7 @@ internal class ChatHost(
 )
 
 @Composable
-internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, onSession: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, onSession: (String) -> Unit, modifier: Modifier = Modifier, focusAt: Long? = null) {
     val scope = rememberCoroutineScope()
     val api = h.api
     val toast = { t: String -> kitToast(t) }
@@ -87,6 +87,9 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
     // 往上翻的更早几页 (滚到顶按上游游标取一页); olderBusy 去重连着来的 onReachTop
     var older by remember { mutableStateOf(CaOlder()) }
     var olderBusy by remember { mutableStateOf(false) }
+    // 看对话 (#2120 一): 从回合卡进来定位到这一回合送进的那句, 只定一次; 翻页数封顶 MsgCards.TURN_FOCUS_PAGES
+    var focusDone by remember(focusAt) { mutableStateOf(focusAt == null) }
+    var focusPages by remember(focusAt) { mutableStateOf(0) }
     var loadErr by remember { mutableStateOf("") }
     var wait by remember { mutableStateOf<Waiting?>(null) }
     var live by remember { mutableStateOf<Streaming?>(null) }
@@ -375,7 +378,16 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
     val forbidden = isForbidden(loadErr) || isForbidden(projErr)
     val working = if (busyHere) CaWorking(live?.messageId ?: WORKING_ID, live?.text.orEmpty(), live?.tools) else null
     LaunchedEffect(list, older.items, older.more, working, failed, agent) {
-        ca.sync(withOlder(older.items, list.orEmpty()), working, failed, me, agent, System.currentTimeMillis(), noOlder = older.more == false)
+        val rows = withOlder(older.items, list.orEmpty())
+        ca.sync(rows, working, failed, me, agent, System.currentTimeMillis(), noOlder = older.more == false)
+        val at = focusAt
+        if (!focusDone && at != null && list != null && rows.isNotEmpty()) {
+            when (val f = com.hengxin.aioa.proto.MsgCards.turnFocus(rows.map { Triple(it.id, it.at, it.mine) }, at, older.canLoad())) {
+                is com.hengxin.aioa.proto.TurnFocus.Row -> { focusDone = true; room.focus(ca.shownId(f.id)) }
+                com.hengxin.aioa.proto.TurnFocus.Older -> if (focusPages < com.hengxin.aioa.proto.MsgCards.TURN_FOCUS_PAGES) { if (!olderBusy) { focusPages++; loadOlder() } } else focusDone = true
+                com.hengxin.aioa.proto.TurnFocus.None -> focusDone = true
+            }
+        }
     }
     SideEffect {
         room.subtitle = if (busyHere) liveText ?: WORKING_TEXT else headline(h.stream, h.quota?.q, account)

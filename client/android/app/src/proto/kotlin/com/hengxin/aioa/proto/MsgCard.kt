@@ -31,6 +31,16 @@ data class MsgCardMedia(
     val image get() = kind == MsgCards.IMAGE
 }
 
+/** 这一回合送进的网关会话 (#2120 一, 同协议 MsgCardConv): 回合开始时服务端盖上, 换号 / 改目标后旧卡仍回这段; grant 是裸令牌 id (不带 ctx: 前缀)。 */
+data class MsgCardConv(val grant: String, val gateway: String, val accountId: String, val projectId: String? = null)
+
+/** 看对话定位 (#2120 一, 同协议 turnFocus): 命中的行 id, 要往前翻一页, 或停在底部。 */
+sealed interface TurnFocus {
+    data class Row(val id: String) : TurnFocus
+    data object Older : TurnFocus
+    data object None : TurnFocus
+}
+
 /** 回合卡的显示模型 (#687): 服务端按协议 turnFace 算好, 两端只读; upd 卡上内容最近变的时间, live 上游此刻在做什么, liveAt 它变的时间, src 发起这回合的 @ 的 seq (#712)。 */
 data class MsgCardFace(
     val title: String,
@@ -43,6 +53,7 @@ data class MsgCardFace(
     val upd: Long? = null,
     val liveAt: Long? = null,
     val src: Long? = null,
+    val conv: MsgCardConv? = null,
 )
 
 sealed interface MsgCardPart {
@@ -79,6 +90,18 @@ object MsgCards {
     const val FOLD_CLOSE = "收起"
     // 卡尾一块 (#1835, 同协议 TURN_TAIL_POINT / TURN_JUST)
     const val POINT_TAIL = "ui.chat.turn.tail"
+    // 看对话 (#2120 一, 同协议 TURN_CONV_TITLE / TURN_CONV_STALE, 切点 ui.chat.turn.open-conv)
+    const val POINT_OPEN_CONV = "ui.chat.turn.open-conv"
+    const val CONV_TITLE = "看对话"
+    const val CONV_STALE = "这是换号前的对话, 它现在在别的会话里干活"
+    const val CONV_OTHER = "这段对话在接入人的网关账号里, 只有接入人能看"
+    // 卡在第一段回复转回群时开张 (face.at), 这一回合送进网关的那句在它之前; 宽 5 秒, 最多往前翻 10 页 (同协议 TURN_FOCUS_SLACK_MS / TURN_FOCUS_PAGES)
+    const val TURN_FOCUS_SLACK_MS = 5_000L
+    const val TURN_FOCUS_PAGES = 10
+
+    /** 已加载的行 (id, 时间, 是不是我发的) 里找这一回合的起点: 更早的页只会更早, 命中就是它; 没命中还能翻给 Older, 到头给 None。 */
+    fun turnFocus(rows: List<Triple<String, Long, Boolean>>, at: Long, more: Boolean): TurnFocus =
+        rows.lastOrNull { (_, ts, mine) -> mine && ts <= at + TURN_FOCUS_SLACK_MS }?.let { TurnFocus.Row(it.first) } ?: if (more) TurnFocus.Older else TurnFocus.None
     const val JUST = "刚刚"
     private const val MAX_TAIL = 8
     private const val TAIL_TEXT_MAX = 200
@@ -174,7 +197,16 @@ object MsgCards {
         val series = (f.opt("series") as? Number)?.toInt() ?: return null
         if (f.opt("at") !is Number) return null
         val facts = objs(f.optJSONArray("facts")).mapNotNull { x -> str(x, "label")?.let { l -> str(x, "value")?.let { l to it } } }
-        return MsgCardFace(title, label, str(st, "tone") ?: "default", series, str(f, "live"), facts, (f.opt("at") as Number).toLong(), stamp(f, "upd"), stamp(f, "liveAt"), stamp(f, "src"))
+        return MsgCardFace(title, label, str(st, "tone") ?: "default", series, str(f, "live"), facts, (f.opt("at") as Number).toLong(), stamp(f, "upd"), stamp(f, "liveAt"), stamp(f, "src"), conv(f.optJSONObject("conv")))
+    }
+
+    // 看对话 (#2120 一): 缺任一必填就当没盖, 不出键 (同协议 parseMsgCard)
+    private fun conv(c: JSONObject?): MsgCardConv? {
+        if (c == null) return null
+        val grant = str(c, "grant") ?: return null
+        val gateway = str(c, "gateway") ?: return null
+        val account = str(c, "accountId") ?: return null
+        return MsgCardConv(grant, gateway, account, str(c, "projectId"))
     }
 
     private fun part(p: JSONObject): MsgCardPart? = when (p.optString("type")) {

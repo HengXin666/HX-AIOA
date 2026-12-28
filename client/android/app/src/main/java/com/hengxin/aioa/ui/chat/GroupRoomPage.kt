@@ -175,6 +175,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     var profile by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     // 我接入的 Agent 点头像直接开管理弹层 (#1252), 同群资料行
     var managing by remember { mutableStateOf<com.hengxin.aioa.proto.CtxChatBot?>(null) }
+    // 替换为… (#2153): 管理弹层里点替换, 关掉管理再开替换弹窗
+    var replacing by remember { mutableStateOf<com.hengxin.aioa.proto.CtxChatBot?>(null) }
     var bundle by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     var digestFor by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     var removing by remember { mutableStateOf<ServerFrame.Msg?>(null) }
@@ -245,7 +247,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         topicActions = tp::actions,
         onFaceLong = { who -> gr.source.values.lastOrNull { (it.sid ?: it.src) == who.id }?.let { m -> targetOf(meta, members, m)?.let(::mention) } },
         faces = faces,
-        body = { m, fg -> GroupBody(model, open, m, fg, MentionOps.namesOf(m.mentions, candidates, atNames), onBundle = { bundle = m }, parts = msgParts[m.seq]) },
+        body = { m, fg -> GroupBody(model, open, m, fg, MentionOps.namesOf(m.mentions, candidates, atNames), onBundle = { bundle = m }, parts = msgParts[m.seq], botOf = owners::get) },
         below = { m ->
             val delivery = m.mine && m.deleted == null && m.seq > 0 && com.hengxin.aioa.proto.MentionDeliveries.tracked(m.mentions).isNotEmpty()
             // 知识库引用 (#953): 服务端核对过的 data.kb, ok 的议题可点打开, 其余一行 "另有 N 条引用不可见"
@@ -433,9 +435,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         val bot = m.sid?.takeIf { com.hengxin.aioa.proto.Ctx.isCtxSource(it) }?.let(owners::get)
         ProfileSheet(model, open, m, members, ::mention, if (isOwner && bot == null) ({ profile = null; sender = m }) else null, { profile = null }, bot, candidates.firstOrNull { it.sid == bot?.id && bot != null }) { ctxVersion++ }
     }
-    managing?.let { b ->
-        com.hengxin.aioa.ui.ctx.CtxBotManage(owners[b.id] ?: b, com.hengxin.aioa.ui.ctx.rememberConnectTargets(true).values.toList(), onClose = { managing = null }, onChanged = { ctxVersion++ })
-    }
+    GroupRoomCtxSheets(managing, replacing, owners, ctxRoom?.featured ?: com.hengxin.aioa.proto.AgentFeatured.DEFAULT, { managing = it }, { replacing = it }) { ctxVersion++ }
     bundle?.let { m -> m.bundle?.let { b -> BundleView(b, m.seq) { bundle = null } } }
     sender?.let { m -> SenderEditSheet(m.sid.orEmpty(), Names.of(m), dir) { sender = null } }
     digestFor?.let { m ->

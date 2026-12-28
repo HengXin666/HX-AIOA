@@ -79,6 +79,8 @@ fun CtxBotManageView(
     onRename: (suspend (String) -> Unit)? = null,
     // 补授工作区 (#1692 #1726): 颁发人且有在线 hxoa 接入时才传, 为 null 不出这一行
     onWorkspaces: (() -> Unit)? = null,
+    // 替换为… (#2153): 接了网关账号的才有, 为 null 不出这个按钮
+    onReplace: (() -> Unit)? = null,
 ) {
     val nameOf = { t: CtxGrantTarget ->
         data.targets.firstOrNull { it.target.gateway == t.gateway && it.target.agentId == t.agentId }
@@ -123,6 +125,7 @@ fun CtxBotManageView(
             if (err.isNotEmpty()) KitNotice(err, KitTone.Danger)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 onUnface?.let { HxButton(AVATAR_RESET, onClick = it, variant = HxButtonVariant.Secondary, enabled = !busy) }
+                onReplace?.let { HxButton(com.hengxin.aioa.proto.AgentReplaces.MENU_LABEL, onClick = it, variant = HxButtonVariant.Secondary, enabled = !busy) }
                 HxButton("完成", onClose)
             }
         }
