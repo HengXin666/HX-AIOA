@@ -2,7 +2,7 @@
 import type { PluginView } from "@hx-aioa/protocol";
 import AGENTS from "../../../../../protocol/fixtures/plugin-view/agents.json";
 import { renderToStaticMarkup } from "react-dom/server";
-import { NowCtx } from "./ctx";
+import { accentStyle, NowCtx } from "./ctx";
 import { Nodes } from "./nodes";
 
 let n = 0;
@@ -59,4 +59,7 @@ const open = strip(renderToStaticMarkup(
 ));
 for (const s of ["执行", "pnpm run typecheck", "运行中", "新", "还有 4 条", "改过的文件", "plugin-view.ts", "client/web/src/ui/kit/", "+4"]) ok(open.includes(s), `原始操作流里有 ${s}`);
 ok(!open.includes("docs/design/ui-spec/patterns/README.md"), "时间线默认只露前 peek 条");
+const pink = accentStyle("#ff88ff") as Record<string, string>;
+ok(pink["--primary"] === "#ff88ff" && pink["--sem-accent"] === "#ff88ff" && pink["--primary-foreground"] === "#0D0D0D" && pink["--sem-on-accent"] === "#0D0D0D", "插件主色也换按钮与页签用的 --primary, 粉底上配深字 (#2271)");
+ok(accentStyle() === undefined, "没给主色不改");
 console.log(`render.check: ${n} 项通过`);
