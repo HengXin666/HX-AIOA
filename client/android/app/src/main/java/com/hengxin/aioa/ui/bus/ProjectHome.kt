@@ -28,13 +28,14 @@ private fun placeRow(p: PlaceView, meta: ChatMeta?): GroupRowData =
 
 /**
  * 进入项目后的首页 (#309): 先是平铺在项目下的群, 再每个域一段 (标题可收起) 列它的群。
- * rows 是我有的会话 (有消息与未读), metas 是群资料; 都没有时用 PlaceView 的名字。
+ * rows 是我有的会话 (有消息与未读), metas 是群资料; 都没有时用 PlaceView 的名字; hide 是插件空间接管了的群 (#2284), 不列。
  */
 internal fun LazyListScope.projectSections(
     p: ProjectView,
     rows: Map<String, GroupRowData>,
     metas: Map<String, ChatMeta>,
     closed: Set<String>,
+    hide: Set<String>,
     onToggle: (String) -> Unit,
     conv: @Composable (GroupRowData, Int, PinPos?) -> Unit,
     onDomainLong: ((DomainView) -> Unit)? = null,
@@ -42,10 +43,11 @@ internal fun LazyListScope.projectSections(
     var i = 0
     p.sections().forEach { s ->
         val d = s.domain
+        val chats = s.chats.filter { it.channel !in hide }
         if (d != null) item(key = "dom:${d.id}") {
-            LiuliHeading("${d.name} · ${s.chats.size}", d.id !in closed, { onToggle(d.id) }, hxItem().padding(horizontal = PAGE_MARGIN), lead = { WsFace(d.icon.orEmpty(), d.name, DOMAIN_FACE, PlaceKind.DOMAIN) }, onLong = onDomainLong?.let { l -> { l(d) } })
+            LiuliHeading("${d.name} · ${chats.size}", d.id !in closed, { onToggle(d.id) }, hxItem().padding(horizontal = PAGE_MARGIN), lead = { WsFace(d.icon.orEmpty(), d.name, DOMAIN_FACE, PlaceKind.DOMAIN) }, onLong = onDomainLong?.let { l -> { l(d) } })
         }
-        if (d == null || d.id !in closed) s.chats.forEach { place ->
+        if (d == null || d.id !in closed) chats.forEach { place ->
             val n = i++
             item(key = "c:${place.channel}") { Box(hxItem()) { conv(rows[place.channel] ?: placeRow(place, metas[place.channel]), n, null) } }
         }

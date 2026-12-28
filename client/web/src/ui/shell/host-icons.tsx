@@ -1,5 +1,5 @@
 import type { HostPageId } from "@hx-aioa/protocol";
-import { BellRing, ChartColumn, Cloud, Container, HardDrive, Monitor, SquareTerminal, UserX, type LucideIcon } from "lucide-react";
+import { BellRing, ChartColumn, Cloud, Container, HardDrive, Mail, Monitor, SquareTerminal, UserX, type LucideIcon } from "lucide-react";
 import { AgentIcon, GithubIcon } from "../kit/agent-icon";
 import type { ResNavEntry } from "../../core/res-nav";
 
@@ -12,6 +12,7 @@ export const HOST_PAGE_ICONS = {
   "res.term": SquareTerminal,
   "res.docker": Container,
   "cloud-agent.space": AgentIcon,
+  "mail.space": Mail,
   "dispatch.stats": ChartColumn,
   "dispatch.fails": UserX,
   "receipt.stats": BellRing,

@@ -10,6 +10,8 @@ import { TXT_EMPTY_CHATS, LOCALE } from "../core/constants";
 import { useChatOrg } from "../core/chat-org";
 import { useNotifyView } from "../core/notify";
 import { useProjects } from "../core/projects";
+import { useSlotMounts } from "../core/slots";
+import { carrierOf } from "../core/space-mounts";
 import { ListDialogs, type ListDialog } from "./chat-list/dialogs";
 import { layoutList, scopeOf, type Entry } from "./chat-list/layout";
 import { ProjectSwitch } from "./chat-list/ProjectSwitch";
@@ -49,7 +51,12 @@ export function ChatList({ active }: { active: string | null }) {
   const [fav, setFav] = useState(false);
   const [dialog, setDialog] = useState<ListDialog | null>(null);
 
-  const scope = useMemo(() => scopeOf(view, current, metas), [view, current, metas]);
+  const pages = useSlotMounts("space.page").items;
+  // 插件空间接管了的群 (#2284, 如邮件群) 不列, 群只当推送与未读的载体
+  const scope = useMemo(() => {
+    const s = scopeOf(view, current, metas);
+    return { ...s, rows: s.rows.filter((c) => !carrierOf(c.view, pages)) };
+  }, [view, current, metas, pages]);
   const order = (c: ChatMeta) => last[c.channel]?.ts ?? c.updated;
   const counts = (c: ChatMeta) => chats.unread(c) !== 0 && nv.modeOf(c.channel) !== "mute";
   const tags = Object.keys(org.tags);

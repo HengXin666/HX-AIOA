@@ -1,5 +1,5 @@
 import { DM_PREFIX, evCursor, type Envelope } from "@hx-aioa/protocol";
-import { link as hashOf, parseLoc } from "../app/router";
+import { link as hashOf, parseLoc, type Loc } from "../app/router";
 import { currentUser } from "./auth";
 import {
   chats,
@@ -21,6 +21,8 @@ import {
   type PushAction,
 } from "./page-alert-model";
 import { projectKeyOf, projects } from "./projects";
+import { knownMounts } from "./slots";
+import { carrierOf } from "./space-mounts";
 
 // 页面开着时的新消息提醒 (#416): 前台在别的会话出横幅, 后台弹系统通知; 判定在 page-alert-model.ts
 export * from "./page-alert-model";
@@ -41,6 +43,13 @@ const permission = (): NotificationPermission | "unsupported" =>
   typeof Notification === "undefined" ? "unsupported" : Notification.permission;
 const front = (): boolean =>
   document.visibilityState === "visible" && document.hasFocus();
+
+// 正开着的会话; 插件空间接管的群 (#2284) 在那个插件页开着时也算开着
+const openChat = (loc: Loc, channel: string): string | null => {
+  if (loc.area === "chat") return loc.path[0] ?? null;
+  const carrier = loc.area === "plugins" ? carrierOf(chats.meta(channel)?.view, knownMounts("space.page")) : undefined;
+  return carrier && carrier === loc.path[0] ? channel : null;
+};
 
 class PageAlert {
   readonly changed = new Emitter<void>();
@@ -120,7 +129,7 @@ class PageAlert {
       mode: nv.modeOf(channel),
       ts: m.ts,
       now: Date.now(),
-      open: loc.area === "chat" ? (loc.path[0] ?? null) : null,
+      open: openChat(loc, channel),
       front: front(),
       system: this.systemOn(),
     });

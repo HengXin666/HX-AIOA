@@ -102,7 +102,7 @@
 - `render(svc, uid, ctx, at)` 的 `at = { slot, ctx }`: 经插槽打开时给, `ctx` 只含插槽登记的键 (`app.page` 的 `path`, `host.detail` 的 `host`)。
 - 批量接口 `GET /api/v1/plugin-slot/{slot}`: 一次给这个插槽本账号全部挂载的界面, 带 ETag; 单个界面出错只坏它那一项。界面诊断 `GET /api/v1/plugin-view-diag/{插件}` 在插件详情页给作者看。
 - 总览卡片默认不显示, 用户在总览 "添加卡片" 勾选后才出现。
-- 宿主原生页 (#1359): 挂载写 `host` 代替 `view` (二选一), 值是 `protocol/src/v1/host-pages.ts` 的 `HOST_PAGES` 里登记在这个插槽的 id; 路由段, 只给主人由登记表定, 插件只给 `title` `order` `icon`。`res.nav` (资源子项: `res.hosts` `res.gh` `res.drive` `res.term` `res.docker`; `res.cf` 是宿主自己的, 插件不能写), `space.page` (插件自己空间 `widgets:<插件 id>` 的整页, 如 `cloud-agent.space`), `space.action` (空间页头按钮 + 弹窗, 外框 dialog, 如 `dispatch.stats` `dispatch.fails` `receipt.stats`)。只挂 `host` 的插件不跑代码, 不用 `"server": true`; 插件停用, 入口与弹窗就没有。
+- 宿主原生页 (#1359): 挂载写 `host` 代替 `view` (二选一), 值是 `protocol/src/v1/host-pages.ts` 的 `HOST_PAGES` 里登记在这个插槽的 id; 路由段, 只给主人由登记表定, 插件只给 `title` `order` `icon`。`res.nav` (资源子项: `res.hosts` `res.gh` `res.drive` `res.term` `res.docker`; `res.cf` 是宿主自己的, 插件不能写), `space.page` (插件自己空间 `widgets:<插件 id>` 的整页, 如 `cloud-agent.space` `mail.space`; 登记表写了 `chatView` 的整页接管那类群: 新端不在聊天列表列它, 进群改去插件空间, #2284), `space.action` (空间页头按钮 + 弹窗, 外框 dialog, 如 `dispatch.stats` `dispatch.fails` `receipt.stats`)。只挂 `host` 的插件不跑代码, 不用 `"server": true`; 插件停用, 入口与弹窗就没有。
 
 ## 新增扩展点
 

@@ -15,6 +15,7 @@ import { KitBlock, KitQuiet } from "../kit";
 import { NavIcon } from "../shell/NavIcon";
 import { ItemView, seriesKey, type Source } from "./items";
 import { CloudAgentSpace } from "../cloudagent/CloudAgentSpace";
+import { MailSpace } from "../chat/mail/MailSpace";
 import { useSlotMounts, type MountItem } from "../../core/slots";
 import { spacePageOf } from "../../core/space-mounts";
 import { KitLoading, KitPage } from "../kit";
@@ -24,6 +25,7 @@ import { SpaceActions } from "./SpaceActions";
 // 插件空间整页挂的宿主原生页 (#1359, 插槽 space.page): 漏登记 tsc 报错
 const SPACE_PAGE_VIEWS = {
   "cloud-agent.space": CloudAgentSpace,
+  "mail.space": MailSpace,
 } satisfies Record<HostPageIn<"space.page">, ComponentType<{ space: SpaceWithState }>>;
 
 const MIN_POLL_SEC = 60;
