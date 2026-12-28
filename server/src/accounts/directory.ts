@@ -1,7 +1,8 @@
 import type { AuditEntry, DeviceInput, DeviceSession, GroupInfo, InviteInfo, Role, UserPublic, UserStatus } from "@hx-aioa/protocol";
 import { randomId, sha256 } from "../auth";
+import { ensureColumns } from "../schema";
 import { stable } from "../schema-ver";
-import { DEVICE_UNNAMED, GROUP_ID_PREFIX, INVITE_ID_PREFIX, PLATFORM_UNKNOWN, REFRESH_TTL_MS, SESSION_ID_PREFIX, USER_ID_PREFIX } from "./constants";
+import { DEVICE_UNNAMED, GROUP_ID_PREFIX, INVITE_ID_PREFIX, PLATFORM_UNKNOWN, REFRESH_GRACE_MS, REFRESH_TTL_MS, SESSION_ID_PREFIX, USER_ID_PREFIX } from "./constants";
 
 type UserRow = { id: string; name: string; body: string };
 type SessionRow = { id: string; user: string; name: string; platform: string; created: number; seen: number; expires: number };
@@ -9,6 +10,17 @@ type BodyRow = { id: string; body: string };
 type AuditRow = { id: number; ts: number; actor: string; action: string; target: string; detail: string | null };
 
 const SESSION_COLS = "id, user, name, platform, created, seen, expires";
+
+// 会话表结构; Hub init 里先跑一次 (#1751), 这里再调只命中 SchemaVer 记录
+export function sessionSchema(sql: SqlStorage): void {
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS acct_session (id TEXT PRIMARY KEY, user TEXT NOT NULL, refresh TEXT NOT NULL UNIQUE, name TEXT NOT NULL, platform TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL, expires INTEGER NOT NULL)",
+  );
+  // #1886: 最近在线 (lastSeen) 每次 presence / 流都问 MAX(seen), 原来读这个账号全部会话 (线上每次约 27 行); 按 (user, seen) 取最大只读 1 行, 每次刷新令牌多写 1 行索引
+  sql.exec("CREATE INDEX IF NOT EXISTS acct_session_seen ON acct_session (user, seen)");
+  // #2268: 上一个刷新令牌的哈希与宽限截止; 不建索引, 正常刷新不多写索引行, 只有当前令牌没对上时才按它查
+  ensureColumns(sql, "acct_session", [["prev_refresh", "TEXT"], ["prev_until", "INTEGER NOT NULL DEFAULT 0"]]);
+}
 
 const parse = (r: UserRow) => JSON.parse(r.body) as UserPublic;
 // 同 SQLite 的 lower(): 只折叠 ASCII 字母
@@ -21,11 +33,7 @@ export class Directory {
 
   constructor(private readonly sql: SqlStorage) {
     sql.exec("CREATE TABLE IF NOT EXISTS acct_user (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, body TEXT NOT NULL, pass TEXT NOT NULL)");
-    sql.exec(
-      "CREATE TABLE IF NOT EXISTS acct_session (id TEXT PRIMARY KEY, user TEXT NOT NULL, refresh TEXT NOT NULL UNIQUE, name TEXT NOT NULL, platform TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL, expires INTEGER NOT NULL)",
-    );
-    // #1886: 最近在线 (lastSeen) 每次 presence / 流都问 MAX(seen), 原来读这个账号全部会话 (线上每次约 27 行); 按 (user, seen) 取最大只读 1 行, 每次刷新令牌多写 1 行索引
-    sql.exec("CREATE INDEX IF NOT EXISTS acct_session_seen ON acct_session (user, seen)");
+    sessionSchema(sql);
     sql.exec("CREATE TABLE IF NOT EXISTS acct_invite (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, body TEXT NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS acct_group (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, body TEXT NOT NULL)");
     sql.exec(
@@ -124,13 +132,23 @@ export class Directory {
     return this.sql.exec<SessionRow>(`SELECT ${SESSION_COLS} FROM acct_session WHERE id = ?`, id).toArray()[0] ?? null;
   }
 
-  async sessionByRefresh(refresh: string): Promise<SessionRow | null> {
-    return this.sql.exec<SessionRow>(`SELECT ${SESSION_COLS} FROM acct_session WHERE refresh = ?`, await sha256(refresh)).toArray()[0] ?? null;
+  // 当前令牌走唯一索引; 没对上 (响应丢了的重放, 或无效令牌, 都少见) 再查宽限期内的上一个令牌
+  async sessionByRefresh(refresh: string, now = Date.now()): Promise<SessionRow | null> {
+    const h = await sha256(refresh);
+    const cur = this.sql.exec<SessionRow>(`SELECT ${SESSION_COLS} FROM acct_session WHERE refresh = ?`, h).toArray()[0];
+    return cur ?? this.sql.exec<SessionRow>(`SELECT ${SESSION_COLS} FROM acct_session WHERE prev_refresh = ? AND prev_until > ?`, h, now).toArray()[0] ?? null;
   }
 
-  // 刷新令牌每次轮换, 旧的立即失效
+  // 刷新令牌每次轮换; 旧的留 REFRESH_GRACE_MS 宽限, 同一条 UPDATE 写进 prev_*
   async rotate(id: string, refresh: string, now = Date.now()): Promise<void> {
-    this.sql.exec("UPDATE acct_session SET refresh = ?, seen = ?, expires = ? WHERE id = ?", await sha256(refresh), now, now + REFRESH_TTL_MS, id);
+    this.sql.exec(
+      "UPDATE acct_session SET prev_refresh = refresh, prev_until = ?, refresh = ?, seen = ?, expires = ? WHERE id = ?",
+      now + REFRESH_GRACE_MS,
+      await sha256(refresh),
+      now,
+      now + REFRESH_TTL_MS,
+      id,
+    );
   }
 
   sessions(userId: string, current?: string): DeviceSession[] {

@@ -20,7 +20,7 @@ const svcOf = (c: ReqCtx): BgmService => (c.core.l2a as { get: (id: string) => u
 const acct = (c: ReqCtx) => dataAcctOf(c.core, c.who);
 const bad = (text: string) => new ApiFail(400, CODE_BAD_REQUEST, text);
 
-// 番剧记录整页按博客粉 (#2204): 主页, 详情与回包里的新界面都带上插件主色
+// 番剧记录整页按博客粉 (#2204): 主页, 详情, 今日更新 (#2271) 与回包里的新界面都带上插件主色
 const tint = (v: PluginView): PluginView => ({ ...v, accent: BGM_ACCENT });
 const tinted = <R extends ViewReply | void>(r: R): R => (r && r.view ? { ...r, view: tint(r.view) } : r);
 
@@ -117,7 +117,7 @@ export const bgmPlugin = defineServerPlugin({
       act: async (svc, uid, call, args, ctx, _at, client) => tinted(await actPage(svc, uid, call, args, ctx, client ?? { net: false })),
       fetched: async (svc, uid, got, ctx, client) => tinted(await fetchedPage(svc, uid, got, ctx, client)),
     },
-    [REMIND_VIEW]: { render: (svc, uid) => renderToday(svc, uid), act: (svc, uid, call, args, ctx) => actToday(svc, uid, call, args, ctx) },
+    [REMIND_VIEW]: { render: async (svc, uid) => tint(await renderToday(svc, uid)), act: async (svc, uid, call, args, ctx) => tinted(await actToday(svc, uid, call, args, ctx)) },
   },
   purge: (svc, uid) => svc.store.purge(uid) + (svc.eps?.purge(uid) ?? 0) + (svc.remind?.purge(uid) ?? 0),
 });

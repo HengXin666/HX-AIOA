@@ -3,6 +3,7 @@ package com.hengxin.aioa.config
 import android.content.Context
 import android.os.Build
 import com.hengxin.aioa.Constants
+import com.hengxin.aioa.link.LinkLog
 import com.hengxin.aioa.net.Net
 import com.hengxin.aioa.proto.ServerUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -68,8 +69,12 @@ object Auth {
             val r = post(context, config.server, Constants.AUTH_REFRESH_PATH, JSONObject().put(K_REFRESH, s.refresh))
             when {
                 r.session != null -> r.session.access
-                // 刷新令牌已失效 (被踢, 改密码, 过期): 退出登录
-                r.error == UNAUTHORIZED -> { clear(context); null }
+                // 刷新令牌已失效 (被踢, 改密码, 过期): 退出登录; 记一行, 掉登录有据可查
+                r.error == UNAUTHORIZED -> {
+                    LinkLog.add(context, "刷新令牌被拒 (401), 已退出登录")
+                    clear(context)
+                    null
+                }
                 else -> s.access
             }
         } ?: ""

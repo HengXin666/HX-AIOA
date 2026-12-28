@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { PluginView, ViewReply } from "@hx-aioa/protocol";
+import { checkPluginView, MAX_VIEW_TEXT, type PluginView, type ViewReply } from "@hx-aioa/protocol";
 import { memSql } from "./sql";
 
 const { BgmClient } = await import("../src/bgm/client");
@@ -152,4 +152,30 @@ test("bgm 详情: 授权失效时提示重连, 待写不丢; 参数不对直接�
   assert.match(down, /读不到这部番的资料/);
   assert.match(down, /"call":"detail","label":"重试","args":\{"subject":7\}/);
   assert.equal(await actPage(fresh.svc, U, "home", {}), undefined);
+});
+
+test("bgm 详情长简介 (#2271): bgm 回的和缓存里旧的 600 字简介都截到协议上限, 界面合法", async () => {
+  const long = "芙".repeat(600);
+  const fresh = setup();
+  detail.summary = long;
+  try {
+    const s = json(await open(fresh.svc));
+    assert.ok(s.includes(`${"芙".repeat(MAX_VIEW_TEXT - 1)}…`));
+  } finally {
+    detail.summary = "勇者一行打倒魔王之后的故事。";
+  }
+  const cached = setup();
+  cached.svc.store.putCache("d:7", "", NOW, JSON.stringify({ id: 7, name: "Sousou no Frieren", nameCn: "葬送的芙莉莲", summary: `${long}…` }));
+  const v = await open(cached.svc);
+  assert.deepEqual(checkPluginView(v), []);
+  assert.ok(json(v).includes(`${"芙".repeat(MAX_VIEW_TEXT - 1)}…`));
+});
+
+test("简介截断按字符 (#2271): 截点落在 emoji 上不留半个字符, 连省略号不超协议上限", async () => {
+  const { clipSummary } = await import("../src/bgm/model");
+  const { MAX_VIEW_TEXT } = await import("@hx-aioa/protocol");
+  const s = clipSummary(`${"a".repeat(MAX_VIEW_TEXT - 2)}😀😀😀`);
+  assert.ok(s.length <= MAX_VIEW_TEXT);
+  assert.ok(s.endsWith("…"));
+  assert.ok(!/[\uD800-\uDBFF]…$/.test(s));
 });

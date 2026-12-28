@@ -1,6 +1,8 @@
 // 账号模块常量
 export const ACCESS_TTL_SEC = 3600;
 export const REFRESH_TTL_MS = 60 * 24 * 3600_000;
+// 轮换后旧刷新令牌还认的时长 (#2268): 刷新响应在路上丢了 (换节点, 超时, 进程被杀) 客户端仍拿着旧的, 重放时换新的而不是掉登录
+export const REFRESH_GRACE_MS = 60_000;
 export const INVITE_DEFAULT_HOURS = 72;
 export const INVITE_MAX_HOURS = 30 * 24;
 export const PBKDF2_ITERATIONS = 100_000;

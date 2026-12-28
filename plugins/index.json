@@ -1308,7 +1308,7 @@
       "id": "hengxin666.bgm",
       "name": "番剧记录",
       "summary": "连接 bgm.tv (Bangumi): 粘贴个人 Access Token 就能连上, 在看海报墙一键看完下一集, 今日更新实时刷新; 也能搜番, 看每日放送与收藏。令牌只存在服务端, 界面永不显示。",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "icon": "tv",
       "tags": [
         "番剧",
@@ -1325,8 +1325,8 @@
       ],
       "engines": {
         "aioa": "^2",
-        "android": ">=201",
-        "web": ">=258"
+        "android": ">=1459",
+        "web": ">=1127"
       },
       "tenancy": {
         "audience": "all",
@@ -1336,7 +1336,7 @@
         "id": "hengxin666.bgm",
         "name": "番剧记录",
         "summary": "连接 bgm.tv (Bangumi): 粘贴个人 Access Token 就能连上, 在看海报墙一键看完下一集, 今日更新实时刷新; 也能搜番, 看每日放送与收藏。令牌只存在服务端, 界面永不显示。",
-        "version": "0.6.0",
+        "version": "0.6.1",
         "icon": "tv",
         "category": [
           "媒体"
@@ -1369,8 +1369,8 @@
         ],
         "engines": {
           "aioa": "^2",
-          "android": ">=201",
-          "web": ">=258"
+          "android": ">=1459",
+          "web": ">=1127"
         },
         "clients": [
           "android",

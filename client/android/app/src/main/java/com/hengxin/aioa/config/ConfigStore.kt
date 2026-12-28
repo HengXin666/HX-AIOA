@@ -34,7 +34,7 @@ object ConfigStore {
     private const val KEY_SUBSCRIPTION = "subscription"
     private const val KEY_PROXY_LINK = "proxyLink"
 
-    /** 可连接的配置: 有服务端地址且已登录账号, 否则为 null。 */
+    /** 可带凭证连接的配置: 有服务端地址且已登录账号, 否则为 null; 代理判定用 read, 不跟登录态走。 */
     fun load(context: Context): AppConfig? = read(context)?.takeIf { Auth.signedIn(context) }
 
     /** 已保存的表单内容, 不管是否登录, 供设置页回填。 */

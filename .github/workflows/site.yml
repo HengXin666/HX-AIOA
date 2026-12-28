@@ -17,6 +17,13 @@ on:
     paths:
       - "site/**"
       - ".github/workflows/site.yml"
+      # 官网图标, 品牌, Agent 种类, 令牌的真源 (#2220): 改了要重跑 sync-hxui 提交生成物
+      - "protocol/src/v1/ui-kit.ts"
+      - "protocol/src/v1/agent-kinds.ts"
+      - "client/web/src/agentgui/brands.ts"
+      - "design/hx-ui.lock.json"
+      - "design/theme.json"
+      - "plugins/index.json"
   workflow_dispatch:
   # 每日兜底: 贡献墙与发版这类不随某个目录变的数据
   schedule:
@@ -40,7 +47,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      # 图标与令牌和 App 同源 (#2220): PR 上核对提交的生成物没过期; main 上按真源重新生成, 取不到包时沿用提交的
+      - name: 核对同源图标与令牌
+        if: github.event_name == 'pull_request'
+        run: node site/scripts/sync-hxui.mjs --check
+      - name: 重新生成同源图标与令牌
+        if: github.event_name != 'pull_request'
+        run: node site/scripts/sync-hxui.mjs || echo "::warning::sync-hxui 失败, 沿用仓库里提交的生成物"
+      # 贡献墙用 contributors 接口补 GitHub 登录名, 构建时取, 运行时不请求
       - name: 生成二级页数据
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          # tools/release_notes.py 用 gh 读合入 PR 的更新说明
+          GH_TOKEN: ${{ github.token }}
         run: node site/scripts/gen-content.mjs
       - name: 构建 (CF Pages, 根路径)
         run: SITE_BASE=/ node site/scripts/build.mjs && mv site/dist site/dist-root
