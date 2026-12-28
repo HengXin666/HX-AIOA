@@ -82,3 +82,14 @@ test("详情里的关系图谱: 没有关联不出, 接口报错不出 (关联�
   assert.equal(graphOf(down?.view?.nodes ?? []), undefined);
   assert.match(json(down?.view?.nodes), /葬送的芙莉莲.*关联作品暂时取不到/);
 });
+
+test("图谱: 一组关联很多 (#2271 柯南有几百部) 时截到组上限, 末行写还有几部, 计数仍按全部", () => {
+  const many = Array.from({ length: 259 }, (_, i) => rel(100 + i, 3, "片头曲"));
+  const g = graphGroups(relatedOf(many));
+  const music = g.find((x) => x.title === "音乐")!;
+  assert.equal(music.total, 259);
+  assert.ok(music.rows.length <= 60);
+  assert.equal(music.rows.at(-1)!.id, "more");
+  assert.match(music.rows.at(-1)!.title, /还有 \d+ 部没列出/);
+  assert.equal(music.rows.length - 1 + Number(/还有 (\d+) 部/.exec(music.rows.at(-1)!.title)![1]), 259);
+});

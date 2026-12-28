@@ -170,3 +170,12 @@ test("bgm 详情长简介 (#2271): bgm 回的和缓存里旧的 600 字简介都
   assert.deepEqual(checkPluginView(v), []);
   assert.ok(json(v).includes(`${"芙".repeat(MAX_VIEW_TEXT - 1)}…`));
 });
+
+test("简介截断按字符 (#2271): 截点落在 emoji 上不留半个字符, 连省略号不超协议上限", async () => {
+  const { clipSummary } = await import("../src/bgm/model");
+  const { MAX_VIEW_TEXT } = await import("@hx-aioa/protocol");
+  const s = clipSummary(`${"a".repeat(MAX_VIEW_TEXT - 2)}😀😀😀`);
+  assert.ok(s.length <= MAX_VIEW_TEXT);
+  assert.ok(s.endsWith("…"));
+  assert.ok(!/[\uD800-\uDBFF]…$/.test(s));
+});

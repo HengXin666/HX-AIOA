@@ -46,7 +46,15 @@ export function subjectOf(v: unknown): BgmSubject | null {
 }
 
 // 简介截到协议的单段文字上限 (#2271), 连省略号不超; 缓存里旧的 600 字简介渲染时再截一次
-export const clipSummary = (s: string) => (s.length > MAX_VIEW_TEXT ? `${s.slice(0, MAX_VIEW_TEXT - 1)}…` : s);
+export function clipSummary(s: string): string {
+  if (s.length <= MAX_VIEW_TEXT) return s;
+  let out = "";
+  for (const ch of s) {
+    if (out.length + ch.length > MAX_VIEW_TEXT - 1) break; // 按字符截, 不把 emoji 切成半个
+    out += ch;
+  }
+  return `${out}…`;
+}
 
 /** 详情 (#939): 简介过长截断, 排名与评分人数 bgm 给了才有。 */
 export function detailOf(v: unknown): BgmSubjectDetail | null {
