@@ -74,7 +74,7 @@ export function variantsKt(c) {
 }
 
 // HX-UI-KT 的令牌只认这一版 HX-UI (#1107): 升 HX-UI 先在这里改, 重新生成并对过截图, 抽成独立仓后随它发版
-export const KT_HX_UI = "2.27.0";
+export const KT_HX_UI = "2.29.0";
 
 /** 锁文件, Web 依赖与装上的 HX-UI 是同一个版本, 也是 HX-UI-KT 认的版本。 */
 export function lockErrors(lock, webPkg, tokens) {
