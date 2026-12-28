@@ -1,4 +1,4 @@
-import { DM_PROJECT_NAME, type PresenceEntry, type TaskSnapshot } from "@hx-aioa/protocol";
+import { DM_PROJECT_NAME, GLOBAL_PROGRESS_TITLE, type PresenceEntry, type TaskSnapshot } from "@hx-aioa/protocol";
 import { LiveDot } from "@hx/ui/effects/live-dot";
 import { Button } from "@hx/ui/ui/button";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
@@ -267,6 +267,19 @@ export function BotBoardItem({ active }: { active: boolean }) {
         <a href={link("overview", "bots")} aria-current={active ? "page" : undefined}>
           <BoardIcon />
           <span>{BOT_BOARD_TITLE}</span>
+        </a>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
+export function ProgressItem({ active }: { active: boolean }) {
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton asChild isActive={active} tooltip={GLOBAL_PROGRESS_TITLE}>
+        <a href={link("overview", "progress")} aria-current={active ? "page" : undefined}>
+          <ListChecks />
+          <span>{GLOBAL_PROGRESS_TITLE}</span>
         </a>
       </SidebarMenuButton>
     </SidebarMenuItem>

@@ -1,0 +1,11 @@
+{
+  "name": "@hx-aioa/site",
+  "private": true,
+  "type": "module",
+  "description": "HX-AIOA 官网: 纯静态, 构建时从仓库生成二级页数据 (#2125)",
+  "scripts": {
+    "gen:content": "node scripts/gen-content.mjs",
+    "build": "node scripts/gen-content.mjs && node scripts/build.mjs",
+    "build:only": "node scripts/build.mjs"
+  }
+}

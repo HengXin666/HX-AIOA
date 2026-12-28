@@ -18,6 +18,7 @@ var PATH_CTX_SEND = `${PATH_CTX}/send`;
 var PATH_CTX_FILE = `${PATH_CTX}/file/{id}`;
 var PATH_CTX_WORKING = `${PATH_CTX}/working`;
 var PATH_CTX_AGENTS = `${PATH_CTX}/agents`;
+var PATH_CTX_AGENTS_STALE = `${PATH_CTX}/agents/stale`;
 var PATH_CTX_DISPATCH = `${PATH_CTX}/dispatch`;
 var PATH_CTX_DISPATCH_BRIDGE = `${PATH_CTX}/dispatch-bridge`;
 var PATH_CTX_GRANT_RELEASE_BY_CTX = `${PATH_CTX}/grants/{id}/release`;
@@ -124,7 +125,7 @@ function rankDispatch(list) {
   return rows2.sort((x, y) => x.tier - y.tier || y.room - x.room || y.left - x.left || x.i - y.i).map((r) => r.a);
 }
 function dispatchStats(list) {
-  const s = { total: list.length, attached: 0, idle: 0, idleWithQuota: 0, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, quotaSmall: 0, busy: 0, working: 0, pending: 0, reusable: 0 };
+  const s = { total: list.length, attached: 0, idle: 0, idleWithQuota: 0, quotaOut: 0, quotaLow: 0, quotaUnknown: 0, quotaSmall: 0, busy: 0, working: 0, pending: 0, reusable: 0, busySettled: 0, busyElsewhere: 0 };
   for (const a of list) {
     if (a.attached) s.attached++;
     if (quotaOutOf(a)) s.quotaOut++;
@@ -134,8 +135,11 @@ function dispatchStats(list) {
     if (bridgeWorking(a.bridge)) s.working++;
     else if (a.bridge?.state === "pending") s.pending++;
     if (a.bridge?.state === "idle" && pickTier(a) !== void 0) s.reusable++;
-    if (a.busy) s.busy++;
-    else {
+    if (a.busy) {
+      s.busy++;
+      if (!a.bridge) s.busyElsewhere++;
+      else if (!bridgeBusy(a.bridge)) s.busySettled++;
+    } else {
       s.idle++;
       if (!quotaBlock(a)) s.idleWithQuota++;
     }
@@ -289,6 +293,7 @@ var CLOUD_AGENT_RUN_STARTED = "run.started";
 var CLOUD_AGENT_RUN_FAILED = "run.failed";
 var CLOUD_AGENT_RUN_EVENTS = [CLOUD_AGENT_RUN_STARTED, CLOUD_AGENT_RUN_FAILED];
 var CLOUD_AGENT_HOOK_EVENTS = [CLOUD_AGENT_HOOK_EVENT, ...CLOUD_AGENT_RUN_EVENTS];
+var CLOUD_AGENT_ACTIVITY_STALE_MS = 2 * 36e5;
 var PATH_CLOUD_AGENT_WATCHES = `${API_V1}/cloud-agent/watches`;
 var PATH_CLOUD_AGENT_WATCH = `${PATH_CLOUD_AGENT_WATCHES}/{watchId}`;
 var PATH_CLOUD_AGENT_DIRECT = `${PATH_CLOUD_AGENT_GATEWAY}/direct`;
@@ -416,7 +421,7 @@ function ctxBridgeState(g, last, now) {
 // protocol/src/v1/cloud-agent-shape.ts
 var obj = (v) => typeof v === "object" && v !== null && !Array.isArray(v) ? v : {};
 var str = (v) => typeof v === "string" ? v.trim() : "";
-var cloudAgentBusy = (a) => a.status === "busy" || !!a.activity;
+var cloudAgentBusy = (a, now = Date.now()) => (a.status === "busy" || !!a.activity) && !(a.lastActivityAt !== void 0 && now - a.lastActivityAt > CLOUD_AGENT_ACTIVITY_STALE_MS);
 var platformOf = (raw) => (str(raw.platform) || str(raw.platformId)).toLowerCase();
 var num = (v) => typeof v === "number" && Number.isFinite(v) ? v : void 0;
 var rows = (v) => Array.isArray(v) ? v.map(obj) : [];
@@ -619,16 +624,16 @@ function withChildren(groups, ids) {
 var platformLabel = (p) => p ? p[0].toUpperCase() + p.slice(1) : CTX_DISPATCH_NO_PLATFORM;
 var platformOfAccount = (ws, accountId) => ws.accounts.find((x) => x.id === accountId)?.platform;
 var runningSet = (runs, now) => new Set(runs.filter((r) => now <= r.until).flatMap((r) => [r.agentId ?? "", r.accountId ?? ""]).filter(Boolean));
-function gatewayRowsOf(gw, ws, running, group2, platform) {
+function gatewayRowsOf(gw, ws, running, group2, platform, now = Date.now()) {
   const names = new Map(ws.groups.map((g) => [g.id, g.name]));
   const want = group2 ? withChildren(ws.groups, matchGroups(ws.groups, group2)) : null;
   const rows2 = ws.agents.filter((a) => (!want || want.has(a.groupId)) && (!platform || norm(platformOfAccount(ws, a.accountId) ?? "") === norm(platform))).map((a) => {
-    const live = cloudAgentBusy(a);
+    const live = cloudAgentBusy(a, now);
     const run = running.has(a.id) || !!a.accountId && running.has(a.accountId);
     const attached = groupPath(ws.groups, a.groupId)[0] === ATTACHED_ROOT.name;
     const localOnly = isLocalLockedAgent(ws, a);
     const plat = platformOfAccount(ws, a.accountId);
-    return { gateway: gw.id, gatewayName: gw.name, agentId: a.id, name: a.name, ...a.accountId ? { accountId: a.accountId } : {}, ...plat ? { platform: plat } : {}, ...a.groupId ? { groupId: a.groupId } : {}, ...names.get(a.groupId) ? { group: names.get(a.groupId) } : {}, busy: live || run, ...live ? { busySource: "gateway" } : run ? { busySource: "run" } : {}, ...a.activity ? { activity: a.activity } : {}, ...attached ? { attached } : {}, ...localOnly ? { localOnly } : {} };
+    return { gateway: gw.id, gatewayName: gw.name, agentId: a.id, name: a.name, ...a.accountId ? { accountId: a.accountId } : {}, ...plat ? { platform: plat } : {}, ...a.groupId ? { groupId: a.groupId } : {}, ...names.get(a.groupId) ? { group: names.get(a.groupId) } : {}, busy: live || run, ...live ? { busySource: "gateway" } : run ? { busySource: "run" } : {}, ...a.activity ? { activity: a.activity } : {}, ...live && a.lastActivityAt ? { activityAt: a.lastActivityAt } : {}, ...attached ? { attached } : {}, ...localOnly ? { localOnly } : {} };
   });
   const groups = ws.groups.map((g) => ({ gateway: gw.id, id: g.id, name: g.name, ...g.parentId ? { parentId: g.parentId } : {}, count: ws.agents.filter((a) => a.groupId === g.id).length }));
   return { rows: rows2, groups };
@@ -764,6 +769,21 @@ function backfillRows(rows2, whole, bookOf, now, note) {
   return used;
 }
 
+// protocol/src/v1/quant.ts
+var QUANT_CLEAN_FROM = Date.UTC(2026, 11, 27);
+var QUANT_PREV_FROM = QUANT_CLEAN_FROM + 6 * 864e5;
+var QUANT_NO_BASE = `上一期没有同口径记录 (每日汇总 ${new Date(QUANT_CLEAN_FROM).toISOString().slice(0, 10)} 起记), ${new Date(QUANT_PREV_FROM).toISOString().slice(0, 10)} 起有对照`;
+
+// protocol/src/v1/dispatch-fail.ts
+var DISPATCH_FAIL_LABEL = { policy_refused: "策略拒接", no_workspace: "工作区没开", no_quota: "没额度", timeout: "超时没回应" };
+var DISPATCH_REFUSE_TTL_MS = 30 * 6e4;
+var refusedLive = (r, now) => now - r.at < DISPATCH_REFUSE_TTL_MS;
+var DISPATCH_REFUSED_MARK = `拒接 · 正在重接, ${DISPATCH_REFUSE_TTL_MS / 6e4} 分钟内不另派`;
+var PATH_DISPATCH_FAILS = `${API_V1}/dispatch/fails`;
+var LABELS = Object.values(DISPATCH_FAIL_LABEL).join("|");
+var LABEL_RE = new RegExp(`(?:${LABELS})\\s*[:：=]?\\s*\\d+|["'“‘「『【《(（\\[](?:${LABELS})["'”’」』】》)）\\]]|(?:${LABELS})(?=\\s*[这那]?一?(?:类|栏|项|列|块|分类|计数|名单))`, "g");
+var TIMEOUT_REASONS = [MENTION_REASON.timeout, BRIDGE_REASON.unstarted, BRIDGE_REASON.stalled];
+
 // protocol/src/v1/agents-mirror.ts
 var AGENTS_FILL_WAIT_MS = 8e3;
 function bridgesOf(m, now) {
@@ -818,7 +838,7 @@ function composeAgents(src, q, now, done = /* @__PURE__ */ new Set()) {
   const m = src.mirror;
   if (!m.core) return { fallback: "aop" };
   const bridges = bridgesOf(m, now);
-  const refused = (gw, id) => m.refused.find((x) => x.gateway === gw && x.agentId === id)?.r;
+  const refused = (gw, id) => m.refused.find((x) => x.gateway === gw && x.agentId === id && refusedLive(x.r, now))?.r;
   const marked = markOf(m, now);
   const books = booksOf(m, src.reads);
   const bookOf = (gw) => books.get(gw) ?? EMPTY;
@@ -830,7 +850,7 @@ function composeAgents(src, q, now, done = /* @__PURE__ */ new Set()) {
     const s = src.gw[gw.id];
     if (!s || s.wsError !== void 0 || s.ws === void 0) return { fallback: "ws" };
     const ws = normalizeWorkspace(s.ws);
-    const r = gatewayRowsOf(gw, ws, runningSet(m.runs[gw.id] ?? [], now), q.group, q.platform);
+    const r = gatewayRowsOf(gw, ws, runningSet(m.runs[gw.id] ?? [], now), q.group, q.platform, now);
     withBridgesOf(r.rows, bridges, refused);
     groups.push(...r.groups);
     lists.push(r.rows);

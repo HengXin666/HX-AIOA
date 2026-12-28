@@ -66,12 +66,17 @@ export const PATH_CHAT_CONTEXT_DIFF = `${API_V1}/chats/{channel}/context/diff`;
 export const PATH_CHAT_CONTEXT_ACK = `${API_V1}/chats/{channel}/context/ack`;
 export const PATH_CTX_CONTEXT = `${API_V1}/ctx/context`;
 export const PATH_CTX_CONTEXT_ACK = `${API_V1}/ctx/context/ack`;
+export const PATH_CHAT_CONTEXT_SKILL = `${API_V1}/chats/{channel}/context/skill`;
+export const PATH_CTX_CONTEXT_SKILL = `${API_V1}/ctx/context/skill`;
 
 export const POINT_CONTEXT_WRITE_ALLOW = "context.write.allow";
 export const POINT_INFO_CONTEXT = "ui.chat.info.context";
 // 谁在改: 账号 (主人, 子号) 或外接令牌 (按颁发人的群角色); owner 是部署的主账号
 export type ContextWriteAllowIn = { room: string; level: ContextLevel; scope: string; actor: ContextUser; role: RoomRole | null; owner: boolean; via: "user" | "ctx" };
 export type ContextWriteAllowOut = { allow: boolean; reason?: string };
+
+// 触发包带的共享上下文戳 (#2172): 只有版本与指纹, 不带正文; 群里写过共享上下文才有, CLI listen 按它自动装载, 文本包首部一行
+export type CtxSharedStamp = { rev: number; sha: string };
 
 export const contextScope = (level: ContextLevel, id: string): string => `${level}:${id}`;
 
@@ -133,4 +138,52 @@ export function contextDiff(prev: string, next: string): ContextDiff {
   const b = count(next);
   const minus = (x: Map<string, number>, y: Map<string, number>) => [...x].flatMap(([l, n]) => Array<string>(Math.max(0, n - (y.get(l) ?? 0))).fill(l));
   return { added: minus(b, a), removed: minus(a, b) };
+}
+
+// 导出成标准 skill 包 (#2191, #1834 v2 "脱离平台仍可用"): SKILL.md (frontmatter 加生效版正文) 与 manifest.json (每节出处),
+// 放进任意 Agent 的 skills 目录 (如 .claude/skills/<名>/) 就能装; 包里不带导出时间, 同一版导出两次逐字节相同, 没变不用重写
+export const CONTEXT_SKILL_FILE = "SKILL.md";
+export const CONTEXT_SKILL_MANIFEST = "manifest.json";
+const SKILL_NAME = /^[a-z0-9-]{1,40}$/;
+export type ContextSkillFile = { path: string; text: string };
+export type ContextSkillBundle = { name: string; room: string; rev: number; sha: string; files: ContextSkillFile[] };
+export type ContextSkillSource = { room: string; rev: number; sha: string; text: string; sections: readonly Pick<ContextResolved, "title" | "level" | "rev" | "locked">[] };
+
+/** skill 名: 群号本身是小写字母数字就用它, 否则 (中文群名等) 用指纹, 保证是合法目录名。 */
+export const contextSkillName = (room: string): string => `aioa-ctx-${SKILL_NAME.test(room.toLowerCase()) ? room.toLowerCase() : fnv32(room).toString(16).padStart(8, "0")}`;
+
+export const contextReloadCmd = (room: string): string => `hxaioa ctx context ${room} --export <本目录的上一级>`;
+
+/** 生效版 → skill 包; 群里没写过 (sha 为空) 时包里只有说明, 不编造条款。 */
+export function contextSkill(src: ContextSkillSource): ContextSkillBundle {
+  const name = contextSkillName(src.room);
+  const reload = contextReloadCmd(src.room);
+  const head = [
+    "---",
+    `name: ${name}`,
+    `description: HX-AIOA 群 ${JSON.stringify(src.room)} 的共享上下文 (约束规章, 能做 / 不能做 / 交付标准), 第 ${src.rev} 版; 在这个群干活时每次动手前读并照此执行`,
+    `version: ${src.rev}`,
+    "metadata:",
+    `  room: ${JSON.stringify(src.room)}`,
+    `  sha: ${JSON.stringify(src.sha)}`,
+    `  reload: ${JSON.stringify(reload)}`,
+    "---",
+    "",
+    `# ${src.room} 共享上下文 v${src.rev}`,
+    "",
+    `> 由 HX-AIOA 按 项目 > 域 > 群 合成导出, 指纹 ${src.sha || "空"}。别在这里改: 改群文件 → ${CONTEXT_DIR}/ (要写理由), 再运行 \`${reload}\` 重载。`,
+    "",
+  ].join("\n");
+  const body = src.sha ? src.text : "本群还没有共享上下文。\n";
+  const manifest = { name, room: src.room, rev: src.rev, sha: src.sha, reload, sections: src.sections.map((s) => ({ title: s.title, level: s.level, rev: s.rev, locked: s.locked })) };
+  return {
+    name,
+    room: src.room,
+    rev: src.rev,
+    sha: src.sha,
+    files: [
+      { path: CONTEXT_SKILL_FILE, text: `${head}\n${body}` },
+      { path: CONTEXT_SKILL_MANIFEST, text: `${JSON.stringify(manifest, null, 2)}\n` },
+    ],
+  };
 }

@@ -32,23 +32,27 @@ export type BgmStatus = {
 };
 
 /** 条目 (只动画); cover 只会是 lain.bgm.tv 的 https 地址; eps 是总集数 (bgm 给了才有)。 */
-export type BgmSubject = { id: number; name: string; nameCn: string; cover?: string; date?: string; score?: number; eps?: number };
+/** tags (#2204): bgm 上这部番最热的几个公共标签名 (至多 BGM_SUBJECT_TAGS 个)。 */
+export type BgmSubject = { id: number; name: string; nameCn: string; cover?: string; date?: string; score?: number; eps?: number; tags?: string[] };
+export const BGM_SUBJECT_TAGS = 3;
 /** 每日放送的一天: weekday 1 周一 .. 7 周日。 */
 export type BgmDay = { weekday: number; items: BgmSubject[] };
 /** 收藏类型: 1 想看, 2 看过, 3 在看, 4 搁置, 5 抛弃。 */
 export const BGM_COLLECTION_TYPES = [1, 2, 3, 4, 5] as const;
 export type BgmCollectionType = (typeof BGM_COLLECTION_TYPES)[number];
-export type BgmCollection = { subject: BgmSubject; type: BgmCollectionType; ep: number; rate: number; updatedAt: string };
+/** tags (#2204): 我给这部番打的标签, 没打不写。 */
+export type BgmCollection = { subject: BgmSubject; type: BgmCollectionType; ep: number; rate: number; updatedAt: string; tags?: string[] };
 export type BgmPage<T> = { total: number; items: T[] };
 /** 详情 (#939): 条目加简介, 排名与评分人数。 */
 export type BgmSubjectDetail = BgmSubject & { summary: string; rank?: number; votes?: number };
 /** 我对一部番的收藏: 状态与看到第几集; 没收藏是 null。 */
 /** rate 0 是没打分; comment 是短评 (吐槽); tags 是我给这部番的标签 (#947)。 */
-export type BgmMine = { type: BgmCollectionType; ep: number; rate: number; comment: string; tags: string[] } | null;
+export type BgmMine = { type: BgmCollectionType; ep: number; rate: number; comment: string; tags: string[]; private?: boolean } | null;
 /** 角色与声优 (#960): main 是主角; img 是角色头像; cv 是声优名 (没有是空数组); cvId 是第一位声优的人物 id (#967 点开进声优页)。 */
 export type BgmCast = { id: number; name: string; main: boolean; img?: string; cv: string[]; cvId?: number };
 /** 我的评价 (#947): 写回 bgm 收藏的评分, 短评, 标签。 */
-export type BgmReview = { rate: number; comment: string; tags: string[] };
+/** private (#2204): 仅自己可见; 不写就不改 bgm 上原来的设置。 */
+export type BgmReview = { rate: number; comment: string; tags: string[]; private?: boolean };
 /** 评价的上限: 评分 0 到 10 (0 不打分), 短评字数, 标签个数与每个的字数。 */
 export const BGM_REVIEW_LIMIT = { rate: 10, comment: 200, tags: 10, tag: 20 } as const;
 /** 收藏状态的中文名, 两端与界面同一张表。 */

@@ -119,7 +119,7 @@ export type CtxGrant = {
   group?: CtxAgentGroup;
   parent?: string;
   root?: boolean; // #1488: 全给, 读出时按种类允许集展开 (agentRootPerms), 以后新增的权限自动包含; 没存按否
-  permsLog?: CtxPermsChange[]; // 颁发人在线改权限的审计 (#882): 新的在后, 只留最近 CTX_PERMS_LOG_MAX 条
+  permsLog?: CtxPermsChange[]; replace?: import("./agent-replace").CtxReplace; shadowOf?: string; // permsLog: 颁发人在线改权限的审计 (#882), 新的在后, 只留最近 CTX_PERMS_LOG_MAX 条; replace / shadowOf: 无损替换 (#2153) 原授权记进度与换前换后, 影子行 (先拿新令牌, 切换后拿旧令牌) 记它替的是谁, 不进名单不收 @
 };
 // by: 改的人 uid; from / to: 改前改后的 perms
 export type CtxPermsChange = { by: string; at: number; from: CtxPerm[]; to: CtxPerm[] };
@@ -201,10 +201,10 @@ export const CTX_AGENTS_QUERY = { quota: "quota", group: "group", full: "full", 
 /** 一项额度: 已用 / 总量 (unit 为 percent 时都是百分数)。 */
 export type CtxQuotaMeter = { label: string; used: number; limit: number; unit: string };
 /**
- * 颁发人网关里一个可调度的云 Agent; group / groupId 是网关侧栏的分组; busy: 网关快照报忙 (只在网关桌面界面开着时有), 或经本服务发给它的活还在跑 (busySource 说是哪个);
+ * 颁发人网关里一个可调度的云 Agent; group / groupId 是网关侧栏的分组; busy: 网关快照报忙 (只在网关桌面界面开着时有, 快照动态 2 小时没更新的当残留不算, #2256), 或经本服务发给它的活还在跑 (busySource 说是哪个); activityAt: 网关报忙时快照里它最近一次活动的时刻 (毫秒, #2254), 看快照陈不陈;
  * quotaLeft 是账号最紧一项剩余 %, quotaFull 是每项都没用, quotaMeters 是各项已用 / 总量 (要 ?quota=1, 网关一次 GET /quota 全取)。
  */
-export type CtxGatewayAgent = { gateway: string; gatewayName: string; agentId: string; name: string; accountId?: string; platform?: string; groupId?: string; group?: string; busy: boolean; busySource?: "gateway" | "run" | "bridge"; activity?: string; bridge?: CtxAgentBridge; quotaLeft?: number; quotaFull?: boolean; quotaMeters?: CtxQuotaMeter[]; quotaError?: string; attached?: boolean; localOnly?: boolean; quotaOut?: boolean; quotaResetAt?: number; refused?: import("./dispatch-fail").CtxAgentRefused };
+export type CtxGatewayAgent = { gateway: string; gatewayName: string; agentId: string; name: string; accountId?: string; platform?: string; groupId?: string; group?: string; busy: boolean; busySource?: "gateway" | "run" | "bridge"; activity?: string; activityAt?: number; bridge?: CtxAgentBridge; quotaLeft?: number; quotaFull?: boolean; quotaMeters?: CtxQuotaMeter[]; quotaError?: string; attached?: boolean; localOnly?: boolean; quotaOut?: boolean; quotaResetAt?: number; refused?: import("./dispatch-fail").CtxAgentRefused };
 // group: 分组名或 id; create 为真时没有这个名字的分组就新建
 export type CtxAgentPatchReq = { name?: string; group?: string; create?: boolean };
 // errors: 取不到工作区 (或额度) 的网关与原因, 其余网关照常列出; groups: 各网关的分组 (过滤与移组用)
@@ -213,7 +213,7 @@ export type CtxAgentPatchReq = { name?: string; group?: string; create?: boolean
 export type CtxAgents = { agents: CtxGatewayAgent[]; quotaFill?: CtxQuotaFill[]; pick?: CtxGatewayAgent[]; stats?: DispatchStats; groups?: Array<{ gateway: string; id: string; name: string; parentId?: string; count: number }>; errors?: Array<{ gateway: string; error: string }>; fails?: Record<import("./dispatch-fail").DispatchFailKind, number> };
 // 发活: 默认发到 Agent 当前对话; projectId 发到那个对话; fresh 在它的账号下新开对话 (title 是对话标题); cid 是去重键 (#880), 同一令牌同一 cid 10 分钟内只发一次
 // workspace (#1636) 默认带, 只读看看要 workspace: false 加 readonly: true; name 必填 (#906): 调度接入强制改名 "业务职位-小名", 如 网关开发-白泽 (复用已有令牌时不改, #1251); cid (#998): 去重键, 同一令牌同一 cid 10 分钟内只接一次, 重复回原结果带 dup; auto (#1929): 系统自己挑的人 (dispatch auto, 自动换人), 接前按 pickBlock 核额度, 可转给议题里已有的人; 不带是点名, 只认这一个人
-export type CtxDispatchBridgeReq = { gateway: string; agentId: string; room: string; topic?: number; name: string; workspace?: boolean; readonly?: true; cid?: string; reconnect?: true; auto?: true };
+export type CtxDispatchBridgeReq = { gateway: string; agentId: string; room: string; topic?: number; name: string; workspace?: boolean; readonly?: true; cid?: string; reconnect?: true; auto?: true; scope?: CtxScope }; // scope 服务端内部: 取消重开按旧令牌原范围重颁 (#2209), 不从请求体解析
 // placed: 接入前移到的分组路径 (AIOA使用中/<平台>/调度中) 与改成的名字; 劝导重复调度时没有
 // workspaceReport: --workspace 时颁发的逐项结果 (#926), 有跳过项时调度方据此知道哪项没进工作区
 export type CtxDispatchBridged = { grant: CtxGrant; delivered: true; nudged?: number; placed?: CtxAgentPlaced; workspaceReport?: CtxWsItem[]; dup?: true; reused?: CtxBridgeReused; renewed?: { from: string; why: string } }; // renewed (#2107): 旧接入不能复用 (换议题或需重接), 已收回 from 并新接
@@ -496,8 +496,8 @@ export type CtxSearch = CtxPage & { q?: string };
 
 // 监听: 游标 = 消息 seq, 只在客户端存; 漏太多给 gap
 export type CtxListenQuery = { cursor?: number; wait?: number; format?: CtxFormat };
-// topic: 触发在议题里时的议题卡 (含关联), context 换成议题内最近的消息; repo: 群关联的 Git 项目 (#830, 切点 agent.context.compose)
-export type CtxTriggerPacket = { trigger: CtxMsg; chain: CtxMsg[]; context: CtxMsg[]; cursor: number; gap?: boolean; topic?: Topic; repo?: string };
+// topic: 触发在议题里时的议题卡 (含关联), context 换成议题内最近的消息; repo: 群关联的 Git 项目 (#830, 切点 agent.context.compose); shared: 群的共享上下文戳 (#2172, 见 shared-context.ts)
+export type CtxTriggerPacket = { trigger: CtxMsg; chain: CtxMsg[]; context: CtxMsg[]; cursor: number; gap?: boolean; topic?: Topic; repo?: string; shared?: { rev: number; sha: string } };
 export type CtxListenIdle = { idle: true; cursor: number; gap?: boolean };
 export type CtxListenResult = CtxTriggerPacket | CtxListenIdle;
 export const isCtxIdle = (r: CtxListenResult): r is CtxListenIdle => "idle" in r && r.idle === true;

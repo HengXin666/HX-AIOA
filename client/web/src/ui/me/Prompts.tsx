@@ -122,7 +122,7 @@ function Frame({ items, sel, children }: { items: PromptItem[]; sel: string; chi
           </a>
         </Button>
       </span>
-      <div className="grid grid-cols-[15rem_minmax(0,1fr)] items-start gap-4">
+      <div className="grid items-start gap-4 md:grid-cols-[15rem_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
           <KitBlock title="提示词" count={items.length}>
             <PromptNav items={items} sel={sel} />
@@ -198,7 +198,6 @@ function RepoNav({ sel, wide }: { sel: string; wide?: boolean }) {
 // ---- 按厂商 (#2049 方案 C) ----
 
 const savedOf = (st: SpecModelsState): SpecSaved => ({ active: st.active, models: st.models, vendors: st.vendors });
-const modelName = (st: SpecModelsState, id: string) => [...st.presets, ...st.models].find((m) => m.id === id)?.name ?? id;
 const ownOf = (st: SpecModelsState, vendor: string) => st.models.find((m) => m.vendor === vendor && st.vendors[vendor] === m.id);
 const vendorHref = (vendor: string, ...rest: string[]) => link("me", "prompts", VENDOR_SEG, vendor, ...rest);
 
@@ -211,7 +210,7 @@ function Vendors({ st, vendor, step }: { st: SpecModelsState; vendor: string; st
   const groups = vendorList(FEATURED_PRODUCTS, Object.keys(st.vendors));
   const label = (text: string) => <span className="px-2 text-xs text-muted-foreground">{text}</span>;
   return (
-    <div className="grid grid-cols-[15rem_minmax(0,1fr)] items-start gap-4">
+    <div className="grid items-start gap-4 md:grid-cols-[15rem_minmax(0,1fr)]">
       <KitBlock title="厂商">
         {groups.map((g) => (
           <div key={g.family} className="flex flex-col gap-1">
@@ -239,14 +238,12 @@ function Vendors({ st, vendor, step }: { st: SpecModelsState; vendor: string; st
 function VendorPrompts({ st, vendor }: { st: SpecModelsState; vendor: string }) {
   const steps = vendorSteps(vendor);
   const changed = new Map(vendorChanged(savedOf(st), vendor).map((c) => [c.step, c.from]));
-  const own = ownOf(st, vendor);
   const rows = [...steps.filter((s) => changed.has(s)), ...steps.filter((s) => !changed.has(s))];
   const name = vendorName(vendor);
   return (
     <KitBlock title={name} count={rows.length} hint={`${name} 会收到的提示词; 改了只对 ${name} 生效, 改过的排最前`}>
       <KitRowGroup inset={false} empty={false}>
         {rows.map((s) => {
-          const from = changed.get(s);
           return (
             <KitRow
               key={s}
@@ -255,7 +252,7 @@ function VendorPrompts({ st, vendor }: { st: SpecModelsState; vendor: string }) 
               sub={<span className="font-mono">{s}</span>}
               lines={1}
               href={vendorHref(vendor, s)}
-              badges={from ? [{ text: from === own?.id ? TXT_CHANGED : `${modelName(st, from)} 改`, tone: "warning" }] : undefined}
+              badges={changed.has(s) ? [{ text: TXT_CHANGED, tone: "warning" }] : undefined}
             />
           );
         })}

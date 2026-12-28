@@ -56,7 +56,7 @@ internal fun rememberTargetEdit(lists: Map<String, CaAccountList>, reload: () ->
         },
         face = { t ->
             scope.launch {
-                val img = try { pick(KitPickOptions(KitCrop.Avatar)).firstOrNull() } catch (e: CancellationException) { throw e } catch (e: Exception) { kitToast("没换成: ${e.message}", error = true); null } ?: return@launch
+                val img = try { pick(KitPickOptions(KitCrop.Avatar, animated = true)).firstOrNull() } catch (e: CancellationException) { throw e } catch (e: Exception) { kitToast("没换成: ${e.message}", error = true); null } ?: return@launch
                 Avatars.upload(context, img.bytes).onSuccess { id -> faceOf(t, id) }.onFailure { kitToast("没换成: ${it.message}", error = true) }
             }
         },

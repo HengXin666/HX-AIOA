@@ -1,4 +1,4 @@
-import { BGM_COLLECTION_TYPES, BGM_PLUGIN, BGM_VIEW, PATH_BGM_CALENDAR, PATH_BGM_COLLECTIONS, PATH_BGM_OAUTH_CALLBACK, PATH_BGM_OAUTH_START, PATH_BGM_PROGRESS, PATH_BGM_SEARCH, PATH_BGM_STATUS, PATH_BGM_TOKEN } from "@hx-aioa/protocol";
+import { type PluginView, type ViewReply, BGM_COLLECTION_TYPES, BGM_PLUGIN, BGM_VIEW, PATH_BGM_CALENDAR, PATH_BGM_COLLECTIONS, PATH_BGM_OAUTH_CALLBACK, PATH_BGM_OAUTH_START, PATH_BGM_PROGRESS, PATH_BGM_SEARCH, PATH_BGM_STATUS, PATH_BGM_TOKEN } from "@hx-aioa/protocol";
 import manifest from "../../../plugins/hengxin666.bgm/plugin.json";
 import { CODE_BAD_REQUEST, DELETE, GET, POST, PUT } from "../constants";
 import { ROOM, route, type ReqCtx } from "../core";
@@ -9,7 +9,7 @@ import { defineServerPlugin, type PluginRoute } from "../plugins/sdk/types";
 import { BgmClient, type OAuthApp } from "./client";
 import { BgmEpisodes } from "./episodes";
 import { actToday, BgmRemind, REMIND_VIEW, renderToday } from "./remind";
-import { PAGE_MAX, QUERY_MAX } from "./constants";
+import { BGM_ACCENT, PAGE_MAX, QUERY_MAX } from "./constants";
 import { BgmService } from "./service";
 import { BgmStore } from "./store";
 import { BGM_SHARE_SHELF, BGM_SHARE_TITLE } from "./constants";
@@ -19,6 +19,10 @@ import { actPage, drawPage, fetchedPage } from "./view";
 const svcOf = (c: ReqCtx): BgmService => (c.core.l2a as { get: (id: string) => unknown }).get(BGM_PLUGIN) as BgmService;
 const acct = (c: ReqCtx) => dataAcctOf(c.core, c.who);
 const bad = (text: string) => new ApiFail(400, CODE_BAD_REQUEST, text);
+
+// 番剧记录整页按博客粉 (#2204): 主页, 详情与回包里的新界面都带上插件主色
+const tint = (v: PluginView): PluginView => ({ ...v, accent: BGM_ACCENT });
+const tinted = <R extends ViewReply | void>(r: R): R => (r && r.view ? { ...r, view: tint(r.view) } : r);
 
 async function field(c: ReqCtx, name: string): Promise<string> {
   const b = (await readJson(c.req)) as Record<string, unknown> | null;
@@ -109,9 +113,9 @@ export const bgmPlugin = defineServerPlugin({
   views: {
     // 写成功后经 ctx.core() 推 pdata_sync, 界面实时重取 (#1069)
     [BGM_VIEW]: {
-      render: (svc, uid, ctx, _at, client) => drawPage(svc, uid, ctx, client ?? { net: false }),
-      act: (svc, uid, call, args, ctx, _at, client) => actPage(svc, uid, call, args, ctx, client ?? { net: false }),
-      fetched: (svc, uid, got, ctx, client) => fetchedPage(svc, uid, got, ctx, client),
+      render: async (svc, uid, ctx, _at, client) => tint(await drawPage(svc, uid, ctx, client ?? { net: false })),
+      act: async (svc, uid, call, args, ctx, _at, client) => tinted(await actPage(svc, uid, call, args, ctx, client ?? { net: false })),
+      fetched: async (svc, uid, got, ctx, client) => tinted(await fetchedPage(svc, uid, got, ctx, client)),
     },
     [REMIND_VIEW]: { render: (svc, uid) => renderToday(svc, uid), act: (svc, uid, call, args, ctx) => actToday(svc, uid, call, args, ctx) },
   },

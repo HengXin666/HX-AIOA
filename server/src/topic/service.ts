@@ -7,6 +7,7 @@ import { ApiFail } from "../http";
 import { groupOf, type TopicStatRow } from "../store";
 import { textToEventData } from "../event-text";
 import { effectiveRepoUrl } from "../repo/points";
+import { stampPart } from "../context/service";
 import { collectAnchor, composeContext, conclusionCard, orderTopics, topicRows, topicSettled } from "./points";
 
 // 议题的读写 (#830, 设计 docs/design/product/topic.md): 人与外接令牌共用, 权限由两边的入口先判
@@ -181,11 +182,12 @@ export async function closeTopic(core: Core, t: Topic, req: TopicClose, who: Top
   return { ...saved, ...(end.seq ? { conclusion: end.seq } : {}) };
 }
 
-/** 触发包的前文 (切点 agent.context.compose): 触发在本群的议题里时带上议题卡, 群有生效仓库 (本群填的 > 映射继承的, #845) 时带上。 */
-export function packetContext(core: Core, grant: CtxGrant, ev: Envelope, room: string, count: number) {
+/** 触发包的前文 (切点 agent.context.compose): 触发在本群的议题里时带上议题卡, 群有生效仓库 (本群填的 > 映射继承的, #845) 时带上; 群写过共享上下文时另带戳 (#2172)。 */
+export async function packetContext(core: Core, grant: CtxGrant, ev: Envelope, room: string, count: number) {
   const t = ev.topic ? core.chats.topics.get(ev.topic) : null;
   const repo = effectiveRepoUrl(core, room);
-  return composeContext(core, { grant, room, seq: ev.seq, count, ...(t && t.room === room ? { topic: fresh(core, t) } : {}), ...(repo ? { repo } : {}) });
+  const c = await composeContext(core, { grant, room, seq: ev.seq, count, ...(t && t.room === room ? { topic: fresh(core, t) } : {}), ...(repo ? { repo } : {}) });
+  return { ...c, ...stampPart(core, room) };
 }
 
 /** 桥接转发的议题段 (#862): 触发在本群议题里时, 同触发包经切点 agent.context.compose 取议题卡与仓库; 群流里为空。 */

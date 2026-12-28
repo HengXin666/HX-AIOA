@@ -34,10 +34,11 @@ private fun PvPosterCard(p: PvPoster) {
         cover = p.cover,
         sub = p.sub,
         badge = p.badge?.let { KitTag(it.text, kitTone(it.tone), it.live) },
-        progress = p.progress?.let { KitPosterProgress(it.i, it.n, it.label) },
+        progress = p.progress?.let { KitPosterProgress(it.i, it.n, it.label, it.atCover) },
         dim = p.dim,
         onOpen = p.action?.let { a -> { tap(a) } },
         quick = p.quick?.let { q -> KitPosterQuick(q.label, kitTone(q.tone), busy) { tap(q) } },
+        extra = KitPosterExtra(p.tag?.let { KitPosterTag(it.text, it.on) }, p.corner, p.tags, p.hint?.let { KitTag(it.text, kitTone(it.tone), it.live) }),
     )
     val a = asking ?: return
     val confirm = a.confirm ?: return

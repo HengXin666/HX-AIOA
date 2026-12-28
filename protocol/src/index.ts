@@ -27,6 +27,9 @@ export * from "./v1/cf-usage";
 export * from "./v1/deploy";
 export * from "./v1/github";
 export * from "./v1/chat";
+export * from "./v1/gif-decode";
+export * from "./v1/gif-encode";
+export * from "./v1/gif-crop";
 export * from "./v1/chat-ext";
 export * from "./v1/text-mentions";
 export * from "./v1/msg-conv";
@@ -84,6 +87,7 @@ export * from "./v1/plugin-view";
 export * from "./v1/plugin-actions";
 export * from "./v1/plugin-view-fetch";
 export * from "./v1/plugin-view-flow";
+export * from "./v1/plugin-view-ext";
 export * from "./v1/plugin-view-bars";
 export * from "./v1/plugin-view-heat";
 export * from "./v1/plugin-view-kanban";
@@ -125,6 +129,7 @@ export * from "./v1/agent-adapter";
 export * from "./v1/agent-adapter-hark";
 export * from "./v1/agent-adapters";
 export * from "./v1/agent-face";
+export * from "./v1/avatar";
 export * from "./v1/agent-connect";
 export * from "./v1/push-bot";
 export * from "./v1/connect-prompt";
@@ -141,7 +146,9 @@ export * from "./v1/mention-batch";
 export * from "./v1/gateway-online";
 export * from "./v1/msg-reveal";
 export * from "./v1/agent-board";
+export * from "./v1/global-progress";
 export * from "./v1/agent-handoff";
+export * from "./v1/agent-replace";
 export * from "./v1/kb";
 export * from "./v1/agent-quota";
 export * from "./v1/agent-pick";
@@ -179,6 +186,7 @@ import { parseAgFrame, parseAgHostInfo, type AgHostInfo, type AgInFrame, type Ag
 import { parseTyping, type TypingFrame } from "./v1/presence";
 import { parseProbeUpdateStatus, type ProbeUpdateStatusFrame } from "./v1/probe-update";
 import { parseBundle, parseMentions, type BundleRequest } from "./v1/chat-ext";
+import { QUIET_FRAME, type QuietFrame } from "./v1/frames";
 
 export const PING_TEXT = "ping";
 export const PONG_TEXT = "pong";
@@ -247,7 +255,7 @@ export type HostCard = { subject: string; online: boolean; seen: number; info: H
 export const BEAT_SLOTS = 60;
 export const BEAT_SLOT_MS = 24 * 60_000;
 const BEATS_RE = /^[gyrn]{1,96}$/;
-export type ClientFrame = SendFrame | AckFrame | RegFrame | WatchFrame | OfferFrame | MetricFrame | HostFrame | TermFrame | FsFrame | DkFrame | TypingFrame | AgInFrame | ProbeUpdateStatusFrame;
+export type ClientFrame = SendFrame | AckFrame | RegFrame | WatchFrame | OfferFrame | MetricFrame | HostFrame | TermFrame | FsFrame | DkFrame | TypingFrame | AgInFrame | ProbeUpdateStatusFrame | QuietFrame;
 
 export type WelcomeFrame = { t: "welcome"; head: number };
 export type MsgFrame = {
@@ -316,6 +324,8 @@ export function parseClientFrame(raw: string): ClientFrame | null {
       return parseProbeUpdateStatus(f);
     case "typing":
       return parseTyping(f);
+    case QUIET_FRAME:
+      return typeof f.on === "boolean" ? { t: QUIET_FRAME, on: f.on } : null;
     default:
       if (typeof f.t === "string" && f.t.startsWith(AG_FRAME_PREFIX)) return parseAgFrame(f);
       if (typeof f.t === "string" && f.t.startsWith(DK_FRAME_PREFIX)) return parseDkFrame(f);

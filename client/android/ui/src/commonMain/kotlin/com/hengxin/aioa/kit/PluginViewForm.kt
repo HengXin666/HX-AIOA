@@ -7,7 +7,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -22,6 +24,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,16 +83,16 @@ private fun PvQuickForm(n: PvNode.Form) {
     }
 }
 
-/** 表单: 动作带上全部字段值; auto 为真时改一个字段就用第一个动作提交 (如间隔选择), 打字的字段停顿后才提交 (搜索框)。 */
+/** 表单: 动作带上全部字段值; auto 为真时改一个字段就用第一个动作提交 (如间隔选择), 打字的字段停顿后才提交 (搜索框); sheet (#2204) 时收成按钮, 点开从底部弹出。 */
 @Composable
 internal fun PvForm(n: PvNode.Form) {
     if (n.quick && n.fields.size == 1) return PvQuickForm(n)
+    if (n.sheet != null) return PvSheetForm(n, n.sheet)
     val host = LocalPvHost.current
     var values by remember(n.id) { mutableStateOf(PvFmt.formInit(n.fields)) }
-    val fields = remember(n.fields) { n.fields.map(::kitField) }
     val scope = rememberCoroutineScope()
     var pending by remember(n.id) { mutableStateOf<Job?>(null) }
-    KitForm(fields, values, { name, x ->
+    PvFields(n.fields, values, { name, x ->
         values = values + (name to x)
         val a = n.actions.firstOrNull()
         if (n.auto && a != null) {
@@ -100,5 +103,40 @@ internal fun PvForm(n: PvNode.Form) {
         }
     }) {
         if (!n.auto) n.actions.forEach { a -> KitButtonView(pvButton(a, host) { PvFmt.formOut(n.fields, values) }) }
+    }
+}
+
+/** 字段: 星级 (stars) 自己画在上面, 其余交给 KitForm。 */
+@Composable
+private fun PvFields(fields: List<PvField>, values: Map<String, Any>, set: (String, Any) -> Unit, actions: @Composable () -> Unit) {
+    val stars = fields.filter { it.type == PV_STARS }
+    val rest = remember(fields) { fields.filter { it.type != PV_STARS }.map(::kitField) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        stars.forEach { f -> PvStars(f, values[f.name]) { set(f.name, it) } }
+        KitForm(rest, values, set, actions = actions)
+    }
+}
+
+/** 弹层表单 (#2204): 按钮写 sheet, 点开从底部弹出, 提交成功后关上。 */
+@Composable
+private fun PvSheetForm(n: PvNode.Form, label: String) {
+    val host = LocalPvHost.current
+    var open by remember(n.id) { mutableStateOf(false) }
+    var values by remember(n.id) { mutableStateOf(PvFmt.formInit(n.fields)) }
+    var busy by remember(n.id) { mutableStateOf(false) }
+    HxButton(label, { values = PvFmt.formInit(n.fields); open = true }, variant = HxButtonVariant.Secondary)
+    if (!open) return
+    KitOverlay({ open = false }, KitOverlayKind.Sheet) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(label.trimStart('★', ' '), Aioa.colors.text, 17, weight = FontWeight.SemiBold)
+            PvFields(n.fields, values, { name, x -> values = values + (name to x) }) {
+                n.actions.forEach { a ->
+                    HxButton(a.label, {
+                        busy = true
+                        host.act(a, PvFmt.formOut(n.fields, values)) { ok -> busy = false; if (ok) open = false }
+                    }, variant = if (a.tone == "primary") HxButtonVariant.Default else HxButtonVariant.Secondary, enabled = !busy)
+                }
+            }
+        }
     }
 }

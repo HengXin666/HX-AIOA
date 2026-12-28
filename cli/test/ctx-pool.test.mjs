@@ -43,7 +43,7 @@ test("派活没接成 (#1294): 次行四类次数, 拒接过的单列一段写�
   const bad = A("bad", { refused: { kind: "no_workspace", at: 1, said: "我不走工作区授权" } });
   const text = poolLines({ agents: [bad, A("f", { quotaLeft: 5 })], pick: [A("f", { quotaLeft: 5 })], fails: { policy_refused: 2, no_workspace: 1, no_quota: 0, timeout: 3 } });
   assert.equal(text.split("\n")[1], "近 3 天派活没接成: 策略拒接 2, 工作区没开 1, 没额度 0, 超时没回应 3");
-  assert.match(text, /拒接过 \(不再派\) 1:\n {2}原名-bad \(gw\/bad\) \| 工作区没开 \| 已拒接 · 不再派: "我不走工作区授权" \| 额度未知/);
+  assert.match(text, /拒接冷却中 \(正在重接, 30 分钟后可派\) 1:\n {2}原名-bad \(gw\/bad\) \| 工作区没开 \| 拒接 · 正在重接, 30 分钟内不另派: "我不走工作区授权" \| 额度未知/);
   assert.doesNotMatch(text, /额度用完或卡住/);
 });
 
@@ -65,4 +65,14 @@ test("口径统一: 首行数取服务端 stats, 别处忙的不进在干活, �
   assert.match(text.split("\n")[0], /在干活 0, 待报到 0, 可复用 0,/);
   assert.match(text, /在干活 0:\n可复用 0:/);
   assert.match(text, /别处忙 \(不经本群派活\) 1:\n {2}原名-other/);
+});
+
+// #2254: 网关快照报忙但回合已落定的单列, 首行带数, 不算在干活也不进卡住
+test("网关报忙但回合已落定: 首行带数, 单列一段写快照动态, 不进额度用完或卡住", () => {
+  const gw = A("gw", { attached: true, busy: true, busySource: "gateway", activity: "Checking your accounts", quotaLeft: 60, bridge: B("idle", 29479, "服务端-残") });
+  const err = A("err", { attached: true, busy: true, busySource: "gateway", quotaLeft: 60, bridge: { ...B("error", 25784, "前端-错"), reason: "网关没送到" } });
+  const text = poolLines({ agents: [gw, err], pick: [], stats: { total: 2, working: 0, pending: 0, reusable: 0, quotaOut: 0, busySettled: 2 } });
+  assert.match(text.split("\n")[0], /在干活 0, 待报到 0, 网关报忙但回合已落定 2,/);
+  assert.match(text, /网关报忙但回合已落定 \(不算在干活, 不可派\) 2:\n {2}服务端-残 \(gw\/gw\) \| 议题 #29479 \| 空闲 \(网关报忙, 回合已落定, 快照动态 Checking your accounts\)/);
+  assert.doesNotMatch(text, /额度用完或卡住/);
 });

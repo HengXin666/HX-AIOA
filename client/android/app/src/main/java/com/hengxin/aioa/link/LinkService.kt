@@ -65,7 +65,7 @@ class LinkService : Service(), LinkSocket.Listener {
         ServiceCompat.startForeground(this, Constants.NOTIFY_ID_LINK, notifier.linkNotification(), type)
         LinkStats.load(this)
         val device = AioaApp.deviceId(application, Constants.DEVICE_LINK)
-        socket = LinkSocket(this, device, db::maxSeq, this, forLink = true, pingSec = Constants.LINK_PING_INTERVAL_SEC)
+        socket = LinkSocket(this, device, db::maxSeq, this, forLink = true, pingSec = Constants.LINK_PING_INTERVAL_SEC, quiet = { !::host.isInitialized || !host.hasUi() })
         picker = NodePicker(this) { handler.post { socket.restart() } }
         maintenance = Maintenance(this, io)
         watchdog = LinkWatchdog(this, socket) { maintenance.runIfDue() }

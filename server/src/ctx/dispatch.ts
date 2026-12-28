@@ -129,7 +129,7 @@ const pathList = (groups: CloudAgentWorkspace["groups"]): string => groups.map((
 /** 一个网关的 Agent 行 (带分组名与忙闲); group 给了只留这一组 (名或 id, 不分大小写)。 */
 async function gatewayRows(core: Core, svc: CloudAgentService, gw: { id: string; name: string }, group?: string, platform?: string, now = Date.now()) {
   const ws = await svc.workspace(gw.id);
-  return gatewayRowsOf(gw, ws, runningSet(await runsOf(core, svc, gw.id, now), now), group, platform);
+  return gatewayRowsOf(gw, ws, runningSet(await runsOf(core, svc, gw.id, now), now), group, platform, now);
 }
 
 /** ctx.dispatch.agents 的 core: 颁发人每条网关的 Agent (分组名, 忙闲), 取不到的网关记进 errors; quota / full 时每个网关一次 GET /quota; full 只留额度满的。 */
@@ -473,7 +473,7 @@ export const bridgeCore =
     const undo: BridgeUndo = { groups: was.groups, name: before.name, ...(before.groupId ? { groupId: before.groupId } : {}) };
     gwJobUndo(undo);
     const target = { gateway: req.gateway, agentId: req.agentId, ...(accountId ? { accountId } : {}) };
-    const scope = { kind: "room", channel: req.room, ...(req.topic ? { topic: req.topic } : {}) };
+    const scope = req.scope ?? { kind: "room", channel: req.room, ...(req.topic ? { topic: req.topic } : {}) };
     try {
       const out = await issueAs({ core, url }, grant.uid, { kind: BRIDGE_KIND, scope, perms: bridgePerms(grant, req.workspace), triggers: BRIDGE_TRIGGERS, target, name: req.name, ...(req.workspace ? { workspace: true } : {}) });
       audit(out.grant.id);

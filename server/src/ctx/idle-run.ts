@@ -9,6 +9,7 @@ import { todoSvc } from "../plugins/todo-svc";
 import { hintRoute } from "../rules/engine";
 import { listTopics } from "../topic/service";
 import { swapLate } from "./auto-swap";
+import { replaceSweep } from "./replace";
 import { failRows } from "./dispatch-fail";
 import type { GrantPoints } from "./grant-points";
 import { ghKey, idleChunks, idleDue, idleJudge, idleText, leadKey, ownerNameOf, staleOf, topicWaitOf, type IdleBoard, type IdleTopic } from "./idle-watch";
@@ -124,6 +125,7 @@ export async function idleRound(core: Core, storage: DurableObjectStorage, now =
   // 卡上写明等主人评审 / 本人动作的议题不自动换人 (#27783: 点头前不占人)
   const owner = ownerNameOf(core);
   await swapLate(core, uid, now, (topic) => topicWaitOf(core, topic, owner) !== null).catch((e: unknown) => console.warn("对账自动换人失败:", e));
+  await replaceSweep(core, uid, now).catch((e: unknown) => console.warn("对账替换收尾失败:", e)); // 无损替换 (#2153): 没报到超时回滚, 宽限到点收尾, 出错不挡这一轮
   const scan = await aop.run(core, "ctx.idle.scan", { uid, now }, scanCore(core));
   const before = (await storage.get<Record<string, number>>(KEY_SENT)) ?? {};
   const { due, sent } = idleDue(scan.items, opt.force ? {} : before, now);

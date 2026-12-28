@@ -152,7 +152,7 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, o
             ended++
             // 同 Web (#27878, 协议 WS_RECONNECT_NO_WS): 没带上工作区当场说, 不当成已修好
             if (!ws) error("${b.name} $RECONNECT_NO_WS")
-        }, { redoing = null }, description = "收回它现在的令牌, 同一个 Agent 按原群或议题, 原名字带工作区重新接, 接入说明直送它本人; 议题开着, 在跑也照样重开", action = RECONNECT)
+        }, { redoing = null }, description = "收回它现在的令牌, 同一个 Agent 按原范围, 原名字带工作区重新接, 接入说明直送它本人; 议题开着, 在跑也照样重开", action = RECONNECT)
     }
     // 改完 (如换头像, #711) 用重读后的那一行, 弹层里跟着换
     managing?.let { m ->

@@ -101,7 +101,7 @@
 
 ## 头像
 
-- `PUT /api/v1/avatars` (主人或子号, body 为图片, ≤64KB) → `{ id }` (内容哈希)。不收 `image/svg+xml` (能带脚本, #142), SVG 由客户端光栅化成 PNG 再传; 旧数据里的 SVG 读取时按下载给 (`application/octet-stream`, `nosniff`)。空间自选图标也用它存 (`img:` / `svg:` 加 id, 见 spaces.md)。
+- `PUT /api/v1/avatars` (主人或子号, body 为图片, ≤64KB; `image/gif` 单独 ≤512KB 且要以 GIF8 开头, 给动图头像, #2129) → `{ id }` (内容哈希)。不收 `image/svg+xml` (能带脚本, #142), SVG 由客户端光栅化成 PNG 再传; 旧数据里的 SVG 读取时按下载给 (`application/octet-stream`, `nosniff`)。空间自选图标也用它存 (`img:` / `svg:` 加 id, 见 spaces.md)。
 - 本人头像 (#130): `PATCH /api/v1/me` `{ display?, avatar?: "<头像 id>" | null }` → `{ user }`, 存在账号资料 `UserPublic.avatar`, 只在改的时候写一次; 改了昵称或头像, 他所在群的资料版本 +1, 成员列表与群列表的 ETag 随之失效。
 - `GET /api/v1/avatars/{id}` → 图片, `Cache-Control: immutable`, 客户端按 id 永久缓存。
 - 系统发送者 (#123 #128): 服务端自己发言用的来源 (`system`, `system:*`, `终端`) 第一次发言时自动登记。`GET /api/v1/senders` → `{ senders: [{ sid, name, icon, alias, avatar, first, last, updated }] }` (第一次请求时补登历史消息里的); `PATCH` (或 `PUT`) `/api/v1/senders/{sid}` (母号) `{ "alias": "名字" | null, "avatar": "<头像 id>" | null }`, 没登记的 404, 改了推 `chat_sync` topic `senders`。改了名的新消息 `source.name` 直接是别名; 客户端旧消息也按别名显示, 没设头像的用内置图标。安卓入口: 我的 → 管理 → 系统发送者。
@@ -167,3 +167,4 @@
 - `PUT /api/v1/chats/{channel}/context` `{ level, text, reason }`: 保存一层, 理由必填; 判权只经切点 `context.write.allow` (`core:` 群层群里的人都能改, 项目 / 域层只有主账号); 被上层锁定的节 403; 正文没变回 `changed: false` 不写
 - `GET /api/v1/chats/{channel}/context/diff?level=&rev=`: 某一版相对上一版的增删行
 - `POST /api/v1/chats/{channel}/context/ack` `{ rev, sha, mode: full|delta|same }`: 装载回执, 同版同方式不重写
+- `GET /api/v1/chats/{channel}/context/skill` (#2191): 生效版导出成标准 skill 包 `ContextSkillBundle` (SKILL.md 带 frontmatter + manifest.json 每节出处), 放进任意 Agent 的 skills 目录就能装; 同一版逐字节相同, 只读不回执。群文件 → 共享上下文 页的 "导出 skill 包" 用它

@@ -11,7 +11,7 @@ import { EP_CALL } from "./episodes";
 import { retryOutbox } from "./outbox";
 import { filterOf, NO_FILTER, type SearchFilter } from "./filter";
 import { guideView, repatView, type GuideErr } from "./guide";
-import { homeView } from "./home";
+import { homeView, WALL_CALL } from "./home";
 import { changed } from "./live";
 import { clearFails, Lazy, parseFetched, settle, takeIssued } from "./lazy";
 import { actPerson, PERSON_CALL } from "./person";
@@ -25,12 +25,13 @@ export { weekdayCn };
 export { posterOf } from "./home";
 
 /** 番剧记录主界面: 未连接给三步引导 (令牌为主), 已连接给追番主页; 两者都随数据变化实时重取, 不轮询。 */
-export async function renderPage(svc: BgmService, uid: string, now = Date.now(), q = "", f: SearchFilter = NO_FILTER): Promise<PluginView> {
+export async function renderPage(svc: BgmService, uid: string, now = Date.now(), q = "", f: SearchFilter = NO_FILTER, tag = ""): Promise<PluginView> {
   const st = svc.status(uid);
-  return st.linked ? homeView(svc, uid, st, { q, f, now }) : guideView(svc, st, { q, f, now });
+  return st.linked ? homeView(svc, uid, st, { q, f, now, tag }) : guideView(svc, st, { q, f, now });
 }
 
-type Draw = { q?: string; f?: SearchFilter };
+// tag (#2204): 在看墙筛的 #标签
+type Draw = { q?: string; f?: SearchFilter; tag?: string };
 
 /**
  * 打开界面 (#1097): 不等出网, 缓存没命中的块先画加载中; 会直连的客户端拿到 fetch 用自己的网络取,
@@ -41,7 +42,7 @@ export async function drawPage(svc: BgmService, uid: string, ctx?: PluginContext
   const lazy = new Lazy(uid, now, d);
   const s = svc.lazily(lazy);
   const st = svc.status(uid);
-  const opt = { q: d.q ?? "", f: d.f ?? NO_FILTER, now, find: client?.net ? s : svc };
+  const opt = { q: d.q ?? "", f: d.f ?? NO_FILTER, now, find: client?.net ? s : svc, tag: d.tag ?? "" };
   const v = st.linked ? await homeView(s, uid, st, opt) : await guideView(s, st, opt);
   return settle(v, lazy, client, ctx, (n) => svc.run(uid, n));
 }
@@ -57,7 +58,7 @@ export async function fetchedPage(svc: BgmService, uid: string, got: ViewFetched
 }
 
 // 宿主给了 client (线上都给) 走不等出网的渲染; 单测直接调时照旧取完再画
-const page = (svc: BgmService, uid: string, ctx: PluginContext | undefined, client: ViewClient | undefined, d: Draw = {}) => (client ? drawPage(svc, uid, ctx, client, d) : renderPage(svc, uid, svc.now(), d.q, d.f));
+const page = (svc: BgmService, uid: string, ctx: PluginContext | undefined, client: ViewClient | undefined, d: Draw = {}) => (client ? drawPage(svc, uid, ctx, client, d) : renderPage(svc, uid, svc.now(), d.q, d.f, d.tag));
 
 /** 授权跳转后 bgm 回到回调页 (#931 自动完成), 地址里带 code 与 state; 回调页没接上时由用户粘贴回来。 */
 export function codeOf(back: string): { code: string; state: string } | null {
@@ -110,6 +111,7 @@ export async function actPage(svc: BgmService, uid: string, call: string, args: 
   // 集数动作 (#942) 在详情页里点, 回包带回详情页, 不跳回主页
   if (svc.eps && call.startsWith(EP_CALL)) {
     const r = await svc.eps.act(uid, call, args);
+    if (r?.go) return r;
     changed(ctx, uid);
     return typeof args.subject === "number" ? { ...r, view: await detailView(svc, uid, args.subject) } : r;
   }
@@ -117,9 +119,11 @@ export async function actPage(svc: BgmService, uid: string, call: string, args: 
     clearFails(uid);
     return { view: await page(svc, uid, ctx, client, { q: cleanQuery(args.q), f: filterOf(args, svc.now()) }) };
   }
+  if (call === WALL_CALL) return { view: await page(svc, uid, ctx, client, { tag: str(args.tag).trim() }) };
   if (call === BROWSE_CALL.calendar || call === DETAIL_CALL.home || call === CALL.retry) return void clearFails(uid);
   if (call === DETAIL_CALL.detail) return actDetail(svc, uid, call, args);
   if (call === DETAIL_CALL.collect) return written(ctx, uid, await actDetail(svc, uid, call, args));
+  if (call === DETAIL_CALL.uncollect) return actDetail(svc, uid, call, args);
   if (call === PERSON_CALL) return actPerson(svc, args);
   if (call === SHELF_CALL) return actShelf(svc, uid, args);
   if (call === REVIEW_CALL.save || call === REVIEW_CALL.retry) return written(ctx, uid, await actReview(svc, uid, call, args, (id) => detailView(svc, uid, id)));

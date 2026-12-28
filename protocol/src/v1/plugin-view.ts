@@ -5,6 +5,7 @@ import { checkFlowNode, type ViewFlowNode } from "./plugin-view-flow";
 import { checkBarsNode, type ViewBarsNode } from "./plugin-view-bars";
 import { checkHeatNode, type ViewHeatNode } from "./plugin-view-heat";
 import { checkKanbanNode, type ViewKanbanNode } from "./plugin-view-kanban";
+import { accentOk, checkActionExt, gridExtOk, MAX_GRID_COUNT, MAX_VIEW_STARS, starsOk } from "./plugin-view-ext";
 
 // 插件界面 (plugin-view v1, #209): 服务端插件用自己的代码拼出一棵声明式组件树, 两端用同一套通用渲染器画;
 // 没有任意 HTML / JS, 按钮与表单只能回到这个插件自己的 act 处理函数。公开仓库因此不需要任何插件专属界面代码。
@@ -24,7 +25,7 @@ export type ViewTone = (typeof VIEW_TONES)[number];
 export const VIEW_TIME_FMTS = ["ago", "in", "clock", "date", "datetime", "span"] as const;
 export type ViewTimeFmt = (typeof VIEW_TIME_FMTS)[number];
 // textarea: 多行文字 (如粘贴一整条抓到的请求); 不认识它的老客户端当单行文字画
-export const VIEW_FIELD_TYPES = ["text", "number", "select", "switch", "phone", "code", "textarea"] as const;
+export const VIEW_FIELD_TYPES = ["text", "number", "select", "switch", "phone", "code", "textarea", "stars"] as const; // stars 见 plugin-view-ext.ts
 export type ViewFieldType = (typeof VIEW_FIELD_TYPES)[number];
 export const VIEW_TEXT_SIZES = ["s", "m", "l"] as const;
 export type ViewTextSize = (typeof VIEW_TEXT_SIZES)[number];
@@ -48,8 +49,8 @@ export const VIEW_PEEK = 6;
 
 export type ViewScalar = string | number | boolean;
 export type ViewTime = { at: number; fmt: ViewTimeFmt };
-/** 动作: call 是插件自己定义的动作名; args 原样带回; confirm 给了先让用户确认。 */
-export type ViewAction = { call: string; label: string; args?: Record<string, ViewScalar>; confirm?: string; tone?: ViewTone; icon?: string };
+/** 动作: call 是插件自己定义的动作名; args 原样带回; confirm 给了先让用户确认; menu / alt 见 plugin-view-ext.ts。 */
+export type ViewAction = { call: string; label: string; args?: Record<string, ViewScalar>; confirm?: string; tone?: ViewTone; icon?: string; menu?: ViewAction[]; alt?: ViewAction; yes?: string };
 // url 是 http(s) 外链, 或 "#/" 开头的站内地址 (#1361, 同 Web 的 hash 路由, 如 #/res/gh/<仓库>, #/plugins/<插件>/<页面>): 两端在应用里跳转, 不开浏览器
 export type ViewLink = { label: string; url: string };
 export const VIEW_IN_APP = "#/";
@@ -110,7 +111,7 @@ export type ViewNode =
   | { t: "actions"; items: ViewAction[] }
   // auto: 改一个字段就用第一个动作提交; 打字的字段 (text, textarea) 停顿 VIEW_AUTO_DEBOUNCE_MS 才提交 (#932 搜索框)
   // 1.8 (#1160): quick 是 NextTodo 的快速添加栏: 只一个文字字段, 胶囊输入框钉在所在页底部, 回车用第一个动作提交并清空, 不画标签与按钮
-  | { t: "form"; id: string; fields: ViewField[]; actions: ViewAction[]; auto?: boolean; quick?: boolean }
+  | { t: "form"; id: string; fields: ViewField[]; actions: ViewAction[]; auto?: boolean; quick?: boolean; sheet?: string }
   | { t: "banner"; text: string; tone: ViewTone; title?: string; action?: ViewAction }
   | { t: "empty"; text: string; tone?: ViewTone }
   // 1.1: 标签页 (页内导航), 每页一串节点; 选中哪页由客户端记
@@ -125,7 +126,7 @@ export type ViewNode =
   // 1.4 (#909): 海报墙, 列数随宽度自适应 (窄屏 3 列); 形状见下面 1.4 一节
   | { t: "posters"; items: ViewPoster[]; empty?: string }
   // 1.5 (#942): 格子 (集数, 章节, 签到日), 一格一个短标签; 形状见下面 1.5 一节
-  | { t: "grid"; items: ViewGridCell[]; title?: string; note?: string; empty?: string }
+  | { t: "grid"; items: ViewGridCell[]; title?: string; note?: string; empty?: string; menu?: ViewAction[] }
   // 1.7 (#1104): 依赖流, 列表轨道与关系图; 形状见 plugin-view-flow.ts
   | ViewFlowNode
   // 1.9 (#1259): 柱状图, 单系列高亮一格, 多系列堆叠; 形状见 plugin-view-bars.ts
@@ -187,27 +188,25 @@ export type ViewRailItem = { id: string; time: ViewTime; text: string; label?: s
 /** 需要你看的一条: 谁 · 什么事, 原文, 多久; action 给了整行可点; target 是同页一张卡片 (ViewCard.id), 点后滚到它并短暂高亮, 有 target 才画 › (#637)。 */
 export type ViewAttnRow = { id: string; who: string; what: string; text: string; tone?: ViewTone; time?: ViewTime & { label?: string }; action?: ViewAction; target?: string };
 // ---- 1.4 (#909): 媒体海报 (番剧, 书籍, 游戏, 搜索结果通用); 通用节点, 不点名哪种媒体 ----
-/** 进度: 已到第 i, 共 n (不知道总数时不写 n, 只画 i, 不画进度条); label 是前缀, 如 "看到" "读到"。 */
-export type ViewPosterProgress = { i: number; n?: number; label?: string };
-/**
- * 一张海报: 2:3 封面 (https, 不给或取不到画占位, 不塌版), 标题 (两行截断), 次行 (评分, 放送日), 封面角标, 底部进度, dim 变淡 (如已搁置); action 给了整张可点。
- * quick (#1069): 卡片底部常显的一个全宽快捷按钮 (如 "看完第 5 集"), 点它只执行 quick, 不触发 action; 不认识它的老客户端不画。
- */
-export type ViewPoster = { id: string; title: string; cover?: string; sub?: string; badge?: ViewBadge; progress?: ViewPosterProgress; dim?: boolean; action?: ViewAction; quick?: ViewAction };
+/** 进度: 已到第 i, 共 n (不知道总数不写 n, 不画条); label 前缀如 "看到"; at "cover" (#2204) 只在封面底边画 2px 主色细条, 进度字由调用方写进 sub。 */
+export type ViewPosterProgress = { i: number; n?: number; label?: string; at?: "cover" };
+/** 海报左上角的状态标签 (#2204): 统一深灰底白字, on 时字用主色 (如 "在看"), 不按状态分颜色。 */
+export type ViewPosterTag = { text: string; on?: boolean };
+export const MAX_POSTER_TAGS = 3; // 海报 #标签 至多几个, 两端同值
+// 一张海报: 2:3 封面 (取不到画占位), 标题两行, 次行, 封面角标, 底部进度, dim 变淡; action 整张可点; quick (#1069) 卡底常显的全宽快捷按钮, 只执行 quick
+// 第二版 (#2204): tag 左上状态标签; corner 右上等宽角标 (如 "★ 7.8"); tags 卡下 #标签; hint 卡下带色点的提示 (有 tag 时不画 badge); 老客户端不认就不画
+export type ViewPoster = { id: string; title: string; cover?: string; sub?: string; badge?: ViewBadge; progress?: ViewPosterProgress; dim?: boolean; action?: ViewAction; quick?: ViewAction; tag?: ViewPosterTag; corner?: string; tags?: string[]; hint?: ViewBadge };
 // ---- 1.5 (#942): 格子 (集数, 章节, 签到日通用); 通用节点, 不点名哪种媒体 ----
 /** 格子标签最多几个字 (一格放得下, 如 "12" "SP1" "第3话"); 两端同值。 */
 export const MAX_GRID_LABEL = 4;
-/**
- * 一格: label 短标签; on 高亮 (如看过, 主色填满); tone 右上角色点 (如待写回 warning); dim 变淡 (如未放送);
- * note 是读屏与悬停说明 (如 "第 3 集 · 看过"); action 给了可点 (写了 confirm 先确认)。
- */
-export type ViewGridCell = { id: string; label: string; on?: boolean; tone?: ViewTone; dim?: boolean; note?: string; action?: ViewAction };
+// 一格: label 短标签; on 高亮 (如看过); tone 右上色点 (如待写回); dim 变淡 (如未放送); note 读屏与悬停说明; action 可点; next / count 见 plugin-view-ext.ts
+export type ViewGridCell = { id: string; label: string; on?: boolean; tone?: ViewTone; dim?: boolean; note?: string; action?: ViewAction; next?: boolean; count?: string };
 /** data: 本插件的数据 (pdata) 变了就重取; everySec: 定时重取。 */
 export type ViewRefresh = { data?: boolean; everySec?: number };
 /** 1.2: 这个界面最重点的几个数字, 铃铛数据道的单行小看板读它 (#426); 不写就由客户端从 stats / list 里挑。 */
 export type ViewKpi = ViewCell & { delta?: ViewBadge; spark?: number[] };
 // fetch (1.6, #1097): 请客户端用用户自己的网络取的请求, 见 plugin-view-fetch.ts
-export type PluginView = { v: typeof VIEW_VERSION; title?: string; nodes: ViewNode[]; refresh?: ViewRefresh; kpi?: ViewKpi[]; fetch?: ViewFetch[] };
+export type PluginView = { v: typeof VIEW_VERSION; title?: string; nodes: ViewNode[]; refresh?: ViewRefresh; kpi?: ViewKpi[]; fetch?: ViewFetch[]; accent?: string };
 /** 动作的回包: 新界面 (不给就由宿主重取当前界面) 与一句提示。 */
 // copy: 客户端放进剪贴板 (如新建令牌的连接提示, 只给这一次), 两端随后照常给 toast (#216)
 // go (#1311): 动作做完要去的地方 (站内地址 #/ 或 https), 两端照点链接那样跳 (如依赖流点行打开待办详情)
@@ -234,6 +233,8 @@ function action(c: Ctx, at: string, a: unknown): void {
   if (!isObj(a) || typeof a.call !== "string" || !NAME_RE.test(a.call)) return fail(c, at, "动作要有 call (字母开头的名字)");
   if (!text(a.label) || !text(a.confirm, true) || !text(a.icon, true) || !tone(a.tone)) fail(c, at, "动作的 label / confirm / icon / tone 不合法");
   if (!args(a.args)) fail(c, at, `args 只能是至多 ${MAX_VIEW_ARGS} 个字符串, 数字或布尔`);
+  const ext = checkActionExt(a, (x, sub) => action(c, `${at}.${sub}`, x));
+  if (ext) fail(c, at, ext);
 }
 
 function cells(c: Ctx, at: string, v: unknown): void {
@@ -258,6 +259,7 @@ function field(c: Ctx, at: string, f: unknown): void {
   if (f.value !== undefined && !scalar(f.value)) fail(c, at, "value 只能是字符串, 数字或布尔");
   if (!text(f.placeholder, true) || !text(f.hint, true)) fail(c, at, "placeholder / hint 太长");
   const opts = f.options;
+  if (f.type === "stars" && !starsOk(f)) fail(c, at, `stars 的 max 是 1 到 ${MAX_VIEW_STARS}, value 是 0 到 max 的整数`);
   if (f.type === "select" && !(Array.isArray(opts) && opts.length > 0 && opts.length <= MAX_VIEW_LIST && opts.every((o) => isObj(o) && text(o.value) && text(o.label)))) fail(c, at, "select 要有 options [{value, label}]");
 }
 
@@ -339,14 +341,17 @@ function poster(c: Ctx, at: string, v: unknown): void {
   if (v.cover !== undefined && !(typeof v.cover === "string" && IMG_RE.test(v.cover))) fail(c, at, "cover 只能是 https 地址");
   if (!text(v.sub, true) || (v.badge !== undefined && !badge(v.badge)) || !(v.dim === undefined || typeof v.dim === "boolean")) fail(c, at, "sub / badge / dim 不合法");
   const p = v.progress;
-  if (p !== undefined && !(isObj(p) && Number.isInteger(p.i) && (p.i as number) >= 0 && (p.n === undefined || (Number.isInteger(p.n) && (p.n as number) >= 0)) && text(p.label, true))) fail(c, `${at}.progress`, "progress 要有非负整数 i, n 不写或非负整数, label 太长");
+  if (p !== undefined && !(isObj(p) && Number.isInteger(p.i) && (p.i as number) >= 0 && (p.n === undefined || (Number.isInteger(p.n) && (p.n as number) >= 0)) && text(p.label, true) && (p.at === undefined || p.at === "cover"))) fail(c, `${at}.progress`, "progress 要有非负整数 i, n 不写或非负整数, label 太长, at 只能是 cover");
+  if (v.tag !== undefined && !(isObj(v.tag) && typeof v.tag.text === "string" && v.tag.text && text(v.tag.text) && (v.tag.on === undefined || typeof v.tag.on === "boolean"))) fail(c, `${at}.tag`, "tag 要有 text, on 只能是布尔");
+  if (!text(v.corner, true) || (v.hint !== undefined && !badge(v.hint))) fail(c, at, "corner / hint 不合法");
+  if (v.tags !== undefined && !(Array.isArray(v.tags) && v.tags.length <= MAX_POSTER_TAGS && v.tags.every((x) => typeof x === "string" && x && text(x)))) fail(c, `${at}.tags`, `tags 至多 ${MAX_POSTER_TAGS} 个非空字符串`);
   if (v.action !== undefined) action(c, `${at}.action`, v.action);
   if (v.quick !== undefined) action(c, `${at}.quick`, v.quick);
 }
 
 function gridCell(c: Ctx, at: string, v: unknown): void {
   if (!isObj(v) || typeof v.id !== "string" || !v.id || !text(v.id) || typeof v.label !== "string" || !v.label || [...v.label].length > MAX_GRID_LABEL) return fail(c, at, `格子要有 id 与 1 到 ${MAX_GRID_LABEL} 个字的 label`);
-  if (!(v.on === undefined || typeof v.on === "boolean") || !(v.dim === undefined || typeof v.dim === "boolean") || !tone(v.tone) || !text(v.note, true)) fail(c, at, "on / dim / tone / note 不合法");
+  if (!(v.on === undefined || typeof v.on === "boolean") || !(v.dim === undefined || typeof v.dim === "boolean") || !tone(v.tone) || !text(v.note, true) || !gridExtOk(v)) fail(c, at, `on / dim / tone / note / next / count (至多 ${MAX_GRID_COUNT} 字) 不合法`);
   if (v.action !== undefined) action(c, `${at}.action`, v.action);
 }
 
@@ -398,6 +403,7 @@ function node(c: Ctx, at: string, n: unknown, depth: number): void {
       if (typeof n.id !== "string" || !NAME_RE.test(n.id) || !Array.isArray(n.fields) || n.fields.length > MAX_VIEW_ARGS || !Array.isArray(n.actions) || !n.actions.length) return fail(c, at, "form 要有 id, fields 与至少一个动作");
       n.fields.forEach((f, i) => field(c, `${at}.fields[${i}]`, f));
       if (n.quick !== undefined && (typeof n.quick !== "boolean" || (n.quick && (n.auto || n.fields.length !== 1 || !isObj(n.fields[0]) || n.fields[0].type !== "text")))) fail(c, at, "quick 表单只能有一个 text 字段, 不能同时 auto");
+      if (n.sheet !== undefined && (typeof n.sheet !== "string" || !n.sheet || !text(n.sheet) || n.quick || n.auto)) fail(c, at, "sheet 是弹层按钮的文字, 不能和 quick / auto 同用");
       return n.actions.forEach((a, i) => action(c, `${at}.actions[${i}]`, a));
     case "banner":
       if (!text(n.text) || !has(VIEW_TONES, n.tone) || !text(n.title, true)) fail(c, at, "banner 要有 text 与 tone");
@@ -445,6 +451,7 @@ function node(c: Ctx, at: string, n: unknown, depth: number): void {
       return list(c, `${at}.items`, n.items, (x, here) => poster(c, here, x));
     case "grid":
       if (!text(n.title, true) || !text(n.note, true) || !text(n.empty, true)) fail(c, at, "title / note / empty 太长");
+      if (n.menu !== undefined) action(c, `${at}.menu`, { call: "menu", label: "格子菜单", menu: n.menu });
       return list(c, `${at}.items`, n.items, (x, here) => gridCell(c, here, x));
     case "flow":
       return checkFlowNode({ text, tone, fail: (a, m) => fail(c, a, m), action: (a, v) => action(c, a, v), count: (k) => void (c.n += k) }, at, n, MAX_VIEW_LIST);
@@ -475,10 +482,10 @@ export function checkPluginView(v: unknown): string[] {
   const c: Ctx = { n: 0, errs: [] };
   if (!isObj(v) || v.v !== VIEW_VERSION) return [`界面要写 v: ${VIEW_VERSION}`];
   if (JSON.stringify(v).length > MAX_VIEW_BYTES) return [`界面超过 ${MAX_VIEW_BYTES} 字节`];
-  if (!text(v.title, true)) c.errs.push("title 太长");
   const r = v.refresh;
   if (r !== undefined && !(isObj(r) && (r.data === undefined || typeof r.data === "boolean") && (r.everySec === undefined || (Number.isInteger(r.everySec) && (r.everySec as number) >= MIN_VIEW_POLL_S)))) c.errs.push(`refresh 只能是 {data?: 布尔, everySec?: 不小于 ${MIN_VIEW_POLL_S} 的整数}`);
   if (v.kpi !== undefined) kpi(c, v.kpi);
+  if (!text(v.title, true) || !accentOk(v.accent)) c.errs.push("title 太长, 或 accent 不是 #RRGGBB");
   if (v.fetch !== undefined) c.errs.push(...checkViewFetch(v.fetch));
   nodes(c, "nodes", v.nodes, 1);
   if (c.n > MAX_VIEW_NODES) c.errs.push(`节点超过 ${MAX_VIEW_NODES} 个`);

@@ -10,6 +10,7 @@ import { ApiFail, fail, json } from "../http";
 import { runOp } from "../aop/op";
 import { attOf } from "../sockets";
 import { ERR_CTX_TOKEN, HEADER_UPGRADE, UPGRADE_WS } from "./constants";
+import { shadowGate } from "./replace";
 import { dispatch, dispatchReply, patchAgent } from "./dispatch";
 import { dispatchBridge } from "./bridge-worker";
 import { agentsFill, agentsRoute } from "./agents-route";
@@ -187,8 +188,14 @@ export async function grantOf(core: Core, req: Request, url: URL): Promise<CtxGr
 
 /** /api/v1/ctx/* 入口: 只认外接令牌 (hxc_), 不走接入 key 与账号登录。 */
 export async function handleCtx(core: Core, req: Request, url: URL): Promise<Response> {
-  const grant = await grantOf(core, req, url);
+  let grant = await grantOf(core, req, url);
   if (!grant) return (await keyRoute(core, req, url)) ?? fail(401, ERR_CTX_TOKEN, CODE_UNAUTHORIZED);
+  // 替换中的影子行 (#2153): 新令牌报到推进替换, 切成了按原授权接着跑; 旧令牌不再收 @
+  if (grant.shadowOf) {
+    const g = await shadowGate(core, grant);
+    if (g instanceof ApiFail) return fail(g.status, g.message, g.code);
+    grant = g;
+  }
   core.meter?.as(`ctx:${grant.id}`, grant.name);
   noteBase(url);
   if (!core.ctx.allow(grant.id)) return fail(429, ERR_RATE, CODE_RATE_LIMITED);

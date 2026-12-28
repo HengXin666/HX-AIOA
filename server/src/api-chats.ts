@@ -11,6 +11,8 @@ import {
   KEY_PREFIX,
   MAX_AGENT_READS,
   MAX_AVATAR_BYTES,
+  MAX_AVATAR_GIF_BYTES,
+  isGif,
   MAX_CHAT_AGENTS,
   MAX_ID_LENGTH,
   PATH_AVATAR,
@@ -75,6 +77,7 @@ const AVATAR_ID_HEX = 24;
 const IMMUTABLE = "public, max-age=31536000, immutable";
 const IMAGE_PREFIX = "image/";
 const SVG_MIME = "image/svg+xml";
+const GIF_MIME = "image/gif";
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1"];
 // 线上一律给 https 地址, 本地调试保持原样
@@ -423,7 +426,11 @@ async function putAvatar(c: ReqCtx): Promise<Response> {
   // SVG 能带脚本, 直接打开链接就是同源 XSS (#142): 一律不收, 客户端先光栅化成 PNG
   if (mime === SVG_MIME) return fail(400, "不收 SVG, 请先转成 PNG");
   const data = await c.req.arrayBuffer();
-  if (!data.byteLength || data.byteLength > MAX_AVATAR_BYTES) return fail(400, `头像不能超过 ${MAX_AVATAR_BYTES / 1024}KB`);
+  // 动图头像 (#2129) 单独上限, 按魔数认, 不信类型头
+  const gif = mime === GIF_MIME;
+  if (gif && !isGif(new Uint8Array(data))) return fail(400, "不是 GIF 图片");
+  const max = gif ? MAX_AVATAR_GIF_BYTES : MAX_AVATAR_BYTES;
+  if (!data.byteLength || data.byteLength > max) return fail(400, `头像不能超过 ${max / 1024}KB`);
   const digest = await crypto.subtle.digest("SHA-256", data);
   const id = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, AVATAR_ID_HEX);
   c.core.chats.putAvatar(id, mime, data);

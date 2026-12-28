@@ -1,4 +1,4 @@
-import { anchoredScroll, clusters, clock, effective, partAt, probeLabel, ticks, windowFor, zoomStep } from "./bot-timeline";
+import { anchoredScroll, clusters, clock, depth, effective, ledger, partAt, probeLabel, ticks, windowFor, zoomStep } from "./bot-timeline";
 
 // #17938: Agent 看板时间轴 (范围, 刻度, 合并相邻, 拖到某刻读值, 锚点缩放), 口径同 Orca timeline.ts 与安卓 BotTimeline.kt
 const same = (a: unknown, b: unknown, what: string) => {
@@ -37,4 +37,10 @@ same(zoomStep(1), 2, "1× 点一下到 2×");
 same(zoomStep(4), 1, "4× 点一下还原");
 same(anchoredScroll(0, 400, 1, 2, 0.5), 200, "以中点为锚放大 2 倍, 滚到 200");
 same(anchoredScroll(0, 400, 1, 2, 0), 0, "以左端为锚, 不动");
+// #2181: 并发层与分段卡的账
+same(depth(parts, 2).map((l) => [(l.a - day0) / M, (l.b - day0) / M, l.n]), [[560, 570, 2]], "9:20 到 9:30 两段同时在跑");
+same(depth(parts).map((l) => l.n), [1, 2, 1, 1, 1], "等我确认轨: 9:20-9:30 叠两层, 其余一层");
+same(depth([{ a: 0, b: 10 }, { a: 2, b: 8 }, { a: 4, b: 6 }], 1).map((l) => l.n), [1, 2, 3, 2, 1], "三层叠起来再落下");
+same(depth([{ a: 5, b: 5 }]), [], "零长的段不算一层");
+same(ledger(cs[0]!), { span: 50 * M, work: 48 * M, idle: 2 * M, multi: 10 * M }, "9:00-9:50: 有效 48 分, 空档 2 分, 并发 10 分");
 console.log("bot-timeline.check: 通过");

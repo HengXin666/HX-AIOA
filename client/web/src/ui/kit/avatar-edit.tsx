@@ -9,6 +9,7 @@ import { KitImageViewer } from "./image-viewer";
 
 // 头像的唯一入口 (#535, 与安卓 kit KitAvatarEdit 同名, 手势表见 image-pick-model faceAction):
 // 点 = 看大图 (能改时底部 "更换"), 能改时没图点 = 直接更换, 长按 (按住 500ms) = 直接更换; 更换必经 KitImagePicker 1:1 圆形裁剪。
+// 动图头像在这里一直动 (#2129, 资料卡, 设置, 群资料都经它), 列表里的 KitAvatar 只画首帧加 GIF 标。
 // 选好先换上本地预览并转圈 (乐观显示), onSave 失败退回原图并 toast "没换成: <原因>"; 不给 onSave 就是只读。头像本身仍由 KitAvatar 画。
 type Props = {
   face: Face;
@@ -112,7 +113,7 @@ export function KitAvatarEdit({ face, name, label, size = "default", src, onSave
         onClick={inert ? undefined : click}
         onKeyDown={inert ? undefined : key}
       >
-        {opt ? <img src={opt.img.preview} alt={name} draggable={false} className="size-full rounded-full object-cover" /> : <KitAvatar face={face} name={name} size={px} />}
+        {opt ? <img src={opt.img.preview} alt={name} draggable={false} className="size-full rounded-full object-cover" /> : <KitAvatar face={face} name={name} size={px} play />}
         {opt?.saving && (
           <span className="absolute inset-0 grid place-items-center rounded-full bg-sem-background/50" aria-label="上传中">
             <Spin />

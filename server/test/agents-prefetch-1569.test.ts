@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { CtxAgents, CtxGrant } from "@hx-aioa/protocol";
 import { gwReplay, withGwHits } from "../src/cloud-agent/gw-prefetch";
 import { CloudAgentService } from "../src/cloud-agent/service";
-import { GwNextCache, HEADER_GW_NEXT } from "../src/ctx/agents-next";
+import { GwNextCache, HEADER_GW_NEXT, type NextEdge } from "../src/ctx/agents-next";
 import { GwLateStore, agents, agentsFill, agentsRoute, agentsViaWorker, HEADER_GW_FILL, HEADER_GW_PLAN } from "../src/ctx/agents-route";
 import { QUOTA_PENDING, QUOTA_WAIT_MS } from "../src/ctx/dispatch";
 import { ApiFail } from "../src/http";
@@ -64,9 +64,9 @@ async function setup() {
   const bg: Array<Promise<unknown>> = [];
   const cache = new GwNextCache();
   const late = new GwLateStore();
-  const viaWorker = async (q: string) => {
+  const viaWorker = async (q: string, c = cache, edge: NextEdge | null = null) => {
     const req = new Request(`https://aioa.example.com/api/v1/ctx/agents${q}`, { headers: { Authorization: "Bearer x" } });
-    return (await agentsViaWorker(hub, req, new URL(req.url), new Headers(req.headers), (p) => void bg.push(p), workerNet.fetch, cache, late))!;
+    return (await agentsViaWorker(hub, req, new URL(req.url), new Headers(req.headers), (p) => void bg.push(p), workerNet.fetch, c, late, edge))!;
   };
   const direct = async (q: string) => {
     const t0 = performance.now();
@@ -234,4 +234,22 @@ test("#23573 网关额度超时 (Worker 当场拿到超时): Hub 重放成与自
   const via = await body(await a.viaWorker("?quota=1"));
   assert.ok(via.errors?.some((e) => /额度取不到: 云端 GET \/quota 60 秒没回/.test(e.error)), JSON.stringify(via.errors));
   assert.deepEqual(a.hubNet.calls, []);
+});
+
+test("#23241 第四刀 清单存同机房边缘: 前一次落在实例 A, 这次落在实例 B (内存空) 也一拍, Hub 只收一次; 没有边缘时 B 照两拍", async () => {
+  const m = new Map<string, string>();
+  const store = { match: async (u: RequestInfo | URL) => (m.has(String(u)) ? new Response(m.get(String(u))) : undefined), put: async (u: RequestInfo | URL, r: Response) => void m.set(String(u), await r.text()), delete: async (u: RequestInfo | URL) => m.delete(String(u)) };
+  const edge = { store, secret: "server-secret" } as NextEdge;
+  const a = await setup();
+  await a.viaWorker("?quota=1", new GwNextCache(), edge);
+  await Promise.all(a.bg);
+  assert.equal(m.size, 1, "A 把下一次清单写进边缘");
+  a.hubMs.hits = 0;
+  const viaB = await a.viaWorker("?quota=1", new GwNextCache(), edge);
+  assert.equal(viaB.status, 200);
+  assert.equal(a.hubMs.hits, 1, "B 内存空也一拍");
+  assert.deepEqual(a.hubNet.calls, [], "Hub 不打网关");
+  a.hubMs.hits = 0;
+  await a.viaWorker("?quota=1", new GwNextCache(), null);
+  assert.equal(a.hubMs.hits, 2, "改前: 新实例两拍");
 });

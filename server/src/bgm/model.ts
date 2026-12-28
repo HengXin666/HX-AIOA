@@ -1,5 +1,5 @@
 import type { BgmCast, BgmCollection, BgmCollectionType, BgmDay, BgmMine, BgmPage, BgmSubject, BgmSubjectDetail } from "@hx-aioa/protocol";
-import { BGM_COLLECTION_TYPES } from "@hx-aioa/protocol";
+import { BGM_COLLECTION_TYPES, BGM_SUBJECT_TAGS } from "@hx-aioa/protocol";
 import { COVER_HOST } from "./constants";
 
 // bgm 回包在边界解析成自己的类型: 缺字段, 类型不对的丢掉, 不让一条坏数据弄坏整页
@@ -37,6 +37,11 @@ export function subjectOf(v: unknown): BgmSubject | null {
   if (score) out.score = score;
   const eps = num(s.eps) ?? num(s.total_episodes);
   if (eps) out.eps = eps;
+  const tags = arr(s.tags)
+    .map((t) => (typeof t === "string" ? t : str(obj(t)?.name)))
+    .filter(Boolean)
+    .slice(0, BGM_SUBJECT_TAGS);
+  if (tags.length) out.tags = tags;
   return out;
 }
 
@@ -61,7 +66,7 @@ export function detailOf(v: unknown): BgmSubjectDetail | null {
 export function mineOf(v: unknown): BgmMine {
   const c = obj(v);
   if (!c || !isType(c.type)) return null;
-  return { type: c.type, ep: num(c.ep_status) ?? 0, rate: num(c.rate) ?? 0, comment: str(c.comment), tags: arr(c.tags).filter((t): t is string => typeof t === "string") };
+  return { type: c.type, ep: num(c.ep_status) ?? 0, rate: num(c.rate) ?? 0, comment: str(c.comment), tags: arr(c.tags).filter((t): t is string => typeof t === "string"), ...(c.private === true ? { private: true } : {}) };
 }
 
 // bgm 角色的 relation: 主角在前, 再配角, 客串与其他最后
@@ -109,13 +114,14 @@ export function collectionsOf(v: unknown): BgmPage<BgmCollection> {
     const c = obj(x);
     const subject = subjectOf(c?.subject);
     if (!c || !subject || !isType(c.type)) return [];
-    return [{ subject, type: c.type, ep: num(c.ep_status) ?? 0, rate: num(c.rate) ?? 0, updatedAt: str(c.updated_at) }];
+    const mine = arr(c.tags).filter((t): t is string => typeof t === "string" && t.length > 0);
+    return [{ subject, type: c.type, ep: num(c.ep_status) ?? 0, rate: num(c.rate) ?? 0, updatedAt: str(c.updated_at), ...(mine.length ? { tags: mine } : {}) }];
   });
   return { total: num(b?.total) ?? 0, items };
 }
 
-/** 一集: id 是 bgm 的章节 id, done 是我标过看过。 */
-export type BgmEp = { id: number; sort: number; done: boolean; air?: string };
+/** 一集: id 是 bgm 的章节 id, done 是我标过看过; comments 是这一话的讨论数 (#2204)。 */
+export type BgmEp = { id: number; sort: number; done: boolean; air?: string; comments?: number };
 
 /** 章节收藏回包: 只留正片, 按 sort 排好; 坏条目丢掉。 */
 export function episodesOf(v: unknown): BgmEp[] {
@@ -125,7 +131,8 @@ export function episodesOf(v: unknown): BgmEp[] {
       const id = num(e?.id);
       if (!e || id === undefined || (num(e.type) ?? 0) !== 0) return [];
       const air = str(e.airdate);
-      return [{ id, sort: num(e.sort) ?? num(e.ep) ?? 0, done: num(obj(x)?.type) === 2, ...(air ? { air } : {}) }];
+      const comments = num(e.comment);
+      return [{ id, sort: num(e.sort) ?? num(e.ep) ?? 0, done: num(obj(x)?.type) === 2, ...(air ? { air } : {}), ...(comments ? { comments } : {}) }];
     })
     .sort((a, b) => a.sort - b.sort);
 }

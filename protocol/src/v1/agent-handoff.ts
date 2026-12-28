@@ -36,8 +36,8 @@ export const ERR_REGISTER_PERM = `这把令牌没有自助接入权限, 请颁�
 export const POINT_REGISTER_NOTICE = "agent.register.notice";
 export const registerNoticeText = (name: string, parent: string, group: CtxAgentGroup): string => `${name} 经 ${parent} 自助接入了本群, 归入 ${agentGroupLabel(group)}`;
 
-// 拼进接入语的时机: 第一次代发接入说明, 或桥接重置 (#811)
-export type HandoffCause = "connect" | "reset";
+// 拼进接入语的时机: 第一次代发接入说明, 桥接重置 (#811), 或无损替换 (#2153, 带最近几回合续接摘要)
+export type HandoffCause = "connect" | "reset" | "replace";
 export const HANDOFF_PARTS = ["progress", "conclusions", "todos", "memory"] as const;
 export type HandoffPart = (typeof HANDOFF_PARTS)[number];
 export const HANDOFF_PART_LABEL: Record<HandoffPart, string> = { progress: "当前进度", conclusions: "关键结论", todos: "待办", memory: "长期记忆" };

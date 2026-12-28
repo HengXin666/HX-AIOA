@@ -361,6 +361,14 @@ export function writeBridge(sql: SqlStorage, cur: Bridge | undefined, b: Bridge)
   return sql.exec<Bridge>(`UPDATE ctx_bridge SET ${set.map(([k]) => `${k} = ?`).join(", ")} WHERE gid = ? AND seq = ? RETURNING *`, ...set.map(([, v]) => v), b.gid, b.seq);
 }
 
+export const BRIDGE_PK_SQL = "SELECT * FROM ctx_bridge WHERE gid = ? AND seq = ?";
+
+/** 登记行进库 (#2250, VPS 存不进或叠层不可用): 先按主键读库里那行再 writeBridge; 拉回的旧登记行库里多半已一样, 不再整行 upsert 重写各索引。db 是库里那行。 */
+export function landBridge(sql: SqlStorage, b: Bridge): { cur: SqlStorageCursor<Bridge> | null; db: Bridge | undefined } {
+  const db = sql.exec<Bridge>(BRIDGE_PK_SQL, b.gid, b.seq).toArray()[0];
+  return { cur: writeBridge(sql, db, b), db };
+}
+
 // 3 天落定窗口的底 (#1972), 同下
 const LONG_HOST = "https://ctx-bridge-long.aioa.internal/";
 export function bridgeLongEdge(instance: string): LongEdge | null {

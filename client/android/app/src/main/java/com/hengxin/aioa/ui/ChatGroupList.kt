@@ -61,7 +61,7 @@ fun GroupList(model: ChatModel) {
     val entries = remember(rows, filter, pinsOpen) { layoutList(rows, filter, pinsOpen) }
     // 每秒的时钟只在行里读 (#139): 读 State 的是调用 live 的那一行, 不再每秒整表重组
     val clock = produceState(System.currentTimeMillis()) { while (true) { delay(TICK_MS); value = System.currentTimeMillis() } }
-    val live: (String) -> String? = remember(g, model) { { key -> if (model.online) g.presence.line(key, clock.value) else null } }
+    val live: (String) -> String? = remember(g, model) { { key -> if (model.online && g.presence.has(key)) g.presence.line(key, clock.value) else null } }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             if (!LocalShellBar.current) Header("消息", model.online)

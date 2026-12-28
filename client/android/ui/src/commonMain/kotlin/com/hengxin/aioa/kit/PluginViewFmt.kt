@@ -13,6 +13,7 @@ const val PV_IN = "in"
 const val PV_SPAN = "span"
 const val PV_SWITCH = "switch"
 const val PV_SELECT = "select"
+const val PV_STARS = "stars"
 const val PV_NUMBER = "number"
 const val PV_TEXTAREA = "textarea"
 
@@ -63,6 +64,7 @@ object PvFmt {
     fun formInit(fields: List<PvField>): Map<String, Any> = fields.associate { f ->
         f.name to (f.value ?: when (f.type) {
             PV_SWITCH -> false
+            PV_STARS -> 0
             PV_SELECT -> f.options.firstOrNull()?.value ?: ""
             else -> ""
         })

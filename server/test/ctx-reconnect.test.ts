@@ -95,6 +95,18 @@ test("取消重开: 群里待命 (没议题, 已报到) 的也能重开; 别人�
   assert.deepEqual([t.asked[0]!.room, t.asked[0]!.topic, t.asked[0]!.workspace], ["1", undefined, true], "原样回群里待命");
 });
 
+// #2209 (群议题 #31639): 接在项目, 域, 工作区范围的网关 Agent 取消重开以前报 "它不是接在群或议题里的 Agent"; 现在按原范围原名字重颁
+for (const scope of [{ kind: "project", id: "j:p1" }, { kind: "domain", id: "d:d1" }, { kind: "workspace", id: "w:w1" }] as const) {
+  test(`取消重开: ${scope.kind} 范围的网关 Agent 按原范围重接, 不再拒`, async () => {
+    const { reconnect } = await import("../src/ctx/reconnect");
+    const t = await setup();
+    const g = await t.old("bot2", { joined: 2, scope });
+    await assert.rejects(reconnect(t.core, URL0, t.grant(["read", "dispatch"]), g), issuedFail);
+    assert.equal(t.store.grant(g.id), null, "旧令牌已收回");
+    assert.deepEqual([t.asked[0]!.scope, t.asked[0]!.name, t.asked[0]!.reconnect, t.asked[0]!.topic], [scope, "服务端-乙", true, undefined], "范围与名字照旧");
+  });
+}
+
 test("存量自动补好: 带工作区派活遇到同一人没带工作区的旧接入 (已报到空闲), 先收回再新接, 不原样复用; 不带工作区的照旧复用", async () => {
   const { bridgeCore } = await import("../src/ctx/dispatch");
   const { aop } = await import("../src/aop/run");

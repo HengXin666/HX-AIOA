@@ -97,7 +97,8 @@ private fun tone(t: String): KitTone = KitTone.entries.firstOrNull { it.key == t
 @Composable
 private fun Part(p: MsgCardPart, fg: Color, text: @Composable (String) -> Unit, media: @Composable (List<MsgCardMedia>) -> Unit) {
     when (p) {
-        is MsgCardPart.Md -> text(p.text)
+        // 服务端标了 fold 的长正文默认收起 (#30230, 同 Web Part); 回合卡里不折, 由 TurnBody 直接画
+        is MsgCardPart.Md -> if (p.fold) FoldText { text(p.text) } else text(p.text)
         is MsgCardPart.Steps -> KitFold(MsgCards.stepsTitle(p.steps), MsgCards.stepsSummary(p.steps)) {
             p.steps.forEach { ChatToolCard(it.name, stepState(it.status), fg, it.summary) }
         }
@@ -207,6 +208,7 @@ private fun ColumnScope.TurnBody(card: MsgCard, face: MsgCardFace, fg: Color, sl
     card.parts.forEach { p ->
         when {
             p is MsgCardPart.Note && p.ins != null -> TurnInsert(p, now, slots.insAvatar)
+            p is MsgCardPart.Md -> slots.text(p.text)
             p is MsgCardPart.Media -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 MsgCards.runs(p.media).forEach { run -> if (run.size > 1) TurnAlbum(run, slots) else TurnMedia(run.first(), slots) }
             }

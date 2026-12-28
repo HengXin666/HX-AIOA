@@ -9,6 +9,7 @@ import { openCard } from "./cards";
 import { wsGranted } from "./grant-link";
 import { mappingAllowed, roomMapping, sameWorkspace } from "./mapping-api";
 import type { HxoaHub } from "./plugin";
+import { sharedForward } from "../context/service";
 
 type In = GrantPoints["workspace.dispatch"]["in"];
 const DISPATCH: PromptId = "agent-dispatch";
@@ -51,7 +52,7 @@ function baseOf(hub: HxoaHub, conn: string): string {
 /** 派活 (经切点 agent.session.dispatch, P12): 第一次给网关接入的先经 agent.session.target 找它在哪; 发失败卡片照出, 标需要你看。 */
 async function send(core: Core, hub: HxoaHub, conn: string, x: In, card: ProgressCard): Promise<ProgressCard> {
   const g = x.grant;
-  const text = say(agentBook(core.prompts, g), DISPATCH, { name: g.name, issue: String(x.issue), title: card.title ?? "", url: card.url ?? "", note: x.text });
+  const text = say(agentBook(core.prompts, g), DISPATCH, { name: g.name, issue: String(x.issue), title: card.title ?? "", url: card.url ?? "", note: x.text, shared: sharedForward(core, x.channel) });
   try {
     const first = !hub.mappings.session(g.id) && !(await adapterFor(core, g.product)).manualSession(g.target);
     const target = first ? (await sessionTarget(core, { grant: g })).target : undefined;

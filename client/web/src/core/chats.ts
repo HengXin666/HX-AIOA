@@ -15,6 +15,7 @@ import {
   type ChatPage,
   type ChatPatch,
   type Envelope,
+  seqNow,
 } from "@hx-aioa/protocol";
 import { api, apiRaw, currentUser, fill } from "./auth";
 import { cacheGet, cachePut } from "./cache";
@@ -70,12 +71,20 @@ class ChatStore {
   private hidden = new Set<number>();
   // 同一个群同时只翻一页: 滚到顶与内容不满一屏会连着要
   private paging = new Map<string, Promise<void>>();
+  // 同 id 换了新 seq 的旧 seq → 新 seq (#2230), 只带旧 seq 的跳转入口按它找到当前那条; 只在内存
+  private moved = new Map<number, number>();
 
   snapshot = (): Snapshot => this.snap;
   thread = (channel: string): Thread | undefined => this.threads.get(channel);
   /** 数角标 / 提醒用的消息: 线程, 或没打开过的群收到的最近几条加最后一条。 */
   recent = (channel: string): readonly Message[] => recentOf(this.threads.get(channel)?.items, this.tails.get(channel), this.snap.last[channel]);
   meta = (channel: string): ChatMeta | undefined => this.snap.chats.find((c) => c.channel === channel);
+  /** seq 现在是哪一条 (#2230): 换过新 seq 的一路换到最新, 没换过的原样。 */
+  seqNow = (seq: number): number => seqNow(this.moved, seq);
+  /** 群流或议题里同 id 的旧条换了新 seq 时记一笔。 */
+  noteMoved(prev: Message | undefined, ev: Envelope): void {
+    if (prev && prev.id === ev.id && prev.seq !== ev.seq) this.moved.set(prev.seq, ev.seq);
+  }
 
   attach(): () => void {
     this.uid = currentUser()?.id ?? "";
@@ -270,6 +279,8 @@ class ChatStore {
     // 发进议题的消息 (#832) 由 core/topics 收, 群流与会话列表的最后一条都不算它
     if (inTopic(ev) !== undefined) return;
     const t = this.threads.get(g);
+    const last0 = this.snap.last[g];
+    this.noteMoved((t?.items ?? this.tails.get(g))?.find((m) => m.id === ev.id) ?? (last0?.id === ev.id ? last0 : undefined), ev);
     if (t) {
       const rest = t.items.filter((m) => m.id !== ev.id);
       this.threads.set(g, { ...t, items: ev.deleted?.mode === "delete" ? rest : mergeSeq([ev], rest) });
@@ -375,6 +386,7 @@ class ChatStore {
     this.threads.clear();
     this.tails.clear();
     this.hidden.clear();
+    this.moved.clear();
     this.outbox.clear();
     this.snap = { chats: [], last: {}, version: this.snap.version + 1 };
     this.etag = null;

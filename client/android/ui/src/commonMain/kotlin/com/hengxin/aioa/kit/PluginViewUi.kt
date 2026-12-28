@@ -70,9 +70,11 @@ fun PluginViewBody(view: PluginView, host: PvHost) {
     }
     val targets = remember { PvTargets() }
     CompositionLocalProvider(LocalPvHost provides host, LocalPvNow provides now, LocalPvTargets provides targets) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            view.title?.let { Text(it, Aioa.colors.text, 15, weight = FontWeight.SemiBold) }
-            PvNodes(view.nodes)
+        PvAccent(view.accent) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                view.title?.let { Text(it, Aioa.colors.text, 15, weight = FontWeight.SemiBold) }
+                PvNodes(view.nodes)
+            }
         }
     }
 }
@@ -99,7 +101,7 @@ private fun PvNodeView(n: PvNode) {
         is PvNode.Table -> KitTable(n.cols, n.rows)
         is PvNode.Image -> KitMedia(n.url, host::open, alt = n.alt, onView = { host.view(it, n.alt) })
         is PvNode.Link -> KitLink(n.label, { host.open(n.url) })
-        is PvNode.Actions -> KitActions(n.items.map { pvButton(it, host) })
+        is PvNode.Actions -> PvActions(n.items, host)
         is PvNode.Form -> PvForm(n)
         is PvNode.Banner -> KitNotice(n.text, kitTone(n.tone), title = n.title, action = n.action?.let { a -> { KitActions(listOf(pvButton(a, host)), small = true) } })
         is PvNode.Empty -> KitQuiet(n.text, tone = kitTone(n.tone).takeIf { it != KitTone.Default } ?: KitTone.Muted)

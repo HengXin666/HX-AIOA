@@ -30,6 +30,13 @@ object LinkPolicy {
         return ping to next
     }
 
+    /** 界面绑定数从 before 变成 after 时要告诉服务端的安静状态 (#2224): 没界面了 true, 第一个界面来了 false, 其余不发。 */
+    fun quietTurn(before: Int, after: Int): Boolean? = when {
+        before > 0 && after == 0 -> true
+        before == 0 && after > 0 -> false
+        else -> null
+    }
+
     /** 读到失败或关闭时连接已空闲多久: 超过边缘上限就是正常回收, 不算异常断线。 */
     fun idleClosed(idleMs: Long): Boolean = idleMs >= Constants.EDGE_IDLE_MS
 

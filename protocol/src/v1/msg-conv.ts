@@ -162,3 +162,8 @@ export function chatConvs(list: readonly ConvMsg[], isBridge: (id: string) => bo
   for (const s of moved.keys()) (hidden.add(s), roots.delete(s));
   return { threads, hidden, roots, asks, moved };
 }
+
+/** 收进回合卡的那几条 (卡顶的 @ 与插进卡的补充): 不按群流排的列表 (议题页) 也不再单画 (#28146, #29821)。 */
+export function convsInCard(c: Pick<ChatConvs, "asks" | "moved">): Set<number> {
+  return new Set([...c.asks.values(), ...c.moved.keys()]);
+}

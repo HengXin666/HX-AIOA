@@ -1,0 +1,243 @@
+{
+  "about": "头像迁移样例 (#2123): migrateAvatars(prev, state) = out, 再跑一次 = again (rows 不变)",
+  "cases": [
+    {
+      "name": "A: 账号没图, grant 种子提到账号; 同图 grant 删掉跟账号; 不同种子记冲突; 本机看板娘只收没行的账号",
+      "prev": {},
+      "state": {
+        "grants": [
+          {
+            "id": "g1",
+            "faceSeed": "seedA",
+            "target": {
+              "gateway": "gw",
+              "accountId": "a1"
+            }
+          },
+          {
+            "id": "g2",
+            "avatar": "imgX"
+          },
+          {
+            "id": "g3",
+            "faceSeed": "s3",
+            "target": {
+              "gateway": "gw",
+              "accountId": "a2"
+            }
+          },
+          {
+            "id": "g4",
+            "faceSeed": "s4",
+            "target": {
+              "gateway": "gw",
+              "accountId": "a2"
+            }
+          },
+          {
+            "id": "g5",
+            "avatar": "imgCA",
+            "target": {
+              "gateway": "gw2",
+              "accountId": "a9"
+            }
+          }
+        ],
+        "senders": [
+          {
+            "sourceId": "sys.gh",
+            "avatar": "imgG"
+          }
+        ],
+        "caFaces": {
+          "a9": "imgCA"
+        },
+        "gatewayAccounts": {
+          "gw": [
+            "a1",
+            "a2"
+          ],
+          "gw2": [
+            "a9"
+          ]
+        },
+        "localMascots": {
+          "acct:gw/a1": "mascot/03",
+          "acct:gw2/a5": "mascot/04"
+        }
+      },
+      "out": {
+        "rows": {
+          "grant:g2": {
+            "photo": "imgX"
+          },
+          "grant:g3": {
+            "seed": "s3",
+            "span": 61
+          },
+          "grant:g4": {
+            "seed": "s4",
+            "span": 61
+          },
+          "src:sys.gh": {
+            "photo": "imgG"
+          },
+          "acct:gw2/a9": {
+            "photo": "imgCA"
+          },
+          "acct:gw/a1": {
+            "seed": "seedA",
+            "span": 61
+          },
+          "acct:gw2/a5": {
+            "pack": "builtin.mascot",
+            "item": "mascot/04"
+          }
+        },
+        "baseDone": true,
+        "caDone": true,
+        "conflicts": [
+          "acct:gw/a2"
+        ]
+      },
+      "again": {
+        "grant:g2": {
+          "photo": "imgX"
+        },
+        "grant:g3": {
+          "seed": "s3",
+          "span": 61
+        },
+        "grant:g4": {
+          "seed": "s4",
+          "span": 61
+        },
+        "src:sys.gh": {
+          "photo": "imgG"
+        },
+        "acct:gw2/a9": {
+          "photo": "imgCA"
+        },
+        "acct:gw/a1": {
+          "seed": "seedA",
+          "span": 61
+        },
+        "acct:gw2/a5": {
+          "pack": "builtin.mascot",
+          "item": "mascot/04"
+        }
+      }
+    },
+    {
+      "name": "两个网关同一 accountId: caFaces 两边都写",
+      "prev": {},
+      "state": {
+        "grants": [],
+        "senders": [],
+        "caFaces": {
+          "same": "imgS"
+        },
+        "gatewayAccounts": {
+          "gw": [
+            "same"
+          ],
+          "gw2": [
+            "same"
+          ]
+        }
+      },
+      "out": {
+        "rows": {
+          "acct:gw/same": {
+            "photo": "imgS"
+          },
+          "acct:gw2/same": {
+            "photo": "imgS"
+          }
+        },
+        "baseDone": true,
+        "caDone": true,
+        "conflicts": []
+      },
+      "again": {
+        "acct:gw/same": {
+          "photo": "imgS"
+        },
+        "acct:gw2/same": {
+          "photo": "imgS"
+        }
+      }
+    },
+    {
+      "name": "网关离线: caFaces 不打完成标记, 不合并",
+      "prev": {},
+      "state": {
+        "grants": [
+          {
+            "id": "g1",
+            "faceSeed": "x",
+            "target": {
+              "gateway": "gw",
+              "accountId": "a1"
+            }
+          }
+        ],
+        "senders": [],
+        "caFaces": {
+          "a1": "img1"
+        },
+        "gatewayAccounts": {}
+      },
+      "out": {
+        "rows": {
+          "grant:g1": {
+            "seed": "x",
+            "span": 61
+          }
+        },
+        "baseDone": true,
+        "caDone": false,
+        "conflicts": []
+      },
+      "again": {
+        "grant:g1": {
+          "seed": "x",
+          "span": 61
+        }
+      }
+    },
+    {
+      "name": "已有行不动",
+      "prev": {
+        "grant:g2": {
+          "photo": "newer"
+        }
+      },
+      "state": {
+        "grants": [
+          {
+            "id": "g2",
+            "avatar": "older"
+          }
+        ],
+        "senders": [],
+        "caFaces": {}
+      },
+      "out": {
+        "rows": {
+          "grant:g2": {
+            "photo": "newer"
+          }
+        },
+        "baseDone": true,
+        "caDone": true,
+        "conflicts": []
+      },
+      "again": {
+        "grant:g2": {
+          "photo": "newer"
+        }
+      }
+    }
+  ]
+}

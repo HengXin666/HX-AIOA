@@ -1,7 +1,8 @@
-import { AGENT_KIND_CAPS, AGENT_NAME_MAX, connectPlaceOf, connectScopeHint, connectScopeOf, BRIDGE_RESET, BRIDGE_RESET_DESC, BRIDGE_RESET_DONE, BRIDGE_RESET_SUB, bridgeResetTitle, CTX_ARCHIVE, CTX_ARCHIVE_SUB, CTX_FEED, CTX_FEED_SUB, CTX_MENTION_PREFIX, kindTitle, type ConnectTarget, type CtxChatBot, type CtxGrant, type CtxGrantTarget, type CtxPerm, type TopicAgentRelease } from "@hx-aioa/protocol";
+import { REPLACE_MENU_LABEL, AGENT_KIND_CAPS, AGENT_NAME_MAX, connectPlaceOf, connectScopeHint, connectScopeOf, BRIDGE_RESET, BRIDGE_RESET_DESC, BRIDGE_RESET_DONE, BRIDGE_RESET_SUB, bridgeResetTitle, CTX_ARCHIVE, CTX_ARCHIVE_SUB, CTX_FEED, CTX_FEED_SUB, CTX_MENTION_PREFIX, kindTitle, type ConnectTarget, type CtxChatBot, type CtxGrant, type CtxGrantTarget, type CtxPerm, type TopicAgentRelease } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
 import { Switch } from "@hx/ui/ui/switch";
+import { ArrowLeftRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { caQuota, caWorkspace } from "../../../core/cloud-agent";
 import { caRegistry } from "../../../core/ca-registry";
@@ -62,7 +63,8 @@ export function useTargetNames(enabled = true): TargetNames {
  * 我接入的 Agent 的管理弹层 (#641): 接的账号可改 (改目标视为重置会话), 回复归档与回复按信息流展示 (#710) 两个开关乐观更新, 失败回滚。
  * 群资料行与消息头像 (#1252, 点头像直接进设置) 打开的是同一个; 名称在页头就地改 (同 BotEditDialog, 服务端 canEdit 定能不能改)。
  */
-export function BotManage({ channel, bot, onClose }: { channel: string; bot: CtxChatBot; onClose: () => void }) {
+// onReplace (#2153): 底部 替换为… 入口, 关掉本弹层再开替换弹窗 (不叠第二层)
+export function BotManage({ channel, bot, onClose, onReplace }: { channel: string; bot: CtxChatBot; onClose: () => void; onReplace?: () => void }) {
   const { names, options } = useTargets();
   const grant = useCtxGrants()?.find((g) => `${CTX_MENTION_PREFIX}${g.id}` === bot.id);
   const [target, setTarget] = useState<CtxGrantTarget | undefined>(bot.target);
@@ -121,6 +123,12 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
           {bot.face.avatar && (
             <Button type="button" variant="ghost" onClick={unface}>
               头像恢复默认
+            </Button>
+          )}
+          {onReplace && bot.target && (
+            <Button type="button" variant="ghost" onClick={() => (onClose(), onReplace())} data-bot-replace="">
+              <ArrowLeftRight />
+              {REPLACE_MENU_LABEL}
             </Button>
           )}
           <Button type="button" onClick={onClose}>

@@ -38,6 +38,8 @@ const hhmm = (ms) => utc(ms).slice(11);
 // 前一天结算到日末, 写 24:00
 const mmdd = (ms) => utc(ms).slice(5, 10);
 const utcDay = (ms) => Math.floor(ms / 86_400_000);
+// #2152: 和参照时刻不在同一 UTC 天就带日期 (MM-DD HH:MM), 跨零点的时刻不再像今天的
+export const when = (ms, ref) => (utcDay(ms) === utcDay(ref) ? hhmm(ms) : `${mmdd(ms)} ${hhmm(ms)}`);
 const endHhmm = (ms) => (ms % 86_400_000 === 0 ? "24:00" : hhmm(ms));
 const minus = (a, b) => ({ r: (a?.r ?? 0) - (b?.r ?? 0), w: (a?.w ?? 0) - (b?.w ?? 0) });
 // #1394: 账单与计量切在同一结算点
@@ -54,12 +56,12 @@ function ledgerLine(c) {
 function modeLines(r, c) {
   if (c.mode === "day") return [ledgerLine(c)];
   const x = c.incomparable;
-  const inc = x ? [`  修前不可比 (${hhmm(x.from)}–${endHhmm(x.to)} UTC): 账单 ${rwText(x.billed)}, 计量 ${rwText(x.metered)}, 差额 ${rwText(minus(x.billed, x.metered))} (修前丢数, 不进覆盖率)`] : [];
+  const inc = x ? [`  修前不可比 (${when(x.from, x.to - 1)}–${endHhmm(x.to)} UTC): 账单 ${rwText(x.billed)}, 计量 ${rwText(x.metered)}, 差额 ${rwText(minus(x.billed, x.metered))} (修前丢数, 不进覆盖率)`] : [];
   if (c.mode === "pending") return [ledgerLine(c), `覆盖率: ${c.reason ?? "还没有可比的已结算整点"}`, ...inc, unsettledLine(c)];
   const n = Math.round((c.settledAt - c.comparableFrom) / HOUR_MS);
   return [
     ledgerLine(c),
-    `覆盖率 (修后可比已结算 ${hhmm(c.comparableFrom)}–${endHhmm(c.settledAt)} UTC, ${n} 小时): 读 ${share(c.read)} 写 ${share(c.write)}`,
+    `覆盖率 (修后可比已结算 ${when(c.comparableFrom, c.settledAt - 1)}–${endHhmm(c.settledAt)} UTC, ${n} 小时): 读 ${share(c.read)} 写 ${share(c.write)}`,
     ...(c.explain ? [`  可比段计量 ${rwText(c.explain.metered)} / 账单 ${rwText({ r: c.billedRead, w: c.billedWritten })} (其中未计量对象 ${rwText(c.unmetered)})`] : []),
     ...inc,
     ...(r.prev ? [] : [unsettledLine(c)]),
@@ -90,7 +92,7 @@ function explainLines(x) {
     `  估算依据: ${x.basis}`,
     ...(x.scan ? [`  计量里的扫描: 游标读 ${fmt(x.scan.read)} 行, 返回 ${fmt(x.scan.returned)} 行, 扫描多读 ${fmt(x.scan.read - x.scan.returned)} 行 (已在计量内, 不是残差)`] : []),
     ...(partsText(x.parts) ? [`  按实例 (可比已结算合计): ${partsText(x.parts)}`] : []),
-    ...(x.hours ?? []).map((h) => `  ${hhmm(h.at)} UTC 账单 ${rwText(h.billed)}, 计量 ${rwText(h.metered)}, 估算 ${rwText(h.estimate)}, 盲区 ${rwText(h.blind)}${top(h)}${parts(h)}`),
+    ...(x.hours ?? []).map((h) => `  ${when(h.at, x.hours.at(-1).at)} UTC 账单 ${rwText(h.billed)}, 计量 ${rwText(h.metered)}, 估算 ${rwText(h.estimate)}, 盲区 ${rwText(h.blind)}${top(h)}${parts(h)}`),
   ];
 }
 // #1406: DO 时长对账: 账单 GB-s 对 计量活跃并集 × 0.125 GB, 差额按冷唤醒摊成每次空转; 前 5 个时长入口; 行写残差对闹钟
@@ -109,12 +111,12 @@ export function alarmVerdict(a) {
 function durationLines(d) {
   if (!d) return [];
   const head = d.hours.some((h) => h.settled)
-    ? `DO 时长对账 (已结算 ${hhmm(d.from)}–${endHhmm(d.to)} UTC, 按 ${d.gb} GB): 账单 ${gbs(d.billedGbs)}, 计量活跃 ${gbs(d.meteredGbs)} (${share(d.ratio)}), 空转 ${sec(d.idleSec)}, 冷唤醒 ${fmt(d.cold)} 次${d.idlePerCold !== undefined ? `, 每次唤醒空转约 ${sec(d.idlePerCold)}` : ""}; 未计量对象 ${gbs(d.unmeteredGbs)}`
+    ? `DO 时长对账 (已结算 ${when(d.from, d.to - 1)}–${endHhmm(d.to)} UTC, 按 ${d.gb} GB): 账单 ${gbs(d.billedGbs)}, 计量活跃 ${gbs(d.meteredGbs)} (${share(d.ratio)}), 空转 ${sec(d.idleSec)}, 冷唤醒 ${fmt(d.cold)} 次${d.idlePerCold !== undefined ? `, 每次唤醒空转约 ${sec(d.idlePerCold)}` : ""}; 未计量对象 ${gbs(d.unmeteredGbs)}`
     : `DO 时长对账: 还没有已结算且整小时有时长计量的小时 (上线那小时不全), 下面只列各小时`;
   const lines = [head];
   for (const h of d.hours) {
     const idle = h.idlePerCold !== undefined ? `, 每次空转 ${sec(h.idlePerCold)}` : "";
-    lines.push(`  ${hhmm(h.at)} UTC${h.settled ? "" : " (未结算或不全)"} 账单 ${gbs(h.billedGbs)} 计量 ${gbs(h.meteredGbs)} (活跃 ${sec(h.activeSec)}) 冷唤醒 ${fmt(h.cold)} 唤醒 ${fmt(h.wakes)}${idle}; setAlarm 写 ${fmt(h.alarmW)} 闹钟触发 ${fmt(h.alarmFires)} 行写残差 ${fmt(h.blindW)}${h.top.length ? `; 大头 ${durTop(h.top)}` : ""}`);
+    lines.push(`  ${when(h.at, d.hours.at(-1).at)} UTC${h.settled ? "" : " (未结算或不全)"} 账单 ${gbs(h.billedGbs)} 计量 ${gbs(h.meteredGbs)} (活跃 ${sec(h.activeSec)}) 冷唤醒 ${fmt(h.cold)} 唤醒 ${fmt(h.wakes)}${idle}; setAlarm 写 ${fmt(h.alarmW)} 闹钟触发 ${fmt(h.alarmFires)} 行写残差 ${fmt(h.blindW)}${h.top.length ? `; 大头 ${durTop(h.top)}` : ""}`);
   }
   if (d.top.length) lines.push(`时长入口前 ${d.top.length}: ${d.top.map((x) => `${x.entry} ${sec(x.sec)} ${gbs(x.gbs)}${x.cold ? ` 冷唤醒 ${fmt(x.cold)}` : ""}`).join(", ")}`);
   lines.push(`闹钟与行写残差 (已结算可比小时): setAlarm 写 ${fmt(d.alarm.w)} 行, 闹钟触发 ${fmt(d.alarm.fires)} 次, 残差 ${fmt(d.alarm.blindW)} 行; ${alarmVerdict(d.alarm)}`);
@@ -175,7 +177,7 @@ export function fullLines(r) {
       continue;
     }
     const lost = x.lost ? `; 峰值小时里回收丢段 ${fmt(x.lost)} 行不进任何入口` : "";
-    lines.push(`  ${x.label}: 峰值 ${x.peakAt === undefined ? "-" : hhmm(x.peakAt)} ${amountOf(x.peak, x.unit)}/h → 满载 ${amountOf(x.full, x.unit)}${pct(x.full, x.limit)}, 红线 ${amountOf(x.red, x.unit)}, ${signed(x.gap, x.unit)}${lost}`);
+    lines.push(`  ${x.label}: 峰值 ${x.peakAt === undefined ? "-" : when(x.peakAt, f.settledTo - 1)} ${amountOf(x.peak, x.unit)}/h → 满载 ${amountOf(x.full, x.unit)}${pct(x.full, x.limit)}, 红线 ${amountOf(x.red, x.unit)}, ${signed(x.gap, x.unit)}${lost}`);
   }
   if (f.lost || f.outside) lines.push(`  不进任何入口 (已在账单里, 按入口相加会漏): 回收丢段 lost ${rwText(f.lost)}, 计量起点前 outside ${rwText(f.outside)}`);
   return lines;

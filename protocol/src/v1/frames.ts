@@ -18,7 +18,8 @@ import type { ChatAgentMe } from "./presence";
 import type { Compat } from "./compat";
 import type { PromptsFrame } from "./prompts";
 import type { SpecModelsFrame } from "./spec-model";
-import type { TurnFrame, TurnGoneFrame } from "./live-turn";
+import { TURN_FRAME, TURN_GONE_FRAME, type TurnFrame, type TurnGoneFrame } from "./live-turn";
+import { CA_REPLY_FRAME } from "./plugin-cloud-agent";
 import type { MentionDelivery } from "./ctx";
 
 // v1 流 (/api/v1/stream) 在旧帧之外新增的帧
@@ -56,6 +57,14 @@ export type CtxGrantFrame = { t: typeof CTX_GRANT_FRAME; id: string };
 // hxoad 推来的在线与进度有变化 (心跳内容变了, 令牌事件): 开着映射到这条接入的群信息 "工作区" 段重取一次
 export const WORKSPACE_UPDATE_FRAME = "workspace_update";
 export type WorkspaceUpdateFrame = { t: typeof WORKSPACE_UPDATE_FRAME; conn: string };
+// 安卓后台安静 (#2224, 议题 #31769): :link 没有界面绑着时建连带 quiet=1, 中途发 quiet 帧切换; 服务端不给安静连接发只给界面画的流式帧
+// (界面回前台由重读正在看的群与重连补取兜回), 消息, 任务, 回执, 表情, 群资料照发, 不断连
+export const QUERY_QUIET = "quiet";
+export const QUIET_FRAME = "quiet";
+export type QuietFrame = { t: typeof QUIET_FRAME; on: boolean };
+export const QUIET_DROP_FRAMES: readonly string[] = [TURN_FRAME, TURN_GONE_FRAME, "hosts", MENTION_STATUS_FRAME, WORKSPACE_UPDATE_FRAME, CA_REPLY_FRAME];
+/** 安静连接跳不跳过这一帧。 */
+export const quietDrops = (frame: unknown): boolean => QUIET_DROP_FRAMES.includes(String((frame as { t?: unknown } | null)?.t));
 
 export type OverviewItem = { ev: Envelope; count: number; ids: string[] };
 export type Overview = { layers: Record<Priority, OverviewItem[]>; tasks: TaskSnapshot[]; generatedAt: number };

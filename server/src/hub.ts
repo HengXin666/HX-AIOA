@@ -28,7 +28,7 @@ import {
   PROTOCOL_VERSION,
   QUERY_DEVICE,
   QUERY_ROLE,
-  QUERY_SINCE,
+  QUERY_SINCE, QUERY_QUIET,
   STREAM_PATH,
   STREAM_ROLES,
   parseClientFrame,
@@ -318,7 +318,7 @@ export class Hub extends DurableObject<Env> {
     const uid = role === "client" ? authorOf(this.core, who) : undefined;
     if (uid) att.uid = uid;
     if (!who.owner && who.member) att.member = true;
-    if (device.startsWith(BG_DEVICE_PREFIX)) att.bg = true;
+    if (device.startsWith(BG_DEVICE_PREFIX)) Object.assign(att, { bg: true }, url.searchParams.get(QUERY_QUIET) === "1" ? { quiet: true } : {});
     Object.assign(att, attClient(url));
     server.serializeAttachment(att);
     this.core.sockets.reset();
@@ -451,7 +451,7 @@ export class Hub extends DurableObject<Env> {
   private async handleLegacy(ws: WebSocket, att: Attachment, frame: ClientFrame): Promise<void> {
     const metrics = this.core.metrics;
     if (frame.t.startsWith(TERM_FRAME_PREFIX) || frame.t.startsWith(FS_FRAME_PREFIX) || frame.t.startsWith(DK_FRAME_PREFIX)) return this.core.terms.route(ws, att, frame as TermFrame | FsFrame | DkFrame);
-    if (att.member && frame.t !== "send" && frame.t !== "typing") return;
+    if (att.member && frame.t !== "send" && frame.t !== "typing" && frame.t !== "quiet") return;
     if (att.role === "chat" && frame.t !== "typing") return;
     if (isAgFrame(frame)) return this.core.agentGui.handle(ws, att, frame);
     switch (frame.t) {
@@ -461,16 +461,15 @@ export class Hub extends DurableObject<Env> {
         if (frame.subjects.length && !(att.watch ?? []).length) sendFrame(ws, metrics.hostsFrame());
         metrics.rebalance();
         return;
-      case "offer":
-      case "metric":
-      case "host":
-      case "probe_update_status":
+      case "offer": case "metric": case "host": case "probe_update_status":
         return probeFrame(this.core, ws, att, frame);
       case "send":
         if (att.role !== "client") return;
         return chatSend(this.core, ws, att, frame, frame.file ? this.principalOf(att) : null);
       case "typing":
         return typingFrom(this.core, att, frame.channel);
+      case "quiet":
+        return this.core.sockets.setQuiet(ws, frame.on);
       case "ack":
         if (att.device.startsWith(ANDROID_DEVICE_PREFIX)) await this.core.pipeline.onAck(frame.seq);
         return;

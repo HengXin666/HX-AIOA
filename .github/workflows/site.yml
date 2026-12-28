@@ -1,0 +1,92 @@
+name: 官网
+
+# 官网独立于服务端 (#2125): 纯静态, 只构建 site/, 不装依赖; 发布到 GitHub Pages / Cloudflare Pages 各按仓库变量开关, 都不开时只构建
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "docs/**"
+      - "plugins/**"
+      - "server/**"
+      - "client/**"
+      - "protocol/**"
+      - "cli/**"
+      - ".github/workflows/site.yml"
+  pull_request:
+    paths:
+      - "site/**"
+      - ".github/workflows/site.yml"
+  workflow_dispatch:
+  # 每日兜底: 贡献墙与发版这类不随某个目录变的数据
+  schedule:
+    - cron: "17 3 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      # 更新日志与贡献墙从 git 历史生成, 要完整历史和 tag
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 生成二级页数据
+        run: node site/scripts/gen-content.mjs
+      - name: 构建 (CF Pages, 根路径)
+        run: SITE_BASE=/ node site/scripts/build.mjs && mv site/dist site/dist-root
+      - name: 构建 (GitHub Pages, 项目子路径)
+        run: SITE_BASE=/${{ github.event.repository.name }}/ node site/scripts/build.mjs && mv site/dist site/dist-gh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site-root
+          path: site/dist-root
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request' && vars.SITE_GH_PAGES == '1'
+        with:
+          path: site/dist-gh
+
+  github-pages:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.SITE_GH_PAGES == '1'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  cloudflare-pages:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.SITE_CF_PAGES == '1'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: site-root
+          path: dist
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # 只传静态文件, 不用 Pages Functions, 不碰 Worker 计费面
+      - name: 发布到 Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PROJECT: ${{ vars.SITE_CF_PROJECT || 'hx-aioa-site' }}
+        run: |
+          npx --yes wrangler@3 pages project create "$PROJECT" --production-branch main >/dev/null 2>&1 || true
+          npx --yes wrangler@3 pages deploy dist --project-name "$PROJECT" --branch main --commit-dirty=true

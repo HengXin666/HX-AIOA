@@ -44,6 +44,8 @@ issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后�
 
 写, 改, 审插件 (清单, 扩展点, 服务端插件 SDK, 上架) 先读 skill `.agents/skills/hx-aioa-plugin/SKILL.md`; 插件链路有变化时同一个 PR 更新它。
 
+做看板, 调度, Agent 协作, UI 类需求前先查调研沉淀 skill `.agents/skills/hx-aioa-research/SKILL.md` (B站等处学来的做法, 每条带来源和落点 issue); 用了哪条就把它的落点改成你的 issue
+
 两端界面先用 AIOA Kit (#214, 设计 `docs/design/ui-kit.md`): 目录 `protocol/src/v1/ui-kit.ts` 是唯一真源, Web `client/web/src/ui/kit` 与安卓 `kit` 包同名实现; 插件界面一律经 `views` + 插槽 `mounts` (`protocol/src/v1/ui-slots.ts`), 不在两端写插件专属界面; 改了目录或插槽后跑 `pnpm run gen:ui-docs`。
 
 界面改动提交前自审, 不等人提醒 (#214), 结果写进提交正文或 issue 评论:
@@ -126,6 +128,7 @@ node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 
 - 带等待的 HTTP 长轮询不在 DO 里挂 (挂起的请求与 `setTimeout` 让 Hub 不能休眠, 全程计时长): `/ctx/listen` 由 Worker 代等 (`server/src/ctx/listen-worker.ts`, DO 里只开一条可休眠 WS), 新加的等待照此做, 不在 DO 里 `await` 定时器。
 - 免费额度瓶颈是 SQLite 每天 10 万行写入: 只持久化真正的消息, 在线状态与输入中等瞬时状态不落库。
 - 安卓长连接运行在独立的 `:link` 进程, 该进程不得加载任何 UI 或 Compose 类。
+- 安卓后台安静 (#2224): `:link` 没有界面绑着时建连带 `quiet=1`, 界面绑上 / 走掉时发 `{"t":"quiet","on":..}`; 服务端 `Sockets` 不给安静连接发协议 `QUIET_DROP_FRAMES` 里只给界面画的流式帧 (回合临时帧, 主机卡, 投递状态, 工作区与云 Agent 回调提示)。新加只给界面用的高频帧要进这张表, 界面回前台靠重读正在看的群与 `PushBus` 重连补取兜回; 消息, 任务, 回执类帧永远不进表, 不靠断连省电。
 - 消息带递增序号 `seq`, 断线重连按游标补拉; 游标是协议 `evCursor` = max(`seq`, `rev`): 回合卡落定原地写 (#1463), seq 不变 (位置与引用不动), 另从同一序列取号记 `rev`, 增量读 (`since` / `inChannelSince` / `sinceIn`) 并上 `rev > 游标`; 记 "见过的最大游标" 一律用 evCursor, 排序仍按 seq。推送只负责唤醒, 消息以服务端为准。
 - 进行中的回合卡 (#1350) 中间版只发实时帧不落库, 只有开张与落定写库 (落定原地 UPDATE 加 rev, 不删不插, #1463; 库里已撤回或清掉就丢弃, 不退回 put), 不为它排闹钟; core (没接 VPS) 里回调前因动态开张还没正文的卡只在 DO 内存, 预留 ev 自增号当 seq, 读路径并入, id 由去重键定, 首段正文才落库 (#1631); 回合卡的读写只经切点 `agent.turn.load` / `agent.turn.store` (`server/src/ctx/turn-store.ts`), 主人 VPS 在时云 Agent 插件把开张, 段落, 动态都放插件后端 (`store.vps.call` 命名空间 `cloud-agent.turns`) 只发临时帧 `turn`, 首段插一行 ev 把位置定住 (只插不删), 落定原地 UPDATE 那一行 (记 rev), 回执的 @ 并进它 (#22166, `docs/features/turn-offload.md`); 不要再直接按去重键读 `bridge:` 卡; hxoa 进度卡 (#1424) 同理, 状态不变的进度只发实时帧与记内存, 状态变, PR 事件, 收卡才写 `ev` 与 `p_hengxin666_hxoa_card`; 桥接转发行的动态, 发送者最近出现只在内存。
 - 指标不逐点落库 (每个主体的最新值最多每 30 分钟写一次, #1400); 派生的最近活跃 / 最近使用时间只留内存, 库里的旧于 6 小时才落一次, 没变的不重写, 任务进度最多每 30 秒发一次 (同状态的不落库); 根因与同类合并从最近 `RECENT_SCAN` 条收件箱推算, 不另写表。
@@ -146,3 +149,4 @@ node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 
   - `cli/AGENTS.md`: Agent 命令行 (@ 送达的 Agent 端: 长连监听, 巡群 next, skill 安装)。
   - `skills/AGENTS.md`: 随 CLI 下发给 Agent 的核心 skill (`skills/hx-aioa`, 提示词)。
   - `templates/plugin-index/AGENTS.md`: 第三方插件源模板 (复制到别的仓库后的根规范)。
+  - `docs/research/AGENTS.md`: 常驻调研沉淀 (议题 #31332): 条目格式, 编号与落点写法, 批次与通知。

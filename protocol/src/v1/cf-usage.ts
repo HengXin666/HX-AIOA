@@ -104,8 +104,18 @@ export const CF_SQL_OTHER = "其他";
 // 链式空档 (#1800): 入口之后按这么久计费的尾巴 (CF 休眠门槛), 实例内空档按这些边界分桶 (<2s, 2-10s, 10-30s, 30s+)
 export const CF_CHAIN_TAIL_MS = 10_000;
 export const CF_CHAIN_GAP_EDGES = [2_000, 10_000, 30_000];
+// 成批移出账 (#23241): 四类入口按类合起来算独撑 (只有这一类的区间在撑着实例的毫秒) 与去掉四类后的模型醒时; 类外入口不分类
+export const CF_CHAIN_CLASSES = ["ctx/stream 长连", "hook 回调", "hxoad 推送", "rpc sync"] as const;
+export type CfChainClass = (typeof CF_CHAIN_CLASSES)[number];
+export function cfChainClassOf(entry: string): CfChainClass | undefined {
+  if (entry.includes("/ctx/stream") || entry.startsWith("ws ctx_relay") || /^(\[[^\]]*\] )?ws close \d+ · (ctx流|relay)/.test(entry)) return "ctx/stream 长连";
+  if (entry.includes("/cloud-agent/hook/")) return "hook 回调";
+  if (entry.includes("/hxoa/:id/push")) return "hxoad 推送";
+  if (/(^|\] )rpc sync$/.test(entry)) return "rpc sync";
+  return undefined;
+}
 export const CF_SQL_LEGACY = "#1496 前遗留";
-export type CfSqlHour = { at: number; wakes: number; rowsRead: number; rowsWritten: number; entries: Record<string, number>; rows: CfSqlRow[]; act?: Record<string, CfActEntry>; actMs?: number; actEnd?: number; cold?: number; alarmW?: number; rest?: Record<string, CfSqlRest>; who?: Record<string, CfRW>; fall?: Record<string, Record<string, number>>; keep?: Record<string, number>; keepMs?: number; hold?: Record<string, number>; holdSite?: Record<string, number>; chainMs?: number; gaps?: number[]; solo?: Record<string, number> };
+export type CfSqlHour = { at: number; wakes: number; rowsRead: number; rowsWritten: number; entries: Record<string, number>; rows: CfSqlRow[]; act?: Record<string, CfActEntry>; actMs?: number; actEnd?: number; cold?: number; alarmW?: number; rest?: Record<string, CfSqlRest>; who?: Record<string, CfRW>; fall?: Record<string, Record<string, number>>; keep?: Record<string, number>; keepMs?: number; hold?: Record<string, number>; holdSite?: Record<string, number>; chainMs?: number; gaps?: number[]; solo?: Record<string, number>; soloCls?: Record<string, number>; restMs?: number };
 // 按 "谁" 分账 (#1519): 键是 ctx:<令牌 id> / key:<Agent key id> / user:<子号 id> / owner, 空串是系统 (RPC, 闹钟, cron, 计量自己); 各 "谁" 之和等于 rowsRead / rowsWritten
 // fall (#2033): 读副本回落入口 (带 · 回落 的) 按谁的次数, 入口 → 谁 → 次数, 不论读没读行; 拆得到哪把令牌在回落
 // n 鉴权到它的入口次数, ms 这些入口的墙钟毫秒, top 读写最重 (r + 50w) 的几个入口
@@ -163,11 +173,12 @@ export type CfIncomparable = { billed: CfRW; metered: CfRW; from: number; to: nu
 // 时长对账 (#1406): 账单 GB-s (已计量对象的 15 分钟桶) 对 计量活跃秒 × gb; idle 账单折算秒 - 计量活跃秒 (入口跑完到休眠的空转等), idlePerCold 按冷唤醒摊
 // holdTop (#1789): 同一段续命按当时挂着的持有者 (timer:调用处, fetch:主机, 计量落边缘缓存) 拆, 没有挂起的记 idle (可休眠, 按 CF 口径不该计费)
 // keepSec 续命 (#23241): 同一实例两次入口之间的空档按空档前最后结束的入口记 (keepTop); tailPerCold = (idle - keepSec) / cold, 实例最后一个入口到回收的尾巴
+// clsSec / restSec (#23241): 四类按类独撑秒, 去掉四类后的模型醒时秒 (chainSec − restSec = 四类合计独撑)
 // chainSec (#1800): 模型账单 = 每个入口区间加 10 秒尾巴的并集; gaps 实例内空档分桶次数; saveTop 每类入口的边际可省 (只被它覆盖的时间, 去掉这一类能省的墙钟)
 // alarm: 行写残差 (账单 - 计量) 对 setAlarm 计的行写与闹钟触发次数, 看残差是不是闹钟
 export type CfDurEntry = { entry: string; sec: number; cold: number; gbs: number };
-export type CfDurHour = { at: number; settled: boolean; billedGbs: number; meteredGbs: number; activeSec: number; idleSec: number; cold: number; wakes: number; idlePerCold?: number; keepSec?: number; keepTop?: CfDurEntry[]; holdTop?: CfDurEntry[]; tailPerCold?: number; chainSec?: number; gaps?: number[]; saveTop?: CfDurEntry[]; alarmW: number; alarmFires: number; blindW: number; top: CfDurEntry[] };
-export type CfDuration = { gb: number; from: number; to: number; billedGbs: number; meteredGbs: number; ratio: number; idleSec: number; cold: number; idlePerCold?: number; unmeteredGbs: number; hours: CfDurHour[]; top: CfDurEntry[]; keepSec?: number; keepTop?: CfDurEntry[]; holdTop?: CfDurEntry[]; chainSec?: number; saveTop?: CfDurEntry[]; alarm: { w: number; fires: number; blindW: number } };
+export type CfDurHour = { at: number; settled: boolean; billedGbs: number; meteredGbs: number; activeSec: number; idleSec: number; cold: number; wakes: number; idlePerCold?: number; keepSec?: number; keepTop?: CfDurEntry[]; holdTop?: CfDurEntry[]; tailPerCold?: number; chainSec?: number; gaps?: number[]; saveTop?: CfDurEntry[]; clsSec?: Record<string, number>; restSec?: number; alarmW: number; alarmFires: number; blindW: number; top: CfDurEntry[] };
+export type CfDuration = { gb: number; from: number; to: number; billedGbs: number; meteredGbs: number; ratio: number; idleSec: number; cold: number; idlePerCold?: number; unmeteredGbs: number; hours: CfDurHour[]; top: CfDurEntry[]; keepSec?: number; keepTop?: CfDurEntry[]; holdTop?: CfDurEntry[]; chainSec?: number; saveTop?: CfDurEntry[]; clsSec?: Record<string, number>; restSec?: number; alarm: { w: number; fires: number; blindW: number } };
 export type CfCover = {
   duration?: CfDuration;
   mode: CfCoverMode;

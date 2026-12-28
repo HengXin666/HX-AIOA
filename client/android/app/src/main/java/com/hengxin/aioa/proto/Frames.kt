@@ -363,6 +363,9 @@ object Frames {
 
     fun ack(seq: Long): String = JSONObject().put(KEY_T, "ack").put(KEY_SEQ, seq).toString()
 
+    /** 后台安静开关 (#2224, 同协议 QuietFrame)。 */
+    fun quiet(on: Boolean): String = JSONObject().put(KEY_T, "quiet").put("on", on).toString()
+
     /** 用户对任务的动作, aid 用于幂等; 危险动作需要 confirm。 */
     fun act(aid: String, taskId: String, kind: String, option: String? = null, text: String? = null, confirm: Boolean = false): String {
         val o = JSONObject().put(KEY_T, "act").put(KEY_AID, aid).put("taskId", taskId).put(KEY_KIND, kind)

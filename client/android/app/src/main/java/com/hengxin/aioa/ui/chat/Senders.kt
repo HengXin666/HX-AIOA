@@ -187,7 +187,7 @@ fun SenderEditSheet(sid: String, fallbackName: String, dir: ChatDirectory, close
     val pick: () -> Unit = {
         scope.launch {
             val img = try {
-                pickImage(com.hengxin.hxui.KitPickOptions(com.hengxin.hxui.KitCrop.Avatar)).firstOrNull()
+                pickImage(com.hengxin.hxui.KitPickOptions(com.hengxin.hxui.KitCrop.Avatar, animated = true)).firstOrNull()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

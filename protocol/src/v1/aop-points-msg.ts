@@ -180,7 +180,7 @@ export const AOP_POINTS_MSG = {
     core: "core:bridge-window (server/src/ctx/dispatch-stats.ts)",
     issue: "#1159",
   },
-  // 派活没接成的原因 (#1294): 回合落定出错时分类, 四类之一才记进表 (总览, 人员池计数与名单, 拒接的不再派); decline 是回复认出的拒接类, said 是原话; core: 协议 dispatchFailOf, 切面可改分类或原话, 给空 kind 不记
+  // 派活没接成的原因 (#1294): 回合落定出错时分类, 四类之一才记进表 (总览, 人员池计数与名单, 拒接冷却 30 分钟并自动规范初始化重接, #2234); decline 是回复认出的拒接类, said 是原话; core: 协议 dispatchFailOf, 切面可改分类或原话, 给空 kind 不记
   "dispatch.fail.classify": {
     run: "server",
     sync: false,

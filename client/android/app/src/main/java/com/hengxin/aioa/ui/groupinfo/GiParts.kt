@@ -67,6 +67,8 @@ sealed interface GsPage {
     data object Search : GsPage
     data object Files : GsPage
     data object Album : GsPage
+    // 共享上下文 (#2127): 群文件顶部置顶的 共享上下文/ 点进来
+    data object Context : GsPage
     data object Picks : GsPage
     data object Connect : GsPage
     // 议题列表 (#833), 与群顶栏 "议题 N" 同一页

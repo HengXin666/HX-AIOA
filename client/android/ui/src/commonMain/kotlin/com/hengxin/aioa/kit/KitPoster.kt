@@ -2,6 +2,10 @@ package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -52,8 +56,17 @@ private const val MIN_COLS = 3
 /** 卡片底部常显的全宽快捷按钮 (#1069, 同 Web KitPosterQuick): 点它只跑 [onQuick], 不触发 onOpen; busy 时转圈禁用。 */
 data class KitPosterQuick(val label: String, val tone: KitTone = KitTone.Primary, val busy: Boolean = false, val enabled: Boolean = true, val onQuick: () -> Unit)
 
-/** 进度: 已到第 i, 共 n (null 或 0 是不知道总数), label 是前缀 ("看到" "读到")。 */
-data class KitPosterProgress(val i: Int, val n: Int? = null, val label: String? = null)
+/** 进度: 已到第 i, 共 n (null 或 0 是不知道总数), label 是前缀 ("看到" "读到"); atCover (#2204) 只在封面底边画 2px 主色细条, 卡下不写进度字。 */
+data class KitPosterProgress(val i: Int, val n: Int? = null, val label: String? = null, val atCover: Boolean = false)
+
+/** 左上状态标签 (#2204, 同 Web KitPosterTag): 深灰底白字, on 时字用主色。 */
+data class KitPosterTag(val text: String, val on: Boolean = false)
+
+// 第二版 (#2204) 封面上的深色垫底与细条
+private const val SCRIM = 0.7f
+private const val BAR_TRACK = 0.4f
+private val COVER_BAR = 2.dp
+private const val TAG_SP = 11
 
 /** 进度文字: "看到 9/13"; 不知道总数时 "读到 42" (同 Web posterProgressText)。 */
 fun posterProgressText(p: KitPosterProgress): String = (p.label?.let { "$it " } ?: "") + p.i + (p.n?.takeIf { it > 0 }?.let { "/$it" } ?: "")
@@ -61,7 +74,10 @@ fun posterProgressText(p: KitPosterProgress): String = (p.label?.let { "$it " } 
 /** 网格列数: 至少 3 列, 宽了按每张约 128dp 加列 (同 Web minmax(min(8rem, (100% - 1rem) / 3), 1fr))。 */
 fun kitPosterCols(widthDp: Float): Int = maxOf(MIN_COLS, ((widthDp + GAP_X.value) / (CELL_MIN.value + GAP_X.value)).toInt())
 
-/** 一张海报; [onOpen] 给了整张可点 (写了确认的由调用方先弹 KitConfirm); [quick] 给了最下面常显一个全宽快捷按钮。 */
+/** 第二版字段 (#2204): 左上状态标签 (有它时不画 badge), 右上等宽角标, 卡下 #标签, 卡下带色点的一行提示。 */
+data class KitPosterExtra(val tag: KitPosterTag? = null, val corner: String? = null, val tags: List<String> = emptyList(), val hint: KitTag? = null)
+
+/** 一张海报; [onOpen] 给了整张可点 (写了确认的由调用方先弹 KitConfirm); [quick] 给了最下面常显一个全宽快捷按钮; [extra] 是第二版的标签, 角标与提示。 */
 @Composable
 fun KitPoster(
     title: String,
@@ -73,11 +89,12 @@ fun KitPoster(
     dim: Boolean = false,
     onOpen: (() -> Unit)? = null,
     quick: KitPosterQuick? = null,
+    extra: KitPosterExtra = KitPosterExtra(),
 ) {
-    if (quick == null) return PosterCard(title, modifier, cover, sub, badge, progress, dim, onOpen)
+    if (quick == null) return PosterCard(title, modifier, cover, sub, badge, progress, dim, onOpen, extra)
     // 快捷按钮放在整张可点的区域外面: 点它不触发 onOpen, 变淡也不作用在它身上
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(QUICK_GAP)) {
-        PosterCard(title, Modifier, cover, sub, badge, progress, dim, onOpen)
+        PosterCard(title, Modifier, cover, sub, badge, progress, dim, onOpen, extra)
         HxButton(
             quick.label,
             quick.onQuick,
@@ -91,7 +108,7 @@ fun KitPoster(
 }
 
 @Composable
-private fun PosterCard(title: String, modifier: Modifier, cover: String?, sub: String?, badge: KitTag?, progress: KitPosterProgress?, dim: Boolean, onOpen: (() -> Unit)?) {
+private fun PosterCard(title: String, modifier: Modifier, cover: String?, sub: String?, badge: KitTag?, progress: KitPosterProgress?, dim: Boolean, onOpen: (() -> Unit)?, extra: KitPosterExtra) {
     val c = Aioa.colors
     val shape = RoundedCornerShape(AioaShape.control)
     val titleH = with(LocalDensity.current) { (TITLE_SP * LINE_H * TITLE_LINES).sp.toDp() }
@@ -102,14 +119,33 @@ private fun PosterCard(title: String, modifier: Modifier, cover: String?, sub: S
         Box(Modifier.fillMaxWidth().aspectRatio(POSTER_ASPECT).clip(shape).background(c.surfaceAlt).border(1.dp, c.border, shape)) {
             val placeholder: @Composable () -> Unit = { Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { Icon("image", c.textSecondary, PLACEHOLDER_ICON) } }
             if (cover != null) KitCoverImage(cover, title, Modifier.matchParentSize(), placeholder) else placeholder()
-            badge?.let { PosterBadge(it, Modifier.align(Alignment.TopStart).padding(BADGE_INSET)) }
+            extra.tag?.let { CoverTag(it.text, if (it.on) c.accent else Color.White, Modifier.align(Alignment.TopStart).padding(BADGE_INSET)) }
+            extra.corner?.let { CoverTag(it, Color.White, Modifier.align(Alignment.TopEnd).padding(BADGE_INSET), mono = true) }
+            if (extra.tag == null) badge?.let { PosterBadge(it, Modifier.align(Alignment.TopStart).padding(BADGE_INSET)) }
+            val bar = progress?.takeIf { it.atCover && (it.n ?: 0) > 0 }
+            if (bar != null) {
+                val f = minOf(PERCENT_ONE, bar.i.toFloat() / (bar.n ?: 1))
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(COVER_BAR).background(Color.Black.copy(alpha = BAR_TRACK))) {
+                    Box(Modifier.fillMaxWidth(f).height(COVER_BAR).background(c.accent))
+                }
+            }
         }
         Box(Modifier.height(titleH)) { Text(title, c.text, TITLE_SP, weight = FontWeight.Medium, maxLines = TITLE_LINES) }
         sub?.let { Text(it, c.textSecondary, SMALL_SP) }
-        progress?.let { p ->
+        if (extra.tags.isNotEmpty()) Text(extra.tags.joinToString(" ") { "#$it" }, c.textSecondary, SMALL_SP, maxLines = 1)
+        extra.hint?.let { PosterBadge(it, Modifier) }
+        progress?.takeIf { !it.atCover }?.let { p ->
             Text(posterProgressText(p), c.textSecondary, SMALL_SP)
             p.n?.takeIf { it > 0 }?.let { n -> ProgressBar(minOf(PERCENT_ONE, p.i.toFloat() / n)) }
         }
+    }
+}
+
+/** 封面上的状态标签与右上角标 (#2204): 深色垫底 (压得住任何封面), 4dp 圆角小字; mono 用等宽字 (评分)。 */
+@Composable
+private fun CoverTag(text: String, color: Color, modifier: Modifier, mono: Boolean = false) {
+    Box(modifier.widthIn(max = 120.dp).clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = SCRIM)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+        BasicText(text, maxLines = 1, style = TextStyle(color = color, fontSize = TAG_SP.sp, fontWeight = FontWeight.Medium, fontFamily = if (mono) FontFamily.Monospace else null))
     }
 }
 

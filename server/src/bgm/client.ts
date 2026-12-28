@@ -114,7 +114,7 @@ export class BgmClient {
 
   /** 改已收藏条目的评分, 短评, 标签 (#947); 没收藏 bgm 回 404。 */
   review = async (token: string, subject: number, r: BgmReview) => {
-    await this.call(`${API}/v0/users/-/collections/${subject}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rate: r.rate, comment: r.comment, tags: r.tags }) }, token, true);
+    await this.call(`${API}/v0/users/-/collections/${subject}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rate: r.rate, comment: r.comment, tags: r.tags, ...(r.private === undefined ? {} : { private: r.private }) }) }, token, true);
   };
 
   /** 授权码换令牌, 或用 refresh 续期; client_secret 只在这一个请求体里出现。 */

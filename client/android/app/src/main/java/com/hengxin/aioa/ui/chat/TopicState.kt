@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.proto.ApiPaths
+import com.hengxin.aioa.proto.RailWorkers
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.proto.V1Decode
 import com.hengxin.aioa.proto.toMsg
@@ -106,6 +107,17 @@ class TopicState(private val context: Context) {
             if (b == null) Result.failure(IllegalStateException(r.error ?: FAILED)) else runCatching { read(b) }
         }
 
+    /** 议题列表里 "N 个在干活" 展开了哪些议题 (切点 ui.chat.topic.rail, 同 Web 记在本机): 每个人在每个群记住, 默认收起 (RailWorkers.OPEN)。 */
+    private val rails = mutableStateMapOf<String, Set<Long>>()
+    fun railOpen(group: String, id: Long): Boolean = (id in railSet(group)) != RailWorkers.OPEN
+    fun toggleRail(group: String, id: Long) {
+        val s = railSet(group).let { if (id in it) it - id else it + id }
+        rails[group] = s
+        prefs().edit().putStringSet(railKey(group), s.mapTo(HashSet()) { it.toString() }).apply()
+    }
+    private fun railSet(group: String): Set<Long> = rails[group] ?: prefs().getStringSet(railKey(group), null).orEmpty().mapNotNullTo(HashSet()) { it.toLongOrNull() }
+
     private fun prefs() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun railKey(group: String) = "rail:${Me.uid.orEmpty()}:$group"
     private fun switchKey(group: String) = "switch:${Me.uid.orEmpty()}:$group"
 }

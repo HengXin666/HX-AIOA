@@ -26,6 +26,8 @@ import com.hengxin.aioa.kit.ChatRoomHandler
 import com.hengxin.aioa.kit.ChatRoomState
 import com.hengxin.aioa.kit.Who
 import com.hengxin.aioa.kit.WhoKind
+import com.hengxin.aioa.proto.RailBot
+import com.hengxin.aioa.proto.RailWorkers
 import com.hengxin.aioa.proto.Reactions
 import com.hengxin.aioa.proto.RevealLocal
 import com.hengxin.aioa.proto.RevealPlace
@@ -68,8 +70,16 @@ fun TopicListPage(model: ChatModel, group: String, onBack: () -> Unit, onOpened:
     LaunchedEffect(group) { load() }
     val meta = g.directory.metas[group]
     val open: (Long) -> Unit = { id -> t.show(group, id); onOpened() }
+    // 进行中议题下 "N 个在干活" (切点 ui.chat.topic.rail, 同 Web 右栏): 在读名单的进度, presence 的工作中与此刻动态, 群开着时已加载消息里的卡
+    val context = LocalContext.current
+    val ctxRoom by produceState<com.hengxin.aioa.proto.CtxRoomBots?>(null, group) { value = com.hengxin.aioa.ui.ctx.CtxApi(context).room(group).getOrNull() }
+    val now = rememberNow()
+    val bots = ctxRoom?.bots.orEmpty().map { RailBot(it.id, it.name, it.topic, it.card, it.progress) }
+    val typing = if (model.online) g.presence.typingIn(group, now) else emptyList()
+    val cards = if (g.open == group) com.hengxin.aioa.ui.ctx.threadCards(g.messages) else emptyList()
+    val rail = TopicRail({ tp -> RailWorkers.of(tp.id, tp.people.map { it.id to it.name }, bots, typing, cards, now) }, { tp -> t.railOpen(group, tp.id) }, { tp -> t.toggleRail(group, tp.id) }, topicFace)
     PageFrame("议题", onBack, sub = meta?.title ?: group, action = PageAction("新议题", "plus") { creating = true }) {
-        TopicListView(t.lists[group], error, filter, { filter = it }, rememberNow(), { open(it.id) }, load) { creating = true }
+        TopicListView(t.lists[group], error, filter, { filter = it }, now, { open(it.id) }, load, rail) { creating = true }
     }
     if (creating) TopicCreateSheet("新议题", "", meta?.effectiveRepo?.url, "开议题", { creating = false }) { title, links ->
         val created = t.create(group, Topics.createBody(title, links)).getOrThrow()
@@ -97,7 +107,8 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
     var ready by remember(id) { mutableStateOf(false) }
     var error by remember(id) { mutableStateOf<String?>(null) }
     var edits by remember(id) { mutableStateOf<List<TopicEdit>?>(null) }
-    var panelOpen by rememberSaveable(id) { mutableStateOf(true) }
+    // 议题卡默认收成一行, 点了展开 (#30230, 同 Web TopicView 的 PinnedLine)
+    var panelOpen by rememberSaveable(id) { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
     var forwarding by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     var removing by remember { mutableStateOf<ServerFrame.Msg?>(null) }

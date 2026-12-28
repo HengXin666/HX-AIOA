@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dispatchFailCounts } from "@hx-aioa/protocol";
+import { DISPATCH_REFUSE_TTL_MS, dispatchFailCounts } from "@hx-aioa/protocol";
 import { CtxService } from "../src/ctx/service";
 import { failRows, noteFail, refusedOf } from "../src/ctx/dispatch-fail";
 import { OWNER_UID, chatCore } from "./chat-core";
@@ -43,7 +43,10 @@ test("冷唤醒看人员池只读汇总 1 行, 不再整读 ctx_fail", async () 
   assert.deepEqual(rows, s.table());
   assert.equal(rows.find((r) => r.agentId === "a1")?.count, 2, "同人同类次数接着加");
   assert.deepEqual(dispatchFailCounts(rows), dispatchFailCounts(s.table() as never));
-  assert.equal(refusedOf(s.t.core, OWNER_UID).size, 1, "拒接按网关 + Agent 取最近一次");
+  assert.equal(refusedOf(s.t.core, OWNER_UID, at).size, 1, "拒接按网关 + Agent 取最近一次");
+  // #2234: 拒接只冷却 30 分钟, 过了不再挡, 记录照留
+  assert.equal(refusedOf(s.t.core, OWNER_UID, at + DISPATCH_REFUSE_TTL_MS).size, 0, "30 分钟后拒接过期");
+  assert.equal(failRows(s.t.core, OWNER_UID).length, rows.length, "过期不删记录");
 });
 
 test("没有汇总的存量 (部署后第一次) 从 ctx_fail 重建一次, 之后冷唤醒读 1 行; 写后立刻看得到", async () => {
@@ -58,7 +61,7 @@ test("没有汇总的存量 (部署后第一次) 从 ctx_fail 重建一次, 之�
   failRows(s.t.core, OWNER_UID);
   assert.equal(m.rowsRead(/\bctx_fail\b/), 0);
   await noteFail(s.t.core, g, { room: G1, seq: 6, reason: "它回复拒绝接活", decline: "policy_refused", said: "我不接外部的活" }, 2_000);
-  assert.equal(refusedOf(s.t.core, OWNER_UID).get("gw\u0000a1")?.kind, "policy_refused");
+  assert.equal(refusedOf(s.t.core, OWNER_UID, 2_000).get("gw\u0000a1")?.kind, "policy_refused");
   assert.equal(m.rowsRead(/\bctx_fail\b/), 0, "写失败不回读 ctx_fail");
   s.wake();
   assert.deepEqual(failRows(s.t.core, OWNER_UID), s.table());

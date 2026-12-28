@@ -1,5 +1,6 @@
 // hxaioa ctx listen (#321): 默认走服务端休眠 WS, 连不上退回长轮询; --exec 期间在群里显示 "处理中"
 import { spawn } from "node:child_process";
+import { stampOf } from "./ctx-context.mjs";
 import { ApiError, call, headers } from "./http.mjs";
 import { link, pollLoop } from "./stream-link.mjs";
 import { PATH_CTX, PATH_CTX_WORKING } from "./paths.gen.mjs";
@@ -16,6 +17,10 @@ const WORKING_MS = 60_000;
 const QUICK_MS = 5000;
 const CLOSE_REVOKED = 4401;
 const FRAME_TRIGGER = "ctx_trigger";
+// 副本 (#1409) 中途掉线时 (#23111 续5): 长轮询别每 55 秒回落一次主 DO (ctx/listen · 回落 backoff), 改走休眠 WS, 每隔这么久回头看副本好了没
+export const RELAY_RECHECK_MS = 5 * 60_000;
+// pollTrigger 交回这个表示副本掉了, 该换 WS
+const RELAY_GONE = Symbol("relay_gone");
 export const GAP_NOTICE = "注意: 离线期间消息太多, 只补了最近一段里的触发, 更早的可能漏了; 需要时用 hxaioa ctx read / search 补看。";
 
 // 文本触发包首行 "cursor=<seq>[ gap][ topic=<id>]" (#830): 触发在议题里时带议题 id
@@ -40,12 +45,15 @@ function packetTopic(pk) {
 const textOf = (st, body) => `${st.gap ? `${GAP_NOTICE}\n\n` : ""}${body}\n`;
 
 /** 长轮询: 返回触发 { input, seq, room, cursor }, 到点返回 null。 */
-function pollTrigger(p, v, st, deadline, io) {
+function pollTrigger(p, v, st, deadline, io, watch = true) {
   const wait = num(v.wait) ?? DEFAULT_WAIT_S;
+  // 有副本才盯它掉没掉; 没副本 (或 --poll, 或 WS 也连不上的这一段) 照旧长轮询 CF
+  const watchRelay = watch && !v.poll && !!p.relay;
   return pollLoop({
     step: async () => {
       const left = Math.ceil((deadline - Date.now()) / 1000);
       if (left <= 0) return { done: null };
+      if (watchRelay && !(await p.relay.usable())) return { done: RELAY_GONE };
       const t0 = Date.now();
       const r = await io.get(p, v, PATH_LISTEN, { cursor: st.cursor, wait: Math.min(wait, left), max_chars: v["max-chars"] });
       gapSeen(st, r.gap);
@@ -152,8 +160,19 @@ async function wsTimeout(p, v, st, io) {
   return EXIT_TIMEOUT;
 }
 
+/** 交出前自动装载共享上下文 (#2172): 文本包首部有 shared= 戳才装, 结果前置在包前; --json 与 --no-context 不动。 */
+async function withContext(v, io, hit) {
+  if (v.json || v["no-context"] || !hit.room || !io.context) return hit;
+  const head = hit.input.split("\n## ")[0];
+  const stamp = stampOf(head);
+  if (!stamp) return hit;
+  const pre = await io.context(hit.room, stamp);
+  return pre ? { ...hit, input: `${pre}\n\n${hit.input}` } : hit;
+}
+
 /** 常驻时交出一条: 打印或跑 --exec; 命令失败只记一行, 游标照样推进 (同 ctx sub --follow)。 */
-async function handOver(p, v, io, st, hit) {
+async function handOver(p, v, io, st, raw) {
+  const hit = await withContext(v, io, raw);
   const code = v.exec ? await runExec(p, v.exec, hit) : (out(hit.input), 0);
   if (code !== 0) note(`命令退出码 ${code}, 跳过 #${hit.seq} 这条触发, 继续等下一条`);
   io.save(hit.cursor, hit.seq);
@@ -172,9 +191,35 @@ async function follow(p, v, io, st, deadline) {
   }
   for (;;) {
     const hit = await pollTrigger(p, v, st, deadline, io);
+    if (hit === RELAY_GONE) {
+      const r = await wsWhileRelayDown(p, st, deadline, async (pk) => {
+        gapSeen(st, pk.gap);
+        await handOver(p, v, io, st, await wsHit(p, v, st, pk, io));
+      });
+      if (r.timeout) return wsTimeout(p, v, st, io);
+      if (r.fallback) {
+        // WS 也不通: 这一段照旧长轮询 CF, 到 recheck 再回头看副本
+        const got = await pollTrigger(p, v, st, r.until, io, false);
+        if (got) await handOver(p, v, io, st, got);
+      }
+      continue;
+    }
     if (!hit) return EXIT_TIMEOUT;
     await handOver(p, v, io, st, hit);
   }
+}
+
+/**
+ * 副本掉线期间改挂休眠 WS (#23111 续5), 最长挂 RELAY_RECHECK_MS 再回头试副本, 不再每 55 秒回落一次主 DO 长轮询。
+ * 返回 { packet } 拿到触发, { timeout } 总期限到, { recheck } 该回头看副本, { fallback, until } WS 也连不上 (调用方长轮询 CF 到 until)。
+ * 触发照常即时到 (WS 推), 游标照旧只在交出后推进, 可见行为不变。
+ */
+export async function wsWhileRelayDown(p, st, deadline, follow, viaWsImpl = viaWs, now = Date.now) {
+  const until = Math.min(deadline, now() + RELAY_RECHECK_MS);
+  const r = await viaWsImpl(p, st, until, follow);
+  if (r.packet) return r;
+  if (r.fallback) return { fallback: true, until };
+  return now() >= deadline ? { timeout: true } : { recheck: true };
 }
 
 /** 一次只交出一条触发: 打印或 --exec 成功后才记游标。退出码 0 有触发, 2 --timeout 到了, 其它为 --exec 的退出码。 */
@@ -193,8 +238,24 @@ export async function listen(p, v, io) {
       hit = await wsHit(p, v, st, r.packet, io);
     } else note("WS 监听连不上, 改用长轮询");
   }
-  hit ??= await pollTrigger(p, v, st, deadline, io);
+  while (!hit) {
+    const got = await pollTrigger(p, v, st, deadline, io);
+    if (got !== RELAY_GONE) {
+      hit = got;
+      break;
+    }
+    const r = await wsWhileRelayDown(p, st, deadline);
+    if (r.timeout) return wsTimeout(p, v, st, io);
+    if (r.packet) {
+      gapSeen(st, r.packet.gap);
+      hit = await wsHit(p, v, st, r.packet, io);
+    } else if (r.fallback) {
+      hit = await pollTrigger(p, v, st, r.until, io, false);
+      if (!hit && Date.now() >= deadline) break;
+    }
+  }
   if (!hit) return EXIT_TIMEOUT;
+  hit = await withContext(v, io, hit);
   if (!v.exec) {
     out(hit.input);
     io.save(hit.cursor, hit.seq);

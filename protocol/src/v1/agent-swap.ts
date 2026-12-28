@@ -18,7 +18,8 @@ const SAME_PLATFORM_BONUS = 1000;
 export const AUTO_SWAP_MAX = 2;
 
 // 桥接令牌上自动换人的记号 (令牌 JSON 里的可选字段): handover 是它接手的那件活 (原派活那条 seq, 原来是谁, 第几次自动换), 报到时转给它; autoSwap 是没换成的原因与时刻
-export type CtxGrantSwap = { handover?: { seq: number; from: string; n: number }; autoSwap?: { at: number; why: string } };
+// handover.reinit (#2234): 这把是拒接 / 工作区未装后同一 Agent 规范初始化的新对话, 再拒接就换人, 不再重接
+export type CtxGrantSwap = { handover?: { seq: number; from: string; n: number; reinit?: true }; autoSwap?: { at: number; why: string } };
 type SwapBridge = { state: CtxBridgeState; reason?: string; quotaLeft?: number };
 export type SwapAgent = Partial<PickRow> & { gateway: string; agentId: string; name: string; platform?: string; quotaMeters?: CtxQuotaMeter[] };
 const idOf = (a: { gateway: string; agentId: string }) => `${a.gateway}/${a.agentId}`;
@@ -52,3 +53,7 @@ export const swapDoneTail = (to: string): string => `已自动换给 ${to}, 它�
 export const swapPassTail = (to: string, working?: boolean): string => `已转给议题里${working ? "在干" : "空闲"}的 ${to}`;
 export const swapNoneTail = (none: string): string => `没有自动换人: ${none}`;
 export const swapHandedNote = (from: string): string => `(这句话原本 @ 的是 ${from}, ${from} 没开工, 自动转给了你)`;
+// #2234: 拒接 / 工作区未装不是终态: 先收回旧令牌, 同一 Agent 带工作区开新对话直送接入说明 (规范初始化), 报到后转原活; 重接后再拒接才换人
+export const SWAP_DECLINE_WHY = "回复拒接或工作区未装";
+export const swapReinitTail = (name: string): string => `正在重接: 已给 ${name} 规范初始化新对话 (带工作区), 它报到后把原来那条活转给它`;
+export const swapReinitNote = (from: string): string => `(这句话原本 @ 的是 ${from}, 上一个对话拒接或工作区未装, 已按接入说明规范初始化新对话重接, 原活转给你)`;

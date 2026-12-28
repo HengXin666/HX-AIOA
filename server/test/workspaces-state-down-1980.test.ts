@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { timing } from "../src/hxoa/logical";
-import { STATE_DOWN_HOLD_MS, StateDown } from "../src/hxoa/push-live";
+import { STATE_DOWN_HOLD_MS, STATE_SLOW_HOLD_MS, StateDown } from "../src/hxoa/push-live";
 import { BINDS, LOCAL, SPACES, VPS, setup } from "./hxoa-logical-setup";
 
 // #1980: 账号里一台长期离线 (线上 hx-arch), 列工作区每次在主 Hub 干等满 stateMs 再答离线;
@@ -66,14 +66,20 @@ test("#1980 回来了的那台短探内答上, 当场列出", async () => {
   assert.ok(off.ms >= timing.stateMs, `读到过就清掉记号, 再掉线照原路等满: ${off.ms}ms`);
 });
 
-test("#1980 心跳新鲜 (在线) 的那台不短探, 照原路等满", async () => {
+test("#2183 心跳新鲜 (在线) 却等满超时的那台第二次起也短探, 心跳在照旧算在线", async () => {
   const h = await harness();
   h.t.f.down.add(VPS);
   h.t.f.slow.add(LOCAL);
-  await h.list();
   h.beat();
-  const live = await h.list();
-  assert.ok(live.ms >= timing.stateMs, `在线照等: ${live.ms}ms`);
+  const first = await h.list();
+  assert.ok(first.ms >= timing.stateMs, `第一次照原路等满: ${first.ms}ms`);
+  h.beat();
+  h.states.length = 0;
+  const again = await h.list();
+  assert.ok(again.ms < timing.stateMs, `在线慢机第二次只短探: ${again.ms}ms`);
+  assert.equal(again.aioa.pick.online, first.aioa.pick.online, "心跳在按在线算, 和等满那次一样");
+  assert.equal(again.aioa.note, first.aioa.note, "提示文字不变");
+  assert.ok(h.states.includes(LOCAL), "短探照样去读那台 /state");
 });
 
 test("#1980 记号过期 / 在线 / 短探不短于原超时: 照原路等; 短探没回不顺延记号", async () => {
@@ -86,9 +92,32 @@ test("#1980 记号过期 / 在线 / 短探不短于原超时: 照原路等; 短�
   const H = 1000 + STATE_DOWN_HOLD_MS;
   await d.read("c", t, never, false, H - 1);
   await d.read("c", t, never, false, H);
-  await d.read("c", t, never, true, H + 1);
-  await d.read("c", { ms: 5, probe: 5 }, never, false, H + 2);
-  assert.deepEqual(waits, [40, 5, 40, 40, 5], "等满 / 短探 / 过期等满 (短探没顺延) / 在线等满 / 短探不短于原超时照原路");
+  await d.read("c", { ms: 5, probe: 5 }, never, false, H + 1);
+  assert.deepEqual(waits, [40, 5, 40, 5], "等满 / 短探 / 过期等满 (短探没顺延) / 短探不短于原超时照原路");
   const fast = await d.read("x", t, async () => ({ workspaces: [] }) as never, false, 1);
   assert.ok("ok" in fast);
+});
+
+test("#2183 在线且等满超时: 慢机时限内短探, 过期等满一次再记; 快错的在线机不短探", async () => {
+  const d = new StateDown();
+  const waits: number[] = [];
+  const never = (ms: number) => (waits.push(ms), new Promise<never>(() => undefined));
+  const t = { ms: 40, probe: 5 };
+  await d.read("c", t, never, true, 1000);
+  const S = 1000 + STATE_SLOW_HOLD_MS;
+  await d.read("c", t, never, true, S - 1);
+  await d.read("c", t, never, true, S);
+  await d.read("c", t, never, true, S + 1);
+  assert.deepEqual(waits, [40, 5, 40, 5], "等满 / 在线慢机短探 / 过期等满 / 重记后短探");
+  assert.ok(STATE_SLOW_HOLD_MS < STATE_DOWN_HOLD_MS, "在线慢机的记号比离线的短, 回来了早认出");
+  const quick: number[] = [];
+  const refuse = (ms: number) => (quick.push(ms), Promise.reject(new Error("hxoa 502")));
+  await d.read("q", t, refuse, true, 1000);
+  await d.read("q", t, refuse, true, 1001);
+  assert.deepEqual(quick, [40, 40], "快错不算慢, 在线照原路等");
+  const ok = await d.read("c", t, async () => ({ workspaces: [] }) as never, true, S + 2);
+  assert.ok("ok" in ok);
+  waits.length = 0;
+  await d.read("c", t, never, true, S + 3);
+  assert.deepEqual(waits, [40], "读到就清记号, 再超时照原路等满");
 });

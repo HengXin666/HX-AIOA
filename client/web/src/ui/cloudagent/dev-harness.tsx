@@ -145,7 +145,7 @@ function many<T extends object>(rows: T[], key: keyof T): T[] {
   return Array.from({ length: MANY }, (_, i) => ({ ...rows[i % rows.length]!, [key]: `${String(rows[i % rows.length]![key])}_${i}` }));
 }
 
-function route(path: string, method: string, body?: unknown): unknown {
+function route(path: string, method: string, body?: unknown, search = ""): unknown {
   if (path.endsWith("/plugin-contrib/mounts")) return { point: "mounts", card: "multiple", items: CA_MOUNTS };
   if (path.includes("/hxoa/agent-ws/")) return agentWs(method, body);
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } };
@@ -185,7 +185,8 @@ function route(path: string, method: string, body?: unknown): unknown {
   if (p.endsWith("/runs")) return { runs: RUNS };
   if (p.endsWith("/proxy")) return { proxy: { mode: "socks5", host: "203.0.113.24", port: 1080 } };
   if (p.endsWith("/projects") && method === "GET") return { projects: PROJECTS };
-  if (p.includes("/messages")) return { messages: MESSAGES };
+  // ?raw=1 (#2120 三 原始记录抽屉): 上游原文带解析时丢掉的字段
+  if (p.includes("/messages")) return { messages: MESSAGES, ...(search.includes("raw=1") ? { raw: MESSAGES.map((m) => ({ ...m, upstream: { model: "gpt-5", finish: "stop" } })) } : {}) };
   if (p.endsWith("/direct")) throw new Error("no direct");
   return { ok: true };
 }
@@ -195,7 +196,8 @@ window.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   if (!url.includes("/api/")) return real(input, init);
   try {
-    return Response.json(route(new URL(url, location.href).pathname, init?.method ?? "GET", typeof init?.body === "string" ? JSON.parse(init.body) : undefined));
+    const u = new URL(url, location.href);
+    return Response.json(route(u.pathname, init?.method ?? "GET", typeof init?.body === "string" ? JSON.parse(init.body) : undefined, u.search));
   } catch (e) {
     const status = (e as { status?: number }).status;
     if (status) return Response.json({ error: (e as Error).message, code: "cloud_agent" }, { status });

@@ -182,7 +182,7 @@ function renderLabel(n: Node): ReactNode {
 
 function rowProps(n: Node, _s: TreeItemState): TreeRowProps {
   const d = n.data!;
-  if (d.t === "item") return { className: "h-auto min-h-8 items-start transition-[background-color,transform] duration-150 hover:translate-x-0.5 motion-reduce:hover:translate-x-0", "data-release": d.x.pr, "data-class": releaseClassOf(d.x.kind), "data-star": isHighlight(d.x) || undefined };
+  if (d.t === "item") return { className: "h-auto min-h-8 items-start pointer-coarse:h-auto transition-[background-color,transform] duration-150 hover:translate-x-0.5 motion-reduce:hover:translate-x-0", "data-release": d.x.pr, "data-class": releaseClassOf(d.x.kind), "data-star": isHighlight(d.x) || undefined };
   if (d.t === "area") return { "data-area": d.area };
   return d.t === "topic" ? { "data-topic": d.topic } : {};
 }

@@ -84,6 +84,8 @@ export function cloudRunQuotaOf(v: unknown): CtxOpQuota | undefined {
 }
 // 一次投递处理中超过这么久就当上次处理被掐断 (网关 10 秒超时断开连接), 重试接过来; 网关首次重试在 60 秒后
 export const CLOUD_AGENT_HOOK_STALE_MS = 50_000;
+/** 网关快照的动态这么久没更新就当残留, 不算忙 (#2256): 远长于桥接回合 31 分钟时限, 真在做的会刷新 lastActivityAt */
+export const CLOUD_AGENT_ACTIVITY_STALE_MS = 2 * 3_600_000;
 // 盯回复 (旧接口): ?watch=1 只保留兼容, 服务端不再排插件闹钟; 新流程由云端的 Webhook 回调驱动
 export const PATH_CLOUD_AGENT_WATCHES = `${API_V1}/cloud-agent/watches`;
 export const PATH_CLOUD_AGENT_WATCH = `${PATH_CLOUD_AGENT_WATCHES}/{watchId}`;
@@ -98,6 +100,18 @@ export const PATH_CLOUD_AGENT_PROJECTS = `${PATH_CLOUD_AGENT_GATEWAY}/accounts/{
 export const PATH_CLOUD_AGENT_PROJECT_MESSAGES = `${PATH_CLOUD_AGENT_PROJECTS}/{projectId}/messages`;
 // 往前翻一页: 带上一页给的 nextBefore (上游不透明游标); 旧云端不给 hasMore, 客户端只显示最新一页
 export const QUERY_CLOUD_AGENT_BEFORE = "before";
+// 原始记录 (#2120 三): 带 raw=1 时回包多 raw, 是上游 messages 原样 (与 messages 同序), 只去掉密钥类键; 不带时回包不变
+export const QUERY_CLOUD_AGENT_RAW = "raw";
+// 云 Agent 页路径第 4 段: #/plugins/<插件>/<接入>/<账号>/<会话>/raw 打开原始记录抽屉
+export const CLOUD_AGENT_RAW_SEGMENT = "raw";
+const RAW_HIDDEN_KEY = /secret|token|signature|password|api_?key|authorization|cookie/i;
+export const CLOUD_RAW_HIDDEN = "[已隐藏]";
+/** 原始记录里去掉键名像密钥的值 (递归); 别的字段原样 (切点 cloud-agent.messages.raw 的 core) */
+export function cloudRawScrub(v: unknown, depth = 0): unknown {
+  if (depth > 32 || v === null || typeof v !== "object") return v;
+  if (Array.isArray(v)) return v.map((x) => cloudRawScrub(x, depth + 1));
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, RAW_HIDDEN_KEY.test(k) && x !== null && x !== "" ? CLOUD_RAW_HIDDEN : cloudRawScrub(x, depth + 1)]));
+}
 export const isCloudAgentCursor = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,512}$/.test(v);
 // 停止一个会话正在跑的回复; 云端还没有这个接口 (404) 时回 { ok: false, unsupported: true }, 客户端只停本地等待
 export const PATH_CLOUD_AGENT_STOP = `${PATH_CLOUD_AGENT_PROJECTS}/{projectId}/stop`;
@@ -182,7 +196,7 @@ export type CloudMedia = { kind: "image" | "file"; name?: string; url?: string; 
 export const CLOUD_AGENT_MAX_MEDIA = 20;
 
 /** 一页会话消息; hasMore / nextBefore 只在上游支持往前翻时有。 */
-export type CloudMessagePage = { messages: CloudMessage[]; hasMore?: boolean; nextBefore?: string | null };
+export type CloudMessagePage = { messages: CloudMessage[]; hasMore?: boolean; nextBefore?: string | null; raw?: unknown[] };
 
 /** 上游一页的翻页字段: 没有 hasMore (旧云端) 就什么都不给, 游标不合法当没有更早的。 */
 export function cloudPageOf(body: Record<string, unknown>): Omit<CloudMessagePage, "messages"> {

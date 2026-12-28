@@ -1,4 +1,4 @@
-import { API_MESSAGES_PATH, API_SEND_PATH, API_V1, PATH_AGENT_GUI, PATH_CLOUD_AGENT_HOOK, PATH_CHAT, PATH_GITHUB_TRACKED, PATH_HOOKS, PATH_HXOA_PUSH, PATH_WORKFLOW_REVIEW, QUERY_LIMIT, QUERY_SINCE, isBody, type SendRequest } from "@hx-aioa/protocol";
+import { API_MESSAGES_PATH, API_SEND_PATH, API_V1, PATH_AGENT_GUI, PATH_CLOUD_AGENT_HOOK, PATH_CHAT, PATH_GITHUB_TRACKED, PATH_HOOKS, PATH_HXOA_PUSH, PATH_WORKFLOW_REVIEW, QUERY_LIMIT, QUERY_SINCE, isBody, type Scope, type SendRequest } from "@hx-aioa/protocol";
 import { routeKey } from "./sql-meter-day";
 import { whoOfPrincipal } from "./sql-meter-who";
 import { AGENT_ROUTES } from "./api-agent";
@@ -48,6 +48,7 @@ import { WEBPUSH_ROUTES } from "./webpush/api";
 import { PROFILE_ROUTES } from "./profile";
 import { PROJECTS_ROUTES } from "./projects/routes";
 import { CTX_GRANT_ROUTES } from "./ctx/grants-api";
+import { CTX_REPLACE_ROUTES } from "./ctx/replace";
 import { CTX_RECONNECT_ROUTES } from "./ctx/reconnect";
 import { DISPATCH_STATS_ROUTES } from "./ctx/dispatch-stats";
 import { DISPATCH_FAIL_ROUTES } from "./ctx/dispatch-fail";
@@ -102,7 +103,7 @@ import { toMsgFrame } from "./sockets";
 import { RouteTable, compilePath } from "./route-table";
 
 /** 内核路由表 (不含插件路由), 单测核对注册表分桶与整表顺序扫命中一致。 */
-export const ROUTES: readonly Route[] = [...EVENT_ROUTES, ...CONFIG_ROUTES, ...AGENT_ROUTES, ...SPACE_ROUTES, ...CHAT_ROUTES, ...GUIDE_ROUTES, ...CHAT_META_ROUTES, ...BUNDLE_ROUTES, ...SENDER_ROUTES, ...FEED_TAG_ROUTES, ...FEED_SIGNAL_ROUTES, ...FEED_REFILL_ROUTES, ...PRESENCE_ROUTES, ...MEMORY_ROUTES, ...AGENT_NEXT_ROUTES, ...CHAT_DELETE_ROUTES, ...ROOM_ROUTES, ...FILE_ROUTES, ...DRIVE_ROUTES, ...PLUGIN_ROUTES, ...ALLOW_ROUTES, ...SOURCE_ROUTES, ...DEV_ROUTES, ...COMPAT_ROUTES, ...PDATA_ROUTES, ...SHARE_ROUTES, ...TRANSLATE_ROUTES, ...RECALL_ROUTES, ...REACTION_ROUTES, ...EDIT_ROUTES, ...MSG_PIN_ROUTES, ...CONTEXT_ROUTES, ...INTEGRATION_ROUTES, ...RELAY_ROUTES, ...PROBE_ROUTES, ...CF_ROUTES, ...CF_ENDPOINT_ROUTES, ...CF_BUDGET_ROUTES, ...CF_ZONE_ROUTES, ...CF_STORAGE_ROUTES, ...DEPLOY_ROUTES, ...WEBPUSH_ROUTES, ...AGENT_GUI_ROUTES, ...PROFILE_ROUTES, ...PROJECTS_ROUTES, ...CTX_GRANT_ROUTES, ...CTX_RECONNECT_ROUTES, ...PROMPT_ROUTES, ...SPEC_ROUTES, ...FLOW_ROUTES, ...TOPIC_ROUTES, ...PUSH_BOT_ROUTES, ...DISPATCH_STATS_ROUTES, ...DISPATCH_FAIL_ROUTES, ...RECEIPT_STATS_ROUTES];
+export const ROUTES: readonly Route[] = [...EVENT_ROUTES, ...CONFIG_ROUTES, ...AGENT_ROUTES, ...SPACE_ROUTES, ...CHAT_ROUTES, ...GUIDE_ROUTES, ...CHAT_META_ROUTES, ...BUNDLE_ROUTES, ...SENDER_ROUTES, ...FEED_TAG_ROUTES, ...FEED_SIGNAL_ROUTES, ...FEED_REFILL_ROUTES, ...PRESENCE_ROUTES, ...MEMORY_ROUTES, ...AGENT_NEXT_ROUTES, ...CHAT_DELETE_ROUTES, ...ROOM_ROUTES, ...FILE_ROUTES, ...DRIVE_ROUTES, ...PLUGIN_ROUTES, ...ALLOW_ROUTES, ...SOURCE_ROUTES, ...DEV_ROUTES, ...COMPAT_ROUTES, ...PDATA_ROUTES, ...SHARE_ROUTES, ...TRANSLATE_ROUTES, ...RECALL_ROUTES, ...REACTION_ROUTES, ...EDIT_ROUTES, ...MSG_PIN_ROUTES, ...CONTEXT_ROUTES, ...INTEGRATION_ROUTES, ...RELAY_ROUTES, ...PROBE_ROUTES, ...CF_ROUTES, ...CF_ENDPOINT_ROUTES, ...CF_BUDGET_ROUTES, ...CF_ZONE_ROUTES, ...CF_STORAGE_ROUTES, ...DEPLOY_ROUTES, ...WEBPUSH_ROUTES, ...AGENT_GUI_ROUTES, ...PROFILE_ROUTES, ...PROJECTS_ROUTES, ...CTX_GRANT_ROUTES, ...CTX_REPLACE_ROUTES, ...CTX_RECONNECT_ROUTES, ...PROMPT_ROUTES, ...SPEC_ROUTES, ...FLOW_ROUTES, ...TOPIC_ROUTES, ...PUSH_BOT_ROUTES, ...DISPATCH_STATS_ROUTES, ...DISPATCH_FAIL_ROUTES, ...RECEIPT_STATS_ROUTES];
 // 内核路由 + 服务端插件的路由 (门控已由插件宿主包好); 每个 Hub 算一次
 const tableOf = new WeakMap<Core, RouteTable<Route>>();
 function table(core: Core): RouteTable<Route> {
@@ -133,10 +134,13 @@ export async function principalOf(core: Core, req: Request, url: URL): Promise<P
   return key ? { owner: false, key } : null;
 }
 
+const LEGACY_SEND_SCOPES: readonly Scope[] = ["messages:send", "probe"];
+
 // 旧接口: /api/send 等价于 /api/v1/messages 直发给母号, /api/messages 返回旧 msg 帧
 async function legacy(core: Core, req: Request, url: URL, who: Principal): Promise<Response | null> {
   if (url.pathname === API_SEND_PATH && req.method === POST) {
-    if (!allowed(who, "messages:send")) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
+    // 探针告警 (tools/probe.mjs) 用探针自己的 key 发给母号, 探针 key 只有 probe scope (api-probes.ts)
+    if (!LEGACY_SEND_SCOPES.some((s) => allowed(who, s))) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
     const payload = (await readJson(req)) as SendRequest | undefined;
     if (!payload || !isBody(payload.body)) return fail(400, ERR_BAD_BODY);
     const input = messageInput({ text: payload.body.text });

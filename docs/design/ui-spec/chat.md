@@ -112,7 +112,7 @@ AIOA 是协作平台, 聊天以群聊为主。排法从 QQ 出发再收紧: 同�
 | 占位文字 | `state.hint` | 按情境改 ("先选一个会话" / "运行中, 发送会插话给 Agent") |
 | + 号托盘 | `handler.extras(): List<ChatAction>` + `state.extrasOpen` | 点 + 在输入栏上方展开一条玻璃托盘 (图标在上小字在下, 多了横滑), + 变 x; 点一项先收起再执行。附件, 新建, 切换会话, 开关都放这里; 空列表时 + 不展开。组合时读, 标签可随状态变 ("提醒已开") |
 | 自定义正文 | `handler.content(msg): (@Composable (fg) -> Unit)?` | 返回 null 用默认文字; 流式输出期间建议返回 null (默认画法按段重排, 带光标)。fg 是气泡前景色, 我方蓝气泡与对方气泡里都跟着走 |
-| 气泡内容块 | `ChatToolCard(name, ChatToolState, fg, detail)`, `ChatNote(text, tone)` (`ChatContent.kt`) | 工具调用卡片 (执行中转圈, 完成 / 出错标签, 最多 4 行摘要) 与语义色提示行, 自定义正文里用 |
+| 气泡内容块 | `ChatToolCard(name, ChatToolState, fg, detail)`, `ChatNote(text, tone)` (`ChatContent.kt`) | 工具调用卡片 (执行中转圈, 完成 / 出错标签; 摘要默认收起只露一行, 右侧 ⌄ 点开最多 4 行, 默认值 `CHAT_TOOL_OPEN`, #2187 同 Web ToolCall) 与语义色提示行, 自定义正文里用 |
 | 常驻条 | `ChatRoom(banner = { })` | 标题栏下, 线程上方 (会话切换, 告警); ColumnScope |
 | 空状态 | `ChatRoom(empty = { })` | 没有消息时画在线程区之上 (加载中, 出错重试); BoxScope |
 | 翻历史 | `handler.onReachTop()` + `state.prepend(更早的)` | 看到最早 15 条以内就调, 会连着调, 插件自己去重; 前插不播入场 |

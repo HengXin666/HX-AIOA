@@ -93,9 +93,7 @@
       "server/src/hxoa/plugin.ts": 1,
       "server/src/hxoa/watch.ts": 2
     },
-    "STUCK_MS": {
-      "server/src/hxoa/activity-view.ts": 1
-    },
+    "STUCK_MS": {},
     "halfHourly": {
       "server/src/hub.ts": 2
     },
@@ -307,8 +305,23 @@
   "registered": {
     "protocol/src/v1/binding.ts": "写死: #2169 原话绑定的类型, 路径常量与纯函数 applyBindingEvent (集合只增, 阶段只前进); 是事后核对的事实记录, 给插件改写就失去对账意义",
     "server/src/topic/binding-store.ts": "写死: #2169 原话绑定的建表与主键 upsert, 只在已有入口里记事实 (开议题收原话, 切点 workspace.dispatch 的 hxoa 层, 切点 workspace.card.update 之后状态离开排队, 切点 vcs.pr.event 之后); 读经议题接口 GET .../topics/{id}/bindings; 记录本身不该给插件改写或短路",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/RailWorkers.kt": "ui.chat.topic.rail",
+    "protocol/src/v1/agent-replace.ts": "写死: #2153 无损替换的常量, 类型与纯文案 (七步名, 保留 / 会变清单), 纯数据没有行为; 行为在切点 agent.replace.apply / ui.chat.agent.replace / ui.chat.turn.open-conv",
+    "server/src/ctx/replace.ts": "agent.replace.apply",
+    "server/src/ctx/replace-side.ts": "写死: #2153 替换前后两侧上游对话的读取与放回 (各群会话, 接入说明对话, 收过初始化的对话), 只在切点 agent.replace.apply 的 core 里用; 插件要改替换整条可在该切点叠切面",
     "protocol/src/v1/ctx-renew.ts": "写死: #2142 自动重接审计的路径常量与类型 CtxRenewAudit / CtxRenewList, 纯数据没有行为 (不放 ctx.ts 是 check-lines 棘轮)",
     "server/src/ctx/renew-audit.ts": "写死: #2142 自动重接 (renewed) 审计行的建表, 写一行与查询, 只在切点 ctx.dispatch.bridge 的 core (bridgeCore) 里写, 查询经 op.gateway.agents 切点 (runOp) 的 GET /ctx/agents/renewed; 审计是事后核对的事实记录, 不该给插件改写或短路",
+    "protocol/src/v1/gif-decode.ts": "ui.avatar.crop",
+    "protocol/src/v1/gif-encode.ts": "ui.avatar.crop",
+    "protocol/src/v1/gif-crop.ts": "ui.avatar.crop",
+    "client/web/src/ui/kit/avatar-crop.ts": "ui.avatar.crop",
+    "client/web/src/ui/kit/gif-crop.worker.ts": "ui.avatar.crop",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/GifDecode.kt": "ui.avatar.crop",
+    "protocol/src/v1/avatar.ts": "写死: #2123 头像统一的纯函数契约 (holder, AvatarRef 解析, resolveAvatar, 四步迁移 migrateAvatars), 本身不接请求不改数据; 服务端落库 (#2123 P1b) 时由切点 avatar.resolve / avatar.set 的 core 调它, 插件在切点上改",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/GifEncode.kt": "ui.avatar.crop",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/GifCrop.kt": "ui.avatar.crop",
+    "client/web/src/ui/cloudagent/RawLog.tsx": "ui.cloudagent.convo.raw",
+    "client/web/src/ui/cloudagent/turn-focus.ts": "ui.chat.turn.open-conv",
     "server/src/ctx/bridge-anchor.ts": "写死: #2107 群范围桥接只进接入说明送到的对话的判定 (anchor, 需重接标记, 批量体检), 只在切点 agent.mention.forward / ctx.dispatch.send / ctx.dispatch.bridge 的 core 里用; 插件要改送活或调度整条可在这三个切点叠切面, 判定本身是防拒接的硬规矩不该给插件改",
     "server/src/ctx/stale-route.ts": "写死: #2107 存量污染接入体检接口 (GET/POST /ctx/agents/stale) 的处理函数, 经 op.gateway.agents / op.gateway.dispatch 切点 (runOp) 调, 判定在 bridge-anchor.ts",
     "server/src/ctx/bridge-init.ts": "写死: #2061 送活前补初始化说明的判定 (哪个上游对话收过 agent-init) 与渲染, 只在切点 agent.mention.forward / ctx.dispatch.send 的 core 里用, 正文走提示词 agent-init (提示词页与 prompt.render 可改); 插件要改送活整条可在这两个切点叠切面, 判定本身不该给插件改",
@@ -532,6 +545,7 @@
     "protocol/src/v1/plugin-view-bars.ts": "写死: 插件界面 bars 节点的类型与校验, 纯数据无行为 (#1259)",
     "protocol/src/v1/plugin-view-heat.ts": "写死: 插件界面 heat 节点的类型, 校验与档位算法, 纯数据无行为 (#1196)",
     "protocol/src/v1/plugin-view-kanban.ts": "写死: 插件界面 kanban 节点的类型与校验, 纯数据无行为 (#1308)",
+    "protocol/src/v1/plugin-view-ext.ts": "写死: 插件界面动作下拉, 格子菜单, 星级字段, 弹层表单, 插件主色的校验与常量, 纯数据无行为; 行为由插件视图决定 (#2204)",
     "server/src/plugins/todo-flow.ts": "写死: 待办插件自己的 views 与动作 (完成, 连线, 删线, 添加), 写入走原有 syncTodos; 整页是插件界面, 可被别的插件 views 替换 (#1104)",
     "server/src/plugins/todo-flow-text.ts": "写死: 待办依赖流界面的时间文案与分组纯函数, 无行为 (#1104)",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/TodoNext.kt": "写死: protocol todo-next.ts 的 Kotlin 移植, 同一份 fixture 守 (#1100)",
@@ -865,9 +879,16 @@
     "protocol/src/v1/msg-reveal.ts": "ui.chat.message.reveal",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/MsgReveal.kt": "ui.chat.message.reveal",
     "client/web/src/ui/chat/reveal.check.ts": "ui.chat.message.reveal",
+    "protocol/src/v1/global-progress.ts": "ui.overview.progress",
+    "client/web/src/ui/overview/Progress.tsx": "ui.overview.progress",
+    "client/web/src/ui/overview/progress-sample.ts": "写死: #2216 全局进展截图入口与自测的样例数据 (议题 #31327 真实在途快照), 不进行为路径",
+    "client/web/src/ui/overview/progress.check.ts": "写死: #2216 全局进展分道自测, 不进应用包",
+    "client/web/src/ui/overview/progress.harness.tsx": "写死: #2216 ?mock=progress 截图入口, 生产包里剔除",
     "server/src/plugins/todo-topic.ts": "todo.topic.follow",
     "server/src/plugins/todo-ctx-read.ts": "op.read.todos.run",
-    "cli/src/ctx-todos.mjs": "op.read.todos.run"
+    "cli/src/ctx-todos.mjs": "op.read.todos.run",
+    "client/web/src/ui/chat/ui25810/look.ts": "写死: #25810 群聊信息版式只读外观里的 chatInfo (卡片 / 紧凑 / 完整), dev 截图对照才认 ?look=now, 没有可换的行为",
+    "client/web/src/ui/chat/ui25810/refs.ts": "写死: #25810 从议题结论文字取重点一句与 issue/PR/议题号的纯文本规则, 结构化 links 优先, 不该给插件改"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",

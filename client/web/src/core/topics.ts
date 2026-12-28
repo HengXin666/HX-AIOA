@@ -18,6 +18,7 @@ import {
 } from "@hx-aioa/protocol";
 import { useSyncExternalStore } from "react";
 import { api, currentUser, fill } from "./auth";
+import { chats } from "./chats";
 import { Emitter } from "./emitter";
 import { link } from "./link";
 import { topicKind, topicOf, topicUnread } from "./topic-model";
@@ -178,6 +179,7 @@ class TopicStore {
     if (id === undefined) return;
     const d = this.details.get(id);
     if (d) {
+      chats.noteMoved(d.messages.find((m) => m.id === ev.id), ev);
       const rest = d.messages.filter((m) => m.id !== ev.id);
       this.details.set(id, { ...d, messages: ev.deleted?.mode === "delete" ? rest : mergeMsgs(rest, [ev]), topic: { ...d.topic, last: Math.max(d.topic.last, ev.ts) } });
     }

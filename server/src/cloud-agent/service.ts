@@ -2,7 +2,7 @@ import {
   CLOUD_AGENT_CODE, CLOUD_AGENT_EVENTS, CLOUD_AGENT_HEALTH_MS, CLOUD_AGENT_MAX_GATEWAYS, CLOUD_AGENT_MAX_MESSAGE_LIMIT, CLOUD_AGENT_MESSAGE_LIMIT,
   CLOUD_AGENT_TIMEOUT_MS, cloudTimeoutText, PATH_CLOUD_AGENT_HOOK, type CloudAgent, type CloudAgentAgentPatch, type CloudAgentDirect, type CloudAgentGateway,
   type CloudAgentGatewayInput, type CloudAgentGroup, type CloudAgentGroupChange, type CloudAgentGroupPatch, type CloudAgentNotify, type CloudAgentReply,
-  type CloudAgentSent, type CloudAgentWorkspace, type CloudMessage, type CloudMessagePage, cloudPageOf, type CloudQuotaReport, type CloudRun,
+  type CloudAgentSent, type CloudAgentWorkspace, type CloudMessage, type CloudMessagePage, cloudPageOf, cloudRawScrub, type CloudQuotaReport, type CloudRun,
   type CloudRunStatus, CLOUD_AGENT_RUN_LIMIT, CLOUD_AGENT_RUN_TIMEOUT_MS, CLOUD_AGENT_RUN_WINDOW_MS, normalizeQuotaReport, normalizeWorkspace
 } from "@hx-aioa/protocol";
 import type { Env } from "../env";
@@ -407,9 +407,9 @@ export class CloudAgentService {
     return normalizeProjects(await this.call(id, "GET", `/accounts/${enc(accountId)}/projects`));
   }
 
-  async projectMessages(id: string, accountId: string, projectId: string, limit = CLOUD_AGENT_MESSAGE_LIMIT, before?: string): Promise<CloudMessagePage> {
+  async projectMessages(id: string, accountId: string, projectId: string, limit = CLOUD_AGENT_MESSAGE_LIMIT, before?: string, raw = false /* #2120 三 原始记录: 上游原样同序, 去密钥 */): Promise<CloudMessagePage> {
     const body = await this.call(id, "GET", `/accounts/${enc(accountId)}/projects/${enc(projectId)}/messages?limit=${limit}${before ? `&before=${enc(before)}` : ""}`);
-    return { messages: arr(body.messages).map(normalizerOf(id, this.row(id).base, accountId)), ...cloudPageOf(body) };
+    return { messages: arr(body.messages).map(normalizerOf(id, this.row(id).base, accountId)), ...cloudPageOf(body), ...(raw ? { raw: arr(body.messages).map((m) => cloudRawScrub(m)) } : {}) };
   }
 
   /** record: 记发送登记 (#1360: 桥接转发不记, 它的状态在 ctx_bridge)。 */

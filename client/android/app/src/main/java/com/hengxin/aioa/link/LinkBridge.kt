@@ -15,6 +15,7 @@ import android.os.Messenger
 import android.os.RemoteException
 import androidx.core.os.HandlerCompat
 import com.hengxin.aioa.Constants
+import com.hengxin.aioa.proto.Frames
 import java.util.concurrent.Executors
 
 /**
@@ -86,7 +87,11 @@ internal class LinkHost(private val send: (String) -> Boolean, private val probe
     private val inbox = LinkBridge.Inbox()
     val messenger = Messenger(Handler(Looper.getMainLooper()) { m -> receive(m); true })
 
-    fun hasUi(): Boolean = clients.isNotEmpty()
+    // 建连线程读它决定带不带 quiet (#2224), 主线程改 clients
+    @Volatile
+    private var ui = false
+
+    fun hasUi(): Boolean = ui
 
     fun status(on: Boolean) {
         online = on
@@ -127,10 +132,12 @@ internal class LinkHost(private val send: (String) -> Boolean, private val probe
     }
 
     private fun hello(c: Messenger) {
+        val before = clients.size
         if (clients.none { it.binder == c.binder }) {
             clients.add(c)
             runCatching { c.binder.linkToDeath({ Handler(Looper.getMainLooper()).post { gone(c) } }, 0) }
         }
+        quietTurn(before)
         if (!LinkBridge.signal(c, LinkBridge.STATUS, if (online) 1 else 0)) return gone(c)
         if (online) for (f in sticky.values) if (!LinkBridge.post(c, LinkBridge.FRAME, f)) return gone(c)
         // 界面回到前台: 连接可能在深睡里死了却没报关闭, 立刻探一次, 死了就带 since 重建
@@ -146,8 +153,17 @@ internal class LinkHost(private val send: (String) -> Boolean, private val probe
         send(text)
     }
 
+    // 后台安静 (#2224): 第一个界面绑上先让服务端恢复界面帧, 最后一个走了让它只发消息; 连接不断
+    private fun quietTurn(before: Int) {
+        ui = clients.isNotEmpty()
+        LinkPolicy.quietTurn(before, clients.size)?.let { send(Frames.quiet(it)) }
+    }
+
     private fun gone(c: Messenger) {
-        if (!clients.removeAll { it.binder == c.binder } || clients.isNotEmpty()) return
+        val before = clients.size
+        if (!clients.removeAll { it.binder == c.binder }) return
+        quietTurn(before)
+        if (clients.isNotEmpty()) return
         if (watching && send("{\"t\":\"watch\",\"subjects\":[]}")) watching = false
         for (sid in terms) send("{\"t\":\"term_detach\",\"sid\":\"$sid\"}")
         terms.clear()

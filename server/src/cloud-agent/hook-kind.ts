@@ -109,7 +109,9 @@ export async function hookRoute(core: Core, req: Request, gateway: string, run: 
   const raw = wrapped?.raw ?? text;
   const body = parseHookBody(raw);
   const kind = hookKind(core, gateway, body);
-  if (kind && core.meter) core.meter.relabel(`${core.meter.current()} · ${kind}`);
+  // 带着 Worker 先取的会话进来的另标 "先取" (#23241), 量首条有多少不陪等网关
+  const tag = kind && wrapped?.hits.length ? `${kind} · 先取` : kind;
+  if (tag && core.meter) core.meter.relabel(`${core.meter.current()} · ${tag}`);
   const go = () => run(new Request(req.url, { method: req.method, headers: req.headers, body: raw }));
   const res = wrapped?.hits.length ? await withGwHits(wrapped.hits, () => go().finally(gwHitsDone)) : await go();
   if (req.headers.get(CLOUD_AGENT_HOOK_VPS_HEADER) !== ON || !res.ok || !body || str(body.via) === "hxoad") return res;

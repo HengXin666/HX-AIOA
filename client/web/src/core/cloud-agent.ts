@@ -32,6 +32,7 @@ import {
   PATH_CLOUD_AGENT_NOTIFY,
   PATH_CLOUD_AGENT_PROJECT_MESSAGES,
   QUERY_CLOUD_AGENT_BEFORE,
+  QUERY_CLOUD_AGENT_RAW,
   PATH_CLOUD_AGENT_PROJECTS,
   PATH_CLOUD_AGENT_QUOTA,
   PATH_CLOUD_AGENT_REPLY,
@@ -307,6 +308,9 @@ export const caStop = async (t: ChatTarget): Promise<CloudAgentStopped> => {
 };
 export const caDropGroup = (id: string, groupId: string) => via(id, "POST", "/workspace/metadata", (o) => o.removeGroup(groupId), () => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("DELETE")));
 // 一页会话消息; before 是上一页的 nextBefore (往前翻)
+// 原始记录 (#2120 三): 网关原文只有 Hub 给 (服务端 raw=1), 不走直连
+export const caRawPage = (t: ChatTarget, limit: number, before?: string) =>
+  api<CloudMessagePage>(fill(PATH_CLOUD_AGENT_PROJECT_MESSAGES, t.gateway, t.accountId, t.projectId) + query({ limit, [QUERY_CLOUD_AGENT_BEFORE]: before, [QUERY_CLOUD_AGENT_RAW]: 1 }));
 export const caChatPage = (t: ChatTarget, limit: number, before?: string) =>
   via(t.gateway, "GET", "/accounts/{id}/projects/{id}/messages", (o) => o.projectMessages(t.accountId, t.projectId, limit, before), () =>
     api<CloudMessagePage>(fill(PATH_CLOUD_AGENT_PROJECT_MESSAGES, t.gateway, t.accountId, t.projectId) + query({ limit, [QUERY_CLOUD_AGENT_BEFORE]: before })),
