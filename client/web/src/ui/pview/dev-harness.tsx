@@ -12,6 +12,7 @@ import { KitBlock, KitFold, KitPage, KitRow, KitRowGroup } from "../kit";
 import { PluginView } from "./PluginView";
 import AGENTS_FX from "../../../../../protocol/fixtures/plugin-view/agents.json";
 import POSTERS_FX from "../../../../../protocol/fixtures/plugin-view/posters.json";
+import BGM_DETAIL_FX from "../../../../../protocol/fixtures/plugin-view/bgm-detail.json";
 import GH_FX from "../../../../../protocol/fixtures/plugin-view/gh-auth.json";
 import TODO_EXT_FX from "../../../../../protocol/fixtures/plugin-view/todo-ext.json";
 import TODO_SHARED_FX from "../../../../../protocol/fixtures/plugin-view/todo-shared.json";
@@ -136,6 +137,8 @@ function markSeen(body: unknown): void {
 
 // &posters: 1.4 的海报墙 (#909), 样例与协议单测同一份; 宽栏与手机宽 (390) 并排看列数
 const POSTERS = new URLSearchParams(location.search).has("posters");
+// &bgmdetail: 番剧详情改版 (#2204), 状态下拉, 评分弹层, 剧集格; 样例由服务端真实生成
+const BGM_DETAIL = new URLSearchParams(location.search).has("bgmdetail");
 
 // &gh: GitHub 授权插件的 plugin.detail 状态段 (#1237), 样例是服务端单测出的真界面; 三态各占详情页右栏宽 (340), 左边主应用详情页同款 "已安装" 块对照
 const GH = new URLSearchParams(location.search).has("gh");
@@ -202,7 +205,7 @@ window.fetch = async (input, init) => {
   if (url.includes("/plugin-view/") && GHB) return Response.json(init?.method === "POST" ? {} : ghbOf(url.split("?")[0]!));
   if (url.includes("/plugin-view/") && TODO) return Response.json(init?.method === "POST" ? {} : todoOf(url.split("?")[0]!));
   if (url.includes("/plugin-view/") && GH) return Response.json(init?.method === "POST" ? {} : ghOf(url.split("?")[0]!));
-  if (url.includes("/plugin-view/")) return Response.json(init?.method === "POST" ? {} : AGENTS ? AGENTS_VIEW : POSTERS ? POSTERS_FX.view : VIEW);
+  if (url.includes("/plugin-view/")) return Response.json(init?.method === "POST" ? {} : AGENTS ? AGENTS_VIEW : POSTERS ? POSTERS_FX.view : BGM_DETAIL ? BGM_DETAIL_FX.view : VIEW);
   return new Response("", { status: 503 });
 };
 localStorage.setItem(STORAGE_REFRESH, "mock");
@@ -240,7 +243,7 @@ function Reference() {
 function useAgentsTheme() {
   const { setMode, setAccent } = useTheme();
   useEffect(() => {
-    if (!AGENTS && !POSTERS && !GH && !TODO && !GHB && !GHD && !GHH && !GHR && !KB && !GHF) return;
+    if (!AGENTS && !POSTERS && !BGM_DETAIL && !GH && !TODO && !GHB && !GHD && !GHH && !GHR && !KB && !GHF) return;
     setMode((new URLSearchParams(location.search).get("theme") ?? "dark") as ThemeMode);
     setAccent("ink");
     // setMode / setAccent 每次都是新函数, 放进依赖会一直重设主题
@@ -388,6 +391,22 @@ export default function PluginViewHarness() {
                 </KitFold>
               </div>
             ))}
+          </div>
+        </KitPage>
+        <KitToaster />
+      </div>
+    );
+  if (BGM_DETAIL)
+    return (
+      <div className="min-h-dvh bg-background">
+        <KitPage title="番剧详情" sub="#2204: 状态下拉, 我的评价与十星弹层, 剧集格四态与讨论数, 插件主色; 左边宽栏, 右边手机宽 390" icon={<LayoutGrid />}>
+          <div className="flex items-start gap-6">
+            <div className="min-w-0 flex-1">
+              <PluginView plugin="hengxin666.demo" view="bgmdetail" bare />
+            </div>
+            <div className="w-[390px] shrink-0 rounded-md border border-sem-border p-3">
+              <PluginView plugin="hengxin666.demo" view="bgmdetail" bare />
+            </div>
           </div>
         </KitPage>
         <KitToaster />

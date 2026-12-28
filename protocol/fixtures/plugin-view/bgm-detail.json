@@ -1,0 +1,465 @@
+{
+  "说明": "bgm 详情改版 (#2204) 样例: 状态下拉, 我的评价与十星弹层, 剧集格四态与讨论数, 插件主色; 由服务端 bgm 详情真实生成 (假 bgm 数据), Web ?pvmock&bgmdetail 与安卓 KitBgmDetailShotsTest 同一份",
+  "view": {
+    "v": 1,
+    "nodes": [
+      {
+        "t": "section",
+        "title": "我的",
+        "nodes": [
+          {
+            "t": "actions",
+            "items": [
+              {
+                "call": "status",
+                "label": "● 在看 ▾",
+                "tone": "primary",
+                "menu": [
+                  {
+                    "call": "collect",
+                    "label": "想看",
+                    "args": {
+                      "subject": 400602,
+                      "type": 1
+                    }
+                  },
+                  {
+                    "call": "collect",
+                    "label": "✓ 在看",
+                    "args": {
+                      "subject": 400602,
+                      "type": 3
+                    }
+                  },
+                  {
+                    "call": "collect",
+                    "label": "看过",
+                    "args": {
+                      "subject": 400602,
+                      "type": 2,
+                      "all": true
+                    },
+                    "confirm": "改成看过? 还有 4 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+                    "yes": "全部标看过",
+                    "alt": {
+                      "call": "collect",
+                      "label": "只改状态",
+                      "args": {
+                        "subject": 400602,
+                        "type": 2
+                      }
+                    }
+                  },
+                  {
+                    "call": "collect",
+                    "label": "搁置",
+                    "args": {
+                      "subject": 400602,
+                      "type": 4
+                    }
+                  },
+                  {
+                    "call": "collect",
+                    "label": "抛弃",
+                    "args": {
+                      "subject": 400602,
+                      "type": 5
+                    }
+                  },
+                  {
+                    "call": "uncollect",
+                    "label": "取消收藏",
+                    "tone": "danger",
+                    "args": {
+                      "subject": 400602
+                    }
+                  }
+                ]
+              },
+              {
+                "call": "next",
+                "label": "✓ 看完第 9 话",
+                "args": {
+                  "subject": 400602,
+                  "ep": 9,
+                  "from": "detail"
+                }
+              }
+            ]
+          },
+          {
+            "t": "kv",
+            "items": [
+              {
+                "label": "进度",
+                "value": "看到 8 / 12 话"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "t": "section",
+        "title": "我的评价",
+        "nodes": [
+          {
+            "t": "text",
+            "text": "★★★★★★★★☆☆ 8 力荐"
+          },
+          {
+            "t": "chips",
+            "items": [
+              "#历史",
+              "#冒险"
+            ]
+          },
+          {
+            "t": "text",
+            "text": "杉元和白石的配合还是那么好笑。"
+          },
+          {
+            "t": "form",
+            "id": "review",
+            "fields": [
+              {
+                "name": "rate",
+                "label": "我的评分",
+                "type": "stars",
+                "value": 8,
+                "max": 10,
+                "options": [
+                  {
+                    "value": "0",
+                    "label": "不打分"
+                  },
+                  {
+                    "value": "1",
+                    "label": "不忍直视"
+                  },
+                  {
+                    "value": "2",
+                    "label": "很差"
+                  },
+                  {
+                    "value": "3",
+                    "label": "差"
+                  },
+                  {
+                    "value": "4",
+                    "label": "较差"
+                  },
+                  {
+                    "value": "5",
+                    "label": "不过不失"
+                  },
+                  {
+                    "value": "6",
+                    "label": "还行"
+                  },
+                  {
+                    "value": "7",
+                    "label": "推荐"
+                  },
+                  {
+                    "value": "8",
+                    "label": "力荐"
+                  },
+                  {
+                    "value": "9",
+                    "label": "神作"
+                  },
+                  {
+                    "value": "10",
+                    "label": "超神作"
+                  }
+                ]
+              },
+              {
+                "name": "comment",
+                "label": "短评",
+                "type": "textarea",
+                "value": "杉元和白石的配合还是那么好笑。",
+                "placeholder": "至多 200 字",
+                "hint": "会显示在 bgm.tv 的条目吐槽里"
+              },
+              {
+                "name": "tags",
+                "label": "标签",
+                "type": "text",
+                "value": "历史 冒险",
+                "placeholder": "空格分隔, 如 治愈 奇幻"
+              },
+              {
+                "name": "private",
+                "label": "仅自己可见",
+                "type": "switch",
+                "value": false
+              }
+            ],
+            "actions": [
+              {
+                "call": "review",
+                "label": "保存",
+                "tone": "primary",
+                "args": {
+                  "subject": 400602
+                }
+              }
+            ],
+            "sheet": "★ 改评分 / 短评"
+          }
+        ]
+      },
+      {
+        "t": "section",
+        "title": "集数",
+        "nodes": [
+          {
+            "t": "grid",
+            "items": [
+              {
+                "id": "9001",
+                "label": "1",
+                "note": "第 1 话 · 看过 · 312 条讨论",
+                "on": true,
+                "count": "312",
+                "action": {
+                  "call": "ep.mark",
+                  "label": "第 1 话标成没看",
+                  "args": {
+                    "subject": 400602,
+                    "ep": 9001,
+                    "done": false
+                  }
+                }
+              },
+              {
+                "id": "9002",
+                "label": "2",
+                "note": "第 2 话 · 看过 · 280 条讨论",
+                "on": true,
+                "count": "280",
+                "action": {
+                  "call": "ep.mark",
+                  "label": "第 2 话标成没看",
+                  "args": {
+                    "subject": 400602,
+                    "ep": 9002,
+                    "done": false
+                  }
+                }
+              },
+              {
+                "id": "9003",
+                "label": "3",
+                "note": "第 3 话 · 看过 · 251 条讨论",
+                "on": true,
+                "count": "251",
+                "action": {
+                  "call": "ep.mark",
+                  "label": "第 3 话标成没看",
+                  "args": {
+                    "subject": 400602,
+                    "ep": 9003,
+                    "done": false
+                  }
+                }
+              },
+              {
+                "id": "9004",
+                "label": "4",
+                "note": "第 4 话 · 看过 · 199 条讨论",
+                "on": true,
+                "count": "199",
+                "action": {
+                  "call": "ep.mark",
+                  "label": "第 4 话标成没看",
+                  "args": {
+                    "subject": 400602,
+                    "ep": 9004,
+                    "done": false
+                  }
+                }
+              },
+              {
+                "id": "9005",
+                "label": "5",
+                "note": "第 5 话 · 看过 · 230 条讨论",
+                "on": true,
+                "count": "230",
+                "action": {
+                  "call": "ep.mark",
+                  "label": "第 5 话标成没看",
+                  "args": {
+                    "subject": 400602,
+                    "ep": 9005,
+                    "done": false
+                  }
+                }
+              },
+              {
+                "id": "9006",
+                "label": "6",
+                "note": "第 6 话 · 看过 · 1234 条讨论",
+                "on": true,
+                "count": "1.2k",
+                "action": {
+                  "call": "ep.mark",
+                  "label": "第 6 话标成没看",
+                  "args": {
+                    "subject": 400602,
+                    "ep": 9006,
+                    "done": false
+                  }
+                }
+              },
+              {
+                "id": "9007",
+                "label": "7",
+                "note": "第 7 话 · 看过 · 188 条讨论",
+                "on": true,
+                "count": "188",
+                "action": {
+                  "call": "ep.mark",
+                  "label": "第 7 话标成没看",
+                  "args": {
+                    "subject": 400602,
+                    "ep": 9007,
+                    "done": false
+                  }
+                }
+              },
+              {
+                "id": "9008",
+                "label": "8",
+                "note": "第 8 话 · 看过 · 176 条讨论",
+                "on": true,
+                "count": "176",
+                "action": {
+                  "call": "ep.mark",
+                  "label": "第 8 话标成没看",
+                  "args": {
+                    "subject": 400602,
+                    "ep": 9008,
+                    "done": false
+                  }
+                }
+              },
+              {
+                "id": "9009",
+                "label": "9",
+                "note": "第 9 话 · 下一话 · 143 条讨论",
+                "next": true,
+                "count": "143",
+                "action": {
+                  "call": "ep.upto",
+                  "label": "标看过到第 9 话",
+                  "args": {
+                    "subject": 400602,
+                    "upto": 9
+                  }
+                }
+              },
+              {
+                "id": "9010",
+                "label": "10",
+                "note": "第 10 话 · 已播没看 · 97 条讨论",
+                "count": "97",
+                "action": {
+                  "call": "ep.upto",
+                  "label": "标看过到第 10 话",
+                  "args": {
+                    "subject": 400602,
+                    "upto": 10
+                  }
+                }
+              },
+              {
+                "id": "9011",
+                "label": "11",
+                "note": "第 11 话 · 2027-01-02 放送",
+                "dim": true
+              },
+              {
+                "id": "9012",
+                "label": "12",
+                "note": "第 12 话 · 2027-01-03 放送",
+                "dim": true
+              }
+            ],
+            "title": "正片 12 集",
+            "note": "看过 8",
+            "empty": "bgm.tv 上这部番还没有正片集数",
+            "menu": [
+              {
+                "call": "ep.mark",
+                "label": "只标这一话看过",
+                "args": {
+                  "subject": 400602,
+                  "done": true,
+                  "type": 2
+                }
+              },
+              {
+                "call": "ep.mark",
+                "label": "想看这一话",
+                "args": {
+                  "subject": 400602,
+                  "done": false,
+                  "type": 1
+                }
+              },
+              {
+                "call": "ep.mark",
+                "label": "抛弃这一话",
+                "args": {
+                  "subject": 400602,
+                  "done": false,
+                  "type": 3
+                }
+              },
+              {
+                "call": "ep.mark",
+                "label": "标成没看",
+                "args": {
+                  "subject": 400602,
+                  "done": false,
+                  "type": 0
+                }
+              },
+              {
+                "call": "ep.talk",
+                "label": "打开讨论",
+                "args": {
+                  "subject": 400602
+                }
+              }
+            ]
+          },
+          {
+            "t": "form",
+            "id": "upto",
+            "fields": [
+              {
+                "name": "upto",
+                "label": "标看过到第几集",
+                "type": "number",
+                "placeholder": "9"
+              }
+            ],
+            "actions": [
+              {
+                "call": "ep.upto",
+                "label": "标到这集",
+                "args": {
+                  "subject": 400602
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "accent": "#ff88ff"
+  }
+}

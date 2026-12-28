@@ -52,7 +52,7 @@ export function reviewNodes(svc: BgmService, uid: string, st: BgmStatus, id: num
   if (!mine && !draft) return [ui.section("我的评价", [ui.empty("先加入想看或在看, 再打分, 写短评和标签。")])];
   const cur: BgmReview = draft ?? { rate: mine!.rate, comment: mine!.comment, tags: mine!.tags, ...(mine!.private ? { private: true } : {}) };
   const head = draft ? [ui.banner("warning", `评价先记在本地, 还没写回 bgm.tv。${draft.error}`, { title: "评价待写回", action: ui.action(REVIEW_CALL.retry, "重试写回", { args: { subject: id } }) })] : [];
-  const show: ViewNode[] = [ui.text(rateText(cur.rate), { tone: cur.rate ? "primary" : "muted" })];
+  const show: ViewNode[] = [ui.text(rateText(cur.rate), cur.rate ? {} : { tone: "muted" })];
   if (cur.tags.length) show.push(ui.chips(cur.tags.map((t) => `#${t}`)));
   show.push(cur.comment ? ui.text(cur.comment) : ui.text("还没写短评。", { tone: "muted", size: "s" }));
   if (cur.private) show.push(ui.text("仅自己可见", { tone: "muted", size: "s" }));

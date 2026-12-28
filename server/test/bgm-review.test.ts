@@ -75,7 +75,7 @@ test("bgm 评价: 保存后 PATCH 评分, 短评, 去重的标签写回 bgm, 详
   assert.equal(r?.toast, "评价已写回 bgm.tv");
   assert.deepEqual(bgm.state.patches, [{ rate: 9, comment: "好看到哭", tags: ["治愈", "奇幻", "旅行"] }]);
   const v = json(viewOf(r));
-  assert.match(v, /"text":"★★★★★★★★★☆ 9 神作","tone":"primary"/);
+  assert.match(v, /"text":"★★★★★★★★★☆ 9 神作"/);
   assert.match(v, /"t":"chips","items":\["#治愈","#奇幻","#旅行"\]/);
   assert.match(v, /"sheet":"★ 改评分 \/ 短评"/);
   assert.match(v, /"t":"text","text":"好看到哭"/);
