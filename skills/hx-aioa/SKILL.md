@@ -86,12 +86,13 @@ metadata:
 - 长期记忆存服务端, 第 1 步会打印。主人的背景, 偏好, 定下的结论随时 `hxaioa memory --add "一句话"`; 待办和一次性的事不记。群里聊过的事拿不准就 `hxaioa history` 存到本地再 grep 节选, 不把整段历史读进上下文。
 - 引用回复对应的那条, 最多 3 行: 结论和理由, 最小的下一步, 需要主人拍板的一个问题 (没有就省略)。只发结果不发过程, 同一件事合并成一条; 细节放进插件数据。
 - 主人说 "原样发" 或给出引号里的内容时, 一字不改地发。
+- 作用域文件: 收活输出里有 `作用域文件: ...` 一行时, 本群的 skills, 记忆, 文档与规章已同步到当前目录 `.hx-aioa/files/<群>/` (skills 链到 `.claude/skills/`), 动手前先读; 写回与规则见 `references/ctx.md` 的 "作用域文件"
 
 ## 参考
 
 - `references/schedule.md`: 建定时, 主人指定了定时, 或退出码 11 时读
 - `references/cli.md`: 查某条命令的参数时读
-- `references/ctx.md`: 用外接令牌 (`hxaioa ctx`, `hxc_`) 监听, 回帖, 在议题里干活 (触发包里有 `## 议题`), 要 @ 别的机器人, 或要引用之前定过的结论 (知识库) 时读
+- `references/ctx.md`: 用外接令牌 (`hxaioa ctx`, `hxc_`) 监听, 回帖, 在议题里干活 (触发包里有 `## 议题`), 要 @ 别的机器人, 要引用之前定过的结论 (知识库), 或要写回作用域文件时读
 - `references/pdata.md`: 契约要求读写插件数据, 或 `hxaioa todo` 报冲突时读
 - `references/plugins.md`: 要用某个插件的数据或功能 (番剧, GitHub, 地铁, 待办等), 先 `hxaioa plugin ls` 时读
 - `references/feed.md`: 简报里展示方式是信息流 (feed), 要推送或写卡片时读
