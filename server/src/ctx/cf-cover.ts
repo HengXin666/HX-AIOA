@@ -135,6 +135,8 @@ export function mergeHours(a: CfSqlHour[], b: CfSqlHour[]): CfSqlHour[] {
     if (h.chainMs !== undefined) o.chainMs = (o.chainMs ?? 0) + h.chainMs;
     if (h.gaps) o.gaps = h.gaps.map((n, i) => n + (o.gaps?.[i] ?? 0));
     for (const [k, n] of Object.entries(h.solo ?? {})) (o.solo ??= {})[k] = (o.solo[k] ?? 0) + n;
+    if (h.restMs !== undefined) o.restMs = (o.restMs ?? 0) + h.restMs;
+    for (const [k, n] of Object.entries(h.soloCls ?? {})) (o.soloCls ??= {})[k] = (o.soloCls[k] ?? 0) + n;
     for (const [k, x] of Object.entries(h.act ?? {})) {
       const a = ((o.act ??= {})[k] ??= { ms: 0, c: 0, e: 0 });
       a.ms += x.ms;
