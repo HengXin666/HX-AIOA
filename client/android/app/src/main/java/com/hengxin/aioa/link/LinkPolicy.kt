@@ -68,7 +68,7 @@ object LinkPolicy {
     fun liveTimeout(until: Long?, now: Long): Long =
         if (until != null && until > now) until - now + Constants.LIVE_AFTER_UNTIL_MS else Constants.LIVE_TIMEOUT_MS
 
-    /** 指数退避: 前台上限 30 秒, App 不在前台时上限 2 分钟; 每次再加 0–50% 随机抖动 (#1166), 部署时各端不在同一秒挤回来。 */
+    /** 指数退避: 前台上限 30 秒, App 不在前台时上限 bgCap (默认 2 分钟, 省电档由 LinkPower 放宽); 每次再加 0–50% 随机抖动 (#1166), 部署时各端不在同一秒挤回来。 */
     class Backoff(private val rand: () -> Double = { Math.random() }) {
         var current = Constants.RECONNECT_MIN_MS
             private set
@@ -78,8 +78,8 @@ object LinkPolicy {
         }
 
         /** 返回这次要等的毫秒数, 并把下一次翻倍。 */
-        fun next(background: Boolean): Long {
-            val cap = if (background) Constants.RECONNECT_BG_MAX_MS else Constants.RECONNECT_MAX_MS
+        fun next(background: Boolean, bgCap: Long = Constants.RECONNECT_BG_MAX_MS): Long {
+            val cap = if (background) bgCap else Constants.RECONNECT_MAX_MS
             val wait = current.coerceAtMost(cap)
             current = (wait * 2).coerceAtMost(cap)
             return wait + (wait * JITTER * rand()).toLong()

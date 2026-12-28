@@ -54,11 +54,17 @@ object Constants {
     const val RECONNECT_MAX_MS = 30_000L
     // App 不在前台时退避上限放宽, 网络或代理长时间不通时少空转; 网络恢复由网络回调立即重连
     const val RECONNECT_BG_MAX_MS = 120_000L
+    // 省电档 IDLE / SAVER 的后台退避上限: 深睡或省电时服务端不通就少空转, 网络恢复仍由网络回调立即重连
+    const val RECONNECT_SAVE_MAX_MS = 300_000L
     const val NORMAL_CLOSE = 1000
     const val CONNECT_STALL_MS = 20_000L
     const val PROBE_TIMEOUT_MS = 5000L
     // 看门狗闹钟固定间隔: 边缘 100 秒就回收, 再长的心跳都保不住连接, 间隔只决定深睡时补拉的最大延迟与建连次数
     const val WATCHDOG_INTERVAL_MS = 5 * 60_000L
+    // 省电档的看门狗间隔 (link.power.policy): 间隔就是推送最大延迟, 只在有兜底推送通道时才拉长
+    const val WATCHDOG_IDLE_FALLBACK_MS = 10 * 60_000L
+    const val WATCHDOG_SAVER_MS = 10 * 60_000L
+    const val WATCHDOG_SAVER_FALLBACK_MS = 15 * 60_000L
     // 唤醒锁上限: 覆盖一次探测超时加一次重连; 收到 pong 或有流量免探测时立即释放
     const val WATCHDOG_WAKE_MS = PROBE_TIMEOUT_MS + CONNECT_STALL_MS / 2
     // 重连成功后唤醒锁再留一会, 让 welcome 之后的补拉帧处理完再睡
@@ -281,6 +287,8 @@ object Constants {
     const val EXTRA_FRESH = "fresh"
     const val ACTION_OPTIMIZE = "com.hengxin.aioa.OPTIMIZE"
     const val ACTION_WATCHDOG = "com.hengxin.aioa.WATCHDOG"
+    // 设置里改了省电模式: :link 重算档位并按新间隔重排看门狗, 不重连
+    const val ACTION_POWER_MODE = "com.hengxin.aioa.POWER_MODE"
     const val ACTION_PROXY_DEMAND = "com.hengxin.aioa.PROXY_DEMAND"
     const val ACTION_INSTALL_RESULT = "com.hengxin.aioa.INSTALL_RESULT"
     const val ACTION_AGENT_ACT = "com.hengxin.aioa.AGENT_ACT"
