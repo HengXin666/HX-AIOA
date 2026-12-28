@@ -43,7 +43,8 @@ class ChatHistory(private val context: Context) {
         val r = Api.call(context, GET, listOf(EVENTS_SEQ), query = q)
         val arr = r.body?.optJSONArray(EVENTS) ?: return Result.failure(Exception(r.error ?: FAILED))
         val all = (0 until arr.length()).mapNotNull { i -> runCatching { V1Decode.envelope(arr.getJSONObject(i)).toMsg() }.getOrNull() }
-        val m = all.firstOrNull { it.seq == seq } ?: id?.let { want -> all.firstOrNull { it.id == want } }
+        // 换过号的服务端按旧号给当前版 (seq 是新号), 没带 id 的定位 (待办来源, 知识库引用) 也认, 同 Web reveal.ts
+        val m = all.firstOrNull { it.seq == seq } ?: all.firstOrNull { id == null || it.id == id }
         return Result.success(m?.let { RevealHit(RevealPlace(it.groupKey(), it.topic), it.seq) })
     }
 

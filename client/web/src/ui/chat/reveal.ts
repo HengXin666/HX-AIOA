@@ -19,13 +19,14 @@ export const hintId = (seq: number, id: string): void => void hinted.set(seq, id
 
 /**
  * 服务端说原消息在哪 (GET /events/seq, 已按权限过滤, 撤回删除的不回); 只问一次。
- * 带引用快照的 id (#2143): 卡落定, 回执并卡会同 id 换新 seq, 旧 seq 查不到时按 id 拿到它现在的 seq。
+ * 带引用快照的 id (#2143): 卡落定, 回执并卡会同 id 换新 seq, 旧 seq 查不到时按 id 拿到它现在的 seq; 之后换号的服务端按旧号也给当前版。
  */
 async function placeOf(seq: number, id?: string): Promise<Found | null> {
   if (where.has(seq)) return where.get(seq)!;
   const q = `${QUERY_SEQS}=${seq}${id ? `&${QUERY_ID}=${encodeURIComponent(id)}` : ""}`;
   const r = await api<EventsBySeqs>(`${PATH_EVENTS_BY_SEQS}?${q}`);
-  const ev = r?.events.find((e) => e.seq === seq) ?? (id ? r?.events.find((e) => e.id === id) : undefined);
+  // 只问一个号: 换过号的服务端按旧号给当前版 (seq 是新号), 没带 id 也认 (待办来源, 知识库引用, 带 seq 的地址)
+  const ev = r?.events.find((e) => e.seq === seq) ?? r?.events.find((e) => !id || e.id === id);
   const ch = ev ? groupOf(ev) : null;
   const found = ev && ch ? { at: { channel: ch, ...(ev.topic !== undefined ? { topic: ev.topic } : {}) }, seq: ev.seq } : null;
   where.set(seq, found);
