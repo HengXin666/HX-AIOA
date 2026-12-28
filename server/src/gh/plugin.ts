@@ -9,7 +9,7 @@ import { GhHub } from "./hub";
 import { GH_ASPECTS } from "./pr-comment";
 import { GH_PROVISION_ASPECTS } from "./provision";
 import { ghNet } from "./net";
-import { GH_VIEW, actGh, renderGh } from "./view";
+import { GH_CALL, GH_VIEW, actGh, renderGh } from "./view";
 import type { GhService } from "./service";
 import { HookFresh } from "../github/hook-fresh";
 import { KV_GH_HOOK_SEEN, KV_GH_TODO_LINKED } from "../constants";
@@ -78,6 +78,7 @@ export const ghPlugin = defineServerPlugin({
     [GH_VIEW]: {
       render: (hub, uid, ctx) => renderGh(hub, uid, ctx),
       act: (hub, uid, call, args, ctx) => actGh(hub, uid, call, args, ctx),
+      calls: Object.values(GH_CALL),
     },
   },
   purge: (hub, uid) => hub.purge(uid),

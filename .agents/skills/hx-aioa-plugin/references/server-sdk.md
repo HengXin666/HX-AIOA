@@ -28,7 +28,14 @@
 | `shares` | 否 | 清单 `shares` 声明的资源的实现 (#204): `list(svc, owner, type)` 列所有者的资源 `[{ rid, title }]`, `title(svc, owner, type, rid)` 取标题, 资源没了返回 `null`; 不写就不能共享。成员经 pdata 读写所有者那份还要在 `pdata` 里给 `shareOf(body)` (行属于哪个资源) 与可选的 `shareWrite` (附加写规则), 见 `server/src/plugins/todo-plugin.ts` |
 | `purge(svc, uid, ctx)` | 否 | 某个账号停用带 `?purge=1` 时清这个账号的数据, 返回删掉的行数 |
 
-插件界面 (#209): `views: { [清单 views 的 id]: { render, act } }`, 用 `@hx-aioa/server/sdk` 的 `ui` 拼 `PluginView`; render 只读本账号数据, 不要在里面出网; act 抛 `ApiFail` 给出中文报错, 回 `{ view?, toast? }`。细节见 `ext-points.md` 的 views 一节。
+插件界面 (#209): `views: { [清单 views 的 id]: { render, act, calls } }`, 用 `@hx-aioa/server/sdk` 的 `ui` 拼 `PluginView`; render 只读本账号数据, 不要在里面出网; act 抛 `ApiFail` 给出中文报错, 回 `{ view?, toast? }`。细节见 `ext-points.md` 的 views 一节。
+
+动作契约 (#2272): 写了 `act` 就必须写 `calls`, 列出这个界面的按钮会发, act 会接的全部动作名, 类型上二者同有同无; 宿主只把 `calls` 里有的动作交给 act, 别的一律回 400 `这个按钮的动作没有实现: <call>`, 不再静默重画。
+- 写全名, 或以 `*` 结尾认一族前缀 (如 `"ep.*"` 认 `ep.mark` `ep.upto`, 不认 `ep` 本身); 单独一个 `*` 不算, 不许全收。
+- 最好引用 act 分支用的同一组常量 (`Object.values(CALL)`, `[CALL_SYNC]`), 改一处两边一起变。
+- 只当菜单外壳, 自己的 call 从不发出的动作不用列; 手机感知这类不经按钮但走同一接口的动作 (如地铁的 `METRO_SENSE_CALL`) 要列。
+- 不写 act 的界面收到任何动作都回 400。
+- 判定函数 `viewCallDeclared(calls, call)` 从 `@hx-aioa/server/sdk` 导出, 静态检查与单测照它判。
 
 ## 路由门控 gate
 

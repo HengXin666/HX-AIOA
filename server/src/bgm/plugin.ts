@@ -8,12 +8,19 @@ import { dataAcctOf } from "../plugins/who";
 import { defineServerPlugin, type PluginRoute } from "../plugins/sdk/types";
 import { BgmClient, type OAuthApp } from "./client";
 import { BgmEpisodes } from "./episodes";
-import { actToday, BgmRemind, REMIND_VIEW, renderToday } from "./remind";
-import { BGM_ACCENT, PAGE_MAX, QUERY_MAX } from "./constants";
+import { actToday, BgmRemind, REMIND_CALL, REMIND_VIEW, renderToday } from "./remind";
+import { BGM_ACCENT, PAGE_CALL, PAGE_MAX, QUERY_MAX } from "./constants";
 import { BgmService } from "./service";
 import { BgmStore } from "./store";
 import { BGM_SHARE_SHELF, BGM_SHARE_TITLE } from "./constants";
 import { actPage, drawPage, fetchedPage } from "./view";
+import { BROWSE_CALL } from "./browse";
+import { DETAIL_CALL } from "./detail";
+import { EP_CALL } from "./episodes";
+import { WALL_CALL } from "./home";
+import { PERSON_CALL } from "./person";
+import { REVIEW_CALL } from "./review";
+import { SHELF_CALL } from "./shelf";
 
 // 显式标类型: 经登记表推断会成环
 const svcOf = (c: ReqCtx): BgmService => (c.core.l2a as { get: (id: string) => unknown }).get(BGM_PLUGIN) as BgmService;
@@ -23,6 +30,8 @@ const bad = (text: string) => new ApiFail(400, CODE_BAD_REQUEST, text);
 // 番剧记录整页按博客粉 (#2204): 主页, 详情与回包里的新界面都带上插件主色
 const tint = (v: PluginView): PluginView => ({ ...v, accent: BGM_ACCENT });
 const tinted = <R extends ViewReply | void>(r: R): R => (r && r.view ? { ...r, view: tint(r.view) } : r);
+// actPage 接的全部动作 (#2272); 集数动作按前缀一族
+const PAGE_CALLS = [`${EP_CALL}*`, ...Object.values(BROWSE_CALL), WALL_CALL, DETAIL_CALL.home, DETAIL_CALL.detail, DETAIL_CALL.collect, DETAIL_CALL.uncollect, PERSON_CALL, SHELF_CALL, ...Object.values(REVIEW_CALL), ...Object.values(PAGE_CALL)];
 
 async function field(c: ReqCtx, name: string): Promise<string> {
   const b = (await readJson(c.req)) as Record<string, unknown> | null;
@@ -115,9 +124,10 @@ export const bgmPlugin = defineServerPlugin({
     [BGM_VIEW]: {
       render: async (svc, uid, ctx, _at, client) => tint(await drawPage(svc, uid, ctx, client ?? { net: false })),
       act: async (svc, uid, call, args, ctx, _at, client) => tinted(await actPage(svc, uid, call, args, ctx, client ?? { net: false })),
+      calls: PAGE_CALLS,
       fetched: async (svc, uid, got, ctx, client) => tinted(await fetchedPage(svc, uid, got, ctx, client)),
     },
-    [REMIND_VIEW]: { render: (svc, uid) => renderToday(svc, uid), act: (svc, uid, call, args, ctx) => actToday(svc, uid, call, args, ctx) },
+    [REMIND_VIEW]: { render: (svc, uid) => renderToday(svc, uid), act: (svc, uid, call, args, ctx) => actToday(svc, uid, call, args, ctx), calls: Object.values(REMIND_CALL) },
   },
   purge: (svc, uid) => svc.store.purge(uid) + (svc.eps?.purge(uid) ?? 0) + (svc.remind?.purge(uid) ?? 0),
 });

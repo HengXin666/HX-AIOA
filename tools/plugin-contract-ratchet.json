@@ -1,0 +1,17 @@
+{
+  "说明": "插件契约扫描 (#2272, tools/check-plugin-contract.ts) 已知问题的豁免, 键是扫描打印的棘轮键, 值是一行中文理由; 只减不增, 修好后条目不再出现时扫描失败, 要同一个 PR 删掉",
+  "waivers": {
+    "hengxin666.todo act→view.call quote": "todo-review 的 move() 形参也叫 call, 扫描把 REVIEW_MOVES[call] 当成 act 分支; 界面发的是 rv.* 再映射过来, 不是死分支",
+    "hengxin666.todo act→view.call approve": "todo-review 的 move() 形参也叫 call, 扫描把 REVIEW_MOVES[call] 当成 act 分支; 界面发的是 rv.* 再映射过来, 不是死分支",
+    "hengxin666.todo act→view.call reject": "todo-review 的 move() 形参也叫 call, 扫描把 REVIEW_MOVES[call] 当成 act 分支; 界面发的是 rv.* 再映射过来, 不是死分支",
+    "hengxin666.todo act→view.call submit": "todo-review 的 move() 形参也叫 call, 扫描把 REVIEW_MOVES[call] 当成 act 分支; 界面发的是 rv.* 再映射过来, 不是死分支",
+    "hengxin666.todo act→view.call resubmit": "todo-review 的 move() 形参也叫 call, 扫描把 REVIEW_MOVES[call] 当成 act 分支; 界面发的是 rv.* 再映射过来, 不是死分支",
+    "hengxin666.todo act→view.call retract": "todo-review 的 move() 形参也叫 call, 扫描把 REVIEW_MOVES[call] 当成 act 分支; 界面发的是 rv.* 再映射过来, 不是死分支",
+    "hengxin666.todo act→view.call assign": "todo-review 的 move() 形参也叫 call, 扫描把 REVIEW_MOVES[call] 当成 act 分支; 界面发的是 rv.* 再映射过来, 不是死分支",
+    "hengxin666.todo act→view.call register": "todo-review 的 move() 形参也叫 call, 扫描把 REVIEW_MOVES[call] 当成 act 分支; 界面发的是 rv.* 再映射过来, 不是死分支",
+    "hengxin666.metro act→view.call sense": "地铁定位由客户端 sense 发回, 不是界面按钮",
+    "hengxin666.bgm limit→protocol SUMMARY_MAX@server/src/bgm/model.ts": "#2271 修复中: 简介截到 600 大于 MAX_VIEW_TEXT",
+    "hengxin666.bgm limit→protocol EP_MAX@server/src/bgm/constants.ts": "#2271 修复中: 剧集格最多 1000 格大于 MAX_VIEW_LIST",
+    "hengxin666.github calls→act track": "选择仓库界面的 act 只分出 sync, 其余都落到关注 (track) 这个默认处理, 是有意的写法"
+  }
+}

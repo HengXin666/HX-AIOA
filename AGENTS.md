@@ -105,6 +105,7 @@ pnpm run gen:prompts        # 提示词默认正文 (server/src/prompts/*.md, #3
 pnpm run check:theme        # 主题令牌 (#230): design/theme.json 与锁定的 HX-UI 经 pnpm run gen:theme 生成两端令牌; 锁版本 (design/hx-ui.lock.json) 与 Web 的 @hx/ui 一致 (#498), 生成物最新, 只指向存在的 HX-UI 变量, 端内不手写主题覆盖, 安卓 Tokens.kt / Liuli.kt / ChartPalette.kt 不写色值, Web Kit 只用语义令牌, 守卫先自测; check:kit 先跑它
 node tools/ixd-gate.mjs --self-test  # 交互门禁规则自测; 核对某个 PR: GH_TOKEN=$(gh auth token) node tools/ixd-gate.mjs --pr <N> (#502)
 pnpm run check:aop          # 处处可切面棘轮 (#578): 对照 origin/main 的棘轮 (--base 可换), 默认实现的直调与固定路由不超过 base, 新行为文件要在 tools/aop-ratchet.json 登记; 改小后 node tools/check-aop.mjs --write (只降不升); 放行依据是 ixd-gate; 另核内核点名插件 id (#1912): `server/src` 插件自有目录以外引用协议插件 id 常量的文件只减不增, 在棘轮 `pluginIds` 每个写一行理由, 新代码按能力取 (`L2A_CAPS` + `server/src/plugins/caps.ts` 的 `capOn` / `capOf`)
+pnpm run check:contract     # 插件前后端契约 (#2272): 清单 actions / commands / mounts / widgets / settings 与插件路由, act 分支, def.actions / views 对得上, 截断常量不超协议上限; 已知问题进 tools/plugin-contract-ratchet.json (只减不增, 每条中文理由)
 pnpm run check:kit          # AIOA Kit 两端齐全, 插件界面文档最新, 页面原生控件只减不增 (#214)
 node tools/gen-docker-config.mjs --check  # 自托管配置 (#1480): server/wrangler.docker.json 与 wrangler.toml / env.ts 一致, .env.example 列全密钥; 改了它们后不带 --check 重新生成
 node tools/cf-gate.mjs --self-test  # CF 额度评审门禁 (#767) 的规则自测, 改 tools/cf-gate-rules.json 后跑; 评审草稿 node tools/cf-review.mjs --pr <N>

@@ -88,7 +88,7 @@
 ## views (#209)
 
 - 插件界面入口: 服务端插件代码给出一棵声明式组件树 (`protocol/src/v1/plugin-view.ts`), 两端通用渲染, 客户端不加载插件代码, 公开仓库也不需要插件专属界面。
-- 清单 `contributes.views: [{ "id": "<插件 id>.board", "title": "...", "legacy"?: "<旧组件类型>" }]`; 代码 `views: { [id]: { render(svc, uid, ctx), act?(svc, uid, call, args, ctx) } }`, 用 SDK 的 `ui` 拼。
+- 清单 `contributes.views: [{ "id": "<插件 id>.board", "title": "...", "legacy"?: "<旧组件类型>" }]`; 代码 `views: { [id]: { render(svc, uid, ctx), act?(svc, uid, call, args, ctx), calls? } }` (有 act 必写 calls, 没列的动作宿主回 400, 见 `server-sdk.md` 动作契约), 用 SDK 的 `ui` 拼。
 - 放到工作台: `widgets` 面板里放组件 `{ "type": "plugin_view", "props": { "view": "<界面 id>" } }`, 宿主补 `props.plugin`; 校验要求 view 是本插件声明过的。
 - 接口 `GET/POST /api/v1/plugin-view/{插件}/{界面}`: 按账号门控; 动作体 `{ call, args, form }` (args 优先), 回 `{ view?, toast? }`, 不回界面就重画; 下发前过 `checkPluginView`, 插件写错报 500。
 - 组件: section (`fold: true` 默认收起只露标题与 `summary` 一行, 账号详情这类次要信息用它), text, stats, kv, list (行带链接, 开关, 操作, 详情), tree (分组树, 组头汇总, 展开状态在客户端), progress, table, image, link, actions, form, banner, empty。两端渲染器只给关键信息: 列表行收起时只有标题, 次行 (note, 没有才 subtitle), 值与标签; 走势, 变化, 来源, 链接, 开关与操作都在点开后。`refresh.data` 让客户端在本插件 pdata 变化后重取。 客户端出网 (1.6, #1097): 界面可带 `fetch` (至多 6 条 https GET / POST, 只许 Accept 与 Content-Type 头, 不带凭据), 打开时带 `?net=1` 的客户端 (Web) 用用户自己的网络去取, 回包 POST `.../fetched` 交回 `ViewDef.fetched` 入库并重画; 不认识的客户端没有 `net`, 插件要自己在服务端取 (渲染不等出网, 取完推 pdata_sync), 令牌这类服务端秘密永不写进 fetch。动作回包的界面没写 refresh 时 (如编辑表单) 不被刷新冲掉。

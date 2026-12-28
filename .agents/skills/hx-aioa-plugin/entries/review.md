@@ -35,6 +35,7 @@
 - [ ] 界面只用 SDK 的 `ui` / `recipes` 拼, 要新位置用 `mounts` 挂插槽, 没有客户端代码, 没有新增能力表 `native` 项。
 - [ ] 每个界面的单测调用了 `expectView` (挂插槽的带 `slot`), 没有用 `expectView` 的 `allow` 豁免掩盖手搓写法。
 - [ ] 图标只用 `UI_ICONS`; 次要数据用行的 `facts`, 次要信息用 `fold` 的 section, 导航用 `tabs`, 提示用 `banner`。
+- [ ] 文本与列表来自外部数据的界面, 单测有一例按上限填满 (`overText` / `overList`, 从 `@hx-aioa/server/testing` 引入) 仍过 `expectView`。
 
 ## 客户端
 
@@ -43,7 +44,8 @@
 
 ## 测试与证据
 
-- [ ] `pnpm run typecheck`, `pnpm -C server test`, `BASE=origin/main pnpm run check:plugins` 的新鲜输出, 退出码 0。
+- [ ] `pnpm run typecheck`, `pnpm -C server test`, `BASE=origin/main pnpm run check:plugins`, `pnpm run check:contract` 的新鲜输出, 退出码 0。
+- [ ] `pnpm run check:contract` 没有新问题: 清单的 actions, commands, mounts, widgets, settings 与路由, `act` 分支, `def.actions`, `def.views` 对得上, 截断常量不超协议上限; 改动后多出的棘轮条目逐条写了中文理由, 修好的条目删了。
 - [ ] L2a 有自己的单测: 没启用 404 且不建服务, 主路径, purge。
 - [ ] 文档同步: 接口进 `docs/api/`, 新文档在 `docs/README.md` 登记; 改了插件链路的, 本 skill 按 `entries/maintain.md` 改了。
 - [ ] 文本过门禁: 中文, 英文半角标点, 句号用 `。`; 文件不超过 500 行。

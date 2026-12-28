@@ -20,7 +20,6 @@ import { cronSplit } from "./gate";
 /** 启用了 GitHub 接入的账号 (写明返回类型, 免得插件定义与宿主类型互相推导)。 */
 const usersOf = (ctx: PluginContext): string[] => ctx.core().l2a.users(GITHUB_PLUGIN);
 const changed = (ctx: PluginContext, uid: string) => (trendChanged(ctx.core(), uid), heatChanged(ctx.core(), uid));
-const UNKNOWN_CALL = "没有这个动作";
 
 /** 立即同步 (仓库列表与选择仓库共用): 同步完叫开着的界面重取。 */
 async function sync(svc: GithubService, uid: string, ctx: PluginContext): Promise<{ toast: string }> {
@@ -74,17 +73,17 @@ export const githubPlugin = defineServerPlugin({
   // 未合入分支 (#1248), 每日动态 (#1259 每日柱状图 + #1196 提交热力), 今天 (#1361): 服务端拼 plugin-view, 挂插槽 overview.card; 单仓库走势 (#1291) 挂 repo.detail;
   // 仓库列表与 CI, Actions 额度 (#1361) 与足迹挂 res.detail, 选择仓库 (#1361) 挂 app.page; 两端不手写
   views: {
-    [REPOS_VIEW]: { render: (svc, uid) => renderRepos(svc, uid), act: async (svc, uid, call, _args, ctx) => (call === CALL_SYNC ? sync(svc, uid, ctx) : { toast: UNKNOWN_CALL }) },
-    [QUOTA_VIEW]: { render: (svc, uid) => renderQuota(svc, uid), act: async (svc, uid, call) => (call === CALL_QUOTA_FRESH ? { view: await renderQuota(svc, uid, true), toast: "额度已刷新" } : { toast: UNKNOWN_CALL }) },
+    [REPOS_VIEW]: { render: (svc, uid) => renderRepos(svc, uid), act: (svc, uid, _call, _args, ctx) => sync(svc, uid, ctx), calls: [CALL_SYNC] },
+    [QUOTA_VIEW]: { render: (svc, uid) => renderQuota(svc, uid), act: async (svc, uid) => ({ view: await renderQuota(svc, uid, true), toast: "额度已刷新" }), calls: [CALL_QUOTA_FRESH] },
     [PICK_VIEW]: {
       render: (svc, uid) => renderPick(svc, uid),
       act: async (svc, uid, call, args, ctx) => {
         if (call === CALL_SYNC) return sync(svc, uid, ctx);
-        if (call !== CALL_TRACK) return { toast: UNKNOWN_CALL };
         const toast = await track(svc, uid, args);
         changed(ctx, uid);
         return { toast };
       },
+      calls: [CALL_SYNC, CALL_TRACK],
     },
     [TODAY_VIEW]: { render: async (svc, uid, ctx) => renderToday(svc, uid, await ctx.core().config.tz()) },
     [BRANCHES_VIEW]: { render: (svc, uid) => renderBranches(svc, uid) },
