@@ -1,8 +1,9 @@
-import { BOARD_CALL, TODO_BOARD_COLS, TODO_PLUGIN, TODO_SHARE_AREA, boardApply, boardEnded, boardStateOf, boardTarget, todoAreaOf, todoBoardView, type BoardRow, type BoardSource, type PluginView, type TodoBoardState, type TodoState, type ViewReply, todoItemHref } from "@hx-aioa/protocol";
+import { LEDGER_RO, isLedgerTodo, BOARD_CALL, TODO_BOARD_COLS, TODO_PLUGIN, TODO_SHARE_AREA, boardApply, boardEnded, boardStateOf, boardTarget, todoAreaOf, todoBoardView, type BoardRow, type BoardSource, type PluginView, type TodoBoardState, type TodoState, type ViewReply, todoItemHref } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN } from "../constants";
 import { ApiFail } from "../http";
 import { syncTodos } from "./api-todos";
 import type { PluginContext, ViewArgs, ViewAt } from "./sdk/types";
+import { ledgerGo, withLedgerRows } from "./todo-ledger";
 import type { TodoSvc } from "./todo-svc";
 
 // 待办看板 (#1309): 看法与筛选的算法在协议 todo-board-model.ts, 这里取数据, 存视图状态, 接动作;
@@ -33,7 +34,7 @@ const nameOf = (ctx: PluginContext, uid: string) => {
   const u = ctx.core().users.get(uid);
   return u ? u.display || u.name : uid;
 };
-export const rowsOf = (svc: TodoSvc, acct: string): BoardRow[] => svc.todos.all(acct).map(({ grp, item }) => ({ key: `${grp}:${item.id}`, grp, t: item }));
+export const rowsOf = (svc: TodoSvc, acct: string): BoardRow[] => withLedgerRows(svc, acct, svc.todos.all(acct)).map(({ grp, item }) => ({ key: `${grp}:${item.id}`, grp, t: item }));
 
 /** 看哪份: 自己的, 或共享给我的某个所有者 (只读共享分区里的行); 群里只看自己的。 */
 function sourceOf(svc: TodoSvc, uid: string, ctx: PluginContext, st: TodoBoardState, channel?: string): Source {
@@ -88,7 +89,8 @@ export async function actBoard(svc: TodoSvc, uid: string, call: string, args: Vi
   const r = src.rows.find((x) => x.key === str(args.id));
   if (!r) throw bad("这条待办已经不在了, 刷新看看");
   let toast: string;
-  if (call === BOARD_CALL.open) return r.t.review ? { go: todoItemHref({ channel: r.grp, id: r.t.id }) } : { toast: `${quote(r.t.title)}: 在待办详情里可以改状态, 优先级, 分区与截止` };
+  if (call === BOARD_CALL.open) return ledgerGo(r.grp, r.t) ?? (r.t.review ? { go: todoItemHref({ channel: r.grp, id: r.t.id }) } : { toast: `${quote(r.t.title)}: 在待办详情里可以改状态, 优先级, 分区与截止` });
+  if (isLedgerTodo(r.t.id)) throw bad(LEDGER_RO);
   if (r.t.review && call !== BOARD_CALL.wipe) throw bad(REVIEW_NOT_CHECK);
   if (call === BOARD_CALL.check) {
     const reopen = boardEnded(r.t);

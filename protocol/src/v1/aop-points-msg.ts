@@ -248,6 +248,18 @@ export const AOP_POINTS_MSG = {
     core: "core:topic-follow (server/src/plugins/todo-topic.ts, 待办插件自己的切点)",
     issue: "#2149",
   },
+  // 原话即待办 (#2259): 读待办时主人的原话绑定 sources (绑定, 原话全文, 关联议题状态) 现算成待办行, 不写库
+  // core: 一条绑定一条, 标题是原话, 到实测 (原话没写实测的到部署) 或议题结单算完成, 议题放弃算放弃, 开工后进行中; 插件可改标题, 完成判据, 或删掉某些行
+  "todo.ledger.rows": {
+    run: "server",
+    sync: false,
+    subject: "resource-owner",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), sources: list("LedgerSource[]") },
+    output: { items: list("LedgerLinked[]") },
+    core: "core:ledger-rows (server/src/plugins/todo-ledger.ts, 待办插件自己的切点)",
+    issue: "#2259",
+  },
   // 外接令牌读 CF 计量 (#1106): 当天 (prev 为前一天) 的全账号用量与 Hub 的 SQL 计量; core: 颁发人账号还在 (能登录读 /cf/sql 的人) 就现取 (用量 10 分钟缓存), 插件可 deny 拦下或删减明细
   "agent.cf.read": {
     run: "server",

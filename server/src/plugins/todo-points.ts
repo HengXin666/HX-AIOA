@@ -1,4 +1,4 @@
-import type { BoardItem, CtxGrant, ReviewCall, ReviewLevel, ReviewQuote, TodoInput, TodoItem, TodoReview } from "@hx-aioa/protocol";
+import type { BoardItem, CtxGrant, LedgerLinked, LedgerSource, ReviewCall, ReviewLevel, ReviewQuote, TodoInput, TodoItem, TodoReview } from "@hx-aioa/protocol";
 import type { TodoTopicCause, TodoTopicRef, TodoTopicWrite } from "./todo-topic";
 import type { TodoLinked } from "./todos";
 
@@ -8,6 +8,7 @@ export type TodoPoints = {
   "todo.board.write": { in: { grant: CtxGrant; inputs: TodoInput[] }; out: { inputs: TodoInput[]; deny?: string } };
   "todo.board.follow": { in: { grant: CtxGrant; state: "done" | "error"; reason: string; items: TodoItem[]; now: number }; out: { inputs: TodoInput[] } };
   "todo.topic.follow": { in: { uid: string; topic: TodoTopicRef; cause: TodoTopicCause; by: string; items: TodoLinked[]; now: number }; out: { inputs: TodoTopicWrite[] } };
+  "todo.ledger.rows": { in: { uid: string; sources: LedgerSource[] }; out: { items: LedgerLinked[] } };
   "review.register.match": { in: { room: string; seq: number; uid: string; main: boolean; text: string; mentions: string[] }; out: { hit: boolean; kw?: string; lv?: ReviewLevel; owner?: string; issue?: number } };
   "review.gate.check": { in: { uid: string; title: string; review: TodoReview }; out: { missing: string[] } };
   "review.transition": { in: { uid: string; by: string; main: boolean; now: number; call: Exclude<ReviewCall, "register">; review: TodoReview; missing: string[]; why?: string; diff?: string; quote?: ReviewQuote }; out: { review?: TodoReview; deny?: string } };

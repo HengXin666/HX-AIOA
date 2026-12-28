@@ -6,6 +6,7 @@ import { bad, gone, guardedReader, noteRead, roomDenied } from "../ctx/read";
 import type { CtxReq } from "../ctx/route";
 import { topicReach } from "../ctx/topic-scope";
 import { todoSvc } from "./todo-svc";
+import { primeLedger, withLedgerRows } from "./todo-ledger";
 import { linksTopic, topicReconcileOnRead } from "./todo-topic";
 
 const READ = "read";
@@ -38,7 +39,10 @@ export async function todosRead(c: CtxReq): Promise<Response> {
   await topicReconcileOnRead(c.core, svc).catch((e: unknown) => console.warn("待办跟议题存量对账失败:", e)); // 读前先把已结 / 已点头的存量跟上 (#30355)
   const store = svc.todos;
   const inRoom = (t: TodoItem) => !!t.topic && c.core.chats.topics.get(t.topic)?.room === room;
-  const own = store.list(room, g.uid);
+  await primeLedger(svc, g.uid); // 原话即待办 (#2259): 本群主人原话生成的待办一并回
+  const own = withLedgerRows(svc, g.uid, store.list(room, g.uid).map((item) => ({ grp: room, item })))
+    .filter((x) => x.grp === room)
+    .map((x) => x.item);
   const board = store.list(BOARD_GROUP, g.uid);
   const todos = topic ? [...own, ...board].filter((t) => linksTopic(t, topic.id)) : [...own, ...board.filter(inRoom)];
   return json({ room, ...(topic ? { topic: topic.id } : {}), todos } satisfies CtxTodoList);
