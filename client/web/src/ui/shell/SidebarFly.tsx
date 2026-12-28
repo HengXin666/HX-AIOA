@@ -1,9 +1,9 @@
-import { DM_PROJECT_NAME, GLOBAL_PROGRESS_TITLE, type PresenceEntry, type TaskSnapshot } from "@hx-aioa/protocol";
+import { DM_PROJECT_NAME, GLOBAL_PROGRESS_TITLE, LEDGER_TITLE, type PresenceEntry, type TaskSnapshot } from "@hx-aioa/protocol";
 import { LiveDot } from "@hx/ui/effects/live-dot";
 import { Button } from "@hx/ui/ui/button";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@hx/ui/ui/sidebar";
-import { Activity, AtSign, BellRing, CheckCheck, Inbox, ListChecks, type LucideIcon } from "lucide-react";
+import { Activity, AtSign, BellRing, CheckCheck, Inbox, ListChecks, ScrollText, type LucideIcon } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { useAttention, useChats, useFeed, useWorkingAgents } from "../../app/hooks";
 import { link, nav } from "../../app/router";
@@ -273,18 +273,22 @@ export function BotBoardItem({ active }: { active: boolean }) {
   );
 }
 
-export function ProgressItem({ active }: { active: boolean }) {
+function OverviewItem({ active, seg, title, icon }: { active: boolean; seg: string; title: string; icon: ReactNode }) {
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={active} tooltip={GLOBAL_PROGRESS_TITLE}>
-        <a href={link("overview", "progress")} aria-current={active ? "page" : undefined}>
-          <ListChecks />
-          <span>{GLOBAL_PROGRESS_TITLE}</span>
+      <SidebarMenuButton asChild isActive={active} tooltip={title}>
+        <a href={link("overview", seg)} aria-current={active ? "page" : undefined}>
+          {icon}
+          <span>{title}</span>
         </a>
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
 }
+
+export const ProgressItem = ({ active }: { active: boolean }) => <OverviewItem active={active} seg="progress" title={GLOBAL_PROGRESS_TITLE} icon={<ListChecks />} />;
+// 落实总账 (#2259): 跨群每句原话落实到哪一步
+export const LedgerItem = ({ active }: { active: boolean }) => <OverviewItem active={active} seg="ledger" title={LEDGER_TITLE} icon={<ScrollText />} />;
 
 export function InboxItem() {
   const [open, setOpen] = useState(false);

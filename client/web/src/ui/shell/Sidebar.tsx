@@ -40,7 +40,7 @@ import { PAGE_SEG } from "../pview/Slot";
 import { NewProjectAction, ProjectTree, WorkspaceSwitcher } from "./ProjectTree";
 import { Recent } from "./Recent";
 import { AgentBoardItem } from "./AgentBoard";
-import { BotBoardItem, InboxItem, ProgressItem, StatusPair } from "./SidebarFly";
+import { BotBoardItem, InboxItem, LedgerItem, ProgressItem, StatusPair } from "./SidebarFly";
 import { NAV, useNavKeys, useResNav, type NavItem, type NavSub } from "./nav";
 import { Bell } from "../bell/Bell";
 import { UpdatesItem } from "../updates/UpdatesItem";
@@ -191,6 +191,7 @@ export function AppSidebar({ area, resize }: { area: AreaId; resize?: SidebarRes
             <InboxItem />
             <BotBoardItem active={area === "overview" && loc.path[0] === "bots"} />
             <ProgressItem active={area === "overview" && loc.path[0] === "progress"} />
+            <LedgerItem active={area === "overview" && loc.path[0] === "ledger"} />
             <Tree n={res} subs={resSubs} active={area === "res" || (area === "overview" && loc.path[0] === SERVERS.path[0])} icons={icons} onEdit={editOf} />
             <Tree n={plug} subs={plugSubs} active={area === "plugins"} icons={icons} onEdit={editOf} />
           </SidebarMenu>
