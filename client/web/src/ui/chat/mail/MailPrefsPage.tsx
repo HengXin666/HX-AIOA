@@ -8,6 +8,10 @@ import { kitToast } from "../../kit/feedback";
 import { chats, titleOf } from "../../../core/chats";
 import { loadMailPrefs, loadMailRules, saveMailPrefs, saveMailRules } from "../../../core/mail-prefs";
 import { KitBlock, KitQuiet, KitRow, KitRowGroup, KitLoading } from "../../kit";
+import { PageHeader } from "../../kit/Panes";
+import { INFO_TITLE } from "../info/model";
+
+export const TXT_MAIL_PREFS = INFO_TITLE.mail;
 
 // 邮件会话设置 (#416, 对照安卓 MailPrefsSheet): 远程图片默认策略与按发件人的偏好, 自动转发规则 (条件全满足就转进群); 规则与发件人偏好在安卓邮件详情里加, 这里看, 开关, 删
 const err = (e: unknown) => kitToast.error(e instanceof Error ? e.message : String(e));
@@ -137,5 +141,19 @@ export function MailPrefsPage() {
       <PrefsBlock />
       <RulesBlock />
     </>
+  );
+}
+
+/** 邮件页页头进的设置页 (#2284): 邮件在插件空间整页时群信息页进不去, 从这里改偏好与规则。 */
+export function MailPrefsPane({ back }: { back: () => void }) {
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <PageHeader title={TXT_MAIL_PREFS} back={back} />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-4 pb-8">
+          <MailPrefsPage />
+        </div>
+      </div>
+    </div>
   );
 }

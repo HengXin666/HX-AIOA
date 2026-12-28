@@ -2,7 +2,7 @@ import type { MailFacet, MailFacets, MailInfo } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
-import { CheckCheck, ChevronDown, Copy, Filter, KeyRound, Mail as MailIcon, MailCheck, MailOpen, Search, Send, Trash2, X, type LucideIcon } from "lucide-react";
+import { CheckCheck, ChevronDown, Copy, Filter, KeyRound, Mail as MailIcon, MailCheck, MailOpen, Search, Send, SlidersHorizontal, Trash2, X, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { kitCopy, kitToast } from "../../kit/feedback";
 import type { Layout } from "../../../app/hooks";
@@ -16,6 +16,7 @@ import { PageHeader } from "../../kit/Panes";
 import { copyText, useKitMenu, type KitMenuItem } from "../../kit/KitMenu";
 import { MailAvatar } from "./MailAvatar";
 import { MailDetail, PickChat } from "./MailDetail";
+import { MailPrefsPane, TXT_MAIL_PREFS } from "./MailPrefsPage";
 import { LatestOtp, otpOf } from "./LatestOtp";
 import { ALL_ICON, categoryIcon, dayLabel, KIND_MARK, VENDORS_ICON } from "./mail-ui";
 import { KitLoading, KitQuiet, KitConfirm } from "../../kit";
@@ -31,6 +32,8 @@ export default function MailView({ channel, layout, back = () => nav("chat") }: 
   const [facets, setFacets] = useState<MailFacets>(NO_FACETS);
   const [f, setF] = useState<Filter>({});
   const [account, setAccount] = useState<string | undefined>();
+  // 显示偏好与自动转发规则 (#2284): 页头进, 邮件在插件空间时群信息页进不去
+  const [prefs, setPrefs] = useState(false);
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<Message[] | null>(null);
@@ -114,6 +117,7 @@ export default function MailView({ channel, layout, back = () => nav("chat") }: 
   };
 
   const narrow = layout === "narrow";
+  if (prefs) return <MailPrefsPane back={() => setPrefs(false)} />;
   if (narrow && open) return <MailDetail m={open} back={() => setOpen(null)} />;
   const total = facets.categories.reduce((n, c) => n + c.count, 0);
   const accounts = facets.accounts.filter((a) => a.key);
@@ -124,9 +128,14 @@ export default function MailView({ channel, layout, back = () => nav("chat") }: 
         title={<AccountPick accounts={accounts} value={account} onChange={setAccount} />}
         back={narrow && back ? back : undefined}
         actions={
-          <Button size="icon-sm" variant="ghost" aria-label="全部已读" title="全部已读" onClick={allRead}>
-            <CheckCheck />
-          </Button>
+          <>
+            <Button size="icon-sm" variant="ghost" aria-label="全部已读" title="全部已读" onClick={allRead}>
+              <CheckCheck />
+            </Button>
+            <Button size="icon-sm" variant="ghost" aria-label={TXT_MAIL_PREFS} title={TXT_MAIL_PREFS} onClick={() => setPrefs(true)}>
+              <SlidersHorizontal />
+            </Button>
+          </>
         }
       />
       <div className="flex flex-col gap-2 px-3 pt-3">
