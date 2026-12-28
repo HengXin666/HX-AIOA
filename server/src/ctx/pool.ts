@@ -85,7 +85,7 @@ export function autoGate(name: string, q: CloudQuotaAccount | undefined): void {
 export function withBridges(core: Core, uid: string, rows: CtxGatewayAgent[], now = Date.now()): void {
   if (!core.ctx?.store) return;
   const map = new Map([...byAgent(liveBridges(core, uid, now))].map(([k, x]) => [k, x.b]));
-  const refused = refusedOf(core, uid);
+  const refused = refusedOf(core, uid, now);
   withBridgesOf(rows, map, (gw, id) => refusedAt(refused, gw, id));
 }
 
@@ -131,7 +131,7 @@ export function agentGate(core: Core, uid: string, gateway: string, agentId: str
   const busy = mine.find((x) => bridgeBusy(x.b));
   if (busy) throw new ApiFail(409, CODE_CONFLICT, POOL_ERR_BUSY(busy.b.name, busy.b.topic));
   if (a.status === GATEWAY_BUSY || a.activity) throw new ApiFail(409, CODE_CONFLICT, POOL_ERR_BUSY(a.name));
-  const r = refusedAt(refusedOf(core, uid), gateway, agentId);
+  const r = refusedAt(refusedOf(core, uid, now), gateway, agentId);
   if (r) throw new ApiFail(409, CODE_CONFLICT, POOL_ERR_REFUSED(a.name, r.kind, r.said));
   const last = byAgent(mine).get(agentKey(gateway, agentId));
   if (last && bridgeBlocked(last.b)) throw new ApiFail(409, CODE_CONFLICT, POOL_ERR_STUCK(last.b.name, last.b.reason));

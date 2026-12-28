@@ -1,5 +1,5 @@
 import { DISPATCH_DAY_WIDTH, DISPATCH_STATS_WINDOW_MS, dispatchFailQuant, dispatchStatsCount, dispatchTotalsOf, emptyFailCounts, quantHourFloor, quantSum, type DispatchFailWindow, type DispatchStatsRow } from "@hx-aioa/protocol";
-import { DISPATCH_DECLINE_KINDS, DISPATCH_DECLINE_RE, DISPATCH_SAID_MAX, declineOf, declineRecheck, PATH_DISPATCH_FAILS, dispatchFailOf, dispatchRefused, type CtxAgentRefused, type CtxGrant, type DispatchFailKind, type DispatchFailRow, type DispatchFails } from "@hx-aioa/protocol";
+import { DISPATCH_DECLINE_KINDS, DISPATCH_DECLINE_RE, DISPATCH_SAID_MAX, declineOf, declineRecheck, PATH_DISPATCH_FAILS, dispatchFailOf, dispatchRefused, refusedLive, type CtxAgentRefused, type CtxGrant, type DispatchFailKind, type DispatchFailRow, type DispatchFails } from "@hx-aioa/protocol";
 import { GET } from "../constants";
 import { type Core, ROOM, type Route, route } from "../core";
 import { json } from "../http";
@@ -81,12 +81,12 @@ export function failRows(core: Core, uid: string): DispatchFailRow[] {
   return rowsOf(sqlOf(core), uid).map((r) => ({ ...r }));
 }
 
-/** 拒接过的人 (网关 + Agent → 最近一次拒接); 人员池标记与选人闸门用。 */
-export function refusedOf(core: Core, uid: string): Map<string, CtxAgentRefused> {
+/** 冷却里的拒接 (网关 + Agent → 最近一次拒接); 人员池标记与选人闸门用。只认 30 分钟内的 (#2234), 更早的不再挡, 记录照留计次数。 */
+export function refusedOf(core: Core, uid: string, now = Date.now()): Map<string, CtxAgentRefused> {
   const out = new Map<string, CtxAgentRefused>();
   for (const r of failRows(core, uid)) {
     const k = keyOf(r.gateway, r.agentId);
-    if (dispatchRefused(r.kind) && !out.has(k)) out.set(k, { kind: r.kind, at: r.at, said: r.said });
+    if (dispatchRefused(r.kind) && refusedLive(r, now) && !out.has(k)) out.set(k, { kind: r.kind, at: r.at, said: r.said });
   }
   return out;
 }

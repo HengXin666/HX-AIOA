@@ -18,6 +18,7 @@ var PATH_CTX_SEND = `${PATH_CTX}/send`;
 var PATH_CTX_FILE = `${PATH_CTX}/file/{id}`;
 var PATH_CTX_WORKING = `${PATH_CTX}/working`;
 var PATH_CTX_AGENTS = `${PATH_CTX}/agents`;
+var PATH_CTX_AGENTS_STALE = `${PATH_CTX}/agents/stale`;
 var PATH_CTX_DISPATCH = `${PATH_CTX}/dispatch`;
 var PATH_CTX_DISPATCH_BRIDGE = `${PATH_CTX}/dispatch-bridge`;
 var PATH_CTX_GRANT_RELEASE_BY_CTX = `${PATH_CTX}/grants/{id}/release`;
@@ -764,6 +765,21 @@ function backfillRows(rows2, whole, bookOf, now, note) {
   return used;
 }
 
+// protocol/src/v1/quant.ts
+var QUANT_CLEAN_FROM = Date.UTC(2026, 11, 27);
+var QUANT_PREV_FROM = QUANT_CLEAN_FROM + 6 * 864e5;
+var QUANT_NO_BASE = `上一期没有同口径记录 (每日汇总 ${new Date(QUANT_CLEAN_FROM).toISOString().slice(0, 10)} 起记), ${new Date(QUANT_PREV_FROM).toISOString().slice(0, 10)} 起有对照`;
+
+// protocol/src/v1/dispatch-fail.ts
+var DISPATCH_FAIL_LABEL = { policy_refused: "策略拒接", no_workspace: "工作区没开", no_quota: "没额度", timeout: "超时没回应" };
+var DISPATCH_REFUSE_TTL_MS = 30 * 6e4;
+var refusedLive = (r, now) => now - r.at < DISPATCH_REFUSE_TTL_MS;
+var DISPATCH_REFUSED_MARK = `拒接 · 正在重接, ${DISPATCH_REFUSE_TTL_MS / 6e4} 分钟内不另派`;
+var PATH_DISPATCH_FAILS = `${API_V1}/dispatch/fails`;
+var LABELS = Object.values(DISPATCH_FAIL_LABEL).join("|");
+var LABEL_RE = new RegExp(`(?:${LABELS})\\s*[:：=]?\\s*\\d+|["'“‘「『【《(（\\[](?:${LABELS})["'”’」』】》)）\\]]|(?:${LABELS})(?=\\s*[这那]?一?(?:类|栏|项|列|块|分类|计数|名单))`, "g");
+var TIMEOUT_REASONS = [MENTION_REASON.timeout, BRIDGE_REASON.unstarted, BRIDGE_REASON.stalled];
+
 // protocol/src/v1/agents-mirror.ts
 var AGENTS_FILL_WAIT_MS = 8e3;
 function bridgesOf(m, now) {
@@ -818,7 +834,7 @@ function composeAgents(src, q, now, done = /* @__PURE__ */ new Set()) {
   const m = src.mirror;
   if (!m.core) return { fallback: "aop" };
   const bridges = bridgesOf(m, now);
-  const refused = (gw, id) => m.refused.find((x) => x.gateway === gw && x.agentId === id)?.r;
+  const refused = (gw, id) => m.refused.find((x) => x.gateway === gw && x.agentId === id && refusedLive(x.r, now))?.r;
   const marked = markOf(m, now);
   const books = booksOf(m, src.reads);
   const bookOf = (gw) => books.get(gw) ?? EMPTY;

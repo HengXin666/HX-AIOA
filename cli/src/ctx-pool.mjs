@@ -10,9 +10,9 @@ const WORKING = ["working"];
 const working = (a) => WORKING.includes(a.bridge?.state) && !a.bridge?.wsBlock;
 const STUCK = ["timeout", "error"];
 const FRESH_MAX = 5;
-// 来源 protocol/src/v1/dispatch-fail.ts (#1294): 派活没接成四类, 拒接类标出来不再派
+// 来源 protocol/src/v1/dispatch-fail.ts (#1294, #2234): 派活没接成四类, 拒接类冷却 30 分钟并已自动规范初始化重接
 const FAIL_LABEL = { policy_refused: "策略拒接", no_workspace: "工作区没开", no_quota: "没额度", timeout: "超时没回应" };
-const REFUSED_MARK = "已拒接 · 不再派";
+const REFUSED_MARK = "拒接 · 正在重接, 30 分钟内不另派";
 const SAID_CLIP = 40;
 const out = (s) => process.stdout.write(`${s}\n`);
 const idOf = (a) => `${a.gateway}/${a.agentId}`;
@@ -48,7 +48,7 @@ export function poolLines(r) {
   const first = (r.pick ?? [])[0];
   const next = !first ? "没有可派的人" : reusable.includes(first) ? `下一个派活会复用 ${first.bridge?.name ?? first.name}${sizeTag(first)} (hxaioa ctx dispatch auto)` : `${reusable.length ? "可复用的额度小, 排在后面" : "没有可复用的"}, 下一个派活接新的 ${first.name}${sizeTag(first)}`;
   const fails = r.fails ? [`近 3 天派活没接成: ${Object.entries(FAIL_LABEL).map(([k, v]) => `${v} ${r.fails[k] ?? 0}`).join(", ")}`] : [];
-  return [head, ...fails, ...sec("在干活", busyRows), ...(pending.length ? sec("待报到 (没开工)", pending) : []), ...sec("可复用", reusable), ...sec("未接入可派", fresh, FRESH_MAX), ...(elsewhere.length ? sec("别处忙 (不经本群派活)", elsewhere) : []), ...(blocked.length ? sec("额度用完或卡住", blocked) : []), ...(refused.length ? sec("拒接过 (不再派)", refused) : []), next].join("\n");
+  return [head, ...fails, ...sec("在干活", busyRows), ...(pending.length ? sec("待报到 (没开工)", pending) : []), ...sec("可复用", reusable), ...sec("未接入可派", fresh, FRESH_MAX), ...(elsewhere.length ? sec("别处忙 (不经本群派活)", elsewhere) : []), ...(blocked.length ? sec("额度用完或卡住", blocked) : []), ...(refused.length ? sec("拒接冷却中 (正在重接, 30 分钟后可派)", refused) : []), next].join("\n");
 }
 
 export const POOL_SUB = {
