@@ -56,6 +56,11 @@
       "binding": "WORKFLOW_DB",
       "database_name": "WORKFLOW_DB",
       "database_id": "WORKFLOW_DB"
+    },
+    {
+      "binding": "REVIEW_DB",
+      "database_name": "REVIEW_DB",
+      "database_id": "REVIEW_DB"
     }
   ],
   "r2_buckets": [

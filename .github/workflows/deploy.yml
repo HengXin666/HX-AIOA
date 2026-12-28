@@ -161,6 +161,33 @@ jobs:
           print(f"工作流 D1: {db}")
           PY
 
+      # 代码评审插件自己的 D1 (#2273): 没有就建, 把 id 写进 wrangler.toml; 建不了就去掉绑定照常部署 (插件报评审存储不可用), 不退回别的库
+      - name: 确保代码评审 D1
+        run: |
+          python3 - <<'PY'
+          import json, re, subprocess
+          NAME = "hx-aioa-review"
+          def ids():
+              out = subprocess.run(["pnpm", "exec", "wrangler", "d1", "list", "--json"], capture_output=True, text=True)
+              try:
+                  return {d["name"]: d["uuid"] for d in json.loads(out.stdout[out.stdout.index("["):])}
+              except Exception:
+                  return {}
+          # 偶发失败重试: 列不出时已有的库会被当成没有
+          have = ids() or ids() or ids()
+          if NAME not in have and subprocess.run(["pnpm", "exec", "wrangler", "d1", "create", NAME]).returncode == 0:
+              have = ids()
+          p = "wrangler.toml"
+          s = open(p).read()
+          if NAME in have:
+              s = s.replace(f'database_name = "{NAME}"\ndatabase_id = "REVIEW_DB_ID"', f'database_name = "{NAME}"\ndatabase_id = "{have[NAME]}"')
+              print(f"代码评审 D1: {NAME}")
+          else:
+              print(f"::warning::建不了 D1 {NAME} (部署 token 需要 D1 编辑权限), 本次部署不绑定代码评审库")
+              s = re.sub(r"\[\[d1_databases\]\]\nbinding = \"REVIEW_DB\"\ndatabase_name = \"[^\"]+\"\ndatabase_id = \"[^\"]+\"\n", "", s)
+          open(p, "w").write(s)
+          PY
+
       - name: 核对环境变量总表
         working-directory: .
         run: python3 .github/scripts/env_doc_check.py

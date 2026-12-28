@@ -1,0 +1,34 @@
+diff --git a/server/src/hxoa/push.ts b/server/src/hxoa/push.ts
+index fa8b469b5..d98759dac 100644
+--- a/server/src/hxoa/push.ts
++++ b/server/src/hxoa/push.ts
+@@ -2,6 +2,7 @@ import { HXOA_PLUGIN, HXOA_PUSH_BATCH_S, HXOA_PUSH_EVENT_HEADER, HXOA_PUSH_KEEPA
+ import { safeEqual } from "../auth";
+ import type { Core } from "../core";
+ import type { GrantAdvices } from "../ctx/grant-points";
++import { pushBots } from "../ctx/mention";
+ import type { VpsStoreReq, VpsStoreRes } from "../feed-store";
+ import { ApiFail, json } from "../http";
+ import { pushPData } from "../plugins/notify";
+@@ -92,7 +93,10 @@ async function takeMsg(core: Core, hub: HxoaHub, conn: string, msg: HxoaPushMsg,
+     await hub.of(row.u).setPush(conn, await pushBody(hub, row.url, await hub.of(row.u).openText(row.secret))).catch((e: unknown) => console.error("补登记保活/合批失败:", e));
+   }
+   // 进度卡跟着心跳走 (#612 P11), 只在内容变了或有节流攒下没发的卡时 (#1426 不能吞掉 dirty 的补发); 出错不影响收推送
+-  if (changed || hub.cards.dirtyIn(conn)) await observeAgents(core, hub, conn, beatAgents(hub.live, conn, msg).map((a) => ({ ...a, ...withGrant(hub, conn, a.tok) })), now).catch((e: unknown) => console.error("进度卡更新失败:", e));
++  // 在读名单里的 "在做的活" 跟着心跳变 (#23241): 进度卡更新后把这条接入关联令牌所在群的在读推给在线端, 两端就地换, 不再每分钟回取 GET chats/{群}/ctx
++  const work = changed || hub.cards.dirtyIn(conn);
++  if (work) await observeAgents(core, hub, conn, beatAgents(hub.live, conn, msg).map((a) => ({ ...a, ...withGrant(hub, conn, a.tok) })), now).catch((e: unknown) => console.error("进度卡更新失败:", e));
++  if (work) pushBots(core, linkedGrants(core, hub, conn));
+   // 推送在线的接入不轮询 (#1428): 在线集合变了才重同步盯梢清单 (指纹没变不发 RPC), 关键节点提醒跟着心跳走
+   await hub.arm(true, now).catch((e: unknown) => console.error("同步盯梢清单失败:", e));
+   const c = hub.parkedConn(conn, now);
+@@ -171,6 +175,9 @@ export function beatChanged(conn: string, msg: HxoaPushMsg, now: number, core?:
+   return !was || was.sig !== sig || now - was.at > staleMsOf(msg.keepaliveS);
+ }
+ 
++/** 这条接入上关联的外接令牌 (还在的)。 */
++const linkedGrants = (core: Core, hub: HxoaHub, conn: string) => [...new Set(hub.mappings.links(conn).map((l) => l.grant))].flatMap((id) => core.ctx.store.grant(id) ?? []);
++
+ const withGrant = (hub: HxoaHub, conn: string, tok: string) => {
+   const grant = hub.mappings.linkOf(conn, tok)?.grant;
+   return grant ? { grant } : {};

@@ -128,6 +128,7 @@
 | [mockups/mail-detail.html](design/mockups/mail-detail.html) | 邮件详情重做设计稿: 原文内嵌, 图片拦截, 深色, 链接去向, 转进群 / 交给 Agent (#46) |
 | [mockups/gh-todo.html](design/mockups/gh-todo.html) | GitHub 授权插件与待办关联 issue 手机设计稿 (#90 #98) |
 | [private-plugins.md](design/private-plugins.md) | 私有源带服务端代码: 构建时编入部署, 挂载契约与保密边界 (#207) |
+| [code-review.md](design/code-review.md) | 代码评审插件 `hengxin666.codereview`: 云 Agent 新会话审 PR, 自有 D1 `REVIEW_DB` 经 `ReviewStore`, 4 张表与发现状态机, 轮会话令牌与 CLI, 行号 diff, 闸门与逐轮收敛, 评论版式, 切点, 与独立评审节点的关系, CF 额度, 切片; 架构图 [code-review.svg](design/code-review.svg) (#2273) |
 | [ui-kit.md](design/ui-kit.md) | AIOA Kit: 两端同名品牌组件, 特色背景与徽章, 插件界面插槽 (mounts), 手搓检查与盲审修订 (#214) |
 | [aop.md](design/aop.md) | 处处可切面 (AOP): 万物皆插件的 "皆", 统一切点模型 (具名切点, `around(jp, next)` 切面链, 叠加顺序, 隔离降级, 权限, 可观测), 服务端与 UI 切点 (皮), 可叠的有条件短路, 链由哪些账号的切面组成, 列表型切点 (操作), Agent 归属与种类放开, 主人的 Hark 例子与两层皮走查, `ixd-gate` 查切点与 `check-aop` 棘轮, 分期 P0-P5; 盘点 [aop/inventory.md](design/aop/inventory.md) (#578) |
 | [agent-kinds.md](design/agent-kinds.md) | 三种 Agent: 本地 Agent, 云 Agent 用户触发 / 定时巡群; 一句话接入的网页指引, 范围 x 权限, 群内入口, 迁移 (#534) |

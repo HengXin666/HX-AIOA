@@ -54,6 +54,12 @@ binding = "WORKFLOW_DB"
 database_name = "hx-aioa-workflow"
 database_id = "WORKFLOW_DB_ID"
 
+# 代码评审插件自己的库 (cr_repo, cr_run, cr_round, cr_finding 表, #2273), 不与别的库共用; database_id 由部署流程建库后填上, 建不了就去掉这段
+[[d1_databases]]
+binding = "REVIEW_DB"
+database_name = "hx-aioa-review"
+database_id = "REVIEW_DB_ID"
+
 # 文件桶: 部署流程会先确保桶存在, 建不了就去掉这段, 文件接口返回 503
 [[r2_buckets]]
 binding = "FILES"
