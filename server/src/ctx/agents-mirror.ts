@@ -44,7 +44,8 @@ export class AgentsMirrorPush {
     const core = this.core();
     const now = Date.now();
     const { agentsMirrorOf } = await import("./agents-mirror-of");
-    const memo = new Map<string, Promise<Frame>>();
+    // 镜像只看颁发人与有没有 dispatch (#2292): 同一颁发人的几十条上游连接一轮只算一份, 序列化也只做一次
+    const memo = new Map<string, Promise<{ frame: Frame; body: string }>>();
     for (const ws of this.host?.getWebSockets(CTX_AGENTS_TAG) ?? []) {
       let gid: string | undefined;
       try {
@@ -54,9 +55,15 @@ export class AgentsMirrorPush {
       }
       const g = gid ? core.ctx.store.grant(gid) : null;
       if (!g || g.expires <= now) continue;
-      if (!memo.has(g.id)) memo.set(g.id, agentsMirrorOf(core, g, now).catch(() => ({ t: "ctx_relay_agents", mirror: null }) as Frame));
-      const frame = await memo.get(g.id)!;
-      const body = JSON.stringify(frame);
+      const key = `${g.uid}\u0000${g.perms.includes("dispatch") ? 1 : 0}`;
+      if (!memo.has(key))
+        memo.set(
+          key,
+          agentsMirrorOf(core, g, now)
+            .catch(() => ({ t: "ctx_relay_agents", mirror: null }) as Frame)
+            .then((frame) => ({ frame, body: JSON.stringify(frame) })),
+        );
+      const { frame, body } = await memo.get(key)!;
       if (this.sent.get(ws) === body) continue;
       this.sent.set(ws, body);
       sendFrame(ws, { ...frame, ts: now } satisfies CtxRelayAgents);
