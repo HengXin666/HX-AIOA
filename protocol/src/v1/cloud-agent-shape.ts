@@ -1,12 +1,13 @@
 // 网关工作区与额度回包的收敛 (#1803 由服务端移来): 主 DO 与 CLI 读副本合成人员池用同一份, 回应逐字一致
-import { CLOUD_AGENT_LOCAL_LOCK_LEAF, CLOUD_AGENT_ROOT_GROUPS, type CloudAgent, type CloudAgentAccount, type CloudAgentGroup, type CloudAgentWorkspace } from "./plugin-cloud-agent";
+import { CLOUD_AGENT_ACTIVITY_STALE_MS, CLOUD_AGENT_LOCAL_LOCK_LEAF, CLOUD_AGENT_ROOT_GROUPS, type CloudAgent, type CloudAgentAccount, type CloudAgentGroup, type CloudAgentWorkspace } from "./plugin-cloud-agent";
 import type { CloudQuotaAccount, CloudQuotaMeter, CloudQuotaReport } from "./plugin-cloud-agent";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
-/** 网关说这个 Agent 在忙: 侧栏状态 busy 或有实时动态; 人员池忙闲与桥接截止核对 (#25885) 共用 */
-export const cloudAgentBusy = (a: Pick<CloudAgent, "status" | "activity">): boolean => a.status === "busy" || !!a.activity;
+/** 网关说这个 Agent 在忙: 侧栏状态 busy 或有实时动态, 且快照不陈旧 (#2256); 人员池忙闲与桥接截止核对 (#25885) 共用 */
+export const cloudAgentBusy = (a: Pick<CloudAgent, "status" | "activity" | "lastActivityAt">, now = Date.now()): boolean =>
+  (a.status === "busy" || !!a.activity) && !(a.lastActivityAt !== undefined && now - a.lastActivityAt > CLOUD_AGENT_ACTIVITY_STALE_MS);
 /** 账号的平台 (#906): BotArk 的账号与工作区接口给 platformId, 也收 platform; 小写 (如 hark) */
 export const platformOf = (raw: Obj): string => (str(raw.platform) || str(raw.platformId)).toLowerCase();
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);

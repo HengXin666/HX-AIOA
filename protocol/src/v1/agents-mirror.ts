@@ -125,7 +125,7 @@ export function composeAgents(src: AgentsSrc, q: AgentsQuery, now: number, done:
     const s = src.gw[gw.id];
     if (!s || s.wsError !== undefined || s.ws === undefined) return { fallback: "ws" };
     const ws = normalizeWorkspace(s.ws);
-    const r = gatewayRowsOf(gw, ws, runningSet(m.runs[gw.id] ?? [], now), q.group, q.platform);
+    const r = gatewayRowsOf(gw, ws, runningSet(m.runs[gw.id] ?? [], now), q.group, q.platform, now);
     withBridgesOf(r.rows, bridges, refused);
     groups.push(...r.groups);
     lists.push(r.rows);

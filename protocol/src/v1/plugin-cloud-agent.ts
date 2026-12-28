@@ -84,6 +84,8 @@ export function cloudRunQuotaOf(v: unknown): CtxOpQuota | undefined {
 }
 // 一次投递处理中超过这么久就当上次处理被掐断 (网关 10 秒超时断开连接), 重试接过来; 网关首次重试在 60 秒后
 export const CLOUD_AGENT_HOOK_STALE_MS = 50_000;
+/** 网关快照的动态这么久没更新就当残留, 不算忙 (#2256): 远长于桥接回合 31 分钟时限, 真在做的会刷新 lastActivityAt */
+export const CLOUD_AGENT_ACTIVITY_STALE_MS = 2 * 3_600_000;
 // 盯回复 (旧接口): ?watch=1 只保留兼容, 服务端不再排插件闹钟; 新流程由云端的 Webhook 回调驱动
 export const PATH_CLOUD_AGENT_WATCHES = `${API_V1}/cloud-agent/watches`;
 export const PATH_CLOUD_AGENT_WATCH = `${PATH_CLOUD_AGENT_WATCHES}/{watchId}`;

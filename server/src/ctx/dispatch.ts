@@ -129,7 +129,7 @@ const pathList = (groups: CloudAgentWorkspace["groups"]): string => groups.map((
 /** 一个网关的 Agent 行 (带分组名与忙闲); group 给了只留这一组 (名或 id, 不分大小写)。 */
 async function gatewayRows(core: Core, svc: CloudAgentService, gw: { id: string; name: string }, group?: string, platform?: string, now = Date.now()) {
   const ws = await svc.workspace(gw.id);
-  return gatewayRowsOf(gw, ws, runningSet(await runsOf(core, svc, gw.id, now), now), group, platform);
+  return gatewayRowsOf(gw, ws, runningSet(await runsOf(core, svc, gw.id, now), now), group, platform, now);
 }
 
 /** ctx.dispatch.agents 的 core: 颁发人每条网关的 Agent (分组名, 忙闲), 取不到的网关记进 errors; quota / full 时每个网关一次 GET /quota; full 只留额度满的。 */

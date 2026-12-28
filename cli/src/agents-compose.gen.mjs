@@ -293,6 +293,7 @@ var CLOUD_AGENT_RUN_STARTED = "run.started";
 var CLOUD_AGENT_RUN_FAILED = "run.failed";
 var CLOUD_AGENT_RUN_EVENTS = [CLOUD_AGENT_RUN_STARTED, CLOUD_AGENT_RUN_FAILED];
 var CLOUD_AGENT_HOOK_EVENTS = [CLOUD_AGENT_HOOK_EVENT, ...CLOUD_AGENT_RUN_EVENTS];
+var CLOUD_AGENT_ACTIVITY_STALE_MS = 2 * 36e5;
 var PATH_CLOUD_AGENT_WATCHES = `${API_V1}/cloud-agent/watches`;
 var PATH_CLOUD_AGENT_WATCH = `${PATH_CLOUD_AGENT_WATCHES}/{watchId}`;
 var PATH_CLOUD_AGENT_DIRECT = `${PATH_CLOUD_AGENT_GATEWAY}/direct`;
@@ -420,7 +421,7 @@ function ctxBridgeState(g, last, now) {
 // protocol/src/v1/cloud-agent-shape.ts
 var obj = (v) => typeof v === "object" && v !== null && !Array.isArray(v) ? v : {};
 var str = (v) => typeof v === "string" ? v.trim() : "";
-var cloudAgentBusy = (a) => a.status === "busy" || !!a.activity;
+var cloudAgentBusy = (a, now = Date.now()) => (a.status === "busy" || !!a.activity) && !(a.lastActivityAt !== void 0 && now - a.lastActivityAt > CLOUD_AGENT_ACTIVITY_STALE_MS);
 var platformOf = (raw) => (str(raw.platform) || str(raw.platformId)).toLowerCase();
 var num = (v) => typeof v === "number" && Number.isFinite(v) ? v : void 0;
 var rows = (v) => Array.isArray(v) ? v.map(obj) : [];
@@ -623,11 +624,11 @@ function withChildren(groups, ids) {
 var platformLabel = (p) => p ? p[0].toUpperCase() + p.slice(1) : CTX_DISPATCH_NO_PLATFORM;
 var platformOfAccount = (ws, accountId) => ws.accounts.find((x) => x.id === accountId)?.platform;
 var runningSet = (runs, now) => new Set(runs.filter((r) => now <= r.until).flatMap((r) => [r.agentId ?? "", r.accountId ?? ""]).filter(Boolean));
-function gatewayRowsOf(gw, ws, running, group2, platform) {
+function gatewayRowsOf(gw, ws, running, group2, platform, now = Date.now()) {
   const names = new Map(ws.groups.map((g) => [g.id, g.name]));
   const want = group2 ? withChildren(ws.groups, matchGroups(ws.groups, group2)) : null;
   const rows2 = ws.agents.filter((a) => (!want || want.has(a.groupId)) && (!platform || norm(platformOfAccount(ws, a.accountId) ?? "") === norm(platform))).map((a) => {
-    const live = cloudAgentBusy(a);
+    const live = cloudAgentBusy(a, now);
     const run = running.has(a.id) || !!a.accountId && running.has(a.accountId);
     const attached = groupPath(ws.groups, a.groupId)[0] === ATTACHED_ROOT.name;
     const localOnly = isLocalLockedAgent(ws, a);
@@ -849,7 +850,7 @@ function composeAgents(src, q, now, done = /* @__PURE__ */ new Set()) {
     const s = src.gw[gw.id];
     if (!s || s.wsError !== void 0 || s.ws === void 0) return { fallback: "ws" };
     const ws = normalizeWorkspace(s.ws);
-    const r = gatewayRowsOf(gw, ws, runningSet(m.runs[gw.id] ?? [], now), q.group, q.platform);
+    const r = gatewayRowsOf(gw, ws, runningSet(m.runs[gw.id] ?? [], now), q.group, q.platform, now);
     withBridgesOf(r.rows, bridges, refused);
     groups.push(...r.groups);
     lists.push(r.rows);
