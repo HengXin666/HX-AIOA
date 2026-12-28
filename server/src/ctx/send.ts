@@ -2,7 +2,8 @@ import { CTX_CID_MAX, MENTION_ALL, bareTopicNums, ctxSourceId, ctxTriggered, par
 import { messageInput } from "../api-events";
 import { attachRef } from "../files/api";
 import { kbRefsForSend } from "./kb";
-import { hopAfter, hopOf, implicitMentionsAllowed, isBotSource } from "../bots";
+import { hopOf, implicitMentionsAllowed, isBotSource } from "../bots";
+import { isReceipt } from "./receipt";
 import { refOf } from "../chat";
 import { aop } from "../aop/run";
 import type { GrantPoints } from "./grant-points";
@@ -59,12 +60,16 @@ async function causeTopic(c: CtxReq, room: string, cause: number | undefined): P
  * 这条回帖的接力深度 (#330): 原因是 cause (须是触发过本令牌, 看得见的消息) 或本令牌在本群最近一次送达的触发, 再与被引用的取深的 + 1。
  * 不对的 cause 当没给, 不报错: --exec 里转到别的群回帖也照常发。
  */
-function hopFor(c: CtxReq, room: string, ev: Envelope | null, ref: Envelope | null): number {
+function hopFor(c: CtxReq, room: string, ev: Envelope | null, ref: Envelope | null, lastEv: Envelope | null): number {
   const rd = new CtxReader(c.core, c.grant);
-  if (ev && !ev.deleted && ctxTriggered(ev, c.grant.id) && rd.shows(ev)) return hopAfter(ev, ref);
+  if (ev && !ev.deleted && ctxTriggered(ev, c.grant.id) && rd.shows(ev)) return Math.max(answerHop(ev), answerHop(ref)) + 1;
   const last = c.core.ctx.store.causeOf(c.grant.id, room);
-  return Math.max(last?.hop ?? 0, hopOf(ref)) + 1;
+  const lastHop = last && lastEv?.seq === last.seq ? answerHop(lastEv) : (last?.hop ?? 0);
+  return Math.max(lastHop, answerHop(ref)) + 1;
 }
+
+/** 回帖接着一条消息时它占的深度 (#33421): 回执沿用起回合那条的深度, 是对派活方自己那条 @ 的答复, 接着它不再加一层; 别的同 hopOf。 */
+const answerHop = (ev: Envelope | null): number => (ev && isReceipt(ev) ? Math.max(0, hopOf(ev) - 1) : hopOf(ev));
 
 /** 引用自动补的 @: 被引用的是人就 @ 他 (提醒用); 机器人作者引用机器人不补 (#321)。 */
 function implicitOf(author: SourceRef, ref: Envelope): string | undefined {
@@ -76,12 +81,12 @@ type ParseIn = GrantPoints["agent.mention.parse"]["in"];
 type ParseOut = GrantPoints["agent.mention.parse"]["out"];
 
 /** 切点 agent.mention.parse 的 core (H17): 机器人不能 @全体, 引用按 bots.ts 的规则补 @, 不 @ 自己; 接力深度见 hopFor。 */
-function parseCore(c: CtxReq, x: ParseIn, cause: Envelope | null): ParseOut {
+function parseCore(c: CtxReq, x: ParseIn, cause: Envelope | null, lastEv: Envelope | null): ParseOut {
   const mentions = new Set(x.mentions.filter((m) => m !== MENTION_ALL));
   const implicit = x.ref ? implicitOf(x.sender, x.ref) : undefined;
   if (implicit) mentions.add(implicit);
   mentions.delete(x.sender.id);
-  return { mentions: [...mentions], hop: hopFor(c, x.room, cause, x.ref) };
+  return { mentions: [...mentions], hop: hopFor(c, x.room, cause, x.ref, lastEv) };
 }
 
 /** 以机器人身份回帖; 显式 mentions 照发, 引用按 bots.ts 的规则补 @; 发到公开项目的群时颁发账号按 #259 自动加入。 */
@@ -116,7 +121,9 @@ export async function sendAs(c: CtxReq, body: CtxSendRequest, extra?: Pick<Event
   }
   // 切点 agent.mention.parse (#1168): 这条 @ 了谁, 接力多深; cause 是只读入参, 它那条在同步切点外先读
   const cause = body.cause === undefined ? null : await core.store.bySeq(body.cause);
-  const at = aop.runSync(core, "agent.mention.parse", { grant: g, room: body.room, sender: source, mentions: body.mentions ?? [], ref, ...(body.cause !== undefined ? { cause: body.cause } : {}) }, (x) => parseCore(c, x, cause));
+  const lastSeq = body.cause === undefined ? core.ctx.store.causeOf(g.id, body.room)?.seq : undefined; // 只有没给 cause 时才回落到它
+  const lastEv = lastSeq === undefined ? null : await core.store.bySeq(lastSeq);
+  const at = aop.runSync(core, "agent.mention.parse", { grant: g, room: body.room, sender: source, mentions: body.mentions ?? [], ref, ...(body.cause !== undefined ? { cause: body.cause } : {}) }, (x) => parseCore(c, x, cause, lastEv));
   if (at.mentions.length) input.mentions = at.mentions;
   input.hop = at.hop;
   // 议题范围 (#844): 没写议题进它的议题, 写了别的议题或要发群流拒收
