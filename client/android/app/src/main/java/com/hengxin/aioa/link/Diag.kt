@@ -16,7 +16,7 @@ object Diag {
     private const val LOG_LINES = 40
     private const val NODE_LINES = 15
 
-    fun dump(context: Context, picker: NodePicker, args: Array<out String>?, out: PrintWriter) {
+    fun dump(context: Context, picker: NodePicker, power: LinkPowerSense, args: Array<out String>?, out: PrintWriter) {
         when (args?.firstOrNull()) {
             "demand" -> picker.demand()
             "reload" -> picker.reload(true)
@@ -24,6 +24,8 @@ object Diag {
             // 只给本机 adb 排查订阅用, 不进任何日志
             "suburl" -> ConfigStore.read(context)?.let { out.println("URL=" + it.subscription) }
         }
+        out.println("== 省电")
+        out.println(power.describe())
         val listening = ProxyCore.listening()
         out.println("== 代理内核")
         out.println("binary=${ProxyCore(context).available} listening=$listening")

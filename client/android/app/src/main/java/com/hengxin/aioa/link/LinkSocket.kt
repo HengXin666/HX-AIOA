@@ -33,10 +33,14 @@ class LinkSocket(
     private val ui: Boolean = false,
     // :link 此刻没有界面绑着: 建连带 quiet=1, 服务端不发界面专用的流式帧 (#2224)
     private val quiet: () -> Boolean = { false },
+    // 省电策略 (link.power.policy): 醒着的保活与后台退避上限按档位; 界面进程用默认的正常档
+    private val power: () -> LinkPowerPolicy = { LinkPower.policy(PowerState()) },
 ) {
     interface Listener {
         fun onFrame(frame: ServerFrame)
         fun onStatus(online: Boolean)
+        /** 断开, 在 onStatus(false) 之前回调; reclaimed = 空闲超过边缘上限后的正常回收, 不是节点或网络坏了。 */
+        fun onDrop(reclaimed: Boolean) {}
         /** 原样的文本帧 (含解析不了的), 在 onFrame 之前回调; :link 用它转给绑上来的界面 (#1301)。 */
         fun onText(text: String) {}
         fun onNetwork() {}
@@ -185,7 +189,7 @@ class LinkSocket(
     private fun edgeKeep() {
         if (!running || !open) return
         val (ping, next) = LinkPolicy.keepAlive(idleMs())
-        if (ping) socket?.send(Frames.PING)
+        if (ping && power().awakePing) socket?.send(Frames.PING)
         handler.postDelayed(edgeKeep, next)
     }
 
@@ -244,7 +248,7 @@ class LinkSocket(
     private fun scheduleReconnect() {
         if (!running) return
         handler.removeCallbacks(reconnectTask)
-        val wait = backoff.next(background())
+        val wait = backoff.next(background(), power().bgBackoffCapMs)
         handler.postDelayed(reconnectTask, wait)
         log("${wait}ms 后重连")
     }
@@ -308,8 +312,16 @@ class LinkSocket(
                 open = false
                 probeDone?.invoke(Probe.DEAD)
                 probeDone = null
-                main.post { listener.onStatus(false) }
-                if (reclaimed) reconnectNow() else scheduleReconnect()
+                main.post {
+                    listener.onDrop(reclaimed)
+                    listener.onStatus(false)
+                }
+                when {
+                    !reclaimed -> scheduleReconnect()
+                    power().awakePing -> reconnectNow()
+                    // 省电档不发醒着的保活, 回收后立刻重建只会每 100 秒建连一次; 交给看门狗, 亮屏与网络回调
+                    else -> log("省电: 空闲回收后不立即重建, 等下次看门狗或亮屏")
+                }
             }
         }
     }
