@@ -31,6 +31,8 @@ class LinkSocket(
     private val pingSec: Long = Constants.UI_PING_INTERVAL_SEC,
     // 界面进程的连接: 日志加前缀, 不计入后台连接统计
     private val ui: Boolean = false,
+    // :link 此刻没有界面绑着: 建连带 quiet=1, 服务端不发界面专用的流式帧 (#2224)
+    private val quiet: () -> Boolean = { false },
 ) {
     interface Listener {
         fun onFrame(frame: ServerFrame)
@@ -230,6 +232,7 @@ class LinkSocket(
             .addQueryParameter(Constants.QUERY_TOKEN, Auth.bearer(context, config))
             .addQueryParameter(Constants.QUERY_DEVICE, device)
             .addQueryParameter(Constants.QUERY_SINCE, since().toString())
+            .apply { if (quiet()) addQueryParameter(Constants.QUERY_QUIET, Constants.QUIET_ON) }
             .build()
         val proxy = Net.proxy(context, forLink)
         val route = if (proxy.type() == java.net.Proxy.Type.DIRECT) "直连" else "代理"
