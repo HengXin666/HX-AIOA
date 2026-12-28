@@ -1,7 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { setPane, useChats, usePane } from "../../app/hooks";
-import { nav } from "../../app/router";
+import { link, nav } from "../../app/router";
 import { chats } from "../../core/chats";
+import { useSlotMounts } from "../../core/slots";
+import { carrierOf } from "../../core/space-mounts";
 import { agentBus } from "../../core/agent-bus";
 import { CHAT_LIST_CSS, STORAGE_CHAT_LIST_W, TXT_PICK_CHAT } from "../../core/constants";
 import { ChatList } from "../ChatList";
@@ -62,6 +64,12 @@ export default function ChatArea({ loc, layout }: AreaProps) {
   const view = channel ? chats.meta(channel)?.view : undefined;
   // 信息流群的 聊天 分段 (#874, ?fv=chat): 同一个群按普通会话画, 页头可切回信息流
   const feedMode = useFeedFilter().mode;
+  // 插件空间接管了的群 (#2284, 如邮件群): 旧链接, 推送, 横幅进群都改去插件空间
+  const carrier = carrierOf(view, useSlotMounts("space.page").items);
+  useEffect(() => {
+    if (channel && carrier) location.replace(link("plugins", carrier));
+  }, [channel, carrier]);
+  if (channel && carrier) return null;
   if (channel && view === "mail") {
     // 邮件群自带列表与详情; 中屏只放得下两栏, 按手机方式排
     const mail = (

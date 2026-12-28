@@ -47,6 +47,7 @@ import com.hengxin.hxui.Text
 import com.hengxin.hxui.enter
 import com.hengxin.aioa.proto.HostCard
 import com.hengxin.aioa.ui.ChatModel
+import com.hengxin.aioa.ui.HOST_MAIL_SPACE
 import com.hengxin.aioa.ui.HOST_RES_DOCKER
 import com.hengxin.aioa.ui.HOST_RES_DRIVE
 import com.hengxin.aioa.ui.HOST_RES_GH
@@ -64,7 +65,10 @@ import com.hengxin.aioa.ui.drive.DrivePage
 import com.hengxin.aioa.ui.BOARD_DAILY
 import com.hengxin.aioa.ui.BOARD_SERVERS
 import com.hengxin.aioa.ui.SpaceManageSheet
+import com.hengxin.aioa.ui.chat.MailSpace
 import com.hengxin.aioa.ui.cloudagent.CloudAgentBoard
+import com.hengxin.aioa.ui.hostPageOf
+import com.hengxin.aioa.ui.rememberAllMounts
 import com.hengxin.aioa.ui.cloudagent.isCloudAgentSpace
 import com.hengxin.aioa.ui.pluginSpaces
 import com.hengxin.aioa.ui.settings.CfUsagePage
@@ -222,5 +226,6 @@ private fun SpacePage(chat: ChatModel, id: String, back: () -> Unit) {
     }
     // 云 Agent 网关空间 (平板, 或没有外壳入口时): 整页就是云 Agent, 它自己管列表 / 对话的滚动和返回
     if (isCloudAgentSpace(s)) return PageFrame(s.title, back, scroll = false) { CloudAgentBoard(Modifier.weight(1f), presence = chat.groups.presence) }
+    if (hostPageOf(s, rememberAllMounts()) == HOST_MAIL_SPACE) return PageFrame(s.title, back, scroll = false) { MailSpace(chat.groups, Modifier.weight(1f)) }
     PageFrame(s.title, back) { SpacesSection(chat, s.id) }
 }

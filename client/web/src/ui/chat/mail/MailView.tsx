@@ -26,7 +26,8 @@ const NO_FACETS: MailFacets = { vendors: [], accounts: [], categories: [] };
 type Filter = { category?: string; vendor?: string; vendors?: boolean };
 
 // 邮件群 (对照安卓 MailView, 仿 QQ 邮箱): 账号切换, 搜索, 分类标签 (带图标与数量), 按天分段的列表, 发件方图标; 电脑左列表右详情
-export default function MailView({ channel, layout }: { channel: string; layout: Layout }) {
+// back: 窄屏页头的返回, 不给回消息列表; 插件空间整页给 null (那里是一级页)
+export default function MailView({ channel, layout, back = () => nav("chat") }: { channel: string; layout: Layout; back?: (() => void) | null }) {
   const [facets, setFacets] = useState<MailFacets>(NO_FACETS);
   const [f, setF] = useState<Filter>({});
   const [account, setAccount] = useState<string | undefined>();
@@ -121,7 +122,7 @@ export default function MailView({ channel, layout }: { channel: string; layout:
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
         title={<AccountPick accounts={accounts} value={account} onChange={setAccount} />}
-        back={narrow ? () => nav("chat") : undefined}
+        back={narrow && back ? back : undefined}
         actions={
           <Button size="icon-sm" variant="ghost" aria-label="全部已读" title="全部已读" onClick={allRead}>
             <CheckCheck />

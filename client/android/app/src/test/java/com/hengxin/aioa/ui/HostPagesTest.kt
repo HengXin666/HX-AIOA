@@ -1,6 +1,9 @@
 package com.hengxin.aioa.ui
 
 import com.hengxin.aioa.kit.Space
+import com.hengxin.aioa.ui.chat.ChatMeta
+import com.hengxin.aioa.ui.chat.VIEW_FEED
+import com.hengxin.aioa.ui.chat.VIEW_MAIL
 import com.hengxin.aioa.ui.pview.SLOT_RES_NAV
 import com.hengxin.aioa.ui.pview.SLOT_SPACE_ACTION
 import com.hengxin.aioa.ui.pview.SLOT_SPACE_PAGE
@@ -22,6 +25,8 @@ class HostPagesTest {
         val rows = Regex("""^\s+"([\w.-]+)": \{ slot: "([\w.]+)"(.*)\},?$""", RegexOption.MULTILINE).findAll(src).map { it.groupValues }.toList()
         assertEquals(rows.associate { it[1] to it[2] }, HOST_PAGES)
         assertEquals(rows.filter { "core: true" in it[3] }.map { it[1] }.toSet(), HOST_CORE)
+        val views = rows.mapNotNull { r -> Regex("""chatView: "(\w+)"""").find(r[3])?.let { r[1] to it.groupValues[1] } }.toMap()
+        assertEquals(views, HOST_CHAT_VIEWS)
     }
 
     @Test
@@ -43,5 +48,20 @@ class HostPagesTest {
         assertNull(hostPageOf(Space("widgets:other", "别的"), listOf(page)), "只认自己插件的空间")
         assertEquals(listOf(HOST_DISPATCH_STATS, HOST_RECEIPT_STATS), hostActionsOf(ca.id, listOf(receipts, stats, page)).map { it.host })
         assertTrue(hostActionsOf(ca.id, listOf(page)).isEmpty(), "没有 space.action 挂载就没有页头动作")
+    }
+
+    @Test
+    fun mailSpaceCarriesMailGroup() {
+        val page = mount("hengxin666.mail", SLOT_SPACE_PAGE, HOST_MAIL_SPACE)
+        val mail = Space("widgets:hengxin666.mail", "邮件")
+        assertEquals(HOST_MAIL_SPACE, hostPageOf(mail, listOf(page)), "邮件插件空间整页画邮件")
+        assertEquals("hengxin666.mail", carrierOf(VIEW_MAIL, listOf(page)))
+        assertNull(carrierOf(VIEW_MAIL, emptyList()), "邮件插件停用: 邮件群照常当群")
+        assertNull(carrierOf(VIEW_MAIL, listOf(mount("hengxin666.mail", SLOT_SPACE_ACTION, HOST_MAIL_SPACE))), "插槽对不上不算接管")
+        fun row(ch: String, view: String?) = GroupRowData(ch, ChatMeta(ch, ch, null, false, 0, null, emptyList(), 0, view = view), null, 0)
+        val rows = listOf(row("mail", VIEW_MAIL), row("g1", null), row("f1", VIEW_FEED))
+        assertEquals(listOf("g1", "f1"), listedRows(rows, listOf(page)).map { it.key }, "新端群列表不列邮件群")
+        assertEquals(rows, listedRows(rows, emptyList()), "没有接管时全列")
+        assertEquals(setOf("mail"), carriedChannels(rows.mapNotNull { it.meta }, listOf(page)))
     }
 }

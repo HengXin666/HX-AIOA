@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CLOUD_AGENT_PLUGIN, DISPATCH_FAILS_TITLE, DISPATCH_STATS_TITLE, HXOA_PLUGIN, L2A_TENANCY, RECEIPT_STATS_TITLE, MOUNTS_POINT, isUiIcon, mountsError, parseManifest, sameTenancy, type PluginManifest } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, DISPATCH_FAILS_TITLE, DISPATCH_STATS_TITLE, HXOA_PLUGIN, L2A_TENANCY, MAIL_PLUGIN, hostOfChatView, RECEIPT_STATS_TITLE, MOUNTS_POINT, isUiIcon, mountsError, parseManifest, sameTenancy, type PluginManifest } from "@hx-aioa/protocol";
 import cloudAgentManifest from "../src/cloud-agent/manifest.json";
 import hxoaManifest from "../src/hxoa/manifest.json";
+import mailManifest from "../../plugins/hengxin666.mail/plugin.json";
 import { AllowStore } from "../src/plugins/allow-store";
 import { builtinRow } from "../src/plugins/builtins";
 import { PluginKernel } from "../src/plugins/kernel";
@@ -92,4 +93,23 @@ test("cloud-agent: 清单在 space.page 挂云 Agent 整页, 在 space.action �
   ]);
   kernel.setEnabled("u1", CLOUD_AGENT_PLUGIN, false);
   assert.deepEqual(kernel.contributions("u1", MOUNTS_POINT), [], "停用后没有整页与弹窗挂载");
+});
+
+test("mail: 清单在 space.page 挂邮件整页 (#2284), 启用后落成插件空间, 原生页接管邮件群", async () => {
+  const kv = new Map<string, unknown>();
+  const storage = { get: async (k: string) => kv.get(k), put: async (k: string, v: unknown) => void kv.set(k, v) } as never;
+  const kernel = new PluginKernel(new AllowStore(memSql()));
+  kernel.put(builtinRow(mailManifest, 1));
+  kernel.setEnabled(OWNER_UID, MAIL_PLUGIN, true);
+  assert.equal(parsed(mailManifest).group?.title, "邮件", "group 留着: 清单校验必填");
+  assert.deepEqual(kernel.contributions(OWNER_UID, MOUNTS_POINT).map((e: any) => [e.c.slot, e.c.host, e.c.title]), [["space.page", "mail.space", "邮件"]]);
+  assert.equal(hostOfChatView("mail"), "mail.space");
+  assert.equal(hostOfChatView("chat"), undefined);
+  const spaces = new Spaces(storage);
+  const core = { kernel, spaces, users: { ownerId: () => OWNER_UID }, sockets: { toV1Clients: () => {}, toV1ClientsBy: () => {} }, metrics: { latestOf: () => ({}) }, store: { recent: () => [] } } as never;
+  await syncWidgets(core, MAIL_PLUGIN);
+  const sp = (await spaces.get(widgetSpaceId(MAIL_PLUGIN))) as any;
+  assert.equal(sp?.title, "邮件", "启用后落成 widgets:hengxin666.mail");
+  kernel.setEnabled(OWNER_UID, MAIL_PLUGIN, false);
+  assert.deepEqual(kernel.contributions(OWNER_UID, MOUNTS_POINT), [], "停用后没有整页挂载, 邮件群照常当群");
 });

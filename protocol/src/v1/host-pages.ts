@@ -1,3 +1,4 @@
+import type { ChatView } from "./mail";
 import type { SlotId } from "./ui-slots";
 
 // 宿主原生页登记表 (#1359): 插件在 contributes.mounts 里写 host 声明 "在插槽 X 放宿主的原生页 Y", 宿主只按这张表画;
@@ -16,6 +17,8 @@ export type HostPageDef = {
   navId?: string;
   owner?: true;
   core?: true;
+  // space.page: 这页接管该 view 的群 (群只当推送与未读的载体), 新端不在聊天列表列它, 打开它改去插件空间
+  chatView?: ChatView;
 };
 
 export const HOST_PAGES = {
@@ -26,6 +29,7 @@ export const HOST_PAGES = {
   "res.term": { slot: "res.nav", path: "term", navId: "#term", owner: true },
   "res.docker": { slot: "res.nav", path: "docker", navId: "#docker", owner: true },
   "cloud-agent.space": { slot: "space.page" },
+  "mail.space": { slot: "space.page", chatView: "mail" },
   "dispatch.stats": { slot: "space.action" },
   "dispatch.fails": { slot: "space.action" },
   "receipt.stats": { slot: "space.action" },
@@ -34,5 +38,8 @@ export type HostPageId = keyof typeof HOST_PAGES;
 export const HOST_PAGE_IDS = Object.keys(HOST_PAGES) as HostPageId[];
 export const isHostPageId = (v: unknown): v is HostPageId => typeof v === "string" && Object.hasOwn(HOST_PAGES, v);
 export const hostPageDef = (h: HostPageId): HostPageDef => HOST_PAGES[h];
+/** 接管某 view 的群的原生页; 没有返回 undefined。 */
+export const hostOfChatView = (view: string | undefined): HostPageId | undefined =>
+  view ? HOST_PAGE_IDS.find((h) => (HOST_PAGES[h] as HostPageDef).chatView === view) : undefined;
 /** 某插槽能放的原生页 id (端上组件表按它 satisfies, 漏登记编译报错)。 */
 export type HostPageIn<S extends SlotId> = { [K in HostPageId]: (typeof HOST_PAGES)[K]["slot"] extends S ? K : never }[HostPageId];
