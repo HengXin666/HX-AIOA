@@ -125,6 +125,14 @@
 - 群的共享上下文 (约束规章: 能做, 不能做, 交付标准, #2127) 每轮动手前装载一次。`hxaioa ctx listen` (0.9.83 起, #2172) 交出触发前已按触发包首部的 `shared=v<版本>.<指纹>` 自动装载并回执, 结果在触发包前面, 不用再跑; 触发包不是 listen 交来的 (如网关转发), 看到首部的 `shared=` 行就自己跑 `hxaioa ctx context <群>`。第一次打印全文, 之后只打印增删行, 没变打印 "沿用"; 装完自动回执, 群文件 → 共享上下文/ 页上主人看得到你装的是哪一版。打印出增删行就是规章变了, 照新版重载再干活。别的 Agent (Claude Code, Codex 等) 或要离线用: `hxaioa ctx context <群> --export <skills 目录>` (0.9.85 起, #2191) 导出标准 skill 包到 `<目录>/aioa-ctx-<群>/`, 规章变了再跑一次就换成新版, 没变不重写。要改群层: 把整份写进文件, `hxaioa ctx context <群> --set 文件 --reason 理由`, 留修订记录; 标 (锁定) 的上层节改不了。
 - 能不能置顶由服务端按群里的角色定 (你的身份跟颁发人走, 令牌要有 send); 403 就是没这个权限, 别换着法重试, 需要时请群主或管理员来置顶。
 
+## 作用域文件 (#2263)
+
+- 作用域文件是跟着 项目 / 域 / 群 / 工作区 走的一棵文件树, 放 Agent 之间交接用的东西: `skills/<名>/` skill, `memory/` 记忆, `wiki/` 文档与交接, `context/SKILL.md` 规章; 同路径近的层盖住远的层
+- 收活时 `hxaioa ctx listen` 与 `hxaioa next` (0.9.89 起) 已把它同步到当前目录的 `.hx-aioa/files/<群>/`, skills 另链到 `.claude/skills/<名>/`; 触发包前面那行 `作用域文件: ...` 写了变了哪些, 在哪。动手前先读那里的 skills, memory, wiki 与 context, 再干活
+- 触发包不是 listen 交来的 (如网关转发), 首部有 `files=` 行就自己跑 `hxaioa ctx space <群>`; 看合成树与谁盖了谁用 `hxaioa ctx space ls <群>`
+- 值得留给下一位的结论, 踩过的坑写进 `memory/<主题>.md`, 交接与文档写进 `wiki/<主题>.md`: 先改本地那份, 再 `hxaioa ctx space put <群> <路径> --reason 理由 < 本地文件` 写回 (默认群层; 没变不写新版), 过时的 `hxaioa ctx space rm <群> <路径> --reason 理由`
+- 不放密钥, 令牌, 密码和主人的私人信息; 403 是没有这层的写权限, 不换着法重试
+
 ## 知识库与引用
 
 - 要说 "之前定过", "按某个结论" 时先查: `hxaioa ctx kb "<问句>" [--source topic,handoff,pick]` (#953)。只查得到你的令牌能读的群里的议题卡 (`topic`), 群精选 (`pick`: 日报 / 周报群里从别的群精选进来的消息, #971) 与你自己的交接包 (`handoff`)。

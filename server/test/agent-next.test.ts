@@ -33,6 +33,7 @@ function setup(agent: Partial<ChatAgent> = {}) {
     plugins,
     prompts: DEFAULT_BOOK,
     kernel: { get: () => undefined },
+    projects: { placeOf: () => null, projectOf: () => undefined },
     market: { sources: () => [] },
     sockets: { toAllClients() {}, toV1Clients() {}, toEach() {}, chatSockets: () => [] },
     presence: { polled() {}, sent() {} },
@@ -114,6 +115,7 @@ test("next: brief 只在版本不同时带全文, memory=1 带记忆", async () 
   const second = await call(a.core, a.who, "GET", `/api/v1/chat-agent/next?brief=${v}`);
   assert.equal(second.body.brief, undefined);
   assert.equal(second.body.briefVersion, v);
+  assert.deepEqual(second.body.files, { sha: "" }, "没有作用域文件时 files 戳为空串 (#2263)");
 });
 
 test("want 头与 skill 上报: 只在变化时写; 插件大号缺失提醒一次; 兼容期过后 next 409", async () => {

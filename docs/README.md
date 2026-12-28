@@ -12,6 +12,7 @@
 | [chat.md](api/chat.md) | 群资料, 群消息, 群里的 Agent, 引用转发, 收藏, HTML 卡片 |
 | [push-bot.md](api/push-bot.md) | 群推送机器人 (#718): 群里建一把只往本群发的令牌, 脚本与 GitHub Actions 直接 POST, 轮换与吊销, 切点 bot.send |
 | [ctx.md](api/ctx.md) | 外接令牌 (#266): 外部 Agent 查聊天上下文, 监听 @ 触发, 回帖; 令牌与过滤器管理 |
+| [space.md](api/space.md) | 作用域文件 (#2263): 跟着项目 / 域 / 群 / 工作区走的 skill, 记忆, 文档, 规章; 树, 正文, 历史, 写删, 切点 files.write.allow, 触发包戳 |
 | [topics.md](api/topics.md) | 议题 (#830): 群下的一级线程, 议题卡与改卡留痕, 人与外接令牌的接口, 触发包里的议题上下文, 切点 |
 | [prompts.md](api/prompts.md) | 提示词 (#313): 注册表, 变量与校验, 仅主账号的覆盖接口, prompts 帧, 怎么生效 |
 | [hxoa.md](api/hxoa.md) | hxoa 管理接口: 内置插件 `hengxin666.hxoa`, 按账号独享 (#97, #104, #200) |

@@ -131,7 +131,7 @@ json: `CtxMessages` = `{room, head, messages, cursor?, omitted?}`。`anchor` 是
 - `cursor`: 上次拿到的游标 (全局消息 seq), 首次用 `me.head`; 不给时等于当前 head (只等新的)。
 - `wait`: 最长挂起秒数, 0 到 55 (`CTX_MAX_WAIT_S`), 默认 55 (`CTX_DEFAULT_WAIT_S`, #2003 起, 原 25; `/ctx/stream` 的 `CTX_STREAM_DEFAULT_WAIT_S` 同值)。等的那段在 Worker (#1837): 空等一轮进主 DO 3 次 (首问, 开休眠 WS, 到点再问) 加一次关 WS, 所以默认挂满上限; 有触发马上回。Worker 连不上 DO 的 WS 时最多睡 25 秒 (`HELD_NO_WS_MS`) 就再问, 降级时不随 wait 拉长。客户端读超时要大于 wait (hxaioa 用 wait + 15 秒), 上限 55 给 CF 边缘 100 秒空闲限留余量。
 - 先找 `cursor` 之后最早的一条触发, 有就立刻返回; 没有就挂起到有新触发或超时 (挂在 Worker, 见上)。
-- 有触发: `CtxTriggerPacket` = `{trigger, chain, context, cursor, gap?}`, `cursor` 等于触发消息的 seq, 下一次用它继续 (一次只给一条, 循环调用拿完积压)。`chain` 是引用链, `context` 是该群触发前 30 条 (过滤后)。 群里写过共享上下文时多带 `shared: {rev, sha}` (#2172, 只读各层修订表头, 不读正文), `format=text` 在 `cursor=` (与 `repo=`) 之后多一行 `shared=v<rev>.<sha> 本群有共享上下文 (约束规章), 动手前装载: hxaioa ctx context <群>`; hxaioa 0.9.83 的 `ctx listen` 按它自动装载并回执。
+- 有触发: `CtxTriggerPacket` = `{trigger, chain, context, cursor, gap?}`, `cursor` 等于触发消息的 seq, 下一次用它继续 (一次只给一条, 循环调用拿完积压)。`chain` 是引用链, `context` 是该群触发前 30 条 (过滤后)。 群里写过共享上下文时多带 `shared: {rev, sha}` (#2172, 只读各层修订表头, 不读正文), `format=text` 在 `cursor=` (与 `repo=`) 之后多一行 `shared=v<rev>.<sha> 本群有共享上下文 (约束规章), 动手前装载: hxaioa ctx context <群>`; hxaioa 0.9.83 的 `ctx listen` 按它自动装载并回执。 群里有作用域文件 (#2263, 见 space.md) 时多带 `files: {sha}`, 文本包在 `shared=` 行后多一行 `files=<sha> ... hxaioa ctx space <群>`。
 - 超时: `CtxListenIdle` = `{idle: true, cursor}`, `cursor` 推进到当前 head。
 - `cursor` 之后的消息超过 2000 条: 只看最近 2000 条, 结果带 `gap: true`。
 - `format=text` 时触发包渲染成一段文本 (`cursor=` 行, `## 触发` / `## 引用链` / `## 前文`), 头里带 `X-Ctx-Cursor`, `X-Ctx-Room`, 断档时 `X-Ctx-Gap: 1`; 超时返回 204, 头里带 `X-Ctx-Cursor` (与 `X-Ctx-Gap`)。

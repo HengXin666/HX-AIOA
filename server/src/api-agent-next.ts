@@ -30,6 +30,7 @@ import { LEFT_MAX, advance, cursorOf, isHuman, parseEvery, pendingOf, sameCursor
 import { agentOfKey } from "./agent-sync";
 import { pushMention } from "./ctx/mention-status";
 import { briefOf, expiredOf, putAgent } from "./agent-want";
+import { treeSha } from "./space/service";
 import { agentByKey } from "./api-chats";
 import { notePoll, touchAgent } from "./api-presence";
 import { CODE_SKILL_EXPIRED, FLAG_ON, GET, POST, QUERY_BRIEF, QUERY_MEMORY, QUERY_START, QUERY_UPDATE } from "./constants";
@@ -97,6 +98,7 @@ async function next(c: ReqCtx): Promise<Response> {
     ...(fresh.trigger && replanDue(fresh.plan?.at, now, fresh.trigger.tz ?? PLAN_DEFAULT_TZ) ? { replan: true as const } : {}),
     ...(workspaces ? { workspaces } : {}),
     ...(refill ? { refill } : {}),
+    files: { sha: treeSha(c.core, channel) },
   };
   return json(body);
 }

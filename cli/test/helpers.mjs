@@ -67,11 +67,11 @@ export function home(cfg = {}) {
 
 export const readJsonFile = (path) => JSON.parse(readFileSync(path, "utf8"));
 
-/** 跑命令行, 返回 { code, stdout, stderr }; stdin 给了就写进标准输入。 */
-export function run(dir, server, args, env = {}, stdin) {
+/** 跑命令行, 返回 { code, stdout, stderr }; stdin 给了就写进标准输入; cwd 是子进程的当前目录。 */
+export function run(dir, server, args, env = {}, stdin, cwd) {
   return new Promise((resolve) => {
     const e = { ...process.env, HXAIOA_HOME: dir, AIOA_SERVER: server, AIOA_KEY: "k-test", HXAIOA_NO_SELF_UPDATE: "1", HXAIOA_HXOA: "", ...env };
-    const c = execFile(process.execPath, [MAIN, ...args], { env: e, timeout: 30_000 }, (err, stdout, stderr) => {
+    const c = execFile(process.execPath, [MAIN, ...args], { env: e, timeout: 30_000, ...(cwd ? { cwd } : {}) }, (err, stdout, stderr) => {
       resolve({ code: err ? (err.code ?? 1) : 0, stdout, stderr });
     });
     if (stdin !== undefined) c.stdin.end(stdin);
