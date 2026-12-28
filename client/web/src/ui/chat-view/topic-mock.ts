@@ -48,6 +48,21 @@ export function topicScenario({ ev, ch, now, me, lin, xm, helper, fresh }: { ev:
     ev(helper, "原因: Service Worker 缓存了旧 index.html, 新版资源 404。已更新议题卡, 接着提修复 PR。", 1.2, { topic: open.id }),
     ev(me, "修的时候顺手把 SW 的版本号改成跟构建号走", 0.4, { topic: open.id }),
   ];
+  // &ins (#29821): 助手那条是回合卡, 我那句补充插进了卡 (note.ins 指向它): 议题页只在卡里画一次, 原位不留
+  if (q.has("ins")) {
+    const [, reply, sup] = inside as [unknown, { ts: number; data: Record<string, unknown> }, { seq: number; ts: number; title?: string }];
+    const text = "修的时候顺手把 SW 的版本号改成跟构建号走";
+    const card = {
+      state: "going",
+      face: { title: "查登录页白屏的原因并提修复 PR", state: { label: "工作中", tone: "primary" }, series: 1, at: reply.ts, upd: now - 0.2 * MIN, live: "正在执行 git push", liveAt: now - 0.1 * MIN, facts: [{ label: "文字", value: "1 段" }] },
+      parts: [
+        { type: "markdown", text: "原因: Service Worker 缓存了旧 index.html, 新版资源 404。已更新议题卡, 接着提修复 PR。", at: reply.ts },
+        { type: "note", tone: "info", text, ins: sup.seq, by: "HX", uid: "u1", at: sup.ts },
+      ],
+    };
+    Object.assign(reply, { source: { ...helper, mode: "bridge" }, data: { ...reply.data, card } });
+    Object.assign(sup, { mentions: [helper.id] });
+  }
   const after = ev(lin, "收到, 我晚点看", 0.8);
   const end = ev(lin, "结论: 构建变慢一分钟", 0.6, { dedupeKey: topicEndKey(done.id), data: { title: "结论: 构建变慢一分钟", severity: "info", topic: done } });
   Object.assign(doneCard, { seq: ev(xm, "", 0.6).seq, ts: end.ts });

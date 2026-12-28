@@ -1,4 +1,4 @@
-import { CTX_SOURCE_TYPE, TOPIC_TAG_MAX, TOPIC_TAG_PRESETS, TOPIC_TEXT_MAX, TOPIC_TITLE_MAX, topicTagOf, type CtxChatBot, type Topic, type TopicAgentRelease, type TopicEdit, type TopicPatch } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, convsInCard, TOPIC_TAG_MAX, TOPIC_TAG_PRESETS, TOPIC_TEXT_MAX, TOPIC_TITLE_MAX, topicTagOf, type CtxChatBot, type Topic, type TopicAgentRelease, type TopicEdit, type TopicPatch } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Textarea } from "@hx/ui/ui/textarea";
@@ -107,9 +107,13 @@ export function TopicView({ channel, id, focus }: { channel: string; id: number;
   const pinOpen = useTopicPinOpen();
   const pres = usePresence(channel);
   const bots = useChatBots(channel);
-  // 只 @ 一个 Agent 的那条收进它的回合卡卡顶 (#28146, 切点 ui.chat.message.fold-into-card, 同群流): 不再单画
-  const asks = useMemo(() => threadConvs(msgs, me?.id, bots).asks, [msgs, me?.id, bots]);
-  const shown = useMemo(() => msgs.filter((m) => ![...asks.values()].includes(m.seq)), [msgs, asks]);
+  // 只 @ 一个 Agent 的那条收进它的回合卡卡顶 (#28146), 插进回合卡的补充只在卡里 (#29821); 切点 ui.chat.message.fold-into-card, 同群流: 不再单画
+  const convs = useMemo(() => threadConvs(msgs, me?.id, bots), [msgs, me?.id, bots]);
+  const asks = convs.asks;
+  const shown = useMemo(() => {
+    const inCard = convsInCard(convs);
+    return msgs.filter((m) => !inCard.has(m.seq));
+  }, [msgs, convs]);
   const bySeq = useMemo(() => new Map(msgs.map((m) => [m.seq, m])), [msgs]);
   const myId = me ? `user:${me.id}` : "";
   const people = t ? topicPeople(t, []) : [];

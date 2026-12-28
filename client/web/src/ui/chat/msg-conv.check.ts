@@ -1,5 +1,5 @@
 // 内联对话自测 (#861, 切点 ui.chat.message.fold-into-card / ui.message.card.fold): node --import tsx client/web/src/ui/chat/msg-conv.check.ts; 与安卓 MsgConvTest 读同一份样例
-import { chainAgent, chatConvs, rootReplyLine, convFold, parseMsgCard, threadBlock, threadFoldLine, turnAsks, turnMoved, type BridgeThread, type ChainMsg, type ConvMsg } from "@hx-aioa/protocol";
+import { chainAgent, chatConvs, convsInCard, rootReplyLine, convFold, parseMsgCard, threadBlock, threadFoldLine, turnAsks, turnMoved, type BridgeThread, type ChainMsg, type ConvMsg } from "@hx-aioa/protocol";
 import FX from "../../../../../protocol/fixtures/msg-card/convs.json";
 import MULTI from "../../../../../protocol/fixtures/msg-card/thread-multi.json";
 import ORDER from "../../../../../protocol/fixtures/msg-card/order.json";
@@ -71,6 +71,7 @@ for (const c of MOVED as unknown as { name: string; msgs: ConvMsg[]; moved: [num
   assert.deepEqual([...r.moved], c.moved, `${c.name}: chatConvs 带上`);
   assert.deepEqual([...r.hidden].sort((a, b) => a - b), c.hidden, `${c.name}: 原位不留`);
   for (const s of r.moved.keys()) assert.ok(!r.roots.has(s), `${c.name}: 移进卡的那条不画已回复`);
+  for (const [s] of c.moved) assert.ok(convsInCard(r).has(s), `${c.name}: 议题页也不单画`);
   n++;
 }
 assert.equal(rootReplyLine("Hark", 3, false), "已回复 3 条", "根上只 @ 一个");
