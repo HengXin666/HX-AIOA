@@ -56,6 +56,15 @@ export function chainOf(spans: Span[], tail = CF_CHAIN_TAIL_MS): Calc {
   return { modelMs, gaps, solo, soloCls, restMs };
 }
 
+/** 两份小时桶的链式字段相加 (各实例各算, 覆盖不重叠): chainMs, gaps, solo, 以及四类独撑 soloCls 与剩余醒时 restMs (#23241)。 */
+export function addChain(o: CfSqlHour, h: CfSqlHour): void {
+  if (h.chainMs !== undefined) o.chainMs = (o.chainMs ?? 0) + h.chainMs;
+  if (h.gaps) o.gaps = h.gaps.map((n, i) => n + (o.gaps?.[i] ?? 0));
+  for (const [k, n] of Object.entries(h.solo ?? {})) (o.solo ??= {})[k] = (o.solo[k] ?? 0) + n;
+  if (h.restMs !== undefined) o.restMs = (o.restMs ?? 0) + h.restMs;
+  for (const [k, n] of Object.entries(h.soloCls ?? {})) (o.soloCls ??= {})[k] = (o.soloCls[k] ?? 0) + n;
+}
+
 /** 一个实例按小时攒入口区间; into 把这次与上次算的差并进小时桶 (跨实例相加, 实例之间隔着休眠, 覆盖不重叠)。 */
 export class ChainTally {
   private readonly spans = new Map<number, Span[]>();

@@ -1,4 +1,5 @@
 import type { CfCover, CfCoverHour, CfCoverPart, CfExplain, CfExplainHour, CfObjectStatus, CfObjectUse, CfRW, CfSqlHour, CfSqlPart, CfSqlReport } from "@hx-aioa/protocol";
+import { addChain } from "../sql-meter-chain";
 import { backBy, tapeBack, waeQuery } from "../sql-meter-tape";
 import { gql } from "../api-cf";
 import { rest } from "../api-cf-storage";
@@ -131,12 +132,8 @@ export function mergeHours(a: CfSqlHour[], b: CfSqlHour[]): CfSqlHour[] {
     for (const [k, n] of Object.entries(h.keep ?? {})) (o.keep ??= {})[k] = (o.keep[k] ?? 0) + n;
     for (const [k, n] of Object.entries(h.hold ?? {})) (o.hold ??= {})[k] = (o.hold[k] ?? 0) + n;
     for (const [k, n] of Object.entries(h.holdSite ?? {})) (o.holdSite ??= {})[k] = (o.holdSite[k] ?? 0) + n;
-    // 链式空档 (#1800): 各实例各算, 直接相加
-    if (h.chainMs !== undefined) o.chainMs = (o.chainMs ?? 0) + h.chainMs;
-    if (h.gaps) o.gaps = h.gaps.map((n, i) => n + (o.gaps?.[i] ?? 0));
-    for (const [k, n] of Object.entries(h.solo ?? {})) (o.solo ??= {})[k] = (o.solo[k] ?? 0) + n;
-    if (h.restMs !== undefined) o.restMs = (o.restMs ?? 0) + h.restMs;
-    for (const [k, n] of Object.entries(h.soloCls ?? {})) (o.soloCls ??= {})[k] = (o.soloCls[k] ?? 0) + n;
+    // 链式空档 (#1800) 与成批移出账 (#23241): 各实例各算, 直接相加
+    addChain(o, h);
     for (const [k, x] of Object.entries(h.act ?? {})) {
       const a = ((o.act ??= {})[k] ??= { ms: 0, c: 0, e: 0 });
       a.ms += x.ms;
