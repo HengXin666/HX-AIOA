@@ -90,7 +90,7 @@ function Root({ meta, who, ws, last }: { meta: ChatMeta; who: InfoWho; ws?: Chat
   const rows = new Set(infoRows(who));
   const bots = useChatBots(ch);
   const polls = useChatPolls(ch)?.length ?? 0;
-  const { files, photos } = useGroupFiles(ch);
+  const { photos } = useGroupFiles(ch);
   const go = (p: Page) => infoHref(ch, p);
   const notice = noticeSummary(meta.notice);
   const repo = chatRepo(meta);
@@ -114,7 +114,8 @@ function Root({ meta, who, ws, last }: { meta: ChatMeta; who: InfoWho; ws?: Chat
       ])}
       {group("聊天记录", <MessageSquareText />, [
         rows.has("search") && <KitRow size="sm" lines={1} key="search" title="查找聊天记录" sub="按关键词找本群的消息与文件" href={go("search")} />,
-        rows.has("files") && <KitRow size="sm" lines={1} key="files" title="群文件" value={<span className="text-sm text-muted-foreground tabular-nums">{files.length}</span>} href={go("files")} />,
+        // 文件 (#2263): 作用域文件与聊天附件; 进页才取树, 这里不多一次请求
+        rows.has("files") && <KitRow size="sm" lines={1} key="files" title={INFO_TITLE.files} sub="Agent 交接用的 skill, 记忆, 文档, 规章与聊天附件" href={go("files")} />,
         // 群相册是群文件下的次级入口 (#691, 切点 ui.chat.info.album.entry): 不加次行与图标, 只给张数
         rows.has("album") && <KitRow size="sm" lines={1} key="album" attrs={{ "data-point": POINT_INFO_ALBUM_ENTRY }} title={INFO_TITLE.album} value={<span className="text-sm text-muted-foreground tabular-nums">{photos.length}</span>} href={go("album")} />,
         rows.has("invite") && !rows.has("members") && <KitRow size="sm" lines={1} key="invite" title="邀请成员" href={go("invite")} />,
@@ -152,7 +153,7 @@ function Sub({ page, meta, who }: { page: Page; meta: ChatMeta; who: InfoWho }) 
     case "invite":
       return <InvitePage channel={meta.channel} />;
     case "files":
-      return <FilesPage channel={meta.channel} context={infoRows(who).includes("context")} />;
+      return <FilesPage channel={meta.channel} context={infoRows(who).includes("context")} owner={who.accountOwner} />;
     case "album":
       return <AlbumPage channel={meta.channel} />;
     case "search":

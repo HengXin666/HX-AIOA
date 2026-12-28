@@ -1,0 +1,80 @@
+// 作用域文件页的纯逻辑自测: node --import tsx client/web/src/ui/chat/info/space-model.check.ts (不进应用包)
+import { filesCompose, type FileEntry, type FileLevel } from "@hx-aioa/protocol";
+import { groupRows, newFilePath, parseSpaceUrl, rowEditable, rowsOf, shadowText, spaceSearch, writableLevels } from "./space-model";
+
+let n = 0;
+function ok(cond: unknown, what: string): void {
+  n++;
+  if (!cond) throw new Error(`失败: ${what}`);
+}
+
+const by = { id: "u", name: "恒心" };
+const e = (level: FileLevel, path: string, kind: FileEntry["kind"]): FileEntry => ({
+  level,
+  scope: `${level}:x`,
+  path,
+  kind,
+  rev: 1,
+  sha: `${level}-${path}`,
+  size: 10,
+  by,
+  at: 1,
+});
+const entries = [e("project", "skills/review/SKILL.md", "skill"), e("room", "skills/review/SKILL.md", "skill"), e("project", "wiki/规范.md", "wiki"), e("room", "memory/交接.md", "memory"), e("domain", "context/SKILL.md", "context")];
+const files = filesCompose(entries, (x) => x.level === "room");
+const layers = [
+  { level: "project" as const, scope: "project:p", count: 2 },
+  { level: "domain" as const, scope: "domain:d", count: 1 },
+  { level: "room" as const, scope: "room:1", count: 2 },
+  { level: "workspace" as const, scope: "workspace:w", count: 0 },
+];
+
+const all = rowsOf(files, "all");
+ok(all.length === 4, "合成: 同路径只留一份");
+const skill = all.find((r) => r.path.startsWith("skills/"))!;
+ok(skill.level === "room" && shadowText(skill) === "盖住 项目层", "本群的 skill 盖住项目层");
+ok(
+  groupRows(all)
+    .map((g) => g.label)
+    .join() === "Skill,记忆,文档,规章",
+  "按种类分组, 顺序固定",
+);
+
+const proj = rowsOf(files, "project");
+ok(proj.length === 2, "项目层: 自己生效的一份加被盖住的一份");
+const covered = proj.find((r) => r.coveredBy)!;
+ok(covered.path === "skills/review/SKILL.md" && shadowText(covered) === "被 本群层 盖住" && !covered.entry, "被盖住的远层只知道路径");
+ok(rowsOf(files, "workspace").length === 0, "空层没有行");
+
+ok(writableLevels({ layers, files }, false).join() === "room", "成员只能写本群层");
+ok(writableLevels({ layers, files }, true).join() === "project,domain,room,workspace", "主人能写本群所在的每层");
+ok(!rowEditable(covered, ["room"]) && rowEditable(covered, ["project", "room"]), "被盖住的远层按我能不能写那层");
+ok(
+  !rowEditable(
+    all.find((r) => r.kind === "context")!,
+    ["domain"],
+  ),
+  "规章走共享上下文子页, 不在这里改",
+);
+
+ok(newFilePath("memory", "交接 记录") === null, "名字带空格不合法");
+ok(newFilePath("memory", "交接") === "memory/交接.md", "记忆补 .md");
+ok(newFilePath("skill", "review") === "skills/review/SKILL.md", "skill 一个目录一个 SKILL.md");
+ok(newFilePath("skill", "a/b") === null, "skill 名不带斜杠");
+ok(newFilePath("wiki", "设计/接口") === "wiki/设计/接口.md", "文档可带子目录");
+ok(newFilePath("wiki", "../x") === null, "不许 ..");
+
+const s = parseSpaceUrl("?slv=project&sfl=room&sfp=memory%2F%E4%BA%A4%E6%8E%A5.md&sm=edit&x=1");
+ok(s.tab === "project" && s.open?.path === "memory/交接.md" && s.mode === "edit" && s.view === "space", "地址读回视图状态");
+ok(parseSpaceUrl("?slv=bad&sm=zz").tab === "all" && parseSpaceUrl("?sm=zz").mode === null, "认不得的值回默认");
+ok(
+  spaceSearch("?x=1&sv=chat", {
+    view: "space",
+    tab: "all",
+    open: null,
+    mode: null,
+  }) === "?x=1",
+  "默认值不写进地址, 别的参数留着",
+);
+
+console.log(`space-model: ${n} 项通过`);

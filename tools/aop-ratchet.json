@@ -898,6 +898,8 @@
     "client/web/src/ui/overview/Ledger.tsx": "ui.overview.ledger",
     "client/web/src/ui/overview/ledger-sample.ts": "写死: #2259 落实总账截图入口的样例数据, 不进行为路径",
     "client/web/src/ui/overview/ledger.harness.tsx": "写死: #2259 ?mock=ledger 截图入口, 生产包里剔除",
+    "client/web/src/core/space.ts": "ui.chat.info.files",
+    "client/web/src/ui/chat/info/space-model.ts": "ui.chat.info.files",
     "server/src/plugins/todo-topic.ts": "todo.topic.follow",
     "server/src/plugins/todo-ctx-read.ts": "op.read.todos.run",
     "cli/src/ctx-todos.mjs": "op.read.todos.run",
