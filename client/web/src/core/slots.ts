@@ -27,6 +27,9 @@ function loadMounts(rev: number): Load {
   return l;
 }
 
+/** 组件外 (提醒判定) 用的最近一次挂载清单, 还没取到是空。 */
+export const knownMounts = (slot: SlotId): MountItem[] => (slotReady(slot) ? (last?.v ?? []).filter((m) => m.slot === slot) : []);
+
 /** 本账号全部挂载声明与是否已取到 (取失败当没有, 不挡页面)。 */
 export function useAllMounts(): { all: MountItem[]; ready: boolean } {
   const [rev] = usePluginRev();

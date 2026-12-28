@@ -1,11 +1,11 @@
-import { METRO_GLANCE_VIEW, METRO_PLUGIN, METRO_VIEW, PATH_METRO_PLAN, PATH_METRO_POSITION, PATH_METRO_TRIP, PATH_METRO_TRIP_AUTO, PATH_METRO_TRIP_STOP, type MetroFix, type MetroTripStart } from "@hx-aioa/protocol";
+import { METRO_GLANCE_VIEW, METRO_PLUGIN, METRO_SENSE_CALL, METRO_VIEW, PATH_METRO_PLAN, PATH_METRO_POSITION, PATH_METRO_TRIP, PATH_METRO_TRIP_AUTO, PATH_METRO_TRIP_STOP, type MetroFix, type MetroTripStart } from "@hx-aioa/protocol";
 import manifest from "../../../plugins/hengxin666.metro/plugin.json";
 import { CODE_BAD_REQUEST, DELETE, GET, POST } from "../constants";
 import { ROOM, route, type ReqCtx } from "../core";
 import { ApiFail, json, readJson } from "../http";
 import { dataAcctOf } from "../plugins/who";
 import { defineServerPlugin, type PluginRoute } from "../plugins/sdk/types";
-import { METRO_SHARE_LIVE, METRO_SHARE_TITLE, METRO_SHARE_TRIP, TIMER } from "./constants";
+import { METRO_CALL, METRO_SHARE_LIVE, METRO_SHARE_TITLE, METRO_SHARE_TRIP, TIMER } from "./constants";
 import { MetroService } from "./service";
 import { MetroStore } from "./store";
 import { clock, leaveAt } from "./trips";
@@ -72,7 +72,7 @@ export const metroPlugin = defineServerPlugin({
     title: (_svc, _owner, type, rid) => (type === METRO_SHARE_TRIP && rid === METRO_SHARE_LIVE ? METRO_SHARE_TITLE : null),
   },
   views: {
-    [METRO_VIEW]: { render: (svc, uid) => renderPage(svc, uid), act: (svc, uid, call, args) => actPage(svc, uid, call, args) },
+    [METRO_VIEW]: { render: (svc, uid) => renderPage(svc, uid), act: (svc, uid, call, args) => actPage(svc, uid, call, args), calls: [...Object.values(METRO_CALL), METRO_SENSE_CALL] },
     [METRO_GLANCE_VIEW]: { render: (svc, uid) => renderGlance(svc, uid) },
   },
   // 停用时停掉进行中的行程与定时; 启用 (含升级后放行) 时按常用路线补上手机感知的围栏

@@ -11,7 +11,7 @@ import { SenseStore } from "../sense-store";
 import type { BoundAdvice, GrantPoint } from "../../ctx/grant-points";
 import type { AopAcct } from "../../aop/types";
 import { meterOf } from "../../sql-meter";
-import type { PDataHooks, PluginContext, PluginRoute, PushJob, ServerPluginDef, ServiceOf, ViewArgs, ViewAt, ViewClient } from "./types";
+import { actOf, type PDataHooks, type PluginContext, type PluginRoute, type PushJob, type ServerPluginDef, type ServiceOf, type ViewArgs, type ViewAt, type ViewClient } from "./types";
 import { pluginTablePrefix } from "./table";
 
 type Defs = Record<string, ServerPluginDef<any>>;
@@ -222,10 +222,9 @@ export class PluginHost<D extends Defs> {
     return this.defs[plugin]!.actions![name]!(this.get(plugin), uid, args, req, this.ctx(plugin));
   }
 
-  /** 界面上的动作: 插件没写 act 或既没回新界面也没回 patch, 就重画当前界面; 客户端没声明认得 patch (旧端) 时 patch 也换成整份界面。 */
+  /** 界面上的动作: 界面 calls 里没列的直接 400 (#2272); 插件既没回新界面也没回 patch 就重画; 客户端没声明认得 patch (旧端) 时 patch 也换成整份界面。 */
   async act(plugin: string, view: string, uid: string, call: string, args: ViewArgs, at?: ViewAt, client?: ViewClient): Promise<ViewReply> {
-    const def = this.defs[plugin]!.views![view]!;
-    const r = (await def.act?.(this.get(plugin), uid, call, args, this.ctx(plugin), at, client)) ?? {};
+    const r = (await actOf(this.defs[plugin]!.views![view]!, call)(this.get(plugin), uid, call, args, this.ctx(plugin), at, client)) ?? {};
     return r.view ? { ...r, view: this.polled(plugin, view, r.view) } : r.patch && client?.patch ? r : { ...r, patch: undefined, view: await this.view(plugin, view, uid, at, client) };
   }
 

@@ -17,7 +17,7 @@ function world(every: number, budget?: unknown, shipped?: unknown) {
     id: ID,
     ...(shipped ? { manifest: { budget: shipped } } : {}),
     create: () => ({}),
-    views: { [VIEW]: { render: () => ui.view([ui.text("x")], { refresh: { data: true, everySec: every } }), act: () => ({ view: ui.view([ui.text("y")], { refresh: { everySec: every } }) }) } },
+    views: { [VIEW]: { render: () => ui.view([ui.text("x")], { refresh: { data: true, everySec: every } }), act: () => ({ view: ui.view([ui.text("y")], { refresh: { everySec: every } }) }), calls: ["x"] } },
   };
   return hub({ [ID]: def }, [row(ID, { ...VIEWS, ...(budget ? { budget } : {}) })], { [OWNER]: [ID] });
 }

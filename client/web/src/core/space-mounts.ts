@@ -1,4 +1,4 @@
-import { HOST_PAGES, isHostPageId, widgetSpaceOf, type MountDecl } from "@hx-aioa/protocol";
+import { HOST_PAGES, hostOfChatView, isHostPageId, widgetSpaceOf, type MountDecl } from "@hx-aioa/protocol";
 
 // 插件空间整页与页头动作 (#1359, 切点 ui.space.page / ui.space.action): 只认插件自己空间 (widgets:<插件>) 上的挂载, 不认插件 id
 type M = Pick<MountDecl, "id" | "slot" | "view" | "host" | "order"> & { plugin: string };
@@ -18,4 +18,10 @@ export function spaceActionsOf<T extends M>(spaceId: string, mounts: readonly T[
     .filter((m) => m.slot === "space.action" && mine(spaceId, m) && fits(m))
     .sort(byOrder)
     .filter((m) => !m.host || (!seen.has(m.host) && !!seen.add(m.host)));
+}
+
+/** 接管这类群的插件 (#2284: 它在自己空间整页挂了带 chatView 的原生页, 如邮件群); 没有就照常当群。 */
+export function carrierOf(view: string | undefined, mounts: readonly M[]): string | undefined {
+  const host = hostOfChatView(view);
+  return host ? mounts.find((m) => m.slot === "space.page" && m.host === host && fits(m))?.plugin : undefined;
 }

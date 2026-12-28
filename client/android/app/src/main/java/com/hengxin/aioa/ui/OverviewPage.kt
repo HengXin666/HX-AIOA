@@ -66,6 +66,7 @@ fun OverviewPage(chat: ChatModel, openGithub: () -> Unit, open: (Tab) -> Unit) {
     val state = layerState(chat.online, feed.loaded, feed.updatedAt)
     var detail by remember { mutableStateOf<Envelope?>(null) }
     val mails = com.hengxin.aioa.ui.chat.rememberMailState()
+    val mounts = rememberAllMounts()
     detail?.let { ev ->
         // 邮件: 直接用邮件详情打开这一封, 不进群 (不动群里其它消息的已读); 其它: 预览, 可去所在的群定位到它
         val mail = remember(ev.id) { ev.mailItem(mails.api) }
@@ -78,6 +79,11 @@ fun OverviewPage(chat: ChatModel, openGithub: () -> Unit, open: (Tab) -> Unit) {
     if (picked != null && com.hengxin.aioa.ui.cloudagent.isCloudAgentSpace(picked)) return Column(Modifier.fillMaxSize()) {
         if (!LocalShellBar.current) BoardChips(chat, spaces, board, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         com.hengxin.aioa.ui.cloudagent.CloudAgentBoard(Modifier.weight(1f))
+    }
+    // 邮件插件空间整页 (#2284): 邮件视图自己管滚动和返回
+    if (picked != null && hostPageOf(picked, mounts) == HOST_MAIL_SPACE) return Column(Modifier.fillMaxSize()) {
+        if (!LocalShellBar.current) BoardChips(chat, spaces, board, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        com.hengxin.aioa.ui.chat.MailSpace(chat.groups, Modifier.weight(1f))
     }
     PageColumn("总览") {
         if (!feed.v1) Status(chat.online, chat.metrics.probes.size, feed.v1)

@@ -71,6 +71,9 @@ import com.hengxin.aioa.ui.ListEntry
 import com.hengxin.aioa.ui.chat.GroupAvatar
 import com.hengxin.aioa.ui.chat.rememberSelfPhoto
 import com.hengxin.aioa.ui.listTime
+import com.hengxin.aioa.ui.carriedChannels
+import com.hengxin.aioa.ui.listedRows
+import com.hengxin.aioa.ui.rememberAllMounts
 import com.hengxin.aioa.ui.settings.SettingsPage
 import kotlinx.coroutines.delay
 
@@ -116,7 +119,9 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
     val project = view.landing(last)
     val clock = produceState(System.currentTimeMillis()) { while (true) { delay(TICK_MS); value = System.currentTimeMillis() } }
     val live: (String) -> String? = remember(g, chat) { { key -> if (chat.online && g.presence.has(key)) g.presence.line(key, clock.value) else null } }
-    val rows = g.rows()
+    // 插件空间接管了的群 (#2284, 如邮件群) 不列
+    val mounts = rememberAllMounts()
+    val rows = listedRows(g.rows(), mounts)
     val scoped = rows.filter { view.inScope(project, it.key) }
     val entered = view.project(project)?.takeIf { it.id != DM_PROJECT_ID }
     val pinned = if (entered == null) scoped.filter { it.pinned }.sortedByDescending { it.order } else emptyList()
@@ -160,7 +165,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
                     if (pinsOpen) pinned.forEachIndexed { i, r -> item(key = r.key) { Box(Modifier.animateItem(liuliToggle(), liuliToggle(), liuliToggle())) { conv(r, i, pinPos(i, pinned.size)) } } }
                 }
                 if (entered != null) {
-                    projectSections(entered, rows.associateBy { it.key }, g.directory.metas, closedDomains, { d ->
+                    projectSections(entered, rows.associateBy { it.key }, g.directory.metas, closedDomains, carriedChannels(g.directory.metas.values, mounts), { d ->
                         closedDomains = if (d in closedDomains) closedDomains - d else closedDomains + d
                     }, conv) { d ->
                         val chats = entered.chats.filter { it.domain == d.id }.map { it.channel }

@@ -43,6 +43,7 @@ function world(bad = false) {
           if (call === "patch") return { toast: "换了", patch: [ui.patch("line", ui.text("新"))] };
           return call === "toast" ? { toast: "好了" } : undefined;
         },
+        calls: ["send", "toast", "bad", "x", "ep.*"],
       },
     },
   };
@@ -99,6 +100,27 @@ test("动作: 表单值与动作参数一起交给插件 (参数优先), 没回�
   assert.equal((await call(w.core, owner, "POST", VIEW, { call: "bad" })).status, 500);
   assert.equal((await call(w.core, owner, "POST", VIEW, { call: "" })).status, 400);
   assert.equal((await call(w.core, owner, "POST", VIEW, { call: "x", form: { o: { a: 1 } } })).status, 400, "表单值只能是标量");
+});
+
+test("动作契约 (#2272): 界面 calls 里没列的动作回 400 带中文原因, 不进插件也不重画; 前缀一族照收", async () => {
+  const w = world();
+  const r = await call(w.core, owner, "POST", VIEW, { call: "nope" });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.error, "这个按钮的动作没有实现: nope");
+  assert.equal(w.seen.length, 0, "没声明的动作不交给插件");
+  const ep = await call(w.core, owner, "POST", VIEW, { call: "ep.mark", args: { ep: 3 } });
+  assert.equal(ep.status, 200);
+  assert.deepEqual(w.seen[0], { uid: OWNER, call: "ep.mark", args: { ep: 3 } });
+  assert.equal((await call(w.core, owner, "POST", VIEW, { call: "ep" })).status, 400, "前缀一族不含前缀本身");
+  assert.equal((await call(w.core, owner, "POST", VIEW, { call: "epx" })).status, 400);
+});
+
+test("动作契约: 不写 act 的界面不收任何动作, 单独一个 * 不算全收", async () => {
+  const bare = (views: Record<string, unknown>) => hub({ [ID]: { id: ID, create: () => ({}), views } }, [row(ID, VIEWS)], { [OWNER]: [ID] });
+  const none = bare({ [VIEW]: { render: () => ui.view([ui.text("x")]) } });
+  assert.equal((await call(none.core, owner, "POST", VIEW, { call: "send" })).status, 400);
+  const star = bare({ [VIEW]: { render: () => ui.view([ui.text("x")]), act: () => ({ toast: "收了" }), calls: ["*"] } });
+  assert.equal((await call(star.core, owner, "POST", VIEW, { call: "send" })).status, 400);
 });
 
 test("存量工作台: 插件界面声明 legacy 后, 旧组件类型按这个界面显示", () => {

@@ -5,6 +5,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.hengxin.aioa.kit.Space
+import com.hengxin.aioa.ui.chat.ChatMeta
+import com.hengxin.aioa.ui.chat.VIEW_MAIL
 import com.hengxin.aioa.ui.drive.DriveGate
 import com.hengxin.aioa.ui.pview.PluginMounts
 import com.hengxin.aioa.ui.pview.SLOT_RES_NAV
@@ -20,6 +22,7 @@ const val HOST_RES_DRIVE = "res.drive"
 const val HOST_RES_TERM = "res.term"
 const val HOST_RES_DOCKER = "res.docker"
 const val HOST_CLOUD_AGENT_SPACE = "cloud-agent.space"
+const val HOST_MAIL_SPACE = "mail.space"
 const val HOST_DISPATCH_STATS = "dispatch.stats"
 const val HOST_DISPATCH_FAILS = "dispatch.fails"
 const val HOST_RECEIPT_STATS = "receipt.stats"
@@ -29,10 +32,12 @@ private const val PLUGIN_SPACE_PREFIX = "widgets:"
 /** 原生页 id -> 插槽; CF 额度是宿主 core 条目, 插件声明了也不认。 */
 val HOST_PAGES: Map<String, String> = mapOf(
     HOST_RES_HOSTS to SLOT_RES_NAV, HOST_RES_CF to SLOT_RES_NAV, HOST_RES_GH to SLOT_RES_NAV, HOST_RES_DRIVE to SLOT_RES_NAV,
-    HOST_RES_TERM to SLOT_RES_NAV, HOST_RES_DOCKER to SLOT_RES_NAV, HOST_CLOUD_AGENT_SPACE to SLOT_SPACE_PAGE,
+    HOST_RES_TERM to SLOT_RES_NAV, HOST_RES_DOCKER to SLOT_RES_NAV, HOST_CLOUD_AGENT_SPACE to SLOT_SPACE_PAGE, HOST_MAIL_SPACE to SLOT_SPACE_PAGE,
     HOST_DISPATCH_STATS to SLOT_SPACE_ACTION, HOST_DISPATCH_FAILS to SLOT_SPACE_ACTION, HOST_RECEIPT_STATS to SLOT_SPACE_ACTION,
 )
 val HOST_CORE: Set<String> = setOf(HOST_RES_CF)
+/** 整页接管某 view 的群的原生页 (#2284, protocol chatView): 群只当推送与未读的载体, 不进群列表, 打开它改去插件空间。 */
+val HOST_CHAT_VIEWS: Map<String, String> = mapOf(HOST_MAIL_SPACE to VIEW_MAIL)
 
 private fun valid(m: SlotMount) = m.host != null && HOST_PAGES[m.host] == m.slot && m.host !in HOST_CORE
 
@@ -49,6 +54,18 @@ fun hostPageOf(space: Space, all: List<SlotMount>): String? =
 /** 空间页头动作挂的原生页, 按 order 排, 同一原生页只留一个。 */
 fun hostActionsOf(spaceId: String, all: List<SlotMount>): List<SlotMount> =
     all.filter { it.slot == SLOT_SPACE_ACTION && valid(it) && widgetSpaceOf(it.plugin) == spaceId }.sortedWith(compareBy({ it.order }, { it.id })).distinctBy { it.host }
+
+/** 接管这类群的插件 (它在自己空间整页挂了 HOST_CHAT_VIEWS 里的原生页); 没有就照常当群。 */
+fun carrierOf(view: String?, all: List<SlotMount>): String? {
+    val host = HOST_CHAT_VIEWS.entries.firstOrNull { it.value == view }?.key ?: return null
+    return all.firstOrNull { it.slot == SLOT_SPACE_PAGE && it.host == host && valid(it) }?.plugin
+}
+
+/** 插件空间接管了的群 (群列表不列)。 */
+fun carriedChannels(metas: Collection<ChatMeta>, all: List<SlotMount>): Set<String> = metas.filter { carrierOf(it.view, all) != null }.map { it.channel }.toSet()
+
+/** 群列表要列的行: 去掉插件空间接管了的群。 */
+fun listedRows(rows: List<GroupRowData>, all: List<SlotMount>): List<GroupRowData> = rows.filter { carrierOf(it.meta?.view, all) == null }
 
 /** 挂载清单 (跟着插件启用停用变)。 */
 @Composable

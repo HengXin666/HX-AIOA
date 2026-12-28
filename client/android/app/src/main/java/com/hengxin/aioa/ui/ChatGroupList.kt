@@ -56,7 +56,8 @@ fun GroupList(model: ChatModel) {
     LaunchedEffect(g.pendingNewGroup) { if (g.pendingNewGroup) { g.pendingNewGroup = false; dialog = ListDialog.NewGroup } }
     val tags = g.tags.tags
     LaunchedEffect(tags.keys) { if (tag != null && tag !in tags) tag = null }
-    val rows = g.rows()
+    // 插件空间接管了的群 (#2284, 如邮件群) 不列
+    val rows = listedRows(g.rows(), rememberAllMounts())
     val filter = ListFilter(tag?.let { tags[it]?.toSet() }, unreadOnly)
     val entries = remember(rows, filter, pinsOpen) { layoutList(rows, filter, pinsOpen) }
     // 每秒的时钟只在行里读 (#139): 读 State 的是调用 live 的那一行, 不再每秒整表重组
