@@ -2,10 +2,13 @@
   "name": "@hx-aioa/site",
   "private": true,
   "type": "module",
-  "description": "HX-AIOA 官网: 纯静态, 构建时从仓库生成二级页数据 (#2125)",
+  "description": "HX-AIOA 官网: 纯静态, 构建时从仓库生成二级页数据 (#2125); 图标与令牌和 App 同源 (#2220)",
   "scripts": {
+    "sync": "node scripts/sync-hxui.mjs",
+    "sync:check": "node scripts/sync-hxui.mjs --check",
     "gen:content": "node scripts/gen-content.mjs",
     "build": "node scripts/gen-content.mjs && node scripts/build.mjs",
-    "build:only": "node scripts/build.mjs"
+    "build:only": "node scripts/build.mjs",
+    "readme": "node scripts/readme-assets.mjs"
   }
 }
