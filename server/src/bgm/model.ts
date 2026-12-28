@@ -1,5 +1,5 @@
 import type { BgmCast, BgmCollection, BgmCollectionType, BgmDay, BgmMine, BgmPage, BgmSubject, BgmSubjectDetail } from "@hx-aioa/protocol";
-import { BGM_COLLECTION_TYPES, BGM_SUBJECT_TAGS } from "@hx-aioa/protocol";
+import { BGM_COLLECTION_TYPES, BGM_SUBJECT_TAGS, MAX_VIEW_TEXT } from "@hx-aioa/protocol";
 import { COVER_HOST } from "./constants";
 
 // bgm 回包在边界解析成自己的类型: 缺字段, 类型不对的丢掉, 不让一条坏数据弄坏整页
@@ -45,7 +45,16 @@ export function subjectOf(v: unknown): BgmSubject | null {
   return out;
 }
 
-const SUMMARY_MAX = 600;
+// 简介截到协议的单段文字上限 (#2271), 连省略号不超; 缓存里旧的 600 字简介渲染时再截一次
+export function clipSummary(s: string): string {
+  if (s.length <= MAX_VIEW_TEXT) return s;
+  let out = "";
+  for (const ch of s) {
+    if (out.length + ch.length > MAX_VIEW_TEXT - 1) break; // 按字符截, 不把 emoji 切成半个
+    out += ch;
+  }
+  return `${out}…`;
+}
 
 /** 详情 (#939): 简介过长截断, 排名与评分人数 bgm 给了才有。 */
 export function detailOf(v: unknown): BgmSubjectDetail | null {
@@ -54,7 +63,7 @@ export function detailOf(v: unknown): BgmSubjectDetail | null {
   const s = obj(v);
   const rating = obj(s?.rating);
   const summary = str(s?.summary).trim();
-  const out: BgmSubjectDetail = { ...base, summary: summary.length > SUMMARY_MAX ? `${summary.slice(0, SUMMARY_MAX)}…` : summary };
+  const out: BgmSubjectDetail = { ...base, summary: clipSummary(summary) };
   const rank = num(rating?.rank) ?? num(s?.rank);
   if (rank) out.rank = rank;
   const votes = num(rating?.total);

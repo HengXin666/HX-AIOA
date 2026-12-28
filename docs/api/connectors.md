@@ -31,7 +31,7 @@
 
 ### github
 
-仓库 Settings → Webhooks: Payload URL 填 `webhookUrls.github`, Content type 选 `application/json` (表单的 `payload=` 也支持), Secret 填 `webhookSecret`。支持 `ping`, `push`, `pull_request`, `issues`, `issue_comment` (仅新建), `workflow_run` (仅完成), `release` (仅发布), `star`, 其它事件转成一条 info 事件。PR 被请求 review 与 CI 失败为 `need_me`。
+仓库 Settings → Webhooks: Payload URL 填 `webhookUrls.github`, Content type 选 `application/json` (表单的 `payload=` 也支持), Secret 填 `webhookSecret`。支持 `ping`, `push`, `pull_request`, `issues`, `issue_comment` (仅新建), `workflow_run` (仅完成), `release` (仅发布), `star`; `pull_request_review_comment` 与 `pull_request_review_thread` 不进消息流, 只给 GitHub 插件发切点 `vcs.pr.thread` (见 [github.md](github.md) "PR 切点"); 其它事件转成一条 info 事件。PR 被请求 review 与 CI 失败为 `need_me`。
 
 ### uptime-kuma
 

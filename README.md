@@ -2,6 +2,21 @@
 
 一个人的 All In One App: **消息总线 + Agent**, 万物皆插件, 一套 Cloudflare 全私有部署。
 
+<!-- site:start (由 site/scripts/readme-assets.mjs 生成, 别手改) -->
+<p>
+  <a href="https://hengxin666.github.io/HX-AIOA/"><b>官网</b></a> · <a href="https://hengxin666.github.io/HX-AIOA/features/">能力</a> · <a href="https://hengxin666.github.io/HX-AIOA/plugins/">插件市场</a> · <a href="https://hengxin666.github.io/HX-AIOA/download/">下载</a> · <a href="https://hengxin666.github.io/HX-AIOA/changelog/">更新日志</a>
+</p>
+<p>
+  <a href="https://hengxin666.github.io/HX-AIOA/"><img alt="官网" src="https://img.shields.io/badge/%E5%AE%98%E7%BD%91-hengxin666.github.io-25292F?style=flat-square"></a>
+  <a href="https://github.com/HengXin666/HX-AIOA/releases/latest"><img alt="安卓" src="https://img.shields.io/github/v/release/HengXin666/HX-AIOA?filter=android-*&include_prereleases&label=%E5%AE%89%E5%8D%93&color=25292F&style=flat-square"></a>
+  <a href="https://github.com/HengXin666/HX-AIOA/releases?q=cli-v"><img alt="命令行" src="https://img.shields.io/github/v/release/HengXin666/HX-AIOA?filter=cli-v*&include_prereleases&label=%E5%91%BD%E4%BB%A4%E8%A1%8C&color=25292F&style=flat-square"></a>
+  <a href="https://hengxin666.github.io/HX-AIOA/plugins/"><img alt="插件" src="https://img.shields.io/badge/%E6%8F%92%E4%BB%B6-9%20%E4%B8%AA-25292F?style=flat-square"></a>
+  <a href="https://github.com/HengXin666/HX-AIOA/actions/workflows/site.yml"><img alt="官网构建" src="https://github.com/HengXin666/HX-AIOA/actions/workflows/site.yml/badge.svg"></a>
+</p>
+<p><a href="https://hengxin666.github.io/HX-AIOA/features/"><img src="docs/assets/readme/capabilities.svg" width="100%" alt="能力: 群与单聊, 合并转发, 收藏, 精选, 议题, 待办, 日常看板, 服务器看板, 资源, GitHub, hxoa 工作区, 网盘, 三种 Agent, Agent GUI, hxaioa 命令行, 消息推送, 插件, 全局搜索"></a></p>
+<p><a href="https://hengxin666.github.io/HX-AIOA/community/#wall"><img src="docs/assets/readme/people.svg" alt="贡献者: Heng_Xin, Hark, Codex"></a></p>
+<!-- site:end -->
+
 > [!IMPORTANT]
 > 项目处在破坏性开发期: 接口, 存储, 界面随时推倒重来, 不保兼容, 不写迁移垫片。本文只讲架构和开发规范; 功能以 main 上的代码为准。
 

@@ -20,7 +20,7 @@ object BrowserProxy {
         private set
 
     fun wanted(context: Context): Boolean =
-        ConfigStore.load(context)?.proxyEnabled == true && WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)
+        ConfigStore.read(context)?.proxyEnabled == true && WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)
 
     /** 按需拉起内核并设好代理; 返回是否在用代理。 */
     suspend fun apply(context: Context): Boolean {

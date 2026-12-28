@@ -1,62 +1,63 @@
-// 预渲染: 每个一级路由一个 HTML 到 site/dist; SITE_BASE 区分 GitHub Pages 子路径 (/HX-AIOA/) 与 CF Pages 根路径 (/)
-// 另出 dist/preview.html: 全站单文件 (样式内联, # 路由), 给不能托管目录的地方预览
-import { mkdirSync, readFileSync, writeFileSync, rmSync, existsSync, copyFileSync } from "node:fs";
+// 预渲染: 每个路由一个 HTML 到 site/dist; SITE_BASE 区分 GitHub Pages 子路径 (/HX-AIOA/) 与 CF Pages 根路径 (/)
+// 样式拼成 assets/site.css, 脚本拼成 assets/site.js, 文档搜索索引 assets/search.json (按需加载)
+import { mkdirSync, readFileSync, writeFileSync, rmSync, existsSync, copyFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { page } from "../src/layout.mjs";
-import { home } from "../src/home.mjs";
-import { features, plugins, docs, changelog, community, download } from "../src/pages.mjs";
+import { home, POSITIONING } from "../src/home.mjs";
+import { features } from "../src/features.mjs";
+import { market, pluginPage } from "../src/plugins.mjs";
+import { docsHome, docPage, palette } from "../src/docs-pages.mjs";
+import { changelog } from "../src/changelog.mjs";
+import { community, contributorsPage } from "../src/community.mjs";
+import { download } from "../src/download.mjs";
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = join(SITE, "dist");
-const GEN = join(SITE, ".gen", "content.json");
+const GEN = join(SITE, ".gen");
 const base = (process.env.SITE_BASE || "/").replace(/\/?$/, "/");
+// tokens.site.css 是待进 HX-UI 的令牌, 发版并 sync 后从这里删掉
+const CSS = ["tokens.gen.css", "tokens.site.css", "style.css", "home.css", "pages.css", "docs.css"];
+const JS = ["core.js", "home.js", "changelog.js", "market.js", "people.js", "docs.js", "palette.js"];
 
-if (!existsSync(GEN)) {
-  console.error("缺 .gen/content.json, 先跑 gen:content");
-  process.exit(1);
+for (const f of ["content.json", "docs.json"]) {
+  if (!existsSync(join(GEN, f))) {
+    console.error(`缺 .gen/${f}, 先跑 node site/scripts/gen-content.mjs`);
+    process.exit(1);
+  }
 }
-const c = JSON.parse(readFileSync(GEN, "utf8"));
-const meta = { builtAt: c.builtAt, commit: c.commit };
-const DESC = "一个人的 All In One App: 消息总线 + Agent, 万物皆插件, 一套 Cloudflare 全私有部署。";
-
-const ROUTES = [
-  { path: "", cur: "home", title: "HX-AIOA · 一条长连接, 一个入口", body: (b) => home(b, c) },
-  { path: "features/", cur: "features", title: "能力 · HX-AIOA", body: () => features() },
-  { path: "plugins/", cur: "plugins", title: "插件市场 · HX-AIOA", body: () => plugins(c) },
-  { path: "docs/", cur: "docs", title: "文档 · HX-AIOA", body: () => docs() },
-  { path: "changelog/", cur: "changelog", title: "更新日志 · HX-AIOA", body: () => changelog(c) },
-  { path: "community/", cur: "community", title: "社区 · HX-AIOA", body: () => community(c) },
-  { path: "download/", cur: "download", title: "下载 · HX-AIOA", body: () => download(c) },
-];
+const c = JSON.parse(readFileSync(join(GEN, "content.json"), "utf8"));
+const d = JSON.parse(readFileSync(join(GEN, "docs.json"), "utf8"));
+for (const doc of d.docs) doc.html = doc.html.replaceAll('href="@docs/', `href="${base}docs/`);
 
 rmSync(DIST, { recursive: true, force: true });
 mkdirSync(join(DIST, "assets"), { recursive: true });
-copyFileSync(join(SITE, "src", "style.css"), join(DIST, "assets", "style.css"));
-const link = `<link rel="stylesheet" href="${base}assets/style.css">`;
-for (const r of ROUTES) {
-  const out = join(DIST, r.path, "index.html");
-  mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, page({ base, cur: r.cur, title: r.title, desc: DESC, body: r.body(base), meta, css: link }));
-}
-writeFileSync(join(DIST, "404.html"), page({ base, cur: "", title: "找不到页面 · HX-AIOA", desc: DESC, meta, css: link,
-  body: `<div class="wrap final"><h1>404</h1><p class="lead" style="margin:0 auto">这一页走丢了。</p><div class="cta"><a class="btn primary" href="${base}">回首页</a></div></div>` }));
+writeFileSync(join(DIST, "assets", "site.css"), CSS.map((f) => readFileSync(join(SITE, "src", f), "utf8")).join("\n"));
+writeFileSync(join(DIST, "assets", "site.js"), JS.map((f) => `(() => {\n${readFileSync(join(SITE, "src", "client", f), "utf8")}\n})();`).join("\n"));
+for (const f of readdirSync(join(SITE, "assets"))) copyFileSync(join(SITE, "assets", f), join(DIST, "assets", f));
+const index = d.docs.map((x) => ({ t: x.title, u: `docs/${x.slug}/`, g: d.groups.find((g) => g.id === x.group)?.title ?? "", h: x.headings.map((h) => [h.id, h.text]), b: x.text }));
+writeFileSync(join(DIST, "assets", "search.json"), JSON.stringify(index));
 
-// 单文件预览: 链接写成 #/路由/锚点, 小脚本按 hash 切换段落
-const pb = "#/";
-const css = `<style>${readFileSync(join(SITE, "src", "style.css"), "utf8")}</style>`;
-const mains = ROUTES.map((r) => `<div data-route="${r.path}" hidden>${r.body(pb)}</div>`).join("\n");
-const router = `<script>
-(()=>{const show=()=>{const h=decodeURIComponent(location.hash.slice(2));const i=h.indexOf('#');const p=i<0?h:h.slice(0,i);const a=i<0?'':h.slice(i+1);
-let hit=false;document.querySelectorAll('[data-route]').forEach(s=>{const on=s.dataset.route===p;s.hidden=!on;hit=hit||on});
-if(!hit)document.querySelector('[data-route=""]').hidden=false;
-document.querySelectorAll('.links>a,.links>.dd').forEach(x=>x.classList.remove('on'));
-const cur=document.querySelector('.links>a[href="#/'+p+'"]');if(cur&&p)cur.classList.add('on');
-document.getElementById('nav').classList.remove('open');document.querySelectorAll('.dd').forEach(x=>x.classList.remove('open'));
-const t=a&&document.getElementById(a);(t?t:document.body).scrollIntoView();if(!t)scrollTo(0,0)};
-addEventListener('hashchange',show);show();})();
-</script>`;
-const single = page({ base: pb, cur: "home", title: "HX-AIOA 官网预览", desc: DESC, meta, css, body: mains })
-  .replace("</body>", `${router}</body>`);
-writeFileSync(join(DIST, "preview.html"), single);
-console.log(`build 完成: ${ROUTES.length} 个路由 + 404 + preview.html, base=${base}`);
+const css = `<link rel="stylesheet" href="${base}assets/site.css">`;
+const js = `<script src="${base}assets/site.js" defer></script>`;
+const pal = palette(base, d);
+const write = (path, title, cur, body, desc = POSITIONING) => {
+  const out = join(DIST, path, "index.html");
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, page({ base, cur, title, desc, body, c, css, js, palette: pal }));
+};
+
+write("", "HX-AIOA · 一条长连接, 一个入口", "home", home(base, c));
+write("features/", "能力 · HX-AIOA", "features", features(base, c));
+write("plugins/", "插件市场 · HX-AIOA", "plugins", market(base, c));
+for (const p of c.plugins) write(`plugins/${p.id}/`, `${p.name} · 插件市场 · HX-AIOA`, "plugins", pluginPage(base, c, p), p.summary);
+write("docs/", "文档 · HX-AIOA", "docs", docsHome(base, d));
+for (const doc of d.docs) write(`docs/${doc.slug}/`, `${doc.title} · 文档 · HX-AIOA`, "docs", docPage(base, d, doc), doc.desc || POSITIONING);
+write("changelog/", "更新日志 · HX-AIOA", "changelog", changelog(base, c));
+write("community/", "社区 · HX-AIOA", "community", community(base, c));
+write("contributors/", "贡献者 · HX-AIOA", "community", contributorsPage(base, c));
+write("download/", "下载 · HX-AIOA", "download", download(base, c));
+writeFileSync(join(DIST, "404.html"), page({ base, cur: "", title: "找不到页面 · HX-AIOA", desc: POSITIONING, c, css, js, palette: pal,
+  body: `<section class="final"><div class="wrap"><div class="stage fin"><h2>404</h2><p class="lead">这一页走丢了, 试试 <kbd>⌘K</kbd> 搜文档。</p><div class="hero-cta"><a class="btn default lg" href="${base}"><span>回首页</span></a></div></div></div></section>` }));
+const pages = 8 + c.plugins.length + d.docs.length;
+console.log(`build 完成: ${pages} 个页面 + 404, base=${base}`);

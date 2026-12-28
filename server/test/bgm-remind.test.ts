@@ -132,3 +132,12 @@ test("今日更新: 看完下一集走进度写入, 卡片跟着变; 授权失�
   assert.match(String((await actToday(svc, U, "remind.next", { subject: 1, ep: 11 })).toast), /授权失效/);
   await assert.rejects(actToday(svc, U, "remind.next", { subject: 1, ep: 0 }), /缺少条目或集数/);
 });
+
+test("今日更新带番剧记录的主色 (#2271): 总览卡片和番剧页同一种粉", async () => {
+  const { bgmPlugin } = await import("../src/bgm/plugin");
+  const { BGM_ACCENT } = await import("../src/bgm/constants");
+  const { svc } = await setup();
+  const v = await bgmPlugin.views![REMIND_VIEW]!.render(svc, U, {} as never);
+  assert.equal(v.accent, BGM_ACCENT);
+  expectView(v, { slot: "overview.card" });
+});

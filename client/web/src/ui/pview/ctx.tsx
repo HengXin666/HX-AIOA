@@ -1,4 +1,5 @@
 import {
+  composeTheme,
   confirmParts,
   type ViewAction,
   type ViewTime,
@@ -13,6 +14,7 @@ import {
 } from "react";
 import type React from "react";
 import { SECOND, timeText, type FormValues } from "../../core/pview-fmt";
+import { THEME_VARS } from "../../core/theme.gen";
 import { Puzzle } from "lucide-react";
 import { KitConfirm, KitMenu, KitMenuItems, KitOverlay } from "../kit";
 import { NavIcon } from "../shell/NavIcon";
@@ -110,11 +112,16 @@ export function useAsk(form?: () => FormValues) {
   return { go, run, dialog };
 }
 
-/** 插件主色 (#2204, PluginView.accent): 只在这棵界面里换掉强调色 (状态标签, 进度条, 星级, 格子), 弹层与菜单在门户里, 要各自再套一层。 */
+/** 插件主色 (#2204, PluginView.accent): 只在这棵界面里换掉强调色 (按钮, 页签, 状态标签, 进度条, 星级, 格子; #2271 同用户强调色一层, 字色取对比度高的), 弹层与菜单在门户里, 要各自再套一层。 */
 export const AccentCtx = createContext<string | undefined>(undefined);
+const NO_BASE = { light: {}, dark: {} };
 export function accentStyle(hex?: string): CSSProperties | undefined {
   if (!hex) return undefined;
-  return { "--sem-accent": hex, "--color-sem-accent": hex } as CSSProperties;
+  const on = composeTheme({ dark: false, base: NO_BASE, accent: hex }).onAccent ?? "";
+  const vars: Record<string, string> = { "--sem-accent": hex, "--color-sem-accent": hex, "--sem-on-accent": on };
+  for (const v of THEME_VARS.accent) vars[v] = hex;
+  for (const v of THEME_VARS.onAccent) vars[v] = on;
+  return vars as CSSProperties;
 }
 
 /** 一个动作按钮: 写了 confirm 先弹确认; 有 menu (#2204) 时点按弹出下拉 (如 "● 在看 ▾"), 选一项再执行那一项; 执行中禁用。form 给了就把表单值一起带上; quiet 是常显在行尾的中性小按钮, 红色只在确认键上 (#612)。 */
