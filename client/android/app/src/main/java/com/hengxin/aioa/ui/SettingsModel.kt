@@ -138,7 +138,7 @@ class SettingsModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshSubscription() = proxyJob("正在重新下载订阅...") {
-        val url = ConfigStore.load(app)?.subscription.orEmpty()
+        val url = ConfigStore.read(app)?.subscription.orEmpty()
         if (url.isBlank()) return@proxyJob "未配置订阅"
         val status = Subscription.download(app, url)
         if (!status.ok) return@proxyJob status.text
@@ -272,7 +272,7 @@ class SettingsModel(app: Application) : AndroidViewModel(app) {
         val log = listOfNotNull(LinkStats.summary(app)) + LinkLog.recent(app, MAX_LOG_LINES)
         val sub = Subscription.status(app)?.let { "${LinkLog.clock(it.at)} ${it.text}" }.orEmpty()
         if (!coreAvailable) return ProxyView(summary = "安装包未内置代理内核, 当前直连", linkLog = log)
-        if (ConfigStore.load(app)?.proxyEnabled != true) return ProxyView(summary = "未配置订阅, 当前直连", linkLog = log)
+        if (ConfigStore.read(app)?.proxyEnabled != true) return ProxyView(summary = "未配置订阅, 当前直连", linkLog = log)
         if (!ProxyCore.listening()) return ProxyView(summary = "代理内核空闲 (按需启动), 当前直连", errors = errors, subStatus = sub, linkLog = log)
         val controller = ProxyController(app)
         val nodes = controller.nodes().sortedWith(compareBy({ it.delayMs <= 0 }, { it.delayMs }))

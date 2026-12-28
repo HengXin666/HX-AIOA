@@ -43,7 +43,7 @@ class Maintenance(private val context: Context, private val io: ExecutorService)
 
     // 内核没在跑就只下载文件, 下次按需启动时自然读到新订阅, 不为刷新订阅专门拉起内核
     private fun refreshSubscription() {
-        val config = ConfigStore.load(context) ?: return
+        val config = ConfigStore.read(context) ?: return
         if (!config.proxyEnabled || !Subscription.stale(context)) return
         val status = Subscription.download(context, config.subscription)
         LinkLog.add(context, "维护: ${status.text}")

@@ -54,24 +54,25 @@ export class Accounts {
   }
 
   // 新登录建会话, 刷新时传 session 轮换刷新令牌
-  async issue(user: UserPublic, device?: DeviceInput, session?: string): Promise<TokenPair> {
+  async issue(user: UserPublic, device?: DeviceInput, session?: string, now = Date.now()): Promise<TokenPair> {
     const secret = this.secret();
     const refresh = randomSecret(REFRESH_PREFIX);
     let sid = session;
-    if (sid) await this.dir.rotate(sid, refresh);
-    else sid = await this.dir.createSession(user.id, device, refresh);
-    const access = await signAccess(secret, ACCESS_PREFIX, { u: user.id, s: sid, e: Date.now() + ACCESS_TTL_SEC * 1000 });
+    if (sid) await this.dir.rotate(sid, refresh, now);
+    else sid = await this.dir.createSession(user.id, device, refresh, now);
+    const access = await signAccess(secret, ACCESS_PREFIX, { u: user.id, s: sid, e: now + ACCESS_TTL_SEC * 1000 });
     return { access, refresh, expiresIn: ACCESS_TTL_SEC, session: sid, user };
   }
 
-  async refresh(token: string): Promise<TokenPair> {
-    const row = token.startsWith(REFRESH_PREFIX) ? await this.dir.sessionByRefresh(token) : null;
+  // 宽限期内重放上一个刷新令牌也换出新的一对 (#2268)
+  async refresh(token: string, now = Date.now()): Promise<TokenPair> {
+    const row = token.startsWith(REFRESH_PREFIX) ? await this.dir.sessionByRefresh(token, now) : null;
     const user = row ? this.dir.user(row.user) : null;
-    if (!row || !user || row.expires <= Date.now() || user.status !== "active") {
+    if (!row || !user || row.expires <= now || user.status !== "active") {
       if (row) this.dir.deleteSession(row.id);
       throw new ApiFail(401, CODE_UNAUTHORIZED, ERR_BAD_REFRESH);
     }
-    return this.issue(user, undefined, row.id);
+    return this.issue(user, undefined, row.id, now);
   }
 
   // 校验签名后仍查会话与用户状态, 吊销, 禁用, 改密码都立即生效
