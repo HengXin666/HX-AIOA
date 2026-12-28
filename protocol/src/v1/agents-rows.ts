@@ -55,13 +55,13 @@ export type AgentsRun = { agentId?: string; accountId?: string; until: number };
 export const runningSet = (runs: readonly AgentsRun[], now: number): Set<string> => new Set(runs.filter((r) => now <= r.until).flatMap((r) => [r.agentId ?? "", r.accountId ?? ""]).filter(Boolean));
 
 /** 一个网关的 Agent 行 (带分组名与忙闲); group 给了只留这一组 (名或 id, 不分大小写)。 */
-export function gatewayRowsOf(gw: { id: string; name: string }, ws: CloudAgentWorkspace, running: ReadonlySet<string>, group?: string, platform?: string): { rows: CtxGatewayAgent[]; groups: AgentsGroup[] } {
+export function gatewayRowsOf(gw: { id: string; name: string }, ws: CloudAgentWorkspace, running: ReadonlySet<string>, group?: string, platform?: string, now = Date.now()): { rows: CtxGatewayAgent[]; groups: AgentsGroup[] } {
   const names = new Map(ws.groups.map((g) => [g.id, g.name]));
   const want = group ? withChildren(ws.groups, matchGroups(ws.groups, group)) : null;
   const rows = ws.agents
     .filter((a) => (!want || want.has(a.groupId)) && (!platform || norm(platformOfAccount(ws, a.accountId) ?? "") === norm(platform)))
     .map((a): CtxGatewayAgent => {
-      const live = cloudAgentBusy(a);
+      const live = cloudAgentBusy(a, now);
       const run = running.has(a.id) || (!!a.accountId && running.has(a.accountId));
       const attached = groupPath(ws.groups, a.groupId)[0] === ATTACHED_ROOT.name;
       const localOnly = isLocalLockedAgent(ws, a);
