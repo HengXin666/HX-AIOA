@@ -1898,7 +1898,7 @@
       "name": "代码评审",
       "summary": "PR 打开或推了新提交时由云 Agent 在新会话里审它, 结果作为行评与一条原地更新的总评回到 PR, 逐轮收敛。数据只存插件自己的 D1 库 REVIEW_DB, 部署没绑时不开新轮。",
       "author": "HengXin666",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "icon": "git-branch",
       "tags": [
         "代码评审",
@@ -1922,7 +1922,7 @@
         "id": "hengxin666.codereview",
         "name": "代码评审",
         "summary": "PR 打开或推了新提交时由云 Agent 在新会话里审它, 结果作为行评与一条原地更新的总评回到 PR, 逐轮收敛。数据只存插件自己的 D1 库 REVIEW_DB, 部署没绑时不开新轮。",
-        "version": "0.1.0",
+        "version": "0.2.0",
         "icon": "git-branch",
         "category": [
           "开发"
@@ -1952,6 +1952,92 @@
         ],
         "budget": {
           "requestsPerDay": 0
+        },
+        "contributes": {
+          "actions": [
+            {
+              "id": "hengxin666.codereview.show",
+              "title": "任务卡",
+              "summary": "本轮评审的 PR 标题与正文, 第几轮, 模式, 允许的新发现与预算, 待核对的跟踪号 (只认本轮评审令牌)"
+            },
+            {
+              "id": "hengxin666.codereview.diff",
+              "title": "行号 diff",
+              "summary": "本轮看的改动, 每行带新文件行号, 删除行带旧行号; 行评只能锚在这里给的行号上",
+              "input": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "只看这个文件 (仓库内路径)"
+                  }
+                }
+              }
+            },
+            {
+              "id": "hengxin666.codereview.file",
+              "title": "读文件",
+              "summary": "读本轮提交里的一个文件 (带行号, 一次最多 400 行)",
+              "input": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "仓库内路径"
+                  },
+                  "ref": {
+                    "type": "string",
+                    "description": "提交或分支, 默认本轮看的 head"
+                  },
+                  "from": {
+                    "type": "integer",
+                    "description": "起始行, 默认 1"
+                  },
+                  "to": {
+                    "type": "integer",
+                    "description": "结束行"
+                  }
+                },
+                "required": [
+                  "path"
+                ]
+              }
+            },
+            {
+              "id": "hengxin666.codereview.submit",
+              "title": "交结果",
+              "summary": "交本轮的结构化结果: 每个待核对跟踪号的结论, 新发现 (锚点, 证据, 档位, 正文), 线程回复与总评; 每轮最多 3 次",
+              "write": true,
+              "input": {
+                "type": "object",
+                "properties": {
+                  "round": {
+                    "type": "string",
+                    "description": "轮号, 写了要等于本轮"
+                  },
+                  "verdicts": {
+                    "type": "array",
+                    "description": "[{track, verdict: still|resolved|wontfix|reanchor|reopen, note, anchor?: {path, side?: RIGHT|LEFT, line}}]"
+                  },
+                  "findings": {
+                    "type": "array",
+                    "description": "[{anchor: {path, side?, line}, severity: must|should|nit, title, body, evidence, suggestion?}]"
+                  },
+                  "replies": {
+                    "type": "array",
+                    "description": "[{track, body}]"
+                  },
+                  "summary": {
+                    "type": "string",
+                    "description": "总评一两句"
+                  }
+                },
+                "required": [
+                  "summary"
+                ]
+              }
+            }
+          ]
         }
       }
     }

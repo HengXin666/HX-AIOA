@@ -196,6 +196,28 @@ export const AOP_POINTS_FLOW = {
     core: "core:no-post (server/src/workflow/points.ts prComment)",
     issue: "#769",
   },
+  // 以 uid 的代码托管授权读 PR (#2273): meta 是标题正文与两端提交, files 是每个文件的补丁; 给了 base 时按 base...head 比 (钉住这一轮看的提交), truncated 为文件太多只读了前面一段
+  "vcs.pr.read": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), repo: ctx("string"), number: ctx("number"), base: ctx("string?"), head: ctx("string") },
+    output: { meta: scalar("VcsPrMeta | null"), files: list("VcsPrFile[]"), truncated: scalar("boolean") },
+    core: "core:no-read (server/src/vcs/pr-read.ts prRead)",
+    issue: "#2273",
+  },
+  // 以 uid 的代码托管授权读仓库里某个提交的一个文件 (#2273): text 是原文, 读不到或太大没有
+  "vcs.pr.file.read": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), repo: ctx("string"), ref: ctx("string"), path: ctx("string") },
+    output: { text: scalar("string?") },
+    core: "core:no-read (server/src/vcs/pr-read.ts prFileRead)",
+    issue: "#2273",
+  },
   // 代码托管的 PR 打开 / 推了新提交 (synced, #2273) / 重开 / 合入 / 关掉: users 是收这个仓库事件的账号; head / base 是提交 sha, baseRef 是目标分支, author 是 PR 作者; cards 是改了几张卡
   "vcs.pr.event": {
     run: "server",

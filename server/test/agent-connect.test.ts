@@ -7,6 +7,7 @@ import { CHAT_ROUTES, saveAgents } from "../src/api-chats";
 import { ChatStore } from "../src/chat-store";
 import type { Core } from "../src/core";
 import { ERR_CTX_NAME_TAKEN } from "../src/ctx/constants";
+import { pluginGrantActions } from "../src/ctx/grant-actions";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { CTX_MENTION_ROUTES } from "../src/ctx/mention";
 import { handleCtx } from "../src/ctx/route";
@@ -87,6 +88,17 @@ test("高级设置随请求生效: 权限, 谁能 @, 有效期", async () => {
   assert.deepEqual([hark.perms, hark.mention], [["read", "send"], { mode: "self" }]);
   assert.deepEqual(r.mention, { mode: "all" });
   assert.ok(Math.abs(r.expires - r.created - 7 * 86_400_000) < 1000);
+});
+
+test("令牌的写动作 actions (#2273): 请求体里填了也不进令牌; 只有服务端按插件清单核过的才落库", async () => {
+  const t = setup();
+  const g = (await t.issue(A, { kind: "local", product: "codex", name: "塞动作", actions: ["hengxin666.codereview.submit"] })).body.grant;
+  assert.equal(g.actions, undefined);
+  assert.equal(t.ctx.store.grant(g.id)?.actions, undefined);
+  const kernel = { get: () => ({ manifest: { contributes: { actions: [{ id: "a.p.go", write: true }] } } }) };
+  const actions = pluginGrantActions({ kernel } as never, "a.p", ["a.p.go"]);
+  const { grant } = await t.ctx.store.issue(A, { kind: "local", name: "插件颁", scope: { kind: "room", channel: G1 }, perms: ["read"], ttlMs: 60_000, actions });
+  assert.deepEqual(t.ctx.store.grant(grant.id)?.actions, ["a.p.go"]);
 });
 
 test("种类: 没给时按产品推导, 与产品不符或认不出拒收, 不兜底本地", async () => {
