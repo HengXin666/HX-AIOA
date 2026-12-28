@@ -5,6 +5,7 @@ import { syncTodos } from "./api-todos";
 import type { PluginContext, ViewArgs } from "./sdk/types";
 import { ui } from "./sdk/view";
 import { NEXT_GROUPS, dayTitle, dueText, dueTone, nextGroup } from "./todo-flow-text";
+import { ledgerGo, withLedgerRows } from "./todo-ledger";
 import type { TodoSvc } from "./todo-svc";
 
 // 点子待办的依赖流界面 (#1104), 照 NextTodo: "接下来" 只列现在能做的, 每个分区一页 列表 (左侧轨道) | 关系图;
@@ -20,7 +21,7 @@ type Row = { key: string; grp: string; t: TodoItem; area: string; f: TodoFlow };
 
 function rowsOf(svc: TodoSvc, uid: string): Row[] {
   const byGrp = new Map<string, TodoItem[]>();
-  for (const { grp, item } of svc.todos.all(uid)) byGrp.set(grp, [...(byGrp.get(grp) ?? []), item]);
+  for (const { grp, item } of withLedgerRows(svc, uid, svc.todos.all(uid))) byGrp.set(grp, [...(byGrp.get(grp) ?? []), item]);
   return [...byGrp].flatMap(([grp, items]) => {
     const flow = todoFlow(items);
     return items.map((t) => ({ key: `${grp}:${t.id}`, grp, t, area: todoAreaOf(t), f: flow.get(t.id)! }));
@@ -173,7 +174,7 @@ export function actFlow(svc: TodoSvc, uid: string, call: string, args: ViewArgs,
     toast = `已添加${quote(title)}`;
   } else if (call === CALL.open) {
     const r = need("id");
-    return { go: todoItemHref({ channel: r.grp, id: r.t.id }) };
+    return ledgerGo(r.grp, r.t) ?? { go: todoItemHref({ channel: r.grp, id: r.t.id }) };
   } else if (call === CALL.fresh) {
     return { go: todoItemHref({ channel: todoHomeGroup(rows), id: newItemId(now), fresh: true }) };
   } else throw bad(`不认识的动作: ${call}`);

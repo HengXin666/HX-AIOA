@@ -1,4 +1,4 @@
-import { afterError, todoAreaOf, MAX_TODOS, PDATA_ID_RE, TODO_PLAN_KEYS, checkTodoBody, TODO_COLL, TODO_PLUGIN, todoOf, todoRowId, type PDataItem, type TodoBody, type TodoGh, type TodoInput, type TodoItem, type TodoState, type TodoReview, reviewTodoState } from "@hx-aioa/protocol";
+import { LEDGER_RO, isLedgerTodo, afterError, todoAreaOf, MAX_TODOS, PDATA_ID_RE, TODO_PLAN_KEYS, checkTodoBody, TODO_COLL, TODO_PLUGIN, todoOf, todoRowId, type PDataItem, type TodoBody, type TodoGh, type TodoInput, type TodoItem, type TodoState, type TodoReview, reviewTodoState } from "@hx-aioa/protocol";
 import { PDataStore } from "./pdata";
 import { migrateTodo, type Tx } from "./todo-migrate";
 import { rollTodo } from "./todo-plan";
@@ -84,6 +84,7 @@ export class TodoStore {
     const have = new Set(items.map((t) => t.id));
     const fresh = inputs.filter((i) => !have.has(i.id));
     if (have.size + fresh.length > MAX_TODOS) return `每个群最多 ${MAX_TODOS} 条待办, 先删掉一些已完成的`;
+    if (inputs.some((i) => isLedgerTodo(i.id))) return LEDGER_RO;
     if (fresh.some((i) => !i.title)) return "新增待办需要 title";
     if (fresh.some((i) => !PDATA_ID_RE.test(todoRowId(grp, i.id)))) return "群名加待办 id 超过 64 字, 换个短一点的 id";
     const out: TodoWrite = { todos: [], rev: 0 };

@@ -65,6 +65,7 @@ export * from "./v1/todo-board-view";
 export * from "./v1/todo-item-model";
 export * from "./v1/todo-item-view";
 export * from "./v1/todo-list-view";
+export * from "./v1/todo-ledger";
 export * from "./v1/todo-next";
 export * from "./v1/todo-review";
 export * from "./v1/todo-review-view";

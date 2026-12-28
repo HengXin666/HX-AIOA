@@ -7,6 +7,7 @@ import { canWriteTodos, syncTodos } from "./api-todos";
 import { DEFAULT_TODO_CHANNEL } from "./ext";
 import type { ActionFn } from "./sdk/types";
 import { dayOf, todosMarkdown } from "./todo-md";
+import { primeLedger, withLedgerRows } from "./todo-ledger";
 import type { TodoSvc } from "./todo-svc";
 import { move, reviewInputOf, type ReviewMove } from "./todo-review";
 
@@ -27,12 +28,16 @@ function channelOf(c: ReqCtx, args: Record<string, unknown>, write: boolean): st
   return ch;
 }
 
-const listTodos: ActionFn<TodoSvc> = (svc, _uid, a, c) => {
+const listTodos: ActionFn<TodoSvc> = async (svc, _uid, a, c) => {
   const channel = channelOf(c, a, false);
+  // 原话即待办 (#2259): 本群主人原话生成的待办一并列出 (只读, 跟着落实走)
+  const owner = c.core.users.ownerId();
+  await primeLedger(svc, owner);
   const state = typeof a.state === "string" ? a.state : ACTIVE;
   const days = typeof a.days === "number" && a.days > 0 ? a.days : 0;
   const since = days ? dayOf(Date.now() - days * DAY_MS) : "";
-  let todos: TodoItem[] = svc.todos.list(channel);
+  const manual = svc.todos.list(channel).map((item) => ({ grp: channel, item }));
+  let todos: TodoItem[] = withLedgerRows(svc, owner, manual).filter((x) => x.grp === channel).map((x) => x.item);
   if (typeof a.repo === "string" && a.repo) todos = todos.filter((t) => t.repo?.toLowerCase() === (a.repo as string).toLowerCase());
   if (since) todos = todos.filter((t) => dayOf(t.created) >= since);
   if (state !== ACTIVE && state !== "all") todos = todos.filter((t) => t.state === (state as TodoState));
