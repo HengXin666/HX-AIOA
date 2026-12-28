@@ -91,14 +91,14 @@ export const submit: ActionFn<CodeReviewService> = async (svc, uid, args, req) =
   const tries = round.tries + 1;
   const meta = round.meta ?? {};
   if (g.rejected.length) {
-    if (!(await store.moveRound({ ...round, tries, meta: { ...meta, rejected: (meta.rejected ?? 0) + g.rejected.length } }, "dispatched"))) throw new ApiFail(409, CODE_CONFLICT, CR_RACE);
+    if (!(await store.moveRound({ ...round, tries, meta: { ...meta, rejected: (meta.rejected ?? 0) + g.rejected.length } }, round))) throw new ApiFail(409, CODE_CONFLICT, CR_RACE);
     const left = CR_SUBMIT_MAX - tries;
     const why = g.rejected.map((x) => `  ${x.item}: ${x.why}`);
     return { ok: false, rejected: g.rejected, left, text: [`闸门退回了整份结果, 还能交 ${left} 次:`, ...why].join("\n") };
   }
   // 台账写法都是条件写, 下面记已交没成时重交也收敛到同一结果
   await store.applyLedger(round, g.ops);
-  if (!(await store.moveRound({ ...round, state: "submitted", tries, meta: { ...meta, submission: sub } }, "dispatched"))) throw new ApiFail(409, CODE_CONFLICT, CR_RACE);
+  if (!(await store.moveRound({ ...round, state: "submitted", tries, meta: { ...meta, submission: sub } }, round))) throw new ApiFail(409, CODE_CONFLICT, CR_RACE);
   return { ok: true, round: round.n, text: `已交, 第 ${round.n} 轮的结果过了闸门, 等发布。交完跑 hxaioa ctx done 结束这次评审` };
 };
 

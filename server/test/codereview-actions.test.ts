@@ -112,7 +112,7 @@ test("submit: 存进 REVIEW_DB 并记已交; 不是本轮令牌, 错轮, 已交,
   assert.equal(saved?.tries, 1);
   assert.equal(saved?.meta?.submission?.findings[0]?.evidence, "const y = 2;");
   await assert.rejects(ctxActionRun(creq(t.core, g, `${CR}/submit`, SUB)), fails(409, /已交并过了闸门/));
-  await t.store.moveRound({ ...saved!, state: "expired" }, "submitted");
+  await t.store.moveRound({ ...saved!, state: "expired" }, saved!);
   await assert.rejects(ctxActionRun(creq(t.core, g, `${CR}/submit`, SUB)), fails(409, /超时作废/));
 });
 

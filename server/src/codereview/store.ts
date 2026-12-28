@@ -1,4 +1,4 @@
-import type { CrFinding, CrLedgerOp, CrRepo, CrRound, CrRoundState, CrRun, CrRunKey, CrRunState } from "@hx-aioa/protocol";
+import type { CrFinding, CrLedgerOp, CrRepo, CrRound, CrRun, CrRunKey, CrRunState } from "@hx-aioa/protocol";
 
 /** 评审插件唯一的存储边界 (D1 实现在 d1-store.ts; 别的实现过了契约单测 test/review-store.contract.ts 才算能用); 写方法都是条件写, 回 false 表示期望状态不符, 一次没写。 */
 export interface ReviewStore {
@@ -11,7 +11,8 @@ export interface ReviewStore {
   due(now: number): Promise<CrRun[]>;
   // 同一 run + n 只成一次, 并发占位只有一个拿到 true
   claimRound(r: CrRound): Promise<boolean>;
-  moveRound(r: CrRound, from: CrRoundState): Promise<boolean>;
+  // 只在库里这一轮仍是 was 读到的 state 与 tries 时写, 并发交结果只有一个拿到 true
+  moveRound(r: CrRound, was: Pick<CrRound, "state" | "tries">): Promise<boolean>;
   // CLI 动作按本轮 ctx 令牌认轮
   roundByGrant(grant: string): Promise<CrRound | null>;
   // 派出或已交还没发布的轮 (超时扫描)

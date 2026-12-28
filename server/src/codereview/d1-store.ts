@@ -52,7 +52,7 @@ const upsert = <T>(t: Table<T>) => {
   return `INSERT INTO ${t.name} (${list(t.cols)}) VALUES (${marks(t.cols.length)}) ON CONFLICT (${list(t.key)}) DO UPDATE SET ${rest.map((c) => `${q(c)} = excluded.${q(c)}`).join(", ")}`;
 };
 // 整条替换, 只在状态列等于期望值时生效
-const replaceIf = <T>(t: Table<T>, col: string) => `UPDATE ${t.name} SET ${t.cols.map((c) => `${q(c)} = ?`).join(", ")} WHERE ${keyWhere(t)} AND ${q(col)} = ?`;
+const replaceIf = <T>(t: Table<T>, ...cols: string[]) => `UPDATE ${t.name} SET ${t.cols.map((c) => `${q(c)} = ?`).join(", ")} WHERE ${keyWhere(t)}${cols.map((c) => ` AND ${q(c)} = ?`).join("")}`;
 
 /** ReviewStore 的 D1 实现: 只绑插件自己的 REVIEW_DB; 表在 Hub init 建一次 (ready), 之后每个方法先等它。 */
 export class D1ReviewStore implements ReviewStore {
@@ -120,8 +120,8 @@ export class D1ReviewStore implements ReviewStore {
     return this.write(insertIfAbsent(ROUND), toRow(ROUND, r));
   }
 
-  moveRound(r: CrRound, from: CrRoundState): Promise<boolean> {
-    return this.write(replaceIf(ROUND, "state"), [...toRow(ROUND, r), ...keyArgs(ROUND, r), from]);
+  moveRound(r: CrRound, was: Pick<CrRound, "state" | "tries">): Promise<boolean> {
+    return this.write(replaceIf(ROUND, "state", "tries"), [...toRow(ROUND, r), ...keyArgs(ROUND, r), was.state, was.tries]);
   }
 
   async roundByGrant(grant: string): Promise<CrRound | null> {
