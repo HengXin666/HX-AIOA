@@ -187,13 +187,17 @@ export type ViewRailItem = { id: string; time: ViewTime; text: string; label?: s
 /** 需要你看的一条: 谁 · 什么事, 原文, 多久; action 给了整行可点; target 是同页一张卡片 (ViewCard.id), 点后滚到它并短暂高亮, 有 target 才画 › (#637)。 */
 export type ViewAttnRow = { id: string; who: string; what: string; text: string; tone?: ViewTone; time?: ViewTime & { label?: string }; action?: ViewAction; target?: string };
 // ---- 1.4 (#909): 媒体海报 (番剧, 书籍, 游戏, 搜索结果通用); 通用节点, 不点名哪种媒体 ----
-/** 进度: 已到第 i, 共 n (不知道总数时不写 n, 只画 i, 不画进度条); label 是前缀, 如 "看到" "读到"。 */
-export type ViewPosterProgress = { i: number; n?: number; label?: string };
+/** 进度: 已到第 i, 共 n (不知道总数不写 n, 不画条); label 前缀如 "看到"; at "cover" (#2204) 只在封面底边画 2px 主色细条, 进度字由调用方写进 sub。 */
+export type ViewPosterProgress = { i: number; n?: number; label?: string; at?: "cover" };
+/** 海报左上角的状态标签 (#2204): 统一深灰底白字, on 时字用主色 (如 "在看"), 不按状态分颜色。 */
+export type ViewPosterTag = { text: string; on?: boolean };
+export const MAX_POSTER_TAGS = 3; // 海报 #标签 至多几个, 两端同值
 /**
  * 一张海报: 2:3 封面 (https, 不给或取不到画占位, 不塌版), 标题 (两行截断), 次行 (评分, 放送日), 封面角标, 底部进度, dim 变淡 (如已搁置); action 给了整张可点。
  * quick (#1069): 卡片底部常显的一个全宽快捷按钮 (如 "看完第 5 集"), 点它只执行 quick, 不触发 action; 不认识它的老客户端不画。
  */
-export type ViewPoster = { id: string; title: string; cover?: string; sub?: string; badge?: ViewBadge; progress?: ViewPosterProgress; dim?: boolean; action?: ViewAction; quick?: ViewAction };
+// 第二版 (#2204): tag 左上状态标签; corner 右上等宽角标 (如 "★ 7.8"); tags 卡下 #标签; hint 卡下带色点的提示 (有 tag 时不画 badge); 老客户端不认就不画
+export type ViewPoster = { id: string; title: string; cover?: string; sub?: string; badge?: ViewBadge; progress?: ViewPosterProgress; dim?: boolean; action?: ViewAction; quick?: ViewAction; tag?: ViewPosterTag; corner?: string; tags?: string[]; hint?: ViewBadge };
 // ---- 1.5 (#942): 格子 (集数, 章节, 签到日通用); 通用节点, 不点名哪种媒体 ----
 /** 格子标签最多几个字 (一格放得下, 如 "12" "SP1" "第3话"); 两端同值。 */
 export const MAX_GRID_LABEL = 4;
@@ -339,7 +343,10 @@ function poster(c: Ctx, at: string, v: unknown): void {
   if (v.cover !== undefined && !(typeof v.cover === "string" && IMG_RE.test(v.cover))) fail(c, at, "cover 只能是 https 地址");
   if (!text(v.sub, true) || (v.badge !== undefined && !badge(v.badge)) || !(v.dim === undefined || typeof v.dim === "boolean")) fail(c, at, "sub / badge / dim 不合法");
   const p = v.progress;
-  if (p !== undefined && !(isObj(p) && Number.isInteger(p.i) && (p.i as number) >= 0 && (p.n === undefined || (Number.isInteger(p.n) && (p.n as number) >= 0)) && text(p.label, true))) fail(c, `${at}.progress`, "progress 要有非负整数 i, n 不写或非负整数, label 太长");
+  if (p !== undefined && !(isObj(p) && Number.isInteger(p.i) && (p.i as number) >= 0 && (p.n === undefined || (Number.isInteger(p.n) && (p.n as number) >= 0)) && text(p.label, true) && (p.at === undefined || p.at === "cover"))) fail(c, `${at}.progress`, "progress 要有非负整数 i, n 不写或非负整数, label 太长, at 只能是 cover");
+  if (v.tag !== undefined && !(isObj(v.tag) && typeof v.tag.text === "string" && v.tag.text && text(v.tag.text) && (v.tag.on === undefined || typeof v.tag.on === "boolean"))) fail(c, `${at}.tag`, "tag 要有 text, on 只能是布尔");
+  if (!text(v.corner, true) || (v.hint !== undefined && !badge(v.hint))) fail(c, at, "corner / hint 不合法");
+  if (v.tags !== undefined && !(Array.isArray(v.tags) && v.tags.length <= MAX_POSTER_TAGS && v.tags.every((x) => typeof x === "string" && x && text(x)))) fail(c, `${at}.tags`, `tags 至多 ${MAX_POSTER_TAGS} 个非空字符串`);
   if (v.action !== undefined) action(c, `${at}.action`, v.action);
   if (v.quick !== undefined) action(c, `${at}.quick`, v.quick);
 }

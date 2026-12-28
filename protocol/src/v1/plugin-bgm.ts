@@ -32,13 +32,16 @@ export type BgmStatus = {
 };
 
 /** 条目 (只动画); cover 只会是 lain.bgm.tv 的 https 地址; eps 是总集数 (bgm 给了才有)。 */
-export type BgmSubject = { id: number; name: string; nameCn: string; cover?: string; date?: string; score?: number; eps?: number };
+/** tags (#2204): bgm 上这部番最热的几个公共标签名 (至多 BGM_SUBJECT_TAGS 个)。 */
+export type BgmSubject = { id: number; name: string; nameCn: string; cover?: string; date?: string; score?: number; eps?: number; tags?: string[] };
+export const BGM_SUBJECT_TAGS = 3;
 /** 每日放送的一天: weekday 1 周一 .. 7 周日。 */
 export type BgmDay = { weekday: number; items: BgmSubject[] };
 /** 收藏类型: 1 想看, 2 看过, 3 在看, 4 搁置, 5 抛弃。 */
 export const BGM_COLLECTION_TYPES = [1, 2, 3, 4, 5] as const;
 export type BgmCollectionType = (typeof BGM_COLLECTION_TYPES)[number];
-export type BgmCollection = { subject: BgmSubject; type: BgmCollectionType; ep: number; rate: number; updatedAt: string };
+/** tags (#2204): 我给这部番打的标签, 没打不写。 */
+export type BgmCollection = { subject: BgmSubject; type: BgmCollectionType; ep: number; rate: number; updatedAt: string; tags?: string[] };
 export type BgmPage<T> = { total: number; items: T[] };
 /** 详情 (#939): 条目加简介, 排名与评分人数。 */
 export type BgmSubjectDetail = BgmSubject & { summary: string; rank?: number; votes?: number };

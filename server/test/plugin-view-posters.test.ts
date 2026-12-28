@@ -43,3 +43,13 @@ test("动作图标走插件图标表", () => {
   const v = { v: 1, nodes: [{ t: "posters", items: [{ ...ok, action: { call: "open", label: "打开", icon: "not-an-icon" } }] }] } as PluginView;
   assert.match(lintPluginView(v).join(), /icon/);
 });
+
+test("第二版海报 (#2204): 状态标签, 右上角标, #标签, 提示与封面细条都合法; 不合法的报出来", () => {
+  const v2 = { ...ok, tag: { text: "在看", on: true }, corner: "★ 7.8", tags: ["治愈", "奇幻"], hint: { text: "有新话", tone: "primary" }, progress: { i: 9, n: 12, at: "cover" } };
+  assert.equal(one(v2), "");
+  assert.match(one({ ...ok, tag: { on: true } }), /tag/);
+  assert.match(one({ ...ok, tags: ["a", "b", "c", "d"] }), /tags/);
+  assert.match(one({ ...ok, tags: [""] }), /tags/);
+  assert.match(one({ ...ok, progress: { i: 1, n: 2, at: "below" } }), /at 只能是 cover/);
+  assert.match(one({ ...ok, hint: { tone: "primary" } }), /hint/);
+});

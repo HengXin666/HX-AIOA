@@ -28,7 +28,7 @@ import org.json.JSONObject
 // 海报墙 (#909 #915) 亮暗两张手机宽截图: 样例与协议单测, Web ?pvmock&posters 同一份 (protocol/fixtures/plugin-view/posters.json);
 // 封面经 LocalKitImages 真取 (取不到的那张画占位), 没网时全部是占位, 版面不变
 private const val PHONE = 400
-private const val SHOT_H = 2400
+private const val SHOT_H = 3400
 private const val TAG = "posters"
 private const val OUT = "build/outputs/roborazzi/posters"
 private const val QUICK_W = PHONE
@@ -74,6 +74,14 @@ class KitPosterShotsTest {
         assertEquals(3, kitPosterCols(360f))
         assertEquals(3, kitPosterCols(300f))
         assertEquals(5, kitPosterCols(690f))
+        // 第二版 (#2204): 状态标签, 右上角标, #标签, 提示, 封面细条
+        val v2 = (view.nodes.last() as PvNode.Section).nodes.first() as PvNode.Posters
+        assertEquals(PvPosterTag("在看", true), v2.items[0].tag)
+        assertEquals("★ 7.6", v2.items[0].corner)
+        assertEquals(listOf("历史", "冒险"), v2.items[0].tags)
+        assertEquals("有新话", v2.items[0].hint?.text)
+        assertTrue(v2.items[0].progress?.atCover == true)
+        assertEquals(PvPosterTag("搁置", false), v2.items[2].tag)
     }
 
     // 快捷按钮 (#1069): 点它只执行 quick, 不触发整张的 action; 单张的截图看全宽按钮压在进度下面

@@ -69,8 +69,26 @@ data class PvAttnRow(val id: String, val who: String, val what: String, val text
 /** 1.9 (#1259) 柱状图的一个系列: values 与横轴标签一一对应。 */
 data class PvBarSeries(val label: String, val values: List<Float>, val tone: String? = null)
 data class PvGridCell(val id: String, val label: String, val on: Boolean = false, val tone: String? = null, val dim: Boolean = false, val note: String? = null, val action: PvAction? = null)
-data class PvPosterProgress(val i: Int, val n: Int? = null, val label: String? = null)
-data class PvPoster(val id: String, val title: String, val cover: String? = null, val sub: String? = null, val badge: PvBadge? = null, val progress: PvPosterProgress? = null, val dim: Boolean = false, val action: PvAction? = null, val quick: PvAction? = null)
+// at "cover" (#2204): 只在封面底边画 2px 主色细条, 卡下不写进度字
+data class PvPosterProgress(val i: Int, val n: Int? = null, val label: String? = null, val atCover: Boolean = false)
+/** 海报左上状态标签 (#2204): 深灰底白字, on 时字用主色。 */
+data class PvPosterTag(val text: String, val on: Boolean = false)
+// 第二版 (#2204): tag 左上状态标签, corner 右上等宽角标, tags 卡下 #标签, hint 卡下带色点的提示
+data class PvPoster(
+    val id: String,
+    val title: String,
+    val cover: String? = null,
+    val sub: String? = null,
+    val badge: PvBadge? = null,
+    val progress: PvPosterProgress? = null,
+    val dim: Boolean = false,
+    val action: PvAction? = null,
+    val quick: PvAction? = null,
+    val tag: PvPosterTag? = null,
+    val corner: String? = null,
+    val tags: List<String> = emptyList(),
+    val hint: PvBadge? = null,
+)
 data class PvTab(val id: String, val title: String, val badge: String? = null, val nodes: List<PvNode> = emptyList())
 data class PvTreeNode(
     val id: String,
