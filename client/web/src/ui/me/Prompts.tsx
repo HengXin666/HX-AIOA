@@ -122,7 +122,7 @@ function Frame({ items, sel, children }: { items: PromptItem[]; sel: string; chi
           </a>
         </Button>
       </span>
-      <div className="grid grid-cols-[15rem_minmax(0,1fr)] items-start gap-4">
+      <div className="grid items-start gap-4 md:grid-cols-[15rem_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
           <KitBlock title="提示词" count={items.length}>
             <PromptNav items={items} sel={sel} />
@@ -210,7 +210,7 @@ function Vendors({ st, vendor, step }: { st: SpecModelsState; vendor: string; st
   const groups = vendorList(FEATURED_PRODUCTS, Object.keys(st.vendors));
   const label = (text: string) => <span className="px-2 text-xs text-muted-foreground">{text}</span>;
   return (
-    <div className="grid grid-cols-[15rem_minmax(0,1fr)] items-start gap-4">
+    <div className="grid items-start gap-4 md:grid-cols-[15rem_minmax(0,1fr)]">
       <KitBlock title="厂商">
         {groups.map((g) => (
           <div key={g.family} className="flex flex-col gap-1">

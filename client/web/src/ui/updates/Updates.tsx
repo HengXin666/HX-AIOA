@@ -37,7 +37,7 @@ function FilterBar({ notes, f, onChange }: { notes: ReleaseNote[]; f: ReleaseFil
   const classes = RELEASE_CLASS_ORDER.filter((k) => c.cls.get(k)).map((k) => ({ value: k, label: <span className={CLASS_TEXT[k]}>{RELEASE_CLASS_LABEL[k]}</span>, count: c.cls.get(k) }));
   const areas = RELEASE_AREAS.filter((a) => c.area.get(a)).map((a) => ({ value: a, label: a, icon: <AreaIcon area={a} className="size-3.5" />, count: c.area.get(a) }));
   return (
-    <div className="sticky top-0 z-10 -mx-1 flex flex-col gap-2 rounded-lg border border-sem-border bg-sem-card/95 px-3 py-2.5 backdrop-blur" data-slot="updates-filter">
+    <div className="z-10 -mx-1 flex flex-col gap-2 rounded-lg border border-sem-border bg-sem-card/95 px-3 py-2.5 backdrop-blur md:sticky md:top-0" data-slot="updates-filter">
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
         <KitChips<ReleaseClass> label="更新还是修改" options={classes} all="全部" allCount={c.all} value={f.cls} onChange={(cls) => onChange({ ...f, cls })} />
         <KitChips<"star"> label={STAR_ONLY} multiple options={[{ value: "star", label: `✦ ${STAR_ONLY}`, count: c.star, disabled: !c.star && !f.star }]} value={f.star ? ["star"] : []} onChange={(v) => onChange({ ...f, star: v.includes("star") })} />
@@ -60,11 +60,11 @@ function VersionIndex({ notes, fresh, onPick }: { notes: ReleaseNote[]; fresh: (
     requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(versionAnchor(n))?.scrollIntoView({ behavior: "smooth", block: "start" })));
   };
   return (
-    <nav aria-label={INDEX} className="sticky top-0 flex flex-col gap-3 self-start pt-1">
+    <nav aria-label={INDEX} className="flex flex-col gap-3 self-start pt-1 md:sticky md:top-0">
       <h3 className="px-2 text-xs text-sem-text-muted">{INDEX}</h3>
       {months.map((m) => (
-        <section key={m} className="flex flex-col gap-0.5">
-          <h4 className="px-2 text-xs font-medium text-sem-text">{m}</h4>
+        <section key={m} className="flex flex-col gap-0.5 max-md:flex-row max-md:flex-wrap max-md:items-center">
+          <h4 className="px-2 text-xs font-medium text-sem-text max-md:w-full">{m}</h4>
           {notes
             .filter((n) => monthOf(n) === m)
             .map((n) => (
@@ -105,7 +105,7 @@ export default function Updates() {
       ) : !notes.length ? (
         <KitQuiet>{EMPTY}</KitQuiet>
       ) : (
-        <div className="grid grid-cols-[10rem_minmax(0,1fr)] gap-8" data-slot="updates">
+        <div className="grid gap-6 md:grid-cols-[10rem_minmax(0,1fr)] md:gap-8" data-slot="updates">
           <VersionIndex notes={shown} fresh={isFresh} onPick={(n) => setReveal({ day: n.day })} />
           <div className="flex min-w-0 max-w-3xl flex-col gap-8">
             <FilterBar notes={notes} f={f} onChange={setF} />
