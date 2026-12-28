@@ -1,15 +1,17 @@
-import { MAIL_CHANNEL, MAIL_PLUGIN } from "@hx-aioa/protocol";
+import { MAIL_CHANNEL, MAIL_PLUGIN, type PluginChange } from "@hx-aioa/protocol";
 import manifest from "../../../plugins/hengxin666.mail/plugin.json";
 import { defineServerPlugin, type PluginRoute } from "../plugins/sdk/types";
 import { MAIL_ACTIONS } from "./actions";
 import { MAIL_ROUTES } from "./api";
 import { mailNet } from "./icon";
-import { applyRules, MAIL_RULE_ROUTES } from "./rules";
+import { MAIL_DEST_ROUTES } from "./dests";
+import { applyRules, MAIL_RULE_ROUTES, syncEdge } from "./rules";
 import { CARD_TIMER, MailService } from "./service";
 
 const channelOf = (p: unknown) => (p && typeof p === "object" ? (p as { channel?: unknown }).channel : undefined);
 const SKIP = { id: "", delivered: 0, fresh: false };
 const OWNER_WHO = { owner: true } as const;
+const EDGE_CHANGES = new Set<PluginChange>(["enabled", "disabled", "revoked"]);
 
 /**
  * 邮件 (#1408): 包在内核收信 (切点 ingest.mail) 外面一层, 把邮件群的信记进 D1 索引, 按规则转发;
@@ -19,7 +21,7 @@ export const mailPlugin = defineServerPlugin({
   id: MAIL_PLUGIN,
   manifest,
   create: (ctx) => (mailNet.use(ctx.fetch), new MailService(ctx.env.TEMP_MAIL_DB, ctx.sql, ctx.core, ctx.timers)),
-  routes: (): PluginRoute[] => [...MAIL_ROUTES, ...MAIL_RULE_ROUTES],
+  routes: (): PluginRoute[] => [...MAIL_ROUTES, ...MAIL_RULE_ROUTES, ...MAIL_DEST_ROUTES],
   actions: MAIL_ACTIONS,
   aspects: {
     "ingest.mail": async (svc, jp, next, ctx) => {
@@ -59,6 +61,11 @@ export const mailPlugin = defineServerPlugin({
     "core.chat.cleared": async (svc, _uid, p) => {
       if (channelOf(p) === MAIL_CHANNEL) await svc.reconcile();
     },
+  },
+  // 主人启用 / 停用时重写或删掉 Worker 收信转邮箱看的快照 (D1 键 edge), 停用后 Worker 不再转
+  changed: async (svc, uid, change, ctx) => {
+    if (uid !== ctx.core().users.ownerId() || !EDGE_CHANGES.has(change)) return;
+    await syncEdge(svc, change === "enabled");
   },
   cron: { daily: (svc) => svc.reconcileDaily() },
   // 聚合卡并批落库的窗口到点 (#1608): 软定时只记内存, 回收后探一次时没有攒着的就什么都不做

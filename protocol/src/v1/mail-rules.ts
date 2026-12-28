@@ -7,6 +7,12 @@ export const PATH_MAIL_PREFS = `${API_V1}/mail/prefs`;
 export const PATH_MAIL_RULES = `${API_V1}/mail/rules`;
 /** 把一封信转进群 (群里有 Agent 时 Agent 会被叫醒处理)。 */
 export const PATH_MAIL_FORWARD = `${API_V1}/mail/{id}/forward`;
+/** 账号下的转发目标邮箱 (CF 邮件路由的目标地址): GET 列出, POST {email} 添加 (CF 给对方发验证信)。 */
+export const PATH_MAIL_DESTS = `${API_V1}/mail/dests`;
+/** Worker 收信时看的规则快照在邮件 D1 设置表里的键, 由邮件插件在改规则与启停时重写或删掉。 */
+export const MAIL_EDGE_KEY = "edge";
+/** 转出的信带这个头, 再收到时不再转 (防环)。 */
+export const MAIL_FWD_HEADER = "X-AIOA-Fwd";
 
 /** 远程图片默认策略: known = 只放行白名单 (分类表里认识的厂商), all = 全部放行, none = 全部拦截。 */
 export const MAIL_IMAGE_POLICIES = ["known", "all", "none"] as const;
@@ -25,8 +31,14 @@ export type MailPrefsView = MailPrefs & { known: string[] };
 export const MAIL_PREFS_DEFAULT: MailPrefs = { images: "known", senders: {} };
 export const MAIL_SENDERS_MAX = 500;
 const MAX_KEY = 254;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const isMailAddr = (v: string): boolean => v.length <= MAX_KEY && EMAIL_RE.test(v);
+/** 去重用的目标键: 同一个群或同一个邮箱只转一次。 */
+export const mailTargetKey = (t: MailTarget): string => ("email" in t ? `email:${t.email}` : `chat:${t.chat}`);
 
-/** 自动转发规则: 条件全部满足才转; 空条件不算。subject 为标题关键词 (不分大小写)。keep=false 时转完从邮件列表删掉。 */
+/** 转发目标: 转进群, 或转到已验证的邮箱 (CF 收信时原信转出)。 */
+export type MailTarget = { chat: string } | { email: string };
+/** 自动转发规则: 条件全部满足才转; 空条件不算。subject 为标题关键词 (不分大小写)。keep=false 时转完从邮件列表删掉; stop 为真时命中后不再看后面的规则。 */
 export type MailRule = {
   id: string;
   on: boolean;
@@ -35,13 +47,21 @@ export type MailRule = {
   category?: MailCategory;
   subject?: string;
   to?: string;
-  channel: string;
+  target: MailTarget;
   keep: boolean;
+  stop: boolean;
 };
 export const MAIL_RULES_MAX = 50;
 export type MailRules = { rules: MailRule[] };
 export type MailForwardInput = { channel: string };
 export type MailForwarded = { id: string; channel: string };
+/** Worker 收信时的规则快照: 只含影响转邮箱的规则 (转邮箱的与带 stop 的), 顺序同原表。 */
+export type MailEdge = { rules: MailRule[] };
+/** verified 为假是 CF 已发验证信, 对方还没点。 */
+export type MailDest = { email: string; verified: boolean };
+/** error: 没配令牌或 CF 出错时的原因, 这时 dests 是上次的缓存; 编辑器照样让主人手填已验证的地址。 */
+export type MailDests = { dests: MailDest[]; error?: string };
+export type MailDestInput = { email: string };
 
 const has = (o: Record<string, unknown>, k: string, v: readonly string[]) => typeof o[k] === "string" && v.includes(o[k] as string);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -98,7 +118,27 @@ export function ruleMatches(r: MailRule, mail: MailInfo, subject: string): boole
   return true;
 }
 
+/** 按顺序取命中的规则, 命中带 stop 的那条后截断。 */
+export function rulesHit(rules: readonly MailRule[], mail: MailInfo, subject: string): MailRule[] {
+  const out: MailRule[] = [];
+  for (const r of rules) {
+    if (!ruleMatches(r, mail, subject)) continue;
+    out.push(r);
+    if (r.stop) break;
+  }
+  return out;
+}
+
 const optStr = (v: unknown, max: number): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined);
+
+// 旧规则只有 channel, 读成转进群
+function targetOf(r: Record<string, unknown>): MailTarget | string {
+  const t = isObj(r.target) ? r.target : {};
+  const email = optStr(t.email, MAX_KEY)?.toLowerCase();
+  if (email) return isMailAddr(email) ? { email } : `邮箱地址不合法: ${email}`;
+  const chat = optStr(t.chat ?? r.channel, MAX_ID_LENGTH);
+  return chat ? { chat } : "需要转发目标 (群或邮箱)";
+}
 
 export function parseMailRules(raw: unknown): MailRule[] | string {
   if (!isObj(raw) || !Array.isArray(raw.rules)) return "需要 { rules: [...] }";
@@ -107,9 +147,9 @@ export function parseMailRules(raw: unknown): MailRule[] | string {
   for (const [i, r] of raw.rules.entries()) {
     const n = `第 ${i + 1} 条`;
     if (!isObj(r)) return `${n}: 需要对象`;
-    const channel = optStr(r.channel, MAX_ID_LENGTH);
-    if (!channel) return `${n}: 需要 channel`;
-    const rule: MailRule = { id: optStr(r.id, MAX_ID_LENGTH) ?? `r${Date.now().toString(36)}${i}`, on: r.on !== false, channel, keep: r.keep !== false };
+    const target = targetOf(r);
+    if (typeof target === "string") return `${n}: ${target}`;
+    const rule: MailRule = { id: optStr(r.id, MAX_ID_LENGTH) ?? `r${Date.now().toString(36)}${i}`, on: r.on !== false, target, keep: r.keep !== false, stop: r.stop === true };
     const from = optStr(r.from, MAX_KEY)?.toLowerCase();
     const domain = optStr(r.domain, MAX_KEY)?.toLowerCase();
     const to = optStr(r.to, MAX_KEY)?.toLowerCase();

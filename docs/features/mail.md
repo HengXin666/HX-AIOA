@@ -112,4 +112,14 @@ HX-Email → 设置 → 通知 → Webhook:
 ## 转进群 / 交给 Agent (#46)
 
 - `POST /api/v1/mail/{id}/forward` `{ channel }`: 以主人的名义发到群里: 标题, 发件人, 收件, 时间, 纯文本正文 (超过 3500 字截断), 原文作附件, `fwd.channel = "mail"`。来源是主人, 所以群里监听的 Agent 会被叫醒。群不存在 404
-- `GET / PUT /api/v1/mail/rules` `{ rules: [{ id, on, from?, domain?, category?, subject?, to?, channel, keep }] }`: 自动转发, 条件全部满足才转 (至少一个条件), `subject` 为标题关键词, `domain` 含子域名。新信到达时服务端执行, 同一个群只转一次; `keep=false` 转完从邮件列表删掉。冒充的信不转。规则转过的信 30 天内重投直接忽略 (删掉的不会复活)。最多 50 条
+- `GET / PUT /api/v1/mail/rules` `{ rules: [{ id, on, from?, domain?, category?, subject?, to?, target, keep, stop }] }`: 自动转发, 条件全部满足才转 (至少一个条件), `subject` 为标题关键词, `domain` 含子域名。`target` 二选一: `{ chat: 群 }` 转进群, `{ email: 地址 }` 转到邮箱 (见下一节); 旧规则只有 `channel`, 读成 `{ chat }`, 不再回写 `channel`。按数组顺序执行, `stop` 为真时命中后不再看后面的规则。新信到达时服务端执行, 同一个目标只转一次; `keep=false` 转完从邮件列表删掉。冒充的信不转。规则转过的信 30 天内重投直接忽略 (删掉的不会复活)。最多 50 条。匹配与转发经切点 `mail.rule.match` / `mail.forward`
+
+## 转到邮箱 (#2284)
+
+- 只转到 CF 账号下**已验证**的目标地址, 全靠 CF 邮件路由的 `message.forward()`, 免费, 原信 (含附件) 原样转出。没验证的地址 CF 直接报错, 只记日志
+- 收信时在 Worker 的 `email()` 里做 (`server/src/mail/edge.ts`), 和交给 Hub 同时进行: 读 D1 设置表的 `edge` 键 (邮件插件写的快照, 只含转邮箱的与带 `stop` 的规则; isolate 内缓存 60 秒), 用协议同一个 `rulesHit` 匹配。冒充的信, 带 `X-AIOA-Fwd` 头的信 (我们转出的都带), 目标在本路由域名上或就是收件账号的都不转 (防环)。`aioa_mail_fwd` 里 `INSERT OR IGNORE` 一行 `edge:<收件地址>:<Message-ID>` 去重, CF 重投不重复转; 没有 Message-ID 的不去重。出错只记日志, 不抛 (抛了 CF 会重投)
+- 这一段在 Hub 之前, 没有 `core:`, 插件切不到; Hub 侧 `mail.forward` 对邮箱目标回 `ok` 为假
+- 先解析再转: `postal-mime` 读完 `message.raw` 之后 `forward()` 照样能用 (CF 文档 "Test email routing locally" 的示例就是先 `PostalMime.parse(message.raw)` 再 `forward`; mailda 2026-10-02 实测读完整个流后转发成功)
+- 快照同步: `PUT rules`, 主人启用插件时重写, 停用 / 撤销放行时删掉, 有变化才写
+- 目标地址: `GET /api/v1/mail/dests` `{ dests: [{ email, verified }], error? }` 经 CF API 列出 (缓存在 D1 设置的 `dests` 键), `POST {email}` 添加 (CF 给对方发验证信)。要 secret `CF_MAIL_TOKEN` (权限 Email Routing Addresses: Edit) 与 `CF_ACCOUNT_ID`; 没配时回 `error: "没配 CF_MAIL_TOKEN, 在 CF 后台验证转发地址后填进来"`, 两端规则编辑器改为手填地址
+- 手动转到邮箱 (`send_email` 绑定) 不在这一版

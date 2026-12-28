@@ -214,6 +214,18 @@ jobs:
           printf '%s' "$AIOA_CF_TOKEN" | pnpm exec wrangler secret put CF_API_TOKEN
           printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | pnpm exec wrangler secret put CF_ACCOUNT_ID
 
+      # 可选: 配置了 CF_MAIL_TOKEN (Email Routing Addresses 编辑) 时同步, 邮件插件才能列出与添加转发目标邮箱 (#2284)
+      - name: 同步邮件转发地址令牌
+        env:
+          AIOA_CF_MAIL_TOKEN: ${{ secrets.CF_MAIL_TOKEN }}
+        run: |
+          if [ -z "$AIOA_CF_MAIL_TOKEN" ]; then
+            echo "未配置 CF_MAIL_TOKEN secret, 跳过, 转发目标邮箱只能手填"
+            exit 0
+          fi
+          printf '%s' "$AIOA_CF_MAIL_TOKEN" | pnpm exec wrangler secret put CF_MAIL_TOKEN
+          printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | pnpm exec wrangler secret put CF_ACCOUNT_ID
+
       # 可选: 配置了 CFD_TOKEN (HX-CF-Drive 受限令牌, 根目录 /aioa) 时同步, 大文件才能走 TG; 不配时存储设置里选不了 cfd
       - name: 同步 HX-CF-Drive 令牌
         env:

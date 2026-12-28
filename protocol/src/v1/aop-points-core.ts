@@ -91,6 +91,28 @@ export const AOP_POINTS_CORE = {
     core: "core:mail-ingest (server/src/mail/ingest.ts mailIn, 写邮件群 ev 与 R2 原文)",
     issue: "#1408",
   },
+  // 邮件规则匹配 (#2284): 一封新信命中哪些规则 (按顺序, stop 截断); 插件可加命中或去掉; Worker 收信时转邮箱的那一段在 Hub 之前, 没有 core, 不经这里
+  "mail.rule.match": {
+    run: "server",
+    sync: false,
+    subject: "deploy",
+    reach: REACH_DEPLOY,
+    input: { mail: ctx("MailInfo"), subject: ctx("string"), rules: ctx("MailRule[]") },
+    output: { hits: list("MailRule[]") },
+    core: "core:mail-rules-hit (协议 rulesHit)",
+    issue: "#2284",
+  },
+  // 邮件转发 (#2284): 手动转与规则命中都经过; target 是群或邮箱; core: 转进群用 forwardMail, 转邮箱由 Worker 收信时做, 这里回 ok 为假
+  "mail.forward": {
+    run: "server",
+    sync: false,
+    subject: "deploy",
+    reach: REACH_DEPLOY,
+    input: { ev: ctx("Envelope"), target: scalar("MailTarget"), by: ctx("string?") },
+    output: { ok: scalar("boolean"), id: scalar("string?") },
+    core: "core:mail-forward-chat (server/src/mail/rules.ts forwardMail)",
+    issue: "#2284",
+  },
   // 权限判定 (H10, #1168 第 3 块): uid 想对资源做 action (room.see 看得到群, ctx.see 外接令牌读得到群, agent.perms 颁发的权限在种类上限里); 非 core 切面只能收紧, 结果与 core 取与 (deny-wins)
   "perm.check": {
     run: "server",

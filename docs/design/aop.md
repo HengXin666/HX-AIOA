@@ -311,6 +311,8 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 | `review.gate.check` | (uid, 标题, 合并后的 review) → `{ missing }` | 否 | `core:` 协议 `reviewMissing` (图, 实截 / 示意标注, 直接链接, 负责人, 决策选项), 缺项原样列出, 空壳不进待评审 | 已登记 |
 | `review.transition` | (谁, 是不是主人, 动作, review, 缺的项, 理由 / diff / 原话) → `{ review?, deny? }` | 否 | `core:` 协议 `reviewStep` 按状态表 `REVIEW_MOVES` 走一步 (点头驳回只主人本人, 驳回要理由, 重提要 diff); 规则见 `docs/features/review-item.md` | 已登记 |
 | `ingest.mail` | (解析好的信 `MailInput`, 入口 `via`, 去重键, 主人) → `{ id, delivered, channel?, fresh, same? }` | 否 | 收信 (#1408): `core:` 是 `server/src/mail/ingest.ts` 的 `writeMail` (精简正文, 验证码, 冒充, 级别, R2 原文, 写邮件群 `ev`, 原样重投一行不写时 `same`); 邮件插件 `hengxin666.mail` 包一层: 转发过的去重键短路, 之后记 D1 索引, 新信按规则转发; 入口 CF 邮件路由, `POST /mail`, HX-Email Webhook | 已登记 |
+| `mail.rule.match` | (信 `MailInfo`, 标题, 规则表) → `{ hits }` | 否 | 邮件规则匹配 (#2284): `core:` 是协议 `rulesHit` (按顺序, 命中带 `stop` 的截断); 插件可加命中或去掉; Worker 收信时转邮箱 (`server/src/mail/edge.ts`) 在 Hub 之前没有 core, 用同一个 `rulesHit` 但切不到 | 已登记 |
+| `mail.forward` | (信, 目标 `{chat}` / `{email}`, 操作人) → `{ ok, id? }` | 否 | 邮件转发 (#2284): 手动转与规则命中都经过; `core:` 转进群用 `server/src/mail/rules.ts` 的 `forwardMail`, 转邮箱已由 Worker 收信时做, 回 `ok` 为假 | 已登记 |
 | `msg.forward` | (消息们, 目标) → 新消息 | 否 | 服务端补 "转发自", Web `msg-actions.ts` `forwardText` (H15) | P4 |
 | `agent.patrol.next` | (群, 群密钥) → 这一轮的消息 | 否 | `api-agent-next.ts` | P3 |
 | `sched.tick` | (节拍) → 要跑的任务列表 | 否 | `cron.ts` (H9) | P3 |

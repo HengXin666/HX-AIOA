@@ -162,6 +162,10 @@ export class MailD1 {
     return this.run([{ sql: `INSERT INTO ${CONF_T} (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v`, args: [k, v] }]);
   }
 
+  delConf(k: string): Promise<unknown> {
+    return this.run([{ sql: `DELETE FROM ${CONF_T} WHERE k = ?`, args: [k] }]);
+  }
+
   async forwarded(dedupe: string): Promise<boolean> {
     return (await this.all(`SELECT 1 AS x FROM ${FWD_T} WHERE dedupe = ?`, dedupe)).length > 0;
   }

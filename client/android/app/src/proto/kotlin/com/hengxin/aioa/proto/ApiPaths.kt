@@ -289,6 +289,7 @@ object ApiPaths {
     const val PATH_LEGACY_USE = "api/v1/chat-agent/legacy-use"
     const val PATH_MAIL = "api/v1/mail"
     const val PATH_MAIL_BODY = "api/v1/mail/{id}/body"
+    const val PATH_MAIL_DESTS = "api/v1/mail/dests"
     const val PATH_MAIL_FACETS = "api/v1/mail/facets"
     const val PATH_MAIL_FORWARD = "api/v1/mail/{id}/forward"
     const val PATH_MAIL_HX_EMAIL = "api/v1/mail/hx-email"
