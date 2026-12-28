@@ -12,12 +12,13 @@ import { meteredKv, meteredSql } from "./metered";
 import { FX_TREND_ROWS, trendFixture, trendPage } from "./github-trend-fixture";
 
 // 走势搬进按周分块的 KV 快照: 改前每次唤醒 since() 读 ~4,100 行 gh_trend, 每 30 分钟同步一次读 ~380 行; 改后见下面各条
-const NOW = Date.now();
+const DAY = 24 * 3600_000;
+// 钉在本周 (周一起, UTC) 周四正午: 夹具每 30 分钟一行, 贴着周界跑时最近几行会跨两块, 周一 00:00~01:00 UTC 必红
+const NOW = (Math.floor((Math.floor(Date.now() / DAY) + 3) / 7) * 7 - 3 + 3.5) * DAY;
 const TZ = "Asia/Shanghai";
 const SNAP = /^githubTrend(Idx|W|Kept)/;
 const OWNER = "u_owner";
 const KV_TREND = "githubTrend";
-const DAY = 24 * 3600_000;
 const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
