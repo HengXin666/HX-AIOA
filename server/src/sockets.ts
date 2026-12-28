@@ -1,4 +1,4 @@
-import { ANDROID_DEVICE_PREFIX, type ClientKind, type CtxStreamFilter, type Envelope, type HostCard, type MsgFrame, type StreamRole, globMatch } from "@hx-aioa/protocol";
+import { ANDROID_DEVICE_PREFIX, type ClientKind, type CtxStreamFilter, type Envelope, type HostCard, type MsgFrame, type StreamRole, globMatch, quietDrops } from "@hx-aioa/protocol";
 import { groupOf } from "./store";
 import { PROTO_LEGACY, PROTO_V1 } from "./constants";
 import { eventText } from "./event-text";
@@ -30,6 +30,8 @@ export type Attachment = {
   member?: boolean;
   // 安卓后台常驻连接: 不推 presence
   bg?: boolean;
+  // 后台安静 (#2224): 这条连接上没有界面在看, 协议 QUIET_DROP_FRAMES 里的流式帧不发
+  quiet?: true;
   // role=chat (CLI 长连): 能读的群 (通配) 与显示名
   reads?: string[];
   name?: string;
@@ -98,6 +100,13 @@ export class Sockets {
     // 主人看不到的群 (别人之间的单聊)
     private readonly hidden: (grp: string) => boolean = () => false,
   ) {}
+
+  /** 后台安静开关 (#2224): 改附件并重建分组, 分组缓存着附件。 */
+  setQuiet(ws: WebSocket, on: boolean): void {
+    const { quiet: _q, ...rest } = attOf(ws);
+    ws.serializeAttachment(on ? { ...rest, quiet: true } : rest);
+    this.index = null;
+  }
 
   /** 有连接连上或断开: 下次推送时重建分组。gone 是正在关的那条 (关闭回调里它还在列表中)。 */
   reset(gone?: WebSocket): void {
@@ -218,7 +227,8 @@ export class Sockets {
   toEvAudience(ev: Envelope, frame: unknown, textChanged = false): void {
     const text = JSON.stringify(frame);
     const grp = groupOf(ev);
-    for (const { ws, a } of this.evConns(ev)) if (a.proto === PROTO_V1) trySend(ws, text);
+    const drop = quietDrops(frame);
+    for (const { ws, a } of this.evConns(ev)) if (a.proto === PROTO_V1 && !(drop && a.quiet)) trySend(ws, text);
     if (grp) for (const ws of this.evListeners(grp)) trySend(ws, text);
     if (grp && textChanged) this.onTouched?.(grp, ev);
   }
@@ -239,7 +249,8 @@ export class Sockets {
   // 只有 v1 客户端认识的帧 (task, task_log, agents, settings), 只给主人
   toV1Clients(frame: unknown): void {
     const text = JSON.stringify(frame);
-    for (const { ws, a } of this.idx().owner) if (a.proto === PROTO_V1) trySend(ws, text);
+    const drop = quietDrops(frame);
+    for (const { ws, a } of this.idx().owner) if (a.proto === PROTO_V1 && !(drop && a.quiet)) trySend(ws, text);
   }
 
   /** 同 toV1Clients, 但按连接出帧 (如按端裁剪工作台); 同一端同一构建号只算一次, 返回 null 的不发。 */
@@ -250,7 +261,7 @@ export class Sockets {
       const key = `${a.client ?? ""}:${a.cb ?? ""}`;
       if (!memo.has(key)) {
         const f = frameOf(a);
-        memo.set(key, f === null ? null : JSON.stringify(f));
+        memo.set(key, f === null || (a.quiet && quietDrops(f)) ? null : JSON.stringify(f));
       }
       const text = memo.get(key);
       if (text) trySend(ws, text);
@@ -261,7 +272,8 @@ export class Sockets {
   toAllClients(frame: unknown): void {
     const text = JSON.stringify(frame);
     const { owner, byUid } = this.idx();
-    for (const { ws, a } of [...owner, ...[...byUid.values()].flat()]) if (a.proto === PROTO_V1) trySend(ws, text);
+    const drop = quietDrops(frame);
+    for (const { ws, a } of [...owner, ...[...byUid.values()].flat()]) if (a.proto === PROTO_V1 && !(drop && a.quiet)) trySend(ws, text);
   }
 
   /** 按收帧人分别出帧 (群资料按各自视图): owner 为主人的连接, 其余按子号账号; 返回 null 的不发。 */
@@ -270,7 +282,8 @@ export class Sockets {
     const send = (conns: Conn[], f: unknown) => {
       if (f === null) return;
       const text = JSON.stringify(f);
-      for (const { ws, a } of conns) if (a.proto === PROTO_V1) trySend(ws, text);
+      const drop = quietDrops(f);
+      for (const { ws, a } of conns) if (a.proto === PROTO_V1 && !(drop && a.quiet)) trySend(ws, text);
     };
     if (owner.length) send(owner, frameOf(null));
     for (const u of new Set(uids)) {
@@ -283,6 +296,7 @@ export class Sockets {
   toUser(uid: string, ownerId: string, frame: unknown): void {
     const text = JSON.stringify(frame);
     const conns = uid === ownerId ? this.idx().owner : (this.idx().byUid.get(uid) ?? []);
-    for (const { ws, a } of conns) if (a.proto === PROTO_V1) trySend(ws, text);
+    const drop = quietDrops(frame);
+    for (const { ws, a } of conns) if (a.proto === PROTO_V1 && !(drop && a.quiet)) trySend(ws, text);
   }
 }

@@ -28,6 +28,9 @@ class ChatPresence {
     fun typingSince(channel: String, since: Long): List<PresenceEntry>? =
         if ((stamps[channel] ?: 0L) > since) frames[channel]?.typing.orEmpty() else null
 
+    /** 这个群此刻有没有 presence 帧 (#2224): 列表行先问它, 没有就不读秒钟, 不跟着每秒重组。 */
+    fun has(channel: String): Boolean = frames.containsKey(channel)
+
     /** 顶栏显示的一行 (Agent 写工作中 / 出错 / 超时, 人写正在输入, 见 PresenceLine); 自己不算; 都没有时为 null。 */
     fun line(channel: String, now: Long): String? {
         val f = frames[channel] ?: return null
