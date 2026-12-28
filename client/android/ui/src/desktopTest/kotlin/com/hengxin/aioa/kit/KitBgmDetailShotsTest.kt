@@ -33,7 +33,7 @@ private const val STATUS = "● 在看 ▾"
 private const val SHEET = "★ 改评分 / 短评"
 private val FIXTURE = File("../../../protocol/fixtures/plugin-view/bgm-detail.json")
 
-private object Host : PvHost {
+private object BgmHost : PvHost {
     override fun now() = 0L
     override fun local(ts: Long, fmt: String) = ""
     override fun act(action: PvAction, form: Map<String, Any>?, done: (Boolean) -> Unit) = done(true)
@@ -81,7 +81,7 @@ class KitBgmDetailShotsTest {
         setContent {
             AioaTheme(Appearance(dark = true)) {
                 Adaptive(Modifier) {
-                    Column(Modifier.width(PHONE.dp).background(Aioa.colors.background).padding(16.dp).testTag(TAG)) { PluginViewBody(view, Host) }
+                    Column(Modifier.width(PHONE.dp).background(Aioa.colors.background).padding(16.dp).testTag(TAG)) { PluginViewBody(view, BgmHost) }
                 }
             }
         }

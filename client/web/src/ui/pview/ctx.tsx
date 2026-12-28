@@ -112,16 +112,9 @@ export function useAsk(form?: () => FormValues) {
 
 /** 插件主色 (#2204, PluginView.accent): 只在这棵界面里换掉强调色 (状态标签, 进度条, 星级, 格子), 弹层与菜单在门户里, 要各自再套一层。 */
 export const AccentCtx = createContext<string | undefined>(undefined);
-const ON_ACCENT = "#121212";
 export function accentStyle(hex?: string): CSSProperties | undefined {
   if (!hex) return undefined;
-  const on = ON_ACCENT;
-  return {
-    "--sem-accent": hex,
-    "--color-sem-accent": hex,
-    "--sem-on-accent": on,
-    "--color-sem-on-accent": on,
-  } as CSSProperties;
+  return { "--sem-accent": hex, "--color-sem-accent": hex } as CSSProperties;
 }
 
 /** 一个动作按钮: 写了 confirm 先弹确认; 有 menu (#2204) 时点按弹出下拉 (如 "● 在看 ▾"), 选一项再执行那一项; 执行中禁用。form 给了就把表单值一起带上; quiet 是常显在行尾的中性小按钮, 红色只在确认键上 (#612)。 */

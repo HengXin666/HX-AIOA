@@ -54,17 +54,19 @@ function Stars({
     >
       <div className="flex">
         {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
-          <button
+          <Button
             key={n}
             type="button"
+            variant="ghost"
+            size="icon-xs"
             role="radio"
             aria-checked={n === cur}
             aria-label={`${n} 分`}
             onClick={() => set(n === cur ? 0 : n)}
-            className={`cursor-pointer px-0.5 text-lg leading-none outline-none focus-visible:ring-2 focus-visible:ring-sem-accent ${n <= cur ? "text-sem-accent" : "text-sem-text-muted/40"}`}
+            className={`text-lg ${n <= cur ? "text-sem-accent" : "text-sem-text-muted/40"}`}
           >
             {n <= cur ? "★" : "☆"}
-          </button>
+          </Button>
         ))}
       </div>
       <span className="text-sm text-sem-text-muted tabular-nums">
