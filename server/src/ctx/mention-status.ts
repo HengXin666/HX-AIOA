@@ -1,6 +1,6 @@
 import { MENTION_AGENT_PREFIX, MENTION_REASON, MENTION_STATUS_FRAME, ctxScopeTopic, mentionTopicReason, type CtxGrant, ctxBridgeTurnOpen, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, type MentionDelivery, type MentionDeliveryState, type MentionStatusFrame } from "@hx-aioa/protocol";
-import { hopOf, senderUid } from "../bots";
-import { CTX_HOP_MAX } from "./constants";
+import { senderUid } from "../bots";
+import { triggerFires } from "./trigger-fire";
 import type { Core } from "../core";
 import { eventText } from "../event-text";
 import { groupOf } from "../store";
@@ -25,8 +25,8 @@ export async function ctxStatus(core: Core, store: CtxStore, x: { id: string; ch
   // 议题范围只看这条在不在它读得到的议题里 (被过滤是下一行的 missed); 原因写明它现在在哪个议题 (#2075)
   if (!ev.deleted && rd.reach && !rd.reach.stream && !reachHas(rd.reach, ev) && rd.sees(groupOf(ev) ?? undefined)) return out("failed", mentionTopicReason(homeTopicOf(core, g)));
   if (ev.deleted || !ctxTriggered(ev, g.id) || !rd.sees(groupOf(ev) ?? undefined) || await rd.msg(ev) === null) return out("failed", MENTION_REASON.missed);
-  // 机器人接力超过上限 (#33421): fires 不送, 不判这里会一直显示正在转发
-  if (hopOf(ev) > CTX_HOP_MAX) return out("failed", MENTION_REASON.depth);
+  // 上面都过了还不触发 (#33421): 剩下的是机器人接力超过上限 (切点 agent.trigger.fire 同一判据), 不判这里会一直显示正在转发
+  if (!triggerFires(rd, ev)) return out("failed", MENTION_REASON.depth);
   if (g.target) {
     const b = store.bridgeOf(g.id, x.seq);
     // 转发记录一周后清掉 (#1043): 更早的 @ 回合早已结束, 不再当转发中
