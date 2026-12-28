@@ -28,9 +28,11 @@
 | [entries/2026-12-dispatch-org.md](entries/2026-12-dispatch-org.md) | 调度与并行协作: 怎么分活, 汇报线, 错峰学习 | D1-D14 | BV1nZUCzAEGZ, BV13cUmzZEoZ, BV1dVUZzbEMf, BV1FCU2zgE1U, BV1TjSYzLE8y |
 | [entries/2026-12-control-plugins.md](entries/2026-12-control-plugins.md) | 总控台三件: 交接关系图与汇报层级, 定时任务热力与撞车, 决策卡防超时 | P1-P9 | BV1P7SgzLE81, Regia, Automation Control, Decision Gate |
 | [entries/2026-12-octopus-collab.md](entries/2026-12-octopus-collab.md) | 跨项目派活协议与隔离模式 | O1-O5 | BV1HX1nz4EVo, AIDotNet/Octopus |
+| [entries/2026-12-agent-overview-handoff.md](entries/2026-12-agent-overview-handoff.md) | Agent 总览与交接: 要不要我, 能不能续, 只传结论 | K11-K15, D15-D19, O6 | BV1vp5e6xETa, BV1WGsi6MEJm, BV1A9pv6YEWA, BV1Qu4s64E7D, BV1VyN86pEPp, BV1PmH46rE7X, Claude Code agent view 文档, agent-hud-open |
 
 ## 批次记录
 
 | 批次 | 日期 | 新增 | 已落 | 备注 |
 |---|---|---|---|---|
 | 1 | 2026-12-28 | K1-K10, D1-D14, P1-P9, O1-O5 | K1-K5 (#1324/#2181), D3 (#2127), D6 (#769), D11 (#752/#754) | 载体建立; 6 个视频转写 + 5 个开源仓库 README |
+| 2 | 2026-12-29 | K11-K15, D15-D19, O6 | 部分已落 K11 (#2181), K13 (#2169), D15 (#769), D16 (#830/#2127), D18 (#769/#752) | 6 个视频只读简介, 机制按官方文档与 README; 待落新开 #2297-#2302, 第 1 批 P3 回填 #2297, O1 回填 #2300 |
