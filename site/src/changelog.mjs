@@ -47,7 +47,7 @@ export function changelog(base, c) {
   return `<div class="cl-top"><div class="wrap">
   <div class="page-h"><h1>更新日志</h1><p class="lead">安卓与 Web 每一版改了什么, 合入当天 (北京时间) 一版, 最新的在最前面。${SRC[c.releasesSource]}。</p></div>
   <div class="cl-f" data-cl-filter>
-    <div class="chips" role="group" aria-label="按端筛选">${CLIENTS.map(([k, t]) => chip("soft", `data-client-chip="${k}" aria-pressed="${k === ""}"`, `${t}<span class="n" data-n>${nClient(k)}</span>`)).join("")}</div>
+    <div class="chips seg" role="group" aria-label="按端筛选">${CLIENTS.map(([k, t]) => chip("soft", `data-client-chip="${k}" aria-pressed="${k === ""}"`, `${t}<span class="n" data-n>${nClient(k)}</span>`)).join("")}</div>
     <div class="chips areas" role="group" aria-label="按功能区筛选">${chip("outline", 'data-area-chip="" aria-pressed="true"', "全部功能区")}${areas.map((a) => chip("outline", `data-area-chip="${esc(a)}" aria-pressed="false"`, `${esc(a)}<span class="n" data-n>${all.filter((x) => x.area === a).length}</span>`)).join("")}</div>
   </div>
 </div></div>

@@ -31,7 +31,7 @@ function hero(base, c) {
   <div class="hero-bg" aria-hidden="true"></div>
   <div class="wrap hero-c">
     <div class="rise r0">${pill}</div>
-    <h1 class="rise r1">一条长连接,<br>一个入口。</h1>
+    <h1 class="rise r1">一条长连接,<br class="nb"> 一个入口。</h1>
     <p class="hero-sub rise r2">${POSITIONING}</p>
     <div class="hero-cta rise r3">
       ${btn("default", androidHref(c), v.android ? `下载安卓版 <span class="dim mono">${esc(v.android.tag)}</span>` : "下载安卓版", { lg: true, icon: ic("download"), ext: true })}

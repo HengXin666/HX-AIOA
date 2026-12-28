@@ -17,9 +17,11 @@ function stats(c) {
 export function community(base, c) {
   const top = c.contributors.slice(0, 12);
   const ch = (href, icon, t, d, tag = "") => `<a class="card chn" href="${href}"${EXT}><span class="tile lg">${icon}</span><span class="chn-b"><b>${t}${tag}</b><span class="muted sm">${d}</span></span>${ic("arrow-up-right", "i")}</a>`;
-  return `<div class="wrap">
+  return `<div class="cl-top cm-top"><div class="wrap">
   <div class="page-h cm-h"><h1>社区</h1><p class="lead">HX-AIOA 在 GitHub 上开源, 反馈, 讨论和代码都在那里; 被采纳的 issue 和合入的 PR 一样算贡献。</p></div>
-  <div class="grid g3 chns">
+</div></div>
+<div class="wrap">
+  <div class="grid g3 chns joined reveal">
     ${ch(`${REPO}/issues/new?template=bug.yml`, ic("bug"), "报告缺陷", "错误或异常行为, 附截图, 录屏和日志定位更快")}
     ${ch(`${REPO}/issues/new?template=feature.yml`, ic("lightbulb"), "提功能需求", "写清为什么需要, 怎样才算完成")}
     ${ch(c.repo.discussions ? `${REPO}/discussions` : `${REPO}/issues/new?template=question.yml`, ic("message-circle"), c.repo.discussions ? "讨论区" : "提问与讨论", c.repo.discussions ? "使用上的疑问与设计讨论" : "使用上的疑问, 设计讨论或想法")}

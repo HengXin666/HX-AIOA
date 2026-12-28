@@ -18,7 +18,7 @@ export function market(base, c) {
   <div class="page-h"><h1>插件市场</h1><p class="lead">邮件, GitHub, 网盘, 待办都是插件。官方源的 ${c.plugins.length} 个插件, 在 App 的 插件 页一键启用; 也能挂私有源或第三方源。</p>
     <label class="search mk-search">${ic("search")}<input type="search" placeholder="搜插件名, 说明, 标签" data-mk-search aria-label="搜索插件">${kbd("/")}</label></div>
   <div class="mk-bar">
-    <div class="chips" role="tablist" aria-label="分类">${tab("", "全部", c.plugins.length)}${cats.map((k) => tab(k, esc(k), c.plugins.filter((p) => p.category.includes(k)).length)).join("")}</div>
+    <div class="chips utabs" role="tablist" aria-label="分类">${tab("", "全部", c.plugins.length)}${cats.map((k) => tab(k, esc(k), c.plugins.filter((p) => p.category.includes(k)).length)).join("")}</div>
     <div class="seg" role="group" aria-label="排序">${SORTS.map(([k, t], i) => `<button type="button" data-sort="${k}" aria-pressed="${i === 0}">${t}</button>`).join("")}</div>
   </div>
 </div></div>

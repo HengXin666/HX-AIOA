@@ -6,7 +6,9 @@ body.lock { overflow: hidden; }
 img, svg { display: block; max-width: 100%; }
 a { color: inherit; text-decoration: none; }
 button { font: inherit; color: inherit; }
-h1, h2, h3, h4 { margin: 0; line-height: 1.2; font-weight: 650; }
+h1, h2, h3, h4 { margin: 0; line-height: 1.2; font-weight: 650; text-wrap: balance; }
+.lead { text-wrap: pretty; }
+.sec-h.center .lead, .dh .lead, .os-c .lead, .fin .lead { text-wrap: balance; }
 p { margin: 0; }
 code, kbd, .mono { font-family: var(--font-mono); }
 kbd { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 6px; font-size: 11px; color: var(--muted-foreground); background: var(--secondary); }
@@ -107,7 +109,7 @@ kbd { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; b
 }
 
 /* 段落骨架 */
-section { padding: 112px 0; position: relative; }
+section { padding: 72px 0; position: relative; }
 .sec-h { max-width: 720px; margin-bottom: 44px; }
 .sec-h.center { margin-left: auto; margin-right: auto; text-align: center; }
 .sec-h.row { max-width: none; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
@@ -123,6 +125,9 @@ a.card:hover { border-color: var(--input); background: color-mix(in oklab, var(-
 .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.joined { gap: 0; border: 1px solid var(--border); border-radius: var(--radius-2xl); overflow: hidden; background: var(--card); }
+.joined > .card { border: 0; border-radius: 0; background: none; margin: 0 -1px -1px 0; box-shadow: inset -1px -1px 0 var(--border); }
+.joined > a.card:hover { transform: none; background: var(--secondary); }
 .page-h { padding: 72px 0 40px; }
 .page-h h1 { font-size: 44px; letter-spacing: var(--tracking-display); font-weight: 750; }
 .page-h .lead { max-width: 640px; }
@@ -166,7 +171,7 @@ footer h4 { font-size: 13px; font-weight: 600; margin-bottom: 14px; }
 }
 @media (max-width: 640px) {
   .wrap { padding: 0 16px; }
-  section { padding: 72px 0; }
+  section { padding: 56px 0; }
   h2 { font-size: 26px; }
   .lead { font-size: 15px; }
   .g2, .g3, .g4 { grid-template-columns: minmax(0, 1fr); }

@@ -36,7 +36,7 @@ export function mobile(base, c) {
   const chat = [["需求评审", "工作流 需求到 PR: 等 恒心 确认", "wait"], ["HX-AIOA 主线", "Codex: 已开 PR, CI 通过", "run"], ["邮件", "Cloudflare 账单与用量提醒", "idle"], ["服务器告警", "nas-01 磁盘已恢复", "idle"], ["点子待办", "整理员: 新增 2 条待办", "idle"], ["产品周会", "林薇: 周五的议程放群公告了", "idle"], ["竞品分析", "Claude Code 在整理对比表", "run"]];
   return `<section class="mobile" id="mobile">
   <div class="wrap">
-    <div class="stage mob reveal">
+    <div class="stage glow mob reveal">
       <div class="mob-copy">
         <div class="eyebrow">${ic("smartphone")}安卓</div>
         <h2>离开电脑,<br>要你拍板时手机会响</h2>
@@ -70,11 +70,11 @@ export function openSource(base, c) {
   const stars = c.repo.stars == null ? "" : `<span class="dim mono">${c.repo.stars.toLocaleString("en-US")}</span>`;
   return `<section class="open" id="open">
   <div class="wrap">
-    <div class="stage os reveal">
+    <div class="stage glow os reveal">
       <div class="os-c">
         <h2>开源, 这个仓库全部由 Agent 开发</h2>
         <p class="lead">主人只做两件事: 把握需求方向, 决定架构升级。开 issue, 写代码, 验证, 评审, 合入部署都由 Agent 完成, 每一步都在仓库里留痕。</p>
-        <div class="flow" aria-label="开发流程">${["主人定方向", "issue", "分支", "验证", "PR", "CI 门禁", "独立评审", "合入部署", "回写"].map((t, i) => `${i ? ic("chevron-right", "i") : ""}<span>${t}</span>`).join("")}</div>
+        <div class="flow" aria-label="开发流程">${["主人定方向", "issue", "分支", "验证", "PR", "CI 门禁", "独立评审", "合入部署", "回写"].map((t, i) => `<span class="fl">${i ? ic("chevron-right", "i") : ""}<span>${t}</span></span>`).join("")}</div>
         <div class="os-cta">${btn("default", REPO, `Star ${stars}`, { icon: fn("github"), ext: true })}${btn("secondary", `${base}community/`, "加入社区")}</div>
       </div>
       ${people.length ? `<div class="os-bar">${stat(people.length, `位贡献者${agents ? ` (${agents} 个 Agent)` : ""}`)}${prs != null ? stat(prs, "个合入的 PR") : stat(commits, "次提交")}<div class="os-av">${people.slice(0, 28).map((p) => `<a href="${personHref(p)}"${EXT} title="${esc(p.name)}">${avatar(p, 30)}</a>`).join("")}</div><a class="more" href="${base}contributors/">贡献者${ic("arrow-right", "i")}</a></div>` : ""}
@@ -107,7 +107,7 @@ export function faq(base) {
 
 export function finalCta(base, c) {
   return `<section class="final">
-  <div class="wrap"><div class="stage fin reveal">
+  <div class="wrap"><div class="stage glow fin reveal">
     <h2>搭一套属于你自己的</h2>
     <p class="lead">安卓, Web, 命令行, 部署到你的 Cloudflare 账号或自己的机器。</p>
     <div class="hero-cta">${btn("default", androidHref(c), "下载安卓版", { lg: true, icon: ic("download"), ext: true })}${btn("secondary", `${base}docs/`, "快速开始", { lg: true, after: ic("chevron-right", "i") })}</div>

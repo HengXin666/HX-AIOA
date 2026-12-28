@@ -1,7 +1,7 @@
-/* 待进 HX-UI 的令牌 (#2266): 补丁见 HX-UI "导出投影, 字号阶与玻璃模糊"; 发版后 sync-hxui 会把同名变量写进 tokens.gen.css, 删掉 build.mjs 里这一份的引用即可 */
+/* 待进 HX-UI 的令牌 (#2266), 名字与值同 @hx/ui 2.29.0 (ink 暗色); 锁定版本升到 2.29.0 并重跑 sync-hxui 后, 删掉本文件和 build.mjs 里对它的引用 */
 :root {
-  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.26);
-  --shadow-float: inset 0 1px 0 0 oklch(1 0 0 / 8%), 0 28px 64px -10px rgb(0 0 0 / 0.72), 0 8px 22px -4px rgb(0 0 0 / 0.44);
+  --shadow-soft: 0 1px 2px oklch(0 0 0 / 0.3), 0 4px 16px -4px oklch(0 0 0 / 0.4);
+  --shadow-float: 0 2px 6px oklch(0 0 0 / 0.3), 0 24px 48px -12px oklch(0 0 0 / 0.6);
   --text-display: 3.75rem;
   --text-title: 2.125rem;
   --text-heading: 1.25rem;

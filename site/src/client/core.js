@@ -29,7 +29,8 @@ dds.forEach((dd) => {
   dd.addEventListener("mouseleave", () => {
     if (hover.matches) t = setTimeout(() => setDd(dd, false), 120);
   });
-  b.addEventListener("click", () => setDd(dd, !dd.classList.contains("open")));
+  // 悬停设备上鼠标点击只会打开 (悬停已打开时不被点回去); 键盘 Enter 的 click detail 为 0, 照常开合
+  b.addEventListener("click", (e) => setDd(dd, hover.matches && e.detail > 0 ? true : !dd.classList.contains("open")));
   b.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();

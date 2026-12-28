@@ -21,7 +21,7 @@ export function docsHome(base, d) {
 </div></div>
 <div class="wrap">
   <div class="qsg reveal">${quick}</div>
-  <div class="grid g3 dcats">${cats}</div>
+  <div class="grid g3 dcats joined">${cats}</div>
   <div class="card dhelp reveal"><div><b>哪里没写清楚, 或者步骤过时了?</b><span class="muted sm">在 GitHub 提个 issue, 文档和代码一起修。</span></div><div class="dhelp-a"><a class="btn outline sm" href="${ISSUE_NEW}"${EXT}>${ic("github")}<span>提交 issue</span></a><a class="btn ghost sm" href="${base}community/"><span>去社区</span></a></div></div>
 </div>`;
 }

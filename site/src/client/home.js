@@ -108,8 +108,10 @@ document.querySelectorAll("[data-push-cycle]").forEach((stack) => {
   }).observe(stack);
 });
 
-// 页签: 方向键切换, 自动轮换 (悬停 / 聚焦时暂停, 减弱动效时不轮换)
+// 页签: 方向键切换, 自动轮换 (悬停 / 聚焦时暂停, 减弱动效时不轮换); 宽屏五格同时显示, 不轮换
+const wide = matchMedia("(min-width: 961px)");
 document.querySelectorAll("[data-tabs]").forEach((box) => {
+  const bento = () => wide.matches && !!box.closest(".tools");
   const tabs = [...box.querySelectorAll('[role="tab"]')];
   const AUTO = Number(box.dataset.auto) || 0;
   let timer = 0;
@@ -128,7 +130,7 @@ document.querySelectorAll("[data-tabs]").forEach((box) => {
   };
   const arm = () => {
     clearTimeout(timer);
-    if (!AUTO || reduce || box.classList.contains("paused") || !box.classList.contains("auto")) return;
+    if (!AUTO || reduce || bento() || box.classList.contains("paused") || !box.classList.contains("auto")) return;
     timer = setTimeout(() => show(cur + 1), AUTO);
   };
   box.style.setProperty("--auto", `${AUTO}ms`);
@@ -169,6 +171,7 @@ document.querySelectorAll("[data-tabs]").forEach((box) => {
   addEventListener("hashchange", fromHash);
   fromHash();
   new IntersectionObserver(([en]) => {
+    if (en.isIntersecting && bento()) box.querySelectorAll('[role="tabpanel"]').forEach(typeTerm);
     if (en.isIntersecting && AUTO && !reduce) {
       if (!box.dataset.started) {
         box.dataset.started = "1";

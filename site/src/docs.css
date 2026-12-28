@@ -18,7 +18,7 @@
 .dh-search span { flex: 1; text-align: left; }
 .dh-pop { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-top: 18px; }
 .dh-pop .chip { height: 28px; font-size: 12.5px; }
-.qsg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin-top: -1px; border: 1px solid var(--border); border-radius: var(--radius-2xl); overflow: hidden; background: var(--card); transform: translateY(-24px); }
+.qsg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border: 1px solid var(--border); border-radius: var(--radius-2xl); overflow: hidden; background: var(--card); margin-top: -24px; position: relative; }
 .qs { display: flex; align-items: flex-start; gap: 12px; border: 0; border-radius: 0; padding: 20px; }
 .qs + .qs { border-left: 1px solid var(--border); }
 a.qs:hover { transform: none; }
@@ -26,6 +26,7 @@ a.qs:hover { transform: none; }
 .qs-b { display: flex; flex-direction: column; gap: 4px; flex: 1; }
 .qs-b b { font-size: 15px; }
 .dcats { margin-top: 24px; }
+.dcats .dcat { padding: 24px; }
 .dcat-h { display: flex; align-items: center; gap: 8px; font-size: 15px; }
 .dcat p { margin: 6px 0 12px; }
 .dcat ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -70,9 +71,9 @@ a.qs:hover { transform: none; }
 
 .prose { font-size: 15px; line-height: 1.8; overflow-wrap: anywhere; }
 .prose > * + * { margin-top: 14px; }
-.prose h2 { font-size: 24px; margin-top: 44px; padding-top: 8px; scroll-margin-top: 130px; letter-spacing: var(--tracking-title); }
-.prose h3 { font-size: 18px; margin-top: 32px; scroll-margin-top: 130px; }
-.prose h4 { font-size: 15px; margin-top: 24px; scroll-margin-top: 130px; }
+.prose h2 { font-size: 24px; margin-top: 44px; padding-top: 8px; scroll-margin-top: 52px; letter-spacing: var(--tracking-title); }
+.prose h3 { font-size: 18px; margin-top: 32px; scroll-margin-top: 52px; }
+.prose h4 { font-size: 15px; margin-top: 24px; scroll-margin-top: 52px; }
 .prose h2:first-child, .prose h3:first-child { margin-top: 0; }
 .prose .anchor { float: left; margin-left: -20px; width: 20px; color: var(--muted-foreground); opacity: 0; font-weight: 400; transition: opacity var(--dur-fast); }
 .prose :is(h2, h3, h4):hover .anchor { opacity: 1; }
@@ -137,7 +138,7 @@ a.qs:hover { transform: none; }
   .tree-t { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); cursor: pointer; font-size: 13px; }
   .tree-b { display: none; max-height: 60vh; margin-top: 8px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
   .tree-b.open { display: block; animation: fade-up var(--dur-base) var(--ease-out); }
-  .qsg { grid-template-columns: 1fr; transform: none; margin-top: 24px; }
+  .qsg { grid-template-columns: 1fr; margin-top: 24px; }
   .qs + .qs { border-left: 0; border-top: 1px solid var(--border); }
   .dsub-s span, .dsub-s kbd { display: none; }
 }
