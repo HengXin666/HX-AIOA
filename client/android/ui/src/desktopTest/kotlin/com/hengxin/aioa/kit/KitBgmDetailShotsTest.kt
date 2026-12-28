@@ -11,7 +11,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -72,10 +73,10 @@ class KitBgmDetailShotsTest {
     fun dark() = shot("detail-dark") {}
 
     @Test
-    fun statusMenu() = shot("detail-menu") { onNodeWithText("在看", substring = true).performClick() }
+    fun statusMenu() = shot("detail-menu") { onNodeWithText(STATUS).performClick() }
 
     @Test
-    fun reviewSheet() = shot("detail-sheet") { onNodeWithText("改评分", substring = true).performClick() }
+    fun reviewSheet() = shot("detail-sheet") { onNodeWithText(SHEET).performClick() }
 
     private fun shot(name: String, step: androidx.compose.ui.test.ComposeUiTest.() -> Unit) = runDesktopComposeUiTest(PHONE, SHOT_H) {
         setContent {
@@ -91,6 +92,7 @@ class KitBgmDetailShotsTest {
         Thread.sleep(800)
         waitForIdle()
         File(OUT).mkdirs()
-        onRoot().captureRoboImage("$OUT/$name.png")
+        // 下拉与弹层是另一个根, 取最上层的根截 (同 TopicRefShotTest)
+        onAllNodes(isRoot()).onLast().captureRoboImage("$OUT/$name.png")
     }
 }
