@@ -1,6 +1,6 @@
 [versions]
 # HX-UI-KT 组件库 (HengXin666/HX-UI-KT, #1107); 联调见 settings.gradle.kts 的 hxUiKt
-hxUiKt = "0.4.0"
+hxUiKt = "0.4.1"
 agp = "9.5.3"
 kotlin = "2.4.21"
 composeMultiplatform = "1.12.2"
