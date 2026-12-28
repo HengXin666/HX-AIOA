@@ -43,4 +43,13 @@ class GifCropTest {
         assertEquals(0, GifDecode.countFrames(byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0, 0, 0)))
         assertEquals(0, GifDecode.countFrames("GIF89a".toByteArray() + ByteArray(3)))
     }
+
+    @Test
+    fun 取景矩形按GIF画布换算() {
+        // 逻辑屏幕 1000x500 的 GIF, 摆正位图降到 800x400: 位图上 (100, 0) 400 见方 -> 画布上 (125, 0) 500 见方
+        val head = byteArrayOf(0x47, 0x49, 0x46, 0x38, 0x39, 0x61, (1000 and 0xFF).toByte(), (1000 shr 8).toByte(), (500 and 0xFF).toByte(), (500 shr 8).toByte())
+        assertEquals(GifCropRect(125.0, 0.0, 500.0), GifCrop.rectOn(head, 100, 0, 400, 400, 800, 400))
+        assertEquals(null, GifCrop.rectOn("PNG".toByteArray() + ByteArray(8), 0, 0, 1, 1, 1, 1))
+        assertEquals(null, GifCrop.rectOn(head, 0, 0, 1, 1, 0, 1))
+    }
 }

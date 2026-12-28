@@ -27,6 +27,9 @@ import com.hengxin.aioa.ui.chat.FileTransfer
 import com.hengxin.aioa.ui.chat.Photos
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import com.hengxin.aioa.proto.GifCrop
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -74,6 +77,13 @@ private class ImagePickerHost(private val context: Context) : KitImageSource {
             KitImageFormat.Webp -> if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
         }
         ByteArrayOutputStream().also { bitmap.asAndroidBitmap().compress(f, quality, it) }.toByteArray()
+    }
+
+    // 头像选 GIF 保留动画 (#2194, 同 Web ui.avatar.crop): 矩形在摆正位图上 (长边可能降到 2048), 按 GIF 画布换算后逐帧裁;
+    // 压不进上限抛 GifTooLarge, 调用方 toast 原因 (可关掉 保留动画 存静图)
+    override suspend fun cropAnimated(raw: ByteArray, rect: IntRect, size: IntSize, edge: Int): ByteArray? = withContext(Dispatchers.Default) {
+        val crop = GifCrop.rectOn(raw, rect.left, rect.top, rect.width, rect.height, size.width, size.height) ?: return@withContext null
+        GifCrop.crop(raw, crop, edge, GifCrop.MAX_BYTES)
     }
 }
 

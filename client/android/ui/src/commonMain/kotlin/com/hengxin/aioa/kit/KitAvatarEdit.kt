@@ -81,7 +81,7 @@ fun KitAvatarEdit(
         viewing = false
         scope.launch {
             val img = try {
-                pick(KitPickOptions(KitCrop.Avatar)).firstOrNull()
+                pick(KitPickOptions(KitCrop.Avatar, animated = true)).firstOrNull()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
