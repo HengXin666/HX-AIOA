@@ -1,4 +1,4 @@
-import { BGM_CODE_BAD_TOKEN, BGM_CODE_UNLINKED, type ViewNode, type ViewReply } from "@hx-aioa/protocol";
+import { BGM_CODE_BAD_TOKEN, BGM_CODE_UNLINKED, type ViewGridCell, type ViewNode, type ViewReply } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import type { ViewArgs } from "../plugins/sdk/types";
@@ -11,7 +11,11 @@ import type { BgmService } from "./service";
 // 详情集数格子与单集状态 (#942): 一集一格, 看过高亮, 点一集切换看过 / 没看, 也能一次标看过到某集;
 // 写回 bgm 前先记本地待写 (按账号与章节 id 一行), 写上才清, 失败留着可重试, 授权失效不丢; 未连接只给引导连接
 export const EP_CALL = "ep.";
-const CALL = { mark: "ep.mark", upto: "ep.upto", sync: "ep.sync" } as const;
+const CALL = { mark: "ep.mark", upto: "ep.upto", sync: "ep.sync", talk: "ep.talk" } as const;
+// 单集状态 (bgm 章节收藏): 1 想看, 2 看过, 3 抛弃; 0 是取消
+const EP_WISH = 1;
+const EP_DROP = 3;
+const K = 1000;
 const EP_NONE = 0;
 const MAX_LABEL = 4;
 const CN_OFFSET = 8 * 3_600_000;
@@ -22,6 +26,10 @@ export type EpPending = { subject: number; ep: number; type: number; at: number;
 /** 东八区今天 (bgm 放送日按东八区), 形如 2026-12-22, 与 airdate 直接比字符串。 */
 const todayCn = (now: number) => new Date(now + CN_OFFSET).toISOString().slice(0, 10);
 const num = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : 0);
+// 格子菜单 (#2204) 带的是 cell: 格子 id (章节 id 的字符串)
+const epOf = (a: ViewArgs) => num(a.ep) || num(Number(a.cell));
+/** 讨论数写进格子右下角: 999 以内原样, 再多写 1.2k。 */
+export const countText = (n: number) => (n < K ? String(n) : `${(n / K).toFixed(n < 10 * K ? 1 : 0).replace(/\.0$/, "")}k`);
 const labelOf = (e: BgmEp) => {
   const s = Number.isInteger(e.sort) ? String(e.sort) : e.sort.toFixed(1);
   return [...s].length > MAX_LABEL ? `#${[...s].slice(-3).join("")}` : s;
@@ -82,10 +90,10 @@ export class BgmEpisodes {
     }
   }
 
-  /** 点一集: 先记本地待写再写回; 回 true 是写上了。 */
-  async mark(u: string, subject: number, ep: number, done: boolean): Promise<boolean> {
+  /** 点一集: 先记本地待写再写回; type 不给按 done 取看过 / 取消; 回 true 是写上了。 */
+  async mark(u: string, subject: number, ep: number, done: boolean, type?: number): Promise<boolean> {
     if (!this.svc.store.link(u)) throw new ApiFail(400, BGM_CODE_UNLINKED, "还没连接 bgm.tv");
-    const p = { subject, ep, type: done ? EP_WATCHED : EP_NONE, at: this.now(), error: "" };
+    const p = { subject, ep, type: type ?? (done ? EP_WATCHED : EP_NONE), at: this.now(), error: "" };
     this.put(u, p);
     return this.flush(u, p);
   }
@@ -110,27 +118,11 @@ export class BgmEpisodes {
       throw e;
     }
     const pend = new Map(this.pending(u, subject).map((p) => [p.ep, p]));
-    const today = todayCn(this.now());
-    let seen = 0;
-    const cells = eps.map((e) => {
-      const p = pend.get(e.id);
-      const done = p ? p.type === EP_WATCHED : e.done;
-      if (done) seen++;
-      const unaired = !done && !!e.air && e.air > today;
-      const state = `${done ? "看过" : "没看"}${p ? " · 待写回" : ""}${unaired ? ` · ${e.air} 放送` : ""}`;
-      return {
-        id: String(e.id),
-        label: labelOf(e),
-        ...(done ? { on: true } : {}),
-        ...(p ? { tone: "warning" as const } : {}),
-        ...(unaired ? { dim: true } : {}),
-        note: `第 ${labelOf(e)} 集 · ${state}`,
-        action: ui.action(CALL.mark, done ? `第 ${labelOf(e)} 集标成没看` : `第 ${labelOf(e)} 集标成看过`, { args: { subject, ep: e.id, done: !done } }),
-      };
-    });
+    const cells = epCells(subject, eps, pend, todayCn(this.now()));
+    const seen = cells.filter((c) => c.on).length;
     const out: ViewNode[] = [];
     if (pend.size) out.push(ui.banner("warning", `${pend.size} 集的状态先记在本地, 还没写回 bgm.tv。${[...pend.values()].find((p) => p.error)?.error ?? ""}`, { title: "待写回", action: ui.action(CALL.sync, "重试写回", { args: { subject } }) }));
-    out.push(ui.grid(cells, { title: `正片 ${eps.length} 集`, note: `看过 ${seen}${pend.size ? ` · ${pend.size} 集待写回` : ""}`, empty: "bgm.tv 上这部番还没有正片集数" }));
+    out.push(ui.grid(cells, { title: `正片 ${eps.length} 集`, note: `看过 ${seen}${pend.size ? ` · ${pend.size} 集待写回` : ""}`, empty: "bgm.tv 上这部番还没有正片集数", menu: epMenu(subject) }));
     if (eps.length) {
       const field = { name: "upto", label: "标看过到第几集", type: "number" as const, placeholder: String(Math.min(eps.length, seen + 1)) };
       out.push(ui.form("upto", [field], [ui.action(CALL.upto, "标到这集", { args: { subject } })]));
@@ -144,10 +136,17 @@ export class BgmEpisodes {
     if (!subject) throw new ApiFail(400, CODE_BAD_REQUEST, "缺少条目");
     try {
       if (call === CALL.mark) {
-        const ep = num(args.ep);
+        const ep = epOf(args);
         if (!ep || typeof args.done !== "boolean") throw new ApiFail(400, CODE_BAD_REQUEST, "缺少集或状态");
-        const ok = await this.mark(u, subject, ep, args.done);
-        return { toast: ok ? (args.done ? "已标成看过" : "已标成没看") : "先记在本地, bgm.tv 没写上, 可以重试写回" };
+        const type = typeof args.type === "number" && [EP_NONE, EP_WISH, EP_WATCHED, EP_DROP].includes(args.type) ? args.type : undefined;
+        const ok = await this.mark(u, subject, ep, args.done, type);
+        const word = type === EP_WISH ? "想看" : type === EP_DROP ? "抛弃" : args.done ? "看过" : "没看";
+        return { toast: ok ? `已标成${word}` : "先记在本地, bgm.tv 没写上, 可以重试写回" };
+      }
+      if (call === CALL.talk) {
+        const ep = epOf(args);
+        if (!ep) throw new ApiFail(400, CODE_BAD_REQUEST, "缺少集");
+        return { go: `https://bgm.tv/ep/${ep}` };
       }
       if (call === CALL.upto) {
         const n = Number(args.upto);
@@ -166,3 +165,37 @@ export class BgmEpisodes {
     }
   }
 }
+
+/**
+ * 剧集格 (#2204, 学 Animeko): 看过 on (浅主色底 + ✓), 第一格没看且已播的是下一话 next (描边), 已播没看普通格,
+ * 未播 dim (虚线, 不给动作); 右下角是讨论数。点格子标看过到这一话 (前面的一起标), 看过的点了标回没看。
+ */
+export function epCells(subject: number, eps: readonly BgmEp[], pend: ReadonlyMap<number, EpPending>, today: string): ViewGridCell[] {
+  let nextSet = false;
+  return eps.map((e, i) => {
+    const p = pend.get(e.id);
+    const done = p ? p.type === EP_WATCHED : e.done;
+    const unaired = !done && !!e.air && e.air > today;
+    const next = !done && !unaired && !nextSet;
+    if (next) nextSet = true;
+    const name = `第 ${labelOf(e)} 话`;
+    const state = `${done ? "看过" : unaired ? `${e.air} 放送` : next ? "下一话" : "已播没看"}${p ? " · 待写回" : ""}${e.comments ? ` · ${e.comments} 条讨论` : ""}`;
+    const cell: ViewGridCell = { id: String(e.id), label: labelOf(e), note: `${name} · ${state}` };
+    if (done) cell.on = true;
+    if (next) cell.next = true;
+    if (p) cell.tone = "warning";
+    if (unaired) cell.dim = true;
+    if (e.comments) cell.count = countText(e.comments);
+    if (!unaired) cell.action = done ? ui.action(CALL.mark, `${name}标成没看`, { args: { subject, ep: e.id, done: false } }) : ui.action(CALL.upto, `标看过到${name}`, { args: { subject, upto: i + 1 } });
+    return cell;
+  });
+}
+
+/** 长按 / 右键一格的菜单 (#2204): 执行时带上 cell (章节 id)。 */
+export const epMenu = (subject: number) => [
+  ui.action(CALL.mark, "只标这一话看过", { args: { subject, done: true, type: EP_WATCHED } }),
+  ui.action(CALL.mark, "想看这一话", { args: { subject, done: false, type: EP_WISH } }),
+  ui.action(CALL.mark, "抛弃这一话", { args: { subject, done: false, type: EP_DROP } }),
+  ui.action(CALL.mark, "标成没看", { args: { subject, done: false, type: EP_NONE } }),
+  ui.action(CALL.talk, "打开讨论", { args: { subject } }),
+];

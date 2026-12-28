@@ -86,6 +86,7 @@ export * from "./v1/plugin-view";
 export * from "./v1/plugin-actions";
 export * from "./v1/plugin-view-fetch";
 export * from "./v1/plugin-view-flow";
+export * from "./v1/plugin-view-ext";
 export * from "./v1/plugin-view-bars";
 export * from "./v1/plugin-view-heat";
 export * from "./v1/plugin-view-kanban";

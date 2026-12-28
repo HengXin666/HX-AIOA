@@ -91,11 +91,11 @@ test("bgm 进度写入: 在看卡点进详情, 详情里点一下看完第 5 集
   const { svc, bgm, store } = await linked();
   assert.match(await wall(svc), /"call":"detail","label":"看详情","args":\{"subject":400602\}/);
   const before = await detail(svc);
-  assert.match(before, /"call":"next","label":"看完第 5 集","tone":"primary","args":\{"subject":400602,"ep":5,"from":"detail"\}/);
+  assert.match(before, /"call":"next","label":"✓ 看完第 5 话","args":\{"subject":400602,"ep":5,"from":"detail"\}/);
   const reads = bgm.st.reads;
   const r = await actPage(svc, U, "next", { subject: SID, ep: 5, from: "detail" });
   assert.equal(r?.toast, "已记看完第 5 集");
-  assert.match(JSON.stringify(r?.view?.nodes), /看到 5\/12 集.*看完第 6 集/);
+  assert.match(JSON.stringify(r?.view?.nodes), /✓ 看完第 6 话.*看到 5 \/ 12 话/);
   assert.deepEqual(await actPage(svc, U, "next", { subject: SID, ep: 6 }), { toast: "已记看完第 6 集" }, "不带 from 只回提示 (旧客户端与接口)");
   bgm.st.patches.pop();
   assert.deepEqual(bgm.st.patches, [[epId(5)]]);
@@ -131,7 +131,7 @@ test("bgm 进度写入: bgm 写失败不丢本地动作, 卡上先显示待写�
   assert.match(v, /"text":"待写回","tone":"warning"/);
   assert.match(v, /1 部的进度先记在本地, 还没写回 bgm.tv。bgm.tv 返回 502/);
   assert.match(v, /"call":"sync","label":"重试写回"/);
-  assert.match(await detail(svc), /看到 6\/12 集 \(待写回\).*看完第 7 集/);
+  assert.match(await detail(svc), /✓ 看完第 7 话.*看到 6 \/ 12 话 \(待写回\)/);
   bgm.st.mode = "ok";
   assert.deepEqual(await actPage(svc, U, "sync", {}), { toast: "已写回 1 部" });
   assert.deepEqual(bgm.st.patches, [[epId(5), epId(6)]]);
@@ -186,4 +186,14 @@ test("bgm 进度写入: 未连接没有写入入口, 接口直接拦; 看完最�
   assert.doesNotMatch(v, /待写回/);
   assert.deepEqual(s2.store.pending(U), []);
   void store;
+});
+
+test("bgm 改成看过 (#2204): 选「全部标看过」先把没看的集一次标上再改状态, 选「只改状态」不动集数", async () => {
+  const { svc, bgm } = await linked();
+  const r = await actPage(svc, U, "collect", { subject: SID, type: 2, all: true });
+  assert.match(r?.toast ?? "", /12 话都标看过了$/);
+  assert.deepEqual(bgm.st.patches.at(-1), Array.from({ length: 8 }, (_, i) => epId(i + 5)));
+  const n = bgm.st.patches.length;
+  await actPage(svc, U, "collect", { subject: SID, type: 2 });
+  assert.equal(bgm.st.patches.length, n);
 });

@@ -30,3 +30,5 @@ export const LIVE = { data: true } as const;
 // 共享 (#1192): 片单 (我的收藏) 只读共享, 资源只有一个; 成员只看所有者已取到的缓存, 不替他出网
 export const BGM_SHARE_SHELF = "shelf";
 export const BGM_SHARE_TITLE = "片单";
+// 番剧记录的主色 (#2204, Heng_Xin 2026-12-28 "主色先按图例的博客粉做"): 只换这个插件界面里的强调色
+export const BGM_ACCENT = "#ff88ff";

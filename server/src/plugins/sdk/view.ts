@@ -37,7 +37,7 @@ type Node<K extends ViewNode["t"]> = Extract<ViewNode, { t: K }>;
  */
 export const ui = {
   /** 整个界面; refresh.data: 本插件数据变了 (pdata_sync) 就重取, 首选; everySec: 定时重取, 只在清单声明 budget.viewPoll 时生效 (取两者较慢的, 没声明宿主丢掉, #1189); kpi: 铃铛数据道小看板的重点数字, 至多 4 格。 */
-  view: (nodes: ViewNode[], opt: { title?: string; refresh?: ViewRefresh; kpi?: ViewKpi[] } = {}): PluginView => ({ v: VIEW_VERSION, nodes, ...opt }),
+  view: (nodes: ViewNode[], opt: { title?: string; refresh?: ViewRefresh; kpi?: ViewKpi[]; accent?: string } = {}): PluginView => ({ v: VIEW_VERSION, nodes, ...opt }),
   /** 一块区域 (KitBlock); fold: 次要信息默认收起 (KitFold), 只露标题与 summary 一行 (账号, 额度, 进度都该 fold)。 */
   section: (title: string | undefined, nodes: ViewNode[], opt: Opt<Pick<Node<"section">, "summary" | "fold">> = {}): Node<"section"> => ({ t: "section", ...(title ? { title } : {}), ...opt, nodes }),
   /** 页内标签页 (KitTabs): 页内导航只用它, 不要用一排按钮假装。 */
@@ -62,7 +62,7 @@ export const ui = {
   /** 一排按钮 (KitActions); 危险操作给 tone: "danger" 与 confirm。 */
   actions: (items: ViewAction[]): Node<"actions"> => ({ t: "actions", items }),
   /** 表单 (KitForm); auto: 字段变了就提交第一个动作。 */
-  form: (id: string, fields: ViewField[], actions: ViewAction[], auto?: boolean): Node<"form"> => ({ t: "form", id, fields, actions, ...(auto ? { auto } : {}) }),
+  form: (id: string, fields: ViewField[], actions: ViewAction[], auto?: boolean, sheet?: string): Node<"form"> => ({ t: "form", id, fields, actions, ...(auto ? { auto } : {}), ...(sheet ? { sheet } : {}) }),
   /** 提示条 (KitNotice): 出错, 要登录, 额度用完; 不要用带色的 text。 */
   banner: (tone: ViewTone, text: string, opt: Opt<Node<"banner">> = {}): Node<"banner"> => ({ t: "banner", tone, text, ...opt }),
   /** 空态 (KitQuiet)。 */
@@ -82,7 +82,7 @@ export const ui = {
   /** 1.4 (#909): 海报墙 (KitPoster), 列数随宽度自适应; 没有海报时写 empty 说清为什么空。 */
   posters: (items: ViewPoster[], empty?: string): Node<"posters"> => ({ t: "posters", items, ...(empty ? { empty } : {}) }),
   /** 1.5 (#942): 格子 (KitCellGrid), 集数 / 章节 / 签到日; label 最多 4 个字, on 高亮, tone 色点, dim 变淡。 */
-  grid: (items: ViewGridCell[], opt: Opt<Pick<Node<"grid">, "title" | "note" | "empty">> = {}): Node<"grid"> => ({ t: "grid", items, ...opt }),
+  grid: (items: ViewGridCell[], opt: Opt<Pick<Node<"grid">, "title" | "note" | "empty" | "menu">> = {}): Node<"grid"> => ({ t: "grid", items, ...opt }),
   /** 1.7 (#1104): 依赖流 (KitFlow), 列表轨道与关系图; items 的 after 是组内前置的 id, 动作见 ViewFlowNode (check / open 收 id, link / unlink 收 from, to)。 */
   flow: (items: ViewFlowItem[], opt: Opt<Omit<ViewFlowNode, "t" | "items">> = {}): ViewFlowNode => ({ t: "flow", items, ...opt }),
   /** 柱状图 (KitBars, 1.9): 每格一个横轴标签; 一个系列时高亮 focus 那格 (默认最后一格), 多个系列堆叠带图例; avg 画均值虚线。 */
