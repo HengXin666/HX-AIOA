@@ -1,6 +1,7 @@
 package com.hengxin.aioa.config
 
 import android.content.Context
+import com.hengxin.aioa.link.PowerMode
 import org.json.JSONObject
 import java.io.File
 
@@ -33,6 +34,7 @@ object ConfigStore {
     private const val KEY_SERVER = "server"
     private const val KEY_SUBSCRIPTION = "subscription"
     private const val KEY_PROXY_LINK = "proxyLink"
+    private const val POWER_FILE = "power_mode"
 
     /** 可带凭证连接的配置: 有服务端地址且已登录账号, 否则为 null; 代理判定用 read, 不跟登录态走。 */
     fun load(context: Context): AppConfig? = read(context)?.takeIf { Auth.signedIn(context) }
@@ -56,5 +58,14 @@ object ConfigStore {
         )
     }
 
+    /** 省电模式 (link.power.policy 的输入) 单独存一个文件: 保存服务端与代理表单时不会把它冲掉, :link 每次唤醒直接读。 */
+    fun powerMode(context: Context): PowerMode = PowerMode.of(runCatching { powerFile(context).readText().trim() }.getOrNull())
+
+    fun setPowerMode(context: Context, mode: PowerMode) {
+        runCatching { if (mode == PowerMode.DEFAULT) powerFile(context).delete() else powerFile(context).writeText(mode.key) }
+    }
+
     private fun file(context: Context) = File(context.filesDir, FILE_NAME)
+
+    private fun powerFile(context: Context) = File(context.filesDir, POWER_FILE)
 }

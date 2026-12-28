@@ -35,6 +35,7 @@ class LinkService : Service(), LinkSocket.Listener {
     private lateinit var notifier: Notifier
     private lateinit var picker: NodePicker
     private lateinit var watchdog: LinkWatchdog
+    private lateinit var power: LinkPowerSense
     private lateinit var maintenance: Maintenance
     // 界面进程绑上来共用这条连接 (#1301)
     private lateinit var host: LinkHost
@@ -65,10 +66,12 @@ class LinkService : Service(), LinkSocket.Listener {
         ServiceCompat.startForeground(this, Constants.NOTIFY_ID_LINK, notifier.linkNotification(), type)
         LinkStats.load(this)
         val device = AioaApp.deviceId(application, Constants.DEVICE_LINK)
-        socket = LinkSocket(this, device, db::maxSeq, this, forLink = true, pingSec = Constants.LINK_PING_INTERVAL_SEC, quiet = { !::host.isInitialized || !host.hasUi() })
+        val uiBound = { ::host.isInitialized && host.hasUi() }
+        power = LinkPowerSense(this, uiBound)
+        socket = LinkSocket(this, device, db::maxSeq, this, forLink = true, pingSec = Constants.LINK_PING_INTERVAL_SEC, quiet = { !uiBound() }, power = power::policy)
         picker = NodePicker(this) { handler.post { socket.restart() } }
         maintenance = Maintenance(this, io)
-        watchdog = LinkWatchdog(this, socket) { maintenance.runIfDue() }
+        watchdog = LinkWatchdog(this, socket, power) { maintenance.runIfDue() }
         host = LinkHost(socket::send, { socket.check(Constants.UI_FRESH_MS) { if (it == LinkSocket.Probe.DEAD) LinkLog.add(this, "界面回到前台: 连接已死, 已重连") } }) { socket.restart() }
         LinkLog.add(this, "后台服务启动")
         com.hengxin.aioa.data.StartTrace.mark("后台服务 起连接")
@@ -82,6 +85,7 @@ class LinkService : Service(), LinkSocket.Listener {
         when (intent?.action) {
             Constants.ACTION_RELOAD -> picker.reload(intent.getBooleanExtra(Constants.EXTRA_FRESH, false))
             Constants.ACTION_OPTIMIZE -> picker.optimizeSoon()
+            Constants.ACTION_POWER_MODE -> watchdog.onPowerChanged()
             Constants.ACTION_PROXY_DEMAND -> picker.demand()
             Constants.ACTION_MSG_REPLY -> reply(intent)
         }
@@ -128,12 +132,18 @@ class LinkService : Service(), LinkSocket.Listener {
     // adb shell dumpsys activity service com.hengxin.aioa/.link.LinkService [demand|reload|optimize]
     // dumpsys 在主线程回调, 探测端口和查节点要联网, 放到子线程里做
     override fun dump(fd: FileDescriptor?, writer: PrintWriter, args: Array<out String>?) {
-        Thread { Diag.dump(this, picker, args, writer) }.apply { start(); join(DIAG_TIMEOUT_MS) }
+        Thread { Diag.dump(this, picker, power, args, writer) }.apply { start(); join(DIAG_TIMEOUT_MS) }
     }
 
     override fun onStatus(online: Boolean) {
-        if (online) watchdog.onOnline() else picker.optimizeSoon()
+        if (online) watchdog.onOnline()
         host.status(online)
+    }
+
+    // 空闲回收不测速 (link.power.policy): 这是常态, 测了也只是多一次经代理的请求
+    override fun onDrop(reclaimed: Boolean) {
+        if (LinkPower.optimizeOnDrop(power.policy(), reclaimed)) picker.optimizeSoon()
+        else if (reclaimed) LinkStats.hit(LinkStats.Key.OPTIMIZE_SKIPPED)
     }
 
     override fun onText(text: String) = host.frame(text)
@@ -219,6 +229,11 @@ class LinkService : Service(), LinkSocket.Listener {
         fun reload(context: Context, fresh: Boolean) {
             val intent = Intent(context, LinkService::class.java).setAction(Constants.ACTION_RELOAD).putExtra(Constants.EXTRA_FRESH, fresh)
             ContextCompat.startForegroundService(context, intent)
+        }
+
+        /** 设置里改了省电模式: :link 按新档位重排看门狗, 不重连; 还没配好时 :link 没在跑, 下次启动自己读。 */
+        fun powerModeChanged(context: Context) {
+            if (com.hengxin.aioa.config.ConfigStore.load(context) != null) start(context, Constants.ACTION_POWER_MODE)
         }
     }
 }

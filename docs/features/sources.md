@@ -19,7 +19,7 @@
    - Payload URL: 点复制, 粘贴到 GitHub。
    - Content type: 选 `application/json`。
    - Secret: 点复制, 粘贴到 GitHub。
-   - 事件: 选 "Let me select individual events", 建议勾选 Pushes, Pull requests, Issues, Issue comments, Workflow runs, Releases, Stars。只关心 CI 就只勾 Workflow runs。
+   - 事件: 选 "Let me select individual events", 建议勾选 Pushes, Pull requests, Issues, Issue comments, Workflow runs, Releases, Stars; 要用代码评审插件的答复轮与已解决同步, 再勾 Pull request review comments 与 Pull request review threads (这两项不进消息流)。只关心 CI 就只勾 Workflow runs。
    - 点 "Add webhook"。
 4. GitHub 会立刻发一个 `ping`, 服务端生成事件 `[repo] GitHub Webhook 已连接`, 详情页状态变成 "已连接 ✓"。
 

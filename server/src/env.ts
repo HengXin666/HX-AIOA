@@ -38,6 +38,8 @@ export interface Env {
   TEMP_MAIL_DB?: D1Database;
   // 可选, 工作流插件自己的库 (#1440): 用户工作流与评审节点的运行记录; 没绑定时工作流接口返回 409
   WORKFLOW_DB?: D1Database;
+  // 可选, 代码评审插件自己的库 (#2273), 不与别的库共用; 没绑定时插件不开新轮
+  REVIEW_DB?: D1Database;
   // 可选, 文件桶 (R2), 没绑定时文件接口返回 503
   FILES?: R2Bucket;
   // 可选, HX-CF-Drive: Service Binding, Drive 公网地址, Drive 后台建的受限令牌 (根目录 /aioa); 三项都配了才算接入

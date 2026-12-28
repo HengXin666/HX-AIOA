@@ -16,7 +16,14 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.R
+import com.hengxin.aioa.config.ConfigStore
+import com.hengxin.aioa.kit.MenuRow
+import com.hengxin.aioa.link.LinkService
 import com.hengxin.aioa.link.NotifyKit
+import com.hengxin.aioa.link.PowerMode
+import com.hengxin.hxui.CheckItem
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.Point
 import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.kit.PUSH_GUIDE_TITLE
 import com.hengxin.aioa.ui.notificationsOn
@@ -31,6 +38,13 @@ import com.hengxin.aioa.update.InstallPermission
 private const val NOTIFY_ID_TEST = 99
 private val AUTO_DOWNLOAD_ICONS = mapOf(AutoDownload.WIFI to "download", AutoDownload.ANY to "globe", AutoDownload.OFF to "ban")
 private const val TEST_TEXT = "这是一条测试通知。能在顶部弹出, 锁屏可见, 有声音振动, 就说明设置好了。"
+// 省电模式这一行的皮 (#578), 行为在 :link 的切点 link.power.policy
+private const val POWER_POINT = "ui.settings.power"
+private val POWER_HINTS = mapOf(
+    PowerMode.AUTO to "熄屏且手机进入深睡, 或系统省电模式开着时少唤醒; 亮屏与充电照常",
+    PowerMode.ALWAYS to "一直按省电档, 不在前台时新消息最晚约 10 分钟到",
+    PowerMode.OFF to "一直照常保活",
+)
 
 /** 通知设置: 权限状态, 进入 "新消息" 渠道设置 (MIUI 悬浮与锁屏通知引导), 测试通知。 */
 @Composable
@@ -87,6 +101,8 @@ fun SystemPage(actions: SystemActions, onBack: (() -> Unit)?) {
             RowDivider()
             ActionRow(stringResource(R.string.action_battery), "shield-check", if (battery) "已加入" else "未加入", onClick = actions.battery)
             RowDivider()
+            PowerModeRow()
+            RowDivider()
             ActionRow(stringResource(R.string.action_app_settings), "settings", onClick = actions.appSettings)
         }
         SettingsGroup("安装", "自动更新需要 \"安装未知应用\" 授权, 允许后返回本应用即可。") {
@@ -99,6 +115,23 @@ fun SystemPage(actions: SystemActions, onBack: (() -> Unit)?) {
             ActionRow("定位", "globe", if (located) TEXT_ALLOWED else TEXT_NOT_ALLOWED, onClick = actions.appSettings)
         }
         if (!battery) SettingsGroup { NoteRow("未加入白名单时, 后台长连接可能被系统断开。", c.warning) }
+    }
+}
+
+/** 省电模式: 自动 (默认) / 总是 / 关, 改了立刻交给 :link 按新档位排看门狗。 */
+@Composable
+private fun PowerModeRow() = Point(POWER_POINT) {
+    val context = LocalContext.current
+    var mode by remember { mutableStateOf(ConfigStore.powerMode(context)) }
+    MenuRow("省电模式", mode.label, meta = POWER_HINTS.getValue(mode), lead = { GlassGlyph("gauge") }) { done ->
+        PowerMode.entries.forEach { m ->
+            CheckItem(m.label, m == mode, {
+                mode = m
+                ConfigStore.setPowerMode(context, m)
+                LinkService.powerModeChanged(context)
+                done()
+            }, hint = POWER_HINTS.getValue(m))
+        }
     }
 }
 
