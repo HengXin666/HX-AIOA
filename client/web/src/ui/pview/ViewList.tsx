@@ -73,14 +73,14 @@ const Pinned = ({ r }: { r: ViewRow }) => (
   </KitActions>
 );
 
-/** 一行 (KitRow): 收起只有名称, 次行 (note, 没有才 subtitle), 行的 facts, 右侧当前值与标签; 其余点开看; pin 的动作常显在行尾。 */
+/** 一行 (KitRow): 收起只有名称, 次行 (note, 没有才 subtitle), 行的 facts, 右侧当前值 (没有就空着, 同安卓, 不画 "-") 与标签; 其余点开看; pin 的动作常显在行尾。 */
 export function ViewRowItem({ r }: { r: ViewRow }) {
   return (
     <KitRow
       title={r.title}
       sub={r.note ?? r.subtitle}
       facts={r.facts ? cellsOf(r.facts) : undefined}
-      value={r.value ?? "-"}
+      value={r.value}
       tone={r.tone ?? "default"}
       badges={r.badges}
       dim={r.dim}
