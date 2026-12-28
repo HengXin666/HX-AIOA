@@ -41,6 +41,7 @@ export const PATH_BGM_PROGRESS = "/api/v1/bgm/progress";
 export const PATH_BGM_SEARCH = "/api/v1/bgm/search";
 export const PATH_BGM_STATUS = "/api/v1/bgm/status";
 export const PATH_BGM_TOKEN = "/api/v1/bgm/token";
+export const PATH_BINDINGS = "/api/v1/bindings";
 export const PATH_BOT_SEND = "/api/v1/bots/{bot}/send";
 export const PATH_CF_ENDPOINTS = "/api/v1/cf/endpoints";
 export const PATH_CF_HISTORY = "/api/v1/cf/history";

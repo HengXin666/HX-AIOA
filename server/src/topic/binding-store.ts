@@ -24,6 +24,8 @@ export type DeployFact = { title: string; url: string; at: number };
 
 export class BindingStore {
   private ready = false;
+  // all() 的内存副本: 同一次唤醒里再开总账不再读整表, 绑定有写或删时作废
+  private every: Binding[] | null = null;
 
   constructor(private readonly sql: SqlStorage) {}
 
@@ -43,6 +45,7 @@ export class BindingStore {
     const b = applyBindingEvent(was, { room, seq }, ev);
     if (b === was) return b;
     const db = this.db();
+    this.every = null;
     db.exec("INSERT INTO topic_bind (room, seq, topic, body) VALUES (?, ?, ?, ?) ON CONFLICT (room, seq) DO UPDATE SET topic = excluded.topic, body = excluded.body", room, seq, b.topic ?? null, JSON.stringify(b));
     for (const n of b.issues) if (!was?.issues.includes(n)) db.exec("INSERT OR IGNORE INTO topic_bind_issue (issue, room, seq) VALUES (?, ?, ?)", n, room, seq);
     for (const n of b.prs) if (!was?.prs.includes(n)) db.exec("INSERT OR IGNORE INTO topic_bind_pr (pr, room, seq) VALUES (?, ?, ?)", n, room, seq);
@@ -88,9 +91,16 @@ export class BindingStore {
     return this.db().exec<Row>("SELECT body FROM topic_bind WHERE topic = ? ORDER BY seq", topic).toArray().map((r) => JSON.parse(r.body) as Binding);
   }
 
+  /** 全部原话绑定 (落实总账 #2259 跨群汇总用): 一句原话一行, 只在主人打开总账时读一次。 */
+  all(): Binding[] {
+    this.every ??= this.db().exec<Row>("SELECT body FROM topic_bind").toArray().map((r) => JSON.parse(r.body) as Binding);
+    return this.every;
+  }
+
   /** 删群或清空 (before 之前) 时跟着删。 */
   dropRoom(room: string, before = Number.MAX_SAFE_INTEGER): void {
     const db = this.db();
+    this.every = null;
     db.exec("DELETE FROM topic_bind WHERE room = ? AND seq < ?", room, before);
     db.exec("DELETE FROM topic_bind_issue WHERE room = ? AND seq < ?", room, before);
     db.exec("DELETE FROM topic_bind_pr WHERE room = ? AND seq < ?", room, before);

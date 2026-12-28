@@ -97,4 +97,14 @@ export const GITHUB_ASPECTS: GrantAdvices<GithubService> = {
     const hit = hits.length === 1 ? hits[0]! : null;
     return hit ? { title: hit.i.title, url: hit.i.url, repo: hit.repo } : next();
   },
+  // 落实总账 (#2259): 关注仓库里开着的 issue / PR (关掉的 webhook 已删行) 里有哪些号; 没关注仓库时交给下一层
+  "vcs.items.open": async (svc, jp, next) => {
+    const a = svc.of(jp.input.uid);
+    const repos = await a.store.repoIndex();
+    if (!repos.length) return next();
+    const want = (ns: number[], have: number[]) => ns.filter((n) => have.includes(n));
+    const issues = jp.input.issues.length ? repos.flatMap((m) => a.store.issues(m.repo).map((i) => i.number)) : [];
+    const prs = jp.input.prs.length ? repos.flatMap((m) => a.store.prs(m.repo).map((p) => p.number)) : [];
+    return { known: true, issues: want(jp.input.issues, issues), prs: want(jp.input.prs, prs) };
+  },
 };
