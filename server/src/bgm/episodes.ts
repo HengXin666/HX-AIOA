@@ -1,4 +1,4 @@
-import { BGM_CODE_BAD_TOKEN, BGM_CODE_UNLINKED, type ViewGridCell, type ViewNode, type ViewReply } from "@hx-aioa/protocol";
+import { BGM_CODE_BAD_TOKEN, BGM_CODE_UNLINKED, MAX_VIEW_LIST, type ViewGridCell, type ViewNode, type ViewReply } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import type { ViewArgs } from "../plugins/sdk/types";
@@ -120,9 +120,11 @@ export class BgmEpisodes {
     const pend = new Map(this.pending(u, subject).map((p) => [p.ep, p]));
     const cells = epCells(subject, eps, pend, todayCn(this.now()));
     const seen = cells.filter((c) => c.on).length;
+    const shown = epWindow(cells);
+    const part = shown.length < cells.length ? ` · 只显示第 ${shown[0]!.label} 到 ${shown.at(-1)!.label} 话, 其余用下面标到第几集` : "";
     const out: ViewNode[] = [];
     if (pend.size) out.push(ui.banner("warning", `${pend.size} 集的状态先记在本地, 还没写回 bgm.tv。${[...pend.values()].find((p) => p.error)?.error ?? ""}`, { title: "待写回", action: ui.action(CALL.sync, "重试写回", { args: { subject } }) }));
-    out.push(ui.grid(cells, { title: `正片 ${eps.length} 集`, note: `看过 ${seen}${pend.size ? ` · ${pend.size} 集待写回` : ""}`, empty: "bgm.tv 上这部番还没有正片集数", menu: epMenu(subject) }));
+    out.push(ui.grid(shown, { title: `正片 ${eps.length} 集`, note: `看过 ${seen}${pend.size ? ` · ${pend.size} 集待写回` : ""}${part}`, empty: "bgm.tv 上这部番还没有正片集数", menu: epMenu(subject) }));
     if (eps.length) {
       const field = { name: "upto", label: "标看过到第几集", type: "number" as const, placeholder: String(Math.min(eps.length, seen + 1)) };
       out.push(ui.form("upto", [field], [ui.action(CALL.upto, "标到这集", { args: { subject } })]));
@@ -189,6 +191,14 @@ export function epCells(subject: number, eps: readonly BgmEp[], pend: ReadonlyMa
     if (!unaired) cell.action = done ? ui.action(CALL.mark, `${name}标成没看`, { args: { subject, ep: e.id, done: false } }) : ui.action(CALL.upto, `标看过到${name}`, { args: { subject, upto: i + 1 } });
     return cell;
   });
+}
+
+/** 集数超过协议上限 (#2271) 时只给 MAX_VIEW_LIST 格: 从第一格没看的起, 靠近末尾时往前补满。 */
+export function epWindow(cells: ViewGridCell[]): ViewGridCell[] {
+  if (cells.length <= MAX_VIEW_LIST) return cells;
+  const first = cells.findIndex((c) => !c.on);
+  const start = Math.min(first < 0 ? cells.length : first, cells.length - MAX_VIEW_LIST);
+  return cells.slice(start, start + MAX_VIEW_LIST);
 }
 
 /** 长按 / 右键一格的菜单 (#2204): 执行时带上 cell (章节 id)。 */

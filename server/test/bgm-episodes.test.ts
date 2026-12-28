@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkPluginView } from "@hx-aioa/protocol";
+import { checkPluginView, MAX_VIEW_LIST } from "@hx-aioa/protocol";
 import { memSql } from "./sql";
 
 const { BgmClient } = await import("../src/bgm/client");
@@ -23,7 +23,7 @@ const airOf = (i: number) => (i >= 12 ? `2027-01-${String(i - 6).padStart(2, "0"
 
 /** 假 bgm: 章节收藏 (看过 1..4), 单集 PUT, 批量 PATCH; mode 切换写失败 (502), 网络不通, 令牌失效。 */
 function fakeBgm() {
-  const st = { mode: "ok" as "ok" | "fail" | "down" | "revoked", done: new Set([1, 2, 3, 4]), puts: [] as [number, number][] };
+  const st = { mode: "ok" as "ok" | "fail" | "down" | "revoked", done: new Set([1, 2, 3, 4]), puts: [] as [number, number][], n: EPS };
   const ok = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
   const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(String(input));
@@ -49,7 +49,7 @@ function fakeBgm() {
         for (const id of (JSON.parse(String(init.body)) as { episode_id: number[] }).episode_id) st.done.add(id - 7000);
         return new Response(null, { status: 204 });
       }
-      return ok({ data: Array.from({ length: EPS }, (_, k) => ({ episode: { id: epId(k + 1), type: 0, sort: k + 1, airdate: airOf(k + 1), comment: k === 5 ? 1234 : (k + 1) * 10 }, type: st.done.has(k + 1) ? 2 : 0 })) });
+      return ok({ data: Array.from({ length: st.n }, (_, k) => ({ episode: { id: epId(k + 1), type: 0, sort: k + 1, airdate: airOf(k + 1), comment: k === 5 ? 1234 : (k + 1) * 10 }, type: st.done.has(k + 1) ? 2 : 0 })) });
     }
     return new Response("{}", { status: 404 });
   };
@@ -199,4 +199,22 @@ test("bgm 详情页未连接: 只有我的段的引导连接, 不出集数段", 
   const r = await actPage(svc, U, "detail", { subject: SID });
   assert.ok(r && r.view);
   assert.doesNotMatch(JSON.stringify(r.view.nodes), /"title":"集数"/);
+});
+
+test("bgm 长剧集 (#2271): 1000 集只给 200 格, 从第一格没看的起, 靠近末尾往前补满, 详情界面合法", async () => {
+  const { svc, bgm, eps } = await setup();
+  bgm.st.n = 1000;
+  const r = await actPage(svc, U, "detail", { subject: SID });
+  assert.ok(r && r.view);
+  expectView(r.view, { slot: "space.panel" });
+  const g = gridOf(await section(eps));
+  assert.equal(g.title, "正片 1000 集");
+  assert.equal(g.items.length, MAX_VIEW_LIST);
+  assert.deepEqual([g.items[0]!.label, g.items.at(-1)!.label], ["5", "204"]);
+  assert.equal(g.items[0]!.next, true);
+  assert.deepEqual(g.items[0]!.action?.args, { subject: SID, upto: 5 }, "点格子标到的仍是这一话在全部里的位置");
+  assert.equal(g.note, "看过 4 · 只显示第 5 到 204 话, 其余用下面标到第几集");
+  for (let i = 1; i <= 990; i++) bgm.st.done.add(i);
+  const tail = gridOf(await section(eps));
+  assert.deepEqual([tail.items[0]!.label, tail.items.at(-1)!.label], ["801", "1000"]);
 });

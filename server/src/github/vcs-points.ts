@@ -3,18 +3,24 @@ import { s } from "../adapters/types";
 import { aop } from "../aop/run";
 import type { Core } from "../core";
 import { prEvent, type GrantAdvices, type GrantPoints } from "../ctx/grant-points";
-import { num, obj } from "./map";
+import { type Obj, num, obj } from "./map";
 import type { BindingStep, DeployFact } from "../topic/binding-store";
 import { notifyBindings } from "../topic/binding-notify";
 import type { GithubService } from "./service";
 
 type PrIn = GrantPoints["vcs.pr.event"]["in"];
 const TREND_SYNC = "github.trend.sync";
+const THREAD = "vcs.pr.thread";
 
-// GitHub 插件自己的切点 (契约登记在协议 AOP_POINTS): 走势快照新不新鲜 (#2074), tz 为看的人的时区, label 按它写时刻
+// GitHub 插件发的切点 (契约登记在协议 AOP_POINTS): 走势快照新不新鲜 (#2074), tz 为看的人的时区, label 按它写时刻
+// vcs.pr.thread (#2273): PR 行评的新建 / 改与讨论串的已解决 / 重开; root 是讨论串第一条评论的 id, thread 是串的 GraphQL id (只有串事件带), comment / replyTo / body / author 只有评论事件带
 export type GithubPoints = {
   "github.trend.sync": { in: { uid: string; syncedAt?: number; errors?: GithubTrendError[]; now: number; tz: string }; out: GithubTrendSync & { label: string } };
+  "vcs.pr.thread": { in: { users: string[]; repo: string; number: number; action: PrThreadAction; thread?: string; root: number; comment?: number; replyTo?: number; path: string; line?: number; side?: PrSide; body?: string; author?: string; resolved?: boolean; sender: string; prAuthor: string; at: number }; out: { handled: boolean } };
 };
+type PrThreadAction = "created" | "edited" | "resolved" | "unresolved";
+type PrSide = "LEFT" | "RIGHT";
+type ThreadIn = GithubPoints[typeof THREAD]["in"];
 
 const hhmm = (tz: string) => {
   const f = new Intl.DateTimeFormat("en-CA", { timeZone: tz, hourCycle: "h23", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -30,28 +36,80 @@ export const trendSync = (core: Core, x: GithubPoints[typeof TREND_SYNC]["in"]) 
     const r = githubTrendSync(y, y.now);
     return { ...r, label: githubTrendSyncLabel(r, hhmm(y.tz)) };
   });
-const OPENED = new Set(["opened", "reopened", "edited", "ready_for_review"]);
+const OPEN = "opened";
+const OPENED = new Set([OPEN, "edited", "ready_for_review"]);
+const SYNCED = "synced";
+const REOPENED = "reopened";
+const PR_ACTS: Record<string, PrIn["action"]> = { synchronize: SYNCED, [REOPENED]: REOPENED };
 
-/** GitHub 的 pull_request webhook 换成切点 vcs.pr.event 的入参: 合入, 打开 (含改了正文), 没合就关; 其余动作不过切点。 */
+function prAction(action: string, merged: boolean): PrIn["action"] | null {
+  if (action === "closed") return merged ? "merged" : "closed";
+  return OPENED.has(action) ? OPEN : (PR_ACTS[action] ?? null);
+}
+
+/** GitHub 的 pull_request webhook 换成切点 vcs.pr.event 的入参: 合入, 打开 (含改了正文, 转可评审), 推了新提交, 重开, 没合就关; 其余动作不过切点。 */
 export function prInput(kind: string, body: unknown, users: string[], now: number): PrIn | null {
   if (kind !== "pull_request") return null;
   const b = obj(body);
   const pr = obj(b.pull_request);
-  const action = s(b.action);
-  const act = action === "closed" ? (pr.merged === true ? "merged" : "closed") : OPENED.has(action) ? "opened" : null;
+  const act = prAction(s(b.action), pr.merged === true);
   const number = num(pr.number) ?? 0;
   if (!act || !number) return null;
-  return { users, repo: s(obj(b.repository).full_name), action: act, number, url: s(pr.html_url), title: s(pr.title), body: s(pr.body), branch: s(obj(pr.head).ref), at: now };
+  const head = obj(pr.head);
+  const base = obj(pr.base);
+  return { users, repo: s(obj(b.repository).full_name), action: act, number, url: s(pr.html_url), title: s(pr.title), body: s(pr.body), branch: s(head.ref), head: s(head.sha), base: s(base.sha), baseRef: s(base.ref), draft: pr.draft === true, author: s(obj(pr.user).login), at: now };
 }
 
-/** webhook 落进 GitHub 页面之后, PR 事件过切点 vcs.pr.event (#612 P11): 谁接 (如工作区映射的进度卡) GitHub 插件不知道。 */
+/** webhook 落进 GitHub 页面之后, PR 事件过切点 vcs.pr.event (#612 P11): 谁接 (如工作区映射的进度卡) GitHub 插件不知道; 原话绑定只认打开 / 合入 / 关掉, 重开按打开记, 推新提交不记。 */
 export async function emitPr(core: Core, kind: string, body: unknown, users: string[], now = Date.now()): Promise<void> {
   const x = prInput(kind, body, users, now);
   if (!x) return;
   await prEvent(core, x);
+  if (x.action === SYNCED) return;
   const steps: BindingStep[] = [];
-  core.chats.bindings.applyPr(x, steps);
+  core.chats.bindings.applyPr({ ...x, action: x.action === REOPENED ? OPEN : x.action }, steps);
   await notifyBindings(core, steps);
+}
+
+const REVIEW_COMMENT = "pull_request_review_comment";
+const REVIEW_THREAD = "pull_request_review_thread";
+const THREAD_ACTS = new Set<string>(["created", "edited", "resolved", "unresolved"]);
+const SIDES = new Set<string>(["LEFT", "RIGHT"]);
+
+/** 一条行评里讨论串共有的几项: 文件, 行, 哪一侧。 */
+function anchorOf(c: Obj): Pick<ThreadIn, "path" | "line" | "side"> {
+  const line = num(c.line);
+  const side = s(c.side);
+  return { path: s(c.path), ...(line ? { line } : {}), ...(SIDES.has(side) ? { side: side as PrSide } : {}) };
+}
+
+/** GitHub 的 pull_request_review_comment (created / edited) 与 pull_request_review_thread (resolved / unresolved) 换成切点 vcs.pr.thread 的入参; 删评论与别的动作不过切点。 */
+export function threadInput(kind: string, body: unknown, users: string[], now: number): ThreadIn | null {
+  if (kind !== REVIEW_COMMENT && kind !== REVIEW_THREAD) return null;
+  const b = obj(body);
+  const action = s(b.action);
+  const pr = obj(b.pull_request);
+  const number = num(pr.number) ?? 0;
+  if (!THREAD_ACTS.has(action) || !number) return null;
+  const head = { users, repo: s(obj(b.repository).full_name), number, action: action as PrThreadAction, sender: s(obj(b.sender).login), prAuthor: s(obj(pr.user).login), at: now };
+  if (kind === REVIEW_COMMENT) {
+    const c = obj(b.comment);
+    const comment = num(c.id);
+    const replyTo = num(c.in_reply_to_id);
+    if (!comment) return null;
+    return { ...head, root: replyTo ?? comment, comment, ...(replyTo ? { replyTo } : {}), ...anchorOf(c), body: s(c.body), author: s(obj(c.user).login) };
+  }
+  const t = obj(b.thread);
+  const first = obj(Array.isArray(t.comments) ? t.comments[0] : undefined);
+  const root = num(first.id);
+  if (!root) return null;
+  return { ...head, thread: s(t.node_id), root, ...anchorOf(first), resolved: action === "resolved" };
+}
+
+/** PR 行评与讨论串事件过切点 vcs.pr.thread (#2273): 谁认这个串 (如代码评审插件) GitHub 插件不知道; core: 没人接。 */
+export async function emitThread(core: Core, kind: string, body: unknown, users: string[], now = Date.now()): Promise<void> {
+  const x = threadInput(kind, body, users, now);
+  if (x) await aop.run(core, THREAD, x, async () => ({ handled: false }));
 }
 
 const DEPLOY_RE = /deploy|部署/i;

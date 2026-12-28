@@ -216,7 +216,7 @@ export function liveProgress(hub: HxoaHub, grant: string, now: number): AgentPro
   };
 }
 
-/** 切点 vcs.pr.event 上 hxoa 插件的一层: PR 正文 Closes #N 指向的开着的卡 (映射主人收得到这个仓库的事件) 填 PR, 合入收卡; agent.work.card: 里层没给时取这把令牌在本群最新一张开着的卡, 没有卡时给它在 hxoa 里此刻的进度 (#807)。 */
+/** 切点 vcs.pr.event 上 hxoa 插件的一层: PR 正文 Closes #N 指向的开着的卡 (映射主人收得到这个仓库的事件) 填 PR, 合入收卡, 重开按打开, 推新提交不动卡; agent.work.card: 里层没给时取这把令牌在本群最新一张开着的卡, 没有卡时给它在 hxoa 里此刻的进度 (#807)。 */
 export const CARD_ASPECTS: GrantAdvices<HxoaHub> = {
   "agent.work.card": async (hub, jp, next) => {
     const r = await next();
@@ -229,12 +229,14 @@ export const CARD_ASPECTS: GrantAdvices<HxoaHub> = {
   "vcs.pr.event": async (hub, jp, next, ctx) => {
     const x = jp.input;
     const before = await next();
+    if (x.action === "synced") return before;
+    const action = x.action === "reopened" ? "opened" : x.action;
     const core = ctx.core();
     let n = 0;
     for (const issue of closesIssues(x.body)) {
       for (const row of hub.cards.openByIssue(issue)) {
         if (x.users.length && !x.users.includes(row.u)) continue;
-        if (await applyCard(core, hub, row, { kind: "pr", at: x.at, action: x.action, pr: { number: x.number, url: x.url } }, x.at)) n++;
+        if (await applyCard(core, hub, row, { kind: "pr", at: x.at, action, pr: { number: x.number, url: x.url } }, x.at)) n++;
       }
     }
     return { cards: before.cards + n };

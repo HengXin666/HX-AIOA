@@ -140,8 +140,8 @@ export type GrantPoints = ReplacePoints & TurnPoints & EvPoints & NoticePoints &
   // 它在本群做什么 (#779): 本群在读的外接令牌各过一次, 结果随 GET /chats/{channel}/ctx 的 card 下发, 两端胶囊弹层与右栏读它; core 没有, 管进度卡的插件给最新一张未完成的, 没有卡时可给它此刻的进度 (#807)
   "agent.work.card": { in: { grant: CtxGrant; channel: string }; out: { card?: ProgressCard; progress?: AgentProgress } };
   "workspace.card.update": { in: { card: ProgressCard; event: ProgressEvent }; out: ProgressCard };
-  // 代码托管的 PR 打开 / 合入 / 关掉 (GitHub 插件收到 webhook 后过这里); users 是收这个仓库事件的账号; cards 是改了几张卡
-  "vcs.pr.event": { in: { users: string[]; repo: string; action: "opened" | "merged" | "closed"; number: number; url: string; title: string; body: string; branch: string; at: number }; out: { cards: number } };
+  // 代码托管的 PR 打开 / 推了新提交 (synced) / 重开 / 合入 / 关掉 (GitHub 插件收到 webhook 后过这里); users 是收这个仓库事件的账号; head / base 是提交 sha, baseRef 是目标分支, author 是 PR 作者登录名; cards 是改了几张卡
+  "vcs.pr.event": { in: { users: string[]; repo: string; action: "opened" | "synced" | "reopened" | "merged" | "closed"; number: number; url: string; title: string; body: string; branch: string; head: string; base: string; baseRef: string; draft: boolean; author: string; at: number }; out: { cards: number } };
   // 读某账号看得到的 issue 标题与地址 (卡片头); 找不到或不止一个仓库有这个号时为空
   "vcs.issue.read": { in: { uid: string; number: number }; out: { title?: string; url?: string; repo?: string } };
   // 代码托管数据有没有新鲜的镜像 (#1405 P3): core: 不知道 = 不新鲜, CF 照旧同步
