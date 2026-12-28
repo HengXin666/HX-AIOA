@@ -7,7 +7,8 @@ import { mockApi, mockSignIn } from "../../dev/harness";
 import InfoPage from "./InfoPage";
 
 // ?mock=space (#2263): 群信息 → 文件 (作用域文件为主, 聊天附件分段); 默认是成员小明: 本群层能写, 项目 / 域层只读, 工作区层空着; &as=owner 用主人
-// 视图状态都在查询串, 直接拼: &slv=project 分层, &sfl=room&sfp=memory/交接.md 打开预览, &sm=edit|history|delete 弹层模式, &sm=new 新建, &sv=chat 聊天附件; &theme=light 浅色
+// 视图状态都在查询串, 直接拼: &slv=project 分层, &sfl=room&sfp=memory/交接.md 打开预览, &sm=edit|history|delete 弹层模式, &srv=<版> 历史里那一版, &sm=new 新建, &sv=chat 聊天附件; &theme=light 浅色
+// 历史的并排对比要本机缓存过上一版: 先在编辑里存一版再进历史 (截图脚本这样走)
 const CH = "100008";
 const MIN = 60_000;
 const now = Date.now();
@@ -33,7 +34,9 @@ const BODY: Record<string, string> = {
   "domain|wiki/上线清单.md": "# 上线清单\n\n1. 部署\n2. 核版本\n3. 群里回一句\n",
   "domain|context/SKILL.md": "## 能做\n\n- 读仓库与群上下文\n\n## 不能做\n\n- 不推共享分支\n",
 };
-const META: Record<string, { by: typeof hx; at: number; rev: number }> = {
+// 每个文件被 PUT 换下来的旧正文 (新到旧): 历史里上一版的指纹取它, 本机缓存过的就能并排对比
+const PREV: Record<string, string[]> = {};
+const META: Record<string, { by: typeof hx; at: number; rev: number; why?: string }> = {
   "room|skills/review/SKILL.md": { by: ag, at: 12, rev: 3 },
   "room|memory/交接.md": { by: ag, at: 4, rev: 5 },
   "room|skills/review/checklist.md": { by: hx, at: 30, rev: 1 },
@@ -78,10 +81,10 @@ const history = (level: FileLevel, path: string): FileRevision[] => {
     scope: e.scope,
     path,
     rev: e.rev - i,
-    sha: e.sha,
+    sha: i === 0 ? e.sha : PREV[`${level}|${path}`]?.[i - 1] !== undefined ? sha(PREV[`${level}|${path}`]![i - 1]!) : sha(`old ${path} ${e.rev - i}`),
     size: e.size,
-    by: i % 2 ? hx : ag,
-    reason: i ? `第 ${e.rev - i} 版: 补一条` : "补明截图在本机做",
+    by: i ? (i % 2 ? hx : ag) : e.by,
+    reason: i ? `第 ${e.rev - i} 版: 补一条` : (META[`${level}|${path}`]?.why ?? "补明截图在本机做"),
     at: e.at - i * 90 * MIN,
     deleted: false,
   }));
@@ -146,13 +149,15 @@ mockApi(me, (path, init, url) => {
         level: FileLevel;
         path: string;
         text: string;
+        reason: string;
       };
       const k = `${b.level}|${b.path}`;
       if (!canWrite(b.level)) return Response.json({ error: "只有主人能写这一层" }, { status: 403 });
       if (BODY[k] === b.text) return { changed: false, entry: entryOf(k), sha: tree(null).sha };
       const rev = k in BODY ? (META[k]?.rev ?? 1) + 1 : 1;
+      if (k in BODY) PREV[k] = [BODY[k]!, ...(PREV[k] ?? [])];
       BODY[k] = b.text;
-      META[k] = { by: { id: me.id, name: me.display ?? me.name }, at: 0, rev };
+      META[k] = { by: { id: me.id, name: me.display ?? me.name }, at: 0, rev, why: b.reason };
       return { changed: true, entry: entryOf(k), sha: tree(null).sha };
     }
     if (method === "DELETE") {

@@ -1,6 +1,6 @@
-import { FILE_CONTEXT_PATH, FILE_KIND_LABEL, FILE_KINDS, FILE_LEVELS, normFilePath, type FileKind, type FileLevel, type FileResolved, type FilesTree } from "@hx-aioa/protocol";
+import { FILE_CONTEXT_PATH, FILE_KINDS, FILE_LEVELS, normFilePath, type FileKind, type FileLevel, type FileResolved, type FileRevision, type FilesTree } from "@hx-aioa/protocol";
 
-// 作用域文件页 (#2263, 切点 ui.chat.info.files) 的纯逻辑: 分层视图, 按种类分组, 盖住标记, 谁能写哪层, 新建路径, 地址里的视图状态; 自测 space-model.check.ts
+// 作用域文件页 (#2263 #2267, 切点 ui.chat.info.files) 的纯逻辑: 分层视图, 目录树, 盖住标记, 谁能写哪层, 新建路径, 编辑器语言, 修订对比, 地址里的视图状态; 自测 space-model.check.ts
 
 export type SpaceTab = FileLevel | "all";
 export const SPACE_TABS: readonly SpaceTab[] = ["room", "project", "domain", "workspace", "all"];
@@ -72,13 +72,78 @@ export function rowsOf(files: readonly FileResolved[], tab: SpaceTab): SpaceRow[
   return out;
 }
 
-/** 按种类分组, 顺序 Skill, 记忆, 文档, 规章; 空组不出。 */
-export function groupRows(rows: readonly SpaceRow[]): { kind: FileKind; label: string; rows: SpaceRow[] }[] {
-  return FILE_KINDS.map((kind) => ({
-    kind,
-    label: FILE_KIND_LABEL[kind],
-    rows: rows.filter((r) => r.kind === kind),
-  })).filter((g) => g.rows.length);
+/** 目录树的一个节点: 目录 (children) 或文件 (row); 规章还没有文件时是 ctx 占位叶子, 点进共享上下文子页写第一版。 */
+export type SpaceNode = { id: string; name: string; path: string; kind: FileKind; row?: SpaceRow; ctx?: boolean; children?: SpaceNode[]; count: number };
+
+const KIND_RANK = (n: SpaceNode) => FILE_KINDS.indexOf(n.kind);
+
+/** 按路径摊成目录树 (skills/<名>/, memory/, wiki/<子目录>/, context/); 顶层按种类排, 目录里先目录后文件; withContext 时规章目录常在。 */
+export function spaceNodes(rows: readonly SpaceRow[], withContext: boolean): SpaceNode[] {
+  const root: SpaceNode = { id: "d:", name: "", path: "", kind: "memory", children: [], count: 0 };
+  const dirOf = (parent: SpaceNode, name: string, kind: FileKind): SpaceNode => {
+    const path = `${parent.path}${name}/`;
+    let d = parent.children!.find((c) => c.children && c.name === name);
+    if (!d) parent.children!.push((d = { id: `d:${path}`, name, path, kind, children: [], count: 0 }));
+    return d;
+  };
+  const leaf = (path: string, kind: FileKind, row?: SpaceRow) => {
+    const segs = path.split("/");
+    let at = root;
+    const chain = [root];
+    for (const s of segs.slice(0, -1)) chain.push((at = dirOf(at, s, kind)));
+    for (const d of chain) d.count++;
+    at.children!.push({ id: row ? `f:${row.level}:${path}` : `c:${path}`, name: segs.at(-1)!, path, kind, row, ctx: kind === "context" || undefined, count: 1 });
+  };
+  for (const r of rows) leaf(r.path, r.kind, r);
+  if (withContext && !rows.some((r) => isContextRow(r.path))) leaf(FILE_CONTEXT_PATH, "context");
+  const sort = (ns: SpaceNode[]): SpaceNode[] => ns.map((n) => (n.children ? { ...n, children: sort(n.children) } : n)).sort((a, b) => Number(!a.children) - Number(!b.children) || a.name.localeCompare(b.name));
+  return sort(root.children!).sort((a, b) => KIND_RANK(a) - KIND_RANK(b));
+}
+
+/** 树里全部目录 id (默认都展开)。 */
+export const spaceDirIds = (ns: readonly SpaceNode[]): string[] => ns.flatMap((n) => (n.children ? [n.id, ...spaceDirIds(n.children)] : []));
+
+export const findNode = (ns: readonly SpaceNode[], id: string): SpaceNode | null => {
+  for (const n of ns) {
+    if (n.id === id) return n;
+    const hit = n.children ? findNode(n.children, id) : null;
+    if (hit) return hit;
+  }
+  return null;
+};
+
+const LANG: Record<string, string> = {
+  md: "markdown",
+  markdown: "markdown",
+  json: "json",
+  jsonc: "json",
+  yaml: "yaml",
+  yml: "yaml",
+  toml: "toml",
+  ts: "ts",
+  tsx: "tsx",
+  js: "js",
+  mjs: "js",
+  jsx: "jsx",
+  sh: "bash",
+  bash: "bash",
+  py: "python",
+  sql: "sql",
+  html: "html",
+  css: "css",
+  xml: "xml",
+  txt: "plaintext",
+};
+
+/** CodeEditor 的语言: 按扩展名, 认不得的不高亮。 */
+export const langOf = (path: string): string => LANG[/\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? ""] ?? "plaintext";
+
+export const isMarkdown = (path: string): boolean => langOf(path) === "markdown";
+
+/** 第 i 条修订 (新到旧排) 的改动: 这一版与上一版的正文; 取不到的一边是 undefined (raw 只给当前版, 更早的只在本机缓存里有); 第一版的上一版是空, 删除的一版是空。 */
+export function revDiff(list: readonly Pick<FileRevision, "sha" | "deleted">[], i: number, known: (sha: string) => string | undefined): { value: string | undefined; original: string | undefined } {
+  const body = (r: Pick<FileRevision, "sha" | "deleted"> | undefined) => (!r || r.deleted ? "" : known(r.sha));
+  return { value: list[i] ? body(list[i]) : undefined, original: body(list[i + 1]) };
 }
 
 /** 行上的标记文字: "盖住 项目层" / "被 本群层 盖住"。 */
@@ -129,13 +194,14 @@ export const newFileText = (kind: NewKind, path: string): string => {
   return kind === "skill" ? `---\nname: ${name}\ndescription: 什么时候用这个 skill\n---\n\n# ${name}\n` : `# ${path.split("/").at(-1)!.replace(/\.md$/, "")}\n`;
 };
 
-// 地址里的视图状态 (查询串): sv=chat 聊天附件; slv=<层> 分层看 (不写是合成); sfl / sfp 打开的文件; sm=edit|history|delete|new 弹层里的模式
+// 地址里的视图状态 (查询串): sv=chat 聊天附件; slv=<层> 分层看 (不写是合成); sfl / sfp 打开的文件; sm=edit|history|delete|new 弹层里的模式; srv 历史里看哪一版
 export type SpaceMode = "edit" | "history" | "delete" | "new";
 export type SpaceUrl = {
   view: "space" | "chat";
   tab: SpaceTab;
   open: { level: FileLevel; path: string } | null;
   mode: SpaceMode | null;
+  rev: number | null;
 };
 export const SPACE_PARAMS = {
   view: "sv",
@@ -143,6 +209,7 @@ export const SPACE_PARAMS = {
   level: "sfl",
   path: "sfp",
   mode: "sm",
+  rev: "srv",
 } as const;
 const MODES: readonly SpaceMode[] = ["edit", "history", "delete", "new"];
 
@@ -158,6 +225,7 @@ export function parseSpaceUrl(search: string): SpaceUrl {
     tab: (SPACE_TABS as readonly string[]).includes(tab) ? (tab as SpaceTab) : "all",
     open: lv && path ? { level: lv, path } : null,
     mode: (MODES as readonly string[]).includes(mode) ? (mode as SpaceMode) : null,
+    rev: /^[1-9]\d*$/.test(p.get(SPACE_PARAMS.rev) ?? "") ? Number(p.get(SPACE_PARAMS.rev)) : null,
   };
 }
 
@@ -170,6 +238,7 @@ export function spaceSearch(search: string, s: SpaceUrl): string {
   put(SPACE_PARAMS.level, s.open?.level ?? null);
   put(SPACE_PARAMS.path, s.open?.path ?? null);
   put(SPACE_PARAMS.mode, s.mode);
+  put(SPACE_PARAMS.rev, s.rev ? String(s.rev) : null);
   const out = p.toString();
   return out ? `?${out}` : "";
 }

@@ -1,6 +1,6 @@
 import { POINT_INFO_ALBUM, POINT_INFO_FILES, type FileRef } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { File, FileArchive, FileAudio, FileImage, FileText, FileVideo, FolderOpen, Images, MessageSquareText } from "lucide-react";
+import { FolderOpen, Images, MessageSquareText } from "lucide-react";
 import { useEffect, useState } from "react";
 import { kitToast } from "../../kit/feedback";
 import { useChats } from "../../../app/hooks";
@@ -12,7 +12,7 @@ import { shortTime } from "../../ChatList";
 import { KitAlbum, KitQuiet, KitRow, KitRowGroup, KitSegment } from "../../kit";
 import { ChatImages, GalleryViewer, sizeText, useMediaSrcs } from "../../MessageParts";
 import { useSpaceTree } from "../../../core/space";
-import { ScopedFiles, useSpaceUrl } from "./space";
+import { FileIcon, ScopedFiles, useSpaceUrl } from "./space";
 import { filesOf, photosOf, type GroupFile } from "./model";
 
 const EMPTY = "还没有人发过文件";
@@ -47,15 +47,6 @@ function Older({ channel }: { channel: string }) {
   );
 }
 
-function FaceIcon({ mime }: { mime: string }) {
-  if (mime.startsWith("image/")) return <FileImage />;
-  if (mime.startsWith("video/")) return <FileVideo />;
-  if (mime.startsWith("audio/")) return <FileAudio />;
-  if (mime.startsWith("text/") || mime.includes("pdf") || mime.includes("json")) return <FileText />;
-  if (/zip|tar|gzip|compressed|7z|rar/.test(mime)) return <FileArchive />;
-  return <File />;
-}
-
 const open = (f: FileRef) => void openFile(f.id, f.name).catch((e: Error) => kitToast.error(e.message));
 
 /** 一个文件: 点开下载 / 预览, 右侧去聊天里看那一条。 */
@@ -64,7 +55,7 @@ export function FileRow({ channel, g, compact }: { channel: string; g: GroupFile
     <KitRow
       size={compact ? "sm" : "default"}
       title={g.file.name}
-      media={<FaceIcon mime={g.file.mime} />}
+      media={<FileIcon name={g.file.name} />}
       icon
       onOpen={() => open(g.file)}
       sub={compact ? `${sizeText(g.file.size)} · ${g.from}` : `${sizeText(g.file.size)} · ${g.from} · ${shortTime(g.ts)}`}
