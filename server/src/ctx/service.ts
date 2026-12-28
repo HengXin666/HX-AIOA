@@ -21,7 +21,7 @@ import { CtxReader } from "./view";
 import { triggerFires } from "./trigger-fire";
 import { TURN_KEY, attachedFiles, dropSelfMention, flowMark, ownSessions, postInTurn, titleOf, routeSupplements, supplementText } from "./supplement";
 export { attachedFiles, dropSelfMention, ownSessions } from "./supplement";
-import { isReceipt, turnSettled } from "./receipt";
+import { answerHop, isReceipt, turnSettled } from "./receipt";
 import { markQuotaOut } from "./quota-out";
 import { followTopic, topicReach } from "./topic-scope";
 import { StreamHub } from "./stream-hub";
@@ -462,7 +462,7 @@ export class CtxService {
   delivered(g: CtxGrant, ev: Envelope): void {
     const room = groupOf(ev);
     if (!room) return;
-    if (this.store.noteCause(g.id, room, { seq: ev.seq, hop: hopOf(ev) }, isReceipt(ev))) void syncBridge(this.core(), this.store).catch((e: unknown) => console.warn("回执因果存 VPS 失败:", e)); // 回执送达 (#23241) 只记叠层 + VPS, 存不进照写库
+    if (this.store.noteCause(g.id, room, { seq: ev.seq, hop: answerHop(ev) }, isReceipt(ev))) void syncBridge(this.core(), this.store).catch((e: unknown) => console.warn("回执因果存 VPS 失败:", e)); // 回执送达 (#23241) 只记叠层 + VPS, 存不进照写库
     this.told({ gid: g.id, room, seq: ev.seq });
     void this.working(g, room, true);
   }
@@ -471,7 +471,7 @@ export class CtxService {
   relayed(g: CtxGrant, ev: Envelope): void {
     const room = groupOf(ev);
     if (!room) return;
-    if (this.store.noteCause(g.id, room, { seq: ev.seq, hop: hopOf(ev) }, isReceipt(ev))) void syncBridge(this.core(), this.store).catch((e: unknown) => console.warn("回执因果存 VPS 失败:", e)); // 回执送达 (#23241) 只记叠层 + VPS, 存不进照写库
+    if (this.store.noteCause(g.id, room, { seq: ev.seq, hop: answerHop(ev) }, isReceipt(ev))) void syncBridge(this.core(), this.store).catch((e: unknown) => console.warn("回执因果存 VPS 失败:", e)); // 回执送达 (#23241) 只记叠层 + VPS, 存不进照写库
     this.told({ gid: g.id, room, seq: ev.seq });
   }
 

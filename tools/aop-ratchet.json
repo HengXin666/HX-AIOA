@@ -160,8 +160,7 @@
       "server/src/ctx/send.ts": 1
     },
     "hopAfter": {
-      "server/src/api-events.ts": 1,
-      "server/src/ctx/send.ts": 1
+      "server/src/api-events.ts": 1
     },
     "CORE_SKILL": {
       "cli/src/skill.mjs": 8,

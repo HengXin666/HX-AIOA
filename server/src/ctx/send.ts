@@ -2,7 +2,8 @@ import { CTX_CID_MAX, MENTION_ALL, bareTopicNums, ctxSourceId, ctxTriggered, par
 import { messageInput } from "../api-events";
 import { attachRef } from "../files/api";
 import { kbRefsForSend } from "./kb";
-import { hopAfter, hopOf, implicitMentionsAllowed, isBotSource } from "../bots";
+import { implicitMentionsAllowed, isBotSource } from "../bots";
+import { answerHop } from "./receipt";
 import { refOf } from "../chat";
 import { aop } from "../aop/run";
 import type { GrantPoints } from "./grant-points";
@@ -61,9 +62,9 @@ async function causeTopic(c: CtxReq, room: string, cause: number | undefined): P
  */
 function hopFor(c: CtxReq, room: string, ev: Envelope | null, ref: Envelope | null): number {
   const rd = new CtxReader(c.core, c.grant);
-  if (ev && !ev.deleted && ctxTriggered(ev, c.grant.id) && rd.shows(ev)) return hopAfter(ev, ref);
+  if (ev && !ev.deleted && ctxTriggered(ev, c.grant.id) && rd.shows(ev)) return Math.max(answerHop(ev), answerHop(ref)) + 1;
   const last = c.core.ctx.store.causeOf(c.grant.id, room);
-  return Math.max(last?.hop ?? 0, hopOf(ref)) + 1;
+  return Math.max(last?.hop ?? 0, answerHop(ref)) + 1; // 最近因果记的已是 answerHop (service.ts delivered / relayed)
 }
 
 /** 引用自动补的 @: 被引用的是人就 @ 他 (提醒用); 机器人作者引用机器人不补 (#321)。 */

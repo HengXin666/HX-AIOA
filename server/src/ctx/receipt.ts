@@ -65,6 +65,9 @@ export const receiptWanted = (f: TurnReceiptFrom | null | undefined): f is TurnR
 /** 这条是回执: 单发的回执消息, 或带着回执 @ 的回合卡 (#22166 插件把回执并进落定那条)。 */
 export const isReceipt = (ev: Envelope): boolean => !!ev.dedupeKey?.split("|").pop()?.startsWith(RECEIPT_KEY) || (ev.kind === "event" && !!ev.data.rcpt);
 
+/** 接着一条消息回帖时它占的接力深度 (#33421): 回执沿用起回合那条的深度, 是对派活方自己那条 @ 的答复, 接着它不再加一层 (派活方续推不会每轮深一层); 别的同 hopOf。 */
+export const answerHop = (ev: Envelope | null | undefined): number => (ev && isReceipt(ev) ? Math.max(0, hopOf(ev) - 1) : hopOf(ev));
+
 const clip = (s: string) => (s.length > REPLY_MAX ? `${s.slice(0, REPLY_MAX)}…` : s);
 
 /** 切点 agent.turn.receipt 的 core:turn-receipt: 派活的 Agent (读写 / 桥接 / 只读) 收一条 @, 人与自己不收; 读写 Agent 走 ctx listen, 桥接 Agent 转进它的对话, 只读的在 ctx watch --mention-only 里看得到。 */
