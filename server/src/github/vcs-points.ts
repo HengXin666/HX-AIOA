@@ -4,7 +4,8 @@ import { aop } from "../aop/run";
 import type { Core } from "../core";
 import { prEvent, type GrantAdvices, type GrantPoints } from "../ctx/grant-points";
 import { num, obj } from "./map";
-import type { DeployFact } from "../topic/binding-store";
+import type { BindingStep, DeployFact } from "../topic/binding-store";
+import { notifyBindings } from "../topic/binding-notify";
 import type { GithubService } from "./service";
 
 type PrIn = GrantPoints["vcs.pr.event"]["in"];
@@ -48,7 +49,9 @@ export async function emitPr(core: Core, kind: string, body: unknown, users: str
   const x = prInput(kind, body, users, now);
   if (!x) return;
   await prEvent(core, x);
-  core.chats.bindings.applyPr(x);
+  const steps: BindingStep[] = [];
+  core.chats.bindings.applyPr(x, steps);
+  await notifyBindings(core, steps);
 }
 
 const DEPLOY_RE = /deploy|部署/i;
@@ -64,10 +67,25 @@ export function deployInput(kind: string, body: unknown, now: number): DeployFac
   return { title: s(obj(run.head_commit).message), url: s(run.html_url), at: now };
 }
 
-/** 部署成功的运行记进跟那个 PR 的原话绑定 (deployed + 部署证据)。 */
-export function emitDeploy(core: Core, kind: string, body: unknown, now = Date.now()): void {
+/** 部署成功的运行记进跟那个 PR 的原话绑定 (deployed + 部署证据), 前进了就提醒说原话的人。 */
+export async function emitDeploy(core: Core, kind: string, body: unknown, now = Date.now()): Promise<void> {
   const x = deployInput(kind, body, now);
-  if (x) core.chats.bindings.applyDeploy(x);
+  if (!x) return;
+  const steps: BindingStep[] = [];
+  core.chats.bindings.applyDeploy(x, steps);
+  await notifyBindings(core, steps);
+}
+
+/** GitHub 的 issues webhook 关与重开 (#2171 假完成): 记进跟这个 issue 的原话, 只按 issue 反查表取, 不认得的不写。 */
+export async function emitIssueState(core: Core, kind: string, body: unknown, now = Date.now()): Promise<void> {
+  if (kind !== "issues") return;
+  const b = obj(body);
+  const action = s(b.action);
+  const issue = num(obj(b.issue).number);
+  if (!issue || (action !== "closed" && action !== "reopened")) return;
+  const steps: BindingStep[] = [];
+  core.chats.bindings.applyIssue(issue, { kind: "issue-state", issue, closed: action === "closed", at: now }, undefined, steps);
+  await notifyBindings(core, steps);
 }
 
 /** 切点 vcs.issue.read 上 GitHub 插件的一层: 在这个账号关注的仓库里找这个号的 issue, 正好一个仓库有才给。 */

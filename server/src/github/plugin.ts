@@ -14,7 +14,7 @@ import { CALL_SYNC, REPOS_VIEW, renderRepos, syncNow } from "./repos-view";
 import { CALL_QUOTA_FRESH, QUOTA_VIEW, renderQuota } from "./quota-view";
 import { CALL_TRACK, PICK_VIEW, renderPick, track } from "./pick-view";
 import { TODAY_VIEW, renderToday } from "./today-view";
-import { GITHUB_ASPECTS, emitDeploy, emitPr } from "./vcs-points";
+import { GITHUB_ASPECTS, emitDeploy, emitIssueState, emitPr } from "./vcs-points";
 import { cronSplit } from "./gate";
 
 /** 启用了 GitHub 接入的账号 (写明返回类型, 免得插件定义与宿主类型互相推导)。 */
@@ -64,7 +64,8 @@ export const githubPlugin = defineServerPlugin({
         // 推送事件直接算进最近两天的热力 (#1196): 开着的每日动态重取
         if (kind === "push") for (const uid of got) heatChanged(ctx.core(), uid);
         await emitPr(ctx.core(), kind, body, users);
-        emitDeploy(ctx.core(), kind, body);
+        await emitDeploy(ctx.core(), kind, body);
+        await emitIssueState(ctx.core(), kind, body);
       },
     },
   },

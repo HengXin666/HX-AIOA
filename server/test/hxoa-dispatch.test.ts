@@ -264,7 +264,7 @@ test("进度卡同状态的进度只发实时帧: 20 次 ev 与 p_hengxin666_hxo
   w.reset();
   await t.pr("closed", true, "Closes #12", T4 + 1000);
   assert.equal(t.cardMsg(g.id, row.id)!.data.progress?.state, "done");
-  assert.equal(w.by.ev, 2);
+  assert.equal(w.by.ev, 3, "收卡 2 行, 派活原话前进到合入给主人的提醒 1 行 (#2259)");
   assert.equal(t.hub.cards.get(row.id)!.done, true);
 });
 
@@ -297,12 +297,12 @@ test("原话绑定 (#2169 第 2, 4 步): 派活 #12 → 心跳里分支 -i21 回
 
   // 部署钩子: 默认分支上的部署工作流成功, 提交标题末尾 (#40); 别的工作流, 失败, 别的分支不算
   const run = (over: Record<string, unknown>, title = "feat: 进度卡 (#40)") => ({ action: "completed", repository: { full_name: REPO, default_branch: "main" }, workflow_run: { name: "服务端部署", path: ".github/workflows/deploy.yml", head_branch: "main", conclusion: "success", html_url: "https://github.com/o/r/actions/runs/9", head_commit: { message: `${title}\n\n* 正文` }, ...over } });
-  emitDeploy(t.core, "workflow_run", run({ name: "server-test", path: ".github/workflows/server-test.yml" }), T + 5000);
-  emitDeploy(t.core, "workflow_run", run({ conclusion: "failure" }), T + 5000);
-  emitDeploy(t.core, "workflow_run", run({ head_branch: "hxoa/x" }), T + 5000);
-  emitDeploy(t.core, "workflow_run", run({}, "feat: 别的 (#41)"), T + 5000);
+  await emitDeploy(t.core, "workflow_run", run({ name: "server-test", path: ".github/workflows/server-test.yml" }), T + 5000);
+  await emitDeploy(t.core, "workflow_run", run({ conclusion: "failure" }), T + 5000);
+  await emitDeploy(t.core, "workflow_run", run({ head_branch: "hxoa/x" }), T + 5000);
+  await emitDeploy(t.core, "workflow_run", run({}, "feat: 别的 (#41)"), T + 5000);
   assert.equal(now().stage, "merged");
-  emitDeploy(t.core, "workflow_run", run({}), T + 6000);
+  await emitDeploy(t.core, "workflow_run", run({}), T + 6000);
   assert.equal(now().stage, "deployed");
   assert.deepEqual(now().evidence.filter((e) => e.kind === "deploy").map((e) => e.ref), ["https://github.com/o/r/actions/runs/9"]);
 
