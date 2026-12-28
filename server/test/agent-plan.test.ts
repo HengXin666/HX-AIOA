@@ -75,6 +75,7 @@ function setup(agent: Partial<ChatAgent> = {}) {
     chats,
     plugins: new PluginStore(sql),
     kernel: { get: () => undefined },
+    projects: { placeOf: () => null, projectOf: () => undefined },
     market: { sources: () => [] },
     sockets: { toAllClients() {}, toV1Clients() {}, toEach() {}, chatSockets: () => [] },
     presence: { polled() {}, sent() {} },
