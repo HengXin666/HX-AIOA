@@ -53,8 +53,9 @@ export type MailRule = {
 };
 export const MAIL_RULES_MAX = 50;
 export type MailRules = { rules: MailRule[] };
-export type MailForwardInput = { channel: string };
-export type MailForwarded = { id: string; channel: string };
+/** 手动转发: channel 转进群, email 转到已验证的邮箱 (纯文本, 不带附件)。 */
+export type MailForwardInput = { channel: string } | { email: string };
+export type MailForwarded = { id: string; channel: string } | { email: string };
 /** Worker 收信时的规则快照: 只含影响转邮箱的规则 (转邮箱的与带 stop 的), 顺序同原表。 */
 export type MailEdge = { rules: MailRule[] };
 /** verified 为假是 CF 已发验证信, 对方还没点。 */
@@ -65,6 +66,17 @@ export type MailDestInput = { email: string };
 
 const has = (o: Record<string, unknown>, k: string, v: readonly string[]) => typeof o[k] === "string" && v.includes(o[k] as string);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** 手动转发的入参: 有 email 转邮箱, 否则要 channel; 回目标或原因。 */
+export function parseForward(raw: unknown): MailTarget | string {
+  if (!isObj(raw)) return "需要 JSON 对象";
+  if (typeof raw.email === "string") {
+    const email = raw.email.trim().toLowerCase();
+    return isMailAddr(email) ? { email } : "邮箱地址不合法";
+  }
+  const chat = typeof raw.channel === "string" ? raw.channel.trim() : "";
+  return chat && chat.length <= MAX_ID_LENGTH ? { chat } : "需要 channel 或 email";
+}
 
 /** 发件人偏好: 先找地址, 再从完整域名逐级往上找。 */
 export function senderPref(p: MailPrefs, from: string): MailSenderPref {

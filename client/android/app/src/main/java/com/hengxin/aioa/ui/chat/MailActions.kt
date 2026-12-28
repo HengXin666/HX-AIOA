@@ -9,6 +9,8 @@ import com.hengxin.hxui.Paragraph
 import com.hengxin.hxui.kitToast
 import com.hengxin.hxui.Chip
 import com.hengxin.hxui.Sheet
+import com.hengxin.hxui.HxButton
+import com.hengxin.hxui.HxButtonSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -134,6 +136,45 @@ fun ForwardSheet(m: MailItem, s: MailState, agent: Boolean, close: () -> Unit) {
                 fontWeight = FontWeight.SemiBold,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
+        }
+    }
+}
+
+/** 转发到邮箱 (#2284, 对照 Web MailToBox): 选已验证的目标地址或手填, 只发正文, 附件不随信转出。 */
+@Composable
+fun MailBoxSheet(m: MailItem, s: MailState, close: () -> Unit) {
+    val c = Aioa.colors
+    val scope = rememberCoroutineScope()
+    var dests by remember { mutableStateOf<MailDests?>(null) }
+    var pick by remember { mutableStateOf<String?>(null) }
+    var typed by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { dests = s.api.dests().getOrElse { MailDests(error = it.message) } }
+    Sheet(close) {
+        Column(Modifier.heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+            KitText("转发到邮箱", c.text, 15, Modifier.padding(horizontal = SHEET_PAD.dp), weight = FontWeight.SemiBold)
+            Paragraph("只发正文, 附件不随信转出; 只能发到在 CF 验证过的地址。", c.textSecondary, 12, modifier = Modifier.padding(SHEET_PAD.dp, 4.dp))
+            val d = dests
+            if (d == null) com.hengxin.hxui.KitLoading(Modifier.padding(SHEET_PAD.dp))
+            else {
+                d.dests.filter { it.verified }.forEach { x -> SheetRow("mail", x.email, checked = pick == x.email) { pick = x.email; typed = "" } }
+                d.error?.let { Paragraph(it, c.textSecondary, 12, modifier = Modifier.padding(SHEET_PAD.dp, 4.dp)) }
+            }
+            Field(typed, { typed = it; pick = null }, Modifier.padding(SHEET_PAD.dp, 4.dp).fillMaxWidth(), label = "或手填已验证的邮箱")
+            val target = pick ?: typed.trim().lowercase().takeIf { isMailAddr(it) }
+            val send = {
+                target?.let { t ->
+                    busy = true
+                    scope.launch {
+                        s.api.forwardEmail(m.id, t)
+                            .onSuccess { kitToast("已发到 $t (不含附件)"); close() }
+                            .onFailure { kitToast(it.message ?: "转发失败") }
+                        busy = false
+                    }
+                }
+                Unit
+            }
+            HxButton(if (busy) "发送中..." else "发送", send, Modifier.padding(SHEET_PAD.dp, 10.dp).fillMaxWidth(), size = HxButtonSize.Lg, enabled = target != null && !busy, loading = busy)
         }
     }
 }

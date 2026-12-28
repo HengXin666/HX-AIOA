@@ -778,6 +778,7 @@
     "server/src/mail/migrate.ts": "写死: Hub 旧邮件表搬进 D1 的一次性迁移, 搬完删表 (#1408)",
     "server/src/mail/edge.ts": "写死: Worker email() 里收信时转邮箱 (#2284), 在 Hub 之前没有 core 与插件链, 切不了; 规则仍由切点 mail.rule.match 同一个 rulesHit 判, Hub 侧转发经 mail.forward",
     "server/src/mail/dests.ts": "写死: 邮件插件路由, 读写 CF 邮件路由的目标地址列表 (#2284), 只是设置数据, 转发行为在 mail.forward",
+    "server/src/mail/send.ts": "mail.forward",
     "server/src/workflow/d1.ts": "写死: 工作流插件 D1 存储 (#1440), 用户工作流与评审运行记录的读写, 只经 workflow.* 与 agent.workflow.* 切点调用",
     "server/src/workflow/migrate.ts": "写死: 工作流插件 D1 存储 (#1440), Hub 旧 flow / flow_run / wf_run 表搬进 D1 的一次性迁移, 搬完删表",
     "server/src/plugins/pdata-types.ts": "写死: 插件数据层的行类型与引擎接口, 无行为分支, 调用经插件声明 pdata.store 分流 (#1438)",

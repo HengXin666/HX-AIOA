@@ -49,6 +49,7 @@
 | `CF_API_TOKEN` | `CF_ANALYTICS_TOKEN` (secret) | 可选 | CF 额度页, 只读 Account Analytics。缺了额度页显示未配置 |
 | `CF_ACCOUNT_ID` | 由 `CLOUDFLARE_ACCOUNT_ID` 同步 | 可选 | 跟着 `CF_ANALYTICS_TOKEN` 或 `CF_MAIL_TOKEN` 一起同步 |
 | `CF_MAIL_TOKEN` | `CF_MAIL_TOKEN` (secret) | 可选 | 邮件插件 (`hengxin666.mail`, #2284) 的转发目标邮箱: 令牌权限 Account → Email Routing Addresses: Edit, 用来列出和添加 CF 邮件路由的目标地址 (`GET/POST /api/v1/mail/dests`)。缺了地址列表报 "没配 CF_MAIL_TOKEN", 规则编辑器改为手填在 CF 后台验证过的地址; 收信时转邮箱 (`message.forward`) 不靠它, 照常 |
+| `MAIL_OUT` | wrangler.toml 绑定 (send_email) | 可选 | 邮件插件 (`hengxin666.mail`, #2284) 详情里 "转到邮箱": 用收这封信的 CF 路由地址当发信人, 发纯文本 (不带附件), CF 只投给账号下已验证的目标地址。自托管 (docker) 没有这个绑定, 转邮箱回 400 "没绑 MAIL_OUT" |
 | `DRIVE` | wrangler.toml 绑定 (Service) | 可选 | HX-CF-Drive, 和下面两项三项都配了才算接入, 见 [files.md](../features/files.md) |
 | `CFD_ORIGIN` | wrangler.toml `[vars]` | 可选 | Drive 公网地址, 生成直链 |
 | `CFD_TOKEN` | `CFD_TOKEN` (secret) | 可选 | Drive 受限令牌 (根目录 /aioa, 读写)。缺了文件只走 R2。网盘默认也用它; 根目录改成 / 即整盘, 附件自动放 /aioa 下 |
