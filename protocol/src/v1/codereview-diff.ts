@@ -1,6 +1,7 @@
 // 代码评审行号 diff (#2273 S2): 解析 GitHub unified diff, 渲染成每行带新文件行号的文本与锚点表
+import type { CrSide } from "./codereview";
+
 export type CrFileStatus = "added" | "modified" | "deleted" | "renamed";
-export type CrSide = "RIGHT" | "LEFT";
 
 export type CrLine = { kind: "add"; newLine: number; text: string } | { kind: "ctx"; newLine: number; oldLine: number; text: string } | { kind: "del"; oldLine: number; text: string };
 

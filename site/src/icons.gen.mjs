@@ -37,7 +37,8 @@ export const PLUGIN_ICON = {
  "hengxin666.bgm": "tv",
  "hengxin666.hosts": "monitor",
  "hengxin666.drive": "hard-drive",
- "hengxin666.mail": "mail"
+ "hengxin666.mail": "mail",
+ "hengxin666.codereview": "git-branch"
 };
 export const AGENT_KINDS = [
  {
