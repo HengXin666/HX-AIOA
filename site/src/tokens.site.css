@@ -1,0 +1,15 @@
+/* 待进 HX-UI 的令牌 (#2266): 补丁见 HX-UI "导出投影, 字号阶与玻璃模糊"; 发版后 sync-hxui 会把同名变量写进 tokens.gen.css, 删掉 build.mjs 里这一份的引用即可 */
+:root {
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.26);
+  --shadow-float: inset 0 1px 0 0 oklch(1 0 0 / 8%), 0 28px 64px -10px rgb(0 0 0 / 0.72), 0 8px 22px -4px rgb(0 0 0 / 0.44);
+  --text-display: 3.75rem;
+  --text-title: 2.125rem;
+  --text-heading: 1.25rem;
+  --text-body: 0.9375rem;
+  --text-small: 0.8125rem;
+  --text-micro: 0.75rem;
+  --tracking-display: -0.04em;
+  --tracking-title: -0.02em;
+  --blur-glass: 18px;
+  --radius-3xl: 28px;
+}

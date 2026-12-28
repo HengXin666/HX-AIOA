@@ -1,7 +1,7 @@
 // 能力页 (#2220): 按真实能力分组 (docs/design/product/ia.md 第 1, 2 节), 每项图标与 App 的 FN_ICON 同名同形; Agent 种类与品牌取协议与 brands.ts
 import { AGENT_KINDS, BRANDS } from "./icons.gen.mjs";
-import { ic, fn, brandFace, copyCmd, esc, blob } from "./layout.mjs";
-import { pluginCard } from "./home.mjs";
+import { ic, fn, brandFace, copyCmd, esc, blob, EXT } from "./layout.mjs";
+import { pluginCard } from "./home-more.mjs";
 
 const PUSH_CURL = `curl -H "Authorization: Bearer $AIOA_KEY" -H "Content-Type: application/json" -d '{"text":"构建完成, 用时 3 分 12 秒"}' "$AIOA_SERVER/api/v1/messages"`;
 const CLI = [
@@ -59,13 +59,13 @@ const GROUPS = [
   ] },
 ];
 
-const item = ([icon, t, d]) => `<div class="feat"><span class="tile">${icon}</span><div><h3>${t}</h3><p>${d}</p></div></div>`;
-const group = (g, extra = "") => `<section id="${g.id}"><div class="wrap">
-  <div class="eyebrow">${g.eyebrow}</div><h2>${g.title}</h2><p class="lead">${g.lead}</p>
-  <div class="grid g2 mt">${g.items.map(item).join("")}</div>${extra}
+const item = ([icon, t, d], i) => `<div class="feat card reveal d${i % 3}"><span class="tile">${icon}</span><div><h3>${t}</h3><p>${d}</p></div></div>`;
+const group = (g, extra = "") => `<section class="fs" id="${g.id}" data-spy-sec><div class="wrap">
+  <div class="sec-h reveal"><div class="eyebrow">${g.eyebrow}</div><h2>${g.title}</h2><p class="lead">${g.lead}</p></div>
+  <div class="grid g2">${g.items.map(item).join("")}</div>${extra}
 </div></section>`;
 
-const toc = (list) => `<nav class="toc" aria-label="能力分组">${list.map(([id, t]) => `<a href="#${id}">${t}</a>`).join("")}</nav>`;
+const toc = (list) => `<nav class="ftoc" aria-label="能力分组" data-spy><div class="wrap"><div class="ftoc-l">${list.map(([id, t]) => `<a href="#${id}" data-spy-link="${id}">${t}</a>`).join("")}</div></div></nav>`;
 
 export function features(base, c) {
   const [bus, topic, overview, res, access, web] = GROUPS;
@@ -73,15 +73,14 @@ export function features(base, c) {
   const brands = Object.entries(BRANDS).map(([k, b]) => `<span class="brandtag">${brandFace(k, 22, "bt")}${esc(b.title)}</span>`).join("");
   const cli = CLI.map(([cmd, d]) => `<div class="cli">${copyCmd(cmd)}<span class="muted sm">${d}</span></div>`).join("");
   const plugins = c.plugins.map((p) => pluginCard(p, base)).join("");
-  return `<div class="wrap page-head"><div class="eyebrow">能力</div><h1>消息总线 + Agent, 万物皆插件</h1>
-  <p class="lead">下面每一项都是 main 上已有的功能, 图标与 App 里同名同形。</p>
+  return `<div class="wrap"><div class="page-h"><h1>消息总线 + Agent, 万物皆插件</h1>
+  <p class="lead">下面每一项都是 main 上已有的功能, 图标与 App 里同名同形。</p></div></div>
   ${toc([["bus", "消息总线"], ["topic", "议题与待办"], ["overview", "总览"], ["res", "资源"], ["agent", "Agent"], ["access", "接入"], ["plugins", "插件"], ["web", "平台与外观"], ["deploy", "部署"]])}
-</div>
 ${group(bus)}${group(topic)}${group(overview)}${group(res)}
-<section id="agent"><div class="wrap">
-  <div class="eyebrow">Agent</div><h2>三种 Agent, 都在群里干活</h2>
-  <p class="lead">Agent 是第一公民: 看得见总线上的上下文, 读写你授权的工作区, 修 bug, 开 PR, 汇报进度。</p>
-  <div class="grid g3 mt">${kinds}</div>
+<section class="fs" id="agent" data-spy-sec><div class="wrap">
+  <div class="sec-h reveal"><div class="eyebrow">Agent</div><h2>三种 Agent, 都在群里干活</h2>
+  <p class="lead">Agent 是第一公民: 看得见总线上的上下文, 读写你授权的工作区, 修 bug, 开 PR, 汇报进度。</p></div>
+  <div class="grid g3">${kinds}</div>
   <div class="grid g2 mt">
     <div class="feat card"><span class="tile">${ic("code-xml")}</span><div><h3>Agent GUI 编程工作台</h3><p>在 Web 里看 Agent 的计划, 步骤, 改动与排队, 停止或接着派活。目前只有 Web 端。</p></div></div>
     <div class="feat card"><span class="tile">${ic("users")}</span><div><h3>多个 Agent 协作</h3><p>一个群里可以有多个 Agent, 派活, 订阅执行结果, 交接进度。</p></div></div>
@@ -89,17 +88,17 @@ ${group(bus)}${group(topic)}${group(overview)}${group(res)}
   <h3 class="mt">支持的 Agent 客户端 · ${Object.keys(BRANDS).length} 个</h3>
   <div class="brandtags">${brands}</div>
 </div></section>
-${group(access, `<div class="grid g2 mt"><div class="card"><h3>命令行</h3><div class="clis">${cli}</div></div><div class="card"><h3>推一条消息进群</h3>${copyCmd(PUSH_CURL)}<p class="mt-s">不写 channel 就发到本群; 要马上处理的加 "priority": "need_me"。<a class="link" href="${blob("docs/agent-guide.md")}" target="_blank" rel="noopener">Agent 指南 →</a></p></div></div>`)}
-<section id="plugins"><div class="wrap">
-  <div class="eyebrow">插件</div><h2>万物皆插件 = 处处可切面</h2>
-  <p class="lead">提示词, 操作, 权限, 推送, @ 处理, 定时, 界面渲染都是具名切点, 插件和内核用同一套 around 切面叠加改写。官方源现有 ${c.plugins.length} 个插件:</p>
-  <div class="grid g3 mt">${plugins}</div>
-  <p class="mt-s"><a class="link" href="${blob("docs/design/aop.md")}" target="_blank" rel="noopener">切点设计 →</a></p>
+${group(access, `<div class="grid g2 mt"><div class="card"><h3>命令行</h3><div class="clis">${cli}</div></div><div class="card"><h3>推一条消息进群</h3>${copyCmd(PUSH_CURL)}<p class="mt-s">不写 channel 就发到本群; 要马上处理的加 "priority": "need_me"。<a class="u" href="${base}docs/agent-guide/">Agent 接入说明</a></p></div></div>`)}
+<section class="fs" id="plugins" data-spy-sec><div class="wrap">
+  <div class="sec-h reveal"><div class="eyebrow">插件</div><h2>万物皆插件 = 处处可切面</h2>
+  <p class="lead">提示词, 操作, 权限, 推送, @ 处理, 定时, 界面渲染都是具名切点, 插件和内核用同一套 around 切面叠加改写。官方源现有 ${c.plugins.length} 个插件:</p></div>
+  <div class="grid g3">${plugins}</div>
+  <p class="mt-s"><a class="more" href="${blob("docs/design/aop.md")}"${EXT}>切点设计${ic("arrow-up-right", "i")}</a></p>
 </div></section>
 ${group(web)}
-<section id="deploy"><div class="wrap">
-  <div class="eyebrow">部署</div><h2>全私有部署</h2>
-  <p class="lead">服务端跑在你自己的 Cloudflare 账号免费额度里 (红线 ≤ 10%), 计算能放 VPS 的放 VPS; 也可以配好 .env 用 docker compose 自己起。</p>
-  <div class="cta"><a class="btn default" href="${blob("docs/deploy/cloudflare.md")}" target="_blank" rel="noopener">${ic("cloud")}部署到 Cloudflare</a><a class="btn outline" href="${blob("docs/deploy/docker.md")}" target="_blank" rel="noopener">Docker 自托管</a></div>
+<section class="fs" id="deploy" data-spy-sec><div class="wrap">
+  <div class="sec-h reveal"><div class="eyebrow">部署</div><h2>全私有部署</h2>
+  <p class="lead">服务端跑在你自己的 Cloudflare 账号免费额度里 (红线 ≤ 10%), 计算能放 VPS 的放 VPS; 也可以配好 .env 用 docker compose 自己起。</p></div>
+  <div class="hero-cta left"><a class="btn default" href="${base}docs/deploy/cloudflare/">${ic("cloud")}<span>部署到 Cloudflare</span></a><a class="btn outline" href="${base}docs/deploy/docker/"><span>Docker 自托管</span></a></div>
 </div></section>`;
 }

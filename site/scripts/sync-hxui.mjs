@@ -67,13 +67,14 @@ function lucideSrc(files, name, ver) {
 
 const paths = (ds) => ds.map((d) => ["path", { d }]);
 
-// 官网代码里用到的图标名: ic("名字") 或 ic: "名字"
+// 官网代码里用到的图标名: ic("名字"), ic: "名字" 或 icon: "名字" (src 与 scripts 下的 .mjs)
 function usedInSite() {
   const names = new Set();
-  const dir = join(SITE, "src");
-  for (const f of readdirSync(dir)) {
-    if (!f.endsWith(".mjs") || f.endsWith(".gen.mjs")) continue;
-    for (const m of readFileSync(join(dir, f), "utf8").matchAll(/\bic(?:\(|:\s*)"([a-z0-9-]+)"/g)) names.add(m[1]);
+  for (const dir of [join(SITE, "src"), join(SITE, "scripts")]) {
+    for (const f of readdirSync(dir)) {
+      if (!f.endsWith(".mjs") || f.endsWith(".gen.mjs")) continue;
+      for (const m of readFileSync(join(dir, f), "utf8").matchAll(/\b(?:ic\(|ic:\s*|icon:\s*)"([a-z0-9-]+)"/g)) names.add(m[1]);
+    }
   }
   return names;
 }
