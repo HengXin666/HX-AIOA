@@ -12,7 +12,7 @@ object ProxyDemand {
     private const val WAIT_FACTOR = 4
 
     fun ensure(context: Context): Boolean {
-        val config = ConfigStore.load(context) ?: return false
+        val config = ConfigStore.read(context) ?: return false
         if (!config.proxyEnabled || !ProxyCore(context).available) return false
         val started = System.currentTimeMillis()
         LinkService.start(context, Constants.ACTION_PROXY_DEMAND)

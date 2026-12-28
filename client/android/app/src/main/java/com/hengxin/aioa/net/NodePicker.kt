@@ -6,6 +6,7 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.config.AppConfig
+import com.hengxin.aioa.config.Auth
 import com.hengxin.aioa.config.ConfigStore
 import com.hengxin.aioa.link.LinkLog
 import com.hengxin.aioa.link.LinkStats
@@ -23,13 +24,13 @@ class NodePicker(private val context: Context, private val onChanged: () -> Unit
     private val idleStop = Runnable { stopIfIdle() }
 
     fun start() = handler.post {
-        if (resident(ConfigStore.load(context))) bringUp()
+        if (resident(ConfigStore.read(context))) bringUp()
     }
 
     // fresh: 订阅地址变了, 先趁旧内核还在时下载新订阅再重启; 否则内核在跑就不动它, 只让长连接按新配置重连
     fun reload(fresh: Boolean) = handler.post {
         handler.removeCallbacks(idleStop)
-        val config = ConfigStore.load(context)
+        val config = ConfigStore.read(context)
         if (config == null || !config.proxyEnabled) {
             core.stop()
             return@post onChanged()
@@ -60,7 +61,7 @@ class NodePicker(private val context: Context, private val onChanged: () -> Unit
     }
 
     private fun demandNow() {
-        val config = ConfigStore.load(context)
+        val config = ConfigStore.read(context)
         if (config == null || !config.proxyEnabled) return
         if (!core.running) {
             bringUp()
@@ -71,7 +72,7 @@ class NodePicker(private val context: Context, private val onChanged: () -> Unit
     }
 
     private fun bringUp(): Boolean {
-        val config = ConfigStore.load(context) ?: return false
+        val config = ConfigStore.read(context) ?: return false
         if (!config.proxyEnabled) return false
         if (!Subscription.file(context).exists()) Subscription.download(context, config.subscription)
         // 没有订阅就没有节点, 起内核只会让走代理的请求全部超时, 不如直接让调用方直连
@@ -97,7 +98,7 @@ class NodePicker(private val context: Context, private val onChanged: () -> Unit
     }
 
     private fun stopIfIdle() {
-        val config = ConfigStore.load(context)
+        val config = ConfigStore.read(context)
         if (resident(config) || !core.running) return
         if (ProxyController(context).activeConnections() > 0) {
             config?.let(::scheduleIdle)
@@ -108,7 +109,8 @@ class NodePicker(private val context: Context, private val onChanged: () -> Unit
         LinkLog.add(context, "代理内核空闲, 已停止")
     }
 
-    private fun resident(config: AppConfig?): Boolean = config != null && config.proxyEnabled && config.proxyLink
+    // 常驻是为长连接, 没登录就没有长连接, 内核按需起停
+    private fun resident(config: AppConfig?): Boolean = config != null && config.proxyEnabled && config.proxyLink && Auth.signedIn(context)
 
     private fun optimizeNow() {
         lastRun = SystemClock.elapsedRealtime()
