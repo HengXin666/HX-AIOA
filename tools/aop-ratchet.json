@@ -304,6 +304,7 @@
   },
   "registered": {
     "protocol/src/v1/binding.ts": "写死: #2169 原话绑定的类型, 路径常量与纯函数 applyBindingEvent (集合只增, 阶段只前进); 是事后核对的事实记录, 给插件改写就失去对账意义",
+    "protocol/src/v1/codereview-diff.ts": "codereview.diff.render",
     "server/src/topic/binding-notify.ts": "notice.emit",
     "server/src/topic/binding-store.ts": "写死: #2169 原话绑定的建表与主键 upsert, 只在已有入口里记事实 (开议题收原话, 切点 workspace.dispatch 的 hxoa 层, 切点 workspace.card.update 之后状态离开排队, 切点 vcs.pr.event 之后); 读经议题接口 GET .../topics/{id}/bindings; 记录本身不该给插件改写或短路",
     "protocol/src/v1/todo-ledger.ts": "todo.ledger.rows",
@@ -909,7 +910,12 @@
     "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/groupinfo/AgentReplaceView.kt": "ui.chat.agent.replace",
     "client/android/app/src/main/java/com/hengxin/aioa/ui/ctx/AgentReplace.kt": "ui.chat.agent.replace",
     "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/GroupRoomCtxSheets.kt": "ui.chat.agent.replace",
-    "client/web/src/ui/chat/info/file-icon-shim.tsx": "ui.chat.info.files"
+    "client/web/src/ui/chat/info/file-icon-shim.tsx": "ui.chat.info.files",
+    "protocol/src/v1/codereview.ts": "写死: 代码评审插件 id 常量与数据形状 (#2273), 纯类型与常量无行为",
+    "server/src/codereview/store.ts": "写死: 代码评审插件的存储接口 ReviewStore (#2273), 只有类型; 行为切点 codereview.* 在后续切片登记",
+    "server/src/codereview/schema.ts": "写死: 代码评审插件自己 D1 (REVIEW_DB) 的建表语句 (#2273), 只在插件 schema 钩子里执行",
+    "server/src/codereview/d1-store.ts": "写死: 代码评审插件在自己 D1 (REVIEW_DB) 上的条件读写 (#2273), 只经插件服务调用, 不与别的库共用",
+    "server/src/codereview/plugin.ts": "写死: 代码评审插件骨架 (#2273), 只建存储与没绑 REVIEW_DB 时停开新轮; 切面与 codereview.* 切点在后续切片"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",

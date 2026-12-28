@@ -1892,6 +1892,68 @@
           ]
         }
       }
+    },
+    {
+      "id": "hengxin666.codereview",
+      "name": "代码评审",
+      "summary": "PR 打开或推了新提交时由云 Agent 在新会话里审它, 结果作为行评与一条原地更新的总评回到 PR, 逐轮收敛。数据只存插件自己的 D1 库 REVIEW_DB, 部署没绑时不开新轮。",
+      "author": "HengXin666",
+      "version": "0.1.0",
+      "icon": "git-branch",
+      "tags": [
+        "代码评审",
+        "PR",
+        "GitHub"
+      ],
+      "category": [
+        "开发"
+      ],
+      "clients": [
+        "*"
+      ],
+      "engines": {
+        "aioa": "^2"
+      },
+      "tenancy": {
+        "audience": "all",
+        "data": "own"
+      },
+      "manifest": {
+        "id": "hengxin666.codereview",
+        "name": "代码评审",
+        "summary": "PR 打开或推了新提交时由云 Agent 在新会话里审它, 结果作为行评与一条原地更新的总评回到 PR, 逐轮收敛。数据只存插件自己的 D1 库 REVIEW_DB, 部署没绑时不开新轮。",
+        "version": "0.1.0",
+        "icon": "git-branch",
+        "category": [
+          "开发"
+        ],
+        "tags": [
+          "代码评审",
+          "PR",
+          "GitHub"
+        ],
+        "author": "HengXin666",
+        "readme": "README.md",
+        "prompt": "prompt.md",
+        "group": {
+          "title": "代码评审"
+        },
+        "api": "2",
+        "server": true,
+        "tenancy": {
+          "audience": "all",
+          "data": "own"
+        },
+        "engines": {
+          "aioa": "^2"
+        },
+        "clients": [
+          "*"
+        ],
+        "budget": {
+          "requestsPerDay": 0
+        }
+      }
     }
   ]
 }

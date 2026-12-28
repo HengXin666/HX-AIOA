@@ -1,6 +1,7 @@
-import { BGM_PLUGIN, CLOUD_AGENT_PLUGIN, DRIVE_PLUGIN, GH_PLUGIN_ID, GITHUB_PLUGIN, HOSTS_PLUGIN, HXOA_PLUGIN, KIT_PLUGIN, MAIL_PLUGIN, METRO_PLUGIN, TODO_PLUGIN, type L2aPlugin } from "@hx-aioa/protocol";
+import { BGM_PLUGIN, CLOUD_AGENT_PLUGIN, CODEREVIEW_PLUGIN, DRIVE_PLUGIN, GH_PLUGIN_ID, GITHUB_PLUGIN, HOSTS_PLUGIN, HXOA_PLUGIN, KIT_PLUGIN, MAIL_PLUGIN, METRO_PLUGIN, TODO_PLUGIN, type L2aPlugin } from "@hx-aioa/protocol";
 import { bgmPlugin } from "../bgm/plugin";
 import { cloudAgentPlugin } from "../cloud-agent/plugin";
+import { codeReviewPlugin } from "../codereview/plugin";
 import { drivePlugin } from "../drive/plugin";
 import { ghPlugin } from "../gh/plugin";
 import { githubPlugin } from "../github/plugin";
@@ -30,6 +31,7 @@ export const SERVER_PLUGINS = {
   [MAIL_PLUGIN]: mailPlugin,
   [DRIVE_PLUGIN]: drivePlugin,
   [HOSTS_PLUGIN]: hostsPlugin,
+  [CODEREVIEW_PLUGIN]: codeReviewPlugin,
   ...PRIVATE_SERVER_PLUGINS,
 } satisfies Record<L2aPlugin, ServerPluginDef<any>>;
 
