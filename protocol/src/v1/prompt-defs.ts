@@ -293,7 +293,7 @@ export const PROMPT_DEFS = [
     title: "云 Agent 桥接: 群里 @ 转给它的一条",
     group: BOT,
     reader: "经网关接入的云 Agent (#672): 群里有人 @ 它时, 服务端以接入人身份经网关发到它的对话; 它的回复以它的身份发回原群。工作区与范围两段只在这次新开上游对话 (初始化) 时带, 进已有对话或 Agent 当前对话时为空, 之后列表变了也不追加 (#854); 议题段每次都带 (#862)",
-    vars: [v("from", "@ 它的人的名字", "小明", true), v("room", "群名", "后端", true), v("text", "群消息正文 (去掉 @ 它自己, 别人的 @ 留着; 转不了的附件末尾每个一行 [图片] 名字 / [文件] 名字)", "帮看下这个报错", true), NAME, v("workspaces", "群映射的全部工作区 (agent-workspaces, 不带登录); 只在新开上游对话时给, 其余时候与没有映射时为空, 最新列表与登录 Agent 自己 hxaioa workspaces 查", "- 工作区, 按任务自己挑:\n  - HX-AIOA · VPS · ~/ws/HX-AIOA: 主仓"), v("roomId", "群 id (#723), 读别的群时用 --task 带上", "1001"), v("scope", "范围 Agent (域 / 项目 / 工作区令牌, #723) 时为范围的中文说明, 只在新开上游对话 (每群第一次) 时给; 单群令牌与其余时候为空", "项目 \"产品组\""), v("scene", "结议题后回到群里的 Agent (#881) 新开上游对话时的一行事实 (协议 topicReleasedScene): 现在接在哪个群, 之前的议题已结束; 其余时候为空", "(你现在接在群「后端」(群 id 1001) 里, 之前所在的议题 #7049 已结束; 群里 @ 你时接活)"), v("topic", "触发在议题里时的一行事实 (#875, 协议 topicForwardLine): 桥接只传信息, 不带议题卡与用法; 群流里为空", "(这句话在议题 #7049「议题优化专项」里)")],
+    vars: [v("from", "@ 它的人的名字", "小明", true), v("room", "群名", "后端", true), v("text", "群消息正文 (去掉 @ 它自己, 别人的 @ 留着; 转不了的附件末尾每个一行 [图片] 名字 / [文件] 名字)", "帮看下这个报错", true), NAME, v("workspaces", "群映射的全部工作区 (agent-workspaces, 不带登录); 只在新开上游对话时给, 其余时候与没有映射时为空, 最新列表与登录 Agent 自己 hxaioa workspaces 查", "- 工作区, 按任务自己挑:\n  - HX-AIOA · VPS · ~/ws/HX-AIOA: 主仓"), v("roomId", "群 id (#723), 读别的群时用 --task 带上", "1001"), v("scope", "范围 Agent (域 / 项目 / 工作区令牌, #723) 时为范围的中文说明, 只在新开上游对话 (每群第一次) 时给; 单群令牌与其余时候为空", "项目 \"产品组\""), v("scene", "结议题后回到群里的 Agent (#881) 新开上游对话时的一行事实 (协议 topicReleasedScene): 现在接在哪个群, 之前的议题已结束; 其余时候为空", "(你现在接在群「后端」(群 id 1001) 里, 之前所在的议题 #7049 已结束; 群里 @ 你时接活)"), v("topic", "触发在议题里时的一行事实 (#875, 协议 topicForwardLine): 桥接只传信息, 不带议题卡与用法; 群流里为空", "(这句话在议题 #7049「议题优化专项」里)"), v("shared", "群里写过共享上下文 (约束规章) 时的一行戳 (#2172, 协议 ctxSharedLine), 同触发包首部; 版本变了 Agent 就重载; 没写过为空", "shared=v3.1a2b3c4d 本群有共享上下文 (约束规章), 动手前装载: hxaioa ctx context 1001")],
   },
   {
     id: "agent-init",
@@ -328,7 +328,7 @@ export const PROMPT_DEFS = [
     title: "云 Agent 会话: 派活",
     group: BOT,
     reader: "群里 @ 经映射接入的云 Agent 说 \"做 #N\" 时 (#612 P11) 发到它固定对话里的那件活; 第一次或初始化提示升版本时前面拼上初始化提示或增量说明; Hark 这类手动产品交给主人贴进 Hark 对话",
-    vars: [NAME, v("issue", "issue 号", "12", true), v("title", "issue 标题, 读不到时为空", "群里派活出进度卡"), v("url", "issue 地址, 读不到时为空", "https://github.com/o/r/issues/12"), v("note", "群里那句 @ 的原文", "做 #12 先看能不能复用卡件")],
+    vars: [NAME, v("issue", "issue 号", "12", true), v("title", "issue 标题, 读不到时为空", "群里派活出进度卡"), v("url", "issue 地址, 读不到时为空", "https://github.com/o/r/issues/12"), v("note", "群里那句 @ 的原文", "做 #12 先看能不能复用卡件"), v("shared", "群里写过共享上下文 (约束规章) 时的一行戳 (#2172, 协议 ctxSharedLine); 没写过为空", "shared=v3.1a2b3c4d 本群有共享上下文 (约束规章), 动手前装载: hxaioa ctx context 1001")],
   },
   {
     id: "workflow-review",

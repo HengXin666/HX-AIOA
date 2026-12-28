@@ -9,6 +9,7 @@ import {
   contextScope,
   contextSections,
   contextSha,
+  ctxSharedLine,
   ctxSourceId,
   INHERIT_LEVEL_LABEL,
   inheritLockedFor,
@@ -79,6 +80,12 @@ export function stampOf(core: Core, room: string): CtxSharedStamp | null {
 export function stampPart(core: Core, room: string): { shared?: CtxSharedStamp } {
   const shared = room ? stampOf(core, room) : null;
   return shared ? { shared } : {};
+}
+
+/** 桥接转发 (网关) 里的共享上下文戳 (#2172 补网关): 与触发包首部同一行 "shared=v<版本>.<指纹> ... 动手前装载", 群里没写过为空; 网关 Agent 见版本变了就重载。 */
+export function sharedForward(core: Core, room: string): string {
+  const st = stampPart(core, room).shared;
+  return st ? ctxSharedLine(room, st) : "";
 }
 
 /** 生效版正文与每节出处。 */

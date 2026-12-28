@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { contextCompose, contextDiff, contextSections, contextSkillName, inheritCompose, inheritLockedFor, renderCtxPacket, type ContextSkillBundle, type ContextView, type CtxMsg } from "@hx-aioa/protocol";
 import { CONTEXT_ROUTES } from "../src/context/api";
-import { stampOf } from "../src/context/service";
+import { sharedForward, stampOf } from "../src/context/service";
+import { DEFAULT_BOOK, say } from "../src/prompts/book";
 import type { Core, Principal } from "../src/core";
 import { FileStore } from "../src/files/store";
 import { ApiFail } from "../src/http";
@@ -112,6 +113,21 @@ test("触发包戳 (#2172): 没写过没有戳; 写过后戳与生效版一致, 
   const text = renderCtxPacket({ trigger, chain: [], context: [], cursor: 5, shared: shared! });
   assert.equal(text.split("\n")[1], `shared=v${v.rev}.${v.sha} 本群有共享上下文 (约束规章), 动手前装载: hxaioa ctx context ${CH}`);
   assert.doesNotMatch(renderCtxPacket({ trigger, chain: [], context: [], cursor: 5 }), /shared=/);
+});
+
+test("网关转发戳 (#2172 补网关): 写过共享上下文时转发正文带 shared= 行, 没写过为空", async () => {
+  const t = room();
+  const vars = { from: "成员", room: CH, text: "帮看下这个报错" };
+  assert.equal(sharedForward(t.core, CH), "");
+  assert.doesNotMatch(say(DEFAULT_BOOK, "agent-mention-forward", { ...vars, shared: sharedForward(t.core, CH) }), /shared=/);
+  const v = (await req(t.core, ownerWho, "PUT", PATH, { level: "room", text: "## 能做\n- 读", reason: "首版" })).body.view as ContextView;
+  const line = `shared=v${v.rev}.${v.sha} 本群有共享上下文 (约束规章), 动手前装载: hxaioa ctx context ${CH}`;
+  assert.equal(sharedForward(t.core, CH), line);
+  const text = say(DEFAULT_BOOK, "agent-mention-forward", { ...vars, shared: line });
+  assert.equal(text.split("\n")[1], line);
+  assert.match(text, /帮看下这个报错/);
+  const dispatch = say(DEFAULT_BOOK, "agent-dispatch", { name: "Hark", issue: "25768", note: "做 #25768", shared: line });
+  assert.ok(dispatch.split("\n").includes(line), "派活正文也带同一行");
 });
 
 test("导出 skill 包 (#2191): 没写过只有说明, 写过带 frontmatter 与每节出处, 同一版导出逐字节相同", async () => {
