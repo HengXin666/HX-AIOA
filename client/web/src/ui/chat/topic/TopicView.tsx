@@ -109,11 +109,7 @@ export function TopicView({ channel, id, focus }: { channel: string; id: number;
   const bots = useChatBots(channel);
   // 只 @ 一个 Agent 的那条收进它的回合卡卡顶 (#28146), 插进回合卡的补充只在卡里 (#29821); 切点 ui.chat.message.fold-into-card, 同群流: 不再单画
   const convs = useMemo(() => threadConvs(msgs, me?.id, bots), [msgs, me?.id, bots]);
-  const asks = convs.asks;
-  const shown = useMemo(() => {
-    const inCard = convsInCard(convs);
-    return msgs.filter((m) => !inCard.has(m.seq));
-  }, [msgs, convs]);
+  const shown = useMemo(() => ((inCard) => msgs.filter((m) => !inCard.has(m.seq)))(convsInCard(convs)), [msgs, convs]);
   const bySeq = useMemo(() => new Map(msgs.map((m) => [m.seq, m])), [msgs]);
   const myId = me ? `user:${me.id}` : "";
   const people = t ? topicPeople(t, []) : [];
@@ -204,7 +200,7 @@ export function TopicView({ channel, id, focus }: { channel: string; id: number;
                     name={(m.source.type === CTX_SOURCE_TYPE && bots?.find((b) => b.id === m.source.id)?.name) || faces.name(m)}
                     tag={agentTag(m.source, meta?.agents, listening, bots)}
                     picks={[]}
-                    ask={bySeq.get(asks.get(m.seq) ?? 0)}
+                    ask={bySeq.get(convs.asks.get(m.seq) ?? 0)}
                   />
                 </Fragment>
               );
