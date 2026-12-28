@@ -229,6 +229,28 @@ export const AOP_POINTS_FLOW = {
     core: "core:github-trend-sync (protocol/src/v1/github.ts githubTrendSync, server/src/github/vcs-points.ts trendSync)",
     issue: "#2074",
   },
+  // 落实总账 (#2259): 这些 issue / PR 号里哪些还开着; core 不知道 (known 为假, 不判假完成), 代码托管插件给开着的
+  "vcs.items.open": {
+    run: "server",
+    sync: false,
+    subject: "viewer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), issues: list("number[]"), prs: list("number[]") },
+    output: { known: scalar("boolean"), issues: list("number[]"), prs: list("number[]") },
+    core: "core:unknown (server/src/topic/points.ts itemsOpen)",
+    issue: "#2259",
+  },
+  // 落实总账 (#2259): 看的人读得到的原话绑定按阶段计数, 判哪几句是假完成 (issue 全关了却没部署或还有 PR 开着)
+  "topic.ledger.judge": {
+    run: "server",
+    sync: false,
+    subject: "viewer",
+    subjectAt: "viewer", reach: REACH_DEPLOY,
+    input: { viewer: ctx("string"), bindings: list("Binding[]"), open: ctx("VcsOpen") },
+    output: { summary: scalar("LedgerSummary"), fake: list("string[]") },
+    core: "core:binding-ledger (protocol/src/v1/binding-ledger.ts bindingLedger)",
+    issue: "#2259",
+  },
   // 读某账号看得到的 issue 标题与地址 (卡片头); 找不到或不止一个仓库有这个号时为空
   "vcs.issue.read": {
     run: "server",

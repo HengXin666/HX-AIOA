@@ -1,5 +1,6 @@
 import {
   PATH_CHAT_TOPIC,
+  PATH_BINDINGS,
   PATH_CHAT_TOPIC_ANCHOR,
   PATH_CHAT_TOPIC_BINDINGS,
   PATH_CHAT_TOPIC_CLOSE,
@@ -47,6 +48,7 @@ import type { CtxReq, CtxRouteDef } from "../ctx/route";
 import { topicReach } from "../ctx/topic-scope";
 import { CtxReader, outOf, textRes } from "../ctx/view";
 import { ApiFail, clampInt, json, pathParam, readJson } from "../http";
+import { listBindings } from "./ledger";
 import { anchorOf, closeTopic, createTopic, listTopics, patchTopic, revertEdit, topicGone, topicIn, topicPage, type TopicWho } from "./service";
 
 // 议题接口 (#830, docs/api/topics.md): 每个接口一份处理, 两扇门只管鉴权与出参;
@@ -272,6 +274,7 @@ export const TOPIC_ROUTES: Route[] = [
   route(GET, PATH_CHAT_TOPIC_ANCHOR, ROOM, viaChat(anchor)),
   route(GET, PATH_CHAT_TOPIC_BINDINGS, ROOM, viaChat(bindings)),
   route(GET, PATH_TOPIC_REFS, ROOM, refs),
+  route(GET, PATH_BINDINGS, ROOM, listBindings),
 ];
 
 export const CTX_TOPIC_ROUTES: CtxRouteDef[] = [

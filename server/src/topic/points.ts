@@ -1,4 +1,4 @@
-import { topicAnchor, topicConclusion, topicOrder, type Envelope, type Topic } from "@hx-aioa/protocol";
+import { bindingLedger, topicAnchor, topicConclusion, topicOrder, type Binding, type Envelope, type LedgerJudged, type Topic, type VcsOpen } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { type GrantPoints } from "../ctx/grant-points";
 import { aop } from "../aop/run";
@@ -8,6 +8,10 @@ type In<P extends keyof GrantPoints> = GrantPoints[P]["in"];
 // 议题结单之后 (#2149): core: 空, 插件在 next 之后跟着改自己的状态, 改了的待办标题并进 todos
 export type TopicPoints = {
   "topic.settled": { in: { topic: Topic; status: "done" | "dropped"; by: string; now: number }; out: { todos: string[] } };
+  // 落实总账 (#2259): 看的人读得到的原话绑定怎么计数, 哪几句算假完成
+  "topic.ledger.judge": { in: { viewer: string; bindings: Binding[]; open: VcsOpen }; out: LedgerJudged };
+  // 这些 issue / PR 号里哪些在代码托管还开着; core 不知道 (known: false)
+  "vcs.items.open": { in: { uid: string; issues: number[]; prs: number[] }; out: VcsOpen };
 };
 
 /** 议题里 before 之前最近 limit 条: 发进议题的 (ev.topic) 与开议题时从群流收进来的, 按 seq 升序。 */
@@ -43,3 +47,9 @@ export const orderTopics = (core: Core, x: In<"topic.list.order">) => aop.run(co
 /** 切点 topic.settled: core: 什么也不做; 插件 (待办) 的失败只记日志, 不影响结单。 */
 export const topicSettled = (core: Core, x: In<"topic.settled">) =>
   aop.run(core, "topic.settled", x, async () => ({ todos: [] as string[] })).catch((e: unknown) => (console.warn("议题结单切点失败:", e), { todos: [] as string[] }));
+
+/** 切点 vcs.items.open: core: 不知道 (没接代码托管时不判假完成), 代码托管插件在外面给开着的号。 */
+export const itemsOpen = (core: Core, x: In<"vcs.items.open">) => aop.run(core, "vcs.items.open", x, async (): Promise<VcsOpen> => ({ known: false, issues: [], prs: [] }));
+
+/** 切点 topic.ledger.judge: core: 协议 bindingLedger。 */
+export const ledgerJudge = (core: Core, x: In<"topic.ledger.judge">) => aop.run(core, "topic.ledger.judge", x, async (y) => bindingLedger(y));
