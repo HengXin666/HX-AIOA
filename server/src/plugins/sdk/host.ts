@@ -226,9 +226,7 @@ export class PluginHost<D extends Defs> {
   async act(plugin: string, view: string, uid: string, call: string, args: ViewArgs, at?: ViewAt, client?: ViewClient): Promise<ViewReply> {
     const def = this.defs[plugin]!.views![view]!;
     const r = (await def.act?.(this.get(plugin), uid, call, args, this.ctx(plugin), at, client)) ?? {};
-    if (r.view) return { ...r, view: this.polled(plugin, view, r.view) };
-    if (r.patch && client?.patch) return r;
-    return { ...r, patch: undefined, view: await this.view(plugin, view, uid, at, client) };
+    return r.view ? { ...r, view: this.polled(plugin, view, r.view) } : r.patch && client?.patch ? r : { ...r, patch: undefined, view: await this.view(plugin, view, uid, at, client) };
   }
 
   /** 客户端按界面 fetch 取回的回包 (#1097): 插件没写 fetched 就丢掉, 照常重画。 */
