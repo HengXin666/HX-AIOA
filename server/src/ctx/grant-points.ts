@@ -24,6 +24,8 @@ import type { IdlePoints } from "./idle-watch";
 import type { TodoPoints } from "../plugins/todo-points";
 import type { TopicPoints } from "../topic/points";
 import type { GithubPoints } from "../github/vcs-points";
+import type { VcsReadPoints } from "../vcs/pr-read";
+import type { CodeReviewPoints } from "../codereview/points";
 import type { ContextPoints } from "../context/points";
 import { pruneReceiptDue } from "./receipt";
 import { pruneGoneOwners } from "./store-gone";
@@ -31,7 +33,7 @@ import { pushBots } from "./mention";
 // 服务端切点的入参与结果类型 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面; 契约 (subject / reach / 每字段种类) 在协议 AOP_POINTS, 链由切点运行时 aop.run 组 (server/src/aop/run.ts, #578 P1 #1168)
 export type GrantCause = "revoke" | "end" | "prune" | "workspace" | "topic" | "handover"; // handover (#1899): 换令牌时吊销旧的, 授权留给 agent.grant.handover 搬到新令牌
 export type PermAction = "room.see" | "ctx.see" | "agent.perms";
-export type GrantPoints = ReplacePoints & TurnPoints & EvPoints & NoticePoints & DispatchPoints & IdlePoints & TodoPoints & TopicPoints & VpsReachPoints & GithubPoints & ContextPoints & {
+export type GrantPoints = ReplacePoints & TurnPoints & EvPoints & NoticePoints & DispatchPoints & IdlePoints & TodoPoints & TopicPoints & VpsReachPoints & GithubPoints & ContextPoints & VcsReadPoints & CodeReviewPoints & {
   // workspace: 颁发请求要不要同时接入工作区; 结果的 workspace 是挂上的 hxoa 连接令牌 id
   // 颁发前收窄权限 (#635): 只在自己对话里接活的产品 (Hark) 只留读与发 (发只用来归档每轮回复), 不收群消息, 谁能 @ 只有我; 插件可放宽或再收紧
   // 按产品选 Agent 适配器 (#1167): 产品间不同的行为 (会话走法, 权限收紧, 指南, messageId 前缀...) 都在适配器里, 调用方不按产品写分支
@@ -140,8 +142,8 @@ export type GrantPoints = ReplacePoints & TurnPoints & EvPoints & NoticePoints &
   // 它在本群做什么 (#779): 本群在读的外接令牌各过一次, 结果随 GET /chats/{channel}/ctx 的 card 下发, 两端胶囊弹层与右栏读它; core 没有, 管进度卡的插件给最新一张未完成的, 没有卡时可给它此刻的进度 (#807)
   "agent.work.card": { in: { grant: CtxGrant; channel: string }; out: { card?: ProgressCard; progress?: AgentProgress } };
   "workspace.card.update": { in: { card: ProgressCard; event: ProgressEvent }; out: ProgressCard };
-  // 代码托管的 PR 打开 / 合入 / 关掉 (GitHub 插件收到 webhook 后过这里); users 是收这个仓库事件的账号; cards 是改了几张卡
-  "vcs.pr.event": { in: { users: string[]; repo: string; action: "opened" | "merged" | "closed"; number: number; url: string; title: string; body: string; branch: string; at: number }; out: { cards: number } };
+  // 代码托管的 PR 打开 / 推了新提交 (synced) / 重开 / 合入 / 关掉 (GitHub 插件收到 webhook 后过这里); users 是收这个仓库事件的账号; head / base 是提交 sha, baseRef 是目标分支, author 是 PR 作者登录名; cards 是改了几张卡
+  "vcs.pr.event": { in: { users: string[]; repo: string; action: "opened" | "synced" | "reopened" | "merged" | "closed"; number: number; url: string; title: string; body: string; branch: string; head: string; base: string; baseRef: string; draft: boolean; author: string; at: number }; out: { cards: number } };
   // 读某账号看得到的 issue 标题与地址 (卡片头); 找不到或不止一个仓库有这个号时为空
   "vcs.issue.read": { in: { uid: string; number: number }; out: { title?: string; url?: string; repo?: string } };
   // 代码托管数据有没有新鲜的镜像 (#1405 P3): core: 不知道 = 不新鲜, CF 照旧同步
@@ -313,10 +315,8 @@ const conflict = (t: string) => async (): Promise<never> => {
 };
 /** 按产品选 Agent 适配器 (#1167): core: 查协议内置登记表 (agentAdapterOf), 没登记的给 Base; 插件 around 认领自己的产品 (p === mine ? 我的 : next()) 或包住已有的实现。 */
 export const adapterFor = async (core: Core, product: AgentProduct | undefined): Promise<AgentAdapter> => (await aop.run(core, ADAPTER, { product }, async (y) => ({ adapter: agentAdapterOf(y.product) }))).adapter;
-
 /** 颁发前的权限: core: 按产品适配器的 grantScope 收紧 (Hark: 手动贴只留读与归档用的发, 只有我能 @; 接了网关账号 (#640) 是桥接 (#672), 只留读, 群里谁都能 @); 其余原样。 */
 export const grantScope = (core: Core, x: In<typeof SCOPE>) => aop.run(core, SCOPE, x, async (y) => (await adapterFor(core, y.product)).grantScope(y));
-
 /** 颁发: core: 只落外接令牌。 */
 export const issueGrant = (core: Core, input: In<typeof ISSUE>) => aop.run(core, ISSUE, input, async (x) => { const out = core.ctx.store.add(x.uid, x.req, x.minted, x.now); return pushBots(core, [out.grant]), out; }); // 派活颁令牌: 各端就地换在读 (#1913)
 

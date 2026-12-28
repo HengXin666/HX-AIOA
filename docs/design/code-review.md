@@ -327,7 +327,7 @@ interface ReviewStore {
 | `vcs.pr.event` (扩展) | 原字段, action 加 `synced` `reopened`, 加 head, base, draft, author | cards | 不变; 本插件挂 `around` 排程后 `next()` |
 | `vcs.pr.thread` (新) | users, repo, number, kind, thread?, root?, commentId?, sender, prAuthor, body?, at | handled | 不处理; 本插件认是自己的线程就记回复或已解决 |
 | `vcs.pr.read` (新) | uid, repo, number, base?, head | meta, files[{path, status, patch, prev}], truncated | 不知道; gh 插件一层以 uid 的授权读 |
-| `vcs.pr.file.read` (新) | uid, repo, ref, path, from?, to? | text? | 同上 |
+| `vcs.pr.file.read` (新) | uid, repo, ref, path | text? | 同上; 行段由 `file` 动作截 (一次最多 400 行) |
 | `vcs.pr.threads.read` (新) | uid, repo, number | threads[{id, root, path, line, outdated, resolved, comments}] | 同上, GraphQL |
 | `vcs.pr.review` (新) | uid, repo, number, commit, body, marker, comments[], replies[], resolve[], unresolve[] | reviewId?, threads{track: {id, root, url}}, posted | 不发; gh 插件一层用 GraphQL pending review |
 | `vcs.pr.comment` (扩展) | 原字段加 edit? (评论 id) | posted, url?, id? | 不发; core 从 `workflow/points.ts` 搬到 `server/src/vcs/points.ts` |

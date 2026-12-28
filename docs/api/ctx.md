@@ -222,7 +222,7 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 
 ### 插件动作 `/api/v1/ctx/plugin-actions` (需 `read` 权限, #1170)
 
-`GET /api/v1/ctx/plugin-actions` → `PluginActionList {actions}`: 颁发人账号启用的插件里的只读动作 (写动作不列); `POST /api/v1/ctx/plugin-actions/{插件}/{动作}` 执行一条, 写动作 403。令牌当成颁发人账号下一把只读的群 key (`events:read`, 群范围令牌只碰那个群, 每分钟 60 次), 执行仍走 `runAction` 与切点 `plugin.action.run` (`server/src/ctx/plugin-actions.ts`), 会话接口见 [plugins.md](plugins.md)。
+`GET /api/v1/ctx/plugin-actions` → `PluginActionList {actions}`: 颁发人账号启用的插件里的只读动作, 加这把令牌 `actions` 里放行的写动作; `POST /api/v1/ctx/plugin-actions/{插件}/{动作}` 执行一条, 令牌没放行的写动作 403。`CtxGrant.actions` (#2273) 只有服务端插件颁令牌时能填 (`server/src/ctx/grant-actions.ts` 的 `pluginGrantActions` 核对每条都是发起插件自己清单里标了 `write` 的动作), 颁发接口的请求体里填了也不进令牌; 用户手动接入的令牌没有它, 写动作照旧 403 (代码评审每轮颁的令牌只放行 `hengxin666.codereview.submit`)。令牌当成颁发人账号下一把只读的群 key (`events:read`, 群范围令牌只碰那个群, 每分钟 60 次), 执行仍走 `runAction` 与切点 `plugin.action.run` (`server/src/ctx/plugin-actions.ts`), 会话接口见 [plugins.md](plugins.md)。
 
 ### `GET /api/v1/ctx/workspaces?prompt=` (需 `read` 权限, #749)
 

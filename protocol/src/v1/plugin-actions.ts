@@ -4,7 +4,7 @@ import { API_V1 } from "./constants";
 export const ACTIONS_POINT = "actions";
 export const PATH_PLUGIN_ACTIONS = `${API_V1}/plugin-actions`;
 export const PATH_PLUGIN_ACTION = `${API_V1}/plugin-actions/{id}/{action}`;
-// 外接令牌 (ctx) 的同一套动作 (#1170): 要 read, 只列只读动作, 按令牌颁发人的账号算启用
+// 外接令牌 (ctx) 的同一套动作 (#1170): 要 read, 列只读动作与令牌颁发时放行的写动作 (grant.actions, #2273), 按令牌颁发人的账号算启用
 export const PATH_CTX_PLUGIN_ACTIONS = `${API_V1}/ctx/plugin-actions`;
 export const PATH_CTX_PLUGIN_ACTION = `${API_V1}/ctx/plugin-actions/{id}/{action}`;
 export const ACTION_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;

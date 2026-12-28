@@ -23,7 +23,7 @@ const SNAP_MAX_BYTES = 1_500_000; // 一行太大 (DO 单行上限 2 MB) 就不�
 export type { Bridge, BridgeSession, BridgeState, CtxCause } from "./store-schema";
 import type { Bridge, BridgeSession, BridgeState, CtxCause } from "./store-schema";
 import { agentsTouch } from "./agents-touch";
-export type GrantReq = CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number };
+export type GrantReq = CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number; actions?: import("./grant-actions").GrantActions }; // actions 只能由 pluginGrantActions 产出 (#2273)
 // 跨群读记录留一周, 够回看执行记录
 const READ_KEEP_MS = 7 * 86_400_000;
 // 转发记录留一周 (#1043): 落定 (或早已超时) 一周的行在每天的清理里删, 按令牌按群的扫描不随历史变大; 排队的不删
@@ -243,7 +243,7 @@ export class CtxStore {
       triggers: req.triggers?.length ? [...req.triggers] : ["mention"],
       prefix: token.slice(0, CTX_PREFIX_SHOWN),
       created: now,
-      expires: now + req.ttlMs,
+      expires: now + req.ttlMs, ...(req.actions?.length ? { actions: [...req.actions] } : {}),
     };
     if (req.product) grant.product = req.product;
     if (req.target) grant.target = req.target;
