@@ -111,6 +111,7 @@ export async function actPage(svc: BgmService, uid: string, call: string, args: 
   // 集数动作 (#942) 在详情页里点, 回包带回详情页, 不跳回主页
   if (svc.eps && call.startsWith(EP_CALL)) {
     const r = await svc.eps.act(uid, call, args);
+    if (r?.go) return r;
     changed(ctx, uid);
     return typeof args.subject === "number" ? { ...r, view: await detailView(svc, uid, args.subject) } : r;
   }
@@ -122,6 +123,7 @@ export async function actPage(svc: BgmService, uid: string, call: string, args: 
   if (call === BROWSE_CALL.calendar || call === DETAIL_CALL.home || call === CALL.retry) return void clearFails(uid);
   if (call === DETAIL_CALL.detail) return actDetail(svc, uid, call, args);
   if (call === DETAIL_CALL.collect) return written(ctx, uid, await actDetail(svc, uid, call, args));
+  if (call === DETAIL_CALL.uncollect) return actDetail(svc, uid, call, args);
   if (call === PERSON_CALL) return actPerson(svc, args);
   if (call === SHELF_CALL) return actShelf(svc, uid, args);
   if (call === REVIEW_CALL.save || call === REVIEW_CALL.retry) return written(ctx, uid, await actReview(svc, uid, call, args, (id) => detailView(svc, uid, id)));

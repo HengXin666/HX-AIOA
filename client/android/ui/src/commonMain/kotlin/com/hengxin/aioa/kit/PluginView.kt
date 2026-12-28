@@ -4,7 +4,18 @@ import com.hengxin.hxui.*
 
 // 插件界面 (plugin-view v1.1, #209 #214) 的数据模型: 与 protocol/src/v1/plugin-view.ts 一一对应, App 从 JSON 解析成它, 这里只管画
 data class PvTime(val at: Long, val fmt: String, val label: String? = null)
-data class PvAction(val call: String, val label: String, val args: Map<String, Any> = emptyMap(), val confirm: String? = null, val tone: String? = null, val icon: String? = null)
+// menu: 点按弹出下拉, 不执行 call; yes: 确认键文字; alt: 确认框第二个选项 (#2204, 协议 plugin-view-ext.ts)
+data class PvAction(
+    val call: String,
+    val label: String,
+    val args: Map<String, Any> = emptyMap(),
+    val confirm: String? = null,
+    val tone: String? = null,
+    val icon: String? = null,
+    val menu: List<PvAction> = emptyList(),
+    val yes: String? = null,
+    val alt: PvAction? = null,
+)
 data class PvCell(val label: String, val value: String? = null, val time: PvTime? = null, val tone: String? = null)
 data class PvBadge(val text: String, val tone: String? = null, val live: Boolean = false)
 data class PvKanbanCard(val id: String, val title: String, val meta: String? = null, val tone: String? = null, val ring: String? = null, val done: Boolean = false, val badge: PvBadge? = null)
@@ -19,6 +30,7 @@ data class PvField(
     val placeholder: String? = null,
     val options: List<PvOption> = emptyList(),
     val hint: String? = null,
+    val max: Int? = null,
 )
 data class PvToggle(val on: Boolean, val action: PvAction)
 data class PvRow(
@@ -68,7 +80,7 @@ data class PvAttnRow(val id: String, val who: String, val what: String, val text
 /** 1.5 (#942) 格子的一格: label 短标签, on 高亮, tone 色点, dim 变淡, note 读屏说明。 */
 /** 1.9 (#1259) 柱状图的一个系列: values 与横轴标签一一对应。 */
 data class PvBarSeries(val label: String, val values: List<Float>, val tone: String? = null)
-data class PvGridCell(val id: String, val label: String, val on: Boolean = false, val tone: String? = null, val dim: Boolean = false, val note: String? = null, val action: PvAction? = null)
+data class PvGridCell(val id: String, val label: String, val on: Boolean = false, val tone: String? = null, val dim: Boolean = false, val note: String? = null, val action: PvAction? = null, val next: Boolean = false, val count: String? = null)
 // at "cover" (#2204): 只在封面底边画 2px 主色细条, 卡下不写进度字
 data class PvPosterProgress(val i: Int, val n: Int? = null, val label: String? = null, val atCover: Boolean = false)
 /** 海报左上状态标签 (#2204): 深灰底白字, on 时字用主色。 */
@@ -115,7 +127,7 @@ sealed interface PvNode {
     data class Link(val label: String, val url: String) : PvNode
     data class Actions(val items: List<PvAction>) : PvNode
     // 1.8 (#1160): quick 是 NextTodo 的快速添加栏 (只一个文字字段, 胶囊输入框, 回车提交并清空)
-    data class Form(val id: String, val fields: List<PvField>, val actions: List<PvAction>, val auto: Boolean = false, val quick: Boolean = false) : PvNode
+    data class Form(val id: String, val fields: List<PvField>, val actions: List<PvAction>, val auto: Boolean = false, val quick: Boolean = false, val sheet: String? = null) : PvNode
     data class Banner(val text: String, val tone: String, val title: String? = null, val action: PvAction? = null) : PvNode
     data class Empty(val text: String, val tone: String? = null) : PvNode
     // 1.1: 标签页, 选中哪页由客户端记
@@ -129,7 +141,7 @@ sealed interface PvNode {
     data class Digest(val title: String, val items: List<PvCell>, val quiet: String? = null, val note: String? = null, val action: PvAction? = null) : PvNode
     // 1.4 (#909): 海报墙
     data class Posters(val items: List<PvPoster>, val empty: String? = null) : PvNode
-    data class Grid(val items: List<PvGridCell>, val title: String? = null, val note: String? = null, val empty: String? = null) : PvNode
+    data class Grid(val items: List<PvGridCell>, val title: String? = null, val note: String? = null, val empty: String? = null, val menu: List<PvAction> = emptyList()) : PvNode
     // 1.9 (#1259): 柱状图, focus 为 null 时高亮最后一格
     data class Bars(val labels: List<String>, val series: List<PvBarSeries>, val title: String? = null, val value: String? = null, val note: String? = null, val avg: Float? = null, val focus: Int? = null, val empty: String? = null, val line: PvBarSeries? = null) : PvNode
     // 1.10 (#1196): 热力格, start 是第一格日期, values 每天一格; focus 为 null 时高亮最后一格
@@ -155,7 +167,7 @@ sealed interface PvNode {
 /** 1.2: 界面最重点的几个数字, 铃铛数据道的单行小看板读它 (#431)。 */
 data class PvKpi(val label: String, val value: String? = null, val time: PvTime? = null, val tone: String? = null, val delta: PvBadge? = null, val spark: List<Float> = emptyList())
 
-data class PluginView(val title: String?, val nodes: List<PvNode>, val refreshData: Boolean = false, val everySec: Int? = null, val kpi: List<PvKpi> = emptyList())
+data class PluginView(val title: String?, val nodes: List<PvNode>, val refreshData: Boolean = false, val everySec: Int? = null, val kpi: List<PvKpi> = emptyList(), val accent: String? = null)
 
 /** 渲染器要宿主给的: 现在时刻, 本地时间格式 (clock / date / datetime), 执行动作 (回调是否成功), 打开链接。 */
 interface PvHost {

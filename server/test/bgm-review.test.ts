@@ -60,10 +60,13 @@ test("bgm 评价: 已收藏的番有我的评价一块, 当前评分与折叠的
   const { svc } = await setup();
   const v = json(viewOf(await actPage(svc, U, "detail", { subject: 7 })));
   assert.match(v, /"title":"我的评价"/);
-  assert.match(v, /"label":"评分","value":"没打分"/);
+  assert.match(v, /"t":"text","text":"未评分","tone":"muted"/, "没打分写未评分, 不显示 0");
   assert.match(v, /还没写短评/);
   assert.match(v, /"t":"form","id":"review"/);
-  assert.match(v, /"title":"改评价".*"fold":true/);
+  assert.match(v, /"name":"rate","label":"我的评分","type":"stars","value":0,"max":10/, "十星");
+  assert.match(v, /\{"value":"8","label":"力荐"\}/, "每个分值的 bgm 说法");
+  assert.match(v, /"name":"private","label":"仅自己可见","type":"switch"/);
+  assert.match(v, /"sheet":"★ 打分 \/ 写短评"/, "收成按钮, 点开弹层");
 });
 
 test("bgm 评价: 保存后 PATCH 评分, 短评, 去重的标签写回 bgm, 详情当场显示新值", async () => {
@@ -72,8 +75,9 @@ test("bgm 评价: 保存后 PATCH 评分, 短评, 去重的标签写回 bgm, 详
   assert.equal(r?.toast, "评价已写回 bgm.tv");
   assert.deepEqual(bgm.state.patches, [{ rate: 9, comment: "好看到哭", tags: ["治愈", "奇幻", "旅行"] }]);
   const v = json(viewOf(r));
-  assert.match(v, /"label":"评分","value":"★ 9 神作"/);
-  assert.match(v, /"t":"chips","items":\["治愈","奇幻","旅行"\]/);
+  assert.match(v, /"text":"★★★★★★★★★☆ 9 神作"/);
+  assert.match(v, /"t":"chips","items":\["#治愈","#奇幻","#旅行"\]/);
+  assert.match(v, /"sheet":"★ 改评分 \/ 短评"/);
   assert.match(v, /"t":"text","text":"好看到哭"/);
   assert.equal(svc.store.review(U, 7), null);
 });
@@ -86,7 +90,7 @@ test("bgm 评价: bgm 写不上时评价留在本地, 待写回条带重试, 表
   const v = json(viewOf(r));
   assert.match(v, /"title":"评价待写回"/);
   assert.match(v, /"call":"reviewRetry","label":"重试写回","args":\{"subject":7\}/);
-  assert.match(v, /★ 9 神作/);
+  assert.match(v, /9 神作/);
   assert.ok(svc.store.review(U, 7));
   bgm.state.mode = "ok";
   const again = await actPage(svc, U, "reviewRetry", { subject: 7 });
@@ -122,4 +126,11 @@ test("bgm 评价: 未连接引导连接且不写 bgm; 评分, 短评, 标签超�
   assert.throws(() => reviewOf({ tags: Array.from({ length: 11 }, (_, i) => `t${i}`).join(" ") }), /至多 10 个/);
   assert.throws(() => reviewOf({ tags: "长".repeat(21) }), /至多 20 字/);
   assert.deepEqual(reviewOf({}), { rate: 0, comment: "", tags: [] });
+});
+
+test("bgm 评价 (#2204): 星级字段传数字也认, 仅自己可见写回 bgm 的 private, 不勾就不带", async () => {
+  const { svc, bgm } = await setup();
+  await actPage(svc, U, "review", { subject: 7, rate: 8, comment: "", tags: "", private: true });
+  assert.deepEqual(bgm.state.patches.at(-1), { rate: 8, comment: "", tags: [], private: true });
+  assert.deepEqual(reviewOf({ rate: 8 }), { rate: 8, comment: "", tags: [] });
 });

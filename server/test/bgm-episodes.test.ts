@@ -49,7 +49,7 @@ function fakeBgm() {
         for (const id of (JSON.parse(String(init.body)) as { episode_id: number[] }).episode_id) st.done.add(id - 7000);
         return new Response(null, { status: 204 });
       }
-      return ok({ data: Array.from({ length: EPS }, (_, k) => ({ episode: { id: epId(k + 1), type: 0, sort: k + 1, airdate: airOf(k + 1) }, type: st.done.has(k + 1) ? 2 : 0 })) });
+      return ok({ data: Array.from({ length: EPS }, (_, k) => ({ episode: { id: epId(k + 1), type: 0, sort: k + 1, airdate: airOf(k + 1), comment: k === 5 ? 1234 : (k + 1) * 10 }, type: st.done.has(k + 1) ? 2 : 0 })) });
     }
     return new Response("{}", { status: 404 });
   };
@@ -81,21 +81,44 @@ test("格子节点: label 最多 4 个字, on / tone / dim 类型要对", () => 
   const ok = ui.view([ui.grid([{ id: "1", label: "12", on: true, tone: "warning", dim: false, note: "第 12 集" }], { title: "正片" })]);
   assert.deepEqual(checkPluginView(ok), []);
   assert.match(checkPluginView(ui.view([ui.grid([{ id: "1", label: "第十二话呀" }])])).join(), /1 到 4 个字/);
-  assert.match(checkPluginView(ui.view([ui.grid([{ id: "1", label: "1", on: "yes" as unknown as boolean }])])).join(), /on \/ dim \/ tone \/ note 不合法/);
+  assert.match(checkPluginView(ui.view([ui.grid([{ id: "1", label: "1", on: "yes" as unknown as boolean }])])).join(), /on \/ dim \/ tone \/ note/);
+  assert.deepEqual(checkPluginView(ui.view([ui.grid([{ id: "1", label: "5", next: true, count: "1.2k" }])])), [], "next 与讨论数 (#2204)");
+  assert.match(checkPluginView(ui.view([ui.grid([{ id: "1", label: "5", count: "123456" }])])).join(), /至多 5 字/);
 });
 
-test("bgm 集数格子: 看过高亮, 未放送变淡, 每格可点切换, 带批量标到某集", async () => {
+test("bgm 剧集格 (#2204): 看过 on, 下一话描边, 已播没看普通格, 未播虚线不可点, 讨论数, 点格子标到这一话, 长按菜单", async () => {
   const { eps } = await setup();
   const nodes = await section(eps);
   const g = gridOf(nodes);
   assert.equal(g.title, "正片 13 集");
   assert.equal(g.note, "看过 4");
   assert.equal(g.items.length, EPS);
-  assert.deepEqual(g.items[3], { id: String(epId(4)), label: "4", on: true, note: "第 4 集 · 看过", action: { call: "ep.mark", label: "第 4 集标成没看", args: { subject: SID, ep: epId(4), done: false } } });
-  assert.equal(g.items[4]?.on, undefined);
-  assert.equal(g.items[11]?.dim, true);
-  assert.match(String(g.items[11]?.note), /2027-01-06 放送/);
+  const [done, next, plain, unaired] = [g.items[3]!, g.items[4]!, g.items[5]!, g.items[11]!];
+  assert.equal(done.on, true);
+  assert.equal(done.note, "第 4 话 · 看过 · 40 条讨论");
+  assert.equal(done.count, "40");
+  assert.deepEqual(done.action, { call: "ep.mark", label: "第 4 话标成没看", args: { subject: SID, ep: epId(4), done: false } });
+  assert.equal(next.next, true, "第一格没看且已播的是下一话");
+  assert.equal(next.on, undefined);
+  assert.deepEqual(next.action, { call: "ep.upto", label: "标看过到第 5 话", args: { subject: SID, upto: 5 } }, "点格子标到这一话");
+  assert.deepEqual(g.menu?.map((a) => a.label), ["只标这一话看过", "想看这一话", "抛弃这一话", "标成没看", "打开讨论"], "长按 / 右键菜单整格共用一份");
+  assert.equal(plain.next, undefined, "只有一格是下一话");
+  assert.equal(plain.count, "1.2k");
+  assert.equal(unaired.dim, true);
+  assert.equal(unaired.action, undefined, "未播不能点");
+  assert.match(String(unaired.note), /2027-01-06 放送/);
   assert.ok(nodes.some((n) => n.t === "form" && n.id === "upto"));
+});
+
+test("bgm 剧集格菜单: 想看 / 抛弃这一话写对单集状态, 打开讨论跳 bgm 这一话", async () => {
+  const { bgm, svc } = await setup();
+  assert.equal((await actPage(svc, U, "ep.mark", { subject: SID, cell: String(epId(6)), done: false, type: 1 }))?.toast, "已标成想看");
+  assert.equal((await actPage(svc, U, "ep.mark", { subject: SID, cell: String(epId(7)), done: false, type: 3 }))?.toast, "已标成抛弃");
+  assert.deepEqual(bgm.st.puts, [
+    [6, 1],
+    [7, 3],
+  ]);
+  assert.equal((await actPage(svc, U, "ep.talk", { subject: SID, cell: String(epId(5)) }))?.go, `https://bgm.tv/ep/${epId(5)}`);
 });
 
 test("bgm 单集: 点一集写回 bgm (看过 / 没看), 成功后格子跟着变, 收藏缓存作废", async () => {
@@ -168,7 +191,7 @@ test("bgm 详情页接上集数段: 连上了详情里有格子, 点一集回包
   const m = await actPage(svc, U, "ep.mark", { subject: SID, ep: epId(5), done: true });
   assert.equal(m?.toast, "已标成看过");
   assert.match(JSON.stringify(m?.view?.nodes), /"title":"集数"/);
-  assert.match(JSON.stringify(m?.view?.nodes), /"id":"7005","label":"5","on":true/);
+  assert.match(JSON.stringify(m?.view?.nodes), /"id":"7005","label":"5","note":"第 5 话 · 看过 · 50 条讨论","on":true/);
 });
 
 test("bgm 详情页未连接: 只有我的段的引导连接, 不出集数段", async () => {

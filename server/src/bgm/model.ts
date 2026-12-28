@@ -66,7 +66,7 @@ export function detailOf(v: unknown): BgmSubjectDetail | null {
 export function mineOf(v: unknown): BgmMine {
   const c = obj(v);
   if (!c || !isType(c.type)) return null;
-  return { type: c.type, ep: num(c.ep_status) ?? 0, rate: num(c.rate) ?? 0, comment: str(c.comment), tags: arr(c.tags).filter((t): t is string => typeof t === "string") };
+  return { type: c.type, ep: num(c.ep_status) ?? 0, rate: num(c.rate) ?? 0, comment: str(c.comment), tags: arr(c.tags).filter((t): t is string => typeof t === "string"), ...(c.private === true ? { private: true } : {}) };
 }
 
 // bgm 角色的 relation: 主角在前, 再配角, 客串与其他最后
@@ -120,8 +120,8 @@ export function collectionsOf(v: unknown): BgmPage<BgmCollection> {
   return { total: num(b?.total) ?? 0, items };
 }
 
-/** 一集: id 是 bgm 的章节 id, done 是我标过看过。 */
-export type BgmEp = { id: number; sort: number; done: boolean; air?: string };
+/** 一集: id 是 bgm 的章节 id, done 是我标过看过; comments 是这一话的讨论数 (#2204)。 */
+export type BgmEp = { id: number; sort: number; done: boolean; air?: string; comments?: number };
 
 /** 章节收藏回包: 只留正片, 按 sort 排好; 坏条目丢掉。 */
 export function episodesOf(v: unknown): BgmEp[] {
@@ -131,7 +131,8 @@ export function episodesOf(v: unknown): BgmEp[] {
       const id = num(e?.id);
       if (!e || id === undefined || (num(e.type) ?? 0) !== 0) return [];
       const air = str(e.airdate);
-      return [{ id, sort: num(e.sort) ?? num(e.ep) ?? 0, done: num(obj(x)?.type) === 2, ...(air ? { air } : {}) }];
+      const comments = num(e.comment);
+      return [{ id, sort: num(e.sort) ?? num(e.ep) ?? 0, done: num(obj(x)?.type) === 2, ...(air ? { air } : {}), ...(comments ? { comments } : {}) }];
     })
     .sort((a, b) => a.sort - b.sort);
 }

@@ -1,9 +1,20 @@
-import { confirmParts, type ViewAction, type ViewTime } from "@hx-aioa/protocol";
+import {
+  confirmParts,
+  type ViewAction,
+  type ViewTime,
+} from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { createContext, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type CSSProperties,
+} from "react";
+import type React from "react";
 import { SECOND, timeText, type FormValues } from "../../core/pview-fmt";
 import { Puzzle } from "lucide-react";
-import { KitConfirm } from "../kit";
+import { KitConfirm, KitMenu, KitMenuItems, KitOverlay } from "../kit";
 import { NavIcon } from "../shell/NavIcon";
 
 // 插件界面 (#209) 的共享上下文: 动作交回 usePluginView, 时刻每秒走 (只有用到时刻的格子订阅它)
@@ -11,7 +22,11 @@ export type Act = (a: ViewAction, form?: FormValues) => Promise<boolean>;
 export const ActCtx = createContext<Act>(async () => false);
 export const NowCtx = createContext<number>(0);
 // 宿主接管条目里的链接与图片 (信息流详情经切点 ui.feed.open, #666): 返回 true 表示已处理; 不给时链接照常开新标签页, 图片由 KitMedia 看大图
-export type PvOpen = (t: { kind: "link" | "image"; url: string; label?: string }) => boolean;
+export type PvOpen = (t: {
+  kind: "link" | "image";
+  url: string;
+  label?: string;
+}) => boolean;
 export const OpenCtx = createContext<PvOpen | null>(null);
 // 依赖流点行与看板点卡 (#1160, #1309): 宿主接管时返回 true (待办页打开自己的详情, 切点 ui.todo.flow.open); 不接管才回到插件的 open 动作
 export type FlowOpen = (id: string) => boolean;
@@ -34,31 +49,140 @@ export function TimeText({ t }: { t: ViewTime }) {
 const VARIANT = { primary: "default" } as const;
 // 危险动作入口是红字中性按钮, 实心红只在确认键上 (patterns/confirm.md 第 5, 8 条)
 const DANGER_TEXT = "text-sem-danger";
+// 下拉贴着按钮下沿打开
+const MENU_GAP = 4;
 
-/** 一个动作按钮: 写了 confirm 先弹确认 (问句是标题, 其余是后果); 执行中禁用。form 给了就把表单值一起带上; quiet 是常显在行尾的中性小按钮, 红色只在确认键上 (#612)。 */
-const ICON_SIZE = { xs: "size-3", sm: "size-3.5" } as const;
-
-export function ActionButton({ a, form, size = "sm", disabled, quiet }: { a: ViewAction; form?: () => FormValues; size?: "xs" | "sm"; disabled?: boolean; quiet?: boolean }) {
+/**
+ * 执行动作的确认 (#612, #2204): 写了 confirm 先弹确认 (问句是标题, 其余是后果), 确认键写 yes (不给是 label);
+ * 有 alt 时确认框多一个选项 (如 "全部标看过" / "只改状态"), 选它执行 alt。go 是执行入口, dialog 放进组件树。
+ */
+export function useAsk(form?: () => FormValues) {
   const act = useContext(ActCtx);
+  const accent = useContext(AccentCtx);
+  const [ask, setAsk] = useState<ViewAction | null>(null);
+  const run = (a: ViewAction) => act(a, form?.());
+  const go = (a: ViewAction) => (a.confirm ? setAsk(a) : void run(a));
+  const parts = ask?.confirm ? confirmParts(ask.confirm, ask.label) : null;
+  const close = () => setAsk(null);
+  const pick = (a: ViewAction) => (close(), void run(a));
+  const dialog =
+    ask && parts ? (
+      ask.alt ? (
+        <KitOverlay
+          open
+          onClose={close}
+          size="sm"
+          title={parts.title}
+          description={parts.description}
+          footer={
+            <div
+              className="flex flex-wrap justify-end gap-2"
+              style={accentStyle(accent)}
+            >
+              <Button type="button" variant="ghost" onClick={close}>
+                取消
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => pick(ask.alt!)}
+              >
+                {ask.alt.label}
+              </Button>
+              <Button type="button" onClick={() => pick(ask)}>
+                {ask.yes ?? ask.label}
+              </Button>
+            </div>
+          }
+        />
+      ) : (
+        <KitConfirm
+          open
+          onOpenChange={(o) => !o && close()}
+          title={parts.title}
+          description={parts.description}
+          action={ask.yes ?? ask.label}
+          danger={ask.tone === "danger"}
+          onConfirm={() => run(ask)}
+        />
+      )
+    ) : null;
+  return { go, run, dialog };
+}
+
+/** 插件主色 (#2204, PluginView.accent): 只在这棵界面里换掉强调色 (状态标签, 进度条, 星级, 格子), 弹层与菜单在门户里, 要各自再套一层。 */
+export const AccentCtx = createContext<string | undefined>(undefined);
+export function accentStyle(hex?: string): CSSProperties | undefined {
+  if (!hex) return undefined;
+  return { "--sem-accent": hex, "--color-sem-accent": hex } as CSSProperties;
+}
+
+/** 一个动作按钮: 写了 confirm 先弹确认; 有 menu (#2204) 时点按弹出下拉 (如 "● 在看 ▾"), 选一项再执行那一项; 执行中禁用。form 给了就把表单值一起带上; quiet 是常显在行尾的中性小按钮, 红色只在确认键上 (#612)。 */
+const ICON_SIZE = { xs: "size-3", sm: "size-3.5" } as const;
+export function ActionButton({
+  a,
+  form,
+  size = "sm",
+  disabled,
+  quiet,
+}: {
+  a: ViewAction;
+  form?: () => FormValues;
+  size?: "xs" | "sm";
+  disabled?: boolean;
+  quiet?: boolean;
+}) {
   const [busy, setBusy] = useState(false);
-  const [ask, setAsk] = useState(false);
-  const run = async () => {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const ask = useAsk(form);
+  const go = async (x: ViewAction) => {
+    if (x.confirm) return ask.go(x);
     setBusy(true);
     try {
-      await act(a, form?.());
+      await ask.run(x);
     } finally {
       setBusy(false);
     }
   };
-  const variant = quiet ? "outline" : (VARIANT[a.tone as keyof typeof VARIANT] ?? "outline");
-  const ask2 = a.confirm ? confirmParts(a.confirm, a.label) : null;
+  const variant = quiet
+    ? "outline"
+    : (VARIANT[a.tone as keyof typeof VARIANT] ?? "outline");
+  const click = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!a.menu) return void go(a);
+    const r = e.currentTarget.getBoundingClientRect();
+    setAt({ x: r.left, y: r.bottom + MENU_GAP });
+  };
   return (
     <>
-      <Button size={size} variant={variant} className={a.tone === "danger" && !quiet ? DANGER_TEXT : undefined} disabled={busy || disabled} onClick={() => (a.confirm ? setAsk(true) : void run())}>
-        {a.icon && <NavIcon icon={a.icon} fallback={Puzzle} className={ICON_SIZE[size]} />}
+      <Button
+        size={size}
+        variant={variant}
+        className={a.tone === "danger" && !quiet ? DANGER_TEXT : undefined}
+        disabled={busy || disabled}
+        aria-haspopup={a.menu ? "menu" : undefined}
+        onClick={click}
+      >
+        {a.icon && (
+          <NavIcon
+            icon={a.icon}
+            fallback={Puzzle}
+            className={ICON_SIZE[size]}
+          />
+        )}
         {a.label}
       </Button>
-      {ask2 && <KitConfirm open={ask} onOpenChange={setAsk} title={ask2.title} description={ask2.description} action={a.label} danger={a.tone === "danger"} onConfirm={run} />}
+      {a.menu && (
+        <KitMenu at={at} onClose={() => setAt(null)} label={a.label}>
+          <KitMenuItems
+            items={a.menu.map((m) => ({
+              label: m.label,
+              danger: m.tone === "danger",
+              onSelect: () => void go(m),
+            }))}
+          />
+        </KitMenu>
+      )}
+      {ask.dialog}
     </>
   );
 }

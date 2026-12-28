@@ -86,17 +86,38 @@ test("bgm 详情: 加入在看写回 bgm, 我的状态立刻变成在看, 在看
   await actPage(svc, U, "pat", { token: PAT });
   await renderPage(svc, U, NOW);
   const before = await open(svc);
-  assert.match(json(before), /没收藏/);
-  assert.match(json(before), /加入想看/);
+  assert.match(json(before), /"call":"status","label":"＋ 收藏 ▾"/);
+  assert.doesNotMatch(json(before), /取消收藏/, "没收藏时不给取消");
   const r = await actPage(svc, U, "collect", { subject: 7, type: 3 });
-  assert.equal(r?.toast, "已加入在看");
+  assert.equal(r?.toast, "已改成在看");
   assert.deepEqual(bgm.state.posts, [{ subject: "7", type: 3 }]);
   const after = json(viewOf(r));
-  assert.match(after, /"label":"状态","value":"在看"/);
-  assert.match(after, /看到 0\/28 集/);
-  assert.doesNotMatch(after, /加入在看/);
-  assert.match(after, /加入想看/);
+  assert.match(after, /"call":"status","label":"● 在看 ▾"/);
+  assert.match(after, /看到 0 \/ 28 话/);
   assert.equal(svc.store.wants(U).length, 0);
+});
+
+test("bgm 详情状态下拉 (#2204): 五种状态加取消收藏, 当前项打勾; 改看过有没看的集时两选一", async () => {
+  const { svc, bgm } = setup();
+  await actPage(svc, U, "pat", { token: PAT });
+  await actPage(svc, U, "collect", { subject: 7, type: 3 });
+  const nodes = viewOf(await actPage(svc, U, "detail", { subject: 7 })).nodes;
+  const mine = nodes.find((n) => n.t === "section" && n.title === "我的");
+  assert.ok(mine && mine.t === "section");
+  const acts = mine.nodes.find((n) => n.t === "actions");
+  assert.ok(acts && acts.t === "actions");
+  const menu = acts.items[0]!.menu!;
+  assert.deepEqual(menu.map((a) => a.label), ["想看", "✓ 在看", "看过", "搁置", "抛弃", "取消收藏"]);
+  const watched = menu[2]!;
+  assert.match(String(watched.confirm), /还有 28 话没标看过/);
+  assert.equal(watched.yes, "全部标看过");
+  assert.deepEqual(watched.args, { subject: 7, type: 2, all: true });
+  assert.deepEqual(watched.alt, { call: "collect", label: "只改状态", args: { subject: 7, type: 2 } });
+  const only = await actPage(svc, U, "collect", { subject: 7, type: 2 });
+  assert.equal(only?.toast, "已改成看过");
+  const un = await actPage(svc, U, "uncollect", { subject: 7 });
+  assert.equal(un?.go, "https://bgm.tv/subject/7", "bgm 开放接口没有删除收藏, 打开条目页去删");
+  assert.deepEqual(bgm.state.posts.at(-1), { subject: "7", type: 2 });
 });
 
 test("bgm 详情: bgm 写不上时状态留在本地, 详情顶部待写回条带重试, 重试成功后清掉", async () => {
@@ -108,11 +129,11 @@ test("bgm 详情: bgm 写不上时状态留在本地, 详情顶部待写回条�
   const v = json(viewOf(r));
   assert.match(v, /\\"想看\\" 先记在本地, 还没写回 bgm.tv/);
   assert.match(v, /"call":"collect","label":"重试写回","args":\{"subject":7,"type":1\}/);
-  assert.match(v, /"label":"状态","value":"想看"/);
+  assert.match(v, /"label":"● 想看 ▾"/);
   assert.equal(svc.store.wants(U).length, 1);
   bgm.state.mode = "ok";
   const again = await actPage(svc, U, "collect", { subject: 7, type: 1 });
-  assert.equal(again?.toast, "已加入想看");
+  assert.equal(again?.toast, "已改成想看");
   assert.equal(svc.store.wants(U).length, 0);
 });
 
