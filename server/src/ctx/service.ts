@@ -182,8 +182,7 @@ export class CtxService {
       if (was === "queued") await replyMention(core, { grant: g, channel: x.channel, seq: x.seq, ok: true, step: { op: "live", text: "" } }).catch(() => undefined);
       return { handled: true, ...(out.messageId ? { messageId: out.messageId } : {}) };
     } catch (e) {
-      const fail = opFail(e), msg = e instanceof Error ? e.message : String(e);
-      // 网关一跳的类别打进日志 (#2305), CF 日志按 hop 统计; 额度用完 (上游原话像额度) 单独一句, 不记成网关没送到; 409 没网关之类仍是网关没送到
+      const fail = opFail(e), msg = e instanceof Error ? e.message : String(e); // 日志带网关一跳类别 (#2305); 原话像额度才记额度用完, 409 没网关仍是网关没送到
       console.warn(`桥接转发失败 hop=${gatewayHopOf(msg) ?? "other"} reason=${fail.reason ?? "-"} gateway=${t.gateway}:`, e);
       this.store.bridge({ ...row, state: "failed", reason: offAnchorReason(e) ?? bridgeFailReason(quotaErrorLike(msg) ? "quota" : "sendFail", msg), done: Date.now() });
       this.told(row);
