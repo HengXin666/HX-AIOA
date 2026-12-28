@@ -13,7 +13,7 @@ export const INFO_TITLE: Record<InfoPage, string> = {
   workflows: "工作流",
   settings: "群管理",
   invite: "邀请成员",
-  files: "群文件",
+  files: "文件",
   album: "群相册",
   search: "查找记录",
   mail: "邮件设置",
@@ -41,7 +41,7 @@ export function parseInfo(path: readonly string[]): { channel: string; page: Inf
 /** 群信息页与子页的路径段 (给 nav("chat", ...) 用)。 */
 export const infoPath = (channel: string, page?: InfoPage | null): string[] => (page ? [channel, INFO_SEG, page] : [channel, INFO_SEG]);
 /** 返回: 子页回群信息页, 群信息页回会话。 */
-/** 返回: 共享上下文回群文件 (入口在那里, #2127)。 */
+/** 返回: 共享上下文回文件页 (入口在规章组, #2127 #2263)。 */
 export const infoBack = (channel: string, page: InfoPage | null): string[] => (page === "context" ? [channel, INFO_SEG, "files"] : page ? [channel, INFO_SEG] : [channel]);
 
 export type ChatRole = "owner" | "admin" | "member";
