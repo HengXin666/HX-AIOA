@@ -21,6 +21,8 @@ import com.hengxin.aioa.proto.CtxReplace
 import com.hengxin.aioa.proto.ReplacePhase
 import com.hengxin.aioa.proto.ReplaceReq
 import com.hengxin.aioa.proto.ReplaceWait
+import com.hengxin.aioa.proto.picks
+import com.hengxin.aioa.proto.products
 import com.hengxin.aioa.ui.groupinfo.AgentReplaceData
 import com.hengxin.aioa.ui.groupinfo.AgentReplaceTarget
 import com.hengxin.aioa.ui.groupinfo.AgentReplaceView
