@@ -923,6 +923,7 @@
     "server/src/codereview/plugin.ts": "写死: 代码评审插件骨架 (#2273), 只建存储与没绑 REVIEW_DB 时停开新轮; 切面与 codereview.* 切点在后续切片",
     "protocol/src/v1/aop-points-codereview.ts": "codereview.finding.gate",
     "protocol/src/v1/codereview-submit.ts": "写死: 代码评审 submit 入参的形状校验与每轮预算表 (#2273), 纯函数; 是否收下走切点 codereview.finding.gate, 动作外层 plugin.action.run",
+    "protocol/src/v1/gateway-hop.ts": "写死: 桥接转发失败原因按网关一跳分类的纯函数与文案 (#2305), 只在 agent.session.send 失败落定时用, 无独立行为",
     "protocol/src/v1/vcs-pr.ts": "写死: 切点 vcs.pr.read / vcs.pr.file.read 结果的纯类型 (#2273), 无行为",
     "server/src/codereview/actions.ts": "plugin.action.run",
     "server/src/codereview/card.ts": "plugin.action.run",
