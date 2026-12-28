@@ -81,39 +81,78 @@ data class MailPrefs(
     }
 }
 
-/** 自动转发规则: 条件全满足才转; keep=false 转完从邮件列表删掉。 */
+/** 自动转发规则: 条件全满足才转; 目标是群 (chat) 或已验证的邮箱 (email) 二选一; keep=false 转完从邮件列表删掉; stop 命中后不再看后面的规则。 */
 data class MailRule(
     val id: String = "",
     val on: Boolean = true,
     val from: String? = null,
     val domain: String? = null,
+    val category: String? = null,
     val subject: String? = null,
-    val channel: String,
+    val to: String? = null,
+    val chat: String? = null,
+    val email: String? = null,
     val keep: Boolean = true,
+    val stop: Boolean = false,
 ) {
-    fun label(): String = listOfNotNull(from?.let { "发件人 $it" }, domain?.let { "域名 $it" }, subject?.let { "标题含 \"$it\"" }).joinToString(" 且 ")
+    fun label(): String = listOfNotNull(from?.let { "发件人 $it" }, domain?.let { "域名 $it" }, category?.let { "分类 $it" }, subject?.let { "标题含 \"$it\"" }, to?.let { "收件 $it" }).joinToString(" 且 ")
 
-    fun json(): JSONObject = JSONObject().put("on", on).put("channel", channel).put("keep", keep).apply {
+    fun target(chatName: (String) -> String): String = email?.let { "转到 $it" } ?: "转进 ${chatName(chat.orEmpty())}"
+
+    fun withEmail(addr: String) = copy(chat = null, email = addr.trim().lowercase())
+
+    fun json(): JSONObject = JSONObject().put("on", on).put("keep", keep).put("stop", stop).apply {
+        put("target", JSONObject().apply { if (email != null) put("email", email) else put("chat", chat.orEmpty()) })
         if (id.isNotEmpty()) put("id", id)
         from?.let { put("from", it) }
         domain?.let { put("domain", it) }
+        category?.let { put("category", it) }
         subject?.let { put("subject", it) }
+        to?.let { put("to", it) }
     }
 
     companion object {
-        fun parse(o: JSONObject) = MailRule(
-            id = o.optString("id"),
-            on = o.optBoolean("on", true),
-            from = o.optString("from").ifEmpty { null },
-            domain = o.optString("domain").ifEmpty { null },
-            subject = o.optString("subject").ifEmpty { null },
-            channel = o.optString("channel"),
-            keep = o.optBoolean("keep", true),
-        )
+        // 旧服务端只回 channel, 读成转进群
+        fun parse(o: JSONObject): MailRule {
+            val t = o.optJSONObject("target")
+            return MailRule(
+                id = o.optString("id"),
+                on = o.optBoolean("on", true),
+                from = o.optString("from").ifEmpty { null },
+                domain = o.optString("domain").ifEmpty { null },
+                category = o.optString("category").ifEmpty { null },
+                subject = o.optString("subject").ifEmpty { null },
+                to = o.optString("to").ifEmpty { null },
+                chat = (t?.optString("chat") ?: o.optString("channel")).ifEmpty { null },
+                email = t?.optString("email")?.ifEmpty { null },
+                keep = o.optBoolean("keep", true),
+                stop = o.optBoolean("stop", false),
+            )
+        }
 
         fun list(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it)?.let(::parse) }
     }
 }
+
+/** 转发目标邮箱 (CF 邮件路由的目标地址); verified 为假是对方还没点验证信。 */
+data class MailDest(val email: String, val verified: Boolean)
+
+/** error: 没配令牌或 CF 出错时的原因, 这时 dests 是上次的缓存, 规则里可以手填已验证的地址。 */
+data class MailDests(val dests: List<MailDest> = emptyList(), val error: String? = null) {
+    companion object {
+        fun parse(o: JSONObject): MailDests {
+            val a = o.optJSONArray("dests")
+            val list = (0 until (a?.length() ?: 0)).mapNotNull { i -> a?.optJSONObject(i)?.let { d -> d.optString("email").ifEmpty { null }?.let { MailDest(it, d.optBoolean("verified")) } } }
+            return MailDests(list, o.optString("error").ifEmpty { null })
+        }
+    }
+}
+
+/** 与 protocol 的 isMailAddr 一致。 */
+fun isMailAddr(v: String): Boolean = v.length <= MAIL_ADDR_MAX && MAIL_ADDR_RE.matches(v)
+
+private const val MAIL_ADDR_MAX = 254
+private val MAIL_ADDR_RE = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
 
 /**
  * 链接的真实去向: 跟踪跳转常把目标放在 url / u / redirect 等参数里, 能取出来就去掉跟踪;

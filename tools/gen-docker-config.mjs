@@ -14,8 +14,8 @@ const ENV_EXAMPLE = join(ROOT, ".env.example");
 
 // workerd 不认或只在 CF 上有意义的键: Service Binding (网盘), 版本元数据, 域名路由
 const DROP_KEYS = ["services", "version_metadata", "routes"];
-// 依赖 CF 服务的变量: Drive 只能经 Service Binding, 额度页读 CF 账号; 本地测试用的插件市场地址
-const DROP_VARS = new Set(["CFD_ORIGIN", "CFD_TOKEN", "CFD_DRIVE_TOKEN", "CF_API_TOKEN", "CF_ACCOUNT_ID", "PLUGIN_MARKET"]);
+// 依赖 CF 服务的变量: Drive 只能经 Service Binding, 额度页与邮件转发地址读 CF 账号; 本地测试用的插件市场地址
+const DROP_VARS = new Set(["CFD_ORIGIN", "CFD_TOKEN", "CFD_DRIVE_TOKEN", "CF_API_TOKEN", "CF_ACCOUNT_ID", "CF_MAIL_TOKEN", "PLUGIN_MARKET"]);
 export const TARGET_VAR = "DEPLOY_TARGET";
 
 const value = (s) => {

@@ -235,6 +235,12 @@ export class MailService {
     this.conf.set(k, v);
   }
 
+  async delConf(k: string): Promise<void> {
+    await this.init();
+    await this.d1.delConf(k);
+    this.conf.delete(k);
+  }
+
   async index(ev: Envelope): Promise<void> {
     const r = rowOf(ev);
     if (!r) return;

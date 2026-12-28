@@ -50,7 +50,7 @@ import CARD_IMG from "../../../../../protocol/fixtures/msg-card/orange-cat.png?u
 // 未读 (#399): &unread=<n> 后面再聊 n 条且都没读 (停在 "以下为新消息"), n 超过一页 (50) 时停在底部给 "n+ 条未读"; &incoming=<n> 打开后往上翻, 再来 n 条新消息
 const CommandPalette = lazy(() => import("../CommandPalette"));
 const NOW = Date.now();
-const MAIL_RULES = [{ id: "r1", on: true, domain: "github.com", subject: "CI", channel: "dev-room", keep: true }, { id: "r2", on: false, from: "billing@example.com", channel: "dev-room", keep: false }];
+const MAIL_RULES = [{ id: "r1", on: true, domain: "github.com", subject: "CI", target: { chat: "dev-room" }, keep: true, stop: false }, { id: "r2", on: false, from: "billing@example.com", target: { email: "me@example.com" }, keep: false, stop: true }];
 const MIN = 60_000;
 const CH = "dev-room";
 // &as=member: 我是子号且只是群成员 (删除只删本机, 撤回只限自己 2 分钟内)

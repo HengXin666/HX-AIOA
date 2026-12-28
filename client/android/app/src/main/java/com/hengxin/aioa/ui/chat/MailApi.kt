@@ -102,6 +102,12 @@ class MailApi(private val context: Context) {
         MailRule.list((r.body ?: error(r.error ?: FAILED)).optJSONArray("rules"))
     }
 
+    /** 转发目标邮箱 (#2284): 服务端查 CF; 没配令牌时 error 给原因。 */
+    suspend fun dests(): Result<MailDests> = io {
+        val r = Api.call(context, GET, listOf(PATH, "dests"))
+        MailDests.parse(r.body ?: error(r.error ?: FAILED))
+    }
+
     /** 以主人的名义把信转进群, 群里的 Agent 会被叫醒。 */
     suspend fun forward(id: String, channel: String): Result<Unit> = io {
         val r = Api.call(context, POST, listOf(PATH, id, "forward"), JSONObject().put("channel", channel))

@@ -1,15 +1,16 @@
-import { MAIL_IMAGE_POLICIES, type MailImagePolicy, type MailPrefsView, type MailRule } from "@hx-aioa/protocol";
+import { MAIL_IMAGE_POLICIES, isMailAddr, mailTargetKey, type MailDest, type MailDests, type MailImagePolicy, type MailPrefsView, type MailRule, type MailTarget } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
+import { DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator } from "@hx/ui/ui/dropdown-menu";
 import { Switch } from "@hx/ui/ui/switch";
 import { Forward, ImageIcon, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { kitToast } from "../../kit/feedback";
 import { chats, titleOf } from "../../../core/chats";
-import { loadMailPrefs, loadMailRules, saveMailPrefs, saveMailRules } from "../../../core/mail-prefs";
-import { KitBlock, KitQuiet, KitRow, KitRowGroup, KitLoading } from "../../kit";
+import { loadMailDests, loadMailPrefs, loadMailRules, saveMailPrefs, saveMailRules } from "../../../core/mail-prefs";
+import { KitBlock, KitQuiet, KitRow, KitRowGroup, KitLoading, KitNameDialog } from "../../kit";
+import { PickChat } from "./MailDetail";
 
-// 邮件会话设置 (#416, 对照安卓 MailPrefsSheet): 远程图片默认策略与按发件人的偏好, 自动转发规则 (条件全满足就转进群); 规则与发件人偏好在安卓邮件详情里加, 这里看, 开关, 删
+// 邮件会话设置 (#416, 对照安卓 MailPrefsSheet): 远程图片默认策略与按发件人的偏好, 自动转发规则 (条件全满足就转进群或转到邮箱); 规则与发件人偏好在安卓邮件详情里加, 这里看, 开关, 改目标, 删
 const err = (e: unknown) => kitToast.error(e instanceof Error ? e.message : String(e));
 const POLICY: Record<MailImagePolicy, string> = { known: "只显示认识的厂商", all: "全部显示", none: "全部拦截" };
 const IMAGES = { show: "显示图片", block: "拦截图片" } as const;
@@ -18,6 +19,9 @@ const nameOf = (ch: string) => {
   const c = chats.meta(ch);
   return c ? titleOf(c) : ch;
 };
+
+const MAX_ADDR = 254;
+const targetText = (t: MailTarget) => ("email" in t ? `转到 ${t.email}` : `转进 ${nameOf(t.chat)}`);
 
 /** 一条规则的条件, 合成一行。 */
 export function ruleLine(r: MailRule): string {
@@ -87,9 +91,37 @@ function PrefsBlock() {
   );
 }
 
+/** 一条规则的目标: 当前目标, CF 里的目标邮箱 (待验证的不能选), 换群, 手填邮箱, 命中后停。 */
+function TargetMenu({ r, dests, onTarget, onStop, onPick }: { r: MailRule; dests: MailDest[]; onTarget: (t: MailTarget) => void; onStop: (v: boolean) => void; onPick: (kind: "chat" | "email") => void }) {
+  const cur = mailTargetKey(r.target);
+  const listed = dests.some((d) => mailTargetKey({ email: d.email }) === cur);
+  return (
+    <>
+      <DropdownMenuLabel>转到</DropdownMenuLabel>
+      <DropdownMenuRadioGroup value={cur} onValueChange={(v) => v !== cur && onTarget({ email: v.slice(v.indexOf(":") + 1) })}>
+        {!listed && <DropdownMenuRadioItem value={cur}>{targetText(r.target)}</DropdownMenuRadioItem>}
+        {dests.map((d) => (
+          <DropdownMenuRadioItem key={d.email} value={mailTargetKey({ email: d.email })} disabled={!d.verified}>
+            {d.verified ? d.email : `${d.email} (待验证)`}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+      <DropdownMenuItem onSelect={() => onPick("chat")}>换一个群...</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onPick("email")}>手填已验证的邮箱...</DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuCheckboxItem checked={r.stop} onCheckedChange={(v) => onStop(v === true)}>
+        命中后不再看后面的规则
+      </DropdownMenuCheckboxItem>
+    </>
+  );
+}
+
 function RulesBlock() {
   const [rules, setRules] = useState<MailRule[] | null>(null);
+  const [dests, setDests] = useState<MailDests>({ dests: [] });
+  const [pick, setPick] = useState<{ id: string; kind: "chat" | "email" } | null>(null);
   useEffect(() => void loadMailRules().then(setRules, err), []);
+  useEffect(() => void loadMailDests().then(setDests, (e: unknown) => setDests({ dests: [], error: e instanceof Error ? e.message : String(e) })), []);
   const save = async (next: MailRule[]) => {
     const prev = rules;
     setRules(next);
@@ -100,8 +132,10 @@ function RulesBlock() {
       throw e;
     }
   };
+  const patch = (id: string, p: Partial<MailRule>) => rules && save(rules.map((x) => (x.id === id ? { ...x, ...p } : x)));
+  const hint = `新邮件满足条件就由服务端转进群或转到邮箱; 转邮箱只对在 CF 验证过的地址有效${dests.error ? `。${dests.error}` : ""}`;
   return (
-    <KitBlock title="自动转发" icon={<Forward />} count={rules?.length} hint="新邮件满足条件就由服务端转进群">
+    <KitBlock title="自动转发" icon={<Forward />} count={rules?.length} hint={hint}>
       {!rules ? (
         <KitLoading />
       ) : rules.length ? (
@@ -110,11 +144,12 @@ function RulesBlock() {
             <KitRow
               key={r.id}
               size="sm"
-              title={`转进 ${nameOf(r.channel)}${r.keep ? "" : " · 转完删掉"}`}
+              title={`${targetText(r.target)}${r.keep ? "" : " · 转完删掉"}${r.stop ? " · 到此为止" : ""}`}
               sub={ruleLine(r)}
+              menu={<TargetMenu r={r} dests={dests.dests} onTarget={(target) => void patch(r.id, { target })?.catch(err)} onStop={(stop) => void patch(r.id, { stop })?.catch(err)} onPick={(kind) => setPick({ id: r.id, kind })} />}
               actions={
                 <>
-                  <Switch size="sm" aria-label="启用" checked={r.on} onCheckedChange={(v) => void save(rules.map((x) => (x.id === r.id ? { ...x, on: v } : x))).catch(err)} />
+                  <Switch size="sm" aria-label="启用" checked={r.on} onCheckedChange={(v) => void patch(r.id, { on: v })?.catch(err)} />
                   <Button size="icon-xs" variant="ghost" aria-label="删除规则" onClick={() => void save(rules.filter((x) => x.id !== r.id)).catch(err)}>
                     <Trash2 />
                   </Button>
@@ -126,6 +161,17 @@ function RulesBlock() {
       ) : (
         <KitQuiet icon={<Forward />}>还没有转发规则; 在安卓邮件详情里 "转进群" 时打开 "以后自动转" 即可添加</KitQuiet>
       )}
+      {pick?.kind === "chat" && <PickChat onPick={(chat) => void patch(pick.id, { target: { chat } })?.catch(err)} onClose={() => setPick(null)} />}
+      <KitNameDialog
+        open={pick?.kind === "email"}
+        onClose={() => setPick(null)}
+        title="转到邮箱"
+        description="填在 CF 后台验证过的地址, 没验证的转不出去"
+        placeholder="name@example.com"
+        maxLength={MAX_ADDR}
+        validate={(v) => (isMailAddr(v.trim().toLowerCase()) ? null : "邮箱地址不合法")}
+        onSubmit={(v) => pick && patch(pick.id, { target: { email: v.trim().toLowerCase() } })}
+      />
     </KitBlock>
   );
 }

@@ -120,7 +120,7 @@ fun ForwardSheet(m: MailItem, s: MailState, agent: Boolean, close: () -> Unit) {
                         scope.launch {
                             val t = target ?: return@launch
                             if (save) {
-                                val rule = MailRule(from = m.from.takeIf { !byDomain }, domain = MailAddr.site(m.from).takeIf { byDomain }, subject = subject.trim().ifEmpty { null }, channel = t, keep = keep)
+                                val rule = MailRule(from = m.from.takeIf { !byDomain }, domain = MailAddr.site(m.from).takeIf { byDomain }, subject = subject.trim().ifEmpty { null }, chat = t, keep = keep)
                                 if (!s.saveRules(s.rules + rule)) { busy = false; return@launch }
                             }
                             s.api.forward(m.id, t)
