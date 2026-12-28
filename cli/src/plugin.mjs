@@ -46,7 +46,7 @@ function argsOf(raw, stdin) {
 }
 
 // --json 在全局是开关: run 的入参是 --json 后面那个位置参数 (不写 --json 直接跟在动作后面也行)
-// 没有群 key 只登录了外接令牌 (hxaioa ctx login) 时走令牌的同一套口: 按颁发人账号算启用, 只列与执行只读动作
+// 没有群 key 只登录了外接令牌 (hxaioa ctx login) 时走令牌的同一套口: 按颁发人账号算启用, 写动作只有令牌颁发时放行的才列才能执行
 export function target(cfg, v) {
   if (cfg.key) return { cfg, base: PATH_PLUGIN_ACTIONS };
   const p = ctxProfile(v);

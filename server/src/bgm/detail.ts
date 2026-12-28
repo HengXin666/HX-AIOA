@@ -4,6 +4,7 @@ import { ApiFail } from "../http";
 import type { ViewArgs } from "../plugins/sdk/types";
 import { ui } from "../plugins/sdk/view";
 import { castNodes } from "./cast";
+import { clipSummary } from "./model";
 import { relatedNodes } from "./related";
 import { reviewNodes } from "./review";
 import type { BgmService } from "./service";
@@ -72,7 +73,7 @@ export async function detailView(svc: BgmService, uid: string, id: number): Prom
     const cast = castNodes(svc, id); // 与详情并行读, 自己兜错 (#960)
     const [d, mine] = await Promise.all([svc.detail(id), svc.mine(uid, id).then((r) => ({ ok: true as const, data: r.data }), (e: unknown) => ({ ok: false as const, e }))]);
     const info = d.data;
-    const top: ViewNode[] = [...(info.cover ? [ui.image(info.cover, info.nameCn || info.name)] : []), ui.kv(facts(info)), ...(info.summary ? [ui.text(info.summary)] : [ui.empty("bgm.tv 上还没有简介。")])];
+    const top: ViewNode[] = [...(info.cover ? [ui.image(info.cover, info.nameCn || info.name)] : []), ui.kv(facts(info)), ...(info.summary ? [ui.text(clipSummary(info.summary))] : [ui.empty("bgm.tv 上还没有简介。")])];
     const head = d.stale ? [ui.banner("warning", `bgm.tv 暂时连不上, 先显示上次的资料。${d.error ?? ""}`, { action: ui.action(DETAIL_CALL.detail, "重试", { args: { subject: id } }) })] : [];
     const my = mine.ok ? [...mineNodes(svc, uid, st, info, mine.data), ...reviewNodes(svc, uid, st, id, mine.data)] : mineFail(mine.e, id);
     // 集数格子 (#942): 连上且读得到我的状态才给 (没连接由 "我的" 段引导, 授权失效由 mineFail 提示)

@@ -117,7 +117,7 @@ export type CtxGrant = {
   released?: { by: string; at: number; topic: number }; inits?: string[]; anchor?: string; stale?: { at: number; why: string }; // inits: 收过初始化说明 (接入说明直送或 agent-init) 的上游对话 (#2061): projectId, 发到 Agent 当前对话记 "@current"; 没收过的送活前先补原文; anchor: 接入说明 (agent-connect-deliver) 送到的对话 (#2107), 群范围桥接的活只进它; stale: 需重接 (要进别的对话被拦或批量体检标的), 调度时自动收回重接
   // 自助接入 (#877): 分组 (切点 agent.register.group) 与接它进来的父令牌 id
   group?: CtxAgentGroup;
-  parent?: string;
+  parent?: string; actions?: string[]; // actions (#2273): 这把令牌另可执行的插件写动作全名; 只有服务端颁发时按发起插件自己清单里的写动作填 (server/src/ctx/grant-actions.ts), 请求体与 CLI 填不进
   root?: boolean; // #1488: 全给, 读出时按种类允许集展开 (agentRootPerms), 以后新增的权限自动包含; 没存按否
   permsLog?: CtxPermsChange[]; replace?: import("./agent-replace").CtxReplace; shadowOf?: string; // permsLog: 颁发人在线改权限的审计 (#882), 新的在后, 只留最近 CTX_PERMS_LOG_MAX 条; replace / shadowOf: 无损替换 (#2153) 原授权记进度与换前换后, 影子行 (先拿新令牌, 切换后拿旧令牌) 记它替的是谁, 不进名单不收 @
 };

@@ -9,7 +9,7 @@ export const PATH_DEPLOY_CAPS = `${API_V1}/deploy/caps`;
 export const CAP_MAIL_INGRESS = "mail.ingress";
 export const CAP_CF_QUOTA = "cf.quota";
 // 能力表要看的环境绑定与变量 (只传有没有, 不传值)
-export const DEPLOY_HAS_KEYS = ["DRIVE", "CFD_ORIGIN", "CFD_TOKEN", "CF_API_TOKEN", "CF_ACCOUNT_ID", "FILES", "WORKFLOW_DB", "TEMP_MAIL_DB", "CF_VERSION_METADATA"] as const;
+export const DEPLOY_HAS_KEYS = ["DRIVE", "CFD_ORIGIN", "CFD_TOKEN", "CF_API_TOKEN", "CF_ACCOUNT_ID", "FILES", "WORKFLOW_DB", "REVIEW_DB", "TEMP_MAIL_DB", "CF_VERSION_METADATA"] as const;
 export type DeployHas = Partial<Record<(typeof DEPLOY_HAS_KEYS)[number], boolean>>;
 
 const ONLY_CF = "只在 CF: ";
@@ -31,6 +31,7 @@ export function deployCapsCore(target: DeployTarget, has: DeployHas): DeployCaps
       cap("sql.meter", "SQL 行读写计量", true, cf ? "按入口记 Hub 的 SQLite 行读写" : "照样记, 自托管不计费, 只作参考", ""),
       cap("files", "附件存储", !!has.FILES, local("R2 桶 FILES"), "没绑 FILES, 文件接口返回 503"),
       cap("workflow.db", "工作流库", !!has.WORKFLOW_DB, local("D1 库 WORKFLOW_DB"), "没绑 WORKFLOW_DB, 工作流页报存储不可用"),
+      cap("review.db", "代码评审库", !!has.REVIEW_DB, local("D1 库 REVIEW_DB"), "没绑 REVIEW_DB, 代码评审报评审存储不可用, 不开新轮"),
       cap("mail.db", "邮件索引与插件数据库", !!has.TEMP_MAIL_DB, local("D1 库 TEMP_MAIL_DB"), "没绑 TEMP_MAIL_DB, 邮件页没有列表, 待办存 Hub"),
       cap("version", "部署版本", !!has.CF_VERSION_METADATA, "换部署时稳定结果缓存作废重查一次", cf ? "没绑版本元数据, 缓存不分部署" : "workerd 没有版本元数据, 缓存不分部署"),
     ],

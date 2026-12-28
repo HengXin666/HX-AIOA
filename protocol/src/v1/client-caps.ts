@@ -60,7 +60,7 @@ export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
   // 安卓: 工作台全部组件 android-17 (#16), todo 组件已退役由待办插件的精简列表接管 (#1311), 主题插件 android-125 (令牌与 kit/Tokens.kt 的 AioaColors 同名);
   // GitHub 接入的卡片与同步命令是手写页面, 跟插件启用走从 android-121 起 (#1361 迁过插槽, #1776 按主人要求恢复原版); ui.webview 插槽还没做
   android: {
-    known: 1150,
+    known: 1475,
     space: SPACE_SINCE,
     items: {
       value: SPACE_SINCE,
@@ -94,5 +94,5 @@ export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
   // 其余组件接上后在这里登记, ui.webview 在 Web 上是沙箱 iframe
   // #176: 命令 (命令面板), 设置 (插件详情), 主题, 聊天呈现自 web-185 起; 带 panel 的 widgets 落成插件空间, 按工作台与组件类型算
   // 插槽 (#214) 自 web-258 起, 主机详情 host.detail 自 web-336 起 (#416), 资源页详情 res.detail 自 web-682 起 (#1196 足迹, 同下), 仓库详情 repo.detail 自 web-662 起 (#1291, 本 PR 合入后的部署构建; github 清单 engines.web 跟着升到 662, Web 与服务端同一次部署, 旧标签页刷新即新版); 资源子项 res.nav, 插件空间整页 space.page, 页头动作 space.action 自 web-700 起 (#1359, 本 PR 合入后的部署构建); 群消息下方 chat.message 自 web-722 起 (#1311, 写本 PR 时 main 部署到 web-721, 取下一个运行号); 云 Agent 网关整页 (cloud_agent) 自 web-198 起 (#187); 插件界面 plugin_view 自 android-186 / web-240 起 (#209); hxoa 管理的手写分组 (web-115 起, #155) 已退役, 改走 views + app.page (#216)
-  web: { known: 700, space: 163, items: { cloud_agent: 198, plugin_view: 240 }, points: { commands: WEB_EXT_SINCE, settings: WEB_EXT_SINCE, "core.theme.base": WEB_EXT_SINCE, "core.chat.renderer": WEB_EXT_SINCE }, perms: {}, native: {}, slots: { "space.panel": 240, "app.page": 258, "overview.card": 258, "plugin.detail": 258, "host.detail": 336, "repo.detail": 662, "res.detail": 682, "res.nav": 700, "space.page": 700, "space.action": 700, "chat.message": 722 } },
+  web: { known: 1140, space: 163, items: { cloud_agent: 198, plugin_view: 240 }, points: { commands: WEB_EXT_SINCE, settings: WEB_EXT_SINCE, "core.theme.base": WEB_EXT_SINCE, "core.chat.renderer": WEB_EXT_SINCE }, perms: {}, native: {}, slots: { "space.panel": 240, "app.page": 258, "overview.card": 258, "plugin.detail": 258, "host.detail": 336, "repo.detail": 662, "res.detail": 682, "res.nav": 700, "space.page": 700, "space.action": 700, "chat.message": 722 } },
 };

@@ -14,6 +14,12 @@ export type ActionOut = { status: number; body: unknown };
 // 外部接入 key 只能用清单标了 ext 的动作, 只读的再去掉写动作 (同 MCP); 其余身份由动作映射的路由自己按 need 与群身份判
 const extKey = (c: ReqCtx) => !c.who.owner && !c.who.member && !!c.who.key.ext;
 const readOnly = (c: ReqCtx) => extKey(c) && !extWritable(c.who);
+/** 这把身份能不能执行某条写动作 (按动作全名判, #2273); 列表与执行用同一个判定, 外接令牌按它颁发时放行的 actions。 */
+export type WriteGate = (action: string) => boolean;
+const writeGate = (c: ReqCtx): WriteGate => {
+  const ro = readOnly(c);
+  return () => !ro;
+};
 const usable = (c: ReqCtx, e: Entry) => (e.call || c.core.l2a.hasAction(e.plugin, actionName(e.plugin, e.id))) && (!extKey(c) || e.ext === true);
 
 const infoOf = (e: Entry): PluginActionInfo => ({
@@ -40,10 +46,10 @@ export function enabledActions(core: Core, uid: string): { id: string; name: str
 /** 群 Agent (按 key id) 所属账号的插件与动作; 没有插件内核的最小 Core 给空。 */
 export const agentActions = (core: Core, keyId: string) => (core.kernel && core.users ? enabledActions(core, keyDataAcct(core, keyId)) : []);
 
-/** 调用者所属账号启用的插件里, 这把身份能用的动作 (只读内存, 不碰库); ro 只列只读动作 (外接令牌传 true)。 */
-export function actionsFor(c: ReqCtx, ro = readOnly(c)): PluginActionInfo[] {
+/** 调用者所属账号启用的插件里, 这把身份能用的动作 (只读内存, 不碰库); 写动作只列 canWrite 放行的。 */
+export function actionsFor(c: ReqCtx, canWrite = writeGate(c)): PluginActionInfo[] {
   return effective(c, dataAcctOf(c.core, c.who), ACTIONS_POINT)
-    .filter((e) => usable(c, e) && !(ro && e.write))
+    .filter((e) => usable(c, e) && (!e.write || canWrite(e.id)))
     .map(infoOf);
 }
 
@@ -79,15 +85,21 @@ async function viaRoute(c: ReqCtx, plugin: string, call: ActionCall, args: Recor
 }
 
 /** 执行一条动作 (MCP 也走这里): 切点 plugin.action.run 包在外面。 */
-export async function runAction(c: ReqCtx, plugin: string, name: string, args: Record<string, unknown>, ro = readOnly(c)): Promise<ActionOut> {
+export async function runAction(c: ReqCtx, plugin: string, name: string, args: Record<string, unknown>, canWrite = writeGate(c)): Promise<ActionOut> {
   const uid = dataAcctOf(c.core, c.who);
   const e = effective(c, uid, ACTIONS_POINT).find((x) => x.plugin === plugin && actionName(plugin, x.id) === actionName(plugin, name));
-  if (!e || !usable(c, e)) throw new ApiFail(404, CODE_NOT_FOUND, "没有这个动作, 或插件没启用");
-  if (e.write && ro) throw new ApiFail(403, CODE_FORBIDDEN, "这把密钥只读");
+  if (!e || !usable(c, e)) throw new ApiFail(404, CODE_NOT_FOUND, offText(c, uid, plugin) ?? "没有这个动作, 或插件没启用");
+  if (e.write && !canWrite(e.id)) throw new ApiFail(403, CODE_FORBIDDEN, `这把密钥不能执行写动作 ${e.id}`);
   const action = actionName(plugin, e.id);
   return aop.run(c.core, "plugin.action.run", { uid, plugin, action, write: e.write === true, args }, async (x) =>
     e.call ? viaRoute(c, x.plugin, e.call, x.args) : { status: 200, body: await c.core.l2a.action(x.plugin, x.action, x.uid, x.args, c) },
   );
+}
+
+// 插件在白名单里却没给这个账号启用: 按清单名说 "<名称>没启用"
+function offText(c: ReqCtx, uid: string, plugin: string): string | null {
+  const row = c.core.kernel.get(plugin);
+  return row && !c.core.kernel.isEnabled(uid, plugin) ? `${row.manifest.name ?? plugin}没启用` : null;
 }
 
 function list(c: ReqCtx): Response {

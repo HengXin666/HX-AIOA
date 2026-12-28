@@ -1,4 +1,4 @@
-import type { ViewNode, ViewRow } from "@hx-aioa/protocol";
+import { MAX_VIEW_LIST, type ViewNode, type ViewRow } from "@hx-aioa/protocol";
 import { ui } from "../plugins/sdk/view";
 import type { BgmRelated } from "./related";
 
@@ -32,8 +32,13 @@ function row(r: BgmRelated, arrow = ""): ViewRow {
   };
 }
 
+// 每组最多几行 (#2271): 长寿番 (柯南) 关联几百部, 超协议列表上限 (MAX_VIEW_LIST) 或整页节点上限就报界面不合法
+const GROUP_MAX = Math.min(60, MAX_VIEW_LIST);
+const capped = (rows: ViewRow[], total: number): ViewRow[] =>
+  total <= GROUP_MAX ? rows : [...rows.slice(0, GROUP_MAX - 1), { id: "more", title: `还有 ${total - GROUP_MAX + 1} 部没列出`, subtitle: "去 bgm.tv 条目页看全部关联", value: "", dim: true }];
+
 /** 分组: 每个条目只进一组 (系列线优先, 再按 GROUPS 顺序, 都不是进 "其他"); 组内保持传入顺序。 */
-export function graphGroups(list: BgmRelated[]): { title: string; rows: ViewRow[] }[] {
+export function graphGroups(list: BgmRelated[]): { title: string; rows: ViewRow[]; total: number }[] {
   const left = [...list];
   const take = (has: (r: BgmRelated) => boolean) => {
     const got = left.filter(has);
@@ -42,16 +47,17 @@ export function graphGroups(list: BgmRelated[]): { title: string; rows: ViewRow[
   };
   const before = take((r) => BEFORE.includes(r.relation));
   const after = take((r) => AFTER.includes(r.relation));
-  const out: { title: string; rows: ViewRow[] }[] = [];
+  const out: { title: string; rows: ViewRow[]; total: number }[] = [];
   if (before.length || after.length) {
     const self: ViewRow = { id: "self", title: "本作", subtitle: "你正在看的这部", value: "", dim: true };
-    out.push({ title: "系列", rows: [...before.map((r) => row(r, "↑ ")), self, ...after.map((r) => row(r, "↓ "))] });
+    const rows = [...before.map((r) => row(r, "↑ ")), self, ...after.map((r) => row(r, "↓ "))];
+    out.push({ title: "系列", rows: capped(rows, rows.length), total: before.length + after.length });
   }
   for (const g of GROUPS) {
     const got = take(g.has);
-    if (got.length) out.push({ title: g.title, rows: got.map((r) => row(r)) });
+    if (got.length) out.push({ title: g.title, rows: capped(got.map((r) => row(r)), got.length), total: got.length });
   }
-  if (left.length) out.push({ title: OTHER, rows: left.map((r) => row(r)) });
+  if (left.length) out.push({ title: OTHER, rows: capped(left.map((r) => row(r)), left.length), total: left.length });
   return out;
 }
 
@@ -59,7 +65,6 @@ export function graphGroups(list: BgmRelated[]): { title: string; rows: ViewRow[
 export function graphNodes(list: BgmRelated[]): ViewNode[] {
   const groups = graphGroups(list);
   if (!groups.length) return [];
-  const count = (g: { title: string; rows: ViewRow[] }) => g.rows.filter((r) => r.id !== "self").length;
-  const summary = groups.map((g) => `${g.title} ${count(g)}`).join(" · ");
-  return [ui.section("关系图谱", groups.map((g) => ui.group(g.title, [ui.list(g.rows)], { count: `${count(g)} 部` })), { fold: true, summary })];
+  const summary = groups.map((g) => `${g.title} ${g.total}`).join(" · ");
+  return [ui.section("关系图谱", groups.map((g) => ui.group(g.title, [ui.list(g.rows)], { count: `${g.total} 部` })), { fold: true, summary })];
 }

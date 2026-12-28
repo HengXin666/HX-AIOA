@@ -427,7 +427,7 @@ function selfTest(theme, ctx, files) {
     ["安卓字段缺了", (t) => (t.android.fields.info = null), "AioaColors 没有字段 null"],
     ["端内另写色板", (t, f) => f.set(`${KIT}/Material.kt`, "object Graphite { }"), "Graphite 只能由 design/theme.json 生成"],
     ["AIOA 主题写进 HX-UI-KT", (t, f) => f.set(`${KIT}/Kit.kt`, "val skin = AioaSkin"), "HX-UI-KT 只认 HX-UI"],
-    ["HX-UI 不是 HX-UI-KT 认的版本", withHx((hx) => { hx.lock.version = "2.28.0"; hx.tokens.version = "2.28.0"; hx.webPkg.dependencies["@hx/ui"] = "x/v2.28.0/x.tgz"; }), "HX-UI-KT 只认 HX-UI 2.27.0"],
+    ["HX-UI 不是 HX-UI-KT 认的版本", withHx((hx) => { hx.lock.version = "2.30.0"; hx.tokens.version = "2.30.0"; hx.webPkg.dependencies["@hx/ui"] = "x/v2.30.0/x.tgz"; }), "HX-UI-KT 只认 HX-UI 2.29.0"],
     ["端内另写 tone 表", (t, f) => f.set(`${KIT}/KitTypes.kt`, "enum class KitTone { Default }"), "KitTone 只能由 design/theme.json 生成"],
     ["锁定的不是语义令牌", (t) => t.locked.tokens.push("succes"), "locked 里的 succes 不是语义令牌"],
     ["契约文档过期", (t, f) => f.set(P.doc, ""), "docs/api/theme.md 不是最新"],

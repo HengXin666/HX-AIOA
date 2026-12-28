@@ -1,0 +1,86 @@
+Modifying server/src/cloud-agent/bridge-watch.ts (+6 -3)
+@@ 新 114-120 · 旧 114-120 @@ export const bridgeWatching = (store: WatchStore<BridgeWatch>, gateway: string,
+ 114 |  * 首条之后的回调 (#756): 叫醒这一回合的盯梢马上取会话接上卡, final 时取完就停; 没在盯 (pre 或已停) 返回 false。
+ 115 |  * hxoad 盯着的 (#1407) 当场取一轮; hxoad 自己的回调 (有变化 / 安静) 说明它还在盯, 兜底顺延到此刻后 31 分钟 (#1974), 网关的回调不挪兜底;
+ 116 |  * via 是 hxoad 的不算网关逐条回调; lost 是 hxoad 不盯了, 回到轮询马上取。
+.... -  * list 是回调带来的会话 (#1427): 当场这一轮就用它, 不再出网取。
+ 117 +  * list 是回调带来的会话 (#1427): 当场这一轮就用它, 不再出网取; 冷行 (回收后还没重建) 也当场用它重建 (#23111)。
+ 118 |  */
+ 119 | export async function nudgeBridge(store: WatchStore<BridgeWatch>, ctx: PluginContext, gateway: string, mid: string, final: boolean, now = Date.now(), opt: { svc?: Svc; via?: string; lost?: boolean; list?: CloudMessage[] } = {}): Promise<boolean> {
+ 120 |   const was = store.list().find((x) => x.id === idOf(gateway, mid));
+@@ 新 123-130 · 旧 123-129 @@ export async function nudgeBridge(store: WatchStore<BridgeWatch>, ctx: PluginCon
+ 123 |   const alive = opt.via === "hxoad" && !opt.lost && !!was.vps;
+ 124 |   const w = opt.lost ? polled : alive ? { ...was, vpsUntil: now + CTX_BRIDGE_TIMEOUT_MS } : was;
+ 125 |   const row: BridgeWatch = { ...w, ...(opt.via === "hxoad" ? {} : { push: true }), ...(final ? { final: true } : {}), tries: 0, ...(w.done ? {} : { poll: now }) };
+.... -   if (row.vps && opt.svc) await stepBridge(opt.list ? withList(opt.svc, opt.list) : opt.svc, store, ctx.core() as Core, row, now);
+ 126 +   // 冷行碰上 hxoad 带来的会话 (#23111): 当场用它重建并重交, 不另起一次闹钟去取
+ 127 +   if ((row.vps || (row.cold && opt.list)) && opt.svc) await stepBridge(opt.list ? withList(opt.svc, opt.list) : opt.svc, store, ctx.core() as Core, row, now);
+ 128 |   else store.put({ ...row, next: w.done ? w.next : now, ...(w.done ? {} : { kick: true }) });
+ 129 |   await rearm(store, ctx, TIMER_BRIDGE);
+ 130 |   return true;
+@@ 新 439-447 · 旧 438-444 @@ export function bridgeSeed(rows: Bridge[], origin: (gateway: string, mid: string
+ 439 |     if (!o) continue;
+ 440 |     if (b.state === "watching") {
+ 441 |       const seen = Math.max(b.done, out.get(id)?.seen ?? 0);
+.... -       out.set(id, { ...o, id, gid: b.gid, gateway: b.gateway, mid, cur: "", seen, tries: 0, errors: 0, cold: true, poll: now, next: now });
+ 442 +       // 逐条回调的网关 (#23111): 回调 (hxoad 的带着会话) 会叫醒并就地重建, 冷行只留最近回音后 5 分钟的兜底, 不再每次冷唤醒都马上取
+ 443 +       const at = o.push ? Math.max(now, seen + BRIDGE_PUSH_POLL_MS) : now;
+ 444 +       out.set(id, { ...o, id, gid: b.gid, gateway: b.gateway, mid, cur: "", seen, tries: 0, errors: 0, cold: true, poll: at, next: at });
+ 445 |       continue;
+ 446 |     }
+ 447 |     const seen = Math.max(b.at, b.done);
+
+Adding server/test/bridge-cold-23111.test.ts (+18 -0)
+@@ 新 1-18 @@
+   1 + import { test } from "node:test";
+   2 + import assert from "node:assert/strict";
+   3 + import { BRIDGE_PUSH_POLL_MS, bridgeSeed } from "../src/cloud-agent/bridge-watch";
+   4 + 
+   5 + const NOW = 1_800_000_000_000;
+   6 + const row = (x: Record<string, unknown>) => ({ gid: "g1", seq: 1, room: "r1", gateway: "gw", mid: "m1", state: "watching", reason: "", at: NOW - 60_000, done: 0, turn: "m1", ...x }) as never;
+   7 + 
+   8 + test("#23111 冷行: 逐条回调的网关只留最近回音后 5 分钟兜底, 不再每次冷唤醒马上取; 旧网关照旧马上取", () => {
+   9 +   const push = () => ({ uid: "u", agentId: "a1", push: true });
+  10 +   const [recent] = bridgeSeed([row({ done: NOW - 30_000 })], push, NOW);
+  11 +   assert.equal(recent!.cold, true);
+  12 +   assert.equal(recent!.next, NOW - 30_000 + BRIDGE_PUSH_POLL_MS, "最近 30 秒有回音: 回调会来叫醒, 兜底在回音后 5 分钟");
+  13 +   assert.equal(recent!.poll, recent!.next);
+  14 +   const [stale] = bridgeSeed([row({ done: NOW - 10 * 60_000 })], push, NOW);
+  15 +   assert.equal(stale!.next, NOW, "安静超过 5 分钟: 马上取 (同改前), 一直回收也饿不着");
+  16 +   const [old] = bridgeSeed([row({ done: NOW - 30_000 })], () => ({ uid: "u", agentId: "a1" }), NOW);
+  17 +   assert.equal(old!.next, NOW, "旧网关只能取: 同改前马上取");
+  18 + });
+
+Modifying server/test/bridge-vps-1407.test.ts (+25 -0)
+@@ 新 351-381 · 旧 351-356 @@ test("#1974 兜底按 hxoad 最后回音顺延: 20 分钟时回调一次, 31 分
+ 351 |   assert.equal(env.fires, 1);
+ 352 | });
+ 353 | 
+ 354 + test("#23111 冷行接回 hxoad 带会话的回调: 当场重建并重交, 不起闹钟, 不出网取", async () => {
+ 355 +   const env = fresh();
+ 356 +   const { a, hark } = await begin(env, onC1);
+ 357 +   const T0 = Date.now();
+ 358 +   await pre(a, T0 + 100);
+ 359 +   add(env, "m1", "user", { text: "转发" });
+ 360 +   add(env, "r1", "assistant", { text: "段0" });
+ 361 +   const T1 = T0 + 30_000;
+ 362 +   await a.hook(T1);
+ 363 +   const b = instance(env, onC1);
+ 364 +   add(env, "r2", "assistant", { text: "段1" });
+ 365 +   const T2 = T1 + 5 * 60_000;
+ 366 +   const fetched = env.fetched;
+ 367 +   const fires = env.fires;
+ 368 +   await b.post(T2, { messages: env.raw });
+ 369 +   const w = b.store.list()[0]!;
+ 370 +   assert.equal(w.cold, undefined, "冷行当场重建");
+ 371 +   assert.equal(w.vps, "c1", "重交给 hxoad");
+ 372 +   assert.equal(env.handed.length, 2);
+ 373 +   assert.deepEqual(texts(cardOf((await cards(b, hark))[0])), ["段0", "段1"], "用带来的会话接上");
+ 374 +   assert.equal(env.fetched, fetched, "不出网取会话");
+ 375 +   assert.equal(env.fires, fires);
+ 376 +   assert.equal(w.next, T2 + CTX_BRIDGE_TIMEOUT_MS, "只留兜底");
+ 377 + });
+ 378 + 
+ 379 | test("#1974 冷行接回 hxoad: 回收后 hxoad 回调叫醒一次重建卡并重交, 之后的回调当场接, 只留 31 分钟兜底; hxoad 离线照旧 60 秒轮询", async () => {
+ 380 |   for (const online of [true, false]) {
+ 381 |     const env = fresh();

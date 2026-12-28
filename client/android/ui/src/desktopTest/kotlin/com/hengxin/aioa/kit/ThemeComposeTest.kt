@@ -66,7 +66,7 @@ class ThemeComposeTest {
             assertEquals(listOf(hx.background, hx.card, hx.mutedForeground, hx.destructive), listOf(c.background, c.surface, c.textSecondary, c.danger))
             assertEquals(if (dark) Minimal.dark.background else Minimal.light.background, aioaTokensOf(Appearance(dark = dark)).colors.background)
         }
-        assertEquals("2.27.0", HxUi.VERSION)
+        assertEquals("2.29.0", HxUi.VERSION)
     }
 
     @Test
