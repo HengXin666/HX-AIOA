@@ -50,6 +50,7 @@ import { CTX_POLL_ROUTES } from "../polls";
 import { CTX_EDIT_ROUTES } from "../edit";
 import { CTX_MSG_PIN_ROUTES } from "../msg-pin/api";
 import { CTX_CONTEXT_ROUTES } from "../context/api";
+import { CTX_SCOPED_FILE_ROUTES } from "../space/api";
 import { CTX_TOPIC_ROUTES } from "../topic/api";
 import { RouteTable, compilePath } from "../route-table";
 
@@ -122,7 +123,7 @@ const ROUTES: CtxRoute[] = [
   r(GET, PATH_CTX_HANDOFF, "workspace.handoff", handoffGet),
   r(GET, PATH_CTX_KB, "read.kb", kbSearch),
   r(PUT, PATH_CTX_HANDOFF, "workspace.handoff-set", handoffPut),
-  ...[...CTX_REACTION_ROUTES, ...CTX_FILE_ROUTES, ...CTX_EDIT_ROUTES, ...CTX_MSG_PIN_ROUTES, ...CTX_CONTEXT_ROUTES, ...CTX_POLL_ROUTES].map((x) => r(x.method, x.path, x.op, x.run)),
+  ...[...CTX_REACTION_ROUTES, ...CTX_FILE_ROUTES, ...CTX_EDIT_ROUTES, ...CTX_MSG_PIN_ROUTES, ...CTX_CONTEXT_ROUTES, ...CTX_SCOPED_FILE_ROUTES, ...CTX_POLL_ROUTES].map((x) => r(x.method, x.path, x.op, x.run)),
 ];
 const TABLE = new RouteTable(ROUTES);
 /** 外接令牌路由表的 (方法, 路径, op), 单测核对每条都登记了 Agent 能力。 */

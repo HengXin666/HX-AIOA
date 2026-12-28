@@ -64,6 +64,9 @@ async function textOf(core: Core, file: string): Promise<string> {
   return t;
 }
 
+/** 一版的正文 (作用域文件的 context/SKILL.md 读它, #2263)。 */
+export const revText = (core: Core, rec: ContextRevRecord): Promise<string> => textOf(core, rec.file);
+
 const headText = (core: Core, s: Slot) => (s.head ? textOf(core, s.head.file) : Promise.resolve(""));
 
 export const shaOf = (slots: readonly Slot[]) => contextSha(slots.map((s) => ({ level: s.level, rev: s.head?.rev ?? 0, sha: s.head?.sha ?? "" })));
@@ -128,7 +131,7 @@ export async function viewOf(core: Core, room: string, actor: ContextActor): Pro
   return { room, rev: revOf(slots), sha, text, sections, layers, history: history.map(plainRev), ...(last ? { last } : {}), impact: { agents: agents.length, acked, behind: agents.length - acked }, acks };
 }
 
-async function sha256(text: string): Promise<string> {
+export async function sha256(text: string): Promise<string> {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

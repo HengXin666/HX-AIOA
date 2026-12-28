@@ -41,14 +41,14 @@ const ERR_REASON = "改共享上下文要写理由";
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const bad = (text: string) => new ApiFail(400, CODE_BAD_REQUEST, text);
 
-function roomOf(c: ReqCtx): string {
+export function roomOf(c: ReqCtx): string {
   const grp = decodeURIComponent(c.params[0] ?? "");
   if (!grp || !canRead(c.core, c.who, grp)) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_RESOURCE);
   return grp;
 }
 
 /** 账号或接入 key 的身份: 主人与子号按账号, key 记成 key:<id> (与群资料里定时巡群的 keyId 对得上)。 */
-function userActor(c: ReqCtx, grp: string): ContextActor {
+export function userActor(c: ReqCtx, grp: string): ContextActor {
   const who = c.who;
   const role = roleIn(c.core, who, grp);
   if (who.owner || who.member) {
@@ -121,16 +121,16 @@ export const CONTEXT_ROUTES: Route[] = [
 ];
 
 // 外接令牌在群里的身份按颁发人: 主人是群主, 子号看成员表
-function issuerRole(core: Core, uid: string, grp: string): RoomRole | null {
+export function issuerRole(core: Core, uid: string, grp: string): RoomRole | null {
   return uid === core.users.ownerId() ? "owner" : (core.rooms.member(grp, uid)?.role ?? null);
 }
 
-async function ctxWho(c: CtxReq, room: string): Promise<ContextUser> {
+export async function ctxWho(c: CtxReq, room: string): Promise<ContextUser> {
   const src = await ctxSource(c.core, c.grant, room);
   return { id: ctxSourceId(c.grant.id), name: src.name || c.grant.name };
 }
 
-async function seenRoom(c: CtxReq, room: string): Promise<void> {
+export async function seenRoom(c: CtxReq, room: string): Promise<void> {
   const rd = await guardedReader(c);
   if (!room || !rd.sees(room)) throw roomDenied();
 }

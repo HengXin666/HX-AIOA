@@ -10,6 +10,9 @@ export type ContextAckRecord = { who: string; name: string; rev: number; sha: st
 const toRev = (r: RevRow): ContextRevRecord => ({ level: r.level as ContextLevel, scope: r.scope, rev: r.rev, sha: r.sha, file: r.file, by: { id: r.by_id, name: r.by_name }, reason: r.reason, added: r.added, removed: r.removed, at: r.at });
 
 export class ContextStore {
+  // 各层最新一版 (#2263 作用域文件的戳也读它): 只由本 store 写, 同一次唤醒里第一次读后留内存
+  private readonly heads = new Map<string, ContextRevRecord | null>();
+
   constructor(private readonly sql: SqlStorage) {
     sql.exec(
       "CREATE TABLE IF NOT EXISTS ctx_rev (scope TEXT NOT NULL, rev INTEGER NOT NULL, level TEXT NOT NULL, sha TEXT NOT NULL, file TEXT NOT NULL, by_id TEXT NOT NULL, by_name TEXT NOT NULL, reason TEXT NOT NULL, added INTEGER NOT NULL, removed INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (scope, rev)) WITHOUT ROWID",
@@ -19,8 +22,12 @@ export class ContextStore {
 
   /** 这一层的最新一版; 没写过返回 null。 */
   head(scope: string): ContextRevRecord | null {
+    const hit = this.heads.get(scope);
+    if (hit !== undefined) return hit;
     const r = this.sql.exec<RevRow>("SELECT * FROM ctx_rev WHERE scope = ? ORDER BY rev DESC LIMIT 1", scope).toArray()[0];
-    return r ? toRev(r) : null;
+    const rec = r ? toRev(r) : null;
+    this.heads.set(scope, rec);
+    return rec;
   }
 
   get(scope: string, rev: number): ContextRevRecord | null {
@@ -37,6 +44,7 @@ export class ContextStore {
 
   add(r: ContextRevRecord): void {
     this.sql.exec("INSERT INTO ctx_rev (scope, rev, level, sha, file, by_id, by_name, reason, added, removed, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", r.scope, r.rev, r.level, r.sha, r.file, r.by.id, r.by.name, r.reason, r.added, r.removed, r.at);
+    this.heads.set(r.scope, r);
   }
 
   /** 正文文件不被清理: 群文件的引用计数 (refs <= 0 的一天后会被 sweep 删) 记一次, 删群时随群一起删。 */
@@ -57,6 +65,7 @@ export class ContextStore {
   dropChannel(grp: string): void {
     this.sql.exec("DELETE FROM ctx_ack WHERE grp = ?", grp);
     this.sql.exec("DELETE FROM ctx_rev WHERE scope = ?", `room:${grp}`);
+    this.heads.delete(`room:${grp}`);
   }
 }
 
