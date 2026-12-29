@@ -109,7 +109,7 @@ export const AOP_POINTS_MENTION = {
     subjectAt: "uid", reach: REACH_DEPLOY,
     input: { uid: ctx("string"), gateway: ctx("string"), accountId: ctx("string"), projectId: ctx("string"), text: scalar("string"), status: ctx("string") },
     output: { sent: scalar("number") },
-    core: "core:review-or-none (server/src/ctx/grant-points.ts replyArchive, workflow/points.ts reviewArchive)",
+    core: "core:none (server/src/ctx/grant-points.ts replyArchive)",
     issue: "#641",
   },
   // 它在本群做什么 (#779): 结果随 GET /chats/{channel}/ctx 的 card 下发; core 没有, 管进度卡的插件给最新一张未完成的

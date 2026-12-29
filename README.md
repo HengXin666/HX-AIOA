@@ -96,7 +96,6 @@
 | `issue-lint` | issue 冷读格式 |
 | `commit-lint`, `lines` | 提交标题, 单文件 500 行 |
 | `aop`, `kit`, `theme`, `env-doc`, `plugins` | 写死点棘轮, AIOA Kit 两端齐全, 主题令牌, 环境变量文档, 插件清单 |
-| `review-node` | 新开一个评审云 Agent 会话, 评审意见作为 PR 评论回来 |
 
 本地常用检查 (只跑改到的部分, 全量交给 CI):
 
