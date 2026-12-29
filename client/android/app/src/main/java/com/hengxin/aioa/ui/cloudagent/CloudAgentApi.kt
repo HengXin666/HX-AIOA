@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.proto.CaRawLogs
 import android.content.Context
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.proto.ApiPaths
@@ -295,6 +296,12 @@ internal class CloudAgentApi(private val context: Context) {
             pageOf(o, o.optJSONArray(MESSAGES).map(::parseMessage))
         }
     }
+
+    /** 原始记录一页 (#2120 三, 同 Web caRawPage): 只走服务端 (Hub), 回包多 raw (上游原样同序, 去掉密钥类键), 不走直连。 */
+    suspend fun rawPage(t: CaChat, before: String? = null): JSONObject = call(
+        GET, acc(t.gateway, t.accountId, PROJECTS, t.projectId, MESSAGES),
+        query = mapOf("limit" to CA_HISTORY.toString(), CaRawLogs.QUERY to "1") + (before?.let { mapOf(Q_BEFORE to it) } ?: emptyMap()),
+    )
 
     /**
      * 发送 (含运行中插话): 直连网关, 上游 403 换 IP 重试最多 3 次; 直连发出的本机记进行中 ([CaRuns]), 不经 CF 登记;
