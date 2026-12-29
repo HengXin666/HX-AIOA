@@ -302,6 +302,7 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "protocol/src/v1/turn-gate.ts": "agent.turn.gate",
     "protocol/src/v1/binding.ts": "写死: #2169 原话绑定的类型, 路径常量与纯函数 applyBindingEvent (集合只增, 阶段只前进); 是事后核对的事实记录, 给插件改写就失去对账意义",
     "protocol/src/v1/codereview-diff.ts": "codereview.diff.render",
     "server/src/topic/binding-notify.ts": "notice.emit",
