@@ -131,11 +131,13 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val msgParts = com.hengxin.aioa.ui.pview.rememberMessageParts(model.views, open)
     // 议题 (#833): 群流按切点 ui.chat.topic.stream 排, 展开的收进消息与选择态的起点线跟着变; 流里新版议题卡顺手更新列表计数; 云 Agent 消息版式 (#1835) 换了也重排
     val turnLayout = com.hengxin.aioa.kit.LocalTurnLayout.current
-    LaunchedEffect(gr, roles, agentSids, owners, turnLayout) {
+    // 群流排法 (#2340, 外观 → 群流): 一件事一张卡时分组只问 OneCards.rows, 卡画在锚下面 (below), 议题卡换成变化一行 (body)
+    val chatFlow = LocalChatFlow.current
+    LaunchedEffect(gr, roles, agentSids, owners, turnLayout, chatFlow) {
         // 点开 / 收起群流的框 (#904), 展开收进议题的消息, 开成议题选择态的起点, 都重排一次
         // 进行中的回合卡 (#22166): 对上 ev 行的画在那一行的位置, 还没有 ev 行的画在最后 (liveMerge)
         snapshotFlow { Triple(liveMerge(g.messages.toList(), g.live.of(open)), g.pendingHere(), Triple(gr.threadOpen.keys.toSet(), g.topics.unfoldedIn(open), g.topics.pick?.anchor)) }.collect { (merged, wait, x) ->
-            gr.sync(merged.messages, wait, me, look, System.currentTimeMillis(), x.second, anchor = x.third, tail = merged.tail, layout = turnLayout)
+            gr.sync(merged.messages, wait, me, look, System.currentTimeMillis(), x.second, anchor = x.third, tail = merged.tail, layout = turnLayout, flow = chatFlow)
             gr.topicSlots.values.forEach { s -> s.topic?.takeIf { !s.end }?.let(g.topics::upsert) }
         }
     }
@@ -247,16 +249,19 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         topicActions = tp::actions,
         onFaceLong = { who -> gr.source.values.lastOrNull { (it.sid ?: it.src) == who.id }?.let { m -> targetOf(meta, members, m)?.let(::mention) } },
         faces = faces,
-        body = { m, fg -> GroupBody(model, open, m, fg, MentionOps.namesOf(m.mentions, candidates, atNames), onBundle = { bundle = m }, parts = msgParts[m.seq], botOf = owners::get) },
+        body = { m, fg -> gr.oneTopics[m.seq]?.let { d -> TopicDeltaRow(d, now, { g.topics.show(open, d.topic.id) }) } ?: GroupBody(model, open, m, fg, MentionOps.namesOf(m.mentions, candidates, atNames), onBundle = { bundle = m }, parts = msgParts[m.seq], botOf = owners::get) },
         below = { m ->
-            val delivery = m.mine && m.deleted == null && m.seq > 0 && com.hengxin.aioa.proto.MentionDeliveries.tracked(m.mentions).isNotEmpty()
+            // 一件事一张卡 (#2340): 锚下面画卡, 取代投递状态行 (投递状态收进卡的过程)
+            val one = gr.oneCards[m.seq]
+            val delivery = one == null && m.mine && m.deleted == null && m.seq > 0 && com.hengxin.aioa.proto.MentionDeliveries.tracked(m.mentions).isNotEmpty()
             // 知识库引用 (#953): 服务端核对过的 data.kb, ok 的议题可点打开, 其余一行 "另有 N 条引用不可见"
             val kb = if (m.deleted == null) com.hengxin.aioa.proto.KbRefs.chips(m.kb) else com.hengxin.aioa.proto.KbChips(emptyList(), 0)
             // 表情反应 (#999, 切点 ui.chat.message.reactions): 点了贴上或取消, 长按看谁贴了
             val rx = if (m.deleted == null) com.hengxin.aioa.proto.Reactions.parse(m.reactions) else emptyList()
-            if (!delivery && kb.empty && rx.isEmpty()) null
+            if (one == null && !delivery && kb.empty && rx.isEmpty()) null
             else ({
                 androidx.compose.foundation.layout.Column(horizontalAlignment = if (m.mine) androidx.compose.ui.Alignment.End else androidx.compose.ui.Alignment.Start) {
+                    if (one != null) OneCardBelow(open, one, gr.oneLatest, g.presence.typingIn(open, now), now, agentFaceOf, { d -> chatWith = d to m.text }) { r -> mention(com.hengxin.aioa.ui.ctx.botTargets(ctxBots).firstOrNull { it.token == r.id } ?: quoteTarget(r.id, r.name, r.id)) }
                     if (delivery) DeliveryLine(open, m.seq) { chatWith = it to m.text }
                     ReactionRow(rx, Me.uid, { e -> GroupReactions.toggle(scope, context, g, m.seq, e) }, { e -> whoFor = m.seq to e })
                     if (!kb.empty) KbRefLine(kb, { k -> if (k.topic > 0) g.topics.show(k.room, k.topic) else if (k.room == open) g.jumpTo(k.seq) else g.openAt(k.room, k.seq) })
@@ -476,25 +481,3 @@ private fun NoticeBar(group: String, notice: String) {
         Icon(if (open) "chevron-up" else "chevron-down", c.textSecondary, 14.dp)
     }
 }
-
-/** 群成员 (@ 候选与资料卡要认得全群, #139): 群资料版本变了 (有人进出, 改身份, 改头像) 重拉, 按页拉完, 第一页走 ETag; 群聊与议题内页共用。 */
-@Composable
-internal fun rememberRoomMembers(group: String, meta: ChatMeta?): List<RoomMember> {
-    val context = LocalContext.current
-    val members by produceState(emptyList<RoomMember>(), group, meta?.shared, meta?.updated) {
-        if (meta?.shared == true) {
-            val api = RoomApi(context)
-            val all = mutableListOf<RoomMember>()
-            var cursor: String? = null
-            for (i in 0 until MENTION_PAGES) {
-                val p = api.page(group, cursor = cursor).getOrNull() ?: break
-                all += p.members
-                value = all.distinctBy { it.id }
-                cursor = p.next ?: break
-            }
-        }
-    }
-    return members
-}
-
-private const val MENTION_PAGES = 20
