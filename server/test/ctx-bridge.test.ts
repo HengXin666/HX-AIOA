@@ -196,8 +196,7 @@ test("桥接工作状态 (协议): ctxBridgeWork 与状态行拼法", () => {
   assert.equal(ctxBridgeWork([{ state: "failed", at: now - 9000, done: now - 1000, reason: "r" }, f(now - 100)], now)!.work.state, "working", "有在干的以工作中为准");
   const w = (done: number) => ({ state: "watching" as const, at: now - CTX_BRIDGE_TIMEOUT_MS * 2, done, reason: "" });
   assert.deepEqual(ctxBridgeWork([w(now - 1000)], now), { work: { state: "working", turn: "replying" }, until: now - 1000 + CTX_BRIDGE_TIMEOUT_MS + CTX_WORK_SHOW_MS }, "盯梢中是回复中, 没有截止");
-  assert.equal(ctxBridgeWork([w(now - CTX_BRIDGE_TIMEOUT_MS - 1)], now)!.work.turn, "offline", "盯梢 31 分钟没新段也是掉线 (#2350 同一判据)");
-  assert.equal(ctxBridgeWork([w(now - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS)], now), null, "掉线只留 2 分钟");
+  assert.deepEqual([ctxBridgeWork([w(now - CTX_BRIDGE_TIMEOUT_MS - 1)], now)!.work.turn, ctxBridgeWork([w(now - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS)], now)], ["offline", null], "盯梢 31 分钟没新段也是掉线, 只留 2 分钟 (#2350)");
   assert.equal(ctxBridgeWork([w(now - 1000), f(now - 100)], now)!.work.due, now - 100 + CTX_BRIDGE_TIMEOUT_MS, "盯梢中又被 @ (插话): 截止按等回调的那次");
   const bots = [{ name: "Hark", work: { state: "working" as const, due: now + 1 } }, { name: "小明的助手" }, { name: "读报", work: { state: "failed" as const, reason: "它回复出错" } }];
   assert.deepEqual(agentWorkParts(bots, now), ["读报 出错: 它回复出错", "Hark, 小明的助手 工作中"], "没有 work 的读写模式 Agent 也写工作中");
