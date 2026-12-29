@@ -1,4 +1,4 @@
-import { CHAT_SYNC_FACES, MEMBERS_MAX_LIMIT, PATH_CHAT_MEMBERS, PATH_SENDER, PATH_SENDERS, PATH_USER_FACES, QUERY_CURSOR, QUERY_IDS, QUERY_LIMIT, USER_FACES_MAX, USER_SOURCE_PREFIX, type RoomMembers, type SenderMeta, type SenderPatch, type UserFaces } from "@hx-aioa/protocol";
+import { CHAT_SYNC_AVATARS, CHAT_SYNC_FACES, MEMBERS_MAX_LIMIT, PATH_CHAT_MEMBERS, PATH_SENDER, PATH_SENDERS, PATH_USER_FACES, QUERY_CURSOR, QUERY_IDS, QUERY_LIMIT, USER_FACES_MAX, USER_SOURCE_PREFIX, type RoomMembers, type SenderMeta, type SenderPatch, type UserFaces } from "@hx-aioa/protocol";
 import { api, authChanged, currentUser, fill } from "./auth";
 import type { Message } from "./chats";
 import { Emitter } from "./emitter";
@@ -29,7 +29,8 @@ class Faces {
       else this.start();
     });
     const offFrames = link.frames.on((f) => {
-      if (f.t === "chat_sync" && f.topic === "senders") void this.loadSenders();
+      // 头像统一 (#2123): 换了头像或默认包, 发送者的 shown 跟着换
+      if (f.t === "chat_sync" && (f.topic === "senders" || f.topic === CHAT_SYNC_AVATARS)) void this.loadSenders();
       if (f.t === "chat_sync" && f.topic === CHAT_SYNC_FACES) this.learn(f.faces as Record<string, string> | undefined);
     });
     if (currentUser()) this.start();

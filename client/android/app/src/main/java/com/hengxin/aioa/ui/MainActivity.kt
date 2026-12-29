@@ -111,7 +111,7 @@ class MainActivity : ComponentActivity() {
                 SystemBars(appearance.dark)
                 AioaMaterial(appearance.dark) {
                     // 文本里的链接 (Markdown 等) 也进内置浏览器; 选图 (#535) 根上挂一次
-                    ImagePickerRoot { CompositionLocalProvider(LocalUriHandler provides uriHandler) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) {
+                    ImagePickerRoot { com.hengxin.aioa.ui.settings.AvatarLocals { CompositionLocalProvider(LocalUriHandler provides uriHandler) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) {
                         if (!chat.configured) {
                             // 首次配置保存后进入主界面; 之后的修改都在 "我的" 里
                             SettingsScreen(settings, joinCode) {
@@ -124,13 +124,15 @@ class MainActivity : ComponentActivity() {
                                 AppearanceStore.save(this@MainActivity, next)
                             })
                         }
+                        // 换头像弹层 (#2123): 设置 → 头像, 群资料长按, 接哪个账号, 云 Agent 账号资料都经 AvatarPick.open 开它
+                        if (chat.configured) com.hengxin.aioa.ui.settings.AvatarPickHost()
                         LaunchedEffect(chat.configured, chat.online) { if (chat.configured && chat.online) guide = guide.onOnline() }
                         if (guide.open && chat.configured && notes == null) PushGuideHost(actions, ::closeGuide)
                         val ready by AutoUpdate.ready.collectAsState()
                         notes?.let { NotesSheet(it, ::closeNotes) } ?: ready?.let { r ->
                             ReadySheet(r, { AutoUpdate.install(this@MainActivity) }, AutoUpdate::dismiss)
                         }
-                    } } }
+                    } } } }
                 }
             } } }
         }

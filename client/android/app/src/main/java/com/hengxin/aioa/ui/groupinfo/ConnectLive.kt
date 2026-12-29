@@ -120,7 +120,7 @@ internal fun ConnectLive(grant: ConnectGrantState, refresh: suspend () -> Connec
     }
     val steps = ConnectProgress.steps(g, replies = replies, status = status, joinedAt = joinedAt)
     val quota = target.accountId?.let { id -> if (queue.entries.containsKey(id)) queue.entries[id]?.q.chip() else ConnectQuota.LOADING } ?: ConnectQuota.MISSING
-    val data = ConnectLiveData(account?.label ?: pick?.label ?: target.agentId, target.accountId ?: target.agentId, pick?.accountEmail, steps, g.created, quota)
+    val data = ConnectLiveData(account?.label ?: pick?.label ?: target.agentId, target.accountId ?: target.agentId, pick?.accountEmail, steps, g.created, quota, target.gateway)
     ConnectLiveView(data, now, { onOpen(ConnectWs.path(target.copy(projectId = session ?: target.projectId))) }, modifier) { m ->
         val a = account
         when {

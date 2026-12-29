@@ -1,7 +1,8 @@
 import { cloudQuotaOf, type CloudAccount, type CloudAccountQuota, type CloudAgentGroup, type DispatchFailKind } from "@hx-aioa/protocol";
-import { Copy, Dices, FolderInput, FolderPlus, IdCard, MessageSquare, Pencil, Pin, PinOff, RefreshCw, Shuffle } from "lucide-react";
+import { Copy, FolderInput, ImagePlus, FolderPlus, IdCard, MessageSquare, Pencil, Pin, PinOff, RefreshCw, Shuffle } from "lucide-react";
 import { copyText, type KitMenuItem } from "../kit/KitMenu";
-import { AVATARS, AccountAvatar, type AvatarMood, setAvatarIndex } from "./Avatar";
+import { AccountAvatar, type AvatarMood } from "./Avatar";
+import { faceShown } from "../../core/avatar-state-model";
 import { KIT_AVATAR_PX, KitEntityHead, KIT_ENTITY_FACE, KitLoading } from "../kit";
 import { quotaState, TXT_QUOTA_MISSING } from "./Quota";
 import { StatusPill } from "./Status";
@@ -18,6 +19,8 @@ export type AccountActions = {
   pin: (a: CloudAccount, pinned: boolean) => void;
   refreshQuota: (a: CloudAccount) => void;
   rotateIp: (a: CloudAccount) => void;
+  // 开换头像窗口 (ui/people/AvatarPickDialog.tsx, #2123)
+  face: (a: CloudAccount) => void;
   // 从账号菜单新建时带上账号: 建好把它移进去; parent 是建在哪个分组下 (#906)
   addGroup: (a?: CloudAccount, parent?: CloudAgentGroup) => void;
   // 把分组移到另一个分组下, null 移到一级 (#906)
@@ -58,7 +61,8 @@ export function accountMenu(a: CloudAccount, groups: CloudAgentGroup[], act: Acc
     "sep",
     ...accountEditItems(a.groupId, groups, { rename: () => act.rename(a), move: (g) => act.move(a, g), addGroup: () => act.addGroup(a) }),
     { label: a.pinned ? "取消置顶" : "置顶", icon: a.pinned ? PinOff : Pin, onSelect: () => act.pin(a, !a.pinned) },
-    { label: "随机换个头像", icon: Dices, onSelect: () => setAvatarIndex(a.id, Math.floor(Math.random() * AVATARS.length)) },
+    // 换头像窗口 (#2123): 与群资料, 接哪个账号, 设置 → 头像 同一个
+    { label: "更换头像", icon: ImagePlus, onSelect: () => act.face(a) },
   ];
 }
 
@@ -93,7 +97,7 @@ export function AccountPeek({
   return (
     <div className="flex w-72 flex-col gap-3">
       <KitEntityHead
-        avatar={<AccountAvatar accountId={a.id} mood={mood} size={KIT_AVATAR_PX[KIT_ENTITY_FACE.card]} />}
+        avatar={<AccountAvatar accountId={a.id} shown={faceShown(a)} mood={mood} size={KIT_AVATAR_PX[KIT_ENTITY_FACE.card]} />}
         name={a.name || a.email}
         sub={a.email && a.name !== a.email ? a.email : groupName}
         tags={<StatusPill tone={statusTone(a.status)}>{a.status}</StatusPill>}

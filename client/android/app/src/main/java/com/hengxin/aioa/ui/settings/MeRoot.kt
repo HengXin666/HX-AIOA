@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.PowerManager
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -116,6 +117,8 @@ fun MeRoot(summary: MeSummary, selected: SettingsPage?, open: (SettingsPage) -> 
         }
         SettingsGroup("外观与关于") {
             PageRow(SettingsPage.APPEARANCE, "壁纸与样式", selected, open)
+            // 头像 (#2123, 同 Web 设置 → 头像): 头像包, 没设头像时, 谁在用; 放在外观旁
+            PageRow(SettingsPage.AVATARS, avatarsSummary(AvatarStore.state.collectAsState().value), selected, open)
             PageRow(SettingsPage.UPDATE, version, selected, open)
             PageRow(SettingsPage.ABOUT, "", selected, open)
         }

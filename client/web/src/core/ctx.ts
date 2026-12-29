@@ -2,6 +2,7 @@ import {
   PATH_CTX_GRANT_REPLACE,
   type CtxReplaced,
   type ReplaceReq,
+  CHAT_SYNC_AVATARS,
   CTX_MENTION_PREFIX,
   CTX_BOTS_FRAME,
   CTX_REACH_FRAME,
@@ -286,7 +287,8 @@ class CtxStore {
       // 有 Agent 刚接入 (#534): 新服务端随后推 ctx_bots (#1913), 等一小会没推来 (旧服务端) 再重读这个群的在读
       if (f.t === "agent_joined" && typeof f.channel === "string") return this.joined(f.channel);
       // 定时巡群的头像是发送者头像 (#711): 换了就重读各群在读, face 跟着换
-      if (f.t === "chat_sync" && f.topic === "senders") {
+      // 头像统一 (#2123): 任何对象换了头像 / 默认包, 服务端推 avatars, 在读里的 face.shown 跟着换
+      if (f.t === "chat_sync" && (f.topic === "senders" || f.topic === CHAT_SYNC_AVATARS)) {
         this.rooms.clear();
         return this.set({});
       }

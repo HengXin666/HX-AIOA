@@ -66,6 +66,11 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
         when (topic) {
             TOPIC_FAVORITES -> refreshFavorites()
             Senders.TOPIC -> refreshSenders()
+            // 头像统一 (#2123): 有人改了头像 / 包 / 默认, 发送者与 avatar-state 都重取 (接入 Agent 的随群资料与在读名单的推送来)
+            com.hengxin.aioa.proto.AvatarModel.TOPIC -> {
+                refreshSenders()
+                scope.launch { com.hengxin.aioa.ui.settings.AvatarStore.onSync(context) }
+            }
             // 换头像 (#468): 记下的头像由 :link 进程改, 开着的群随同时推来的群资料重拉成员
             com.hengxin.aioa.proto.FaceFill.TOPIC -> Unit
             else -> chat?.let(::parseChat)?.let(::applyChat) ?: refreshChats()

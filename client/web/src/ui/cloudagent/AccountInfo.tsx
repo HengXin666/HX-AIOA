@@ -1,10 +1,9 @@
 import type { CloudAccount, CloudAccountQuota, CloudProxy, CloudRun } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Dices, Pencil, RefreshCw, Shuffle } from "lucide-react";
-import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
+import { Pencil, RefreshCw, Shuffle } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import * as ca from "../../core/cloud-agent";
-import { AVATARS, AvatarImage, setAvatarIndex, useAvatarIndex } from "./Avatar";
+import { AccountAvatar } from "./Avatar";
 import { AccountQuota } from "./Quota";
 import { RunStatus, StatusPill } from "./Status";
 import { statusTone, when } from "./util";
@@ -37,6 +36,7 @@ export function AccountInfo({
   onRotate,
   runs,
   onOpenRun,
+  onFace,
 }: {
   gateway: string;
   account: CloudAccount;
@@ -48,6 +48,8 @@ export function AccountInfo({
   onRotate: () => Promise<void>;
   runs: CloudRun[];
   onOpenRun: (r: CloudRun) => void;
+  // 点头像开换头像窗口 (ui/people/AvatarPickDialog.tsx, #2123)
+  onFace: () => void;
 }) {
   const [proxy, setProxy] = useState<CloudProxy | null | undefined>(undefined);
   const [rotating, setRotating] = useState(false);
@@ -60,45 +62,18 @@ export function AccountInfo({
     await onRotate();
     setRotating(false);
   };
-  const avatar = useAvatarIndex(account.id);
-  const [picking, setPicking] = useState(false);
   const mine = runs.filter((r) => r.accountId === account.id).slice(0, 5);
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
       <div className="flex flex-col gap-3 rounded-xl border border-border/70 bg-card/60 p-3">
         <KitEntityHead
           avatar={
-            <Popover open={picking} onOpenChange={setPicking}>
-              <PopoverTrigger asChild>
-                <button type="button" title="点一下换头像" className="group/av relative rounded-full transition-transform hover:scale-105">
-                  <AvatarImage index={avatar} size={KIT_AVATAR_PX[KIT_ENTITY_FACE.card]} />
-                  <span className="absolute -bottom-0.5 -right-0.5 flex size-5 items-center justify-center rounded-full border border-border bg-background text-muted-foreground opacity-0 shadow-sm transition-opacity group-hover/av:opacity-100 [&_svg]:size-3">
-                    <Pencil />
-                  </span>
-                </button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-auto p-2">
-                <div className="mb-2 flex items-center justify-between px-1 text-xs text-muted-foreground">
-                  <span>换个头像 (只存在本机)</span>
-                  <Button size="icon-xs" variant="ghost" aria-label="随机一个" title="随机一个" onClick={() => setAvatarIndex(account.id, Math.floor(Math.random() * AVATARS.length))}>
-                    <Dices />
-                  </Button>
-                </div>
-                <div className="grid grid-cols-4 gap-2">
-                  {AVATARS.map((_, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      aria-label={`头像 ${i + 1}`}
-                      onClick={() => (setAvatarIndex(account.id, i), setPicking(false))}
-                      className={`rounded-full p-0.5 transition-transform hover:scale-110 ${i === avatar ? "ring-2 ring-primary" : ""}`}
-                    >
-                      <AvatarImage index={i} size={44} />
-                    </button>
-                  ))}
-                </div>
-              </PopoverContent>
-            </Popover>
+            <button type="button" title="换头像" aria-label="换头像" onClick={onFace} className="group/av relative rounded-full transition-transform hover:scale-105">
+              <AccountAvatar accountId={account.id} gateway={gateway} size={KIT_AVATAR_PX[KIT_ENTITY_FACE.card]} />
+              <span className="absolute -bottom-0.5 -right-0.5 flex size-5 items-center justify-center rounded-full border border-border bg-background text-muted-foreground opacity-0 shadow-sm transition-opacity group-hover/av:opacity-100 [&_svg]:size-3">
+                <Pencil />
+              </span>
+            </button>
           }
           name={account.name}
           sub={`ID ${account.id}`}

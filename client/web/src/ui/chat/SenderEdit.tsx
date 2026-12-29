@@ -1,9 +1,12 @@
-import { AGENT_NAME_MAX, CTX_MENTION_PREFIX, kindTitle, senderLook, type CtxChatBot, type SenderMeta } from "@hx-aioa/protocol";
+import { AGENT_NAME_MAX, CTX_MENTION_PREFIX, grantHolder, kindTitle, senderLook, type CtxChatBot, type SenderMeta } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { useEffect, useState } from "react";
 import { kitToast } from "../kit/feedback";
 import { useFaces } from "../../app/hooks";
 import { faces } from "../../core/faces";
+import { faceShown, holderOfSource } from "../../core/avatar-state-model";
+import { AvatarPickDialog } from "../people/AvatarPickDialog";
+import { avatarState } from "../../core/avatar-state";
 import { brandOf } from "../../agentgui/brands";
 import { saveFace } from "../../core/face-save";
 import { ctx } from "../../core/ctx";
@@ -22,11 +25,13 @@ const lookOf = (s: SenderMeta) => senderLook({ sid: s.sid, icon: s.icon, image: 
 // 有图, 认得品牌或有来源图形才画; 都没有返回 null, 不分配吉祥物
 export const hasFace = (s: SenderMeta) => {
   const look = lookOf(s);
-  return Boolean(look.image || look.brand || look.kind === "system");
+  const shown = faceShown(s);
+  return Boolean(look.image || look.brand || look.kind === "system" || (shown && Object.keys(shown).length));
 };
 
 // Agent 认不出品牌时 KitAvatar 按 seed (来源 id) 画二次元兜底 (#757)
-const senderFace = (s: SenderMeta): Face => lookFace(lookOf(s));
+// 服务端统一解析的那张 (#2123, SenderMeta.shown) 有就先画
+const senderFace = (s: SenderMeta): Face => lookFace(lookOf(s), undefined, faceShown(s));
 
 export function SenderFace({ s, size }: { s: SenderMeta; size: number }) {
   if (!hasFace(s)) return null;
@@ -42,7 +47,7 @@ export function BotEditDialog({ channel, bot, rename, onClose }: { channel: stri
   useEffect(() => setNaming(Boolean(bot && rename)), [bot, rename]);
   const id = bot ? bot.id.slice(CTX_MENTION_PREFIX.length) : "";
   const unface = () =>
-    void ctx.patchBot(channel, id, { avatar: null }).then(
+    void avatarState.setRef(grantHolder(id), null, { quiet: true }).then(
       () => kitToast.success("头像已恢复默认"),
       (e: unknown) => kitToast.error(errText(e)),
     );
@@ -103,7 +108,7 @@ export function SenderEditDialog({ sid, onClose }: { sid: string | null; onClose
       size="sm"
       footer={
         s?.avatar ? (
-          <Button variant="ghost" disabled={busy} onClick={() => void run(faces.patchSender(s.sid, { avatar: null }), "头像已恢复默认")}>
+          <Button variant="ghost" disabled={busy} onClick={() => void run(avatarState.setRef(holderOfSource(s.sid), null, { quiet: true }), "头像已恢复默认")}>
             头像恢复默认
           </Button>
         ) : undefined
@@ -126,4 +131,23 @@ export function SenderEditDialog({ sid, onClose }: { sid: string | null; onClose
       )}
     </KitOverlay>
   );
+}
+
+/**
+ * 主人给群里的 Agent / 系统发送者 改名与头像 (#2123, 群资料 群里的 Agent 行右键 改名与头像): 打开换头像窗口 (与设置 → 头像, 接哪个账号 同一个件),
+ * 名字在窗口顶上就地改 (同 SenderEditDialog: Agent 只有一个名字, 系统发送者改别名, 留空用默认名); 头像写 avatar-state 的 grant: / src: 那一行。
+ */
+export function SenderFaceDialog({ sid, onClose }: { sid: string | null; onClose: () => void }) {
+  useFaces();
+  const s = sid ? faces.sender(sid) : undefined;
+  useEffect(() => {
+    if (sid && !faces.sender(sid)) void faces.refresh();
+  }, [sid]);
+  const rename = s ? (
+    <div className="flex items-center gap-2 text-sm" data-avatar-rename="">
+      <span className="shrink-0 text-muted-foreground">名字</span>
+      <KitInlineEdit value={s.agent ? s.name : (s.alias ?? "")} placeholder={s.name} label={s.agent ? "名字 (和 Agent 设置里的名字是同一个)" : `名字 (留空用默认名 ${s.name})`} allowEmpty={!s.agent} maxLength={NAME_MAX} onSave={(v) => faces.patchSender(s.sid, { alias: v || null })} />
+    </div>
+  ) : undefined;
+  return <AvatarPickDialog holder={sid ? holderOfSource(sid) : null} name={s ? senderName(s) : undefined} rename={rename} onClose={onClose} />;
 }

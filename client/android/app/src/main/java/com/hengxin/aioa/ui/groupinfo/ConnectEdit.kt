@@ -3,6 +3,7 @@ package com.hengxin.aioa.ui.groupinfo
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -13,14 +14,13 @@ import com.hengxin.aioa.Constants
 import com.hengxin.aioa.config.ConfigStore
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.proto.ConnectTarget
-import com.hengxin.aioa.ui.chat.Avatars
 import com.hengxin.aioa.ui.cloudagent.CaAccountList
-import com.hengxin.aioa.ui.cloudagent.CaFaces
+import com.hengxin.aioa.proto.AvatarModel
+import com.hengxin.aioa.ui.settings.AvatarPick
+import com.hengxin.aioa.ui.settings.AvatarStore
+import com.hengxin.aioa.ui.settings.resetAvatar
 import com.hengxin.aioa.ui.cloudagent.CloudAgentApi
-import com.hengxin.hxui.KitCrop
-import com.hengxin.hxui.KitPickOptions
 import com.hengxin.hxui.kitToast
-import com.hengxin.hxui.rememberKitImagePicker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -29,23 +29,26 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 接入页账号列表的编辑 (#747, 同 Web TargetPick 的 edit): 改名, 移组, 新建分组写进网关后 reload 重读; 头像先上传 (PUT /avatars) 再写账号设置 caFaces。
+ * 接入页账号列表的编辑 (#747, 同 Web TargetPick 的 edit): 改名, 移组, 新建分组写进网关后 reload 重读;
+ * 更换头像开换头像弹层 (#2123, 与设置 → 头像同一个件, 写 avatar-state 的 acct:<网关>/<账号>), 恢复默认删账号那行。
  * lists 是各网关的账号与分组 (接入页读候选时一起读的)。
  */
 @Composable
 internal fun rememberTargetEdit(lists: Map<String, CaAccountList>, reload: () -> Unit): TargetEdit {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    val pick = rememberKitImagePicker()
     val ca = remember { CloudAgentApi(context) }
     fun fire(block: suspend () -> Unit) = scope.launch {
         try { block(); reload() } catch (e: CancellationException) { throw e } catch (e: Exception) { kitToast("没改成: ${e.message ?: e}", error = true) }
     }
-    val faceOf = { t: ConnectTarget, photo: String? -> t.target.accountId?.let { acc -> scope.launch { CaFaces.set(context, acc, photo)?.let { kitToast("没换成: $it", error = true) } } } }
+    LaunchedEffect(Unit) { AvatarStore.ensure(context) }
+    val avatars by AvatarStore.state.collectAsState()
+    val holderOf = { t: ConnectTarget -> t.target.accountId?.let { AvatarModel.acct(t.gateway, it) } }
     return TargetEdit(
         groups = lists.mapValues { (_, l) -> l.groups.map { TargetGroup(it.id, it.name) } },
         groupOf = lists.flatMap { (gw, l) -> l.accounts.map { "$gw/${it.id}" to it.groupId } }.toMap(),
-        faces = CaFaces.map.keys.toSet(),
+        // 自己设过头像的账号 (才出 恢复默认头像); 键是账号 id
+        faces = avatars?.holders.orEmpty().filter { it.kind == AvatarModel.KIND_GATEWAY && it.from.via == AvatarModel.VIA_OWN }.map { it.holder.substringAfter('/') }.toSet(),
         rename = { t, v -> t.target.accountId?.let { acc -> ca.patchAccount(t.gateway, acc, name = v) }; reload() },
         move = { t, g -> t.target.accountId?.let { acc -> fire { ca.patchAccount(t.gateway, acc, groupId = g) } } },
         // 从行上新建: 建好后按名字找到新组, 把这个账号移进去 (同 Web caAddGroupWith)
@@ -54,13 +57,8 @@ internal fun rememberTargetEdit(lists: Map<String, CaAccountList>, reload: () ->
             t?.target?.accountId?.let { acc -> ca.accounts(gw).groups.lastOrNull { it.name == name }?.let { g -> ca.patchAccount(gw, acc, groupId = g.id) } }
             reload()
         },
-        face = { t ->
-            scope.launch {
-                val img = try { pick(KitPickOptions(KitCrop.Avatar, animated = true)).firstOrNull() } catch (e: CancellationException) { throw e } catch (e: Exception) { kitToast("没换成: ${e.message}", error = true); null } ?: return@launch
-                Avatars.upload(context, img.bytes).onSuccess { id -> faceOf(t, id) }.onFailure { kitToast("没换成: ${it.message}", error = true) }
-            }
-        },
-        faceReset = { t -> faceOf(t, null) },
+        face = { t -> holderOf(t)?.let { AvatarPick.open(it, t.label) } },
+        faceReset = { t -> holderOf(t)?.let { h -> scope.launch { resetAvatar(context, h)?.let { kitToast("没恢复: $it", error = true) } } } },
     )
 }
 

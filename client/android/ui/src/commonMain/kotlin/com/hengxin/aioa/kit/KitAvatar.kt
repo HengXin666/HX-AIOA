@@ -2,6 +2,7 @@
 // 认不出品牌的 Agent 没图画按 seed 选的内置二次元头像 (#757, AnimeFace, 切点 ui.avatar.fallback), 人与非账号来源画 FACE_GLYPH (#462), 群与工作区 / 项目 / 域没设画 PlaceKind 的图形 (#457),
 // 系统发送者画琉璃圆 + 来源图形 (#859, 协议 senderLook, 不按来源上色); 与 Web 画得一样; 画什么由必填的 Face 定 (#469)。
 // 看板娘 12 张 (composeResources/drawable/ca_avatar_01..12, 与 Web ui/kit/mascot 同一份) 只给云 Agent 账号形象 (#187) 与截图假头像用;
+// 头像统一 (#2123): 服务端按 avatar.resolve 算好画哪张下发 (AvatarShown), 内置图经 Face.builtin (anime/NN, mascot/NN) 交给这里画, 图 id 由 App 取成 photo; 两端不再各算哈希, 没下发时才走上面的兜底。
 // 没有首字, 别的人形 / 机器人, 灰圆分支, 也不留开关 (npm run check:kit 的头像核对守着)。
 package com.hengxin.aioa.kit
 
@@ -78,6 +79,30 @@ fun MascotAvatar(seed: String, size: Dp, modifier: Modifier = Modifier) {
     Image(mascotPainter(mascotIndex(seed)), seed, modifier.testTag(MASCOT_TAG).size(size).clip(CircleShape), contentScale = ContentScale.Crop)
 }
 
+/** 内置图的测试标记 (服务端下发 builtin)。 */
+const val BUILTIN_TAG = "kit-builtin"
+
+private val BUILTIN_ITEM = Regex("^(anime|mascot)/(\\d{2})$")
+
+/** 内置包的一张 (#2123, 同协议 avatar.ts builtinAsset): dir 是 anime / mascot, index 0 起; anime 有 [ANIME_AVATAR_COUNT] 张, mascot 有 [MASCOT_COUNT] 张。 */
+data class BuiltinAvatar(val dir: String, val index: Int)
+
+/** 内置图文件名 -> 第几张: anime/07 是第 7 张二次元 (anime_avatar_07), mascot/03 是第 3 张看板娘 (ca_avatar_03); 认不出或超出张数给 null。 */
+fun builtinAvatar(item: String): BuiltinAvatar? {
+    val m = BUILTIN_ITEM.matchEntire(item) ?: return null
+    val dir = m.groupValues[1]
+    val index = m.groupValues[2].toInt() - 1
+    val n = if (dir == "anime") ANIME_AVATAR_COUNT else MASCOT_COUNT
+    return if (index in 0 until n) BuiltinAvatar(dir, index) else null
+}
+
+/** 内置图的画笔; 认不出给 null (交回原有兜底)。 */
+@Composable
+fun builtinPainter(item: String): Painter? {
+    val b = builtinAvatar(item) ?: return null
+    return if (b.dir == "anime") animePainter(b.index) else painterResource(MASCOTS[b.index])
+}
+
 /** 群与工作区 / 项目 / 域没设头像时的中性图形 (#457), 与协议 ui-kit.ts PLACE_GLYPH 同值; 不按哈希配吉祥物。 */
 enum class PlaceKind(val glyph: String) { WORKSPACE("building-2"), PROJECT("layers"), DOMAIN("hash"), GROUP("messages-square") }
 
@@ -116,20 +141,23 @@ fun SystemGlyph(glyph: String, size: Dp, modifier: Modifier = Modifier) {
 sealed interface Face {
     val photo: ImageBitmap?
 
+    /** 服务端下发的内置图 (#2123, AvatarShown 的 builtin, 如 anime/07): 没有 photo 时优先画它, 认不出就走原有兜底。 */
+    val builtin: String? get() = null
+
     /** 本站账号的人: photo 是账号头像图, 没设或还在加载时 null, 画人形。 */
     data class Person(override val photo: ImageBitmap?) : Face
 
     /** Agent: 有图画图, 认得品牌画品牌, 否则按 seed 画内置二次元头像 (#757)。 */
-    data class Agent(val brand: AgentBrand?, override val photo: ImageBitmap? = null) : Face
+    data class Agent(val brand: AgentBrand?, override val photo: ImageBitmap? = null, override val builtin: String? = null) : Face
 
     /** 群与工作区 / 项目 / 域: 有图画图, 没设画该类图形。 */
     data class Place(val kind: PlaceKind, override val photo: ImageBitmap? = null) : Face
 
     /** 系统发送者与系统会话 (#859): 主人设的图 > 来源图形 glyph (协议 senderLook 给的 lucide 名), 画在琉璃圆里。 */
-    data class System(val glyph: String, override val photo: ImageBitmap? = null) : Face
+    data class System(val glyph: String, override val photo: ImageBitmap? = null, override val builtin: String? = null) : Face
 
     /** 不是本站账号 (邮件发件人, 云端入口, 认不出的来源): 有图画图, 没有画人形。 */
-    data class Other(override val photo: ImageBitmap? = null) : Face
+    data class Other(override val photo: ImageBitmap? = null, override val builtin: String? = null) : Face
 }
 
 /** 聊天室没给头像画法时 (画廊, 截图): Agent 认品牌 (认不出画二次元头像), 人只能画人形; App 的聊天室由 ChatRoomHandler.avatar 全部接管。 */
@@ -162,7 +190,7 @@ private const val GIF_TAG_SP = 8
 private const val GIF_TAG_BG = 0.85f
 private const val GIF_TAG_LINE = 0.15f
 
-/** 头像: 有图画图, 认得出的 Agent 画品牌, 群与工作区 / 项目 / 域画该类图形, 系统发送者画来源图形, 认不出的 Agent 按 seed 画内置二次元头像 (生成的种子或来源 id, 与 Web 同), 人与非账号来源画中性人形; 一律圆形。play: 动图头像在动 (只给 KitAvatarEdit 入口), 不给画首帧加 GIF 标。 */
+/** 头像: 有图画图, 服务端下发了内置图 (Face.builtin) 画它, 认得出的 Agent 画品牌, 群与工作区 / 项目 / 域画该类图形, 系统发送者画来源图形, 认不出的 Agent 按 seed 画内置二次元头像 (生成的种子或来源 id, 与 Web 同), 人与非账号来源画中性人形; 一律圆形。play: 动图头像在动 (只给 KitAvatarEdit 入口), 不给画首帧加 GIF 标。 */
 @Composable
 fun KitAvatar(seed: String, size: Dp, face: Face, modifier: Modifier = Modifier, play: Boolean = false) {
     // 图晚到 (占位 -> 图) 与换图: crossfade fadeIn 180ms, 不缩放 (motion.md 2 图片加载); 第一次就有图 (缓存命中) 直接画
@@ -187,8 +215,11 @@ private fun PhotoFace(photo: ImageBitmap, seed: String, size: Dp, modifier: Modi
 @Composable
 private fun AvatarBody(seed: String, size: Dp, face: Face, modifier: Modifier, play: Boolean) {
     val photo = face.photo
+    // 服务端下发的内置图 (#2123) 排在真图之后, 品牌与兜底之前
+    val builtin = if (photo == null) face.builtin?.let { builtinPainter(it) } else null
     when {
         photo != null -> PhotoFace(photo, seed, size, modifier, play)
+        builtin != null -> Image(builtin, seed, modifier.testTag(BUILTIN_TAG).size(size).clip(CircleShape), contentScale = ContentScale.Crop)
         face is Face.Agent && face.brand != null -> BrandAvatar(face.brand, size, modifier)
         face is Face.Place -> PlaceGlyph(face.kind, size, modifier = modifier)
         face is Face.System -> SystemGlyph(face.glyph, size, modifier)

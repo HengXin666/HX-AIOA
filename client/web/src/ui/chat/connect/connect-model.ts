@@ -2,6 +2,7 @@ import type { ChatAgent, ConnectProgressIn, CtxGrant, CtxGrantTarget } from "@hx
 import { kindOfFamily, CLOUD_PRODUCT_TITLE, type AgentFace, CTX_PRODUCT_TITLE, pickProducts, type AgentFeatured, type AgentKind, type AgentProduct, type CloudMode } from "@hx-aioa/protocol";
 import { BRANDS, type BrandId } from "../../../agentgui/brands";
 import type { Face } from "../../kit";
+import { faceShown } from "../../../core/avatar-state-model";
 
 // 群里接入 Agent (#534 #571 #586): 顶部 云 Agent | 本地 Agent 两个 tab, 云 Agent 再分用户触发 / 定时巡群; 都先点产品, 再给名称与高级设置 (协议 CONNECT_OPTIONS), 点 生成一句话 才颁发
 export type Family = "local" | "cloud";
@@ -28,7 +29,11 @@ const BRAND_OF: Partial<Record<AgentProduct, BrandId>> = { dsh: "deepseek", chat
 /** tag 上的品牌图标; 兜底的 其他 返回 null。 */
 export const productBrand = (p: AgentProduct): BrandId | null => BRAND_OF[p] ?? (p in BRANDS ? (p as BrandId) : null);
 /** 服务端解析好的接入 Agent 头像 (#711, 切点 agent.face) 画成 KitAvatar: 设的图 > 它生成的头像 (seed, #757) > 产品的品牌 > 按 key (来源 id) 组合的兜底 (同安卓 rememberAgentFace)。 */
-export const agentKitFace = (f: AgentFace | undefined, key?: string): Face => ({ kind: "agent", brand: !f?.seed && f?.product ? (productBrand(f.product) ?? false) : false, photo: f?.avatar, seed: f?.seed ?? key });
+/** 服务端统一解析的那张 (#2123, AgentFace.shown) 有就先画, 群里, @ 候选, 右栏, 网关列表同一张。 */
+export const agentKitFace = (f: AgentFace | undefined, key?: string): Face => {
+  const shown = faceShown(f);
+  return { kind: "agent", brand: !f?.seed && f?.product ? (productBrand(f.product) ?? false) : false, photo: f?.avatar, seed: f?.seed ?? key, ...(shown ? { shown } : {}) };
+};
 
 // 生成过的一句话: ref 是外接令牌 id 或群密钥 keyId, 与服务端 agent_joined 帧对上; 没复制过的关窗或换格时收回
 // target: 服务端已经网关送到时 (#645) 授权的目标 (带对话 projectId), 等待时就地看那个对话 (#647)
