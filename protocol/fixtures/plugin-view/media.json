@@ -1,0 +1,1073 @@
+{
+  "说明": "#2351 富节点样例: view 是插件给的界面 (hero, rating, sheet, posters rail/rows + aux, chips 带数可点, 行 cover/stars, actions block, optimistic); legacy 是宿主对没带 ?vf= 的旧端降级后的样子 (downgradeView); feats 是新端要带的全部能力标记。两端渲染与服务端单测共读。",
+  "feats": [
+    "hero",
+    "rating",
+    "sheet",
+    "rail",
+    "rows",
+    "aux",
+    "chip",
+    "cover",
+    "stars",
+    "block",
+    "optimistic"
+  ],
+  "view": {
+    "v": 1,
+    "title": "富节点样例",
+    "accent": "#ff88ff",
+    "nodes": [
+      {
+        "t": "hero",
+        "key": "head",
+        "title": "葬送的芙莉莲",
+        "cover": "https://lain.bgm.tv/r/400/pic/cover/l/13/c5/400602_ZI8Y9.jpg",
+        "sub": "2023 年 10 月",
+        "facts": [
+          {
+            "label": "连载至",
+            "value": "28"
+          },
+          {
+            "label": "预定全",
+            "value": "28 话"
+          }
+        ],
+        "badges": [
+          {
+            "text": "已完结",
+            "tone": "muted"
+          }
+        ],
+        "rating": {
+          "score": 8.9,
+          "count": 1796,
+          "rank": 617,
+          "mine": 8,
+          "action": {
+            "call": "rate",
+            "label": "打分"
+          }
+        },
+        "actions": [
+          {
+            "call": "status",
+            "label": "已在看",
+            "menu": [
+              {
+                "call": "status",
+                "label": "看过",
+                "args": {
+                  "type": 2
+                }
+              },
+              {
+                "call": "status",
+                "label": "搁置",
+                "args": {
+                  "type": 4
+                }
+              },
+              {
+                "call": "status",
+                "label": "抛弃",
+                "args": {
+                  "type": 5
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "t": "actions",
+        "key": "next",
+        "block": true,
+        "items": [
+          {
+            "call": "watched",
+            "label": "看完第 13 话",
+            "tone": "primary",
+            "args": {
+              "ep": 13
+            },
+            "optimistic": [
+              {
+                "key": "next",
+                "node": {
+                  "t": "actions",
+                  "key": "next",
+                  "block": true,
+                  "items": [
+                    {
+                      "call": "watched",
+                      "label": "看完第 14 话",
+                      "tone": "primary",
+                      "args": {
+                        "ep": 14
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "t": "sheet",
+        "key": "eps-sheet",
+        "label": "选集",
+        "icon": "list-checks",
+        "title": "选集 · 全 12 话",
+        "nodes": [
+          {
+            "t": "grid",
+            "key": "eps",
+            "title": "选集",
+            "items": [
+              {
+                "id": "1",
+                "label": "01",
+                "on": true,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 1 话",
+                  "args": {
+                    "ep": 1
+                  }
+                }
+              },
+              {
+                "id": "2",
+                "label": "02",
+                "on": true,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 2 话",
+                  "args": {
+                    "ep": 2
+                  }
+                }
+              },
+              {
+                "id": "3",
+                "label": "03",
+                "on": true,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 3 话",
+                  "args": {
+                    "ep": 3
+                  }
+                }
+              },
+              {
+                "id": "4",
+                "label": "04",
+                "on": false,
+                "next": true,
+                "action": {
+                  "call": "ep",
+                  "label": "第 4 话",
+                  "args": {
+                    "ep": 4
+                  }
+                }
+              },
+              {
+                "id": "5",
+                "label": "05",
+                "on": false,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 5 话",
+                  "args": {
+                    "ep": 5
+                  }
+                }
+              },
+              {
+                "id": "6",
+                "label": "06",
+                "on": false,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 6 话",
+                  "args": {
+                    "ep": 6
+                  }
+                }
+              },
+              {
+                "id": "7",
+                "label": "07",
+                "on": false,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 7 话",
+                  "args": {
+                    "ep": 7
+                  }
+                }
+              },
+              {
+                "id": "8",
+                "label": "08",
+                "on": false,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 8 话",
+                  "args": {
+                    "ep": 8
+                  }
+                }
+              },
+              {
+                "id": "9",
+                "label": "09",
+                "on": false,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 9 话",
+                  "args": {
+                    "ep": 9
+                  }
+                }
+              },
+              {
+                "id": "10",
+                "label": "10",
+                "on": false,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 10 话",
+                  "args": {
+                    "ep": 10
+                  }
+                }
+              },
+              {
+                "id": "11",
+                "label": "11",
+                "on": false,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 11 话",
+                  "args": {
+                    "ep": 11
+                  }
+                }
+              },
+              {
+                "id": "12",
+                "label": "12",
+                "on": false,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 12 话",
+                  "args": {
+                    "ep": 12
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "t": "chips",
+        "title": "标签",
+        "items": [
+          {
+            "text": "奇幻",
+            "count": 518,
+            "on": true,
+            "action": {
+              "call": "tag",
+              "label": "奇幻",
+              "args": {
+                "tag": "奇幻"
+              }
+            }
+          },
+          {
+            "text": "冒险",
+            "count": 432,
+            "action": {
+              "call": "tag",
+              "label": "冒险",
+              "args": {
+                "tag": "冒险"
+              }
+            }
+          },
+          "治愈"
+        ]
+      },
+      {
+        "t": "section",
+        "title": "继续观看",
+        "nodes": [
+          {
+            "t": "posters",
+            "layout": "rail",
+            "items": [
+              {
+                "id": "400602",
+                "title": "葬送的芙莉莲",
+                "cover": "https://lain.bgm.tv/r/400/pic/cover/l/13/c5/400602_ZI8Y9.jpg",
+                "sub": "看到 13",
+                "quick": {
+                  "call": "watched",
+                  "label": "看完第 14 话",
+                  "args": {
+                    "subject": 400602,
+                    "ep": 14
+                  }
+                }
+              },
+              {
+                "id": "443106",
+                "title": "药屋少女的呢喃",
+                "cover": "https://lain.bgm.tv/r/400/pic/cover/l/7c/f1/443106_b4QP3.jpg",
+                "sub": "看到 3"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "t": "section",
+        "title": "在看",
+        "nodes": [
+          {
+            "t": "posters",
+            "key": "watching",
+            "layout": "rows",
+            "items": [
+              {
+                "id": "443106",
+                "title": "药屋少女的呢喃",
+                "cover": "https://lain.bgm.tv/r/400/pic/cover/l/7c/f1/443106_b4QP3.jpg",
+                "sub": "看过 03 · 全 24 话",
+                "progress": {
+                  "i": 3,
+                  "n": 24,
+                  "at": "cover"
+                },
+                "aux": {
+                  "call": "detail",
+                  "label": "选集",
+                  "args": {
+                    "subject": 443106
+                  }
+                },
+                "quick": {
+                  "call": "watched",
+                  "label": "看完第 4 话",
+                  "tone": "primary",
+                  "args": {
+                    "subject": 443106,
+                    "ep": 4
+                  },
+                  "optimistic": [
+                    {
+                      "key": "watching",
+                      "node": {
+                        "t": "posters",
+                        "key": "watching",
+                        "layout": "rows",
+                        "items": [
+                          {
+                            "id": "443106",
+                            "title": "药屋少女的呢喃",
+                            "cover": "https://lain.bgm.tv/r/400/pic/cover/l/7c/f1/443106_b4QP3.jpg",
+                            "sub": "看过 04 · 全 24 话",
+                            "progress": {
+                              "i": 4,
+                              "n": 24,
+                              "at": "cover"
+                            },
+                            "aux": {
+                              "call": "detail",
+                              "label": "选集",
+                              "args": {
+                                "subject": 443106
+                              }
+                            },
+                            "quick": {
+                              "call": "watched",
+                              "label": "看完第 5 话",
+                              "tone": "primary",
+                              "args": {
+                                "subject": 443106,
+                                "ep": 5
+                              }
+                            },
+                            "menu": [
+                              {
+                                "call": "status",
+                                "label": "看过",
+                                "args": {
+                                  "type": 2
+                                }
+                              },
+                              {
+                                "call": "status",
+                                "label": "搁置",
+                                "args": {
+                                  "type": 4
+                                }
+                              },
+                              {
+                                "call": "status",
+                                "label": "抛弃",
+                                "args": {
+                                  "type": 5
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "376703",
+                            "title": "孤独摇滚!",
+                            "cover": "https://lain.bgm.tv/r/400/pic/cover/l/58/c1/376703_g5559.jpg",
+                            "sub": "看过 12 · 全 12 话",
+                            "progress": {
+                              "i": 12,
+                              "n": 12,
+                              "at": "cover"
+                            },
+                            "aux": {
+                              "call": "detail",
+                              "label": "选集",
+                              "args": {
+                                "subject": 376703
+                              }
+                            },
+                            "menu": [
+                              {
+                                "call": "status",
+                                "label": "看过",
+                                "args": {
+                                  "type": 2
+                                }
+                              },
+                              {
+                                "call": "status",
+                                "label": "搁置",
+                                "args": {
+                                  "type": 4
+                                }
+                              },
+                              {
+                                "call": "status",
+                                "label": "抛弃",
+                                "args": {
+                                  "type": 5
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                "menu": [
+                  {
+                    "call": "status",
+                    "label": "看过",
+                    "args": {
+                      "type": 2
+                    }
+                  },
+                  {
+                    "call": "status",
+                    "label": "搁置",
+                    "args": {
+                      "type": 4
+                    }
+                  },
+                  {
+                    "call": "status",
+                    "label": "抛弃",
+                    "args": {
+                      "type": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "376703",
+                "title": "孤独摇滚!",
+                "cover": "https://lain.bgm.tv/r/400/pic/cover/l/58/c1/376703_g5559.jpg",
+                "sub": "看过 12 · 全 12 话",
+                "progress": {
+                  "i": 12,
+                  "n": 12,
+                  "at": "cover"
+                },
+                "aux": {
+                  "call": "detail",
+                  "label": "选集",
+                  "args": {
+                    "subject": 376703
+                  }
+                },
+                "menu": [
+                  {
+                    "call": "status",
+                    "label": "看过",
+                    "args": {
+                      "type": 2
+                    }
+                  },
+                  {
+                    "call": "status",
+                    "label": "搁置",
+                    "args": {
+                      "type": 4
+                    }
+                  },
+                  {
+                    "call": "status",
+                    "label": "抛弃",
+                    "args": {
+                      "type": 5
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "t": "section",
+        "title": "评价",
+        "nodes": [
+          {
+            "t": "rating",
+            "score": 7.7,
+            "count": 1796,
+            "rank": 617
+          },
+          {
+            "t": "list",
+            "rows": [
+              {
+                "id": "r1",
+                "title": "芙莉莲粉",
+                "subtitle": "节奏慢但很耐看",
+                "cover": {
+                  "url": "https://lain.bgm.tv/r/400/pic/cover/l/13/c5/400602_ZI8Y9.jpg",
+                  "shape": "round"
+                },
+                "stars": {
+                  "value": 9
+                }
+              },
+              {
+                "id": "r2",
+                "title": "路人",
+                "subtitle": "第一季结尾很好",
+                "cover": {
+                  "url": "https://lain.bgm.tv/r/400/pic/cover/l/7c/f1/443106_b4QP3.jpg",
+                  "shape": "round"
+                },
+                "stars": {
+                  "value": 7
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "legacy": {
+    "v": 1,
+    "title": "富节点样例",
+    "accent": "#ff88ff",
+    "nodes": [
+      {
+        "t": "section",
+        "key": "head",
+        "nodes": [
+          {
+            "t": "posters",
+            "items": [
+              {
+                "id": "hero",
+                "title": "葬送的芙莉莲",
+                "cover": "https://lain.bgm.tv/r/400/pic/cover/l/13/c5/400602_ZI8Y9.jpg",
+                "sub": "2023 年 10 月",
+                "badge": {
+                  "text": "已完结",
+                  "tone": "muted"
+                }
+              }
+            ]
+          },
+          {
+            "t": "kv",
+            "items": [
+              {
+                "label": "连载至",
+                "value": "28"
+              },
+              {
+                "label": "预定全",
+                "value": "28 话"
+              },
+              {
+                "label": "评分",
+                "value": "8.9"
+              },
+              {
+                "label": "人数",
+                "value": "1796"
+              },
+              {
+                "label": "排名",
+                "value": "#617"
+              },
+              {
+                "label": "我的评分",
+                "value": "8"
+              }
+            ]
+          },
+          {
+            "t": "actions",
+            "items": [
+              {
+                "call": "status",
+                "label": "已在看",
+                "menu": [
+                  {
+                    "call": "status",
+                    "label": "看过",
+                    "args": {
+                      "type": 2
+                    }
+                  },
+                  {
+                    "call": "status",
+                    "label": "搁置",
+                    "args": {
+                      "type": 4
+                    }
+                  },
+                  {
+                    "call": "status",
+                    "label": "抛弃",
+                    "args": {
+                      "type": 5
+                    }
+                  }
+                ]
+              },
+              {
+                "call": "rate",
+                "label": "打分"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "t": "actions",
+        "key": "next",
+        "items": [
+          {
+            "call": "watched",
+            "label": "看完第 13 话",
+            "tone": "primary",
+            "args": {
+              "ep": 13
+            }
+          }
+        ]
+      },
+      {
+        "t": "section",
+        "key": "eps-sheet",
+        "title": "选集 · 全 12 话",
+        "fold": true,
+        "nodes": [
+          {
+            "t": "grid",
+            "key": "eps",
+            "title": "选集",
+            "items": [
+              {
+                "id": "1",
+                "label": "01",
+                "on": true,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 1 话",
+                  "args": {
+                    "ep": 1
+                  }
+                }
+              },
+              {
+                "id": "2",
+                "label": "02",
+                "on": true,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 2 话",
+                  "args": {
+                    "ep": 2
+                  }
+                }
+              },
+              {
+                "id": "3",
+                "label": "03",
+                "on": true,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 3 话",
+                  "args": {
+                    "ep": 3
+                  }
+                }
+              },
+              {
+                "id": "4",
+                "label": "04",
+                "on": false,
+                "next": true,
+                "action": {
+                  "call": "ep",
+                  "label": "第 4 话",
+                  "args": {
+                    "ep": 4
+                  }
+                }
+              },
+              {
+                "id": "5",
+                "label": "05",
+                "on": false,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 5 话",
+                  "args": {
+                    "ep": 5
+                  }
+                }
+              },
+              {
+                "id": "6",
+                "label": "06",
+                "on": false,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 6 话",
+                  "args": {
+                    "ep": 6
+                  }
+                }
+              },
+              {
+                "id": "7",
+                "label": "07",
+                "on": false,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 7 话",
+                  "args": {
+                    "ep": 7
+                  }
+                }
+              },
+              {
+                "id": "8",
+                "label": "08",
+                "on": false,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 8 话",
+                  "args": {
+                    "ep": 8
+                  }
+                }
+              },
+              {
+                "id": "9",
+                "label": "09",
+                "on": false,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 9 话",
+                  "args": {
+                    "ep": 9
+                  }
+                }
+              },
+              {
+                "id": "10",
+                "label": "10",
+                "on": false,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 10 话",
+                  "args": {
+                    "ep": 10
+                  }
+                }
+              },
+              {
+                "id": "11",
+                "label": "11",
+                "on": false,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 11 话",
+                  "args": {
+                    "ep": 11
+                  }
+                }
+              },
+              {
+                "id": "12",
+                "label": "12",
+                "on": false,
+                "next": false,
+                "action": {
+                  "call": "ep",
+                  "label": "第 12 话",
+                  "args": {
+                    "ep": 12
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "t": "chips",
+        "title": "标签",
+        "items": [
+          "奇幻 518",
+          "冒险 432",
+          "治愈"
+        ]
+      },
+      {
+        "t": "section",
+        "title": "继续观看",
+        "nodes": [
+          {
+            "t": "posters",
+            "items": [
+              {
+                "id": "400602",
+                "title": "葬送的芙莉莲",
+                "cover": "https://lain.bgm.tv/r/400/pic/cover/l/13/c5/400602_ZI8Y9.jpg",
+                "sub": "看到 13",
+                "quick": {
+                  "call": "watched",
+                  "label": "看完第 14 话",
+                  "args": {
+                    "subject": 400602,
+                    "ep": 14
+                  }
+                }
+              },
+              {
+                "id": "443106",
+                "title": "药屋少女的呢喃",
+                "cover": "https://lain.bgm.tv/r/400/pic/cover/l/7c/f1/443106_b4QP3.jpg",
+                "sub": "看到 3"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "t": "section",
+        "title": "在看",
+        "nodes": [
+          {
+            "t": "posters",
+            "key": "watching",
+            "items": [
+              {
+                "id": "443106",
+                "title": "药屋少女的呢喃",
+                "cover": "https://lain.bgm.tv/r/400/pic/cover/l/7c/f1/443106_b4QP3.jpg",
+                "sub": "看过 03 · 全 24 话",
+                "progress": {
+                  "i": 3,
+                  "n": 24,
+                  "at": "cover"
+                },
+                "quick": {
+                  "call": "watched",
+                  "label": "看完第 4 话",
+                  "tone": "primary",
+                  "args": {
+                    "subject": 443106,
+                    "ep": 4
+                  }
+                },
+                "menu": [
+                  {
+                    "call": "status",
+                    "label": "看过",
+                    "args": {
+                      "type": 2
+                    }
+                  },
+                  {
+                    "call": "status",
+                    "label": "搁置",
+                    "args": {
+                      "type": 4
+                    }
+                  },
+                  {
+                    "call": "status",
+                    "label": "抛弃",
+                    "args": {
+                      "type": 5
+                    }
+                  },
+                  {
+                    "call": "detail",
+                    "label": "选集",
+                    "args": {
+                      "subject": 443106
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "376703",
+                "title": "孤独摇滚!",
+                "cover": "https://lain.bgm.tv/r/400/pic/cover/l/58/c1/376703_g5559.jpg",
+                "sub": "看过 12 · 全 12 话",
+                "progress": {
+                  "i": 12,
+                  "n": 12,
+                  "at": "cover"
+                },
+                "menu": [
+                  {
+                    "call": "status",
+                    "label": "看过",
+                    "args": {
+                      "type": 2
+                    }
+                  },
+                  {
+                    "call": "status",
+                    "label": "搁置",
+                    "args": {
+                      "type": 4
+                    }
+                  },
+                  {
+                    "call": "status",
+                    "label": "抛弃",
+                    "args": {
+                      "type": 5
+                    }
+                  },
+                  {
+                    "call": "detail",
+                    "label": "选集",
+                    "args": {
+                      "subject": 376703
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "t": "section",
+        "title": "评价",
+        "nodes": [
+          {
+            "t": "kv",
+            "items": [
+              {
+                "label": "评分",
+                "value": "7.7"
+              },
+              {
+                "label": "人数",
+                "value": "1796"
+              },
+              {
+                "label": "排名",
+                "value": "#617"
+              }
+            ]
+          },
+          {
+            "t": "list",
+            "rows": [
+              {
+                "id": "r1",
+                "title": "芙莉莲粉",
+                "subtitle": "节奏慢但很耐看",
+                "facts": [
+                  {
+                    "label": "评分",
+                    "value": "9 / 10"
+                  }
+                ]
+              },
+              {
+                "id": "r2",
+                "title": "路人",
+                "subtitle": "第一季结尾很好",
+                "facts": [
+                  {
+                    "label": "评分",
+                    "value": "7 / 10"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
