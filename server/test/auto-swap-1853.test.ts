@@ -222,3 +222,20 @@ test("报到后工作区自检没过 (工作区不通) 也是二次调度: 对�
   assert.deepEqual(again.handover, { seq: 32317, from: "前端开发-信息流UI续3", n: 1, reinit: true });
   assert.match(t.lines[0]!, /前端开发-信息流UI续3 报到后工作区自检没过; 正在重接: 已给 前端开发-信息流UI续3 规范初始化新对话/);
 });
+
+test("对账跳过也写原因 (#2352 线上没报到 141 分钟没换也没原因): 议题等主人点头的不换, 令牌与桥接状态写明没有自动换人与为什么, 群里只说一次", async () => {
+  const t = setup();
+  noteBase(new URL("https://aioa.example.com/api/v1/ctx/me"));
+  const late = await t.issue("产品调研-B站常驻续11", "old", { delivered: NOW - 141 * 60_000 });
+  assert.equal(await swapLate(t.core, ISSUER, NOW, () => true), 0);
+  assert.ok(t.store.grant(late.id), "等点头的不换, 不收回");
+  assert.equal(t.asked.length, 0);
+  const g = t.store.grant(late.id)! as G;
+  assert.equal(g.autoSwap?.why, "没有自动换人: 议题卡写明在等主人或本人动作, 点头前不换");
+  assert.match(agentBridgeOf(bridgeGrantOf(g, null), NOW).reason!, /^接入说明送达 141 分钟没报到.*; 没有自动换人: 议题卡写明在等主人或本人动作/);
+  assert.equal(t.lines.length, 1);
+  assert.match(t.lines[0]!, /产品调研-B站常驻续11 接入说明送达后没报到; 没有自动换人: 议题卡写明在等主人或本人动作/);
+  assert.equal(await swapLate(t.core, ISSUER, NOW + AUTO_SWAP_RETRY_MS + 1, () => true), 0);
+  assert.equal(t.lines.length, 1, "结果没变不再在群里说");
+  assert.equal(await swapLate(t.core, ISSUER, NOW + 2 * AUTO_SWAP_RETRY_MS + 2), 1, "点头后下一轮照换");
+});

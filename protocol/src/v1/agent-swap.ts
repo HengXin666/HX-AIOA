@@ -47,7 +47,7 @@ export function dispatchFailCore(x: { cause: DispatchFailCause; attempt: number;
 }
 
 // 自动换人写进转发记录原因与群里系统行的说法: 只写事实
-export const SWAP_NONE = { candidate: "没有不忙, 额度够, 不在别的桥接里的", skip: "切点放弃换人", spent: `已自动换过 ${AUTO_SWAP_MAX} 次`, base: "服务刚重启还没收到过外接令牌请求, 下一轮对账再换" } as const;
+export const SWAP_NONE = { candidate: "没有不忙, 额度够, 不在别的桥接里的", skip: "切点放弃换人", spent: `已自动换过 ${AUTO_SWAP_MAX} 次`, base: "服务刚重启还没收到过外接令牌请求, 下一轮对账再换", hold: "议题卡写明在等主人或本人动作, 点头前不换" } as const;
 export const swapDoneTail = (to: string): string => `已自动换给 ${to}, 它报到后把原来那条活转给它`;
 // #1853: 同议题已有空闲 / 在干的接入, 原活转给它, 不另接新人
 export const swapPassTail = (to: string, working?: boolean): string => `已转给议题里${working ? "在干" : "空闲"}的 ${to}`;

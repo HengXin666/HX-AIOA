@@ -89,7 +89,7 @@ async function swapOnce(core: Core, d: SwapDue, now: number): Promise<string | u
   const mate = await topicHeldUsable(core, by, () => serviceOf(core, by), { room: s.channel, ...(s.topic ? { topic: s.topic } : {}), gateway: t.gateway, agentId: t.agentId, ...(g.workspace ? { workspace: true } : {}) }, now, PASS_TO);
   if (mate) return passOn(core, d, mate, seq, now);
   const at = baseOf(core);
-  if (!at) return void console.warn(`自动换人跳过 ${g.name}: ${SWAP_NONE.base}`);
+  if (!at) return void (await note(core, d, swapNoneTail(SWAP_NONE.base), false, now));
   const { agents } = await aop.run(core, "ctx.dispatch.agents", { grant: by, quota: true }, agentsCore(core));
   const bridged = new Set(liveBridges(core, g.uid, now).map((x) => idOf(x.g.target!)));
   let candidates = swapCandidates(agents, t, bridged);
@@ -190,12 +190,15 @@ export async function swapUnstarted(core: Core, b: Pick<Bridge, "gid" | "seq">, 
   return autoSwap(core, { g, why, seq: b.seq });
 }
 
-/** 半小时对账时: 颁发人名下该换的桥接 (送达后没报到超时, 没开工的异常) 逐个换; hold 为真的议题 (等主人评审 / 本人动作, #27783) 不换; 返回换成了几个。 */
+/** 半小时对账时: 颁发人名下该换的桥接 (送达后没报到超时, 没开工, 拒接, 工作区不通的异常) 逐个换; hold 为真的议题 (等主人评审 / 本人动作, #27783) 不换但写明原因; 返回换成了几个。 */
 export async function swapLate(core: Core, uid: string, now = Date.now(), hold: (topic?: number) => boolean = () => false): Promise<number> {
   let n = 0;
   for (const x of liveBridges(core, uid, now)) {
     const d = swapDue(x.g as G, x.b, x.last, now);
-    if (d && !hold(x.b.topic) && (await autoSwap(core, d, now))) n++;
+    if (!d) continue;
+    // #2352: 跳过也写原因 (桥接状态与人员池看得到为什么没换), 结果没变不再在群里说
+    if (hold(x.b.topic)) await note(core, d, swapNoneTail(SWAP_NONE.hold), false, now);
+    else if (await autoSwap(core, d, now)) n++;
   }
   return n;
 }
