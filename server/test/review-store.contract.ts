@@ -124,6 +124,21 @@ export function reviewStoreContract(name: string, make: () => Promise<ReviewStor
     assert.equal(await s.round({ ...RUN, number: RUN.number + 1 }, "1"), null);
   });
 
+  test(`${name}: rounds 列一个 PR 的全部轮按开始时刻, dropRepo 只删这个账号这个仓库`, async () => {
+    const s = await make();
+    await s.claimRound(roundOf({ n: "2", at: T0 + 2, grant: "g2" }));
+    await s.claimRound(roundOf({ at: T0 + 1 }));
+    await s.claimRound(roundOf({ uid: B, grant: "gb" }));
+    assert.deepEqual((await s.rounds(RUN)).map((r) => r.n), ["1", "2"]);
+    assert.deepEqual(await s.rounds({ ...RUN, number: RUN.number + 1 }), []);
+    await s.saveRepo(repoOf(A));
+    await s.saveRepo(repoOf(B));
+    await s.dropRepo(A, REPO);
+    assert.equal(await s.repo(A, REPO), null);
+    assert.equal((await s.repo(B, REPO))?.uid, B);
+    await s.dropRepo(A, REPO);
+  });
+
   test(`${name}: 台账一个事务, 中途坏一步整批不留痕`, async () => {
     const s = await make();
     await s.applyLedger(RUN, [{ kind: "add", finding: findingOf("f1") }]);

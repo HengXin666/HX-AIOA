@@ -2,10 +2,11 @@ import { ApiFail, CODEREVIEW_PLUGIN, CR_STORE_MISSING, type CrRepo, type VcsPrFi
 import manifest from "../../../plugins/hengxin666.codereview/plugin.json";
 import { defineServerPlugin } from "../plugins/sdk/types";
 import { CR_ACTIONS } from "./actions";
-import { CR_DUE_TIMER, CR_PR_CACHE_MAX, CR_REPO_TTL_MS } from "./constants";
+import { CR_DUE_TIMER, CR_PR_CACHE_MAX, CR_REPO_TTL_MS, CR_VIEW, CR_VIEW_CALL } from "./constants";
 import { D1ReviewStore } from "./d1-store";
 import { sweep, tick } from "./dispatch";
 import { SCHEDULE_ASPECTS } from "./schedule";
+import { actCodeReview, renderCodeReview } from "./view";
 import { WS_CHECK_ASPECTS } from "./ws-check";
 import type { ReviewStore } from "./store";
 
@@ -61,6 +62,8 @@ export const codeReviewPlugin = defineServerPlugin({
   create: (ctx) => new CodeReviewService(ctx.env.REVIEW_DB),
   // 评审 Agent 只经通用动作口 (hxaioa plugin run codereview <动作>) 拿输入与交结果, 写动作 submit 只有本轮令牌放行
   actions: CR_ACTIONS,
+  // 界面: 仓库配置 (cr_repo 唯一写入口), PR 列表与台账详情, 停止评审 / 再审一轮; 没绑 REVIEW_DB 只显示提示
+  views: { [CR_VIEW]: { render: (svc, uid) => renderCodeReview(svc, uid), act: (svc, uid, call, args, ctx, _at, client) => actCodeReview(svc, uid, call, args, ctx, client), calls: Object.values(CR_VIEW_CALL) } },
   // D1 建表在 Hub init 里发起一次; 没绑库或建表失败只记日志, 存储方法会再试
   // vcs.pr.event 上排程; 工作区自检没过的轮降级只看 diff
   aspects: { ...SCHEDULE_ASPECTS, ...WS_CHECK_ASPECTS },
