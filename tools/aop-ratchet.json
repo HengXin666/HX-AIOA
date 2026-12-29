@@ -302,6 +302,16 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "protocol/src/v1/aop-points-avatar.ts": "avatar.resolve",
+    "server/src/avatar/api.ts": "avatar.set",
+    "server/src/avatar/constants.ts": "avatar.default",
+    "server/src/avatar/gateway.ts": "avatar.resolve",
+    "server/src/avatar/holders.ts": "avatar.resolve",
+    "server/src/avatar/legacy.ts": "写死: #2123 过渡一个版本把老客户端写的老字段 (令牌 avatar, 发送者 avatar, 设置 caFaces) 同步进头像表, 下个版本连同老字段删掉; 不是给插件改的行为",
+    "server/src/avatar/migrate.ts": "写死: #2123 一次性数据迁移 (旧头像字段搬进 avatar_ref), 纯逻辑在协议 migrateAvatars, 跑完打标记不再跑; 不是给插件改的行为",
+    "server/src/avatar/points.ts": "avatar.resolve",
+    "server/src/avatar/set.ts": "avatar.set",
+    "server/src/avatar/store.ts": "avatar.set",
     "protocol/src/v1/turn-gate.ts": "agent.turn.gate",
     "protocol/src/v1/binding.ts": "写死: #2169 原话绑定的类型, 路径常量与纯函数 applyBindingEvent (集合只增, 阶段只前进); 是事后核对的事实记录, 给插件改写就失去对账意义",
     "protocol/src/v1/codereview-diff.ts": "codereview.diff.render",

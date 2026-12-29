@@ -1,10 +1,12 @@
 import { OTHER_PRODUCT, shownProduct, type AgentFamily, type AgentFeatured } from "./agent-kinds";
+import type { AvatarShown } from "./avatar";
 import type { AgentProduct } from "./ctx";
 
 // 接入 Agent 的头像 (#711): 服务端经切点 agent.face 算好随本群在读下发, 两端所有画它的地方 (@ 候选与胶囊, 消息, 回合卡头, 成员与 Agent 列表) 只画这个字段
 // avatar: 接入人设的图 id (GET /avatars/{id}); seed: 它第一次接入时给自己生成的头像种子 (切点 agent.face.generate); product: 单独展示的产品, 两端按它画品牌
 // 画法: avatar > seed > product > 两端同一个兜底 (按来源 id 选一张内置二次元头像, 切点 ui.avatar.fallback)
-export type AgentFace = { avatar?: string; seed?: string; product?: AgentProduct };
+// shown (#2123): 服务端经 avatar.resolve 算好的那张, 新版两端只画它; avatar / seed 是老字段, 过渡一个版本照旧下发
+export type AgentFace = { avatar?: string; seed?: string; product?: AgentProduct; shown?: AvatarShown };
 export const POINT_AGENT_FACE = "agent.face";
 // 第一次接入时给自己生成头像 (服务端切点): core 按令牌 id 与接入时间出一个种子存进令牌; 用户设过图的不生成
 export const POINT_AGENT_FACE_GENERATE = "agent.face.generate";

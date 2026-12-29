@@ -1,4 +1,4 @@
-import { PATH_SENDER, PATH_SENDERS, type ChatSyncFrame, type SenderMeta, type SenderPatch } from "@hx-aioa/protocol";
+import { PATH_SENDER, PATH_SENDERS, srcHolder, type ChatSyncFrame, type SenderMeta, type SenderPatch } from "@hx-aioa/protocol";
 import { dropAgentAlias } from "./agent-name";
 import { withGuidePending } from "./agent-sync";
 import { saveAgents } from "./api-chats";
@@ -8,6 +8,8 @@ import { type Core, OWNER, ROOM, type ReqCtx, type Route, route } from "./core";
 import { fail, json, pathParam, readJson } from "./http";
 import { isSystemSender, type SenderStore } from "./senders";
 import { AGENT_SOURCE_TYPE } from "./bots";
+import { mirrorLegacy } from "./avatar/legacy";
+import { sendersShown } from "./avatar/points";
 
 // 头像 id 是内容哈希的前 24 位十六进制 (见 api-chats putAvatar)
 const AVATAR_RE = /^[0-9a-f]{24}$/;
@@ -33,12 +35,12 @@ export function markSenders(core: Core, list: SenderMeta[]): SenderMeta[] {
 }
 
 /** 系统发送者 (#128) 与 Agent 来源 (#121): 列全部登记的 (第一次列时补登历史), 主人改名 / 换头像, 改了推 chat_sync senders。 */
-function list(c: ReqCtx): Response {
+async function list(c: ReqCtx): Promise<Response> {
   const s = c.core.pipeline.senders;
   if (!s) return json({ senders: [] });
   s.backfill();
   syncAgents(c, s);
-  return json({ senders: markSenders(c.core, s.list()) });
+  return json({ senders: await sendersShown(c.core, markSenders(c.core, s.list())) });
 }
 
 function parse(raw: unknown): SenderPatch | string {
@@ -92,8 +94,10 @@ async function patch(c: ReqCtx): Promise<Response> {
   const r = Object.keys(p).length ? (s?.patch(sid, p) ?? null) : (s?.get(sid) ?? null);
   if (r === null) return fail(404, "没有这个系统发送者或 Agent");
   if (typeof r === "string") return fail(400, r);
+  // 老客户端改的图也写进头像表 (#2123), 新版两端看到同一张
+  if ("avatar" in p) mirrorLegacy(c.core, srcHolder(sid), p.avatar ?? null, c.who.owner ? c.core.users.ownerId() : "");
   c.core.sockets.toAllClients({ t: "chat_sync", topic: "senders" } satisfies ChatSyncFrame);
-  return json({ sender: markSenders(c.core, [r])[0] });
+  return json({ sender: (await sendersShown(c.core, markSenders(c.core, [r])))[0] });
 }
 
 // PUT 与 PATCH 同义 (#123 的客户端用 PUT 只改头像)

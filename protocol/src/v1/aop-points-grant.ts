@@ -119,8 +119,8 @@ export const AOP_POINTS_GRANT = {
     subject: "viewer",
     subjectAt: "grant.uid", reach: REACH_DEPLOY,
     input: { avatar: scalar("string?"), seed: scalar("string?"), product: scalar("AgentProduct?"), family: ctx("AgentFamily"), featured: ctx("AgentFeatured"), grant: ctx("CtxGrant?"), sourceId: ctx("string?") },
-    output: { avatar: scalar("string?"), seed: scalar("string?"), product: scalar("AgentProduct?") },
-    core: "core:agent-face (server/src/ctx/grant-points.ts resolveFace, 协议 agentFace)",
+    output: { avatar: scalar("string?"), seed: scalar("string?"), product: scalar("AgentProduct?"), shown: scalar("AvatarShown?") },
+    core: "core:agent-face (server/src/ctx/grant-points.ts resolveFace, 协议 agentFace, 再经 avatar.resolve 补 shown)",
     issue: "#711",
   },
   // 第一次接入时生成头像: seed 存进令牌, avatar 是现成的图 id; 都不给就不生成

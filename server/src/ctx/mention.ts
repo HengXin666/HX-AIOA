@@ -56,6 +56,7 @@ import {
   type MentionDeliveries,
   type Envelope,
   type SourceRef,
+  grantHolder,
 } from "@hx-aioa/protocol";
 import { canRead } from "../api-chats";
 import { syncChat } from "../chat-sync";
@@ -73,6 +74,7 @@ import { checkTarget, ctxRooms, scopeArg } from "./access";
 import { ERR_AVATAR_MISSING, ERR_CTX_MENTION, ERR_CTX_PERMS, ERR_CTX_PERMS_NARROWED } from "./constants";
 import { aop } from "../aop/run";
 import { replayTurns } from "./turn-store";
+import { mirrorLegacy } from "../avatar/legacy";
 
 /** 颁发 / 修改时校验谁能 @; list 的账号要存在且非空, 去重。 */
 export function mentionArg(core: Core, v: unknown): CtxMention {
@@ -382,6 +384,7 @@ export async function applyGrantPatch(core: Core, g: CtxGrant, uid: string, p: R
     else throw bad(ERR_AVATAR_MISSING);
   }
   core.ctx.store.update(next);
+  if (next.avatar !== g.avatar) mirrorLegacy(core, grantHolder(g.id), next.avatar ?? null, uid);
   // 头像或名字变了让看得到它的群重读在读名单, 两端各处跟着换
   if (next.avatar !== g.avatar || next.name !== g.name || scope) for (const ch of new Set([...ctxRooms(core, g), ...ctxRooms(core, next)])) syncChat(core, ch, { bots: true });
   return next;

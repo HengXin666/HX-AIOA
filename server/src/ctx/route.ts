@@ -54,6 +54,7 @@ import { CTX_CONTEXT_ROUTES } from "../context/api";
 import { CTX_SCOPED_FILE_ROUTES } from "../space/api";
 import { CTX_TOPIC_ROUTES } from "../topic/api";
 import { RouteTable, compilePath } from "../route-table";
+import { adoptNewFace } from "../avatar/legacy";
 
 export type CtxReq = { core: Core; req: Request; url: URL; params: string[]; grant: CtxGrant };
 // op 是协议 ops-agent.ts 里这个接口所属的 Agent 能力 id; 处理函数都经 runOp (切点 op.<id>.run, #1168)
@@ -159,6 +160,7 @@ async function selfFace(core: Core, g: CtxGrant, now: number): Promise<void> {
   const out = await generateFace(core, { grant: g, now }).catch(() => ({}) as { seed?: string; avatar?: string });
   if (out.avatar) g.avatar = out.avatar;
   else if (out.seed) g.faceSeed = out.seed;
+  adoptNewFace(core, g);
 }
 
 const CTX_PATH_PREFIX = `${PATH_CTX}/`;

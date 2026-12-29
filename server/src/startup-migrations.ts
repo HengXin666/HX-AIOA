@@ -1,5 +1,7 @@
 import { adoptSettingsAvatar, type Acct } from "./accounts/adopt-avatar";
 import { sessionSchema } from "./accounts/directory";
+import { avatarMigrations } from "./avatar/migrate";
+import { avatarSchema } from "./avatar/store";
 import { TrustedIps } from "./accounts/trusted";
 import { GRP_IDS_DONE_KEY, migrateGroupIds } from "./chat-ids-migrate";
 import type { Core } from "./core";
@@ -39,6 +41,8 @@ export function MIGRATIONS(core: Core, sql: SqlStorage, tx: Tx, acct: () => Acct
     { keys: [TOPIC_SUM_DONE_KEY], run: () => tx(() => (packStat(sql), markDone(sql, TOPIC_SUM_DONE_KEY))) },
     // file 表改 WITHOUT ROWID (#1893): 每行搬一次 (一次性约等于行数的写), 之后每个附件登记少写主键自动索引那 1 行
     { keys: [FILE_REBUILT_KEY], run: () => tx(() => (rebuildFileTable(sql), markDone(sql, FILE_REBUILT_KEY))) },
+    // 头像统一 (#2123): 第 1 步本库同步做完, 第 2 步问网关不等, 没全对上下次唤醒再试
+    ...avatarMigrations(core, sql),
   ];
 }
 
@@ -73,4 +77,5 @@ export async function initSchema(core: Core, sql: SqlStorage, tx: Tx): Promise<v
   await step("插件", () => core.l2a.schema());
   await step("收藏", () => tx(() => core.chats.favs()));
   await step("hxoa 旧表", () => dropSeenLegacy(sql));
+  await step("头像", () => avatarSchema(sql));
 }

@@ -19,6 +19,8 @@ import {
   type Scope,
   type SourceCreated,
 } from "@hx-aioa/protocol";
+import { SETTING_CA_FACES } from "./avatar/constants";
+import { mirrorCaFaces } from "./avatar/legacy";
 import { SOURCE_TYPE_INFOS } from "./adapters";
 import { originOf } from "./api-events";
 import { CODE_NOT_FOUND, DELETE, ERR_NO_RESOURCE, GET, PATCH, POST, PUT } from "./constants";
@@ -135,8 +137,11 @@ export const CONFIG_ROUTES: Route[] = [
       if (typeof s === "string") return fail(400, s);
       (body as Record<string, unknown>)[SETTING_STORAGE] = s;
     }
+    const before = (await c.core.config.settings())[SETTING_CA_FACES];
     const r = await c.core.config.patchSettings(body);
     if (typeof r === "string") return fail(400, r);
+    // 老客户端改网关账号头像 (#2123): 一并写进头像表
+    if (before !== r[SETTING_CA_FACES]) mirrorCaFaces(c.core, before, r[SETTING_CA_FACES], c.core.users.ownerId());
     c.core.sockets.toV1Clients({ t: "settings", settings: r });
     return json({ settings: r });
   }),
