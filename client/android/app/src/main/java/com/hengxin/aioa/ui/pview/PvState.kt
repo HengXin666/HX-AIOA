@@ -23,6 +23,11 @@ import com.hengxin.aioa.kit.PluginViewBody
 import com.hengxin.aioa.kit.PvAction
 import com.hengxin.aioa.kit.PvHost
 import com.hengxin.hxui.StateBody
+import com.hengxin.hxui.Aioa
+import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.Text
+import com.hengxin.aioa.data.Me
+import java.io.File
 import com.hengxin.aioa.link.NavCodec
 import com.hengxin.aioa.link.NavRouter
 import com.hengxin.aioa.net.Api
@@ -43,9 +48,11 @@ private const val DATA_DEBOUNCE_MS = 600L
 private const val SEC_MS = 1000L
 // 站内地址前缀, 与协议 VIEW_IN_APP 一致
 const val VIEW_IN_APP = "#/"
+// 没缓存时整页骨架行数 (同 Web PAGE_SKELETON_ROWS)
+private const val PAGE_SKELETON_ROWS = 6
+private const val CACHE_DIR = "pview"
 private val LOCAL_FMT = mapOf("clock" to "HH:mm:ss", "date" to "M-d", "datetime" to "M-d HH:mm")
 
-data class PvSlot(val view: PluginView? = null, val error: String? = null, val note: String? = null)
 
 /**
  * 插件界面 (#209) 的数据: 每个 (插件, 界面) 一份; 界面写了 refresh.data 就在本插件数据变化 (pdata_sync) 后重取;
@@ -56,6 +63,20 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
     private val pending = HashMap<String, Job>()
     // 经插槽打开的界面要带 ?slot=&ctx= (#214), 同一界面在不同插槽 / 上下文各记一份
     private val queries = HashMap<String, Map<String, String>>()
+    // 上一份界面存磁盘 (#2351 u4), 键带账号; 退出登录时随 PluginContrib.clear 整个删掉
+    private val disk = PvDiskStore(File(context.filesDir, CACHE_DIR))
+    // 正画在屏上的界面 (下拉刷新只重取这些), 同一界面可能画在几处
+    private val shown = HashMap<String, Int>()
+
+    private fun cacheKey(plugin: String, view: String, q: Map<String, String>): String? =
+        Me.uid?.takeIf { it.isNotEmpty() }?.let { pvCacheKey(it, plugin, view, q[Constants.QUERY_SLOT], pvCtxOf(q[Constants.QUERY_SLOT_CTX])) }
+
+    // 网络来的界面才存; 乐观那份不存, 等回包
+    private fun keep(plugin: String, view: String, q: Map<String, String>, v: PluginView?) {
+        val ck = cacheKey(plugin, view, q) ?: return
+        val src = v?.src as? JSONObject ?: return
+        scope.launch(Dispatchers.IO) { runCatching { disk.put(ck, PvCached(src, null, System.currentTimeMillis())) } }
+    }
 
     fun key(plugin: String, view: String, q: Map<String, String> = emptyMap()) =
         if (q.isEmpty()) "$plugin\n$view" else "$plugin\n$view\n${q[Constants.QUERY_SLOT].orEmpty()}\n${q[Constants.QUERY_SLOT_CTX].orEmpty()}"
@@ -71,28 +92,47 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
         if (seed != null) {
             if (seeds[k] === seed && k in slots) return
             seeds[k] = seed
-            slots[k] = (slots[k] ?: PvSlot()).copy(view = seed, error = null)
+            slots[k] = (slots[k] ?: PvSlot()).copy(view = seed, error = null, loading = false)
+            keep(plugin, view, q, seed)
             return
         }
         if (k in slots) return
         load(plugin, view, q)
     }
 
-    fun load(plugin: String, view: String, q: Map<String, String> = emptyMap()) {
+    /** 先画磁盘上的上一份, 再带 ETag 校对 (ui.pview.cache 的 core:); done 在最后一帧并进后调。 */
+    fun load(plugin: String, view: String, q: Map<String, String> = emptyMap(), done: (() -> Unit)? = null) {
         val k = key(plugin, view, q)
+        if (slots[k]?.view == null) slots[k] = (slots[k] ?: PvSlot()).copy(loading = true)
+        val ck = cacheKey(plugin, view, q)
         scope.launch(Dispatchers.IO) {
-            val r = Api.call(context, "GET", listOf(Constants.PLUGIN_VIEW_API, plugin, view), query = q)
-            val v = r.body?.let { runCatching { PvJson.view(it) }.getOrNull() }
-            withContext(Dispatchers.Main) {
-                val cur = slots[k] ?: PvSlot()
-                slots[k] = if (v != null) cur.copy(view = v, error = null) else cur.copy(error = r.error ?: "界面解析失败")
-            }
+            pvOpen(ck?.let { disk }, ck.orEmpty(), { etag ->
+                val head = etag?.let { mapOf(Api.HEADER_IF_NONE_MATCH to it) } ?: emptyMap()
+                val r = Api.call(context, "GET", listOf(Constants.PLUGIN_VIEW_API, plugin, view), query = q, headers = head)
+                PvFetched(r.code, r.body?.takeIf { !r.notModified }, r.etag, r.error ?: if (r.body != null && !r.notModified) "界面解析失败" else null)
+            }, { f -> scope.launch(Dispatchers.Main) { slots[k] = pvMerge(slots[k] ?: PvSlot(), f) } })
+            withContext(Dispatchers.Main) { done?.invoke() }
         }
+    }
+
+    fun show(k: String) { shown[k] = (shown[k] ?: 0) + 1 }
+
+    fun hide(k: String) { shown[k]?.let { if (it <= 1) shown.remove(k) else shown[k] = it - 1 } }
+
+    /** 下拉刷新: 重取正画在屏上的界面, 全部回来后调 done。 */
+    fun refreshShown(done: () -> Unit) {
+        val keys = shown.keys.toList()
+        if (keys.isEmpty()) return done()
+        var left = keys.size
+        keys.forEach { k -> parts(k).let { (p, v) -> load(p, v, queries[k].orEmpty()) { if (--left == 0) done() } } }
     }
 
     /** go: 回包带了去向 (#1311, 协议 ViewReply.go) 时交给它, 宿主照点链接那样打开。 */
     fun act(plugin: String, view: String, a: PvAction, form: Map<String, Any>?, q: Map<String, String> = emptyMap(), go: (String) -> Unit = {}, done: (Boolean) -> Unit) {
         val k = key(plugin, view, q)
+        // 点下先套 optimistic 补丁 (ui.pview.optimistic 的 core:), 回包覆盖, 失败退回并给重试
+        val o = optimisticStart(slots[k]?.view, a)
+        if (o != null) slots[k] = (slots[k] ?: PvSlot()).copy(view = o.shown)
         scope.launch(Dispatchers.IO) {
             val r = Api.call(context, "POST", listOf(Constants.PLUGIN_VIEW_API, plugin, view), PvJson.actBody(a, form), q + (Constants.QUERY_VIEW_PATCH to Constants.VIEW_PATCH_ON))
             val v = r.body?.optJSONObject("view")?.let { runCatching { PvJson.view(it) }.getOrNull() }
@@ -103,9 +143,17 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
                     clipWrite(context, text)
                 }
                 val cur = slots[k] ?: PvSlot()
+                if (o != null && r.error != null) {
+                    val back = optimisticUndo(cur.view, o)
+                    slots[k] = cur.copy(view = back ?: cur.view, note = "$TXT_UNDONE: ${r.error}", retry = { act(plugin, view, a, form, q, go, done) })
+                    if (back == null) load(plugin, view, q)
+                    done(false)
+                    return@withContext
+                }
                 // patch (协议 ViewReply.patch): 只换同 key 的节点, 界面不重载, 滚动与展开都留着; 换不上 (找不到 key, 没有来源) 退回重取
                 val patched = ops?.let { o -> (cur.view?.src as? JSONObject)?.let { runCatching { PvJson.patch(it, o)?.let(PvJson::view) }.getOrNull() } }
-                slots[k] = cur.copy(view = v ?: patched ?: cur.view, note = r.error ?: r.body?.optString("toast")?.ifEmpty { null })
+                slots[k] = cur.copy(view = v ?: patched ?: cur.view, note = r.error ?: r.body?.optString("toast")?.ifEmpty { null }, retry = null)
+                if (r.error == null) keep(plugin, view, q, v ?: patched ?: cur.view?.takeIf { o != null })
                 if (ops != null && patched == null) load(plugin, view, q)
                 done(r.error == null)
                 r.body?.optString("go")?.ifEmpty { null }?.let(go)
@@ -128,9 +176,16 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
     /** 重连后补取 (断线期间的 pdata_sync 收不到)。 */
     fun onOnline() = slots.keys.toList().forEach { k -> parts(k).let { (p, v) -> load(p, v, queries[k].orEmpty()) } }
 
+    companion object {
+        /** 退出登录或换服务端时删掉本机存的界面 (同 Web 整库清掉)。 */
+        fun clearDisk(context: Context) {
+            runCatching { File(context.filesDir, CACHE_DIR).deleteRecursively() }
+        }
+    }
+
     fun dismiss(plugin: String, view: String, q: Map<String, String> = emptyMap()) {
         val k = key(plugin, view, q)
-        slots[k]?.let { slots[k] = it.copy(note = null) }
+        slots[k]?.let { slots[k] = it.copy(note = null, retry = null) }
     }
 }
 
@@ -193,12 +248,24 @@ fun rememberPvHost(views: PluginViews, plugin: String, view: String, query: Map<
 @Composable
 fun PluginViewItem(views: PluginViews, plugin: String, view: String, query: Map<String, String> = emptyMap(), seed: PluginView? = null, minPoll: Int = 0, poll: Boolean = true) {
     LaunchedEffect(plugin, view, query, seed) { views.ensure(plugin, view, query, seed) }
-    val slot = views.slots[views.key(plugin, view, query)]
+    val k = views.key(plugin, view, query)
+    DisposableEffect(k) {
+        views.show(k)
+        onDispose { views.hide(k) }
+    }
+    val slot = views.slots[k]
     val every = if (poll) slot?.view?.everySec?.coerceAtLeast(minPoll) else null
     val visible = rememberPageVisible()
     if (every != null && visible) LaunchedEffect(plugin, view, query, every) { while (true) { delay(every * SEC_MS); views.load(plugin, view, query) } }
     val host = rememberPvHost(views, plugin, view, query)
-    val v = slot?.view ?: return StateBody(slot?.error?.let { CardState.Error(it) } ?: CardState.Loading, onRetry = { views.load(plugin, view, query) }) {}
-    slot.note?.let { com.hengxin.aioa.ui.ErrorNote(it, onDismiss = { views.dismiss(plugin, view, query) }) }
+    val err = slot?.error
+    if (slot?.view == null && err == null && query[Constants.QUERY_SLOT] == SLOT_APP_PAGE) return KitLoading(rows = PAGE_SKELETON_ROWS)
+    val v = slot?.view ?: return StateBody(err?.let { CardState.Error(it) } ?: CardState.Loading, onRetry = { views.load(plugin, view, query) }) {}
+    // 断网时淡色一行 (同 Web), 别的错误照旧醒目
+    if (err != null) Text(err, if (err.startsWith(TXT_STALE)) Aioa.colors.textSecondary else Aioa.colors.danger, 12)
+    slot.note?.let { note ->
+        val again = slot.retry
+        com.hengxin.aioa.ui.ErrorNote(note, onRetry = again?.let { { views.dismiss(plugin, view, query); it() } }, onDismiss = { views.dismiss(plugin, view, query) })
+    }
     PluginViewBody(v, host)
 }

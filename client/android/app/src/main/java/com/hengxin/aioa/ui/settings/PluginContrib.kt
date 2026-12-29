@@ -82,6 +82,7 @@ object PluginContrib {
     fun clear(context: Context) {
         PluginTheme.clear(context)
         com.hengxin.aioa.ui.pview.PluginSlots.clear()
+        com.hengxin.aioa.ui.pview.PluginViews.clearDisk(context)
         PluginCommands.cache.clear(context)
         PluginShortcuts.publish(context, emptyList())
         PluginChatStyle.cache.clear(context)

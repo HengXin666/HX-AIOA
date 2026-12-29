@@ -16,6 +16,8 @@ data class PvAction(
     val yes: String? = null,
     val alt: PvAction? = null,
     val pending: String? = null,
+    // 乐观补丁 (#2351, 协议 ViewAction.optimistic) 的 JSON 原文, 宿主点下先套
+    val optimistic: String? = null,
 )
 data class PvCell(val label: String, val value: String? = null, val time: PvTime? = null, val tone: String? = null)
 data class PvBadge(val text: String, val tone: String? = null, val live: Boolean = false)

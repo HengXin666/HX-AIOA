@@ -120,7 +120,7 @@ object PvJson {
     private fun time(o: JSONObject?): PvTime? = o?.let { PvTime(it.optLong("at"), it.optString("fmt"), it.str(K_LABEL)) }
 
     private fun action(o: JSONObject?): PvAction? = o?.let {
-        PvAction(it.optString("call"), it.optString(K_LABEL), scalars(it.optJSONObject("args")), it.str("confirm"), it.str(K_TONE), it.str("icon"), it.optJSONArray(K_MENU).map(::action), it.str("yes"), action(it.optJSONObject("alt")), it.str("pending"))
+        PvAction(it.optString("call"), it.optString(K_LABEL), scalars(it.optJSONObject("args")), it.str("confirm"), it.str(K_TONE), it.str("icon"), it.optJSONArray(K_MENU).map(::action), it.str("yes"), action(it.optJSONObject("alt")), it.str("pending"), it.optJSONArray("optimistic")?.toString())
     }
 
     private fun badge(o: JSONObject) = PvBadge(o.optString(K_TEXT), o.str(K_TONE), o.optBoolean("live"))

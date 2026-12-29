@@ -253,12 +253,14 @@ fun pageCtx(path: String): Map<String, String> = if (path.isEmpty()) emptyMap() 
 
 /**
  * app.page 子页: KitPage (标题 = 挂载 title, 图标 = icon, 没给图标是品牌字标, 页头背景) 包插件界面;
- * 只取这一个界面 (plugin-view?slot=app.page&ctx={path}), 返回由调用方的 BackHandler 管。
+ * 只取这一个界面 (plugin-view?slot=app.page&ctx={path}), 先画本机上一份, 可下拉刷新; 返回由调用方的 BackHandler 管。
  */
 @Composable
 fun PluginSlotPage(m: SlotMount, views: PluginViews, onBack: () -> Unit, path: String = "") {
-    KitPage(m.title, Modifier.fillMaxSize().background(Aioa.colors.page).imePadding(), subtitle = m.summary, icon = m.icon, onBack = onBack) {
-        MountBody(views, m.copy(seed = null, error = null), pageCtx(path))
+    PvRefreshBox(views) {
+        KitPage(m.title, Modifier.fillMaxSize().background(Aioa.colors.page).imePadding(), subtitle = m.summary, icon = m.icon, onBack = onBack) {
+            MountBody(views, m.copy(seed = null, error = null), pageCtx(path))
+        }
     }
 }
 
