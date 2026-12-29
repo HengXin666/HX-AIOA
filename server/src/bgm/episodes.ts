@@ -4,9 +4,11 @@ import { ApiFail } from "../http";
 import type { ViewArgs } from "../plugins/sdk/types";
 import { ui } from "../plugins/sdk/view";
 import { BgmError } from "./client";
-import { API, EP_WATCHED } from "./constants";
+import { EP_WATCHED } from "./constants";
+import type { WbKind } from "./writeback";
 import type { BgmEp } from "./model";
 import type { BgmService } from "./service";
+import { wbNote } from "./outbox";
 
 // 详情集数格子与单集状态 (#942): 一集一格, 看过高亮, 点一集切换看过 / 没看, 也能一次标看过到某集;
 // 写回 bgm 前先记本地待写 (按账号与章节 id 一行), 写上才清, 失败留着可重试, 授权失效不丢; 未连接只给引导连接
@@ -20,6 +22,8 @@ const EP_NONE = 0;
 const MAX_LABEL = 4;
 const CN_OFFSET = 8 * 3_600_000;
 const RELINK = "Bangumi 授权失效了, 改动先记在本地; 回番剧记录断开后重新连接, 再点重试写回";
+
+const WB_EP: WbKind = "e";
 
 export type EpPending = { subject: number; ep: number; type: number; at: number; error: string };
 
@@ -35,6 +39,12 @@ const GRID_KEY = "grid";
 const labelOf = (e: BgmEp) => {
   const s = Number.isInteger(e.sort) ? String(e.sort) : e.sort.toFixed(1);
   return [...s].length > MAX_LABEL ? `#${[...s].slice(-3).join("")}` : s;
+};
+
+/** 几集待写里挑一条说状态: 有原因的那条优先。 */
+const epNote = (svc: BgmService, u: string, ps: EpPending[]) => {
+  const p = ps.find((x) => x.error) ?? ps[0];
+  return p ? wbNote(svc, u, WB_EP, p.ep, p.error) : "";
 };
 
 export class BgmEpisodes {
@@ -80,13 +90,15 @@ export class BgmEpisodes {
   private async flush(u: string, p: EpPending): Promise<boolean> {
     try {
       const t = await this.svc.token(u);
-      await this.svc.bgm.call(`${API}/v0/users/-/collections/-/episodes/${p.ep}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: p.type }) }, t.token, true);
+      await this.svc.bgm.episode(t.token, p.ep, p.type);
       this.drop(u, p.ep, p.type);
       this.svc.landEp(u, p.subject, p.ep, p.type === EP_WATCHED);
+      if (!this.pending(u, p.subject).some((x) => x.ep === p.ep)) this.svc.synced(u, WB_EP, p.ep, p.subject);
       return true;
     } catch (e) {
       if (!(e instanceof BgmError)) throw e;
       this.put(u, { ...p, error: e.message });
+      this.svc.missed(u, WB_EP, p.ep, p.subject, e);
       if (e.status === 401) throw new ApiFail(400, BGM_CODE_BAD_TOKEN, RELINK);
       return false;
     }
@@ -97,11 +109,20 @@ export class BgmEpisodes {
     if (!this.svc.store.link(u)) throw new ApiFail(400, BGM_CODE_UNLINKED, "还没连接 bgm.tv");
     const p = { subject, ep, type: type ?? (done ? EP_WATCHED : EP_NONE), at: this.now(), error: "" };
     this.put(u, p);
+    this.svc.wb?.queued(u, WB_EP, ep, subject);
     const latest = async () => {
       const cur = this.pending(u, subject).find((x) => x.ep === ep);
       return { synced: cur ? await this.flush(u, cur) : true };
     };
     return (await this.svc.queue(u, subject, latest, { synced: true })).synced;
+  }
+
+  /** 闹钟到点重写一集; 待写已不在记已同步。回 true 是写上了。 */
+  async retry(u: string, ep: number, subject: number): Promise<boolean> {
+    const p = this.pending(u).find((x) => x.ep === ep);
+    if (p) return this.flush(u, p);
+    this.svc.synced(u, WB_EP, ep, subject);
+    return true;
   }
 
   /** 重试这部 (不给就全部) 的待写; 回还没写上的条数。 */
@@ -129,7 +150,7 @@ export class BgmEpisodes {
     const shown = epWindow(cells);
     const part = shown.length < cells.length ? ` · 只显示第 ${shown[0]!.label} 到 ${shown.at(-1)!.label} 话, 其余用下面标到第几集` : "";
     const out: ViewNode[] = [];
-    if (pend.size) out.push(ui.banner("warning", `${pend.size} 集的状态先记在本地, 还没写回 bgm.tv。${[...pend.values()].find((p) => p.error)?.error ?? ""}`, { title: "待写回", action: ui.action(CALL.sync, "重试写回", { args: { subject } }) }));
+    if (pend.size) out.push(ui.banner("warning", `${pend.size} 集的状态先记在本地, 还没写回 bgm.tv。${epNote(this.svc, u, [...pend.values()])}`, { title: "待写回", action: ui.action(CALL.sync, "重试写回", { args: { subject } }) }));
     out.push(ui.grid(shown, { key: GRID_KEY, title: `正片 ${eps.length} 集`, note: `看过 ${seen}${pend.size ? ` · ${pend.size} 集待写回` : ""}${part}`, empty: "bgm.tv 上这部番还没有正片集数", menu: epMenu(subject) }));
     if (eps.length) {
       const field = { name: "upto", label: "标看过到第几集", type: "number" as const, placeholder: String(Math.min(eps.length, seen + 1)) };

@@ -9,6 +9,7 @@ import { actDetail, DETAIL_CALL, detailPatch, detailView } from "./detail";
 import { actReview, REVIEW_CALL } from "./review";
 import { EP_CALL } from "./episodes";
 import { retryOutbox } from "./outbox";
+import type { WbKind } from "./writeback";
 import { filterOf, NO_FILTER, type SearchFilter } from "./filter";
 import { guideView, repatView, type GuideErr } from "./guide";
 import { HOME_CALL, homeView, WALL_CALL } from "./home";
@@ -152,14 +153,18 @@ function written<T>(ctx: PluginContext | undefined, uid: string, r: T): T {
   return r;
 }
 
+const WB_KINDS: readonly WbKind[] = ["p", "w", "r", "e"];
+/** 待写回列表里单条的重试带 kind 与 id; 不带是全部重试。 */
+const onlyOf = (a: ViewArgs): { kind: WbKind; id: number } | undefined => (WB_KINDS.includes(a.kind as WbKind) && typeof a.id === "number" ? { kind: a.kind as WbKind, id: a.id } : undefined);
+
 const RELINK = "Bangumi 授权失效了, 进度先记在本地; 到 \"我的\" 更换令牌后, 再点重试写回";
 
 /** 看完下一集 / 改状态 / 重试写回: bgm 没写上不报错, 待写留着, 界面重取后卡上显示待写回并给重试条。 */
 async function writeBack(svc: BgmService, uid: string, call: string, args: ViewArgs): Promise<ViewReply> {
   try {
     if (call === CALL.sync) {
-      const r = await retryOutbox(svc, uid);
-      return { toast: r.left ? `还有 ${r.left} 部没写上: ${r.error ?? ""}` : `已写回 ${r.done} 部` };
+      const r = await retryOutbox(svc, uid, onlyOf(args));
+      return { toast: r.left ? `还有 ${r.left} 项没写上: ${r.error ?? ""}` : `已写回 ${r.done} 项` };
     }
     // 主页上的 (看完第 n 话, 长按改状态) 回包只带受影响分组的局部替换
     if (call === HOME_CALL.mark) return await markHome(svc, uid, args);

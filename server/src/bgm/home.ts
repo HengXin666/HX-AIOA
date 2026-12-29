@@ -5,10 +5,10 @@ import { calendarNodes, searchNodes, weekdayCn } from "./browse";
 import { LIVE, PAGE_CALL, VIA_OAUTH } from "./constants";
 import { DETAIL_CALL, detailAction } from "./detail";
 import { NO_FILTER, type SearchFilter } from "./filter";
-import { outboxOf, outboxText, outboxTotal } from "./outbox";
+import { outboxNodes } from "./outbox";
 import { itemRow, todayOf, unwatched, type BgmTodayItem } from "./remind";
 import { BgmPending, loadingNodes } from "./lazy";
-import type { BgmService } from "./service";
+import { detailKey, type BgmService } from "./service";
 import { arrange, loadShelves, localOverlay, STATUS_TABS, WATCHED, WATCHING, WISH, type Got, type Overlay, type Shelf, type Shelves } from "./tabs";
 
 // 已连接主页 (#1069, 第二轮对齐 Animeko): 按收藏状态分页签, 在看在前, 首屏是今日更新 / 待看与在看墙;
@@ -169,12 +169,11 @@ function airOf(days: readonly BgmDay[], now: number): AirCtx {
 }
 
 /** 一个状态页签: 在看页签首屏先今日更新与待写回条, 再是在看墙。 */
-function statusTab(svc: BgmService, uid: string, t: BgmCollectionType, g: Got, days: readonly BgmDay[], o: Overlay, now: number, tag: string): ViewNode[] {
+function statusTab(svc: BgmService, uid: string, t: BgmCollectionType, g: Got, days: readonly BgmDay[], o: Overlay, now: number, tag: string, name: (id: number) => string): ViewNode[] {
   if (!g.ok) return failNodes(t, g.e);
-  const head = g.s.stale ? [ui.banner("warning", `bgm.tv 暂时连不上, 先显示上次取到的数据。${g.s.error ?? ""}`, { action: ui.action(PAGE_CALL.retry, "重试") })] : [];
+  const head: ViewNode[] = g.s.stale ? [ui.banner("warning", `bgm.tv 暂时连不上, 先显示上次取到的数据。${g.s.error ?? ""}`, { action: ui.action(PAGE_CALL.retry, "重试") })] : [];
   if (t !== WATCHING) return [...head, shelfGroup(t, g.s, airOf(days, now), o.local, "")];
-  const box = outboxOf(svc, uid);
-  if (outboxTotal(box)) head.push(ui.banner("warning", outboxText(box), { title: "待写回", action: ui.action(PAGE_CALL.sync, "重试写回") }));
+  head.push(...outboxNodes(svc, uid, name));
   const upd = days.length ? [todayGroup(todayOf(svc, uid, days, g.s.items, now), now, g.s.items)] : [];
   return [...head, ...upd, shelfGroup(t, g.s, airOf(days, now), o.local, tag)];
 }
@@ -205,13 +204,23 @@ function mineNodes(st: BgmStatus): ViewNode[] {
   return [ui.section("Bangumi 账号", [ui.kv(facts), ui.actions(acts)])];
 }
 
+/** 不在收藏列表里的番 (如刚取消收藏) 从详情缓存找名字。 */
+function cachedName(svc: BgmService, id: number): string | undefined {
+  const hit = svc.store.cached(detailKey(id));
+  const d = hit ? (JSON.parse(hit.body) as BgmSubject) : undefined;
+  return d ? d.nameCn || d.name : undefined;
+}
+
 /** 已连接主页: 先按收藏状态分页签 (在看默认, 想看, 看过, 搁置, 抛弃), 再是放送, 发现, 我的; 搜索结果画在 "发现" 页签。 */
 export async function homeView(svc: BgmService, uid: string, st: BgmStatus, opt: HomeOpt = {}): Promise<PluginView> {
   const now = opt.now ?? svc.now();
   const [got, days, cal, find] = await Promise.all([loadShelves(svc, uid), calendarOf(svc), calendarNodes(svc, now), searchNodes(opt.find ?? svc, opt.q ?? "", opt.f ?? NO_FILTER, now)]);
   const o = localOverlay(svc, uid, got);
   const arranged = arrange(got, o);
-  const shelf = STATUS_TABS.map((t) => ui.tab(`s${t}`, BGM_COLLECTION_LABEL[t], statusTab(svc, uid, t, arranged.get(t)!, days, o, now, opt.tag ?? "")));
+  const names = new Map<number, string>();
+  for (const g of got.values()) if (g.ok) for (const c of g.s.items) names.set(c.subject.id, c.subject.nameCn || c.subject.name);
+  const name = (id: number) => names.get(id) ?? cachedName(svc, id) ?? `条目 ${id}`;
+  const shelf = STATUS_TABS.map((t) => ui.tab(`s${t}`, BGM_COLLECTION_LABEL[t], statusTab(svc, uid, t, arranged.get(t)!, days, o, now, opt.tag ?? "", name)));
   const tabs = ui.tabs([...shelf, ui.tab("air", "放送", cal), ui.tab("find", "发现", find), ui.tab("me", "我的", mineNodes(st))]);
   return ui.view([tabs], { refresh: LIVE });
 }

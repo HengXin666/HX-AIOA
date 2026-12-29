@@ -56,7 +56,6 @@ async function setup() {
   const pushed: string[] = [];
   svc.later = (job) => void jobs.push(job);
   svc.settled = (u) => void pushed.push(u);
-  svc.retryMs = [0, 0];
   const drain = async () => {
     while (jobs.length) await jobs.shift();
   };
@@ -87,7 +86,7 @@ test("bgm 后台写回: 写请求卡住时点击照样回包, 回包按本地待
   assert.doesNotMatch(after, /待写回/);
 });
 
-test("bgm 后台写回: 第一次在路上时连点, 后面几次合成一次写最新的; 一直写不上重试后留待写, 推一次让界面显示重试写回", async () => {
+test("bgm 后台写回: 第一次在路上时连点, 后面几次合成一次写最新的; 写不上留待写, 推一次让界面显示重试写回", async () => {
   const { svc, store, bgm, drain, pushed } = await setup();
   bgm.close();
   for (const ep of [5, 6, 7]) await actPage(svc, U, "next", { subject: SID, ep });
@@ -101,7 +100,7 @@ test("bgm 后台写回: 第一次在路上时连点, 后面几次合成一次写
   pushed.length = 0;
   assert.equal((await actPage(svc, U, "next", { subject: SID, ep: 8 }))?.toast, "已记看完第 8 集");
   await drain();
-  assert.equal(bgm.st.writes.length, 3, "第一次加两次重试");
+  assert.equal(bgm.st.writes.length, 1, "后台只写一次, 没写上的交给写回队列按退避重试 (bgm-wbqueue.test.ts)");
   assert.deepEqual(store.pending(U).map((p) => [p.ep, p.error]), [[8, "bgm.tv 返回 502"]]);
   assert.deepEqual(pushed, [U]);
 });

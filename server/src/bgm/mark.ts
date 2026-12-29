@@ -17,6 +17,9 @@ function subjectOf(args: ViewArgs): number {
   return id;
 }
 
+/** 这部番本地已没有待写 (真写上了); 后台写回时回包那刻还在写, 不能把叠加值当成 bgm 的数据存进缓存, 否则读时会当成 bgm 已追上把待写清掉。 */
+const landed = (svc: BgmService, uid: string, id: number) => !svc.store.pending(uid).some((p) => p.subject === id) && !svc.store.wants(uid).some((w) => w.subject === id);
+
 /** 写完拼 patch; 写上了把分好的几类写回缓存 (下一次重取不转圈)。 */
 async function reply(svc: BgmService, uid: string, got: Shelves, o: Overlay, types: Set<BgmCollectionType>, toast: string, keep: boolean, tag: string): Promise<ViewReply> {
   if (keep) keepShelves(svc, uid, arrange(got, o), types);
@@ -51,7 +54,7 @@ export async function nextHome(svc: BgmService, uid: string, args: ViewArgs): Pr
     keep = keep && w.synced;
     toast = w.synced && r.synced ? "已移到看过" : `已移到看过, 先记在本地, bgm.tv 没写上 (${w.error ?? r.error ?? ""}), 可以重试写回`;
   }
-  return reply(svc, uid, got, o, types, toast, keep, str(args.tag));
+  return reply(svc, uid, got, o, types, toast, keep && landed(svc, uid, id), str(args.tag));
 }
 
 /**
@@ -78,5 +81,5 @@ export async function markHome(svc: BgmService, uid: string, args: ViewArgs): Pr
   const types = new Set<BgmCollectionType>([to, ...(c ? [c.type] : [])]);
   const done = p && !p.synced ? `, 集数先记在本地 (${p.error ?? ""})` : p ? `, ${eps} 话都标看过了` : "";
   const toast = r.synced ? `已移到${label}${done}` : `状态先记在本地, bgm.tv 没写上 (${r.error ?? ""}), 可以重试写回${done}`;
-  return reply(svc, uid, got, o, types, toast, synced, str(args.tag));
+  return reply(svc, uid, got, o, types, toast, synced && landed(svc, uid, id), str(args.tag));
 }
