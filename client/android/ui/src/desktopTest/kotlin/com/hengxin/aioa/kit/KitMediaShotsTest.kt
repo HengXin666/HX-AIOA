@@ -41,8 +41,6 @@ private const val SHEET_LABEL = "选集"
 private const val SHEET_TITLE = "选集 · 全 12 话"
 private const val BLOCK_LABEL = "看完第 13 话"
 private const val CHIP_LABEL = "奇幻 518"
-// 协议 VIEW_FEATS 里安卓还没做的 (乐观补丁等 #2351 u4)
-private val LATER = setOf("optimistic")
 private val FIXTURE = JSONObject(File("../../../protocol/fixtures/plugin-view/media.json").readText())
 
 private object MediaHost : PvHost {
@@ -106,7 +104,7 @@ class KitMediaShotsTest {
         assertEquals("1796 人评分 · #617", kitRatingMeta(1796, 617))
     }
 
-    // 旧端降级后只剩老节点; 新端带的能力 = 协议全部能力 - 还没做的
+    // 旧端降级后只剩老节点; 新端带的能力 = 协议全部能力
     @Test
     fun legacyAndFeats() {
         fun walk(ns: List<PvNode>): List<PvNode> = ns.flatMap { n -> listOf(n) + if (n is PvNode.Section) walk(n.nodes) else emptyList() }
@@ -114,7 +112,7 @@ class KitMediaShotsTest {
         assertTrue(all.none { it is PvNode.Hero || it is PvNode.Rating || it is PvNode.Sheet })
         assertTrue(all.filterIsInstance<PvNode.Posters>().all { it.layout == PV_LAYOUT_WALL })
         val feats = FIXTURE.getJSONArray("feats").let { a -> (0 until a.length()).map { a.getString(it) } }
-        assertEquals(feats.filter { it !in LATER }, PvFeats.ALL)
+        assertEquals(feats, PvFeats.ALL)
     }
 
     @Test

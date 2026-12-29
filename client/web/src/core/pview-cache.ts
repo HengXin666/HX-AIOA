@@ -1,4 +1,4 @@
-import { applyViewPatch, type PluginView, type SlotId, type ViewAction, type ViewPatch } from "@hx-aioa/protocol";
+import { applyViewPatch, type PluginView, type SlotId, type ViewAction, type ViewFeat, type ViewPatch } from "@hx-aioa/protocol";
 
 // 插件界面秒开与乐观 (#2351 u3) 的纯逻辑, 不碰浏览器: 存取经 PvStore 注入, 自测用内存表
 // 切点 ui.pview.cache (入参: 账号, 插件, 界面, ctx; 结果: 先画哪份), core: 是本机缓存 + ETag 校对 (#578 P4 落地时按 id 包)
@@ -7,6 +7,8 @@ import { applyViewPatch, type PluginView, type SlotId, type ViewAction, type Vie
 const KEY_PREFIX = "pview";
 const STATUS_NOT_MODIFIED = 304;
 export const TXT_STALE = "没连上, 显示的是上次的内容";
+// 本端画得了的新能力 (#2351, ?vf=): Web 只做了乐观补丁, 富节点 hero/rating/sheet 等仍由宿主降级成老节点; 界面, 动作, 插槽请求都带
+export const WEB_VIEW_FEATS: readonly ViewFeat[] = ["optimistic"];
 
 export type PvCached = { view: PluginView; etag: string | null; at: number };
 export type PvStore = { get: (key: string) => Promise<PvCached | undefined>; put: (key: string, v: PvCached) => Promise<unknown> };
