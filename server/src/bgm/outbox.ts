@@ -1,8 +1,8 @@
-import { BGM_COLLECTION_LABEL, type BgmCollectionType, type ViewNode, type ViewRow, type ViewTone } from "@hx-aioa/protocol";
+import { BGM_CODE_BAD_TOKEN, BGM_CODE_UNLINKED, BGM_COLLECTION_LABEL, type BgmCollectionType, type ViewNode, type ViewRow, type ViewTone } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import { ui } from "../plugins/sdk/view";
-import { MIN, PAGE_CALL, WB_BATCH } from "./constants";
+import { MIN, PAGE_CALL, WB_BASE_MS, WB_BATCH } from "./constants";
 import type { BgmEp } from "./model";
 import { epsKey, type BgmService } from "./service";
 import type { WbDue, WbKind, WbRow } from "./writeback";
@@ -72,8 +72,9 @@ export function outboxNodes(svc: BgmService, u: string, name: (subject: number) 
   if (!outboxTotal(box)) return [];
   const now = svc.now();
   const rows: ViewRow[] = itemsOf(svc, u).map((it) => {
-    const s = wbState(svc.wb?.row(u, it.kind, it.id) ?? null, now, it.error);
-    const act = s.tone === "danger" && s.text === RELINK ? ui.action(PAGE_CALL.repat, "更换令牌") : ui.action(PAGE_CALL.sync, "重试", { args: { kind: it.kind, id: it.id } });
+    const w = svc.wb?.row(u, it.kind, it.id) ?? null;
+    const s = wbState(w, now, it.error);
+    const act = w?.state === "auth" ? ui.action(PAGE_CALL.repat, "更换令牌") : ui.action(PAGE_CALL.sync, "重试", { args: { kind: it.kind, id: it.id } });
     return { id: `${it.kind}${it.id}`, title: name(it.subject), subtitle: it.what, value: s.text, tone: s.tone, actions: [act], pin: true };
   });
   for (const w of svc.wb?.rows(u) ?? []) {
@@ -125,11 +126,14 @@ export async function retryDue(svc: BgmService): Promise<number> {
   for (const d of due) {
     users.add(d.u);
     await svc.lane(d.u, d.subject, () => flushOne(svc, d)).catch((e: unknown) => {
-      if (!(e instanceof ApiFail)) console.error("bgm 重写待写失败:", e);
+      // bgm 的错 flush 里已记; 没连接等重新连接, 别的程序错停下等手动重试, 都不能留在到期里反复空转
+      if (e instanceof ApiFail && e.code === BGM_CODE_UNLINKED) return wb.stop(d.u, d, "auth", e.message);
+      if (e instanceof ApiFail && e.code !== BGM_CODE_BAD_TOKEN && e.code !== CODE_BAD_REQUEST) return wb.stop(d.u, d, "fail", e.message);
+      if (!(e instanceof ApiFail)) (console.error("bgm 重写待写失败:", e), wb.stop(d.u, d, "fail", e instanceof Error ? e.message : String(e)));
     });
   }
   for (const u of users) svc.settled(u);
   const next = wb.earliest();
-  if (next !== null) svc.arm?.(next);
+  if (next !== null) svc.arm?.(Math.max(next, svc.now() + WB_BASE_MS));
   return due.length;
 }

@@ -231,3 +231,21 @@ test("bgm 写回队列: 回包时后台还在写, 不把叠加值存成 bgm 缓�
   assert.deepEqual(store.pending(U).map((p) => p.ep), [8], "缓存还是 bgm 的 4 话, 待写留着");
   assert.equal(row(svc, "p")?.state, "wait");
 });
+
+test("bgm 写回队列: 断开连接时到点的待写停下等重新连接, 不在到期里反复空转; 重新连接后续写", async () => {
+  const { svc, store, bgm, drain, armed, clock } = await setup("502");
+  await actPage(svc, U, "next", { subject: SID, ep: 6 });
+  await drain();
+  await actPage(svc, U, "unlink", {});
+  bgm.st.mode = "ok";
+  clock.now = T0 + 15_000;
+  armed.length = 0;
+  assert.equal(await retryDue(svc), 1);
+  assert.equal(row(svc, "p")?.state, "auth");
+  assert.deepEqual(armed, [], "没有到期项就不排闹钟");
+  assert.equal(await retryDue(svc), 0, "第二次不再捞到它");
+  await actPage(svc, U, "pat", { token: PAT });
+  assert.equal(await retryDue(svc), 1);
+  assert.equal(row(svc, "p")?.state, "ok");
+  assert.deepEqual(store.pending(U), []);
+});

@@ -96,11 +96,16 @@ export class WriteBack {
     return this.sql.exec<{ n: number | null }>(`SELECT MIN(next) AS n FROM ${this.t} WHERE state = 'wait'`).one().n;
   }
 
-  /** 重新连接后: 等授权的改成马上重写; all 时连写回失败的也重来 (手动重试全部)。 */
-  revive(u: string, all = false): number {
+  /** 不是 bgm 回的错 (如没连接, 程序错): 停自动重试, 等重新连接或手动重试。 */
+  stop(u: string, d: { kind: WbKind; id: number; subject: number }, state: "auth" | "fail", error: string): void {
+    const tries = this.row(u, d.kind, d.id)?.tries ?? 0;
+    this.put(u, { ...d, state, tries, next: 0, error, at: this.now() });
+  }
+
+  /** 重新连接后: 等授权的改成马上重写。 */
+  revive(u: string): number {
     this.init();
-    const states = all ? `('auth', 'fail', 'wait')` : `('auth')`;
-    return this.sql.exec(`UPDATE ${this.t} SET state = 'wait', tries = 0, next = ? WHERE u = ? AND state IN ${states}`, this.now(), u).rowsWritten;
+    return this.sql.exec(`UPDATE ${this.t} SET state = 'wait', tries = 0, next = ? WHERE u = ? AND state = 'auth'`, this.now(), u).rowsWritten;
   }
 
   /** 已同步且过了展示期的清掉。 */
