@@ -14,7 +14,7 @@ import { Shell } from "../../Shell";
 import RAW from "./sample.json";
 
 // ?mock=onecard (#2340 一件事一张卡): 真 Shell + 真 Conversation 打开群 100008 线上片段 (sample.json, 真实消息原文, 见其 说明):
-// &flow=before 改前 (现状, 逐条) | after 改后 (默认, 一件事一张卡); &proc=open 展开第一张卡的 过程; &ctl 右下角开 改前 / 改后 切换; &theme=light 浅色
+// &flow=before 改前 (现状, 逐条) | after 改后 (默认, 一件事一张卡); &sys=open 展开第一张卡的 系统 N 条; &ctl 右下角开 改前 / 改后 切换; &theme=light 浅色
 // 时间按整天平移到今天 (几点几分不变); 我 = 主人 (样例里的 Heng_Xin 换成假账号); 在线状态: 4B 与 探针样式 工作中, B站续9 出错
 const params = new URLSearchParams(location.search);
 const CH = "1001";
@@ -78,7 +78,7 @@ export default function OneCardHarness() {
   const [ready, setReady] = useState(false);
   useEffect(() => void boot().then(() => setReady(true)), []);
   useEffect(() => {
-    if (ready && params.get("proc") === "open") setTimeout(() => document.querySelector<HTMLElement>("[data-one-card] [data-slot='card-process'] button, [data-one-card] [data-slot='card-process'] [role='button']")?.click(), 1500);
+    if (ready && params.get("sys") === "open") setTimeout(() => document.querySelectorAll<HTMLElement>("[data-one-card] [data-card-system-toggle]").forEach((b) => b.click()), 1500);
   }, [ready]);
   return ready ? (
     <div className="h-screen w-full bg-background">

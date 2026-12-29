@@ -1,35 +1,41 @@
-import { CTX_MENTION_PREFIX, MENTION_AGENT_PREFIX, PROGRESS_LANE_LABEL, ctxWorkOf, globalProgress, topicMsgKind, type Envelope, type MentionDelivery, type PresenceEntry, type Topic } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, MENTION_AGENT_PREFIX, PROGRESS_LANE_LABEL, ctxWorkOf, globalProgress, messageText, topicMsgKind, type Envelope, type MentionDelivery, type MsgCardConv, type MsgCardMedia, type MsgCardPart, type PresenceEntry, type Topic } from "@hx-aioa/protocol";
 
 // #2340 群流 "一件事一张卡" 的分组层 (纯函数, 自测 model.check.ts): 群流消息 -> 画什么。
-// 人 (或 Agent) @ Agent 的那条是锚, 之后回它的回复, 回执, 送达出错, 引用它的补充都收进锚下的一张卡;
+// 人 (或 Agent) @ Agent 的那条是锚, 之后回它的回复, 回执, 送达出错, 引用它的补充, 回合里 Agent 再 @ Agent 的转派与它的回复 (@ 链) 都收进锚下的一张卡;
 // 议题卡在群流只留 "变化一行"; 其余消息照旧一条一行。状态只取一处: 在线状态 (presence 的 work, 同底部胶囊与群头) > 回复 > 投递状态。
 type Msg = Exclude<Envelope, { kind: "metric" }>;
-type Data = { title?: string; summary?: string; topic?: Topic; rcpt?: { seq?: number }; card?: { state?: string; face?: { src?: number }; parts?: { type?: string; ins?: number }[] } };
+type CardData = { state?: string; face?: { src?: number; at?: number; conv?: MsgCardConv }; parts?: MsgCardPart[] };
+type Data = { title?: string; summary?: string; topic?: Topic; rcpt?: { seq?: number }; card?: CardData };
 const dataOf = (m: Msg): Data => (m.kind === "event" ? (m.data as Data) : {});
+const cardOf = (m: Msg): CardData | undefined => (Array.isArray(dataOf(m).card?.parts) ? dataOf(m).card : undefined);
 const textOf = (m: Msg): string => {
   const d = dataOf(m);
   return (d.summary ?? d.title ?? "").trim();
 };
 
-/** 一张卡: 锚与收进来的消息 (按 seq), 卡上的 Agent (被 @ 的在前, 没被 @ 但回了的跟在后面)。 */
-export type CardAgent = { id: string; name: string; asked: boolean };
+/** 一张卡: 锚与收进来的消息 (按 seq), 卡上的 Agent (被 @ 的在前, 卡里 Agent 转派的, 没被 @ 但回了的跟在后面)。 */
+export type AgentVia = "ask" | "hand" | "follow" | "lead";
+export type CardAgent = { id: string; name: string; via: AgentVia };
 export type OneCardGroup = { anchor: Msg; agents: CardAgent[]; folded: Msg[] };
 export type TopicDelta = { m: Msg; topic: Topic; from?: string; to: string; seqs: number[] };
 export type OneRow = { kind: "msg"; m: Msg } | { kind: "card"; g: OneCardGroup } | { kind: "topic"; d: TopicDelta };
 
 const ADD_MS = 5 * 60_000;
+// @ 链 (#2340 二版): 卡里的 Agent 在这段时间内再 @ 别的 Agent (转派), 或 @ 卡里已有的 Agent, 收进这张卡
+export const TURN_MS = 30 * 60_000;
 export const agentMentionsOf = (m: Msg): string[] => (m.mentions ?? []).filter((x) => x.startsWith(CTX_MENTION_PREFIX) || x.startsWith(MENTION_AGENT_PREFIX));
 const isAgent = (m: Msg): boolean => m.source.type === "ctx" || m.source.id.startsWith(CTX_MENTION_PREFIX);
 const isHuman = (m: Msg): boolean => m.source.type === "user";
 const isTopicMsg = (m: Msg): boolean => topicMsgKind(m) !== null;
 // 卡上补充插过的 (回合卡 note.ins, #29821)
-const insOf = (m: Msg): number[] => (dataOf(m).card?.parts ?? []).flatMap((p) => (p.type === "note" && typeof p.ins === "number" ? [p.ins] : []));
+const insOf = (m: Msg): number[] => (cardOf(m)?.parts ?? []).flatMap((p) => (p.type === "note" && typeof p.ins === "number" ? [p.ins] : []));
 // 这条接在哪一条后面: 引用, 回执, 回合卡的来源
 const linksOf = (m: Msg): number[] => [m.reply?.seq, dataOf(m).rcpt?.seq, dataOf(m).card?.face?.src].filter((x): x is number => typeof x === "number");
 
 /**
  * 分组: rows 是群流里要画的 (按 seq, 已去掉议题内消息), all 是本地读到的全部 (含议题里的回复, 有就收进卡, 没有不影响)。
- * 收进卡的: 引用 / 回执 / 回合卡来源指向卡里任一条的; 插进卡里回合卡的补充; 锚的作者 5 分钟内紧跟着、不 @ 别人的补充。
+ * 收进卡的: 引用 / 回执 / 回合卡来源指向卡里任一条的; 插进卡里回合卡的补充; 锚的作者 5 分钟内紧跟着、不 @ 别人的补充;
+ * @ 链: Agent 发的 @ Agent, 说话的是卡里的 Agent 且离它在卡里上一次出声不过 TURN_MS, 或 @ 到的已在卡里且离卡里上一条不过 TURN_MS (取最近的一张)。
  */
 export type OneOpts = { names?: (id: string) => string | undefined; working?: ReadonlySet<number> };
 export function oneCardRows(rows: readonly Msg[], all: readonly Msg[] = rows, opts: OneOpts = {}): OneRow[] {
@@ -46,6 +52,32 @@ export function oneCardRows(rows: readonly Msg[], all: readonly Msg[] = rows, op
   const owner = new Map<number, OneCardGroup>();
   const groups: OneCardGroup[] = [];
   let last: { g: OneCardGroup; at: number } | null = null;
+  // 每张卡: 卡里谁 (锚的作者, 被 @ 的, 回过的, 被转派的) 上一次出声 / 被 @ 的时刻, 与卡里最后一条的时刻
+  const who = new Map<OneCardGroup, Map<string, number>>();
+  const lastAt = new Map<OneCardGroup, number>();
+  const touch = (g: OneCardGroup, m: Msg) => {
+    const w = who.get(g) ?? new Map<string, number>();
+    who.set(g, w);
+    lastAt.set(g, m.ts);
+    if (isAgent(m)) w.set(m.source.id, m.ts);
+    for (const id of agentMentionsOf(m)) {
+      w.set(id, m.ts);
+      // Agent 转派给的 (人 @ 的在锚上已经写了)
+      if (g.folded.includes(m) && isAgent(m) && !g.agents.some((a) => a.id === id) && id !== g.anchor.source.id) g.agents.push({ id, name: names(id) ?? id, via: "hand" });
+    }
+  };
+  const chainOf = (m: Msg): OneCardGroup | undefined => {
+    const to = agentMentionsOf(m);
+    if (!isAgent(m) || !to.length) return undefined;
+    for (let i = groups.length - 1; i >= 0; i--) {
+      const g = groups[i]!;
+      const w = who.get(g)!;
+      const said = w.get(m.source.id);
+      if (said !== undefined && m.ts - said <= TURN_MS) return g;
+      if (to.some((id) => w.has(id)) && m.ts - (lastAt.get(g) ?? 0) <= TURN_MS) return g;
+    }
+    return undefined;
+  };
   for (const m of pool) {
     if (m.deleted || isTopicMsg(m)) {
       if (shown.has(m.seq)) last = null;
@@ -53,10 +85,11 @@ export function oneCardRows(rows: readonly Msg[], all: readonly Msg[] = rows, op
     }
     const via = [...linksOf(m), insBy.get(m.seq) ?? -1].map((s) => owner.get(s)).find(Boolean);
     const near: OneCardGroup | undefined = last && shown.has(m.seq) && m.source.id === last.g.anchor.source.id && !agentMentionsOf(m).length && !m.reply && m.ts - last.at <= ADD_MS ? last.g : undefined;
-    const g: OneCardGroup | undefined = via ?? near;
+    const g: OneCardGroup | undefined = via ?? near ?? chainOf(m);
     if (g) {
       g.folded.push(m);
       owner.set(m.seq, g);
+      touch(g, m);
       if (shown.has(m.seq)) last = { g, at: m.ts };
       continue;
     }
@@ -66,9 +99,10 @@ export function oneCardRows(rows: readonly Msg[], all: readonly Msg[] = rows, op
       last = null;
       continue;
     }
-    const ng: OneCardGroup = { anchor: m, agents: asked.map((id) => ({ id, name: names(id) ?? id, asked: true })), folded: [] };
+    const ng: OneCardGroup = { anchor: m, agents: asked.map((id) => ({ id, name: names(id) ?? id, via: "ask" })), folded: [] };
     groups.push(ng);
     owner.set(m.seq, ng);
+    touch(ng, m);
     last = { g: ng, at: m.ts };
   }
   // 卡上的 Agent: 被 @ 的名字从它的回复补全, 没被 @ 但回了锚的也算一行 (同一件事有人跟进)
@@ -77,7 +111,7 @@ export function oneCardRows(rows: readonly Msg[], all: readonly Msg[] = rows, op
       if (!isAgent(f) || f.source.id === g.anchor.source.id) continue;
       const a = g.agents.find((x) => x.id === f.source.id);
       if (a) a.name = f.source.name;
-      else g.agents.push({ id: f.source.id, name: f.source.name, asked: false });
+      else g.agents.push({ id: f.source.id, name: f.source.name, via: "follow" });
     }
   }
   const byAnchor = new Map(groups.map((g) => [g.anchor.seq, g]));
@@ -128,18 +162,32 @@ export function topicState(t: Topic, working: ReadonlySet<number> = new Set()): 
 
 // ---- 卡上的状态 (单一来源) ----
 export type CardState = "run" | "done" | "error" | "wait";
-export const CARD_STATE_TEXT: Record<CardState, string> = { run: "进行中", done: "已回复", error: "出错", wait: "等你" };
-export type AgentLine = { id: string; name: string; asked: boolean; state: CardState; at: number; summary: string; summaryKind: "doing" | "result" | "none"; face?: Msg };
-export type CardBlock = { tone: "wait" | "error"; who: string; text: string; retry?: { id: string; name: string } };
-export type ProcKind = "add" | "reply" | "delivery" | "error" | "receipt" | "echo";
-export type ProcEntry = { key: string; at?: number; who: string; kind: ProcKind; text: string; seq?: number; tone?: "danger" | "success" | "muted" };
-export type CardView = { lines: AgentLine[]; block?: CardBlock; refs: string; process: ProcEntry[] };
+export const CARD_STATE_TEXT: Record<CardState, string> = { run: "进行中", done: "已回复", error: "出错", wait: "等你确认" };
+/** 头行一个 Agent: 接了 (锚 @ 的) / 跟进 (没被 @ 但回了) / 接力 (卡里的 Agent 转派给它); live 是 presence 此刻在做 (只给悬停提示)。 */
+export type AgentLine = { id: string; name: string; via: AgentVia; state: CardState; at: number; live?: string; face?: Msg };
+export const AGENT_VIA_TEXT: Record<AgentVia, string> = { ask: "接了", hand: "接力", follow: "跟进", lead: "派活" };
+/** 出错只留头行下一行人话 + 再 @ (#2340 二版, 不再画大块卡点)。 */
+export type CardError = { id: string; who: string; text: string };
+/** 对话里一段要画的: 说的话 (Markdown, 原样全文) 或附件。 */
+export type ConvBlock = { t: "md"; text: string } | { t: "media"; media: MsgCardMedia[] };
+/**
+ * 卡里的一条对话 (#2340 二版): 按时间排, 每条带说话人自己的头像与名字; human 的靠右, add = 锚之后人的补充;
+ * to = 它 @ 到的 Agent (正文里没写出 @名字 的才另画胶囊); m 是原消息 (头像, 文件), 回合卡里插的补充没有原消息时只有 uid。
+ */
+export type ConvEntry = { key: string; seq?: number; at: number; id: string; who: string; human: boolean; add: boolean; to: { id: string; name: string }[]; blocks: ConvBlock[]; m?: Msg; uid?: string };
+/** 系统噪音 (默认收起): 送达 / 重试, 回执, 出错回执, 转发回显, 回合卡的操作步数与提示。 */
+export type SysKind = "delivery" | "error" | "receipt" | "echo" | "note" | "steps";
+export type SysEntry = { key: string; at?: number; who: string; kind: SysKind; text: string; seq?: number; tone?: "danger" | "success" | "muted" };
+export type CardView = { lines: AgentLine[]; error?: CardError; convo: ConvEntry[]; system: SysEntry[]; refs: string; conv?: { conv: MsgCardConv; seq: number; at?: number } };
 
 const ERR_RCPT = /出错\s*·\s*用时/;
+// 回执一行 (只有状态, 没有话): "@谁 某某 已回复 · 用时 2 分" 之类
+const RCPT_LINE = /^(@\S+\s+)?\S+\s+(已回复|已完成|已转发|收到补充|已送达)\s*·\s*用时/;
 // 要人出手的一句: 等你..., 请你 / 麻烦你..., 你来定 / 确认 / 点头, 或对人发问 (句末问号, 句里有 你 / 主人)
 const WAIT_ME = /等\s*(你|主人|Heng_?Xin)|请你|麻烦你|你(来)?(定|确认|拍板|点头)|[？?]$/i;
 const firstLine = (s: string): string => s.replace(/^@\S+\s*/, "").split(/\n/)[0]!.trim();
 const sentences = (s: string): string[] => s.split(/(?<=[。！？?!\n])/).map((x) => x.trim()).filter(Boolean);
+const FILE_ONLY = /^\[文件\] /;
 
 /** 上游原样英文 / 带路径的报错写成人话 (#2340): mid-reply 断开 -> "回到一半断了"; 括号里的接口路径与账号去掉。 */
 export function plainError(reason: string | undefined): string {
@@ -152,34 +200,71 @@ export function plainError(reason: string | undefined): string {
 }
 const reasonOf = (m: Msg): string | undefined => /原因[:：]\s*(.+)/.exec(textOf(m))?.[1];
 
+/** 一条消息里说的话: 回合卡取它的 Markdown 段与附件 (插进来的补充另算), 普通消息取正文全文 (只有附件的不写 "[文件]")。 */
+function blocksOf(m: Msg): ConvBlock[] {
+  const parts = cardOf(m)?.parts;
+  if (parts) return parts.flatMap((p): ConvBlock[] => (p.type === "markdown" ? [{ t: "md", text: p.text }] : p.type === "media" ? [{ t: "media", media: p.media }] : []));
+  const t = messageText(m.kind, m.data as { title?: string; summary?: string }).trim();
+  return t && !FILE_ONLY.test(t) ? [{ t: "md", text: t }] : [];
+}
+const mdOf = (bs: readonly ConvBlock[]): string => bs.flatMap((b) => (b.t === "md" ? [b.text] : [])).join("\n");
+
 /**
- * 一张卡的显示模型: 每个 Agent 一行状态 + 一句在做 / 结论, 卡点 (只在要人出手时), 过程 (转发回显, 回执, 送达, 出错, 补充)。
+ * 一张卡的显示模型 (#2340 二版): 头行每个 Agent 一行 (状态 pill: 进行中 / 已回复 / 出错 / 等你确认), 出错一行人话, 对话 (按时间, 全文, 带头像),
+ * 系统噪音 (送达, 回执, 出错回执, 转发回显, 操作步数) 收进 系统 N 条。最后一条回复就是结论, 不另写。
  * deliveries: 锚的投递状态 (服务端 mention 状态); typing: 本群 presence; latest: 这张卡是不是该 Agent 在群流里最新的一张 (只有它跟 presence 走)。
  */
 export function cardView(g: OneCardGroup, deliveries: readonly MentionDelivery[] | null, typing: readonly PresenceEntry[], latest: (id: string) => boolean, now = Date.now()): CardView {
   const human = isHuman(g.anchor) ? g.anchor.source.id : undefined;
-  const process: ProcEntry[] = [];
-  const add = (e: ProcEntry) => process.push(e);
+  const system: SysEntry[] = [];
+  const convo: ConvEntry[] = [];
+  const add = (e: SysEntry) => system.push(e);
+  const inCard = new Set([g.anchor.seq, ...g.folded.map((f) => f.seq)]);
+  // @ 到的名字: 卡上的 Agent, 或卡里说过话的 (锚的作者)
+  const nameOf = (id: string) => g.agents.find((a) => a.id === id)?.name ?? [g.anchor, ...g.folded].find((f) => f.source.id === id)?.source.name ?? id.replace(/^ctx:(ctx_)?/, "");
   for (const d of deliveries ?? []) {
     const back = g.folded.some((f) => f.source.id === d.id && !ERR_RCPT.test(textOf(f)));
     if (d.state === "failed") add({ key: `d:${d.id}`, at: g.anchor.ts, who: d.name, kind: "delivery", text: `${plainError(d.reason)}${back ? ", 已自动重试, 后来回复了" : ", 可再 @ 一次"}`, tone: back ? "muted" : "danger" });
     else add({ key: `d:${d.id}`, at: g.anchor.ts, who: d.name, kind: d.state === "forwarded" ? "echo" : "delivery", text: d.state === "forwarded" ? "已转发给它" : d.state === "replied" ? "已回复" : d.state === "waiting" ? "等它来取" : "已送达", tone: d.state === "replied" ? "success" : "muted" });
   }
   let wait: { m: Msg; text: string } | undefined;
-  let lastHuman = human ? g.anchor.seq : 0;
+  let lastHuman = human ? g.anchor.ts : 0;
   for (const f of g.folded) {
     const t = textOf(f);
-    if (ERR_RCPT.test(t)) add({ key: `m${f.seq}`, at: f.ts, who: f.source.name, kind: "error", text: plainError(reasonOf(f) ?? t), seq: f.seq, tone: "danger" });
-    else if (isHuman(f)) {
-      add({ key: `m${f.seq}`, at: f.ts, who: f.source.name, kind: "add", text: firstLine(t), seq: f.seq });
-      if (f.source.id === human) lastHuman = f.seq;
-    } else {
-      add({ key: `m${f.seq}`, at: f.ts, who: f.source.name, kind: dataOf(f).rcpt ? "receipt" : "reply", text: firstLine(t), seq: f.seq });
-      const ask = human || /Heng_?Xin|主人/.test(t) ? sentences(dataOf(f).title ?? t).find((s) => WAIT_ME.test(s) && /你|Heng_?Xin|主人/.test(s)) : undefined;
-      if (ask) wait = { m: f, text: ask.replace(/^(另)?确认一句[:：]\s*/, "") };
+    const head = { seq: f.seq, at: f.ts, id: f.source.id, who: f.source.name };
+    if (ERR_RCPT.test(t)) {
+      add({ key: `m${f.seq}`, at: f.ts, who: f.source.name, kind: "error", text: plainError(reasonOf(f) ?? t), seq: f.seq, tone: "danger" });
+      continue;
     }
+    if (RCPT_LINE.test(t) && !cardOf(f)?.parts?.length) {
+      add({ key: `m${f.seq}`, at: f.ts, who: f.source.name, kind: "receipt", text: firstLine(t), seq: f.seq, tone: "muted" });
+      continue;
+    }
+    if (f.fwd) {
+      add({ key: `m${f.seq}`, at: f.ts, who: f.source.name, kind: "echo", text: `转发 ${firstLine(t)}`, seq: f.seq, tone: "muted" });
+      continue;
+    }
+    // 回合卡里插的补充: 原消息在卡里就画原消息, 不在 (议题里, 没读到) 时按卡上记的画一条; 操作步数与提示是系统
+    for (const p of cardOf(f)?.parts ?? []) {
+      if (p.type === "note" && typeof p.ins === "number" && !inCard.has(p.ins)) {
+        convo.push({ key: `n${p.ins}`, seq: p.ins, at: p.at ?? f.ts, id: p.uid ?? "", who: p.by ?? "补充", human: true, add: true, to: [], blocks: [{ t: "md", text: p.text }], ...(p.uid ? { uid: p.uid } : {}) });
+        lastHuman = Math.max(lastHuman, p.at ?? f.ts);
+      } else if (p.type === "note" && typeof p.ins !== "number") add({ key: `m${f.seq}n${system.length}`, at: p.at ?? f.ts, who: f.source.name, kind: "note", text: p.text, seq: f.seq, ...(p.tone === "danger" ? { tone: "danger" as const } : {}) });
+      else if (p.type === "steps") add({ key: `m${f.seq}s${system.length}`, at: p.at ?? f.ts, who: f.source.name, kind: "steps", text: `${p.steps.length} 步操作`, seq: f.seq, tone: "muted" });
+    }
+    const blocks = blocksOf(f);
+    const body = mdOf(blocks);
+    const to = agentMentionsOf(f).map((id) => ({ id, name: nameOf(id) })).filter((x) => !body.includes(`@${x.name}`));
+    if (blocks.length || f.data && (f.data as Data & { file?: unknown }).file) convo.push({ key: `m${f.seq}`, ...head, human: isHuman(f), add: isHuman(f), to, blocks, m: f });
+    if (isHuman(f)) {
+      if (f.source.id === human) lastHuman = Math.max(lastHuman, f.ts);
+      continue;
+    }
+    // 要人出手只看对人说的话: @ 了 Agent 的是派活 / 回给那个 Agent 的 (里面的 "等 Heng_Xin 点头" 是转述), 不算等你
+    const ask = !agentMentionsOf(f).length && (human || /Heng_?Xin|主人/.test(body)) ? sentences(body || t).find((s) => WAIT_ME.test(s) && /你|Heng_?Xin|主人/.test(s)) : undefined;
+    if (ask) wait = { m: f, text: ask.replace(/^(另)?确认一句[:：]\s*/, "") };
   }
-  if (wait && lastHuman > wait.m.seq) wait = undefined;
+  if (wait && lastHuman > wait.m.ts) wait = undefined;
   const lines: AgentLine[] = g.agents.map((a) => {
     const mine = g.folded.filter((f) => f.source.id === a.id);
     const replies = mine.filter((f) => !ERR_RCPT.test(textOf(f)));
@@ -189,27 +274,25 @@ export function cardView(g: OneCardGroup, deliveries: readonly MentionDelivery[]
     const p = latest(a.id) ? typing.find((x) => x.id === a.id) : undefined;
     const w = p ? ctxWorkOf(p, now) : undefined;
     const at = Math.max(g.anchor.ts, ...mine.map((f) => f.ts), w?.at ?? 0);
-    const result = reply ? firstLine(dataOf(reply).title ?? textOf(reply)) : "";
-    const base = { id: a.id, name: reply?.source.name ?? a.name, asked: a.asked, at, ...(reply ? { face: reply } : {}) };
-    if (w?.state === "working") return { ...base, state: "run", summary: w.live ?? (result || "已接手"), summaryKind: "doing" };
-    if (w) return { ...base, state: "error", summary: plainError(w.reason), summaryKind: "none" };
-    if (wait?.m.source.id === a.id) return { ...base, state: "wait", summary: result, summaryKind: "result" };
-    if (reply && (!errs.length || reply.seq > errs[errs.length - 1]!.seq)) return { ...base, state: dataOf(reply).card?.state === "going" ? "run" : "done", summary: result, summaryKind: "result" };
-    if (errs.length || d?.state === "failed") return { ...base, state: "error", summary: plainError(errs.length ? reasonOf(errs[errs.length - 1]!) : d?.reason), summaryKind: "none" };
-    if (d?.state === "replied") return { ...base, state: "done", summary: "回复落在议题或对话里, 群流没有这条", summaryKind: "none" };
-    return { ...base, state: "run", summary: d?.state === "waiting" ? "等它来取" : d ? "已送达, 还没回" : "已发出", summaryKind: "none" };
+    const base = { id: a.id, name: reply?.source.name ?? a.name, via: a.via, at, ...(reply ? { face: reply } : {}) };
+    if (w?.state === "working") return { ...base, state: "run", ...(w.live ? { live: w.live } : {}) };
+    if (w) return { ...base, state: "error", live: plainError(w.reason) };
+    if (wait?.m.source.id === a.id) return { ...base, state: "wait" };
+    if (reply && (!errs.length || reply.seq > errs[errs.length - 1]!.seq)) return { ...base, state: cardOf(reply)?.state === "going" ? "run" : "done" };
+    if (errs.length || d?.state === "failed") return { ...base, state: "error", live: plainError(errs.length ? reasonOf(errs[errs.length - 1]!) : d?.reason) };
+    if (d?.state === "replied") return { ...base, state: "done" };
+    return { ...base, state: "run", live: d?.state === "waiting" ? "等它来取" : d ? "已送达, 还没回" : "已发出" };
   });
-  // 卡点只在要人出手时: 等你确认 > 出错 (没人回过来)
+  // 等你确认 是派活的 Agent 说的 (不在头行时补一行给它)
+  if (wait && !lines.some((l) => l.id === wait!.m.source.id)) lines.push({ id: wait.m.source.id, name: wait.m.source.name, via: wait.m.source.id === g.anchor.source.id ? "lead" : "follow", state: "wait", at: wait.m.ts, face: wait.m });
   const err = lines.find((l) => l.state === "error");
-  const block: CardBlock | undefined = wait
-    ? { tone: "wait", who: wait.m.source.name, text: wait.text }
-    : err
-      ? { tone: "error", who: err.name, text: `${err.summary} · ${/网关/.test(err.summary) ? "请接入它的人看下网关, 好了再 @" : "可以再 @ 一次, 或换一位"}`, retry: { id: err.id, name: err.name } }
-      : undefined;
   // 产出只看 Agent 回过来的 (锚里提到的号是人在问, 不算产出)
-  const refs = g.folded.filter((f) => !isHuman(f)).map(textOf).join("\n");
-  process.sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
-  return { lines, ...(block ? { block } : {}), refs, process };
+  const refs = convo.filter((c) => !c.human).map((c) => mdOf(c.blocks)).join("\n");
+  const withConv = [...g.folded].reverse().find((f) => !isHuman(f) && cardOf(f)?.face?.conv);
+  const face = withConv ? cardOf(withConv)!.face! : undefined;
+  convo.sort((a, b) => a.at - b.at);
+  system.sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+  return { lines, ...(err ? { error: { id: err.id, who: err.name, text: err.live ?? "出错" } } : {}), convo, system, refs, ...(withConv && face?.conv ? { conv: { conv: face.conv, seq: withConv.seq, ...(face.at ? { at: face.at } : {}) } } : {}) };
 }
 
 /** 每个 Agent 在群流里最新的一张卡 (只有它跟 presence 的此刻状态走, 旧卡停在当时的结果)。 */
