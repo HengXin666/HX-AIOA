@@ -74,7 +74,8 @@ async function postTodos(c: ReqCtx): Promise<Response> {
   }
   const acct = todoAcct(c);
   // 落定不等于完成 (#2310): Agent 勾已完成过 todo.done.check
-  const have = new Map(todoSvc(c.core).todos.list(channel, acct).map((t) => [t.id, t]));
+  // 只有要改成已完成时才读现有行 (CF: 平常的写不多读)
+  const have = new Map(inputs.some((i) => i.state === "done") ? todoSvc(c.core).todos.list(channel, acct).map((t) => [t.id, t]) : []);
   for (const i of inputs) {
     const prev = have.get(i.id);
     const deny = doneDeny(c.core, { uid: acct, ...actorOf(c.who), from: prev?.state, to: i.state, who: i.who === undefined ? prev?.who : (i.who ?? undefined) });
