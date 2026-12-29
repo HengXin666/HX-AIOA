@@ -90,7 +90,7 @@ internal fun railOf(agents: List<ChatAgent>, listening: Set<String>, typing: Pre
     val text = when {
         task != null -> listOfNotNull(task.step ?: task.title, heard).joinToString(" · ")
         // 上游此刻在做什么 (#712, 服务端给的 work.live), 同 Web 工作轨 (协议 agentWorkRail)
-        typer != null -> listOfNotNull(typing?.work?.let { w -> w.live?.let { "${MentionOps.agentName(typer)}: $it" } ?: "${MentionOps.agentName(typer)} ${CtxWork.LABEL.getValue(CtxWork.WORKING)}" } ?: "${MentionOps.agentName(typer)} 正在输入…", heard).joinToString(" · ")
+        typer != null -> listOfNotNull(typing?.work?.let { w -> w.live?.let { "${MentionOps.agentName(typer)}: $it" } ?: "${MentionOps.agentName(typer)} ${w.label}" } ?: "${MentionOps.agentName(typer)} 正在输入…", heard).joinToString(" · ")
         heard != null -> heard
         else -> return null
     }

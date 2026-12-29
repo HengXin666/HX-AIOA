@@ -1,6 +1,7 @@
 // 按群调度统计 (#1159): 群里 @ 网关 Agent (桥接转发, ctx_bridge) 近 3 天按群归总, 打开时服务端现算, 不建表不轮询
 import { API_V1 } from "./constants";
-import { PATH_CTX, ctxBridgeTurnOpen, type CtxBridgeRow } from "./ctx";
+import { PATH_CTX, type CtxBridgeRow } from "./ctx";
+import { ctxBridgeTurnOpen } from "./turn-work";
 import { DISPATCH_PER, DISPATCH_PREV_LABEL, bridgeFailKind, emptyFailCounts, type DispatchFailKind } from "./dispatch-fail";
 import { QUANT_HOUR_MS, QUANT_NO_BASE, quantLine, quantNum, quantPct, type QuantDayBody, type QuantLine } from "./quant";
 

@@ -1,0 +1,31 @@
+{
+  "说明": "桥接回合九态状态机 (#2350) 的共用样例: 协议 turnStateOf, 服务端单测与安卓 TurnStateTest 读同一份; now 固定, 时间都是毫秒",
+  "now": 100000000,
+  "cases": [
+    {"name":"排队中: 坑满排着队","row":{"state":"queued","at":99990000,"done":0,"reason":"","live":"排队中 第2"},"facts":{},"out":{"state":"queued","beat":99990000,"start":99990000}},
+    {"name":"排队 40 分钟也还是排队中, 不按心跳判掉线","row":{"state":"queued","at":97600000,"done":0,"reason":""},"facts":{},"out":{"state":"queued","beat":97600000,"start":97600000}},
+    {"name":"收到: 网关收下了还没说在跑","row":{"state":"forwarded","at":99970000,"done":0,"reason":""},"facts":{},"out":{"state":"delivered","beat":99970000,"start":99970000}},
+    {"name":"边界: 收到正好 2 分钟不用核实","row":{"state":"forwarded","at":99880000,"done":0,"reason":""},"facts":{},"out":{"state":"delivered","beat":99880000,"start":99880000}},
+    {"name":"工作中: 网关说会话在跑","row":{"state":"forwarded","at":99400000,"done":99980000,"reason":""},"facts":{},"out":{"state":"working","beat":99980000,"start":99400000}},
+    {"name":"工作中: hxoad 取到在跑也是心跳","row":{"state":"forwarded","at":99700000,"done":0,"reason":""},"facts":{"beat":99990000},"out":{"state":"working","beat":99990000,"start":99700000}},
+    {"name":"工作中: 问网关说还在跑, 算一次心跳, 不再核实","row":{"state":"forwarded","at":99400000,"done":99700000,"reason":""},"facts":{"probe":{"at":99995000,"ok":true,"running":true}},"out":{"state":"working","beat":99995000,"start":99400000}},
+    {"name":"边界: 心跳 2 分钟零 1 毫秒要核实","row":{"state":"forwarded","at":99400000,"done":99879999,"reason":""},"facts":{},"out":{"state":"working","beat":99879999,"start":99400000,"verify":true}},
+    {"name":"核实结论过 60 秒作废, 心跳 3 分钟又要核实","row":{"state":"forwarded","at":99400000,"done":99820000,"reason":""},"facts":{"probe":{"at":99939000,"ok":false}},"out":{"state":"working","beat":99820000,"start":99400000,"verify":true}},
+    {"name":"回复中: 首段已发回在盯梢","row":{"state":"watching","at":99700000,"done":99970000,"reason":""},"facts":{"seg":1},"out":{"state":"replying","beat":99970000,"start":99700000,"seg":1}},
+    {"name":"回复中: 第 3 段刚到","row":{"state":"watching","at":99400000,"done":99940000,"reason":""},"facts":{"seg":3,"beat":99990000},"out":{"state":"replying","beat":99990000,"start":99400000,"seg":3}},
+    {"name":"回复中: 3 分钟没新段要核实","row":{"state":"watching","at":99400000,"done":99820000,"reason":""},"facts":{"seg":2},"out":{"state":"replying","beat":99820000,"start":99400000,"seg":2,"verify":true}},
+    {"name":"截图那例: Agent 写 正在实现 但上游回合已结束 = 已完成","row":{"state":"replied","at":99580000,"done":99940000,"reason":"","live":"正在实现 g2, 马上提交"},"facts":{"seg":1},"out":{"state":"done","beat":99940000,"start":99580000,"seg":1}},
+    {"name":"已完成: 问网关说已不在跑","row":{"state":"watching","at":99400000,"done":99820000,"reason":""},"facts":{"probe":{"at":99990000,"ok":true,"running":false}},"out":{"state":"done","beat":99820000,"start":99400000}},
+    {"name":"已完成 40 分钟前落定, 不会变掉线","row":{"state":"replied","at":97000000,"done":97600000,"reason":""},"facts":{},"out":{"state":"done","beat":97600000,"start":97000000}},
+    {"name":"等人: 回合中 Agent 发了 ctx ask","row":{"state":"forwarded","at":99700000,"done":99760000,"reason":""},"facts":{"ask":99940000},"out":{"state":"blocked","beat":99760000,"start":99700000}},
+    {"name":"等人: 回合结束时声明了需要我, 仍是等人","row":{"state":"replied","at":99400000,"done":99520000,"reason":""},"facts":{"ask":99460000},"out":{"state":"blocked","beat":99520000,"start":99400000}},
+    {"name":"等人只认本回合的声明: 上一回合的 ask 不算","row":{"state":"forwarded","at":99940000,"done":0,"reason":""},"facts":{"ask":99700000},"out":{"state":"delivered","beat":99940000,"start":99940000}},
+    {"name":"疑似掉线: 心跳 3 分钟, 问不到网关","row":{"state":"forwarded","at":99400000,"done":99820000,"reason":""},"facts":{"probe":{"at":99999000,"ok":false}},"out":{"state":"stale","beat":99820000,"start":99400000}},
+    {"name":"疑似掉线: 盯梢 5 分钟没新段, 问不到网关","row":{"state":"watching","at":98800000,"done":99700000,"reason":""},"facts":{"seg":2,"probe":{"at":99998000,"ok":false}},"out":{"state":"stale","beat":99700000,"start":98800000,"seg":2}},
+    {"name":"边界: 31 分钟整没心跳 = 掉线","row":{"state":"forwarded","at":98140000,"done":0,"reason":""},"facts":{},"out":{"state":"offline","beat":98140000,"start":98140000}},
+    {"name":"边界: 差 1 毫秒到 31 分钟还是收到 (要核实)","row":{"state":"forwarded","at":98140001,"done":0,"reason":""},"facts":{},"out":{"state":"delivered","beat":98140001,"start":98140001,"verify":true}},
+    {"name":"掉线: 盯梢最后一段 40 分钟前","row":{"state":"watching","at":96400000,"done":97600000,"reason":""},"facts":{"seg":4},"out":{"state":"offline","beat":97600000,"start":96400000,"seg":4}},
+    {"name":"出错: 网关没送到带原因","row":{"state":"failed","at":99940000,"done":99950000,"reason":"网关没送到 (502), 请接入它的人看下网关后再 @"},"facts":{},"out":{"state":"failed","beat":99950000,"start":99940000,"reason":"网关没送到 (502), 请接入它的人看下网关后再 @"}},
+    {"name":"出错优先于等人, 没原因不带原因","row":{"state":"failed","at":99700000,"done":99760000,"reason":""},"facts":{"ask":99940000},"out":{"state":"failed","beat":99760000,"start":99700000}}
+  ]
+}
