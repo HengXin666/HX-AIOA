@@ -50,6 +50,7 @@ fun AppearancePage(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, 
         TopicRefLookSection(prefs, setPrefs)
         ExtLinkSection(prefs, setPrefs)
         TurnLayoutSection(prefs, setPrefs)
+        ChatFlowSection(prefs, setPrefs)
         SettingsGroup("背景", "卡片和栏是半透明玻璃, 壁纸会透出来。") { WallpaperSection(prefs, setPrefs) }
     }
 }
@@ -131,6 +132,19 @@ private fun TurnLayoutSection(prefs: AppearancePrefs, setPrefs: (AppearancePrefs
         }
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             com.hengxin.aioa.kit.TurnLayout.entries.forEach { l -> com.hengxin.aioa.kit.KitTurnLayoutPreview(l, l == now, Modifier.fillMaxWidth().pointerTap { pick(l) }) }
+        }
+    }
+}
+
+/** 外观 → 群流 (#2340, 同 Web 外观 → 群聊信息 → 群流): 逐条 (现状, 默认) / 一件事一张卡 (预览, 主人确认前默认关); 选回默认就不存。 */
+@Composable
+private fun ChatFlowSection(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit) {
+    val now = com.hengxin.aioa.ui.chat.OneCards.flowOf(prefs.chatFlow)
+    SettingsGroup("群流", "一件事一张卡: @ Agent 那条下面一张卡, 回复, 回执, 送达, 补充收进卡里; 议题只出变化一行。只改本机。") {
+        com.hengxin.aioa.ui.chat.OneCards.FLOWS.forEach { k ->
+            ChoiceRow("message-square", com.hengxin.aioa.ui.chat.OneCards.FLOW_TEXT.getValue(k), k == now) {
+                setPrefs(prefs.copy(chatFlow = k.takeIf { it != com.hengxin.aioa.ui.chat.OneCards.FLOW_DEFAULT }))
+            }
         }
     }
 }

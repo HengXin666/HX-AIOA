@@ -46,6 +46,8 @@ data class AppearancePrefs(
     val extLinkTitle: Boolean = true,
     val extLinkCard: Boolean = true,
     val extLinkSite: Boolean = true,
+    // 群流排法 (#2340, 与 Web 外观的 chatFlow 同名同值 event / card): event 逐条 (现状), card 一件事一张卡 (预览, 主人确认前默认关); null = 默认逐条
+    val chatFlow: String? = null,
 ) {
     /** 生效的外链版式与开关, App 根上给 LocalExtLinkPrefs。 */
     fun extLinkPrefs() = com.hengxin.aioa.kit.ExtLinkPrefs(com.hengxin.aioa.kit.ExtLinkLook.of(extLink), extLinkTitle, extLinkCard, extLinkSite)
@@ -84,6 +86,7 @@ object AppearanceStore {
     private const val KEY_EXT_LINK_TITLE = "extLinkTitle"
     private const val KEY_EXT_LINK_CARD = "extLinkCard"
     private const val KEY_EXT_LINK_SITE = "extLinkSite"
+    private const val KEY_CHAT_FLOW = "chatFlow"
     // HX-UI-KT 迁移标记 (#1107): 没有它的旧文件里那张默认琉璃壁纸换成不铺, 自己选过的壁纸保留
     private const val KEY_HXKT = "hxkt"
 
@@ -106,6 +109,7 @@ object AppearanceStore {
             extLinkTitle = o.optBoolean(KEY_EXT_LINK_TITLE, true),
             extLinkCard = o.optBoolean(KEY_EXT_LINK_CARD, true),
             extLinkSite = o.optBoolean(KEY_EXT_LINK_SITE, true),
+            chatFlow = o.optString(KEY_CHAT_FLOW).takeIf { it in com.hengxin.aioa.ui.chat.OneCards.FLOWS && it != com.hengxin.aioa.ui.chat.OneCards.FLOW_DEFAULT },
         )
     }
 
@@ -121,6 +125,7 @@ object AppearanceStore {
         if (!p.extLinkTitle) o.put(KEY_EXT_LINK_TITLE, false)
         if (!p.extLinkCard) o.put(KEY_EXT_LINK_CARD, false)
         if (!p.extLinkSite) o.put(KEY_EXT_LINK_SITE, false)
+        p.chatFlow?.let { o.put(KEY_CHAT_FLOW, it) }
         JsonFile.write(file(context), o)
     }
 

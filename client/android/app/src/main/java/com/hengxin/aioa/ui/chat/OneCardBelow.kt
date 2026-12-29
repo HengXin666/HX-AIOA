@@ -1,0 +1,23 @@
+package com.hengxin.aioa.ui.chat
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.KitAvatar
+import com.hengxin.aioa.proto.AgentFace
+import com.hengxin.aioa.proto.PresenceEntry
+
+// #2340 一件事一张卡 (外观 → 群流 选 card 时, 同 Web onecard/OneCard.tsx 的取数): 锚的投递状态 (rememberDeliveries, 与投递状态行同一份) + 本群 presence -> OneCards.view, 画法在 pages 的 OneCardView
+private val CARD_MAX = 420.dp
+
+/** 锚消息下面的那张卡; latest 是每个 Agent 最新一张卡的锚 seq (只有它跟 presence 的此刻状态), onRetry 把那位 Agent 放进输入框再 @。 */
+@Composable
+internal fun OneCardBelow(channel: String, g: OneCardGroup, latest: Map<String, Long>, typing: List<PresenceEntry>, now: Long, faceOf: (String) -> AgentFace?, onRetry: (CardRetry) -> Unit) {
+    val deliveries = rememberDeliveries(channel, g.anchor.seq)
+    // 安卓的在线状态里没有 topic 与 work 的时间 (协议有): 卡上时间只按消息算, 议题 在干 不从 presence 推
+    val pres = typing.map { OnePresence(it.id, it.name, it.work) }
+    val v = OneCards.view(g, deliveries, pres, { latest[it] == g.anchor.seq }, now)
+    OneCardView(v, now, { id, _, size -> KitAvatar(com.hengxin.aioa.ui.groupinfo.agentSeed(faceOf(id), id), size, rememberAgentFace(faceOf(id))) }, onRetry, Modifier.widthIn(max = CARD_MAX).padding(top = 4.dp))
+}
