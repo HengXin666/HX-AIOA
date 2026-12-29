@@ -19,7 +19,7 @@ private const val K_AT = "at"
 const val TXT_STALE = "没连上, 显示的是上次的内容"
 const val TXT_UNDONE = "没写上, 已退回"
 
-data class PvSlot(val view: PluginView? = null, val error: String? = null, val note: String? = null, val loading: Boolean = false, val retry: (() -> Unit)? = null)
+data class PvSlot(val view: PluginView? = null, val error: String? = null, val note: String? = null, val loading: Boolean = false)
 
 data class PvCached(val view: JSONObject, val etag: String?, val at: Long)
 
