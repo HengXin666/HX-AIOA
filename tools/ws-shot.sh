@@ -12,7 +12,7 @@ WATCH_MS=5000; LIVE_MS=5000; GIVE_UP_MS=15000; AWAY_S=30
 mkdir -p "$OUT"; R="$OUT/result.md"
 
 dump() { for _ in 1 2 3; do adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb shell cat /sdcard/ui.xml && return; sleep 1; done; }
-# 盖住页面的弹层点掉再读: 模拟器刚开机的 "System UI isn't responding" 点 Wait; CI 包版本低于最新发布, 自动更新弹 "新版本已就绪" 点 稍后
+# 盖住页面的弹层点掉再读: 模拟器刚开机的 "System UI isn't responding" 点 Wait; CI 包版本低于最新发布, 自动更新弹 "新版本已就绪" 点 稍后 (稍后不在屏上就按返回键)
 ui() {
   local x xy; x=$(dump)
   if grep -qE "isn't responding|新版本已就绪" <<< "$x"; then
@@ -20,6 +20,8 @@ ui() {
 for n in re.findall(r"<node [^>]*>",sys.stdin.read()):
     if re.search(r"text=\"(Wait|等待|稍后)\"",n):
         b=list(map(int,re.findall(r"\d+",re.search(r"bounds=\"([^\"]*)\"",n).group(1))));print((b[0]+b[2])//2,(b[1]+b[3])//2);break' <<< "$x")
+    # 更新说明长了 稍后 会滚出屏 (dump 里没有), 这时按返回键收起弹层
+    [ -z "$xy" ] && grep -q "新版本已就绪" <<< "$x" && adb shell input keyevent KEYCODE_BACK && echo "  点掉弹层: 新版本已就绪 (返回键)" >&2 && adb shell log -t WsShot "点掉弹层" >/dev/null && sleep 1 && x=$(dump)
     [ -n "$xy" ] && adb shell input tap $xy && echo "  点掉弹层: $(grep -oE "isn.t responding|新版本已就绪" <<< "$x" | head -1)" >&2 && adb shell log -t WsShot "点掉弹层" >/dev/null && sleep 1 && x=$(dump)
   fi
   printf '%s' "$x"

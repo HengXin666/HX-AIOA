@@ -101,9 +101,9 @@ internal class GroupLook(val roles: Map<String, String>, val agents: Set<String>
 internal data class ThreadRowData(val key: String, val label: String, val open: Boolean, val toggle: Boolean = true)
 
 // 回合卡时间线上插过的补充 (#805 note.ins): MsgConv.turnMoved 据此把补充只画在卡里 (#29821, 同 Web BridgeConv insOf)
-private fun insOf(card: MsgCard?): List<Long> = if (card?.face == null) emptyList() else card.parts.mapNotNull { (it as? com.hengxin.aioa.proto.MsgCardPart.Note)?.ins }
+internal fun insOf(card: MsgCard?): List<Long> = if (card?.face == null) emptyList() else card.parts.mapNotNull { (it as? com.hengxin.aioa.proto.MsgCardPart.Note)?.ins }
 
-private fun cardOf(m: ServerFrame.Msg): MsgCard? =
+internal fun cardOf(m: ServerFrame.Msg): MsgCard? =
     if (m.deleted != null) null else m.card?.let { runCatching { MsgCards.parse(org.json.JSONObject(it)) }.getOrNull() }
 
 /**
@@ -135,6 +135,12 @@ internal class GroupRoom(val room: ChatRoomState) {
     val turnLocate = mutableStateMapOf<String, Long>()
     var turnLatest by mutableStateOf<Map<String, Long>>(emptyMap())
         private set
+    // 群流 一件事一张卡 (#2340, 外观 → 群流 选 card 时, 同 Web onecard/Flow.tsx): 锚的 seq -> 卡 (画在锚下面, 取代投递状态行), 议题卡的 seq -> 变化一行 (顶替整张议题卡),
+    // 每个 Agent 最新一张卡的锚 seq (只有它跟 presence 的此刻状态); 逐条时都空
+    val oneCards = mutableStateMapOf<Long, OneCardGroup>()
+    val oneTopics = mutableStateMapOf<Long, TopicDelta>()
+    var oneLatest by mutableStateOf<Map<String, Long>>(emptyMap())
+        private set
     // 这次打开已按哪个已读位置定位过 (UnreadLanding): 进议题再回来不再跳到未读线
     var landedAt: Pair<Long, Boolean>? = null
     fun toggleThread(key: String) { if (threadOpen.remove(key) == null) threadOpen[key] = true }
@@ -161,9 +167,13 @@ internal class GroupRoom(val room: ChatRoomState) {
      * 为假是议题内页, 消息已是这个议题的。anchor 是开成议题选择态的起点, 那条上方画 "从这里开始"。
      * tail 是还没有 ev 行的进行中回合卡 (#22166, liveMerge 算好), 排在消息之后, 待发之前 (同 Web Conversation)。
      */
-    fun sync(messages: List<ServerFrame.Msg>, pending: List<Pending>, me: Who, look: GroupLook, now: Long, unfolded: Set<Long> = emptySet(), stream: Boolean = true, anchor: Long? = null, tail: List<ServerFrame.Msg> = emptyList(), layout: com.hengxin.aioa.kit.TurnLayout = com.hengxin.aioa.kit.TurnLayout.DEFAULT) {
+    fun sync(messages: List<ServerFrame.Msg>, pending: List<Pending>, me: Who, look: GroupLook, now: Long, unfolded: Set<Long> = emptySet(), stream: Boolean = true, anchor: Long? = null, tail: List<ServerFrame.Msg> = emptyList(), layout: com.hengxin.aioa.kit.TurnLayout = com.hengxin.aioa.kit.TurnLayout.DEFAULT, flow: String = OneCards.FLOW_DEFAULT) {
         val uniq = messages.distinctBy { it.seq }
         uniq.lastOrNull()?.let { com.hengxin.aioa.data.StartTrace.shown(it.seq, it.text) }
+        // 一件事一张卡 (#2340): 分组只问 OneCards.rows, 不走下面的框, 回合挪位与议题卡下展开 (卡已经把一件事收在一处)
+        if (stream && flow == OneCards.FLOW_CARD) return syncOne(uniq, pending, me, look, now, tail)
+        if (oneCards.isNotEmpty()) oneCards.clear()
+        if (oneTopics.isNotEmpty()) oneTopics.clear()
         val arranged = if (stream) Topics.arrange(uniq, { it.seq }, { it.topic != null }, ::topicOf, unfolded) else uniq.map { TopicSlot(it) }
         // 云 Agent 群消息版式 (#1835): 群流照 turnLayout 排, A 的淡提示记在它后面那条上 (排好后换成显示 id)
         val laid = if (stream) layTurns(arranged, layout) else null
@@ -260,6 +270,69 @@ internal class GroupRoom(val room: ChatRoomState) {
             prev = p.ts
         }
         // 还没认领的本地气泡 (发送协程还没跑到) 留着, 排在最新
+        val ids = out.mapTo(HashSet()) { it.id }
+        room.messages.filter { it.id.startsWith(LOCAL_PREFIX) && it.id !in ids && it.id !in claimed }.forEach { out += it }
+        source.keys.filter { it !in next }.forEach { source.remove(it) }
+        next.forEach { (k, v) -> if (source[k] != v) source[k] = v }
+        pendingOf.keys.filter { it !in waiting }.forEach { pendingOf.remove(it) }
+        waiting.forEach { (k, v) -> if (pendingOf[k] != v) pendingOf[k] = v }
+        apply(out)
+    }
+
+    /** 一件事一张卡的群流 (#2340): 锚 / 普通消息 / 议题变化一行 各占一格, 收进卡的不单画; 进行中的回合卡与待发同逐条。 */
+    private fun syncOne(uniq: List<ServerFrame.Msg>, pending: List<Pending>, me: Who, look: GroupLook, now: Long, tail: List<ServerFrame.Msg>) {
+        val all = uniq.map { oneOf(it, look) }
+        val rows = OneCards.rows(OneCards.stream(all), all, names = { id -> look.owners[id]?.name })
+        val bySeq = uniq.associateBy { it.seq }
+        val out = ArrayList<ChatMsg>(rows.size + pending.size)
+        val next = HashMap<String, ServerFrame.Msg>()
+        val cards = HashMap<Long, OneCardGroup>()
+        val tops = HashMap<Long, TopicDelta>()
+        var prev: Long? = null
+        rows.forEach { r ->
+            val m = bySeq[r.seq] ?: return@forEach
+            val id = roomId(m, alias)
+            next[id] = m
+            when (r) {
+                is OneRow.Card -> cards[m.seq] = r.g
+                is OneRow.TopicLine -> tops[m.seq] = r.d
+                is OneRow.Plain -> Unit
+            }
+            out += toMsg(m, id, me, look, dividerOf(m.ts, prev, now))
+            prev = m.ts
+        }
+        oneCards.keys.filter { it !in cards }.forEach { oneCards.remove(it) }
+        cards.forEach { (k, v) -> if (oneCards[k] != v) oneCards[k] = v }
+        oneTopics.keys.filter { it !in tops }.forEach { oneTopics.remove(it) }
+        tops.forEach { (k, v) -> if (oneTopics[k] != v) oneTopics[k] = v }
+        OneCards.latestCards(rows).let { if (it != oneLatest) oneLatest = it }
+        // 逐条才有的: 框, 根下 "已回复 N 条", 议题卡下展开, 回合挪位提示, 收进卡顶的那条
+        threadOf = emptyMap()
+        asks = emptyMap()
+        threadRows.clear(); threadMsgs.clear(); rootRows.clear(); topicSlots.clear()
+        turnMoved.clear(); turnLocate.clear(); turnLink.clear()
+        val lives = HashMap<String, ServerFrame.Msg>()
+        tail.forEach { t ->
+            val id = liveId(t)
+            if (id in lives) return@forEach
+            lives[id] = t
+            out += toMsg(t, id, me, look, dividerOf(t.ts, prev, now))
+            prev = t.ts
+        }
+        live.keys.filter { it !in lives }.forEach { live.remove(it) }
+        lives.forEach { (k, v) -> if (live[k] != v) live[k] = v }
+        val sent = uniq.mapNotNullTo(HashSet()) { it.cid }
+        val waiting = HashMap<String, Pending>()
+        pending.filter { it.cid !in sent }.forEach { p ->
+            val id = pendingId(p, alias)
+            waiting[id] = p
+            out += ChatMsg(
+                id, me, p.text, hhmm(p.ts),
+                replyTo = p.reply?.let { MSG_PREFIX + it.seq }, quote = p.reply?.let { ChatQuote(it.src, plainPreview(it.text)) },
+                state = if (p.failed) SendState.Failed else SendState.Sending, divider = dividerOf(p.ts, prev, now),
+            )
+            prev = p.ts
+        }
         val ids = out.mapTo(HashSet()) { it.id }
         room.messages.filter { it.id.startsWith(LOCAL_PREFIX) && it.id !in ids && it.id !in claimed }.forEach { out += it }
         source.keys.filter { it !in next }.forEach { source.remove(it) }
