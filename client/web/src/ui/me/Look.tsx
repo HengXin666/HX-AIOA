@@ -9,7 +9,7 @@ import { KitSegment } from "../kit";
 import { TopicRefPreview } from "./TopicRefPreview";
 import { ExtLinkPreview } from "./ExtLinkPreview";
 import { TurnLayoutPreview } from "./TurnLayoutPreview";
-import { CHAT_INFO_LOOKS, CHAT_INFO_LOOK_TEXT, chatInfoLookOf, type ChatInfoLook } from "../../core/appearance";
+import { CHAT_FLOW_DEFAULT, CHAT_FLOW_TEXT, CHAT_FLOWS, CHAT_INFO_LOOKS, CHAT_INFO_LOOK_TEXT, chatFlowOf, chatInfoLookOf, type ChatFlow, type ChatInfoLook } from "../../core/appearance";
 import { setChatInfoLook } from "../chat/ui25810/look";
 import { InfoLookPreview } from "../chat/ui25810/InfoLookPreview";
 
@@ -99,6 +99,9 @@ export default function Look() {
       <Group title="群聊信息">
         <Choice value={infoV} set={(v) => setChatInfoLook(v as ChatInfoLook)} items={CHAT_INFO_LOOKS.map((k) => ({ value: k, label: CHAT_INFO_LOOK_TEXT[k] }))} />
         <InfoLookPreview look={infoV} />
+        {/* #2340: 群流 一件事一张卡 (默认) / 逐条 (旧排法); 选回默认就不存 */}
+        <span className="text-xs text-muted-foreground">群流</span>
+        <Choice value={chatFlowOf(user)} set={(v) => appearance.set({ chatFlow: v === CHAT_FLOW_DEFAULT ? null : (v as ChatFlow) })} items={CHAT_FLOWS.map((k) => ({ value: k, label: CHAT_FLOW_TEXT[k] }))} />
       </Group>
       <Group title="强调色">
         <Choice

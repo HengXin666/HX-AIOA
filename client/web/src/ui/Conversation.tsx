@@ -5,13 +5,14 @@ import { CTX_SOURCE_TYPE, FLOW_SOURCE_TYPE, chatRepo, parseMsgCard, type MsgCard
 import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
 import { Badge } from "@hx/ui/ui/badge";
-import { AgentIcon } from "./kit";
-import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AgentIcon, KitLoading } from "./kit";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { kitToast } from "./kit/feedback";
 import { useChats, useFaces, useFeed, useLiveTurns, usePresence, useUser, useVisible } from "../app/hooks";
 import { liveTurns } from "../core/live-turns";
 import { liveMerge } from "../core/live-turns-model";
-import { useTurnLayout } from "../core/appearance";
+import { useChatFlow, useTurnLayout } from "../core/appearance";
+import { OneFlow } from "./chat/onecard/Flow";
 import { NavLink } from "../app/nav-link";
 import { link } from "../app/router";
 import { chats, textOf, titleOf, type Message } from "../core/chats";
@@ -54,7 +55,6 @@ import { AgentConnect } from "./chat/connect/AgentConnect";
 import { isGroupChat } from "./chat/info/model";
 import { useInfoWho } from "./chat/info/who";
 import { useChatBots } from "../core/ctx";
-import { KitLoading } from "./kit";
 
 const ForwardDialog = lazy(() => import("./chat/ForwardDialog"));
 // 回合卡 (#687) 与议题卡, 结论卡 (#832) 自成一张; 只有回合卡 (带 face) 参与旧回合折叠
@@ -103,8 +103,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
     if (room) faces.room(channel, meta?.updated);
   }, [channel, room, meta?.updated]);
 
-  // 进行中的回合卡 (#22166, 同一个 MessageItem 照常画, 切点 ui.message.card): 首段插进 ev 的那一行原地换成临时卡此刻的样子 (位置不变),
-  // 还没有那一行的 (首段之前) 画在群流最后; 那一行落定或撤回了以它为准
+  // 进行中的回合卡 (#22166, 同一个 MessageItem 照常画, 切点 ui.message.card): 首段插进 ev 的那一行原地换成临时卡此刻的样子 (位置不变), 还没有那一行的 (首段之前) 画在群流最后; 那一行落定或撤回了以它为准
   const liveList = useLiveTurns(channel);
   const merged = useMemo(() => liveMerge(liveList, thread?.items ?? []), [liveList, thread?.items]);
   const live = merged.tail;
@@ -185,8 +184,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const typing = pres.typing.filter((t) => t.id !== myId);
   // 页头次行: 人数, 云 Agent 在听, 本地 Agent 在读 (#351)
   const bots = useChatBots(channel);
-  // 输入框上方的工作轨 (#712): 工作中的桥接 / 读写 Agent 与它此刻在做什么; 头像只读服务端解析的 agent.face (#711)
-  // 点胶囊里的一行打开和它的临时窗口 (#773): 看进展与回复
+  // 输入框上方的工作轨 (#712): 工作中的桥接 / 读写 Agent 与它此刻在做什么; 头像只读服务端解析的 agent.face (#711); 点胶囊里的一行打开和它的临时窗口 (#773): 看进展与回复
   const [withTalk, talkDialog] = useAgentTalk();
   // 每行带它在本群做的活 (#779, 切点 ui.chat.agent.work); 有在做或需要你看的进度卡, 在线状态里没它也列进来; 与议题, 侧栏全局入口同一份行 (#1064)
   const threadCards = useThreadCards(channel);
@@ -201,8 +199,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const role = meta?.role;
   // 待办 (点子待办插件): 顶栏进本群看板; 消息下挂的待办由插件经插槽 chat.message 给 (#1311); 按账号独享 (#200), 没启用时接口 404 就是空表
   const allTodos = useTodosIf(true);
-  // 群流顺序 (#904, 切点 ui.chat.message.fold-into-card): 主流严格按 seq, 只有桥接 Agent 一回合的回复收成框, 框锚在首条的位置; 非桥接 (CLI 直发) 不进框 (#1059);
-  // 只 @ 一个 Agent 的那条收进它的回合卡卡顶 (#28146, bridge.asks), 不再单画; 消息照常在 ev, 接口与 CLI 照常读到
+  // 群流顺序 (#904, 切点 ui.chat.message.fold-into-card): 主流严格按 seq, 只有桥接 Agent 一回合的回复收成框, 框锚在首条的位置; 非桥接 (CLI 直发) 不进框 (#1059); 只 @ 一个 Agent 的那条收进它的回合卡卡顶 (#28146, bridge.asks), 不再单画; 消息照常在 ev, 接口与 CLI 照常读到
   const bridge = useBridge(thread ? merged.items : undefined, me?.id, bots);
   const bySeq = useMemo(() => new Map(merged.items.map((m) => [m.seq, m])), [merged.items]);
   const hasTodo = channel === DEFAULT_TODO_GROUP || allTodos.some((t) => t.channel === channel);
@@ -228,6 +225,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const rows = useMemo(() => topicStream(items ?? []), [items]);
   // 云 Agent 群消息版式 (#1835, 切点 ui.chat.turn.layout): A 顶到最新留淡提示, B 卡在原位, 短回复与胶囊一点就跳过去
   const turnMode = useTurnLayout();
+  const flow = useChatFlow();
   const { laid, out: turnOut } = useTurnRows(rows, turnMode, bridge.hidden);
   const railJumpNow = turnMode === "locate" ? railJump(turnOut, agentRail, (q) => turnUpd(bySeq.get(q))) : undefined;
   const taken = useMemo(() => takenSeqs(items ?? []), [items]);
@@ -321,7 +319,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const mineOf = (m: Message) => Boolean(me && m.by === me.id && m.source.type !== FLOW_SOURCE_TYPE);
   const nameOf = (m: Message) => (m.source.type === CTX_SOURCE_TYPE && bots?.find((b) => b.id === m.source.id)?.name) || faces.name(m);
   // 一条消息照群流画 (桥接线程里的也是, #861): 选择态 (#832) 起点之前淡显, 起点及之后能收的带勾选框; 回合卡带上收进卡顶的那条 (#28146)
-  const draw = (m: Message, head: boolean, folded?: readonly Message[], acts: MessageActions = act) => {
+  const draw = (m: Message, head: boolean, folded?: readonly Message[], acts: MessageActions = act, card?: ReactNode) => {
     const inPick = pick && cands.includes(m.seq) && m.seq >= pick.anchor;
     return (
       <MessageItem
@@ -339,6 +337,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
         folded={folded}
         dim={Boolean(pick && !inPick)}
         ask={bySeq.get(bridge.asks.get(m.seq) ?? 0)}
+        card={card}
       />
     );
   };
@@ -416,7 +415,8 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           {thread && (
             <MessageSlots channel={channel}>
             <div className="contents" data-point={TOPIC_POINT.stream}>
-              {laid.map((x, i) => {
+              {/* #2340 一件事一张卡 (外观 → 群聊信息 → 群流): 分组层 onecard/model.ts, 不走下面的桥接框与回合挪位 */}
+              {flow === "card" ? <OneFlow channel={channel} rows={rows.map((r) => r.m)} all={items ?? []} typing={typing} me={me?.id} unread={jump.line} draw={(m, head, card) => draw(m, head, undefined, act, card)} /> : laid.map((x, i) => {
                 if (x.moved) return <MovedHint key={`mv-${x.moved.card}`} name={(bySeq.get(x.moved.card) && nameOf(bySeq.get(x.moved.card)!)) || x.moved.from} card={x.moved.card} upd={x.moved.upd} near={x.moved.near} />;
                 const { m, folded } = x.row;
                 // 收进框里的 (#904) 只在框里画, 框在它首条的时间位置
