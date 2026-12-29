@@ -1,3 +1,4 @@
+import type { TurnFacts } from "@hx-aioa/protocol";
 import type { Bridge } from "./store";
 
 // 桥接转发行的瞬时字段只在内存 (#1350): live (上游动态) 每变一次都 UPDATE 一行, watching 时的 done (最近一条新回复) 每接一段回复一行;
@@ -9,12 +10,29 @@ const MEM_CAP = 2000;
 
 const rowKey = (gid: string, seq: number) => `${gid}|${seq}`;
 const turnKey = (gid: string, gateway: string, turn: string) => `${gid}|${gateway}|${turn}`;
+// 回合事实 (#2350, 协议 turnStateOf 的入参): beat 最近心跳, seg 已到段数, probe 最近一次问网关的结论; 只在内存, 休眠丢了由下一轮盯梢再记
+export type TurnFactsMem = TurnFacts;
+type TurnRef = Pick<Bridge, "gid" | "gateway" | "mid" | "turn">;
+const factKey = (b: TurnRef) => turnKey(b.gid, b.gateway, b.turn || b.mid);
 
 export class BridgeMem {
   private readonly live = new Map<string, string>();
   private readonly seen = new Map<string, number>();
   // 这一回合的 done 上次落库的时刻 (本实例里)
   private readonly seenDb = new Map<string, number>();
+  private readonly facts = new Map<string, TurnFactsMem>();
+
+  /** 记回合事实 (盯梢接上段, 取不到网关): 段数只增不减, 其余覆盖。 */
+  fact(b: TurnRef, f: TurnFactsMem): void {
+    if (this.facts.size > MEM_CAP) this.facts.clear();
+    const was = this.facts.get(factKey(b)) ?? {};
+    this.facts.set(factKey(b), { ...was, ...f, ...(f.seg !== undefined || was.seg !== undefined ? { seg: Math.max(f.seg ?? 0, was.seg ?? 0) } : {}) });
+  }
+
+  /** 这一回合记下的事实; 没记过为空对象。 */
+  factsOf(b: TurnRef): TurnFactsMem {
+    return this.facts.get(factKey(b)) ?? {};
+  }
 
   /** 转发行重写过 (库里 live 清空了): 丢掉内存里那一行的动态。 */
   reset(b: Pick<Bridge, "gid" | "seq">): void {
@@ -47,6 +65,7 @@ export class BridgeMem {
     const k = turnKey(gid, gateway, turn);
     this.seen.delete(k);
     this.seenDb.delete(k);
+    this.facts.delete(k);
   }
 
   /** 读出的行盖上内存里的 live 与 done (盯梢中的取晚的)。 */

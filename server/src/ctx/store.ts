@@ -42,7 +42,7 @@ const LEGACY_KIND: TokenAgentKind = "local";
 export class CtxStore {
   private mem: Grants | null = null;
   private readonly pendingIns = new Map<string, string>(); // 一次颁发里新颁的 (#1982): id → hash, 结束时连同批里的改动一次 INSERT, 不再先插后改
-  private readonly bm = new BridgeMem(); // 转发行的 live 与盯梢 done 只在内存 (#1350)
+  readonly bm = new BridgeMem(); // 转发行的 live, 盯梢 done 与回合事实 (#2350 段数, 心跳, 取不到) 只在内存 (#1350)
   private readonly bo: BridgeOpen; // 开着的与刚落定的转发行常驻内存 (#21337), 写完交进来
   private readonly hd: BridgeHold; // 回调即落定时盯梢只记内存 (#22729)
   readonly vp: BridgeVps; // 回调与盯梢的迁移记叠层 + VPS, 库里停在 forwarded (#1648, 存取在 bridge-sync.ts)

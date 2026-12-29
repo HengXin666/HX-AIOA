@@ -1,4 +1,4 @@
-import { CTX_CID_MAX, MENTION_ALL, bareTopicNums, ctxSourceId, ctxTriggered, parseMentions, parseMsgCard, turnApply, turnFits, turnText, type CtxSendRequest, type CtxSendResult, type Envelope, type EventData, type EventInput, type FeedData, type MsgCard, type RouteInfo, type SourceRef, type MsgCardConv, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
+import { CTX_CID_MAX, MENTION_ALL, bareTopicNums, ctxSourceId, ctxTriggered, parseMentions, parseMsgCard, turnApply, turnCarry, turnDup, turnFits, turnText, type CtxSendRequest, type CtxSendResult, type Envelope, type EventData, type EventInput, type FeedData, type MsgCard, type RouteInfo, type SourceRef, type MsgCardConv, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { attachRef } from "../files/api";
 import { kbRefsForSend } from "./kb";
@@ -203,9 +203,11 @@ export async function postTurn(core: CtxReq["core"], g: CtxReq["grant"], room: s
   if (step.op === "live" && !slots.length && !step.text) return false;
   if (step.op === "append" || step.op === "insert" || (step.op === "live" && !slots.length)) {
     const last = slots.at(-1);
+    // 接过的上游消息 (#2350): 不写不推, 当已接上 (盯梢据此推游标)
+    if (turnDup(last?.card ?? null, step)) return true;
     const next = turnApply(last?.card ?? null, step, h, now);
     if (!last || turnFits(next)) writes.push({ key: last?.key ?? key, card: next, ...(last ? { prev: last.ev } : {}) });
-    else if (slots.length < TURN_CARDS_MAX) writes.push({ key: `${key}#${slots.length + 1}`, card: turnApply(null, step, h, now) });
+    else if (slots.length < TURN_CARDS_MAX) writes.push({ key: `${key}#${slots.length + 1}`, card: turnApply(turnCarry(last.card), step, h, now) });
   } else {
     for (const s of slots) {
       const hit = step.op === "settle" ? s.card.state === "going" : step.op === "live" ? s === slots.at(-1) && s.card.state === "going" : s.card.parts.some((p) => p.type === "media" && p.media.some((m) => m.id === step.id));

@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -183,3 +186,77 @@ fun <T> KitPosterGrid(items: List<T>, modifier: Modifier = Modifier, empty: Stri
         }
     }
 }
+
+// #2351 两种新排法: rail 一行横滑 (继续观看), 每张定宽; rows 左封面右文字, 一张一行, 右下 aux 与 quick 两个按钮
+private val RAIL_W = 112.dp
+private val ROW_COVER = 72.dp
+private const val ROW_TITLE_SP = 15
+
+/** 一行横滑的海报 (#2351 rail): 每张定宽 RAIL_W, 左右滑; 没有海报时画 [empty]。 */
+@Composable
+fun <T> KitPosterRail(list: List<T>, modifier: Modifier = Modifier, empty: String? = null, key: ((T) -> Any)? = null, card: @Composable (T) -> Unit) {
+    if (list.isEmpty()) {
+        empty?.let { KitQuiet(it, modifier, icon = "image") }
+        return
+    }
+    LazyRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GAP_X)) {
+        items(list, key = key) { Box(Modifier.width(RAIL_W)) { card(it) } }
+    }
+}
+
+/**
+ * 横卡海报 (#2351 rows): 左 2:3 小封面 (左上状态标签, 底边进度细条), 右边标题两行, 次行, #标签, 提示, 进度; 右下 [aux] (次按钮, 如 "选集") 与 [quick] (主按钮) 并排;
+ * [onOpen] 整张可点, [onMenu] 长按; 按钮不触发 onOpen。
+ */
+@Composable
+fun KitPosterRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    cover: String? = null,
+    sub: String? = null,
+    progress: KitPosterProgress? = null,
+    dim: Boolean = false,
+    extra: KitPosterExtra = KitPosterExtra(),
+    onOpen: (() -> Unit)? = null,
+    onMenu: (() -> Unit)? = null,
+    aux: KitPosterQuick? = null,
+    quick: KitPosterQuick? = null,
+) {
+    val c = Aioa.colors
+    val shape = RoundedCornerShape(AioaShape.control)
+    Row(
+        modifier.fillMaxWidth().then(if (onOpen != null || onMenu != null) Modifier.pressable(onClick = onOpen, onLongClick = onMenu) else Modifier).semantics(mergeDescendants = true) { contentDescription = title },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.width(ROW_COVER).aspectRatio(POSTER_ASPECT).alpha(if (dim) DIM_ALPHA else 1f).clip(shape).background(c.surfaceAlt).border(1.dp, c.border, shape)) {
+            val placeholder: @Composable () -> Unit = { Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { Icon("image", c.textSecondary, PLACEHOLDER_ICON) } }
+            if (cover != null) KitCoverImage(cover, title, Modifier.matchParentSize(), placeholder) else placeholder()
+            extra.tag?.let { CoverTag(it.text, if (it.on) c.accent else Color.White, Modifier.align(Alignment.TopStart).padding(4.dp)) }
+            val bar = progress?.takeIf { it.atCover && (it.n ?: 0) > 0 }
+            if (bar != null) {
+                val f = minOf(PERCENT_ONE, bar.i.toFloat() / (bar.n ?: 1))
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(COVER_BAR).background(Color.Black.copy(alpha = BAR_TRACK))) {
+                    Box(Modifier.fillMaxWidth(f).height(COVER_BAR).background(c.accent))
+                }
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, c.text, ROW_TITLE_SP, weight = FontWeight.Medium, maxLines = TITLE_LINES)
+            sub?.let { Text(it, c.textSecondary, SMALL_SP) }
+            if (extra.tags.isNotEmpty()) Text(extra.tags.joinToString(" ") { "#$it" }, c.textSecondary, SMALL_SP, maxLines = 1)
+            extra.hint?.let { PosterBadge(it, Modifier) }
+            progress?.takeIf { !it.atCover }?.let { p ->
+                Text(posterProgressText(p), c.textSecondary, SMALL_SP)
+                p.n?.takeIf { it > 0 }?.let { n -> ProgressBar(minOf(PERCENT_ONE, p.i.toFloat() / n)) }
+            }
+            if (aux != null || quick != null) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(QUICK_GAP, Alignment.End)) {
+                aux?.let { RowButton(it, HxButtonVariant.Secondary) }
+                quick?.let { RowButton(it, if (it.tone == KitTone.Danger) HxButtonVariant.Destructive else HxButtonVariant.Default) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowButton(b: KitPosterQuick, variant: HxButtonVariant) =
+    HxButton(b.label, b.onQuick, variant = variant, size = HxButtonSize.Sm, enabled = b.enabled, loading = b.busy)

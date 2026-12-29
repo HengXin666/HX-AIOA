@@ -962,6 +962,8 @@
     "server/src/codereview/pool.ts": "codereview.pool.options",
     "server/src/codereview/view-repo.ts": "hengxin666.codereview.view",
     "client/web/src/core/pview-cache.ts": "ui.pview.cache",
+    "server/src/cloud-agent/bridge-seg.ts": "cloud-agent.bridge.watch",
+    "server/src/ctx/turn-seg.ts": "ctx.stream.match",
     "protocol/src/v1/forward-told.ts": "agent.mention.forward",
     "server/src/ctx/forward-told.ts": "agent.mention.forward"
   },

@@ -5,6 +5,7 @@ import { whoOfUid } from "../sql-meter-who";
 import { ApiFail, json } from "../http";
 import { replyArchive } from "../ctx/grant-points";
 import { syncBridge } from "../ctx/bridge-sync";
+import { turnSegs, type SegIn } from "../ctx/turn-seg";
 import { quotaFailed } from "../ctx/quota-watch";
 import { pluginOff } from "../plugins/sdk/gate";
 import { bridgeWatching, nudgeBridge, preAcked, sessionLive, watchBridge, type BridgeWatch } from "./bridge-watch";
@@ -106,11 +107,12 @@ async function replyText(svc: CloudAgentService, gateway: string, sent: SentInpu
 }
 
 /** 桥接回发的首段 (#674 #687): 这次回调时把 from 那次转发起它已写完的回复按网关顺序排成回合卡部件, 附件先放占位并列出来交给盯梢去存 (取字节慢, 网关回调 10 秒就断); 一条都对不上退回 replyText。cur 是排进去的最后一条 (盯梢的游标, #681), 不知道时为空。 */
-async function turnFirst(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody, from: string): Promise<{ parts: MsgCardPart[]; cur: string; media: CloudMedia[] }> {
+// segs (#2350): 排进去的每条上游回复, 接上卡后推成段 (段号按 id); 对不上会话退回 replyText 时为空
+async function turnFirst(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody, from: string): Promise<{ parts: MsgCardPart[]; cur: string; media: CloudMedia[]; segs: SegIn[] }> {
   const list = await listOf(svc, gateway, sent, body);
   const all = list ? turnReplies(list, from, sent.messageId, listId(list, str(body.messageId)) || undefined) : [];
-  if (all.length) return { parts: turnParts(all), cur: all.at(-1)!.id, media: all.flatMap((m) => m.media ?? []) };
-  return { parts: [{ type: "markdown", text: await replyText(svc, gateway, sent, body) }], cur: watchCursor(list, str(body.messageId), sent.messageId), media: [] };
+  if (all.length) return { parts: turnParts(all), cur: all.at(-1)!.id, media: all.flatMap((m) => m.media ?? []), segs: all.map((m) => ({ id: m.id, parts: turnParts([m]) })) };
+  return { parts: [{ type: "markdown", text: await replyText(svc, gateway, sent, body) }], cur: watchCursor(list, str(body.messageId), sent.messageId), media: [], segs: [] };
 }
 
 /** 回复落定后转进绑定这个对话的群归档 (#641, 切点 agent.reply.archive); 对不上任何授权就什么都不发。 */
@@ -154,7 +156,7 @@ export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: C
   // 网关自己等不及回了 interrupted / error, 会话却还在跑 (#790): 不判出错, 续等它后面的回调
   const live = ok ? "" : sessionLive((await listOf(svc, gateway, at, body)) ?? [], mid);
   if (live && (await core.ctx.bridgeAlive(gateway, mid, live))) return true;
-  const first = ok ? await turnFirst(svc, gateway, at, body, core.ctx.store.bridgeFirst(row).mid) : { parts: [], cur: "", media: [] };
+  const first = ok ? await turnFirst(svc, gateway, at, body, core.ctx.store.bridgeFirst(row).mid) : { parts: [], cur: "", media: [], segs: [] };
   // 附件由盯梢 (闹钟, 不受回调超时) 存成群文件换掉卡上的占位; 盯不了的定稿时写取不到
   const watch = !!(first.cur && hub.bridges && hub.ctx);
   // 带 final 字段的是逐条回调的网关: 后续回复等推送, 定时只兜底; 首条就是 final 时只剩附件要存
@@ -165,7 +167,8 @@ export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: C
     const acked = !!hub.bridges && preAcked(hub.bridges, gateway, mid);
     // 首条就落定 (#22729): 不盯或 final 且没附件要存, 盯梢中间态只记内存, 下面 bridgeEnd 一条写成 replied
     const hold = ok && (!watch || (final && !first.media.length));
-    const hit = await core.ctx.bridged(gateway, mid, first.parts, ok, ok ? "" : str(body.error) || status, { acked, hold });
+    const hit = await core.ctx.bridged(gateway, mid, first.parts, ok, ok ? "" : str(body.error) || status, { acked, hold, ids: first.segs.map((m) => m.id) });
+    if (hit && ok) await turnSegs(core, gateway, mid, first.segs).catch((e: unknown) => console.warn("回合段推送失败:", e));
     // 回合失败像额度用完 (#894): 交接包存好, 同组有备用就交给它
     if (hit && !ok) await quotaFailed(core, row, str(body.error) || status).catch((e: unknown) => console.warn("额度切换失败:", e));
     if (!hit || !ok || !core.ctx.bridgeLive(gateway, mid)) return hit;

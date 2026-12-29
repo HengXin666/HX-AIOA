@@ -101,7 +101,7 @@ private fun PvNodeView(n: PvNode) {
         is PvNode.Table -> KitTable(n.cols, n.rows)
         is PvNode.Image -> KitMedia(n.url, host::open, alt = n.alt, onView = { host.view(it, n.alt) })
         is PvNode.Link -> KitLink(n.label, { host.open(n.url) })
-        is PvNode.Actions -> PvActions(n.items, host)
+        is PvNode.Actions -> if (n.block) PvBlockActions(n.items, host) else PvActions(n.items, host)
         is PvNode.Form -> PvForm(n)
         is PvNode.Banner -> KitNotice(n.text, kitTone(n.tone), title = n.title, action = n.action?.let { a -> { KitActions(listOf(pvButton(a, host)), small = true) } })
         is PvNode.Empty -> KitQuiet(n.text, tone = kitTone(n.tone).takeIf { it != KitTone.Default } ?: KitTone.Muted)
@@ -109,7 +109,7 @@ private fun PvNodeView(n: PvNode) {
         is PvNode.Cards -> PvCards(n)
         is PvNode.Group -> PvGroup(n)
         is PvNode.Rail -> PvRail(n)
-        is PvNode.Chips -> KitChipList(n.items, title = n.title, path = n.path, peek = n.peek ?: KIT_PEEK)
+        is PvNode.Chips -> if (n.counted()) PvChipCounts(n) else KitChipList(n.items, title = n.title, path = n.path, peek = n.peek ?: KIT_PEEK)
         is PvNode.Attention -> PvAttention(n)
         is PvNode.Digest -> PvDigest(n)
         is PvNode.Posters -> PvPosters(n)
@@ -118,6 +118,10 @@ private fun PvNodeView(n: PvNode) {
         is PvNode.Bars -> PvBars(n)
         is PvNode.Heat -> PvHeat(n)
         is PvNode.Kanban -> PvKanban(n)
+        // #2351 富节点
+        is PvNode.Hero -> PvHero(n)
+        is PvNode.Rating -> PvRatingView(n.body)
+        is PvNode.Sheet -> PvSheet(n)
     }
 }
 

@@ -43,10 +43,13 @@ private fun PvRowItem(r: PvRow, indent: Int = 0) {
     val openable = canOpen(r)
     KitRow(
         r.title, r.note ?: r.subtitle.orEmpty(), indent = indent, dim = r.dim, subLines = 2,
-        value = r.value ?: NO_VALUE, valueTone = kitTone(r.tone), tags = r.badges.map { KitTag(it.text, kitTone(it.tone).takeIf { t -> t != KitTone.Default } ?: KitTone.Muted, it.live) },
+        value = r.value ?: NO_VALUE.takeIf { r.stars == null }, valueTone = kitTone(r.tone), tags = r.badges.map { KitTag(it.text, kitTone(it.tone).takeIf { t -> t != KitTone.Default } ?: KitTone.Muted, it.live) },
         facts = facts(r.facts), open = if (openable) open else null, onClick = if (openable) ({ open = !open }) else null,
         detail = { PvRowOpen(r) },
         below = if (r.pin) ({ PvPinned(r.actions) }) else null,
+        // #2351: 行首缩略图, 右侧只读星级 (有星级时不画 "--")
+        lead = r.cover?.let { c -> { KitThumb(c.url, c.shape) } },
+        end = r.stars?.let { st -> { KitStars(st.value, st.max) } },
     )
 }
 

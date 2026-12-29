@@ -1,4 +1,4 @@
-import { ctxSourceId, turnApply, turnFits, type FileRef, type MsgCard, type MsgCardPart, type TurnHead } from "@hx-aioa/protocol";
+import { ctxSourceId, turnApply, turnCarry, turnFits, type FileRef, type MsgCard, type MsgCardPart, type TurnHead } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { ctxSource } from "../ctx/mention";
 import { loadTurn, storeTurn, turnLost, type TurnWrite } from "../ctx/turn-store";
@@ -31,7 +31,8 @@ export async function bridgeLost(core: Core, gateway: string, mid: string, any =
 }
 
 /** 按源头重建: 每张卡只留补充 (ins, 是人说的, 网关里没有), 回复按顺序一条一步接上, 装不下另起; 中间版照旧只发实时帧。没有可重建的返回 false。 */
-export async function bridgeRebuild(core: Core, gateway: string, mid: string, replies: MsgCardPart[][], now = Date.now()): Promise<boolean> {
+// ids (#2350): 每条回复的上游消息 id (同 replies 下标), 卡上 srcs 按它重排, 段号随之定
+export async function bridgeRebuild(core: Core, gateway: string, mid: string, replies: MsgCardPart[][], now = Date.now(), ids: string[] = []): Promise<boolean> {
   const store = core.ctx.store;
   const b = store.bridgeByMid(gateway, mid), g = b && store.grant(b.gid);
   if (!b || !g || !replies.length || !new CtxReader(core, g).sees(b.room)) return false;
@@ -43,11 +44,13 @@ export async function bridgeRebuild(core: Core, gateway: string, mid: string, re
   const face = first.card.face;
   const head: TurnHead = { title: face?.title ?? "", who: source.id, at: face?.at ?? now, ...(face?.src ? { src: face.src } : {}) };
   const keep = slots.flatMap((s) => s.card.parts.filter((p) => p.type === "note" && p.ins !== undefined));
-  const cards: MsgCard[] = [{ ...first.card, parts: keep }];
-  for (const parts of replies) {
-    const next = turnApply(cards.at(-1)!, { op: "append", parts }, head, now);
+  const { srcs: _s, ...base } = first.card;
+  const cards: MsgCard[] = [{ ...base, parts: keep }];
+  for (const [i, parts] of replies.entries()) {
+    const step = { op: "append" as const, parts, ...(ids[i] ? { ids: [ids[i]!] } : {}) };
+    const next = turnApply(cards.at(-1)!, step, head, now);
     if (turnFits(next)) cards[cards.length - 1] = next;
-    else if (cards.length < TURN_CARDS_MAX) cards.push(turnApply(null, { op: "append", parts }, head, now));
+    else if (cards.length < TURN_CARDS_MAX) cards.push(turnApply(turnCarry(cards.at(-1)!), step, head, now));
   }
   const writes: TurnWrite[] = cards.map((card, i) => ({ key: i ? `${key}#${i + 1}` : key, card, ...(slots[i] ? { prev: slots[i]!.ev } : {}) }));
   // 重建后用不着的旧卡清空 (删也是写库, 落定时照常定稿)
