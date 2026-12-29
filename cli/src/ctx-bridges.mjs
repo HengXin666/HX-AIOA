@@ -3,6 +3,7 @@ import { PATH_CTX } from "./ctx-listen.mjs";
 import { PATH_AGENTS } from "./ctx-dispatch.mjs";
 import { call, quotaOpts } from "./http.mjs";
 import { PATH_CTX_BRIDGES as PATH_BRIDGES } from "./paths.gen.mjs";
+import { turnTag } from "./turn-tag.mjs";
 
 // 来源 protocol/src/v1/ctx-bridges.ts PATH_CTX_BRIDGES / CTX_BRIDGE_STATE_LABEL
 export { PATH_BRIDGES };
@@ -35,7 +36,7 @@ export function merge(b, a) {
 
 export function bridgeLine(b, now) {
   const where = `群 ${b.room}${b.topic ? ` 议题 #${b.topic}` : ""}`;
-  const state = b.reason ? `${b.label}: ${b.reason}` : b.label;
+  const state = `${b.reason ? `${b.label}: ${b.reason}` : b.label}${b.turn ? ` ${turnTag(b.turn, now)}` : ""}`; // 回合状态同 ctx read 回合卡行 (#2350)
   const task = b.task ? `派活 #${b.task.seq}` : "派活 无";
   const busy = settledBusy(b) ? `忙 (回合已落定${b.activity ? `, 快照动态 ${b.activity}` : ""}${b.activityAt ? `, ${ago(b.activityAt, now)}` : ""})` : b.busy ? "忙" : "闲";
   const gw = b.busy === undefined ? `网关 ${b.gateway} ${UNKNOWN}` : `网关 ${busy}${b.quotaLeft !== undefined ? ` 额度剩 ${b.quotaLeft}%` : b.quotaError ? " 额度未知" : ""}`;

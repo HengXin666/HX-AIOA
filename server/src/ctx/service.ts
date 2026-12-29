@@ -18,7 +18,7 @@ import { CtxStore, type Bridge } from "./store";
 import { bridgeUnsure, syncBridge } from "./bridge-sync";
 import { agentBook, say } from "../prompts/book";
 import { packetContext, turnTopic } from "../topic/service";
-import { CtxReader } from "./view";
+import { CtxReader, packetPeers, turnPeerLines } from "./view";
 import { triggerFires } from "./trigger-fire";
 import { TURN_KEY, attachedFiles, dropSelfMention, flowMark, ownSessions, postInTurn, titleOf, routeSupplements, supplementText } from "./supplement";
 export { attachedFiles, dropSelfMention, ownSessions } from "./supplement";
@@ -26,6 +26,7 @@ import { answerHop, isReceipt, turnSettled } from "./receipt";
 import { markQuotaOut } from "./quota-out";
 import { followTopic, topicReach } from "./topic-scope";
 import { StreamHub } from "./stream-hub";
+import { holdNudge, nudgeOf } from "./nudge";
 import { listenDeliver, listenTag } from "./listen";
 import { ctxStatus, pushMention } from "./mention-status";
 import { OpSending, opFail, opOf, type OpExtra } from "./op-state";
@@ -57,7 +58,7 @@ export async function packetOf(rd: CtxReader, ev: Envelope, gap: boolean): Promi
   const d = (list: Awaited<ReturnType<CtxReader["all"]>>) => ctxDisplay(list, rd.names);
   const trigger = d(await rd.all([ev]))[0]!;
   const c = await packetContext(rd.core, rd.grant, ev, room, CTX_CONTEXT_COUNT);
-  return { trigger, chain: d(await chainOf(rd, ev, room)), context: d(await rd.all(c.context)), cursor: ev.seq, ...(gap ? { gap } : {}), ...(c.topic ? { topic: c.topic } : {}), ...(c.repo ? { repo: c.repo } : {}), ...(c.shared ? { shared: c.shared } : {}) };
+  return { trigger, chain: d(await chainOf(rd, ev, room)), context: d(await rd.all(c.context)), cursor: ev.seq, ...(gap ? { gap } : {}), ...(c.topic ? { topic: c.topic } : {}), ...(c.repo ? { repo: c.repo } : {}), ...(c.shared ? { shared: c.shared } : {}), ...(await packetPeers(rd.core, ev, rd.grant.id)) };
 }
 
 // 外接令牌的运行态: 令牌表, 长轮询等待者 (内存), 休眠 WS 按 tag 找; 只有 @ 到 ctx:<id> 的消息才会碰这里
@@ -141,14 +142,16 @@ export class CtxService {
     if (!t) return { handled: false };
     const core = this.core(), own = ownSessions(g);
     const row: Bridge = { gid: g.id, seq: x.seq, room: x.channel, gateway: t.gateway, mid: "", state: "forwarded", reason: "", at: Date.now(), done: 0 };
-    const was = this.store.bridgeOf(g.id, x.seq)?.state;
+    const was = this.store.bridgeOf(g.id, x.seq)?.state, nudge = was === undefined ? await nudgeOf(core, g, x.channel, x.seq, row.at) : null; // Agent 的 @ 带它在本群这一回合的状态 (#2350)
     // 判坑位到占坑之间不让同一把令牌的别的转发插进来, 免得同时放过第 4 个
     const admit = await this.serial(g.id, async () => {
       const queue = [...new Set(this.store.queued(g.id).map((b) => b.room))];
-      const ok = (await bridgeAdmit(core, { grant: g, channel: x.channel, busy: this.store.busyRooms(g.id, row.at), queue, slots: own || g.scope.kind === "room" ? CTX_BRIDGE_SLOTS : 1 })).admit;
-      this.store.bridge({ ...row, state: ok ? "forwarded" : "queued", at: ok || was !== "queued" ? row.at : (this.store.bridgeOf(g.id, x.seq)?.at ?? row.at) }, ok && was === undefined); // 新登记的占坑 (#1869): 拿到 mid 前只在内存, 登记行不插入后马上回填
-      return ok;
+      const r = await bridgeAdmit(core, { grant: g, channel: x.channel, busy: this.store.busyRooms(g.id, row.at), queue, slots: own || g.scope.kind === "room" ? CTX_BRIDGE_SLOTS : 1, ...(nudge ? { nudge: nudge.facts } : {}) });
+      if (nudge && r.held !== undefined) return r.held; // 在忙时拦下的催促: 不占坑, 不登记转发
+      this.store.bridge({ ...row, state: r.admit ? "forwarded" : "queued", at: r.admit || was !== "queued" ? row.at : (this.store.bridgeOf(g.id, x.seq)?.at ?? row.at) }, r.admit && was === undefined); // 新登记的占坑 (#1869): 拿到 mid 前只在内存, 登记行不插入后马上回填
+      return r.admit;
     });
+    if (typeof admit === "string") return (await holdNudge(core, g, x.channel, x.seq, nudge!, admit), { handled: true });
     this.told(row);
     if (!admit) {
       await this.requeue(g); await syncBridge(core, this.store); // 排队的登记行 (#1869) 存进 VPS
@@ -157,9 +160,9 @@ export class CtxService {
     const u = core.users.get(x.by), name = await botName(core, g, x.channel);
     const { media, marks } = await mediaOf(core.files, x.files ?? []);
     // 结构化 @ (mentions) 里除了它还有别人, 正文原样转 (谁 @ 了谁它要看得到)
-    const others = ((await core.store.bySeq(x.seq))?.mentions ?? []).some((m) => m !== ctxMention(g.id));
+    const ms = (await core.store.bySeq(x.seq))?.mentions ?? [], others = ms.some((m) => m !== ctxMention(g.id));
     const said = dropSelfMention(x.text, name, others);
-    const body = [said, ...marks.filter((m) => !said.includes(m))].join("\n");
+    const body = [said, ...marks.filter((m) => !said.includes(m)), ...(await turnPeerLines(core, { seq: x.seq, room: x.channel, mentions: ms }, g.id))].join("\n"); // 点到的别的 Agent 此刻状态一行事实 (#2350 P3)
     // 范围令牌接了账号: 每群一个对话, 第一次在同一账号下新开 (标题带群名); 否则进接入时的对话。工作区与范围两段只在新开对话 (初始化) 时带, 不铸绑定 (#854): 之后 Agent 随时 hxaioa workspaces 查
     const s = own ? this.store.session(g.id, x.channel) : null;
     // fresh (#819 工作流 "新开对话"): 接了账号时只给账号, 网关新开一个对话做这一回合, 不记成接入的对话
@@ -260,9 +263,7 @@ export class CtxService {
   }
 
   // @ 投递状态变了 (#1169): 推给发这条 @ 的人, 不等
-  private told(b: Pick<Bridge, "gid" | "room" | "seq">): void {
-    void pushMention(this.core(), b.gid, b.room, b.seq);
-  }
+  private told(b: Pick<Bridge, "gid" | "room" | "seq">): void { void pushMention(this.core(), b.gid, b.room, b.seq); }
 
   private serial<T>(key: string, fn: () => Promise<T>): Promise<T> {
     const out = (this.gates.get(key) ?? Promise.resolve()).then(fn, fn);
@@ -272,7 +273,7 @@ export class CtxService {
 
   /** 网关回调: replyTo 对上一次桥接转发就经切点 agent.mention.reply 发回原群, 返回 true (不再归档); 对不上返回 false。回调只说明第一条回复写完 (#681), 成功时进盯梢 (watching), 回合卡 (#687) 以首段的部件开张, 工作中继续到 bridgeEnd; ok 为假时 err 是出错原因。 */
   // opt (#1055): acked 是网关 run.started 已推过 delivered, 首条回复不再推; fail 是 run.failed 经切点算好的原因; hold (#22729) 是调用方这一请求里接着就 bridgeEnd, 盯梢只记内存
-  async bridged(gateway: string, mid: string, parts: MsgCardPart[], ok: boolean, err = "", opt: { acked?: boolean; fail?: OpExtra; hold?: boolean } = {}): Promise<boolean> {
+  async bridged(gateway: string, mid: string, parts: MsgCardPart[], ok: boolean, err = "", opt: { acked?: boolean; fail?: OpExtra; hold?: boolean; ids?: string[] } = {}): Promise<boolean> {
     const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     if (!b || !g) return false;
     // 令牌已结束: 不再以它的身份发, 回合直接落定
@@ -289,7 +290,7 @@ export class CtxService {
     if (!ok || !opt.acked) this.stream.op(opOf(g, b, ok ? "delivered" : "failed", ok ? { via: "reply" } : (opt.fail ?? opFail(err))));
     try {
       // 首段没发出去就不盯 (免得群里只见后续不见开头)
-      const lost = !(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok, step: { op: "append", parts }, ...(ok ? {} : { text: err }) })).posted && ok;
+      const lost = !(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok, step: { op: "append", parts, ...(opt.ids?.length ? { ids: opt.ids } : {}) }, ...(ok ? {} : { text: err }) })).posted && ok;
       if (lost) this.store.bridgeEnd(b);
       // 出错: 回调前因动态开张的回合卡 (#712) 落定成出错, 没有卡什么也不发; 定稿到回执一段 (#1861)
       if (!ok) await this.core().store.settleBatch(async () => (await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state: "error" } }), await turnSettled(this.core(), b, "error")));
@@ -303,12 +304,12 @@ export class CtxService {
     return true;
   }
 
-  /** 盯梢改回合卡 (#681 #687): 后续回复接在后面, 或首段的附件存好后换掉占位; 同首段走切点 agent.mention.reply; 回合已不在盯梢或令牌结束返回 false。 */
+  /** 盯梢改回合卡 (#681 #687): 后续回复接在后面, 或首段的附件存好后换掉占位; 同首段走切点 agent.mention.reply; 回合已不在盯梢或令牌结束返回 false; 回复没接上卡抛错 (#2350 盯梢不推游标, 退避重接)。 */
   async bridgeMore(gateway: string, mid: string, step: TurnStep): Promise<boolean> {
     const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     if (!b || !g || b.state !== "watching" || g.expires <= Date.now()) return false;
     try {
-      if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step })).posted && step.op === "append") console.warn("桥接后续回复没发出去:", b.gid, b.seq);
+      if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step })).posted && step.op === "append") throw new Error(`桥接后续回复没接上回合卡: ${b.gid} #${b.seq}`);
       if (step.op === "append") this.store.bridgeSeen(b), await syncBridge(this.core(), this.store);
     } finally {
       await this.rework(b.room);
@@ -378,7 +379,6 @@ export class CtxService {
 
   /** 在线状态推帧时取本群桥接 Agent 的工作状态条目 (#681); DO 刚起来第一次取时按表重建, 重建完再推。 */
   workEntries(room: string): PresenceEntry[] { return (this.warm(room), this.works.get(room) ?? []); }
-
   workRooms(): string[] { return (this.warm(), [...this.works.keys()]); }
 
   // 按表重建 (#1943 二): 只问一个群 (在线状态帧, 重算本群) 只重建这个群, 不为它整扫全部群落定的; 全部群 (新连上的客户端) 才整份; 排队照放 (只读开着的)
@@ -422,7 +422,7 @@ export class CtxService {
     const title = async (seq: number) => titleOf(await core.store.bySeq(seq));
     // 正文里整段或一个代码块是信息流 JSON (#705): 从卡里拆出来另发一条信息流消息 (信息流群按卡片画, 普通群是摘要), 卡里留其余正文; 这个 Agent 关了 "回复按信息流展示" (#710) 就按原文
     const feeds: FeedData[] = [];
-    const step: TurnStep = x.step.op !== "append" || x.grant.feed === false ? x.step : { op: "append", parts: x.step.parts.flatMap((p): MsgCardPart[] => {
+    const step: TurnStep = x.step.op !== "append" || x.grant.feed === false ? x.step : { ...x.step, parts: x.step.parts.flatMap((p): MsgCardPart[] => {
       const split = p.type === "markdown" ? feedOfReply(p.text) : null;
       if (!split) return [p];
       feeds.push(split.feed);

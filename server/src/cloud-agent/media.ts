@@ -85,7 +85,7 @@ async function keptId(room: string, url: string): Promise<string> {
   const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${room}\n${url}`)));
   return FILE_ID_PREFIX + [...h.slice(0, KEPT_ID_BYTES)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-type MediaSvc = Pick<CloudAgentService, "direct" | "fetch">;
+export type MediaSvc = Pick<CloudAgentService, "direct" | "fetch">;
 
 // 取不到但值得再取 (上游还在生成时附件接口回 404, 连不上, 超时, 5xx); 类型不对与超限是定局, 返回 null
 export const MEDIA_RETRY = "retry" as const;

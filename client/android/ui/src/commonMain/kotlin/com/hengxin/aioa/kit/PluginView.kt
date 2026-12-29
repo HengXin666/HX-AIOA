@@ -56,7 +56,28 @@ data class PvRow(
     val facts: List<PvCell> = emptyList(),
     // 1.3 (#612): actions 常显在行尾, 不收进点开
     val pin: Boolean = false,
+    // #2351: 行首缩略图与只读星级 (协议 ViewRowExt)
+    val cover: PvRowCover? = null,
+    val stars: PvStars? = null,
 )
+/** 行首缩略图 (#2351): shape 是 thumb 方角 (默认) / round 圆形 / poster 2:3 小封面。 */
+data class PvRowCover(val url: String, val shape: String = PV_COVER_THUMB)
+/** 只读星级 (#2351): value 是 0 到 max 的数。 */
+data class PvStars(val value: Float, val max: Int = PV_STARS_MAX)
+/** 带数可点的标签 (#2351, 协议 ViewChip): action 给了可点, on 是当前选中的筛选。 */
+data class PvChip(val text: String, val count: Int? = null, val action: PvAction? = null, val on: Boolean = false)
+/** 评分 (#2351, 协议 ViewRatingBody): score 0 到 max, count 人数, rank 排名, mine 我的评分 (0 是没打)。 */
+data class PvRating(val score: Float, val max: Int = PV_STARS_MAX, val count: Int? = null, val rank: Int? = null, val mine: Int = 0, val label: String? = null, val action: PvAction? = null)
+const val PV_COVER_THUMB = "thumb"
+const val PV_COVER_ROUND = "round"
+const val PV_COVER_POSTER = "poster"
+// 同协议 VIEW_RATING_MAX / MAX_VIEW_STARS
+const val PV_STARS_MAX = 10
+// 海报排法 (#2351, 协议 VIEW_POSTER_LAYOUTS)
+const val PV_LAYOUT_WALL = "wall"
+const val PV_LAYOUT_RAIL = "rail"
+const val PV_LAYOUT_ROWS = "rows"
+
 // 1.3 (#612): Agent 卡片与它的几行, 时间线, 需要你看; 形状同协议 ViewLine / ViewPlan / ViewCard / ViewRailItem / ViewAttnRow
 data class PvLine(val text: String, val label: String? = null, val note: String? = null, val tone: String? = null, val time: PvTime? = null)
 data class PvPlan(val i: Int, val n: Int, val step: String)
@@ -104,6 +125,8 @@ data class PvPoster(
     val tags: List<String> = emptyList(),
     val hint: PvBadge? = null,
     val menu: List<PvAction> = emptyList(),
+    // #2351: 次按钮 (如 "选集"), 只在 rows 排法里和 quick 并排画, 别的排法放进长按菜单
+    val aux: PvAction? = null,
 )
 data class PvTab(val id: String, val title: String, val badge: String? = null, val nodes: List<PvNode> = emptyList())
 data class PvTreeNode(
@@ -129,7 +152,8 @@ sealed interface PvNode {
     data class Table(val cols: List<String>, val rows: List<List<String>>) : PvNode
     data class Image(val url: String, val alt: String?) : PvNode
     data class Link(val label: String, val url: String) : PvNode
-    data class Actions(val items: List<PvAction>) : PvNode
+    // block (#2351): 全宽按钮, 一个一行
+    data class Actions(val items: List<PvAction>, val block: Boolean = false) : PvNode
     // 1.8 (#1160): quick 是 NextTodo 的快速添加栏 (只一个文字字段, 胶囊输入框, 回车提交并清空)
     data class Form(val id: String, val fields: List<PvField>, val actions: List<PvAction>, val auto: Boolean = false, val quick: Boolean = false, val sheet: String? = null) : PvNode
     data class Banner(val text: String, val tone: String, val title: String? = null, val action: PvAction? = null) : PvNode
@@ -140,11 +164,17 @@ sealed interface PvNode {
     data class Cards(val items: List<PvCard>, val empty: String? = null) : PvNode
     data class Group(val title: String, val nodes: List<PvNode>, val icon: String? = null, val badge: PvBadge? = null, val count: String? = null) : PvNode
     data class Rail(val items: List<PvRailItem>, val peek: Int? = null, val empty: String? = null) : PvNode
-    data class Chips(val items: List<String>, val title: String? = null, val path: Boolean = false, val peek: Int? = null) : PvNode
+    // chips (#2351): 带数可点的项; items 只是文字, 有一项带 count / action / on 时画成筛选标签
+    data class Chips(val items: List<String>, val title: String? = null, val path: Boolean = false, val peek: Int? = null, val chips: List<PvChip> = emptyList()) : PvNode
     data class Attention(val rows: List<PvAttnRow>, val title: String? = null) : PvNode
     data class Digest(val title: String, val items: List<PvCell>, val quiet: String? = null, val note: String? = null, val action: PvAction? = null) : PvNode
     // 1.4 (#909): 海报墙
-    data class Posters(val items: List<PvPoster>, val empty: String? = null) : PvNode
+    // layout (#2351): wall 海报墙 (默认), rail 一行横滑, rows 左封面右文字一张一行
+    data class Posters(val items: List<PvPoster>, val empty: String? = null, val layout: String = PV_LAYOUT_WALL) : PvNode
+    // #2351 富节点: 条目头, 只读评分, 底部弹层 (页上一个按钮, 点开弹出 nodes)
+    data class Hero(val title: String, val cover: String? = null, val backdrop: String? = null, val sub: String? = null, val facts: List<PvCell> = emptyList(), val badges: List<PvBadge> = emptyList(), val rating: PvRating? = null, val actions: List<PvAction> = emptyList()) : PvNode
+    data class Rating(val body: PvRating) : PvNode
+    data class Sheet(val label: String, val nodes: List<PvNode>, val icon: String? = null, val title: String? = null, val primary: Boolean = false) : PvNode
     data class Grid(val items: List<PvGridCell>, val title: String? = null, val note: String? = null, val empty: String? = null, val menu: List<PvAction> = emptyList()) : PvNode
     // 1.9 (#1259): 柱状图, focus 为 null 时高亮最后一格
     data class Bars(val labels: List<String>, val series: List<PvBarSeries>, val title: String? = null, val value: String? = null, val note: String? = null, val avg: Float? = null, val focus: Int? = null, val empty: String? = null, val line: PvBarSeries? = null) : PvNode

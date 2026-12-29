@@ -3,6 +3,7 @@ import { pickTier, quotaAmple, type PickRow } from "./agent-pick";
 import { quotaErrorLike, quotaPick, type QuotaCandidate } from "./agent-quota";
 import type { CtxQuotaMeter } from "./ctx";
 import type { CtxBridgeState } from "./ctx-bridges";
+import { DISPATCH_DECLINE_RE } from "./dispatch-fail";
 
 // 失败原因: 无额度, 不可派 (#2024: 选人闸门 409 与工作区没接上 422, 以前混进无额度), 仅本地使用 (403), 网络, 502, 未确认 (超时未回复, 没开工, 送达后没报到)
 export type DispatchFailCause = "quota" | "blocked" | "local" | "network" | "502" | "unconfirmed";
@@ -31,6 +32,10 @@ export function swapCause(b: SwapBridge): DispatchFailCause | undefined {
   return b.quotaLeft === 0 || quotaErrorLike(b.reason ?? "") ? "quota" : "502";
 }
 
+/** 先重接再换人的那类 (#2234, #2352): 回复拒接 / 工作区没开, 或报到后工作区自检没过 (桥接原因以 wsBlock 开头); 服务端自动换与 CLI ctx swap 同一判据, 先同一 Agent 规范初始化新对话, 重接过还不行才换人。 */
+export const swapReinitWs = (b: { state: CtxBridgeState; reason?: string; wsBlock?: string }): boolean => b.state === "error" && !!b.wsBlock && !!b.reason?.startsWith(b.wsBlock);
+export const swapReinitFirst = (b: { state: CtxBridgeState; reason?: string; wsBlock?: string }): boolean => (b.state === "error" && DISPATCH_DECLINE_RE.test(b.reason ?? "")) || swapReinitWs(b);
+
 /** 候选: 不是它, 不在别的桥接里, 且按派活同一套规则可派 (pickTier: 不忙, 额度够, 不是仅本地使用, 没拒接过, #1853 线上曾选中仅本地使用的账号); 额度充足的排前 (#1589), 同平台次之。 */
 export function swapCandidates(agents: readonly SwapAgent[], origin: { gateway: string; agentId: string }, bridged: ReadonlySet<string>): QuotaCandidate[] {
   const o = agents.find((a) => idOf(a) === idOf(origin));
@@ -47,7 +52,7 @@ export function dispatchFailCore(x: { cause: DispatchFailCause; attempt: number;
 }
 
 // 自动换人写进转发记录原因与群里系统行的说法: 只写事实
-export const SWAP_NONE = { candidate: "没有不忙, 额度够, 不在别的桥接里的", skip: "切点放弃换人", spent: `已自动换过 ${AUTO_SWAP_MAX} 次`, base: "服务刚重启还没收到过外接令牌请求, 下一轮对账再换" } as const;
+export const SWAP_NONE = { candidate: "没有不忙, 额度够, 不在别的桥接里的", skip: "切点放弃换人", spent: `已自动换过 ${AUTO_SWAP_MAX} 次`, base: "服务刚重启还没收到过外接令牌请求, 下一轮对账再换", hold: "议题卡写明在等主人或本人动作, 点头前不换" } as const;
 export const swapDoneTail = (to: string): string => `已自动换给 ${to}, 它报到后把原来那条活转给它`;
 // #1853: 同议题已有空闲 / 在干的接入, 原活转给它, 不另接新人
 export const swapPassTail = (to: string, working?: boolean): string => `已转给议题里${working ? "在干" : "空闲"}的 ${to}`;
@@ -55,5 +60,7 @@ export const swapNoneTail = (none: string): string => `没有自动换人: ${non
 export const swapHandedNote = (from: string): string => `(这句话原本 @ 的是 ${from}, ${from} 没开工, 自动转给了你)`;
 // #2234: 拒接 / 工作区未装不是终态: 先收回旧令牌, 同一 Agent 带工作区开新对话直送接入说明 (规范初始化), 报到后转原活; 重接后再拒接才换人
 export const SWAP_DECLINE_WHY = "回复拒接或工作区未装";
+// #2352: 报到后工作区自检没过 (wsBlockOf 判不通) 同一条路: 先带工作区规范初始化重接, 重接过还不通才换人
+export const SWAP_WS_WHY = "报到后工作区自检没过";
 export const swapReinitTail = (name: string): string => `正在重接: 已给 ${name} 规范初始化新对话 (带工作区), 它报到后把原来那条活转给它`;
 export const swapReinitNote = (from: string): string => `(这句话原本 @ 的是 ${from}, 上一个对话拒接或工作区未装, 已按接入说明规范初始化新对话重接, 原活转给你)`;

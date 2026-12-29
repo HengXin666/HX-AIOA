@@ -38,6 +38,7 @@ import { keyMe, keyOfStreamId, subForKey } from "./key-stream";
 import { opSnapshot } from "./op-state";
 import { receiptSaved } from "./receipt-stats";
 import type { WsHost } from "./service";
+import { TurnRing, segFrame, type SegItem } from "./turn-seg";
 import { CTX_STREAM_TAG, STREAM_TAG_PREFIX, eventOf, isGrantSub, matchBare, opBare, scan, streamAsk, streamOp, subFor, subSees, type GrantSub, type StreamSub } from "./stream";
 
 // 全局消息流的投递核心 (#1033 片1): 外接令牌与群密钥 (#1195) 的订阅, listen 预设都经它推与等
@@ -74,6 +75,7 @@ export class StreamHub {
 
   // 人员池镜像推给读副本 (#1803)
   readonly agents: AgentsMirrorPush;
+  readonly turns = new TurnRing(); // 回合段 (#2350), 长轮询从这里取
 
   constructor(
     private readonly core: () => Core,
@@ -119,6 +121,13 @@ export class StreamHub {
     receiptSaved(this.core(), ev); // 回执观测记着的回执被改或撤回 (#1541)
     for (const [id] of this.waiters) this.wake(id, "event", this.waiters);
     for (const ws of this.host?.getWebSockets(CTX_STREAM_TAG) ?? []) void this.chain(ws, () => this.push(ws, ev));
+  }
+
+  /** 回合段 (#2350): 记进环叫醒长轮询, 给读得到那张卡的外接流 WS 推 ctx_turn (同流事件的读防护与切点; 读副本不推)。 */
+  turn(x: Omit<SegItem, "tid" | "ts">, now = Date.now()): void {
+    const it = this.turns.add(x, now);
+    for (const [id] of this.waiters) this.wake(id, "event", this.waiters);
+    for (const ws of this.host?.getWebSockets(CTX_STREAM_TAG) ?? []) if (!isRelay(ws)) void this.chain(ws, async () => { const sub = await this.subOf(ws), e = sub && (await eventOf(this.core(), sub, it.ev)); if (e) sendFrame(ws, segFrame(e, it)); });
   }
 
   /** 操作状态 (#1053): 只推给此刻连着且读得到那个群的 WS 订阅, 不落库, 长轮询收不到。 */

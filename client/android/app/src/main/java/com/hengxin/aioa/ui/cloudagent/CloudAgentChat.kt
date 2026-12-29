@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.proto.CaRawLogs
 import com.hengxin.aioa.ui.hxoa.HxoaGrantText
 import com.hengxin.hxui.KitError
 import com.hengxin.hxui.KitNameDialog
@@ -98,6 +99,7 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
     var picking by remember { mutableStateOf(false) }
     var linking by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    var rawOpen by remember { mutableStateOf(false) }
     var projErr by remember { mutableStateOf("") }
     var rotating by remember { mutableStateOf(false) }
     // 刚点了停止: 先当空闲 (云端状态要一会儿才变), 下一轮会话列表刷新或有新动静时恢复
@@ -426,6 +428,7 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
             SheetAction("message-square-plus", "新建对话") { menuOpen = false; creating = true },
             SheetAction("layers", "会话") { menuOpen = false; if (projects != null) picking = true },
             SheetAction("user", "账号信息") { menuOpen = false; h.onInfo() },
+            if (target != null) SheetAction("file-code", CaRawLogs.TITLE) { menuOpen = false; rawOpen = true } else null,
             if (conns.isNotEmpty()) SheetAction("folder", HxoaGrantText.BUTTON) { menuOpen = false; linking = true } else null,
             SheetAction(if (notify.on) "bell" else "bell-off", if (notify.on) "提醒已开" else "提醒已关") { menuOpen = false; notify.toggle() },
         ),
@@ -435,6 +438,7 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
         room.draft = if (room.draft.isBlank()) p else "${room.draft}\n\n$p"
         linking = false
     }
+    if (rawOpen) target?.let { CaRawSheet(api, it) { rawOpen = false } }
     if (picking) projects?.let { l ->
         SessionSheet(l, session, liveText, { id -> if (id != session) onSession(id) }, { p -> remove(p) }, { creating = true }) { picking = false }
     }

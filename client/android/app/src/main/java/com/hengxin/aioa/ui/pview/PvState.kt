@@ -108,7 +108,7 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
         scope.launch(Dispatchers.IO) {
             pvOpen(ck?.let { disk }, ck.orEmpty(), { etag ->
                 val head = etag?.let { mapOf(Api.HEADER_IF_NONE_MATCH to it) } ?: emptyMap()
-                val r = Api.call(context, "GET", listOf(Constants.PLUGIN_VIEW_API, plugin, view), query = q, headers = head)
+                val r = Api.call(context, "GET", listOf(Constants.PLUGIN_VIEW_API, plugin, view), query = PvFeats.with(q), headers = head)
                 PvFetched(r.code, r.body?.takeIf { !r.notModified }, r.etag, r.error ?: if (r.body != null && !r.notModified) "界面解析失败" else null)
             }, { f -> scope.launch(Dispatchers.Main) { slots[k] = pvMerge(slots[k] ?: PvSlot(), f) } })
             withContext(Dispatchers.Main) { done?.invoke() }
@@ -134,7 +134,7 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
         val o = optimisticStart(slots[k]?.view, a)
         if (o != null) slots[k] = (slots[k] ?: PvSlot()).copy(view = o.shown)
         scope.launch(Dispatchers.IO) {
-            val r = Api.call(context, "POST", listOf(Constants.PLUGIN_VIEW_API, plugin, view), PvJson.actBody(a, form), q + (Constants.QUERY_VIEW_PATCH to Constants.VIEW_PATCH_ON))
+            val r = Api.call(context, "POST", listOf(Constants.PLUGIN_VIEW_API, plugin, view), PvJson.actBody(a, form), PvFeats.with(q) + (Constants.QUERY_VIEW_PATCH to Constants.VIEW_PATCH_ON))
             val v = r.body?.optJSONObject("view")?.let { runCatching { PvJson.view(it) }.getOrNull() }
             val ops = r.body?.optJSONArray("patch")?.takeIf { v == null && it.length() > 0 }
             withContext(Dispatchers.Main) {

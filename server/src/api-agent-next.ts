@@ -28,6 +28,7 @@ import {
 } from "@hx-aioa/protocol";
 import { LEFT_MAX, advance, cursorOf, isHuman, parseEvery, pendingOf, sameCursor, type Cursor } from "./agent-cursor";
 import { agentOfKey } from "./agent-sync";
+import { withTurn } from "./ctx/turn-view";
 import { pushMention } from "./ctx/mention-status";
 import { briefOf, expiredOf, putAgent } from "./agent-want";
 import { treeSha } from "./space/service";
@@ -89,7 +90,7 @@ async function next(c: ReqCtx): Promise<Response> {
   // 补货 (#896) 按这一轮开始前的 lastRun 算
   const refill = dead ? undefined : refillFor(c.core, channel, agent);
   const body: AgentNext = {
-    pending: dead ? [] : (await pendingOf(c.core, channel, cur)).map((ev) => (mentions(ev, agent.keyId) ? { ...ev, mentioned: true as const } : ev)),
+    pending: dead ? [] : (await pendingOf(c.core, channel, cur)).map((ev) => withTurn(c.core, mentions(ev, agent.keyId) ? { ...ev, mentioned: true as const } : ev, now)),
     head: await c.core.store.head(),
     cursor: cur.handled,
     briefVersion: brief?.version ?? "",

@@ -367,7 +367,7 @@ test("桥接转发 @ 文本: 只 @ 它自己删掉 @名字; 还 @ 了别人原�
   await t.say(PEER, [hark], "@Hark 2 看下 Hark 2 的日志");
   assert.equal(body(0), "看下 Hark 2 的日志", "只 @ 它: 删掉它的 @, 正文里的同名文字不动");
   await t.say(PEER, [hark, pm], "@Hark 2 @产品经理 一起看");
-  assert.deepEqual([body(1), body(2)], ["@Hark 2 @产品经理 一起看", "@Hark 2 @产品经理 一起看"], "@ 了多个对象: 各自收到原文");
+  assert.deepEqual([body(1), body(2)].map((b) => b.split("\n")[0]), ["@Hark 2 @产品经理 一起看", "@Hark 2 @产品经理 一起看"], "@ 了多个对象: 各自收到原文"), assert.match(body(2), /\n\(Hark 2 此刻: /, "#2350 点到的别的 Agent 有回合时另起一行状态事实");
   const seq = await t.say(PEER, [plain], "@读报 早");
   assert.equal(t.sent.length, 3, "非桥接 (没接网关) 的不经转发");
   assert.equal(eventText(t.store.bySeq(seq)!), "@读报 早", "它读到的仍是原文");

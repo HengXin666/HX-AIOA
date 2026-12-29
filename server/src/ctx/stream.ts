@@ -19,6 +19,7 @@ import {
   type CtxStreamBatch,
   type CtxStreamEvent,
   type CtxStreamFilter,
+  type CtxTurnSeg,
   type Envelope,
 } from "@hx-aioa/protocol";
 import { acceptWs, ERR_WS_NOT_MAIN } from "../bus/hub-bus";
@@ -28,6 +29,7 @@ import { ApiFail, clampInt, json } from "../http";
 import type { Attachment } from "../sockets";
 import { groupOf } from "../store";
 import { ctxCanSee } from "../perm";
+import { segOf } from "./turn-seg";
 import { CTX_WS_DEVICE, ERR_CTX_TOKEN, HEADER_UPGRADE, SECOND_MS, UPGRADE_WS, errCtxPermMissing } from "./constants";
 import { readGuard } from "./grant-points";
 import { aop } from "../aop/run";
@@ -221,16 +223,31 @@ export async function serveStream(core: Core, req: Request, url: URL, o: StreamO
   const limit = clampInt(url.searchParams.get(CTX_STREAM_Q.limit), CTX_STREAM_BATCH, CTX_STREAM_BATCH) || CTX_STREAM_BATCH;
   const wait = clampInt(url.searchParams.get(CTX_STREAM_Q.wait), CTX_STREAM_DEFAULT_WAIT_S, CTX_STREAM_MAX_WAIT_S);
   const deadline = Date.now() + wait * SECOND_MS;
+  // 回合段 (#2350): 带 turn 的长轮询同一批里给 turns, 有段也马上回
+  const tq = url.searchParams.get(CTX_STREAM_Q.turn);
+  const tsince = tq === null ? null : clampInt(tq, 0, Number.MAX_SAFE_INTEGER);
   let b = await scan(core, sub, cursor, limit);
-  while (!b.events.length && !b.more && !b.gap) {
+  let t = tsince === null ? [] : await turnsOf(core, sub, tsince);
+  while (!b.events.length && !b.more && !b.gap && !t.length) {
     const left = deadline - Date.now();
     if (left <= 0) break;
     const why = await core.ctx.stream.wait(o.id, left);
     if (why === "revoked") throw new ApiFail(401, CODE_UNAUTHORIZED, ERR_CTX_TOKEN);
     if (why === "timeout") break;
     b = await scan(core, sub, b.cursor, limit);
+    if (tsince !== null) t = await turnsOf(core, sub, tsince);
   }
-  return json(b);
+  return json(tsince === null ? b : { ...b, turns: t, turnAt: core.ctx.stream.turns.at(Math.max(tsince, ...t.map((x) => x.tid))) });
+}
+
+/** 环里 since 之后这个订阅读得到的段 (同流事件的读防护与切点)。 */
+async function turnsOf(core: Core, sub: StreamSub, since: number): Promise<CtxTurnSeg[]> {
+  const out: CtxTurnSeg[] = [];
+  for (const it of core.ctx.stream.turns.since(since)) {
+    const e = await eventOf(core, sub, it.ev);
+    if (e) out.push(segOf(e, it));
+  }
+  return out;
 }
 
 /** 外接令牌开流: 要 read 权限, 订阅按令牌此刻的范围。 */

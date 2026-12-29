@@ -784,6 +784,7 @@ var PATH_DISPATCH_FAILS = `${API_V1}/dispatch/fails`;
 var LABELS = Object.values(DISPATCH_FAIL_LABEL).join("|");
 var LABEL_RE = new RegExp(`(?:${LABELS})\\s*[:：=]?\\s*\\d+|["'“‘「『【《(（\\[](?:${LABELS})["'”’」』】》)）\\]]|(?:${LABELS})(?=\\s*[这那]?一?(?:类|栏|项|列|块|分类|计数|名单))`, "g");
 var TIMEOUT_REASONS = [MENTION_REASON.timeout, BRIDGE_REASON.unstarted, BRIDGE_REASON.stalled];
+var DISPATCH_DECLINE_RE = /^它回复(工作区没开|拒绝接活) \("([\s\S]*?)…?"\)/;
 
 // protocol/src/v1/agents-mirror.ts
 var AGENTS_FILL_WAIT_MS = 8e3;
@@ -913,6 +914,8 @@ function swapCause(b) {
   if (b.state !== "error") return void 0;
   return b.quotaLeft === 0 || quotaErrorLike(b.reason ?? "") ? "quota" : "502";
 }
+var swapReinitWs = (b) => b.state === "error" && !!b.wsBlock && !!b.reason?.startsWith(b.wsBlock);
+var swapReinitFirst = (b) => b.state === "error" && DISPATCH_DECLINE_RE.test(b.reason ?? "") || swapReinitWs(b);
 function swapCandidates(agents, origin, bridged) {
   const o = agents.find((a) => idOf(a) === idOf(origin));
   return agents.filter((a) => idOf(a) !== idOf(origin) && !bridged.has(idOf(a)) && pickTier({ busy: false, ...a }) !== void 0).map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft + (quotaAmple(a) ? AMPLE_BONUS : 0) + (o?.platform && a.platform === o.platform ? SAME_PLATFORM_BONUS : 0) }));
@@ -922,7 +925,7 @@ function dispatchFailCore(x) {
   const to = quotaPick(x.candidates);
   return to ? { to: to.id } : { skip: true };
 }
-var SWAP_NONE = { candidate: "没有不忙, 额度够, 不在别的桥接里的", skip: "切点放弃换人", spent: `已自动换过 ${AUTO_SWAP_MAX} 次`, base: "服务刚重启还没收到过外接令牌请求, 下一轮对账再换" };
+var SWAP_NONE = { candidate: "没有不忙, 额度够, 不在别的桥接里的", skip: "切点放弃换人", spent: `已自动换过 ${AUTO_SWAP_MAX} 次`, base: "服务刚重启还没收到过外接令牌请求, 下一轮对账再换", hold: "议题卡写明在等主人或本人动作, 点头前不换" };
 export {
   composeAgents,
   ctxBridgesOf,
@@ -930,5 +933,6 @@ export {
   pickBlock,
   pickTier,
   swapCandidates,
-  swapCause
+  swapCause,
+  swapReinitFirst
 };

@@ -2,8 +2,15 @@ package com.hengxin.aioa.ui.pview
 
 import com.hengxin.aioa.kit.PvAction
 import com.hengxin.aioa.kit.PvNode
+import com.hengxin.aioa.kit.PvRowCover
+import com.hengxin.aioa.kit.PvStars
+import com.hengxin.aioa.kit.PV_COVER_ROUND
+import com.hengxin.aioa.kit.PV_LAYOUT_RAIL
+import com.hengxin.aioa.kit.PV_LAYOUT_ROWS
+import com.hengxin.aioa.kit.PV_STARS_MAX
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -103,5 +110,39 @@ class PvJsonTest {
         assertTrue(((out.nodes[0] as PvNode.Section).nodes[0] as PvNode.Posters).items.isEmpty())
         assertEquals(2, raw.getJSONArray("nodes").length(), "原 JSON 不动")
         assertEquals(null, PvJson.patch(raw, JSONArray("""[{"key":"nope","node":null}]""")))
+    }
+
+    // #2351 富节点: 与 Web, 服务端共读 protocol/fixtures/plugin-view/media.json; 新字段都解出来, 旧端降级那份照旧能解
+    @Test
+    fun media() {
+        val fx = JSONObject(File("../../../protocol/fixtures/plugin-view/media.json").readText())
+        val v = PvJson.view(fx.getJSONObject("view"))
+        val hero = v.nodes[0] as PvNode.Hero
+        assertEquals("2023 年 10 月", hero.sub)
+        assertEquals(8.9f, hero.rating?.score)
+        assertEquals(8, hero.rating?.mine)
+        assertEquals("已完结", hero.badges.single().text)
+        assertTrue((v.nodes[1] as PvNode.Actions).block)
+        val sheet = v.nodes[2] as PvNode.Sheet
+        assertEquals("list-checks", sheet.icon)
+        assertTrue(sheet.nodes.single() is PvNode.Grid)
+        val chips = v.nodes[3] as PvNode.Chips
+        assertEquals(listOf("奇幻", "冒险", "治愈"), chips.items)
+        assertEquals(518, chips.chips[0].count)
+        assertEquals("tag", chips.chips[1].action?.call)
+        assertEquals(PV_LAYOUT_RAIL, ((v.nodes[4] as PvNode.Section).nodes[0] as PvNode.Posters).layout)
+        val rows = (v.nodes[5] as PvNode.Section).nodes[0] as PvNode.Posters
+        assertEquals(PV_LAYOUT_ROWS, rows.layout)
+        assertEquals("选集", rows.items[0].aux?.label)
+        val review = (v.nodes[6] as PvNode.Section).nodes
+        assertEquals(1796, (review[0] as PvNode.Rating).body.count)
+        val row = (review[1] as PvNode.Rows).rows[0]
+        assertEquals(PvRowCover("https://lain.bgm.tv/r/400/pic/cover/l/13/c5/400602_ZI8Y9.jpg", PV_COVER_ROUND), row.cover)
+        assertEquals(PvStars(9f, PV_STARS_MAX), row.stars)
+        val old = PvJson.view(fx.getJSONObject("legacy"))
+        assertEquals(v.nodes.size, old.nodes.size, "降级只换节点, 不增不减")
+        assertTrue(old.nodes[0] is PvNode.Section && old.nodes[2] is PvNode.Section)
+        assertEquals("vf", PvFeats.query.first)
+        assertTrue(PvFeats.with(emptyMap()).getValue("vf").split(",").containsAll(listOf("hero", "rating", "sheet")))
     }
 }
