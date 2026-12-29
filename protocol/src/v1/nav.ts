@@ -3,6 +3,8 @@ export type NavTarget =
   | { to: "chat"; channel: string; seq?: number }
   | { to: "plugin"; plugin: string; path?: string[] }
   | { to: "agent-gui"; host: string; session: string }
+  // 资源页 (#/res/<段...>, 如主机详情 hosts/<探针名>/disk)
+  | { to: "res"; path: string[] }
   | { to: "url"; url: string };
 
 export const NAV_MAX_SEGS = 8;
@@ -12,6 +14,7 @@ const HASH = "/#/";
 const PLUGINS = "plugins";
 const GUI = ["agent", "gui"];
 const CHAT = "c";
+const RES = "res";
 const PLUGIN_ID = /^[a-z0-9][a-z0-9._-]{0,127}$/i;
 
 const enc = encodeURIComponent;
@@ -43,6 +46,8 @@ export function parseNavTarget(raw: unknown): NavTarget | null {
     }
     case "agent-gui":
       return seg(raw.host) && seg(raw.session) ? { to: "agent-gui", host: raw.host, session: raw.session } : null;
+    case RES:
+      return Array.isArray(raw.path) && raw.path.length > 0 && raw.path.length <= NAV_MAX_SEGS && raw.path.every(seg) ? { to: RES, path: [...raw.path] } : null;
     case "url":
       return httpsUrl(raw.url) ? { to: "url", url: raw.url } : null;
     default:
@@ -61,6 +66,8 @@ export function navHref(t: NavTarget): string {
       return `${HASH}${PLUGINS}/${[ok.plugin, ...(ok.path ?? [])].map(enc).join("/")}`;
     case "agent-gui":
       return `${HASH}${GUI.join("/")}/${enc(ok.host)}/${enc(ok.session)}`;
+    case RES:
+      return `${HASH}${[RES, ...ok.path].map(enc).join("/")}`;
     case "url":
       return ok.url;
   }
@@ -83,6 +90,7 @@ export function parseNavHref(href: string): NavTarget | null {
     return parseNavTarget(seq === undefined ? { to: "chat", channel: rest[0] } : { to: "chat", channel: rest[0], seq });
   }
   if (head === PLUGINS && rest.length >= 1) return parseNavTarget({ to: "plugin", plugin: rest[0], ...(rest.length > 1 ? { path: rest.slice(1) } : {}) });
+  if (head === RES && rest.length >= 1) return parseNavTarget({ to: RES, path: rest });
   if (head === GUI[0] && rest[0] === GUI[1] && rest.length === 3) return parseNavTarget({ to: "agent-gui", host: rest[1], session: rest[2] });
   return null;
 }

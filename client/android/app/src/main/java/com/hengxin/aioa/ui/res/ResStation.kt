@@ -45,7 +45,9 @@ import com.hengxin.hxui.page
 import com.hengxin.hxui.SectionTitle
 import com.hengxin.hxui.Text
 import com.hengxin.hxui.enter
+import com.hengxin.aioa.proto.AlertField
 import com.hengxin.aioa.proto.HostCard
+import com.hengxin.aioa.proto.hostLinkOf
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.HOST_MAIL_SPACE
 import com.hengxin.aioa.ui.HOST_RES_DOCKER
@@ -93,6 +95,33 @@ class ResActions(
  */
 class ResNav(val openCloud: (() -> Unit)? = null, val openBoard: ((String) -> Unit)? = null, val addSource: () -> Unit = {})
 
+/**
+ * 外面要资源站切到某个子页 (提醒直达 NavTarget.Res, 路径同 Web #/res/<段...>): 主机详情 hosts/<探针名>[/<cpu|mem|disk|temp>] 打开并定位那张走势,
+ * cf / drive / github 打开对应子页, 其它回站根; 资源站组合时接走。
+ */
+object ResJump {
+    var want by mutableStateOf<List<String>?>(null)
+        private set
+
+    fun open(path: List<String>) { want = path }
+
+    internal fun take(): List<String>? = want.also { want = null }
+}
+
+/** 资源页路径 -> 资源站子页的 route */
+internal fun routeOf(path: List<String>): String {
+    hostLinkOf(path)?.let { return hostRoute(it.subject, it.focus) }
+    return when (path.firstOrNull()) {
+        "cf" -> R_CF
+        "drive" -> R_DRIVE
+        "github" -> R_GH
+        else -> ""
+    }
+}
+
+/** 主机详情的 route: host:<探针名>[/<要定位的走势>] (探针名是一段路径, 不含 /) */
+internal fun hostRoute(subject: String, focus: AlertField? = null) = R_HOST + subject + (focus?.let { "/${it.key}" } ?: "")
+
 // GitHub 里的 Actions 额度子页 (#780, 返回回 GitHub 页)
 private const val R_GH_QUOTA = "gh#quota"
 
@@ -108,10 +137,15 @@ fun ResourceStation(chat: ChatModel, act: ResActions, nav: ResNav = ResNav()) {
     val back: () -> Unit = { route = parentOf(route) }
     BackHandler(enabled = route.isNotEmpty(), onBack = back)
     val pins = rememberPins(LocalContext.current)
+    val jump = ResJump.want
+    LaunchedEffect(jump) { ResJump.take()?.let { route = routeOf(it) } }
     when {
         route.startsWith(R_HOST) -> {
-            val h = chat.metrics.hosts.firstOrNull { it.subject == route.removePrefix(R_HOST) }
-            if (h == null) LaunchedEffect(Unit) { route = "" } else ResHostPage(chat, h, act, pins, back)
+            val (subject, field) = route.removePrefix(R_HOST).split('/', limit = 2).let { it[0] to AlertField.of(it.getOrNull(1)) }
+            val h = chat.metrics.hosts.firstOrNull { it.subject == subject }
+            // 提醒点进来时主机列表可能还没到: 等列表到了再判断有没有这台
+            if (h == null) { if (chat.metrics.hosts.isNotEmpty()) LaunchedEffect(Unit) { route = "" } }
+            else ResHostPage(chat, h, act, pins, back, field)
         }
         route == R_CF -> CfUsagePage(back)
         route == R_GH_QUOTA -> GhQuotaPage(back)
@@ -163,7 +197,7 @@ private fun StationRoot(chat: ChatModel, act: ResActions, pins: ResPins, nav: Re
                 SectionTitle("${Part.HOSTS.label} · ${hosts.size} 台", action = TXT_ADD, onAction = act.addHost, top = if (tools.isEmpty()) SECTION_FIRST else SECTION_TOP)
                 act.probeUpdate?.let { ProbeUpdateBar(chat.metrics, it, Modifier.padding(bottom = 8.dp)) }
                 if (hosts.isEmpty()) KitRowGroup { KitRow(TXT_ADD_HOST, TXT_ADD_HOST_SUB, lead = { GlassGlyph("server") }, end = { Go() }, onClick = act.addHost) }
-                else HostTiles(chat.metrics, hosts, act.hostMenu) { go(R_HOST + it) }
+                else HostWall(chat.metrics, hosts, act.hostMenu) { s, f -> go(hostRoute(s, f)) }
                 LegacyProbes(chat.metrics, hosts)
             }
             Column(mark(Part.STORAGE).enter(2), verticalArrangement = Arrangement.spacedBy(8.dp)) {

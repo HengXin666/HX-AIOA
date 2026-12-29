@@ -38,7 +38,14 @@ import com.hengxin.hxui.TabItem
 import com.hengxin.hxui.Tabs
 import com.hengxin.hxui.TickMeter
 import com.hengxin.hxui.TickPart
+import androidx.compose.runtime.remember
+import com.hengxin.aioa.proto.AlertField
 import com.hengxin.aioa.proto.HostCard
+import com.hengxin.aioa.proto.HostVals
+import com.hengxin.aioa.proto.TrendRange
+import com.hengxin.aioa.proto.hostFace
+import com.hengxin.aioa.proto.hostLabel
+import com.hengxin.aioa.ui.beatsNow
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.FIELD_CPU
 import com.hengxin.aioa.ui.FIELD_DISK
@@ -58,6 +65,7 @@ private const val TAB_PLUG = "plug"
 private const val FIELD_MEM = "mem"
 private const val FIELD_RX = "rx"
 private const val FIELD_TX = "tx"
+private const val FIELD_TEMP = "temp"
 private const val HOT = 90.0
 private const val WARN = 80.0
 private const val BUSY = 60.0
@@ -71,15 +79,19 @@ private val SMALL_H = 10.dp
 private fun usageTone(pct: Double?): DataTone = pct?.let { dataToneOf(it.toFloat(), WARN.toFloat(), HOT.toFloat()) } ?: DataTone.Neutral
 
 /**
- * 主机详情 (S12 L3): 页头 (钉住终端) → 分段 [概览 / 插件]; 概览是活动卡 (refs/activity-card.png: CPU 大数字 + 刻度条,
- * 内存 / 磁盘两列, 读数行, 次按钮 + 主按钮), 下面是数据卡 (CPU, 内存走势, 24 小时在线), 最后是自动更新与删除; 插件 = host.detail 插槽。
+ * 主机详情 (S12 L3, #167 探针样式 v3 对照 Web HostDetail): 页头 (钉住终端) → 分段 [概览 / 插件]; 概览先是状态条 (告警 / 离线 / 无告警) 与旧版探针条,
+ * 在线是活动卡 + 24 小时在线, 离线换成离线处置卡, 再是走势 (1h / 6h / 24h 六张图 + 探针没报); 活动卡 (refs/activity-card.png: CPU 大数字 + 刻度条,
+ * 内存 / 磁盘两列, 读数行, 次按钮 + 主按钮), 最后是自动更新与删除; 插件 = host.detail 插槽。
  */
 @Composable
-internal fun ResHostPage(chat: ChatModel, h: HostCard, act: ResActions, pins: ResPins, back: () -> Unit) {
+internal fun ResHostPage(chat: ChatModel, h: HostCard, act: ResActions, pins: ResPins, back: () -> Unit, focus: AlertField? = null) {
     val hosts = chat.metrics.hosts
     val pin = PIN_TERM + h.subject
     val pinned = pins.has(pin, hosts)
     var tab by rememberSaveable(h.subject) { mutableStateOf(TAB_OV) }
+    // 告警标点进来 (或状态条里点某一项) 要看的那张走势; 时间范围默认 24 小时 (同 Web)
+    var aim by remember(h.subject, focus) { mutableStateOf(focus) }
+    var range by rememberSaveable(h.subject) { mutableStateOf(TrendRange.H24) }
     val action = if (h.shell) PageAction(if (pinned) "取消钉住终端" else "钉住终端", "pin", active = pinned) { pins.toggle(pin, hosts) } else null
     PageFrame(h.hostname ?: h.subject, back, sub = status(h), action = action) {
         Tabs(listOf(TabItem(TAB_OV, "概览"), TabItem(TAB_PLUG, "插件")), tab, { tab = it }, Modifier.fillMaxWidth())
@@ -87,8 +99,28 @@ internal fun ResHostPage(chat: ChatModel, h: HostCard, act: ResActions, pins: Re
             PluginSlotBlocks(SLOT_HOST_DETAIL, chat.views, mapOf(SLOT_CTX_HOST to h.subject))
             return@PageFrame
         }
-        ActivityCard(chat, h, act)
-        HostTrends(chat.metrics, h)
+        val m = chat.metrics
+        val now = System.currentTimeMillis()
+        val v = HostVals.of(hostValues(m, h))
+        val brief = hostBrief(h)
+        val face = hostFace(brief, h.online, v)
+        // 动作只给主账号 (服务端接口只认主人), 与 Web owner 同口径; 命令与主机菜单 / 一键更新提示条同一条
+        val upd = act.probeUpdate
+        val label = hostLabel(h.hostname, h.subject)
+        HostStatusBar(face, v, h.seen, now, { aim = it })
+        HostUpgradeBar(
+            h.pv, h.pv == null && brief.reported, h.online,
+            onUpdate = upd?.let { { act.updateHost(h.subject) } }, onCopy = upd?.let { u -> { u.copyReinstall(label) } },
+            running = m.run?.items?.firstOrNull { it.subject == h.subject }?.text,
+        )
+        if (h.online) {
+            ActivityCard(chat, h, act)
+            HostUptime(h)
+        } else HostOfflineCard(
+            h.seen, now, h.last?.values?.let { HostVals.of(it) }, h.last?.ts, beatsNow(h, now), h.avail,
+            onCopy = upd?.let { u -> { u.copyReinstall(label) } }, onDelete = upd?.let { { act.deleteHost(h.subject) } },
+        )
+        HostTrendBlock(m.buffer(h.subject), h.cores, h.online, h.last?.values?.get(FIELD_TEMP), range, { range = it }, focus = aim)
         // 更新探针与自动更新只有主账号能做 (服务端接口只认主人)
         val auto = act.probeUpdate != null && h.pv != null
         KitRowGroup {

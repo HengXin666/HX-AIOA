@@ -21,6 +21,9 @@ import com.hengxin.hxui.*
 
 // 复刻 app/.../ui/res (ResStation, ResTiles, ResCfCards, ResHostPage, ResHostTrends) 与 ui/people/ParticipantsPage 的排法
 private val HOT_PCT = 90f
+private val WARN_PCT = 80f
+// 同 App ProbeHost.mark / version: 新版淡色版本号, 可更新 warning, 旧版探针 danger
+private val STATION_PROBE = listOf("v18" to false, "v16 可更新" to true, "旧版探针" to true)
 private val CF_PCT = listOf(0f, 3f, 7f, 12f, 18f, 22f, 26f, 31f, 35f, 38f, 41f)
 private val CPU_SERIES = listOf(12f, 10f, 9f, 9f, 11f, 18f, 24f, 22f, 19f, 21f, 26f, 30f, 28f, 33f, 36f)
 internal val STATION_HOSTS = listOf(Triple("nas-01", true, listOf(36f, 62f, 82f)), Triple("vps", true, listOf(8f, 41f, 93f)), Triple("gpu-01", false, listOf(0f, 0f, 0f)))
@@ -38,7 +41,8 @@ private fun <T> Grid(items: List<T>, minCell: androidx.compose.ui.unit.Dp, tile:
 @Composable
 private fun TileMeter(label: String, pct: Float) {
     val c = Aioa.colors
-    val tone = if (pct >= HOT_PCT) c.warning else c.text
+    // 同 App ResTiles.usageColor: 80 起 warning, 90 起 danger (#34257)
+    val tone = if (pct >= HOT_PCT) c.danger else if (pct >= WARN_PCT) c.warning else c.text
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, c.textSecondary, 12, Modifier.width(30.dp))
         Meter(pct / 100f, tone, Modifier.weight(1f).height(8.dp), segments = 5)
@@ -72,14 +76,26 @@ fun ResourceStationPage() {
                 }
                 Column {
                     SectionTitle("主机 · 3 台", action = "添加")
+                    // 同 App ResTiles.HostSummary
+                    Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        listOf(c.success to "2 在线", c.textSecondary to "1 离线", c.danger to "1 告警").forEach { (tone, t) ->
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { LiveDot(tone, 6.dp); Text(t, c.text, 12) }
+                        }
+                        Text("↓1.2M/s ↑356.0K/s", c.textSecondary, 12, Modifier.weight(1f))
+                    }
                     Grid(STATION_HOSTS.withIndex().toList(), 156.dp) { (i, h), m ->
                         HoldBox { Panel(m.heightIn(min = 120.dp)) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text("%02d %s".format(i + 1, h.first.uppercase()), c.text, 11, Modifier.weight(1f), FontWeight.SemiBold)
+                                    val (pv, warn) = STATION_PROBE[i]
+                                    if (warn) SoftTag(pv, if (i == 2) c.danger else c.warning) else Text(pv, c.textSecondary, 11)
                                     if (h.second) LiveDot(c.success, 6.dp)
                                 }
-                                if (!h.second) Text("离线 · 3 小时前", c.textSecondary, 12)
+                                if (!h.second) {
+                                    Text("离线 · 3 小时前", c.textSecondary, 12)
+                                    Text("最后 CPU 4% · 内存 38% · 磁盘 92%", c.textSecondary, 11)
+                                }
                                 else { TileMeter("CPU", h.third[0]); TileMeter("内存", h.third[1]); TileMeter("磁盘", h.third[2]) }
                             }
                         } }

@@ -30,7 +30,7 @@ internal fun pluginSpace(spaces: List<Space>, plugin: String): Space? =
 
 /**
  * 接走 [NavRouter] 的跳转目标并切页 (提醒直达; 冷启动与前台都走这里): 群 -> 进群定位; Agent GUI -> 安卓没有这页, 内置浏览器开 Web 的同一地址;
- * 网页 -> 内置浏览器; 插件 -> app.page 挂载优先 (子路径交给插件界面), 否则插件空间, 否则总览, 再把 path 交给插件注册的处理器。
+ * 网页 -> 内置浏览器; 资源页 -> 资源站子页 (主机详情, hosts/<探针名>/disk 定位磁盘走势); 插件 -> app.page 挂载优先 (子路径交给插件界面), 否则插件空间, 否则总览, 再把 path 交给插件注册的处理器。
  */
 @Composable
 internal fun NavDispatch(chat: ChatModel, go: (Tab) -> Unit, openMe: (SettingsPage) -> Unit) {
@@ -48,6 +48,8 @@ internal fun NavDispatch(chat: ChatModel, go: (Tab) -> Unit, openMe: (SettingsPa
         when (t) {
             is NavTarget.Chat -> chat.groups.openAt(t.channel, t.seq ?: 0) // focusTick 会把外壳切到消息栏
             is NavTarget.Url -> Browser.open(context, t.url)
+            // 资源页 (铃铛的主机离线 / 磁盘提醒): 交给资源站按路径切子页 (主机详情, 定位那张走势), 再切到资源
+            is NavTarget.Res -> { com.hengxin.aioa.ui.res.ResJump.open(t.path); go(Tab.RESOURCES) }
             is NavTarget.AgentGui -> ConfigStore.load(context)?.server?.trimEnd('/')?.let { Browser.open(context, it + NavCodec.toHref(t)) }
             is NavTarget.Plugin -> {
                 val page = pickPluginPage(mountsIn(mounts, SLOT_APP_PAGE).filter { it.plugin == t.plugin }, { it.id }, t.path)

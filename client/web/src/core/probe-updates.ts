@@ -13,8 +13,7 @@ const TICK_MS = 1_000;
 const SHARE = { sending: 0.05, download: 0.05, downloadSpan: 0.6, restart: 0.8 } as const;
 export const TXT_TIMEOUT = "两分钟内没回到新版本, 旧版继续在跑或已自动回退";
 
-export const isStale = (h: HostCard) => h.info.pv !== undefined && h.info.pv < PROBE_VERSION;
-export const isLegacy = (h: HostCard) => h.info.pv === undefined && Object.keys(h.info).length > 0;
+export { isLegacy, isStale } from "./probe-version";
 export const finished = (u: HostUpd) => u.state === "done" || u.state === "error";
 // 正在换新版的主机: 重启那几秒仍按在线显示, 卡片不跳到离线区
 export const updatingNow = (run: UpdRun, subject: string) => !!run?.items.some((u) => u.subject === subject && !finished(u));

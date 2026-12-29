@@ -1,10 +1,11 @@
 import type { Core } from "./core";
 import type { Timers } from "./timers";
+import { hostOffline } from "./host-alerts";
 import { onlineChanged } from "./online";
 import { type Attachment, attOf } from "./sockets";
 
-/** 连接断开或出错: 清掉它的订阅与在线, 附件里的瞬时字段置空, 依赖它的广播重算。 */
-export function releaseWs(core: Core, ws: WebSocket): void {
+/** 连接断开或出错: 清掉它的订阅与在线, 附件里的瞬时字段置空, 依赖它的广播重算; 探针断开时等离线提醒发完。 */
+export function releaseWs(core: Core, ws: WebSocket): Promise<void> {
   const att = attOf(ws);
   core.sockets.reset(ws);
   // 这个人最后一条前台连接断了才算下线
@@ -17,6 +18,7 @@ export function releaseWs(core: Core, ws: WebSocket): void {
   core.agentGui.probeGone(att);
   if (att.role === "agent") core.agents.broadcastAgents();
   if (att.role === "chat") core.presence.listenerChanged(att.reads ?? [], ws);
+  return att.host ? hostOffline(core, att.host) : Promise.resolve();
 }
 
 /** 事件末重算人员池镜像, 变了才推给读副本 (#1803); 推不出去不影响这次事件。 */

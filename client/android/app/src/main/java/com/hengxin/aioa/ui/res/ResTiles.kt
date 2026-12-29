@@ -7,14 +7,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -23,36 +20,38 @@ import com.hengxin.hxui.Aioa
 import com.hengxin.aioa.kit.HomeSpace
 import com.hengxin.hxui.Icon
 import com.hengxin.hxui.LiveDot
-import com.hengxin.hxui.Meter
 import com.hengxin.hxui.Panel
-import com.hengxin.hxui.SoftTag
 import com.hengxin.hxui.Text
 import com.hengxin.hxui.pressable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.hengxin.aioa.proto.AlertField
+import com.hengxin.aioa.proto.HostBrief
 import com.hengxin.aioa.proto.HostCard
+import com.hengxin.aioa.proto.HostFilter
+import com.hengxin.aioa.proto.HostSort
+import com.hengxin.aioa.proto.HostVals
+import com.hengxin.aioa.proto.WallQuery
+import com.hengxin.aioa.proto.WallRow
+import com.hengxin.aioa.proto.hostSummary
+import com.hengxin.aioa.proto.wallView
+import com.hengxin.hxui.KitQuiet
 import com.hengxin.aioa.proto.hostLabel
-import com.hengxin.aioa.ui.FIELD_CPU
-import com.hengxin.aioa.ui.FIELD_DISK
 import com.hengxin.aioa.ui.KEY_CPU
 import com.hengxin.hxui.KitMenuItem
 import com.hengxin.hxui.KitMenuBox
 import com.hengxin.aioa.ui.MetricsState
-import com.hengxin.aioa.ui.ago
 import kotlin.math.roundToInt
 
 // 每块砖的最窄宽度: 412 宽手机上钉住 3 / 主机 2 / 空间 3 块一行, 360 窄屏钉住退到 2 块免得截字, 平板与横屏按宽度多排几块
 private val PIN_MIN = 112.dp
-private val HOST_MIN = 156.dp
 private val SPACE_MIN = 96.dp
 private val TILE_GAP = 8.dp
 private const val MIN_COLS = 2
-private const val FIELD_MEM = "mem"
-private const val HOT = 90.0
 private const val OFF_ALPHA = 0.55f
-private const val METER_SEGS = 5
 private val PIN_H = 64.dp
-private val HOST_H = 120.dp
-private val LABEL_W = 30.dp
-private val VALUE_W = 36.dp
 
 /** 一台主机的当前读数: 有人在看时用实时点, 否则用快照。 */
 internal fun hostValues(state: MetricsState, h: HostCard): Map<String, Double> {
@@ -85,43 +84,45 @@ internal fun PinnedRow(tools: List<PinTool>, onOpen: (PinTool) -> Unit, onUnpin:
     }
 }
 
-/** 主机砖 (S12): 手机上半宽 (平板按宽度多排), 至少 120 高, 编号头 "01 NAS" + 探针旧版小标 + 在线点, 每个指标一行: 名 + 5 段表 + 等宽值, 超阈值是 warning。 */
-@OptIn(ExperimentalFoundationApi::class)
+/** 墙上一台主机要的字段; reported 同 Web isLegacy: 报过任一项主机信息 */
+internal fun hostBrief(h: HostCard) = HostBrief(
+    h.subject, h.hostname, h.ip, h.os, h.arch, h.pv,
+    reported = listOf(h.hostname, h.ip, h.os, h.arch, h.cores, h.memTotal, h.diskTotal, h.bootAt, h.pv).any { it != null },
+    bootAt = h.bootAt,
+)
+
+internal fun wallRow(state: MetricsState, h: HostCard) = WallRow(hostBrief(h), h.online, HostVals.of(hostValues(state, h)))
+
+/**
+ * 主机墙 (#34257 按 dstatus 首页图重写, 与 Web HostBoard + HostSortBar + HostTile 同口径): 节点情况 / 网络情况, 筛选 全部 / 告警 / 离线 / 旧版, 排序条 (方向 + 搜索 + 排序项),
+ * 下面是砖 (告警标点某一项打开详情并定位那张走势); 画法在 app/src/pages 的 HostWallView.kt, 这里只接状态。筛选与排序随页面状态保存, 不进网络。
+ */
 @Composable
-internal fun HostTiles(state: MetricsState, hosts: List<HostCard>, menu: (HostCard) -> List<KitMenuItem>, open: (String) -> Unit) {
-    val c = Aioa.colors
-    Grid(hosts.withIndex().toList(), HOST_MIN) { (i, h), m ->
-        val v = hostValues(state, h)
-        KitMenuBox({ menu(h) }) { hold ->
-            Panel(m.heightIn(min = HOST_H).alpha(if (h.online) 1f else OFF_ALPHA).kitClickable(onLongClick = hold) { open(h.subject) }) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("%02d %s".format(i + 1, hostLabel(h.hostname, h.subject)), c.text, 11, Modifier.weight(1f), FontWeight.SemiBold)
-                        state.probeHost(h).mark?.let { SoftTag(it, c.warning) }
-                        if (h.online) LiveDot(c.success, 6.dp)
-                    }
-                    if (!h.online) Text("离线 · ${ago(h.seen)}", c.textSecondary, 12)
-                    else {
-                        TileMeter("CPU", v[FIELD_CPU])
-                        TileMeter("内存", v[FIELD_MEM])
-                        TileMeter("磁盘", v[FIELD_DISK])
-                    }
-                }
-            }
-        }
-    }
+internal fun HostWall(state: MetricsState, hosts: List<HostCard>, menu: (HostCard) -> List<KitMenuItem>, open: (String, AlertField?) -> Unit) {
+    var filter by rememberSaveable { mutableStateOf<String?>(null) }
+    var sort by rememberSaveable { mutableStateOf(HostSort.DEFAULT.name) }
+    var q by rememberSaveable { mutableStateOf("") }
+    var asc by rememberSaveable { mutableStateOf(false) }
+    val query = WallQuery(filter?.let { f -> HostFilter.entries.firstOrNull { it.name == f } }, HostSort.entries.firstOrNull { it.name == sort } ?: HostSort.DEFAULT, q, asc)
+    val rows = hosts.map { wallRow(state, it) }
+    val shown = wallView(rows, query)
+    val byId = hosts.associateBy { it.subject }
+    HostWallTop(hostSummary(rows), query, shown.size, { w -> filter = w.filter?.name; sort = w.sort.name; q = w.q; asc = w.asc }, topRx = hostTop(rows) { it.rx }, topTx = hostTop(rows) { it.tx })
+    if (shown.isEmpty()) KitQuiet("没有符合的主机", icon = "server")
+    else HostTileGrid(
+        shown.map { r -> tileOf(r, byId[r.brief.subject]) },
+        System.currentTimeMillis(), { s -> byId[s]?.let(menu).orEmpty() }, open,
+    )
 }
 
-@Composable
-private fun TileMeter(label: String, pct: Double?) {
-    val c = Aioa.colors
-    val tone: Color = if ((pct ?: 0.0) >= HOT) c.warning else c.text
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, c.textSecondary, 12, Modifier.width(LABEL_W))
-        Meter(((pct ?: 0.0) / PCT).toFloat(), tone, Modifier.weight(1f).height(8.dp), segments = METER_SEGS)
-        Text(pct?.let { "${it.roundToInt()}%" } ?: DASH, if (pct != null && pct >= HOT) c.warning else c.text, 12, Modifier.width(VALUE_W))
-    }
-}
+/** 在线主机里某一项最大的那台 (网络情况底行) */
+internal fun hostTop(rows: List<WallRow>, f: (HostVals) -> Double?): HostTop? =
+    rows.filter { it.online }.mapNotNull { r -> f(r.vals)?.let { HostTop(r.brief.subject, it) } }.maxByOrNull { it.kbps }
+
+internal fun tileOf(r: WallRow, h: HostCard?) = HostTileData(
+    r.brief.subject, hostLabel(r.brief.hostname, r.brief.subject), r.online, h?.seen ?: 0L, r.vals, r.face,
+    ip = h?.ip, os = h?.os, cores = h?.cores, bootAt = h?.bootAt, avail = h?.avail, beats = h?.beats,
+)
 
 /** 旧版探针 (不发主机卡片) 一行一台, 只有 CPU。 */
 @Composable

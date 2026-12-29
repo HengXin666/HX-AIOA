@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { APPEARANCE_DEFAULT, chatFlowOf, chatLookOf, extLinkPrefsOf, type ExtLinkPrefs, parseAppearance, topicRefBodyOf, topicRefLookOf, turnLayoutPref, type Appearance, type ChatFlow, type ChatLook, type ThemePlugin } from "./appearance-model";
+import { APPEARANCE_DEFAULT, chatFlowOf, chatLookOf, hostLookOf, type HostLook, extLinkPrefsOf, type ExtLinkPrefs, parseAppearance, topicRefBodyOf, topicRefLookOf, turnLayoutPref, type Appearance, type ChatFlow, type ChatLook, type ThemePlugin } from "./appearance-model";
 import type { TopicRefBody, TopicRefLook, TurnLayout } from "@hx-aioa/protocol";
 import { STORAGE_APPEARANCE } from "./constants";
 import { Emitter } from "./emitter";
@@ -48,6 +48,9 @@ export const usePluginTheme = (): ThemePlugin | undefined => useSyncExternalStor
 // 第三个参数给服务端渲染 (自测用 renderToString) 同一份快照
 const chatLookNow = (): ChatLook => chatLookOf(user);
 export const useChatLook = (): ChatLook => useSyncExternalStore(subscribe, chatLookNow, chatLookNow);
+// 主机墙排法 (#34257, 外观 → 主机墙样式), Hosts 按它画
+const hostLookNow = (): HostLook => hostLookOf(user);
+export const useHostLook = (): HostLook => useSyncExternalStore(subscribe, hostLookNow, hostLookNow);
 // 正文里 议题#号 的版式 (外观 → 议题引用, #1782)
 const topicRefLookNow = (): TopicRefLook => topicRefLookOf(user);
 export const useTopicRefLook = (): TopicRefLook => useSyncExternalStore(subscribe, topicRefLookNow, topicRefLookNow);

@@ -480,7 +480,7 @@ export class Hub extends DurableObject<Env> {
   }
 
   override async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
-    releaseWs(this.core, ws);
+    await releaseWs(this.core, ws);
     // 1005 / 1006 是保留码, 不能用于主动关闭
     try {
       ws.close(code === ABNORMAL_CLOSE || code === NO_STATUS_CLOSE ? NORMAL_CLOSE : code, reason);
@@ -490,7 +490,7 @@ export class Hub extends DurableObject<Env> {
   }
 
   override async webSocketError(ws: WebSocket): Promise<void> {
-    releaseWs(this.core, ws);
+    await releaseWs(this.core, ws);
   }
 
   override async alarm(): Promise<void> {

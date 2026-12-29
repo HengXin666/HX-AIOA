@@ -154,3 +154,6 @@ export const QUERY_MEMORY = "memory";
 export const QUERY_UPDATE = "update";
 export const FLAG_ON = "1";
 export const DAY_MS = 86_400_000;
+// 主机磁盘提醒 (铃铛): 到 90% 开一条, 回落到 85% 以下才闭环, 中间来回不重复发
+export const HOST_DISK_HOT = 90;
+export const HOST_DISK_OK = 85;

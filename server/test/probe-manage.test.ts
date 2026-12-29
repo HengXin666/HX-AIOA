@@ -40,7 +40,8 @@ function setup() {
   const sql = memSql();
   const metrics = new MetricRouter(() => sockets, sql);
   const registry = new Registry(memSql());
-  const core = { metrics, registry } as unknown as Core;
+  // 删除主机顺带闭环铃铛里的主机提醒: 这里没有开着的
+  const core = { metrics, registry, users: { ownerId: () => OWNER_UID }, store: { byDedupe: async () => null } } as unknown as Core;
   return { sockets, metrics, registry, core, sql };
 }
 

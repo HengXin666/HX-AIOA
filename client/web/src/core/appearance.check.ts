@@ -1,6 +1,6 @@
 // 用户外观的合成 (#230 #497): node --import tsx client/web/src/core/appearance.check.ts (不进应用包)
 import { THEME_ON_ACCENT } from "@hx-aioa/protocol";
-import { APPEARANCE_DEFAULT, chatFlowOf, chatInfoLookOf, chatLookOf, extLinkPrefsOf, parseAppearance, themeVars, turnLayoutPref } from "./appearance-model";
+import { APPEARANCE_DEFAULT, chatFlowOf, chatInfoLookOf, hostLookOf, chatLookOf, extLinkPrefsOf, parseAppearance, themeVars, turnLayoutPref } from "./appearance-model";
 import { APPEARANCE, THEME_VARS } from "./theme.gen";
 
 let n = 0;
@@ -46,5 +46,11 @@ ok(chatInfoLookOf(APPEARANCE_DEFAULT) === "card", "群聊信息没选过是 卡�
 ok(chatFlowOf(APPEARANCE_DEFAULT) === "card" && parseAppearance({ chatFlow: "card" }).chatFlow === "card" && parseAppearance({ chatFlow: "x" }).chatFlow === null, "群流没选过是 一件事一张卡 (#2340 默认开)");
 ok(parseAppearance({ chatFlow: "event" }).chatFlow === "event" && chatFlowOf(parseAppearance({ chatFlow: "event" })) === "event", "旧排法 逐条 仍可选并记住");
 ok(parseAppearance({ chatInfo: "full" }).chatInfo === "full" && parseAppearance({ chatInfo: "now" }).chatInfo === null, "群聊信息只认 card / compact / full, 旧画法 now 不进设置");
+
+ok(hostLookOf(APPEARANCE_DEFAULT) === "card", "主机墙默认卡片网格 (#34257 dstatus 式)");
+ok(parseAppearance({ hosts: "grid" }).hosts === null, "认不出的主机墙样式按默认");
+ok(hostLookOf(parseAppearance({ hosts: "list" })) === "list" && hostLookOf(parseAppearance({})) === "card", "主机墙样式读回, 默认卡片");
+ok(parseAppearance({ hosts: "table" }).hosts === "list" && parseAppearance({ hosts: "rows" }).hosts === "list", "旧版的行 / 表格读成列表");
+ok(themeVars(undefined, true, { ...APPEARANCE_DEFAULT, hosts: "list" }).size === 0, "主机墙样式不写主题变量");
 
 console.log(`appearance.check 通过 ${n} 项`);
