@@ -163,6 +163,7 @@ internal class GroupRoom(val room: ChatRoomState) {
      */
     fun sync(messages: List<ServerFrame.Msg>, pending: List<Pending>, me: Who, look: GroupLook, now: Long, unfolded: Set<Long> = emptySet(), stream: Boolean = true, anchor: Long? = null, tail: List<ServerFrame.Msg> = emptyList(), layout: com.hengxin.aioa.kit.TurnLayout = com.hengxin.aioa.kit.TurnLayout.DEFAULT) {
         val uniq = messages.distinctBy { it.seq }
+        uniq.lastOrNull()?.let { com.hengxin.aioa.data.StartTrace.shown(it.seq, it.text) }
         val arranged = if (stream) Topics.arrange(uniq, { it.seq }, { it.topic != null }, ::topicOf, unfolded) else uniq.map { TopicSlot(it) }
         // 云 Agent 群消息版式 (#1835): 群流照 turnLayout 排, A 的淡提示记在它后面那条上 (排好后换成显示 id)
         val laid = if (stream) layTurns(arranged, layout) else null
