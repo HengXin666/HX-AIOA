@@ -89,7 +89,7 @@ async function swapOnce(core: Core, d: SwapDue, now: number): Promise<string | u
   const mate = await topicHeldUsable(core, by, () => serviceOf(core, by), { room: s.channel, ...(s.topic ? { topic: s.topic } : {}), gateway: t.gateway, agentId: t.agentId, ...(g.workspace ? { workspace: true } : {}) }, now, PASS_TO);
   if (mate) return passOn(core, d, mate, seq, now);
   const at = baseOf(core);
-  if (!at) return void (await note(core, d, swapNoneTail(SWAP_NONE.base), false, now));
+  if (!at) return void console.warn(`自动换人跳过 ${g.name}: ${SWAP_NONE.base}`);
   const { agents } = await aop.run(core, "ctx.dispatch.agents", { grant: by, quota: true }, agentsCore(core));
   const bridged = new Set(liveBridges(core, g.uid, now).map((x) => idOf(x.g.target!)));
   let candidates = swapCandidates(agents, t, bridged);
