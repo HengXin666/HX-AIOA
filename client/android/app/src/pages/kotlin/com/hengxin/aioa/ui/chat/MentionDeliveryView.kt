@@ -101,6 +101,8 @@ fun MentionDeliveryLine(items: List<MentionDelivery>, onOpen: (MentionDelivery) 
 fun AgentChatView(
     title: String, sub: String, status: MentionDelivery?, onOpenFull: (() -> Unit)?, onClose: () -> Unit, modifier: Modifier = Modifier,
     note: String = MentionDeliveries.GROUP_CHAT, chat: (@Composable (Modifier) -> Unit)? = null, quote: String? = null,
+    // 看对话 (#2120 一): 嵌的不是它现在的会话时顶上一行淡提示 (MsgCards.CONV_STALE)
+    stale: String? = null,
 ) {
     val c = Aioa.colors
     Column(modifier.fillMaxWidth()) {
@@ -112,6 +114,7 @@ fun AgentChatView(
                 if (quote == null) KitNotice(s.line, tone(s.state), icon = icon(s.state))
                 else KitNotice(listOfNotNull(s.reason?.takeIf { s.state != MentionState.DELIVERED }, MentionDeliveries.echo(quote)).joinToString("\n"), tone(s.state), title = s.state.label, icon = icon(s.state))
             }
+            stale?.let { KitNotice(it, KitTone.Default) }
             if (chat != null) Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(CHAT_CORNER))) { chat(Modifier.fillMaxSize()) }
             else if (note.isNotEmpty()) KitQuiet(note, icon = "message-circle")
             onOpenFull?.let { open -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { HxButton(MentionDeliveries.OPEN_FULL, open, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "external-link") } }

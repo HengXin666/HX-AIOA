@@ -8,10 +8,17 @@ package com.hengxin.aioa.kit
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -156,20 +163,62 @@ sealed interface Face {
 /** 聊天室没给头像画法时 (画廊, 截图): Agent 认品牌 (认不出画二次元头像), 人只能画人形; App 的聊天室由 ChatRoomHandler.avatar 全部接管。 */
 fun fallbackFace(who: Who): Face = if (who.kind == WhoKind.Agent) Face.Agent(brandOf(who.name, who.id)) else Face.Person(null)
 
-/** 头像: 有图画图, 服务端下发了内置图 (Face.builtin) 画它, 认得出的 Agent 画品牌, 群与工作区 / 项目 / 域画该类图形, 系统发送者画来源图形, 认不出的 Agent 按 seed 画内置二次元头像 (生成的种子或来源 id, 与 Web 同), 人与非账号来源画中性人形; 一律圆形。 */
+/**
+ * 动图头像 (#2190, 同 Web avatar.tsx 的 play): App 告诉 kit 哪张头像图是多帧 GIF 的首帧, 播放时当前该画哪一帧;
+ * 不给 (画廊, 截图) 一律当静图。列表, 消息, 成员行画首帧加 "GIF" 小标; play (资料卡, 设置里的头像等 KitAvatarEdit 入口) 才动。
+ */
+interface KitAvatarMotion {
+    /** photo 是不是多帧 GIF 的首帧。 */
+    fun animated(photo: ImageBitmap): Boolean
+
+    /** 正在播的那一帧; 还没解好时给首帧。只在屏上且 App 在前台时走帧。 */
+    @Composable
+    fun frame(photo: ImageBitmap): ImageBitmap
+}
+
+val LocalKitAvatarMotion = staticCompositionLocalOf<KitAvatarMotion?> { null }
+
+/** 动图头像首帧下方 "GIF" 小标的测试标记。 */
+const val GIF_TAG = "kit-avatar-gif"
+
+// 同 Web GIF_TAG_MIN_PX: 小于 24 的头像不画标
+private val GIF_TAG_MIN = 24.dp
+private val GIF_TAG_PAD = 2.dp
+private val GIF_TAG_RING = 0.5.dp
+private val GIF_TAG_SHAPE = RoundedCornerShape(2.dp)
+private const val GIF_TAG_SP = 8
+private const val GIF_TAG_BG = 0.85f
+private const val GIF_TAG_LINE = 0.15f
+
+/** 头像: 有图画图, 服务端下发了内置图 (Face.builtin) 画它, 认得出的 Agent 画品牌, 群与工作区 / 项目 / 域画该类图形, 系统发送者画来源图形, 认不出的 Agent 按 seed 画内置二次元头像 (生成的种子或来源 id, 与 Web 同), 人与非账号来源画中性人形; 一律圆形。play: 动图头像在动 (只给 KitAvatarEdit 入口), 不给画首帧加 GIF 标。 */
 @Composable
-fun KitAvatar(seed: String, size: Dp, face: Face, modifier: Modifier = Modifier) {
+fun KitAvatar(seed: String, size: Dp, face: Face, modifier: Modifier = Modifier, play: Boolean = false) {
     // 图晚到 (占位 -> 图) 与换图: crossfade fadeIn 180ms, 不缩放 (motion.md 2 图片加载); 第一次就有图 (缓存命中) 直接画
-    Crossfade(face, modifier, animationSpec = hxSpec(HxMotion.fadeIn()), label = "avatar") { f -> AvatarBody(seed, size, f, Modifier) }
+    Crossfade(face, modifier, animationSpec = hxSpec(HxMotion.fadeIn()), label = "avatar") { f -> AvatarBody(seed, size, f, Modifier, play) }
 }
 
 @Composable
-private fun AvatarBody(seed: String, size: Dp, face: Face, modifier: Modifier) {
+private fun PhotoFace(photo: ImageBitmap, seed: String, size: Dp, modifier: Modifier, play: Boolean) {
+    val motion = LocalKitAvatarMotion.current
+    if (motion == null || !motion.animated(photo)) return Image(photo, seed, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+    val c = Aioa.colors
+    Box(modifier.size(size), contentAlignment = Alignment.BottomCenter) {
+        Image(if (play) motion.frame(photo) else photo, seed, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+        if (!play && size >= GIF_TAG_MIN) {
+            Box(Modifier.testTag(GIF_TAG).clip(GIF_TAG_SHAPE).background(c.background.copy(alpha = GIF_TAG_BG)).border(GIF_TAG_RING, c.text.copy(alpha = GIF_TAG_LINE), GIF_TAG_SHAPE).padding(horizontal = GIF_TAG_PAD)) {
+                Text("GIF", c.text, GIF_TAG_SP, weight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AvatarBody(seed: String, size: Dp, face: Face, modifier: Modifier, play: Boolean) {
     val photo = face.photo
     // 服务端下发的内置图 (#2123) 排在真图之后, 品牌与兜底之前
     val builtin = if (photo == null) face.builtin?.let { builtinPainter(it) } else null
     when {
-        photo != null -> Image(photo, seed, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+        photo != null -> PhotoFace(photo, seed, size, modifier, play)
         builtin != null -> Image(builtin, seed, modifier.testTag(BUILTIN_TAG).size(size).clip(CircleShape), contentScale = ContentScale.Crop)
         face is Face.Agent && face.brand != null -> BrandAvatar(face.brand, size, modifier)
         face is Face.Place -> PlaceGlyph(face.kind, size, modifier = modifier)

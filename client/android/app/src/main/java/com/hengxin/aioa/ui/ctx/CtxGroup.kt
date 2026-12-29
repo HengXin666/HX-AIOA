@@ -76,6 +76,8 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, o
     // 取消重开 (#1821, 同 Web 行菜单 取消并重新接入): 我经网关接进来的才有
     var redoing by remember { mutableStateOf<CtxChatBot?>(null) }
     var managing by remember { mutableStateOf<CtxChatBot?>(null) }
+    // 替换为… (#2153): 管理弹层里点替换, 关掉管理再开替换弹窗
+    var replacing by remember { mutableStateOf<CtxChatBot?>(null) }
     var changed by remember { mutableIntStateOf(0) }
     var folded by remember { mutableStateOf(emptySet<String>()) }
     var room by remember(group) { mutableStateOf<CtxRoomBots?>(null) }
@@ -152,10 +154,26 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, o
             ended++
             // 同 Web (#27878, 协议 WS_RECONNECT_NO_WS): 没带上工作区当场说, 不当成已修好
             if (!ws) error("${b.name} $RECONNECT_NO_WS")
-        }, { redoing = null }, description = "收回它现在的令牌, 同一个 Agent 按原群或议题, 原名字带工作区重新接, 接入说明直送它本人; 议题开着, 在跑也照样重开", action = RECONNECT)
+        }, { redoing = null }, description = "收回它现在的令牌, 同一个 Agent 按原范围, 原名字带工作区重新接, 接入说明直送它本人; 议题开着, 在跑也照样重开", action = RECONNECT)
     }
     // 改完 (如换头像, #711) 用重读后的那一行, 弹层里跟着换
     managing?.let { m ->
-        CtxBotManage(list.firstOrNull { it.id == m.id } ?: m, targets.values.toList(), onClose = { managing = null }, onChanged = { changed++ })
+        CtxBotManage(
+            list.firstOrNull { it.id == m.id } ?: m,
+            targets.values.toList(),
+            featured = room?.featured ?: com.hengxin.aioa.proto.AgentFeatured.DEFAULT,
+            onReplace = { managing = null; replacing = list.firstOrNull { it.id == m.id } ?: m },
+            onClose = { managing = null },
+            onChanged = { changed++ },
+        )
+    }
+    replacing?.let { m ->
+        AgentReplaceSheet(
+            list.firstOrNull { it.id == m.id } ?: m,
+            targets.values.toList(),
+            featured = room?.featured ?: com.hengxin.aioa.proto.AgentFeatured.DEFAULT,
+            onClose = { replacing = null },
+            onChanged = { changed++ },
+        )
     }
 }

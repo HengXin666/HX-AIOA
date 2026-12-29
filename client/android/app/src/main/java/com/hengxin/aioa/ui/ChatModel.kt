@@ -255,7 +255,8 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     fun openBanner() {
         val msg = banner ?: return
         banner = null
-        groups.openGroup(msg.groupKey())
+        // 定位到横幅这条 (#34479): 议题里的由 revealIn 换进议题
+        groups.openAt(msg.groupKey(), msg.seq)
     }
 
     private fun accept(frame: ServerFrame.Msg) {

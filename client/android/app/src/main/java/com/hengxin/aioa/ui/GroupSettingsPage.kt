@@ -99,7 +99,8 @@ fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit, onOpe
         is GsPage.Members -> RoomMembersPage(model, group, top.agents, pop) { push(GsPage.Agent(it)) }
         is GsPage.Agent -> AgentSettingsPage(model, group, top.keyId, pop)
         GsPage.Search -> GroupSearchPage(model, group, false, pop)
-        GsPage.Files -> GroupSearchPage(model, group, true, pop)
+        GsPage.Files -> GroupSearchPage(model, group, true, pop) { push(GsPage.Context) }
+        GsPage.Context -> com.hengxin.aioa.ui.groupinfo.SharedContextPage(model, group, pop)
         GsPage.Album -> GroupAlbumPage(model, group, pop)
         GsPage.Picks -> GroupPicksPage(model, group, pop)
         GsPage.Topics -> com.hengxin.aioa.ui.chat.TopicListPage(model, group, pop) { stack = GsStack(); onBack() }
