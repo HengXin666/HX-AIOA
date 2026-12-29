@@ -29,11 +29,16 @@ export const CR_STATE_TEXT: Record<Exclude<CrRoundState, "dispatched">, string> 
 
 // 评审界面 (#2273 S7): 界面 id, 按钮动作名, 没绑库时的提示, 轮次上限的上界, PR 列表取多少条
 export const CR_VIEW = "hengxin666.codereview.page";
-export const CR_VIEW_CALL = { save: "repo.save", toggle: "repo.toggle", drop: "repo.drop", open: "pr.open", stop: "pr.stop", rerun: "pr.rerun", home: "home" } as const;
+export const CR_VIEW_CALL = { save: "repo.save", edit: "repo.edit", toggle: "repo.toggle", drop: "repo.drop", open: "pr.open", stop: "pr.stop", rerun: "pr.rerun", home: "home" } as const;
 export const CR_UI_NO_STORE = "评审存储不可用, 需部署令牌 D1 Edit 权限建库";
 export const CR_STOPPED_BY_OWNER = "主人在界面停了评审, 这一轮收掉";
 export const CR_ROUNDS_MAX = 10;
 export const CR_RUNS_SHOWN = 100;
+// 仓库配置的选人范围与评审要点 (#2273 r8): 要点原样进提示词的上限, 分组名的上限, 全局提示词页的地址
+export const CR_NOTES_MAX = 2000;
+export const CR_POOL_MAX = 64;
+export const CR_POOL_ALL = "全部账号";
+export const crPromptHref = (id: string) => `#/me/prompts/${id}`;
 
 // 排程与开轮 (#2273 S4): 防抖, 本轮令牌有效期, 派出后多久没交算超时, 连续几轮没审完就停, 没开成隔多久再试
 export const CR_DEBOUNCE_MS = 2 * 60_000;

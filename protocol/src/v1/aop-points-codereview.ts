@@ -62,4 +62,16 @@ export const AOP_POINTS_CODEREVIEW = {
     core: "core:markdown (protocol codereview-text.ts)",
     issue: "#2273",
   },
+  // 选人范围的候选: 插件页仓库配置的 "派给哪个云 Agent 分组" 下拉, 值存进 cr_repo.pool, 开轮时作 ctx.dispatch.agents 的 group (分组 id 只命中它所在的网关, 连同子分组)
+  // core: 账号每个网关的全部分组, 名字带网关与上级路径; 读不到的网关记进 errors; 插件可增删或改名 (如只留评审用的分组)
+  "codereview.pool.options": {
+    run: "server",
+    sync: false,
+    subject: "resource-owner",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string") },
+    output: { options: list("{ value: string; label: string }[]"), errors: list("string[]?") },
+    core: "core:gateway-groups (server/src/codereview/pool.ts poolOptionsCore)",
+    issue: "#2273",
+  },
 } as const satisfies Record<string, AopPointDef>;

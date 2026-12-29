@@ -946,7 +946,9 @@
     "protocol/src/v1/codereview-step.ts": "codereview.finding.gate",
     "protocol/src/v1/codereview-interdiff.ts": "codereview.diff.render",
     "server/src/codereview/follow.ts": "codereview.finding.gate",
-    "server/src/codereview/threads.ts": "vcs.pr.thread"
+    "server/src/codereview/threads.ts": "vcs.pr.thread",
+    "server/src/codereview/pool.ts": "codereview.pool.options",
+    "server/src/codereview/view-repo.ts": "hengxin666.codereview.view"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",
