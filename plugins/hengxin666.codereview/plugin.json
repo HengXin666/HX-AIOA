@@ -25,10 +25,13 @@
     "data": "own"
   },
   "engines": {
-    "aioa": "^2"
+    "aioa": "^2",
+    "android": ">=201",
+    "web": ">=258"
   },
   "clients": [
-    "*"
+    "android",
+    "web"
   ],
   "budget": {
     "requestsPerDay": 0
