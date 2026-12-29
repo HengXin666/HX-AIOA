@@ -115,13 +115,15 @@ export const MSG_CARD_ROLES = ["user", "assistant"] as const;
 export type MsgCardWho = { id?: string; name: string };
 export type MsgCardSeg = { id: string; role: (typeof MSG_CARD_ROLES)[number]; who?: MsgCardWho; at?: number; parts: MsgCardPart[] };
 // tail (#1835): 卡尾小字, 原来单发的通知 (已回复 / 出错 / 收到补充) 续在这里
-export type MsgCard = { state: MsgCardState; parts: MsgCardPart[]; face?: MsgCardFace; segs?: MsgCardSeg[]; tail?: MsgCardTail[] };
+// srcs (#2350): 回合卡已接上的上游消息 id, 按到达顺序 (下标 + 1 是段号), 接回同一条不再接; 一回合的下一张卡接着上一张的
+export type MsgCard = { state: MsgCardState; parts: MsgCardPart[]; face?: MsgCardFace; segs?: MsgCardSeg[]; tail?: MsgCardTail[]; srcs?: string[] };
 export const MAX_CARD_PARTS = 40;
 export const MAX_CARD_SEGS = 40;
 export const MAX_CARD_ITEMS = 50;
 export const MAX_CARD_TEXT = 8000;
 export const MAX_CARD_SHORT = 300;
 export const MAX_CARD_BYTES = 64 * 1024;
+export const MAX_CARD_SRCS = 200;
 const CARD_URL = /^(https?:\/\/|\/(?!\/))/i;
 const CARD_URL_MAX = 2000;
 
@@ -222,7 +224,8 @@ export function parseMsgCard(v: unknown): MsgCard | string {
   const face = faceOf(c.face);
   const segs = Array.isArray(c.segs) ? c.segs.slice(0, MAX_CARD_SEGS).map(cardSeg).filter((x): x is MsgCardSeg => x !== null) : undefined;
   const tail = parseCardTail(c.tail);
-  const card: MsgCard = { state: c.state, parts: cardParts(c.parts), ...(face ? { face } : {}), ...(segs?.length ? { segs } : {}), ...(tail ? { tail } : {}) };
+  const srcs = Array.isArray(c.srcs) ? c.srcs.flatMap((x) => short(x) ?? []).slice(-MAX_CARD_SRCS) : [];
+  const card: MsgCard = { state: c.state, parts: cardParts(c.parts), ...(face ? { face } : {}), ...(segs?.length ? { segs } : {}), ...(tail ? { tail } : {}), ...(srcs.length ? { srcs } : {}) };
   return JSON.stringify(card).length > MAX_CARD_BYTES ? "card 过大 (上限 64KB)" : card;
 }
 
@@ -237,8 +240,8 @@ const TURN_STATE_TONE: Record<MsgCardState, ViewTone> = { going: "primary", done
 
 // 上游此刻在做什么 (#712) 最多这么长; 落定后不再显示
 export const TURN_LIVE_MAX = 120;
-/** 改卡的一步: append 按来源顺序接部件 (附件按 id 去重), media 把占位换成存好的文件 (没 file 表示取不到), live 写上游此刻在做什么 (空串回到默认一句), settle 落定。 */
-export type TurnStep = { op: "append"; parts: MsgCardPart[] } | { op: "insert"; seq: number; by: string; uid?: string; text: string; at: number } | { op: "media"; id: string; file?: FileRef } | { op: "live"; text: string } | { op: "settle"; state: MsgCardState; note?: string };
+/** 改卡的一步: append 按来源顺序接部件 (附件按 id 去重; ids 是这些部件来自的上游消息, 都接过的整步不接, #2350), media 把占位换成存好的文件 (没 file 表示取不到), live 写上游此刻在做什么 (空串回到默认一句), settle 落定。 */
+export type TurnStep = { op: "append"; parts: MsgCardPart[]; ids?: string[] } | { op: "insert"; seq: number; by: string; uid?: string; text: string; at: number } | { op: "media"; id: string; file?: FileRef } | { op: "live"; text: string } | { op: "settle"; state: MsgCardState; note?: string };
 /** 卡头: 标题 (这回合回的是哪句), 谁 (色条按它), 开始时间; src 是发起这回合的那条 @ 的 seq (#712, 两端按它取完整执行记录)。 */
 export type TurnHead = { title: string; who: string; at: number; src?: number; conv?: MsgCardConv };
 
@@ -333,6 +336,15 @@ export function turnFace(card: MsgCard, head: TurnHead, end?: number, t: TurnLiv
   return { title: head.title.slice(0, MAX_CARD_SHORT), state: { label: TURN_STATE_LABEL[card.state], tone: TURN_STATE_TONE[card.state] }, series: viewSeriesOf(head.who), at: head.at, ...(end !== undefined ? { end } : {}), ...(t.upd ? { upd: t.upd } : {}), ...(card.state === "going" ? { live: t.live || TURN_LIVE, ...(t.live && t.liveAt ? { liveAt: t.liveAt } : {}) } : {}), ...(head.src ? { src: head.src } : {}), ...(head.conv ? { conv: head.conv } : {}), facts };
 }
 
+/** 这一步接的上游消息都已在卡上 (#2350 按上游消息 id 去重): 调用方不写库也不推帧。 */
+export const turnDup = (prev: MsgCard | null, step: TurnStep): boolean => step.op === "append" && !!step.ids?.length && !!prev?.srcs && step.ids.every((id) => prev.srcs!.includes(id));
+
+/** 上游消息 id 在这一回合是第几段 (#2350, 1 起); 卡上没有为 0。 */
+export const turnSegNo = (card: MsgCard | null, id: string): number => (card?.srcs?.indexOf(id) ?? -1) + 1;
+
+/** 一回合另起下一张卡时接着上一张的 srcs (段号连续, 去重跨张); 上一张没有时为 null (空卡)。 */
+export const turnCarry = (prev: MsgCard | null): MsgCard | null => (prev?.srcs?.length ? { state: "going", parts: [], srcs: prev.srcs } : null);
+
 /** 回合卡走一步 (纯函数, 不改入参): 没有卡时从空卡开始; 落定后再 append 也照接 (迟到的回复), 已完成不回退, 出错的回到进行中。 */
 export function turnApply(prev: MsgCard | null, step: TurnStep, head: TurnHead, now: number): MsgCard {
   const parts: MsgCardPart[] = (prev?.parts ?? []).map((p) => (p.type === "media" ? { ...p, media: p.media.map((m) => ({ ...m })) } : p.type === "steps" ? { ...p, steps: [...p.steps] } : { ...p }));
@@ -341,7 +353,10 @@ export function turnApply(prev: MsgCard | null, step: TurnStep, head: TurnHead, 
   const at = prev?.face?.at ?? head.at;
   // 内容变了才记 upd (#712); live 只改 live 与 liveAt
   const live: TurnLive = { ...(prev?.face?.upd ? { upd: prev.face.upd } : {}), ...(prev?.face?.live && prev.face.live !== TURN_LIVE ? { live: prev.face.live, ...(prev.face.liveAt ? { liveAt: prev.face.liveAt } : {}) } : {}) };
+  let srcs = prev?.srcs;
+  if (turnDup(prev, step)) return { ...prev!, parts };
   if (step.op === "append") {
+    if (step.ids?.length) srcs = [...(srcs ?? []), ...step.ids.filter((id) => !srcs?.includes(id))].slice(-MAX_CARD_SRCS);
     const seen = mediaIds(parts);
     const from = parts.length;
     for (const p of step.parts) {
@@ -387,7 +402,7 @@ export function turnApply(prev: MsgCard | null, step: TurnStep, head: TurnHead, 
     live.upd = now;
   }
   const card: MsgCard = { state, parts };
-  return { ...card, face: turnFace(card, { ...head, at }, end, live) };
+  return { ...card, face: turnFace(card, { ...head, at }, end, live), ...(srcs?.length ? { srcs } : {}) };
 }
 
 /** 卡的纯文字 (通知, 会话列表, 复制, 搜索用): 正文按顺序, 附件写 "[图片] 名字"。 */
