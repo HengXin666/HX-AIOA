@@ -111,7 +111,7 @@ class AvatarsShotTest {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("迁移前", c.textSecondary, 13)
             Line("群里 · Hark") { KitAvatar(SEED, 44.dp, face = Face.Agent(null)) }
-            Line("云网关 · Hark · 主号") { MascotAvatar(ACCOUNT, 44.dp) }
+            Line("云网关 · Hark · 主号") { KitAvatar(ACCOUNT, 44.dp, face = Face.Agent(null, builtin = "mascot/04")) } // 改前网关列表本机按账号 id 画的看板娘, 同 Web 截图 09
             Text("迁移后", c.textSecondary, 13)
             val same = "anime/%02d".format(animeAvatarIndex(SEED) + 1)
             Line("群里 · Hark") { KitAvatar(SEED, 44.dp, face = Face.Agent(null, builtin = same)) }
