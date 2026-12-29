@@ -1,7 +1,7 @@
 import { crAnchorKey, crChangedFiles, crDiffFiles, crFindWindow, crTalks, findingStep, renderNumberedDiff, renderTransitionalDiff, type CrAnchor, type CrFinding, type CrFindingStatus, type CrLedgerOp, type CrRound, type CrRoundNo, type CrTalks, type VcsPrFile } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { prFileRead } from "../vcs/pr-read";
-import { CR_BASE_LOST } from "./constants";
+import { CR_BASE_LOST, CR_RERUN_SAME } from "./constants";
 import type { CodeReviewService } from "./plugin";
 
 // 跟进轮与答复轮看什么 (#2273 设计第 7 节): 过渡 diff 加讨论串, 新发现只能落的行 (scope), 锚丢了的条目进 lost
@@ -50,7 +50,7 @@ export async function roundView(svc: CodeReviewService, core: Core, round: CrRou
   const changed = crChangedFiles(pr.files, before);
   const d = renderNumberedDiff(crDiffFiles(pick(changed, file)));
   const talk = mine.length ? ["", renderTransitionalDiff([], [], round.prev, mine).text] : [];
-  return { ...base, text: [CR_BASE_LOST, "", d.text, ...talk].join("\n"), scope: changedKeys(changed), files: d.files.map((f) => f.path) };
+  return { ...base, text: [round.prev ? CR_BASE_LOST : CR_RERUN_SAME, "", d.text, ...talk].join("\n"), scope: changedKeys(changed), files: d.files.map((f) => f.path) };
 }
 
 /** 开跟进轮前在新提交里重找每条的锚定窗口: 找不到或不止一处走 lose, 行号挪了就跟着改; 读文件出错的不判。 */

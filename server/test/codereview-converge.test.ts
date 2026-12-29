@@ -9,6 +9,7 @@ import { fakeD1 } from "./d1-fake";
 const { codeReviewPlugin, CodeReviewService } = await import("../src/codereview/plugin");
 const { blankRun } = await import("../src/codereview/schedule");
 const { tick } = await import("../src/codereview/dispatch");
+const { rerunRun } = await import("../src/codereview/view-pr");
 const { readThreads } = await import("../src/gh/pr-review");
 const { aop } = await import("../src/aop/run");
 const { DEFAULT_BOOK } = await import("../src/prompts/book");
@@ -126,6 +127,27 @@ test("跟进轮开轮前重找锚: 窗口找不到进 lost, 行号挪了跟着�
   assert.deepEqual([l.get("abcd")!.status, l.get("abcd")!.line], ["open", 3]);
   assert.equal(l.get("eeee")!.status, "lost");
   assert.equal((await t.store.round(KEY, "2"))!.kind, "follow");
+});
+
+test("到顶后在同一提交上点再审一轮: 开跟进轮不是答复轮; 停止评审也收掉在跑的答复轮", async () => {
+  const t = setup();
+  await t.store.saveRepo(config());
+  await t.store.putRun(runOf({ round: 4, reviewed: "h1", state: "final" }), null);
+  await t.store.applyLedger(KEY, [{ kind: "add", finding: finding() }]);
+  assert.equal(await rerunRun(t.store, t.ctx, (await t.store.run(KEY))!, T0), true);
+  assert.equal(await tick(t.svc, t.ctx, T0), 1);
+  const r = (await t.store.round(KEY, "5"))!;
+  assert.deepEqual([r.kind, r.prev], ["follow", ""]);
+  assert.equal(await t.store.round(KEY, "r1"), null);
+  const { stopRun } = await import("../src/codereview/view-pr");
+  const s = setup();
+  await s.store.saveRepo(config());
+  await s.store.putRun(runOf({ round: 1, reviewed: "h1", state: "queued", due: T0 }), null);
+  await s.store.applyLedger(KEY, [{ kind: "add", finding: finding() }]);
+  s.s.threads = [{ id: "T1", root: 100, path: "a.ts", line: 2, outdated: false, resolved: false, comments: [{ id: 102, author: "foo", body: "已改", at: 2 }] }];
+  assert.equal(await tick(s.svc, s.ctx, T0), 1);
+  assert.equal(await stopRun(s.store, s.ctx, (await s.store.run(KEY))!, T0 + 1), true);
+  assert.equal((await s.store.round(KEY, "r1"))!.state, "failed");
 });
 
 test("连续 2 次没审完进 stopped: 总评写明原因", async () => {

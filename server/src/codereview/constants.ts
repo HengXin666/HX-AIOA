@@ -70,5 +70,7 @@ export const CR_REPLY_DELAY_MS = 10 * 60_000;
 export const CR_REPLY_MAX = 3;
 export const CR_OURS_WINDOW_MS = 60_000;
 export const CR_BASE_LOST = "上轮看的提交读不到了 (强推过), 下面按补丁变了的文件给全量行号 diff, 新发现只限这些文件里的增删行";
+// 主人在同一提交上点了再审一轮 (审过的提交已清掉)
+export const CR_RERUN_SAME = "主人点了再审一轮: 下面只给相对上轮补丁变了的文件 (提交没变时为空), 逐条核对待核对的条目";
 export const CR_PR_CLOSED = "PR 关掉";
 export const crStopNote = (misses: number, why: string) => `连续 ${misses} 轮没审完, 已停开新轮 (最后一次: ${why}); 主人可在评审界面点 "再审一轮"。`;

@@ -117,15 +117,19 @@ async function revoke(ctx: PluginContext, grant: string): Promise<void> {
 export async function stopRun(store: ReviewStore, ctx: PluginContext, run: CrRun, now: number): Promise<boolean> {
   if (!STOPPABLE.has(run.state)) return false;
   if (!(await store.putRun({ ...run, state: CR_RUN.stopped, due: 0, updated: now }, run.state))) return false;
-  const cur = await store.round(run, `${run.round + 1}`);
-  if (cur?.state === CR_ROUND.dispatched && (await store.moveRound({ ...cur, state: CR_ROUND.failed, done: now, meta: { ...(cur.meta ?? {}), why: CR_STOPPED_BY_OWNER } }, cur))) await revoke(ctx, cur.grant);
+  // 在跑的可能是跟进轮也可能是答复轮
+  for (const n of [`${run.round + 1}`, `r${run.replies + 1}`] as const) {
+    const cur = await store.round(run, n);
+    if (cur?.state === CR_ROUND.dispatched && (await store.moveRound({ ...cur, state: CR_ROUND.failed, done: now, meta: { ...(cur.meta ?? {}), why: CR_STOPPED_BY_OWNER } }, cur))) await revoke(ctx, cur.grant);
+  }
   return true;
 }
 
-/** 再审一轮: 停了或到顶的 run 回到排队, 连续没审完清零, 马上到点 (计入轮数, 不占防抖)。 */
+/** 再审一轮: 停了或到顶的 run 回到排队, 连续没审完清零, 马上到点 (计入轮数, 不占防抖); 提交没变时清掉审过的提交, 开的是跟进轮而不是答复轮。 */
 export async function rerunRun(store: ReviewStore, ctx: PluginContext, run: CrRun, now: number): Promise<boolean> {
   if (!RERUNNABLE.has(run.state)) return false;
-  if (!(await store.putRun({ ...run, state: CR_RUN.queued, misses: 0, due: now, updated: now }, run.state))) return false;
+  const reviewed = run.head === run.reviewed ? "" : run.reviewed;
+  if (!(await store.putRun({ ...run, state: CR_RUN.queued, reviewed, misses: 0, due: now, updated: now }, run.state))) return false;
   await ctx.timers.set(CR_DUE_TIMER, now, true);
   return true;
 }
