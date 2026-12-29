@@ -71,9 +71,8 @@ private fun fmt(p: String, tz: TimeZone) = SimpleDateFormat(p, Locale.CHINA).app
  * 标题栏副标题: 单聊 "真人 · 在线" (peer 为对方在线说明, 来自 online 帧, #139); 多人群 "n 人 · m 个 Agent";
  * 自己的群写精选, 免打扰, Agent 数。有人输入 / 监听时由调用方顶替。
  */
-internal fun roomSub(meta: ChatMeta?, online: Boolean, peer: String? = null): String {
+internal fun roomSub(meta: ChatMeta?, online: Boolean, peer: String? = null, agents: Int = meta?.agents?.size ?: 0): String {
     if (!online) return "未连接"
-    val agents = meta?.agents?.size ?: 0
     return when {
         meta?.isDm == true -> listOfNotNull("真人", peer).joinToString(" · ")
         meta?.shared == true -> "${meta.members} 人 · $agents 个${Constants.CLOUD_AGENT}"
@@ -85,7 +84,11 @@ internal fun roomSub(meta: ChatMeta?, online: Boolean, peer: String? = null): St
     }
 }
 
-/** 发送者的样子: 群里的身份 (群主 / 管理员, 成员不标), 是不是 Agent, 本地 Agent 的颁发人 (ctx:<id> -> 名字), 头像底色。 */
+/** 群里的 Agent 数 (#34479): 先照旧只数群资料里的定时巡群 (失败用例先行, 下一提交改成按在读名单数)。 */
+internal fun roomAgentCount(room: com.hengxin.aioa.proto.CtxRoomBots?, meta: ChatMeta?): Int = meta?.agents?.size ?: 0
+
+/** 发送者的样子: 群里的身份
+ (群主 / 管理员, 成员不标), 是不是 Agent, 本地 Agent 的颁发人 (ctx:<id> -> 名字), 头像底色。 */
 internal class GroupLook(val roles: Map<String, String>, val agents: Set<String>, val owners: Map<String, com.hengxin.aioa.proto.CtxChatBot>, val tint: (String) -> Color) {
     /** 来源是不是 Agent (消息与正在输入同一个判定, #1213): 外接令牌 ctx:<id>, 群里的 Agent, 登记过的 Agent。 */
     fun isAgent(sid: String?): Boolean = com.hengxin.aioa.proto.Ctx.isCtxSource(sid) || sid in agents || Names.isAgent(sid)
