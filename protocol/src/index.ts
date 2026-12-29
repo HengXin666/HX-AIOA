@@ -148,6 +148,7 @@ export * from "./v1/webpush";
 export * from "./v1/nav";
 export * from "./v1/agent-gui";
 export * from "./v1/ctx";
+export * from "./v1/gateway-hop";
 export * from "./v1/ctx-renew";
 export * from "./v1/mention-batch";
 export * from "./v1/gateway-online";

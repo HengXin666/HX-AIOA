@@ -11,6 +11,7 @@ import type { AgentProgress, ProgressCard } from "./progress-card";
 import type { Topic } from "./topic";
 import type { CtxQuotaFill, DispatchStats } from "./agent-pick";
 import type { CtxAgentGroup } from "./agent-handoff";
+import { GATEWAY_HOP_LABEL, gatewayHopOf, quotaFailReason } from "./gateway-hop";
 
 // 外接令牌 (#266): 按账号对外暴露过滤后的聊天上下文; 本地 Agent 与用户触发的云 Agent (#534) 都拿它, 范围 x 权限即项目级权限
 export const CTX_TOKEN_PREFIX = "hxc_";
@@ -310,11 +311,10 @@ export const MENTION_REASON = {
   relaying: "正在转进它建定时任务的对话",
   patrol: "它下一轮巡群时处理",
 } as const;
-const CAUSE_MAX = 80;
-/** 桥接失败的原因带上网关给的错误 (#681), 紧跟出了什么事: "它回复出错 (超过 30 分钟仍未回完), 可以稍后再 @ 一次"; 状态行与投递状态同一句。 */
-export const bridgeFailReason = (kind: "sendFail" | "replyFail", cause?: string): string => {
-  const c = (cause ?? "").replace(/\s+/g, " ").trim().slice(0, CAUSE_MAX);
-  return c ? `${BRIDGE_FAIL[kind][0]} (${c}), ${BRIDGE_FAIL[kind][1]}` : MENTION_REASON[kind];
+const CAUSE_MAX = 400; // 桥接失败原因带网关原话 (#681): 留到 400 字不截在路径中间, 网关一跳类别写在前头, quota 是额度用完单独一句 (#2305)
+export const bridgeFailReason = (kind: "sendFail" | "replyFail" | "quota", cause?: string): string => {
+  const c = (cause ?? "").replace(/\s+/g, " ").trim().slice(0, CAUSE_MAX), hop = kind === "sendFail" && c ? gatewayHopOf(c) : undefined;
+  return kind === "quota" ? quotaFailReason(c) : c ? `${BRIDGE_FAIL[kind][0]}${hop ? ` [${GATEWAY_HOP_LABEL[hop]}]` : ""} (${c}), ${BRIDGE_FAIL[kind][1]}` : MENTION_REASON[kind];
 };
 export const mentionStatusLine = (d: MentionDelivery): string => (d.reason && d.state === "failed" ? `${MENTION_STATE_LABEL[d.state]}: ${d.reason}` : MENTION_STATE_LABEL[d.state]);
 /** 一条在线状态的工作状态: 没有 work 是读写模式 Agent 自己报的处理中, 当工作中; 到 due 还在工作中就是超时。 */
