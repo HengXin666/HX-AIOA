@@ -1,15 +1,16 @@
 import { SLOTS, type SlotId, type SlotItem } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ChevronRight, Puzzle } from "lucide-react";
+import { ChevronRight, Puzzle, RefreshCw } from "lucide-react";
 import { nav } from "../../app/router";
 import { slotReady, useMounts, useSlot } from "../../core/slots";
 import { KitBlock, KitFold, KitLoading, KitNotice, KitPage, KitQuiet } from "../kit";
 import { NavIcon } from "../shell/NavIcon";
-import { PluginView } from "./PluginView";
+import { PluginView, usePvRefresh } from "./PluginView";
 
 // 插槽宿主 (#214): 外框 (标题, 图标, 背景) 由宿主按插槽登记的 frame 画, 里面放插件界面; 一项出错只坏它自己
 // 带下划线, 不会与插件空间 id 撞车
 export const PAGE_SEG = "_page";
+const TXT_REFRESH = "刷新";
 
 /** 外框右上的入口 (如铃铛里的 GitHub 今天卡去 GitHub 页, #1361): 宿主给, 插件界面里不放导航按钮。 */
 export type SlotMore = { label: string; href: string };
@@ -66,12 +67,19 @@ export function PluginSlot({ slot, ctx, only, plugin, className, more }: { slot:
 /** app.page 插槽: #/plugins/_page/<挂载 id>/<子路径>; 页头, 图标与特色背景由 KitPage 画。 */
 export function PluginPage({ path }: { path: string[] }) {
   const mounts = useMounts("app.page");
+  const r = usePvRefresh();
   const m = mounts.find((x) => x.id === path[0]);
   if (!m) return mounts.length ? <KitQuiet>这个页面不存在, 或插件已停用</KitQuiet> : <KitLoading />;
   const sub = path.slice(1).join("/");
   return (
-    <KitPage title={m.title} sub={m.summary} icon={<NavIcon icon={m.icon} fallback={Puzzle} />} back={() => nav("plugins")}>
-      <PluginView plugin={m.plugin} view={m.view} bare opts={{ slot: "app.page", ctx: sub ? { path: sub } : {} }} />
+    <KitPage title={m.title} sub={m.summary} icon={<NavIcon icon={m.icon} fallback={Puzzle} />} back={() => nav("plugins")}
+      actions={
+        <Button size="icon-sm" variant="ghost" aria-label={TXT_REFRESH} title={TXT_REFRESH} disabled={r.busy} onClick={r.run}>
+          <RefreshCw className={r.busy ? "animate-spin motion-reduce:animate-none" : undefined} />
+        </Button>
+      }
+    >
+      <PluginView plugin={m.plugin} view={m.view} bare refresh={r.refresh} opts={{ slot: "app.page", ctx: sub ? { path: sub } : {} }} />
     </KitPage>
   );
 }
