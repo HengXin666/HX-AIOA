@@ -1,6 +1,6 @@
 // 用户外观的合成 (#230 #497): node --import tsx client/web/src/core/appearance.check.ts (不进应用包)
 import { THEME_ON_ACCENT } from "@hx-aioa/protocol";
-import { APPEARANCE_DEFAULT, chatInfoLookOf, chatLookOf, extLinkPrefsOf, parseAppearance, themeVars, turnLayoutPref } from "./appearance-model";
+import { APPEARANCE_DEFAULT, chatInfoLookOf, hostLookOf, chatLookOf, extLinkPrefsOf, parseAppearance, themeVars, turnLayoutPref } from "./appearance-model";
 import { APPEARANCE, THEME_VARS } from "./theme.gen";
 
 let n = 0;
@@ -44,5 +44,10 @@ ok(parseAppearance({ turn: "locate" }).turn === "locate" && parseAppearance({ tu
 ok(turnLayoutPref(APPEARANCE_DEFAULT) === "latest", "没选过是 顶到最新 (图例推荐, #1835)");
 ok(chatInfoLookOf(APPEARANCE_DEFAULT) === "card", "群聊信息没选过是 卡片 (推荐, #25810)");
 ok(parseAppearance({ chatInfo: "full" }).chatInfo === "full" && parseAppearance({ chatInfo: "now" }).chatInfo === null, "群聊信息只认 card / compact / full, 旧画法 now 不进设置");
+
+ok(hostLookOf(APPEARANCE_DEFAULT) === "rows", "主机墙默认一台一行 (#34257)");
+ok(parseAppearance({ hosts: "grid" }).hosts === null, "认不出的主机墙样式按默认");
+ok(hostLookOf(parseAppearance({ hosts: "card" })) === "card" && parseAppearance({ hosts: "table" }).hosts === "table", "主机墙样式读回");
+ok(themeVars(undefined, true, { ...APPEARANCE_DEFAULT, hosts: "table" }).size === 0, "主机墙样式不写主题变量");
 
 console.log(`appearance.check 通过 ${n} 项`);

@@ -30,13 +30,16 @@ fun hostLabel(hostname: String?, subject: String) = (hostname ?: subject).upperc
 data class ProbeHost(val subject: String, val online: Boolean, val pv: Int?, val legacy: Boolean = false, val label: String = hostLabel(null, subject)) {
     val stale: Boolean get() = pv != null && pv < PROBE_VERSION
 
-    /** 主机卡标题行的小标 */
+    /** 主机卡标题行要提醒的小标 (与 Web host-model hostFace 的 probe.text 同写法, #34257): 可更新的 "v13 可更新", 不报版本的 "旧版探针" */
     val mark: String?
         get() = when {
-            stale -> "旧版 v$pv"
-            legacy -> "早期探针"
+            stale -> "v$pv 可更新"
+            legacy -> "旧版探针"
             else -> null
         }
+
+    /** 已是新版时标题行的淡色版本号 "v18"; 要提醒时看 mark */
+    val version: String? get() = if (mark == null) pv?.let { "v$it" } else null
 }
 
 data class HostUpd(val subject: String, val state: UpdState, val at: Long, val done: Int? = null, val total: Int? = null, val err: String? = null) {

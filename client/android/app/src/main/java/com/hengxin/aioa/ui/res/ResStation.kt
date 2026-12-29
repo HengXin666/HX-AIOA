@@ -162,6 +162,7 @@ private fun StationRoot(chat: ChatModel, act: ResActions, pins: ResPins, nav: Re
             if (HOST_RES_HOSTS in res) Column(mark(Part.HOSTS).enter(1)) {
                 SectionTitle("${Part.HOSTS.label} · ${hosts.size} 台", action = TXT_ADD, onAction = act.addHost, top = if (tools.isEmpty()) SECTION_FIRST else SECTION_TOP)
                 act.probeUpdate?.let { ProbeUpdateBar(chat.metrics, it, Modifier.padding(bottom = 8.dp)) }
+                HostSummary(chat.metrics, hosts)
                 if (hosts.isEmpty()) KitRowGroup { KitRow(TXT_ADD_HOST, TXT_ADD_HOST_SUB, lead = { GlassGlyph("server") }, end = { Go() }, onClick = act.addHost) }
                 else HostTiles(chat.metrics, hosts, act.hostMenu) { go(R_HOST + it) }
                 LegacyProbes(chat.metrics, hosts)

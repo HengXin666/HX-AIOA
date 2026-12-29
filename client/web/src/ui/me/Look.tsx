@@ -2,7 +2,8 @@ import { Button } from "@hx/ui/ui/button";
 import { useTheme, type ThemeMode, type ThemeSkin } from "@hx/ui/theme";
 import type { ReactNode } from "react";
 import { EXT_LINK_LOOK_DEFAULT, EXT_LINK_LOOK_TEXT, EXT_LINK_LOOKS, EXT_LINK_SWITCH_TEXT, type ExtLinkLook, TOPIC_REF_BODIES, TOPIC_REF_BODY_DEFAULT, TOPIC_REF_BODY_TEXT, TOPIC_REF_LOOK_DEFAULT, TOPIC_REF_LOOK_TEXT, TOPIC_REF_LOOKS, TURN_LAYOUT_DEFAULT, TURN_LAYOUT_PREF_POINT, TURN_LAYOUT_TEXT, TURN_LAYOUT_TITLE, TURN_LAYOUTS, type TopicRefBody, type TopicRefLook, type TurnLayout } from "@hx-aioa/protocol";
-import { appearance, CHAT_LOOK_DEFAULT, CHAT_LOOKS, chatLookOf, extLinkPrefsOf, topicRefBodyOf, topicRefLookOf, turnLayoutPref, useAppearance, type ChatLook } from "../../core/appearance";
+import { HostLookPreview } from "../resources/HostLookPreview";
+import { appearance, CHAT_LOOK_DEFAULT, CHAT_LOOKS, chatLookOf, HOST_LOOK_DEFAULT, HOST_LOOKS, hostLookOf, type HostLook, extLinkPrefsOf, topicRefBodyOf, topicRefLookOf, turnLayoutPref, useAppearance, type ChatLook } from "../../core/appearance";
 import { APPEARANCE } from "../../core/theme.gen";
 import { Group } from "./parts";
 import { KitSegment } from "../kit";
@@ -24,6 +25,8 @@ const SKINS = Object.keys(SKIN_TEXT) as ThemeSkin[];
 const DEFAULT = "default";
 // 消息行排法: QQ 左右气泡是默认 (#803), 时间线 (Multica: 头像 + 名字与时间一行, 正文不套气泡) 可选
 const CHAT_LOOK_TEXT: Record<ChatLook, string> = { qq: "QQ 气泡", multica: "时间线" };
+// 主机墙排法 (#34257): 行 (哪吒式) 是默认, 卡片 (原探针卡), 表格 (Beszel 式)
+const HOST_LOOK_TEXT: Record<HostLook, string> = { rows: "行 (推荐)", card: "卡片", table: "表格" };
 
 function Choice({ value, set, items }: { value: string; set: (v: string) => void; items: { value: string; label: ReactNode }[] }) {
   return (
@@ -99,6 +102,14 @@ export default function Look() {
       <Group title="群聊信息">
         <Choice value={infoV} set={(v) => setChatInfoLook(v as ChatInfoLook)} items={CHAT_INFO_LOOKS.map((k) => ({ value: k, label: CHAT_INFO_LOOK_TEXT[k] }))} />
         <InfoLookPreview look={infoV} />
+      </Group>
+      <Group title="主机墙样式">
+        <Choice
+          value={hostLookOf(user)}
+          set={(v) => appearance.set({ hosts: v === HOST_LOOK_DEFAULT ? null : (v as HostLook) })}
+          items={HOST_LOOKS.map((k) => ({ value: k, label: HOST_LOOK_TEXT[k] }))}
+        />
+        <HostLookPreview look={hostLookOf(user)} />
       </Group>
       <Group title="强调色">
         <Choice

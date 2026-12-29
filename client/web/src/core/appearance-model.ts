@@ -5,6 +5,10 @@ import { APPEARANCE, THEME_VARS } from "./theme.gen";
 export const CHAT_LOOKS = ["qq", "multica"] as const;
 export type ChatLook = (typeof CHAT_LOOKS)[number];
 export const CHAT_LOOK_DEFAULT: ChatLook = "qq";
+/** 主机墙的排法 (#34257, 与安卓 AppearancePrefs.hosts 同名同值): rows = 一台一行 (哪吒式, 默认), card = 探针卡, table = 可排序表格 (Beszel 式)。 */
+export const HOST_LOOKS = ["rows", "card", "table"] as const;
+export type HostLook = (typeof HOST_LOOKS)[number];
+export const HOST_LOOK_DEFAULT: HostLook = "rows";
 
 /** 群聊信息版式 (#25810, 外观 → 群聊信息): 群头 / 议题卡 / Agent 状态条; card 卡片 (推荐, 默认) / compact 紧凑 / full 完整。 */
 export const CHAT_INFO_LOOKS = ["card", "compact", "full"] as const;
@@ -17,8 +21,8 @@ export const CHAT_INFO_LOOK_TEXT: Record<ChatInfoLook, string> = { card: "卡片
 // turn: 云 Agent 群消息的版式 (#1835, 安卓 AppearancePrefs.turn 同名同值 latest / locate), null = 默认 顶到最新; 读写是切点 ui.settings.turn-layout 的 core
 // extLink: 正文里外部链接的版式 (#1852, 安卓 AppearancePrefs.extLink 同名同值 pill / compact / link / raw), null = 默认胶囊;
 // extLinkTitle / extLinkCard / extLinkSite: 胶囊带本机标题, 悬浮显示详情, 本站链接画成站内胶囊三个开关, 默认都开, 只存关掉的 (false), null = 开
-export type Appearance = { accent: string | null; radius: number | null; compact: boolean; chat: ChatLook | null; topicRef: TopicRefLook | null; topicRefBody: TopicRefBody | null; turn: TurnLayout | null; extLink: ExtLinkLook | null; extLinkTitle: false | null; extLinkCard: false | null; extLinkSite: false | null; chatInfo: ChatInfoLook | null };
-export const APPEARANCE_DEFAULT: Appearance = { accent: null, radius: null, compact: false, chat: null, topicRef: null, topicRefBody: null, turn: null, extLink: null, extLinkTitle: null, extLinkCard: null, extLinkSite: null, chatInfo: null };
+export type Appearance = { accent: string | null; radius: number | null; compact: boolean; chat: ChatLook | null; topicRef: TopicRefLook | null; topicRefBody: TopicRefBody | null; turn: TurnLayout | null; extLink: ExtLinkLook | null; extLinkTitle: false | null; extLinkCard: false | null; extLinkSite: false | null; chatInfo: ChatInfoLook | null; hosts: HostLook | null };
+export const APPEARANCE_DEFAULT: Appearance = { accent: null, radius: null, compact: false, chat: null, topicRef: null, topicRefBody: null, turn: null, extLink: null, extLinkTitle: null, extLinkCard: null, extLinkSite: null, chatInfo: null, hosts: null };
 /** 生效的主题插件 (core.theme.base): 亮暗各一份, 契约 1.0 令牌名 -> 颜色。 */
 export type ThemePlugin = { light?: Partial<Record<string, string>>; dark?: Partial<Record<string, string>> };
 
@@ -43,6 +47,7 @@ export function parseAppearance(raw: unknown): Appearance {
     extLinkCard: o.extLinkCard === false ? false : null,
     extLinkSite: o.extLinkSite === false ? false : null,
     chatInfo: CHAT_INFO_LOOKS.includes(o.chatInfo as ChatInfoLook) ? (o.chatInfo as ChatInfoLook) : null,
+    hosts: HOST_LOOKS.includes(o.hosts as HostLook) ? (o.hosts as HostLook) : null,
   };
 }
 
@@ -56,6 +61,8 @@ export const topicRefBodyOf = (a: Appearance): TopicRefBody => a.topicRefBody ??
 export type ExtLinkPrefs = { look: ExtLinkLook; title: boolean; card: boolean; site: boolean };
 export const extLinkPrefsOf = (a: Appearance): ExtLinkPrefs => ({ look: a.extLink ?? EXT_LINK_LOOK_DEFAULT, title: a.extLinkTitle !== false, card: a.extLinkCard !== false, site: a.extLinkSite !== false });
 /** 生效的群聊信息版式 (#25810): 用户没选按默认 (卡片)。 */
+/** 生效的主机墙排法 (#34257): 用户没选按默认 (行)。 */
+export const hostLookOf = (a: Appearance): HostLook => a.hosts ?? HOST_LOOK_DEFAULT;
 export const chatInfoLookOf = (a: Appearance): ChatInfoLook => a.chatInfo ?? CHAT_INFO_LOOK_DEFAULT;
 /** 生效的云 Agent 消息版式: 用户没选按默认 (顶到最新, 图例推荐)。 */
 export const turnLayoutPref = (a: Appearance): TurnLayout => a.turn ?? TURN_LAYOUT_DEFAULT;

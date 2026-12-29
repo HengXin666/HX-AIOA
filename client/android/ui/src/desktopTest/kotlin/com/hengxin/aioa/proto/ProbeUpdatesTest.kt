@@ -88,9 +88,11 @@ class ProbeUpdatesTest {
 
     @Test
     fun hostMarkNamesOldAndLegacyProbes() {
-        assertEquals("旧版 v${PROBE_VERSION - 2}", ProbeHost("nas", true, PROBE_VERSION - 2).mark)
-        assertEquals("早期探针", ProbeHost("pi", true, null, legacy = true).mark)
+        assertEquals("v${PROBE_VERSION - 2} 可更新", ProbeHost("nas", true, PROBE_VERSION - 2).mark)
+        assertEquals("旧版探针", ProbeHost("pi", true, null, legacy = true).mark)
         assertNull(ProbeHost("ok", true, PROBE_VERSION).mark)
+        assertEquals("v$PROBE_VERSION", ProbeHost("ok", true, PROBE_VERSION).version)
+        assertNull(ProbeHost("nas", true, PROBE_VERSION - 2).version)
         assertEquals("NAS-01", hostLabel("nas-01", "s1"))
     }
 

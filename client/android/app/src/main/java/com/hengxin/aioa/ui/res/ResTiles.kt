@@ -46,7 +46,12 @@ private val SPACE_MIN = 96.dp
 private val TILE_GAP = 8.dp
 private const val MIN_COLS = 2
 private const val FIELD_MEM = "mem"
+// 与 Web host-model USAGE_WARN / USAGE_HOT 同值 (#34257): 80 留意, 90 严重
+private const val WARN = 80.0
 private const val HOT = 90.0
+private const val FIELD_RX = "rx"
+private const val FIELD_TX = "tx"
+private const val KIB = 1024.0
 private const val OFF_ALPHA = 0.55f
 private const val METER_SEGS = 5
 private val PIN_H = 64.dp
@@ -85,7 +90,49 @@ internal fun PinnedRow(tools: List<PinTool>, onOpen: (PinTool) -> Unit, onUnpin:
     }
 }
 
-/** 主机砖 (S12): 手机上半宽 (平板按宽度多排), 至少 120 高, 编号头 "01 NAS" + 探针旧版小标 + 在线点, 每个指标一行: 名 + 5 段表 + 等宽值, 超阈值是 warning。 */
+/** 读数配色 (与 Web usageTone 同口径): 80 起 warning, 90 起 danger。 */
+@Composable
+private fun usageColor(pct: Double?): Color {
+    val c = Aioa.colors
+    return when {
+        pct == null -> c.text
+        pct >= HOT -> c.danger
+        pct >= WARN -> c.warning
+        else -> c.text
+    }
+}
+
+private fun pctText(v: Double?) = v?.let { "${it.roundToInt()}%" } ?: DASH
+
+/** KB/s -> "1.2M/s" (与 Web 探针卡 rate 同写法) */
+private fun rate(kbs: Double) = if (kbs >= KIB) "%.1fM/s".format(kbs / KIB) else "%.1fK/s".format(kbs)
+
+/** 主机区小结 (#34257, 对照哪吒概览, 与 Web HostSummary 同口径): 在线 / 离线 / 告警 (CPU 内存 磁盘任一到 90%) / 在线主机网速合计 */
+@Composable
+internal fun HostSummary(state: MetricsState, hosts: List<HostCard>) {
+    if (hosts.isEmpty()) return
+    val c = Aioa.colors
+    val on = hosts.filter { it.online }
+    val vals = on.map { hostValues(state, it) }
+    val hot = vals.count { v -> listOf(FIELD_CPU, FIELD_MEM, FIELD_DISK).any { (v[it] ?: 0.0) >= HOT } }
+    val rx = vals.sumOf { it[FIELD_RX] ?: 0.0 }
+    val tx = vals.sumOf { it[FIELD_TX] ?: 0.0 }
+    Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SumPart(c.success, "${on.size} 在线")
+        SumPart(c.textSecondary, "${hosts.size - on.size} 离线")
+        SumPart(if (hot > 0) c.danger else c.textSecondary, "$hot 告警")
+        Text("↓${rate(rx)} ↑${rate(tx)}", c.textSecondary, 12, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun SumPart(tone: Color, text: String) =
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        LiveDot(tone, 6.dp)
+        Text(text, Aioa.colors.text, 12)
+    }
+
+/** 主机砖 (S12): 手机上半宽 (平板按宽度多排), 至少 120 高, 编号头 "01 NAS" + 探针版本小标 (新版淡色 v18, 可更新 warning, 旧版探针 danger, 同 Web 版本小标) + 在线点, 每个指标一行: 名 + 5 段表 + 等宽值, 80 起 warning 90 起 danger; 离线写多久前与最后快照。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun HostTiles(state: MetricsState, hosts: List<HostCard>, menu: (HostCard) -> List<KitMenuItem>, open: (String) -> Unit) {
@@ -97,10 +144,14 @@ internal fun HostTiles(state: MetricsState, hosts: List<HostCard>, menu: (HostCa
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("%02d %s".format(i + 1, hostLabel(h.hostname, h.subject)), c.text, 11, Modifier.weight(1f), FontWeight.SemiBold)
-                        state.probeHost(h).mark?.let { SoftTag(it, c.warning) }
+                        val p = state.probeHost(h)
+                        p.mark?.let { SoftTag(it, if (p.legacy) c.danger else c.warning) } ?: p.version?.let { Text(it, c.textSecondary, 11) }
                         if (h.online) LiveDot(c.success, 6.dp)
                     }
-                    if (!h.online) Text("离线 · ${ago(h.seen)}", c.textSecondary, 12)
+                    if (!h.online) {
+                        Text("离线 · ${ago(h.seen)}", c.textSecondary, 12)
+                        if (v.isNotEmpty()) Text("最后 CPU ${pctText(v[FIELD_CPU])} · 内存 ${pctText(v[FIELD_MEM])} · 磁盘 ${pctText(v[FIELD_DISK])}", c.textSecondary, 11)
+                    }
                     else {
                         TileMeter("CPU", v[FIELD_CPU])
                         TileMeter("内存", v[FIELD_MEM])
@@ -115,11 +166,11 @@ internal fun HostTiles(state: MetricsState, hosts: List<HostCard>, menu: (HostCa
 @Composable
 private fun TileMeter(label: String, pct: Double?) {
     val c = Aioa.colors
-    val tone: Color = if ((pct ?: 0.0) >= HOT) c.warning else c.text
+    val tone: Color = usageColor(pct)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, c.textSecondary, 12, Modifier.width(LABEL_W))
         Meter(((pct ?: 0.0) / PCT).toFloat(), tone, Modifier.weight(1f).height(8.dp), segments = METER_SEGS)
-        Text(pct?.let { "${it.roundToInt()}%" } ?: DASH, if (pct != null && pct >= HOT) c.warning else c.text, 12, Modifier.width(VALUE_W))
+        Text(pctText(pct), tone, 12, Modifier.width(VALUE_W))
     }
 }
 

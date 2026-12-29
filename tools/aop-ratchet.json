@@ -931,7 +931,14 @@
     "server/src/codereview/points.ts": "codereview.finding.gate",
     "server/src/ctx/grant-actions.ts": "写死: 颁令牌时核对写动作只能是发起插件自己清单里的 (#2273), 是安全边界不给切面放宽; 颁发本身仍走 agent.grant.issue",
     "server/src/gh/pr-read.ts": "vcs.pr.read",
-    "server/src/vcs/pr-read.ts": "vcs.pr.read"
+    "server/src/vcs/pr-read.ts": "vcs.pr.read",
+    "client/web/src/core/probe-version.ts": "写死: 探针新旧版判定 isStale / isLegacy 从 probe-updates.ts 原样搬出的纯函数, 主机墙与一键更新共用一份, 不新增行为",
+    "client/web/src/ui/resources/host-parts.tsx": "ui.res.hosts.look",
+    "client/web/src/ui/resources/HostWall.tsx": "ui.res.hosts.look",
+    "client/web/src/ui/resources/HostLookPreview.tsx": "ui.res.hosts.look",
+    "client/web/src/ui/resources/HostSummary.tsx": "ui.res.hosts.summary",
+    "client/web/src/ui/resources/HostRow.tsx": "ui.res.hosts.row",
+    "client/web/src/ui/resources/HostTable.tsx": "ui.res.hosts.table"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",

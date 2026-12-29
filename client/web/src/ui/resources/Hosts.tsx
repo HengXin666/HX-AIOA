@@ -6,7 +6,7 @@ import type { HostCard } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Plus, Server } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   useResources,
   useUser,
@@ -17,7 +17,10 @@ import { go, href } from "../../app/router";
 import { resources } from "../../core/resources";
 import { KitQuiet } from "../kit";
 import { AddHostDialog, agentDenied } from "./ProbeDialogs";
-import { ProbeCard } from "./ProbeCard";
+import { HostSummary } from "./HostSummary";
+import { HostWall } from "./HostWall";
+import { useWallVals } from "./host-parts";
+import { useHostLook } from "../../core/appearance";
 import {
   ProbeUpdateBadge,
   ProbeUpdateBar,
@@ -32,7 +35,7 @@ const card = (subject: string): HostCard => ({
   info: {},
 });
 
-// 主机 (#167, 探针墙): 每台主机一张探针卡, 网格铺满; 看得见时全部 watch; 点卡片进主机详情页 #/res/hosts/<探针名> (#416)
+// 主机 (#167, 探针墙): 顶部汇总, 下面按外观 → 主机墙样式 排 (行 默认 / 卡片 / 表格); 看得见时全部 watch; 点卡片进主机详情页 #/res/hosts/<探针名> (#416)
 export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
   const { probes, hosts } = useResources();
   const visible = useVisible();
@@ -57,7 +60,8 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
     resources.watch(visible ? list.map((h) => h.subject) : []);
     return () => resources.watch([]);
   }, [key, visible]);
-  const online = list.filter((h) => up(h)).length;
+  const look = useHostLook();
+  const valuesOf = useWallVals(list);
   const open = subject ? list.find((h) => h.subject === subject) : undefined;
   if (subject)
     return (
@@ -75,14 +79,12 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
     <div className="h-full w-full overflow-y-auto">
       <div className="flex w-full flex-col gap-4 p-4 md:p-6 3xl:px-8">
         <div className="flex items-center gap-3">
-          <span className="text-sm text-muted-foreground">
-            {online} / {list.length} 台在线
-          </span>
+          <HostSummary list={list} isOnline={up} valuesOf={valuesOf} />
           {owner && (
             <Button
               size="sm"
               variant="outline"
-              className="ml-auto"
+              className="shrink-0"
               onClick={() => setAdd(true)}
             >
               <Plus />
@@ -94,39 +96,35 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
         {!list.length && (
           <KitQuiet icon={<Server />}>还没有探针, 点添加主机</KitQuiet>
         )}
-        <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(340px,1fr))]">
-          {list.map((h) => (
-            <div
-              key={h.subject}
-              className="contents"
-              onContextMenu={menu.open(() => [
+        {list.length > 0 && (
+          <HostWall
+            look={look}
+            list={list}
+            isOnline={up}
+            valuesOf={valuesOf}
+            hrefOf={(h) => href({ name: "res", tab: "hosts", id: h.subject })}
+            onMenu={(h) =>
+              menu.open(() => [
                 ...hostMenu(h, owner ? () => setAdd(true) : undefined),
                 ...actions.items(h, up(h)),
-              ])}
-            >
-              <ProbeCard
-                key={h.subject}
-                h={h}
-                online={up(h)}
-                href={href({ name: "res", tab: "hosts", id: h.subject })}
-                extra={
-                  <>
-                    {owner && <ProbeUpdateBadge h={h} />}
-                    {agentDenied(h) && (
-                      <Badge
-                        variant="outline"
-                        dot="warning"
-                        className="self-start"
-                      >
-                        Agent 缺权限, 点开看怎么修
-                      </Badge>
-                    )}
-                  </>
-                }
-              />
-            </div>
-          ))}
-        </div>
+              ])
+            }
+            cardExtra={(h): ReactNode => (
+              <>
+                {owner && <ProbeUpdateBadge h={h} />}
+                {agentDenied(h) && (
+                  <Badge
+                    variant="outline"
+                    dot="warning"
+                    className="self-start"
+                  >
+                    Agent 缺权限, 点开看怎么修
+                  </Badge>
+                )}
+              </>
+            )}
+          />
+        )}
       </div>
       <AddHostDialog open={add} onOpenChange={setAdd} />
       {menu.node}

@@ -26,6 +26,8 @@ import { resources } from "../../core/resources";
 import { shortTime } from "../ChatList";
 import { TONE } from "../kit";
 import { NavLink } from "../../app/nav-link";
+import { hostFace, isHot } from "./host-model";
+import { ProbeChip } from "./host-parts";
 
 const PCT = 100;
 const GIB = 1024 ** 3;
@@ -116,22 +118,25 @@ export function ProbeCard({
       ? (disk / PCT) * info.diskTotal
       : undefined;
   const beats = h.beats ?? "";
+  // 与行 / 表格同一套状态语言: 头部总有探针版本标, 有 >= 90% 的读数左边一道红线
+  const face = hostFace(h, online, { cpu, mem, disk });
   const Shell = href ? NavLink : "div";
   return (
     <Shell
       href={href as string}
-      className={`@container flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 transition-colors ${href ? "cursor-pointer hover:border-ring/60" : ""} ${online ? "" : "opacity-70"}`}
+      className={`@container flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 transition-colors ${href ? "cursor-pointer hover:border-ring/60" : ""} ${isHot(face) ? "border-l-2 border-l-destructive" : ""} ${online ? "" : "opacity-70"}`}
     >
       <div className="flex items-center gap-2">
         <LiveDot tone={online ? "success" : "muted"} live={online} />
-        <span className="min-w-0 truncate text-sm font-semibold">
+        <span className="min-w-0 max-w-[55%] shrink-0 truncate text-sm font-semibold">
           {h.subject}
         </span>
         {info.os && (
-          <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+          <span className="min-w-0 truncate rounded-md bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
             {[info.os, info.arch].filter(Boolean).join(" ")}
           </span>
         )}
+        <ProbeChip probe={face.probe} />
         <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
           <Clock className="size-3" />
           {online ? uptime(info.bootAt) || "在线" : `${shortTime(h.seen)} 离线`}

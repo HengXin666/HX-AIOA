@@ -1,4 +1,6 @@
+import type { HostCard } from "@hx-aioa/protocol";
 import type { KitTone } from "../kit";
+import { isLegacy, isStale } from "../../core/probe-version";
 
 // 主机详情 (#416 #14, 对照安卓 ResHostPage / ResHostTrends) 的纯逻辑: 读数配色, 用量文字, 走势摘要, 心跳统计
 const PCT = 100;
@@ -77,4 +79,70 @@ export function beatsOf(beats: string | undefined, avail?: number): { cells: Bea
   for (const c of cells) count[c]++;
   const known = cells.length - count.none;
   return { cells, count, up: avail ?? (known ? (count.up * PCT) / known : undefined) };
+}
+
+// 主机墙 (#167, 探针样式: 行 / 卡片 / 表格三种排法共用一套状态语言) 的界面切点; 插件与内部源码按这些 id 包皮
+export const HOST_POINT = {
+  summary: "ui.res.hosts.summary",
+  row: "ui.res.hosts.row",
+  card: "ui.res.hosts.card",
+  table: "ui.res.hosts.table",
+  look: "ui.res.hosts.look",
+} as const;
+
+/** 一台主机的读数 (实时推送优先, 没到时是最后快照); 字段同协议 FIELD_* */
+export type HostVals = { cpu?: number; mem?: number; disk?: number; load?: number; rx?: number; tx?: number; temp?: number };
+export type HostState = "online" | "offline" | "empty";
+export type ProbeKind = "current" | "stale" | "legacy" | "unknown";
+export type AlertField = "cpu" | "mem" | "disk";
+export type HostAlert = { field: AlertField; pct: number; tone: "warning" | "danger" };
+export type HostFace = { state: HostState; probe: { kind: ProbeKind; text: string }; alerts: HostAlert[] };
+const ALERT_FIELDS: readonly AlertField[] = ["cpu", "mem", "disk"];
+export const ALERT_LABEL: Record<AlertField, string> = { cpu: "CPU", mem: "内存", disk: "磁盘" };
+export const PROBE_TONE: Record<ProbeKind, KitTone> = { current: "success", stale: "warning", legacy: "danger", unknown: "muted" };
+
+/** 探针版本: 最新写 "v18", 旧版写 "v13 可更新", 还不报版本的早期探针写 "旧版探针", 还没报过主机信息写 "-" */
+export function probeOf(h: HostCard): HostFace["probe"] {
+  if (isStale(h)) return { kind: "stale", text: `v${h.info.pv} 可更新` };
+  if (isLegacy(h)) return { kind: "legacy", text: "旧版探针" };
+  if (h.info.pv === undefined) return { kind: "unknown", text: DASH };
+  return { kind: "current", text: `v${h.info.pv}` };
+}
+
+/** 主机墙一台主机的状态: 在线 / 离线 / 在线但还没有指标; 告警只看在线主机 (离线的读数是旧快照) */
+export function hostFace(h: HostCard, online: boolean, v: Pick<HostVals, AlertField>): HostFace {
+  const empty = ALERT_FIELDS.every((f) => v[f] === undefined);
+  const state: HostState = !online ? "offline" : empty ? "empty" : "online";
+  const alerts: HostAlert[] = [];
+  if (state === "online")
+    for (const field of ALERT_FIELDS) {
+      const pct = v[field];
+      if (pct !== undefined && pct >= USAGE_WARN) alerts.push({ field, pct, tone: pct >= USAGE_HOT ? "danger" : "warning" });
+    }
+  return { state, probe: probeOf(h), alerts };
+}
+
+/** 有没有 >= 90% 的严重告警 (行与卡片左边的红线, 汇总的告警数) */
+export const isHot = (f: HostFace): boolean => f.alerts.some((a) => a.tone === "danger");
+
+export type HostSum = { total: number; online: number; offline: number; alerts: number; stale: number; rx: number; tx: number };
+
+/** 主机墙顶部汇总: 告警 = 有严重告警的在线主机, 待更新 = 旧版 + 早期探针, 网络 = 在线主机的速率合计 (KB/s) */
+export function hostSummary(list: readonly HostCard[], isOnline: (h: HostCard) => boolean, valuesOf: (h: HostCard) => HostVals): HostSum {
+  const sum: HostSum = { total: list.length, online: 0, offline: 0, alerts: 0, stale: 0, rx: 0, tx: 0 };
+  for (const h of list) {
+    const on = isOnline(h);
+    const v = valuesOf(h);
+    const f = hostFace(h, on, v);
+    if (f.probe.kind === "stale" || f.probe.kind === "legacy") sum.stale++;
+    if (!on) {
+      sum.offline++;
+      continue;
+    }
+    sum.online++;
+    if (isHot(f)) sum.alerts++;
+    sum.rx += v.rx ?? 0;
+    sum.tx += v.tx ?? 0;
+  }
+  return sum;
 }

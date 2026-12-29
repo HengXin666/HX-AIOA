@@ -15,15 +15,19 @@ import {
   type SlotItem,
 } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
+import { appearance, HOST_LOOKS, type HostLook } from "../../core/appearance";
 import { chats } from "../../core/chats";
 import { link } from "../../core/link";
 import { projects } from "../../core/projects";
 import { MOCK_USERS } from "../../core/projects-mock";
+import { overviewRoute } from "../../core/overview-mock";
 import { resources } from "../../core/resources";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
 import { Shell } from "../Shell";
 
 // ?mock=host (#416 #14): 整个外壳打开主机详情页 #/res/hosts/<探针名>; &state=online (默认, 有走势) | offline (最后快照) | empty (早期探针, 在线但还没有指标)
+// &page=list 打开主机墙 #/res/hosts (#34257: 在线 / 离线 / 旧版探针 / 磁盘高占用 / 早期探针各一台)
+// &look=rows|card|table 只在这次截图换主机墙排法 (不给按默认 rows, 盖掉本机存的外观); &theme=light 看浅色 (ui/dev/harness)
 // 底部 host.detail 插槽挂一个示例插件; 插槽按构建号放行, dev 下用 GITHUB_RUN_NUMBER=999 起 vite 才画
 const params = new URLSearchParams(location.search);
 const AVATAR_BASE = PATH_AVATAR.replace("{id}", "");
@@ -81,6 +85,33 @@ const HOSTS: HostCard[] = [
     last: { ts: NOW - 3 * HOUR, values: { [FIELD_CPU]: 4.2, [FIELD_MEM]: 38, [FIELD_DISK]: 92.4, [FIELD_RX]: 12.5, [FIELD_TX]: 3.1 } },
   },
   { subject: "edge-01", online: true, seen: NOW, info: { hostname: "edge-01", os: "Alpine 3.20", arch: "x64", cores: 2, shell: false } },
+  {
+    subject: "db-main",
+    online: true,
+    seen: NOW,
+    avail: 99.9,
+    beats: beats(false),
+    beatsAt: NOW,
+    info: { hostname: "db-main", ip: "10.0.0.31", os: "Rocky 9", arch: "x64", cores: 16, memTotal: 64 * GIB, diskTotal: 1024 * GIB, bootAt: NOW - 88 * 24 * HOUR, shell: true, pv: PROBE_VERSION },
+    last: { ts: NOW, values: { [FIELD_CPU]: 91.5, [FIELD_MEM]: 74.3, [FIELD_DISK]: 96.8, [FIELD_LOAD]: 14.2, [FIELD_RX]: 5120, [FIELD_TX]: 2300, [FIELD_TEMP]: 71 } },
+  },
+  {
+    subject: "build-box",
+    online: true,
+    seen: NOW,
+    avail: 97.1,
+    beats: beats(false),
+    beatsAt: NOW,
+    info: { hostname: "build-box", ip: "10.0.0.40", os: "Arch Linux", arch: "x64", cores: 12, memTotal: 32 * GIB, diskTotal: 512 * GIB, bootAt: NOW - 3 * HOUR, shell: true, pv: PROBE_VERSION - 5 },
+    last: { ts: NOW, values: { [FIELD_CPU]: 12.1, [FIELD_MEM]: 41.8, [FIELD_DISK]: 52.2, [FIELD_LOAD]: 1.3, [FIELD_RX]: 42, [FIELD_TX]: 18, [FIELD_TEMP]: 48 } },
+  },
+  {
+    subject: "old-vps",
+    online: true,
+    seen: NOW,
+    info: { hostname: "old-vps", ip: "203.0.113.9", os: "CentOS 7", arch: "x64", cores: 1, memTotal: 1 * GIB, diskTotal: 25 * GIB },
+    last: { ts: NOW, values: { [FIELD_CPU]: 3.3, [FIELD_MEM]: 63, [FIELD_DISK]: 71 } },
+  },
 ];
 
 const SLOT_VIEW: PluginView = {
@@ -132,10 +163,15 @@ mockApi(MOCK_USERS[0]!, (path, init) => {
   if (path.includes("/plugin-slot/")) return { slot: SLOT_ITEM.slot, items: [SLOT_ITEM] };
   if (path.includes("/plugin-view/")) return SLOT_VIEW;
   if (init?.method === "PUT" || init?.method === "PATCH" || init?.method === "POST") return {};
+  // 资源子项是插件 res.nav 挂载 (#1359): 主机页要有 hengxin666.hosts 的挂载才画
+  if (path.includes("/plugin-contrib/")) return overviewRoute(path);
   return undefined;
 });
 
+const LOOK = params.get("look");
+
 async function boot(): Promise<void> {
+  appearance.set({ hosts: HOST_LOOKS.includes(LOOK as HostLook) ? (LOOK as HostLook) : null });
   await mockSignIn();
   chats.attach();
   projects.attach();
@@ -144,7 +180,7 @@ async function boot(): Promise<void> {
   link.frames.emit({ t: "hosts", hosts: HOSTS });
   link.frames.emit({ t: "probes", subjects: HOSTS.filter((h) => h.online).map((h) => h.subject) });
   seed("hx-cloud");
-  location.hash = `#/res/hosts/${SUBJECT[params.get("state") ?? "online"] ?? "hx-cloud"}`;
+  location.hash = params.get("page") === "list" ? "#/res/hosts" : `#/res/hosts/${SUBJECT[params.get("state") ?? "online"] ?? "hx-cloud"}`;
 }
 
 export default function HostHarness() {
