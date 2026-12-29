@@ -41,7 +41,7 @@
 | `agent-init-delta` | 云 Agent 会话: 初始化增量说明 (#612 P12), 协议 `AGENT_INIT_VERSION` 升了以后已初始化的会话只补这一段; 变量 name, from, to | 本地 Agent 与用户触发 |
 | `agent-kb-guide` / `agent-hark-guide` / `agent-dispatch` | 云 Agent 会话: 知识库与引用规矩 / 与 Hark 交流的指南 / 派活 | 本地 Agent 与用户触发 |
 | `codereview-rollback` | 代码评审: 需改时把总评发回作者会话 | 用户触发 |
-| `codereview-session` | 代码评审插件开轮时评审会话的第一条 (变量 repo, number, round, kind, mode, head, base, token, install, ttl, workspace, workspaces) | 本地 Agent 与用户触发 |
+| `codereview-session` | 代码评审插件开轮时评审会话的第一条 (变量 repo, number, round, kind, mode, head, base, token, install, ttl, workspace, workspaces, notes: 本仓评审要点) | 本地 Agent 与用户触发 |
 | `group-notices` | 群里的系统消息 (分节: stale, acked, major, core-changes, core-missing) | 提示与报错 |
 | `api-errors` | 接口报错 (分节: conflict, expired, feed) | 提示与报错 |
 | `task-templates` | 接入向导: 默认任务 (分节: answer, todo, digest, watch; 节标题是按钮名) | 客户端 |
