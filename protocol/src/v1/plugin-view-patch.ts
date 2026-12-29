@@ -1,5 +1,5 @@
 import { checkPluginView, VIEW_VERSION, type PluginView, type ViewNode } from "./plugin-view";
-import { MAX_VIEW_PATCH, viewKeyOk, type ViewPatch } from "./plugin-view-ext";
+import { MAX_VIEW_PATCH, VIEW_OPTIMISTIC, viewKeyOk, type ViewPatch } from "./plugin-view-ext";
 
 type O = Record<string, unknown>;
 const isObj = (v: unknown): v is O => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -15,7 +15,7 @@ export function checkViewPatch(p: unknown): string[] {
     seen.add(x.key);
     if (x.node === null) return [];
     if (!isObj(x.node) || x.node.key !== x.key) return [`${at}: node 要带同一个 key "${x.key}" (删除写 null)`];
-    return checkPluginView({ v: VIEW_VERSION, nodes: [x.node] }).map((e) => `${at}.${e}`);
+    return checkPluginView({ v: VIEW_VERSION, nodes: [x.node] }, { partial: true }).map((e) => `${at}.${e}`);
   });
 }
 
@@ -40,7 +40,8 @@ function swap(v: unknown, by: Map<string, ViewNode | null>, hit: Set<string>): u
   if (!isObj(v)) return v;
   let out: O | null = null;
   for (const [k, x] of Object.entries(v)) {
-    if (typeof x !== "object" || x === null) continue;
+    // 动作的乐观补丁是 "换上去的样子", 不跟着换
+    if (typeof x !== "object" || x === null || k === VIEW_OPTIMISTIC) continue;
     const y = swap(x, by, hit);
     if (y !== x) (out ??= { ...v })[k] = y;
   }

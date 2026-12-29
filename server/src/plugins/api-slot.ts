@@ -7,7 +7,11 @@ import {
   QUERY_SLOT_CTX,
   QUERY_SLOT_ONLY,
   QUERY_SLOT_PLUGIN,
+  QUERY_VIEW_FEATS,
   checkPluginView,
+  downgradeView,
+  parseViewFeats,
+  viewEtag,
   checkSlotView,
   isSlotId,
   lintPluginView,
@@ -57,19 +61,13 @@ async function one(c: ReqCtx, uid: string, slot: SlotId, m: SlotItem & { view: s
     const v: PluginView = await Promise.race([c.core.l2a.view(m.plugin, m.view, uid, { slot, ctx }), late]).finally(() => timer !== undefined && clearTimeout(timer));
     const errs = [...checkPluginView(v), ...checkSlotView(slot, v)];
     noteView(uid, m.plugin, m.view, errs, lintPluginView(v));
-    return errs.length ? { ...m, error: `界面不合法: ${errs.slice(0, 3).join("; ")}` } : { ...m, view$: v };
+    return errs.length ? { ...m, error: `界面不合法: ${errs.slice(0, 3).join("; ")}` } : { ...m, view$: downgradeView(v, parseViewFeats(c.url.searchParams.get(QUERY_VIEW_FEATS))) };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     noteView(uid, m.plugin, m.view, [msg], []);
     return { ...m, error: msg };
   }
 }
-
-const hash = (s: string): string => {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(36);
-};
 
 async function getSlot(c: ReqCtx): Promise<Response> {
   const uid = acct(c);
@@ -89,7 +87,7 @@ async function getSlot(c: ReqCtx): Promise<Response> {
   const items = await Promise.all(uniqueMounts(mounts).map((m) => one(c, uid, slot, m, ctx)));
   const out: SlotReply = { slot, items };
   const body = JSON.stringify(out);
-  return etagged(c.req, hash(body), () => out);
+  return etagged(c.req, viewEtag(body), () => out);
 }
 
 export const SLOT_ROUTES: Route[] = [route(GET, PATH_PLUGIN_SLOT, ROOM, getSlot), route(GET, PATH_PLUGIN_VIEW_DIAG, ROOM, viewDiag)];
