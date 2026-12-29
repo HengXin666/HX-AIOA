@@ -23,9 +23,6 @@ import com.hengxin.aioa.kit.PluginViewBody
 import com.hengxin.aioa.kit.PvAction
 import com.hengxin.aioa.kit.PvHost
 import com.hengxin.hxui.StateBody
-import com.hengxin.hxui.Aioa
-import com.hengxin.hxui.KitLoading
-import com.hengxin.hxui.Text
 import com.hengxin.aioa.data.Me
 import java.io.File
 import com.hengxin.aioa.link.NavCodec
@@ -48,8 +45,6 @@ private const val DATA_DEBOUNCE_MS = 600L
 private const val SEC_MS = 1000L
 // 站内地址前缀, 与协议 VIEW_IN_APP 一致
 const val VIEW_IN_APP = "#/"
-// 没缓存时整页骨架行数 (同 Web PAGE_SKELETON_ROWS)
-private const val PAGE_SKELETON_ROWS = 6
 private const val CACHE_DIR = "pview"
 private val LOCAL_FMT = mapOf("clock" to "HH:mm:ss", "date" to "M-d", "datetime" to "M-d HH:mm")
 
@@ -145,14 +140,15 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
                 val cur = slots[k] ?: PvSlot()
                 if (o != null && r.error != null) {
                     val back = optimisticUndo(cur.view, o)
-                    slots[k] = cur.copy(view = back ?: cur.view, note = "$TXT_UNDONE: ${r.error}", retry = { act(plugin, view, a, form, q, go, done) })
+                    slots[k] = cur.copy(view = back ?: cur.view)
+                    pvUndoneToast(r.error) { act(plugin, view, a, form, q, go, done) }
                     if (back == null) load(plugin, view, q)
                     done(false)
                     return@withContext
                 }
                 // patch (协议 ViewReply.patch): 只换同 key 的节点, 界面不重载, 滚动与展开都留着; 换不上 (找不到 key, 没有来源) 退回重取
                 val patched = ops?.let { o -> (cur.view?.src as? JSONObject)?.let { runCatching { PvJson.patch(it, o)?.let(PvJson::view) }.getOrNull() } }
-                slots[k] = cur.copy(view = v ?: patched ?: cur.view, note = r.error ?: r.body?.optString("toast")?.ifEmpty { null }, retry = null)
+                slots[k] = cur.copy(view = v ?: patched ?: cur.view, note = r.error ?: r.body?.optString("toast")?.ifEmpty { null })
                 if (r.error == null) keep(plugin, view, q, v ?: patched ?: cur.view?.takeIf { o != null })
                 if (ops != null && patched == null) load(plugin, view, q)
                 done(r.error == null)
@@ -185,7 +181,7 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
 
     fun dismiss(plugin: String, view: String, q: Map<String, String> = emptyMap()) {
         val k = key(plugin, view, q)
-        slots[k]?.let { slots[k] = it.copy(note = null, retry = null) }
+        slots[k]?.let { slots[k] = it.copy(note = null) }
     }
 }
 
@@ -259,13 +255,9 @@ fun PluginViewItem(views: PluginViews, plugin: String, view: String, query: Map<
     if (every != null && visible) LaunchedEffect(plugin, view, query, every) { while (true) { delay(every * SEC_MS); views.load(plugin, view, query) } }
     val host = rememberPvHost(views, plugin, view, query)
     val err = slot?.error
-    if (slot?.view == null && err == null && query[Constants.QUERY_SLOT] == SLOT_APP_PAGE) return KitLoading(rows = PAGE_SKELETON_ROWS)
+    if (slot?.view == null && err == null && query[Constants.QUERY_SLOT] == SLOT_APP_PAGE) return PvPageSkeleton()
     val v = slot?.view ?: return StateBody(err?.let { CardState.Error(it) } ?: CardState.Loading, onRetry = { views.load(plugin, view, query) }) {}
-    // 断网时淡色一行 (同 Web), 别的错误照旧醒目
-    if (err != null) Text(err, if (err.startsWith(TXT_STALE)) Aioa.colors.textSecondary else Aioa.colors.danger, 12)
-    slot.note?.let { note ->
-        val again = slot.retry
-        com.hengxin.aioa.ui.ErrorNote(note, onRetry = again?.let { { views.dismiss(plugin, view, query); it() } }, onDismiss = { views.dismiss(plugin, view, query) })
-    }
+    if (err != null) PvErrorLine(err)
+    slot.note?.let { com.hengxin.aioa.ui.ErrorNote(it, onDismiss = { views.dismiss(plugin, view, query) }) }
     PluginViewBody(v, host)
 }
