@@ -69,7 +69,7 @@ export type AgentBrief = {
 };
 // GET next?brief=<本地简报版本>&start=1&memory=1: 游标之后没处理的人发消息, 简报只在版本不同时带全文
 // mentioned: 这条消息 @ 了本 Agent 或全体 (#131)
-export type AgentPending = Envelope & { mentioned?: true };
+export type AgentPending = Envelope & { mentioned?: true; turn?: import("./ctx-turn").CtxMsgTurn }; // turn: 回合卡的回合状态 (#2350), 同 CtxMsg.turn
 // replan: 建议今天重算定时 (agent-plan.ts), 空闲时命令行以退出码 11 交给 Agent, 宿主允许改定时才采用
 // GET next?update=1: hxaioa update 用, 大版本过了兼容期也给简报 (不给待处理消息), 好让 Agent 自己更新
 // workspaces: 群映射的全部工作区, 渲染好的一段 (提示词 agent-workspaces, #700), 没有映射不带

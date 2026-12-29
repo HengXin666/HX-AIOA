@@ -16,6 +16,7 @@ import { ctxSource } from "./mention";
 import type { Bridge } from "./store";
 import { TURN_KEY, turnOutput } from "./supplement";
 import { CtxReader } from "./view";
+import { turnSegs } from "./turn-view";
 import { noteFail } from "./dispatch-fail";
 import { syncBridge } from "./bridge-sync";
 import type { BridgeVps } from "./bridge-vps";
@@ -71,10 +72,10 @@ export const answerHop = (ev: Envelope | null | undefined): number => (ev && isR
 const clip = (s: string) => (s.length > REPLY_MAX ? `${s.slice(0, REPLY_MAX)}…` : s);
 
 /** 切点 agent.turn.receipt 的 core:turn-receipt: 派活的 Agent (读写 / 桥接 / 只读) 收一条 @, 人与自己不收; 读写 Agent 走 ctx listen, 桥接 Agent 转进它的对话, 只读的在 ctx watch --mention-only 里看得到。 */
-function coreReceipt(x: { grant: CtxGrant; state: ReceiptState; from: TurnReceiptFrom | null; reason: string; reply: string; ms: number; board: string[] }): { to?: string; text: string } {
+function coreReceipt(x: { grant: CtxGrant; state: ReceiptState; from: TurnReceiptFrom | null; reason: string; reply: string; ms: number; board: string[]; segs: number }): { to?: string; text: string } {
   const f = x.from;
   if (!receiptWanted(f) || f.id === `${CTX_MENTION_PREFIX}${x.grant.id}`) return { text: "" };
-  const head = `@${f.name} ${x.grant.name} ${STATE_TEXT[x.state]} · 用时 ${Math.max(1, Math.round(x.ms / MINUTE_MS))} 分`;
+  const head = `@${f.name} ${x.grant.name} ${STATE_TEXT[x.state]} · 用时 ${Math.max(1, Math.round(x.ms / MINUTE_MS))} 分${x.segs ? ` · 共 ${x.segs} 段` : ""}`;
   const tail = x.state === "error" ? (x.reason ? `\n原因: ${x.reason}` : "") : x.reply ? `\n> ${clip(x.reply).replace(/\n/g, "\n> ")}` : "";
   const board = x.board.length ? `\n${BOARD_LINE}: ${x.board.map((t) => `「${t}」`).join("")}` : "";
   return { to: f.id, text: `${head}${tail}${board}` };
@@ -203,7 +204,7 @@ export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, 
     const reason = failWhy;
     const said = state === "done" ? (await turnOutput(core, b, TURN_KEY, receiptProse)) || (await turnOutput(core, b, TURN_KEY)) : "";
     const reply = gate.mark ? `${gate.mark}\n${said}`.trim() : said;
-    const x = { grant: g, channel: room, seq: b.seq, state, from, reason, reply, ms: now - b.at, board };
+    const x = { grant: g, channel: room, seq: b.seq, state, from, reason, reply, ms: now - b.at, board, segs: await turnSegs(core, g, b) };
     const out = await aop.run(core, POINT, x, async (y) => ((await subscribed(core, y.from, y.grant.id, y.channel)) ? { text: "" } : coreReceipt(y)));
     await noteReceiptDue(core, b.gid, b.seq, !!(out.to && out.text), now);
     if (out.to && out.text) await sendReceipt(core, g, ref, room, state, out.to, out.text);

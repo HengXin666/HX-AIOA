@@ -17,7 +17,7 @@ import { CtxStore, type Bridge } from "./store";
 import { bridgeUnsure, syncBridge } from "./bridge-sync";
 import { agentBook, say } from "../prompts/book";
 import { forwardTopic, packetContext, turnTopic } from "../topic/service";
-import { CtxReader } from "./view";
+import { CtxReader, packetPeers, turnPeerLines } from "./view";
 import { triggerFires } from "./trigger-fire";
 import { TURN_KEY, attachedFiles, dropSelfMention, flowMark, ownSessions, postInTurn, titleOf, routeSupplements, supplementText } from "./supplement";
 export { attachedFiles, dropSelfMention, ownSessions } from "./supplement";
@@ -57,7 +57,7 @@ export async function packetOf(rd: CtxReader, ev: Envelope, gap: boolean): Promi
   const d = (list: Awaited<ReturnType<CtxReader["all"]>>) => ctxDisplay(list, rd.names);
   const trigger = d(await rd.all([ev]))[0]!;
   const c = await packetContext(rd.core, rd.grant, ev, room, CTX_CONTEXT_COUNT);
-  return { trigger, chain: d(await chainOf(rd, ev, room)), context: d(await rd.all(c.context)), cursor: ev.seq, ...(gap ? { gap } : {}), ...(c.topic ? { topic: c.topic } : {}), ...(c.repo ? { repo: c.repo } : {}), ...(c.shared ? { shared: c.shared } : {}) };
+  return { trigger, chain: d(await chainOf(rd, ev, room)), context: d(await rd.all(c.context)), cursor: ev.seq, ...(gap ? { gap } : {}), ...(c.topic ? { topic: c.topic } : {}), ...(c.repo ? { repo: c.repo } : {}), ...(c.shared ? { shared: c.shared } : {}), ...(await packetPeers(rd.core, ev, rd.grant.id)) };
 }
 
 // 外接令牌的运行态: 令牌表, 长轮询等待者 (内存), 休眠 WS 按 tag 找; 只有 @ 到 ctx:<id> 的消息才会碰这里
@@ -157,9 +157,9 @@ export class CtxService {
     const u = core.users.get(x.by), name = await botName(core, g, x.channel);
     const { media, marks } = await mediaOf(core.files, x.files ?? []);
     // 结构化 @ (mentions) 里除了它还有别人, 正文原样转 (谁 @ 了谁它要看得到)
-    const others = ((await core.store.bySeq(x.seq))?.mentions ?? []).some((m) => m !== ctxMention(g.id));
+    const ms = (await core.store.bySeq(x.seq))?.mentions ?? [], others = ms.some((m) => m !== ctxMention(g.id));
     const said = dropSelfMention(x.text, name, others);
-    const body = [said, ...marks.filter((m) => !said.includes(m))].join("\n");
+    const body = [said, ...marks.filter((m) => !said.includes(m)), ...(await turnPeerLines(core, { seq: x.seq, room: x.channel, mentions: ms }, g.id))].join("\n"); // 点到的别的 Agent 此刻状态一行事实 (#2350 P3)
     // 范围令牌接了账号: 每群一个对话, 第一次在同一账号下新开 (标题带群名); 否则进接入时的对话。工作区与范围两段只在新开对话 (初始化) 时带, 不铸绑定 (#854): 之后 Agent 随时 hxaioa workspaces 查
     const s = own ? this.store.session(g.id, x.channel) : null;
     // fresh (#819 工作流 "新开对话"): 接了账号时只给账号, 网关新开一个对话做这一回合, 不记成接入的对话

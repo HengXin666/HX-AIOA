@@ -1,7 +1,13 @@
 import { SOURCE_TYPE_USER, USER_SOURCE_PREFIX } from "../index";
 import { messageText, type Envelope } from "./event";
 import type { ChatMeta } from "./chat";
-import { ctxMention, pollAgentView, type CtxAttach, type CtxMsg, type CtxMsgKind } from "./ctx";
+import { ctxMention, pollAgentView, type CtxMsg, type CtxMsgKind } from "./ctx";
+
+// 对外消息的引用, 附件与合并转发摘要 (CtxMsg 的部件)
+export type CtxQuote = { seq: number; from: string; name: string; text: string };
+export type CtxAttach = { type: string; summary: string; handle: string };
+export type CtxBundleItem = { from: string; name: string; text: string };
+export type CtxBundleCard = { count: number; head: CtxBundleItem[]; room?: string };
 
 const KB = 1024;
 const IMAGE_MIME = "image/";

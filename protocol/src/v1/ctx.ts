@@ -13,6 +13,7 @@ import type { CtxQuotaFill, DispatchStats } from "./agent-pick";
 import type { CtxAgentGroup } from "./agent-handoff";
 import { GATEWAY_HOP_LABEL, gatewayHopOf, quotaFailReason } from "./gateway-hop";
 import { TURN_OFFLINE_MS, type TurnState } from "./turn-state";
+import type { CtxAttach, CtxBundleCard, CtxQuote } from "./ctx-msg";
 
 // 外接令牌 (#266): 按账号对外暴露过滤后的聊天上下文; 本地 Agent 与用户触发的云 Agent (#534) 都拿它, 范围 x 权限即项目级权限
 export const CTX_TOKEN_PREFIX = "hxc_";
@@ -151,10 +152,6 @@ export const CTX_REDACT_TEXT = "***";
 
 // 对外的消息形状: 由 Envelope 归一而来, 过滤与渲染都只看它
 export type CtxMsgKind = "text" | "image" | "file" | "card" | "feed" | "mail" | "bundle";
-export type CtxQuote = { seq: number; from: string; name: string; text: string };
-export type CtxAttach = { type: string; summary: string; handle: string };
-export type CtxBundleItem = { from: string; name: string; text: string };
-export type CtxBundleCard = { count: number; head: CtxBundleItem[]; room?: string };
 export type CtxMsg = {
   seq: number;
   ts: number;
@@ -171,6 +168,7 @@ export type CtxMsg = {
   attach?: CtxAttach;
   bundle?: CtxBundleCard;
   mentions?: string[];
+  turn?: import("./ctx-turn").CtxMsgTurn; // 回合卡的回合状态 (#2350 P3), 只经 turnStateOf 判
 };
 
 // 接口: 都在 /api/v1/ctx/, Bearer 外接令牌
@@ -458,7 +456,7 @@ export type CtxSearch = CtxPage & { q?: string };
 // 监听: 游标 = 消息 seq, 只在客户端存; 漏太多给 gap
 export type CtxListenQuery = { cursor?: number; wait?: number; format?: CtxFormat };
 // topic: 触发在议题里时的议题卡 (含关联), context 换成议题内最近的消息; repo: 群关联的 Git 项目 (#830, 切点 agent.context.compose); shared: 群的共享上下文戳 (#2172, 见 shared-context.ts); files: 作用域文件树指纹 (#2263, 见 scoped-files.ts)
-export type CtxTriggerPacket = { trigger: CtxMsg; chain: CtxMsg[]; context: CtxMsg[]; cursor: number; gap?: boolean; topic?: Topic; repo?: string; shared?: { rev: number; sha: string }; files?: import("./scoped-files").CtxFilesStamp };
+export type CtxTriggerPacket = { trigger: CtxMsg; chain: CtxMsg[]; context: CtxMsg[]; cursor: number; gap?: boolean; topic?: Topic; repo?: string; shared?: { rev: number; sha: string }; files?: import("./scoped-files").CtxFilesStamp; peers?: import("./ctx-turn").CtxTurnPeer[] }; // peers: 触发里还点到的别的桥接 Agent 此刻的回合状态 (#2350 P3)
 export type CtxListenIdle = { idle: true; cursor: number; gap?: boolean };
 export type CtxListenResult = CtxTriggerPacket | CtxListenIdle;
 export const isCtxIdle = (r: CtxListenResult): r is CtxListenIdle => "idle" in r && r.idle === true;
