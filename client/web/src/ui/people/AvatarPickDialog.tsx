@@ -1,5 +1,6 @@
 import { type AvatarHolder, type AvatarPack, type AvatarRef, type AvatarShown } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
+import { Checkbox } from "@hx/ui/ui/checkbox";
 import { Check, ImagePlus, Undo2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { putAvatar } from "../../core/account";
@@ -110,10 +111,10 @@ export function AvatarPickDialog({ holder, name, rename, onClose }: { holder: Av
                 {p.items.map((item, i) => {
                   const on = isOn(p, item);
                   return (
-                    <button key={item} type="button" aria-pressed={on} aria-label={`${p.name} #${i + 1}`} disabled={!canEdit} onClick={() => onRef(p, item)} className={`relative grid place-items-center rounded-lg p-1.5 hover:bg-muted disabled:cursor-default ${on ? "bg-accent ring-2 ring-primary" : ""}`}>
+                    <Button key={item} variant="ghost" aria-pressed={on} aria-label={`${p.name} #${i + 1}`} disabled={!canEdit} onClick={() => onRef(p, item)} className={`relative grid h-auto place-items-center rounded-lg p-1.5 disabled:cursor-default disabled:opacity-100 ${on ? "bg-accent ring-2 ring-primary" : ""}`}>
                       <KitAvatar face={shownFace(itemShown(p, item))} name={`${p.name} ${i + 1}`} size="lg" />
                       {on && <Check className="absolute right-0.5 top-0.5 size-3.5 rounded-full bg-primary p-0.5 text-primary-foreground" />}
-                    </button>
+                    </Button>
                   );
                 })}
               </div>
@@ -126,7 +127,7 @@ export function AvatarPickDialog({ holder, name, rename, onClose }: { holder: Av
               </Button>
               {sel && "upload" in sel && (
                 <label className="flex items-center gap-1.5">
-                  <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> 顺手存进 "{s?.packs.find((x) => x.source === "user")?.name ?? MINE_NAME}" 包
+                  <Checkbox checked={keep} onCheckedChange={(c) => setKeep(c === true)} /> 顺手存进 "{s?.packs.find((x) => x.source === "user")?.name ?? MINE_NAME}" 包
                 </label>
               )}
               {(row?.ref || !row) && (

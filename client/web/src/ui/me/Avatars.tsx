@@ -320,9 +320,9 @@ function PackDialog({ s, pack, onClose }: { s: AvatarState; pack: AvatarPack | n
             );
           })}
           {mine && (
-            <button type="button" disabled={busy} onClick={() => void more()} className="flex size-14 items-center justify-center self-start justify-self-center rounded-full border border-dashed border-border text-muted-foreground hover:bg-muted" aria-label="加图">
+            <Button variant="outline" size="icon" disabled={busy} onClick={() => void more()} className="size-14 self-start justify-self-center rounded-full border-dashed text-muted-foreground" aria-label="加图">
               <Plus className="size-4" />
-            </button>
+            </Button>
           )}
         </div>
         <p className="text-xs text-muted-foreground">{mine ? "点 + 选多张, 每张裁成正方形存一份; 删掉在用的图时那些对象回到默认。" : pack.source === "plugin" ? "插件提供的包随插件更新; 停用插件后用它的对象回到默认。" : "内置包随应用发布, 不能改; 想加自己的图请新建头像包。"}</p>
@@ -359,7 +359,6 @@ function PackDialog({ s, pack, onClose }: { s: AvatarState; pack: AvatarPack | n
 // 新建 / 导入: 选几张图或一个 zip (浏览器里解包), 每张裁成正方形, 先看一眼再建包
 function ImportDialog({ mode, onClose, onDone }: { mode: "new" | "zip" | null; onClose: () => void; onDone: (id: string | null) => void }) {
   const add = useAddImages();
-  const zipInput = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   const [items, setItems] = useState<KitPicked[]>([]);
   const [forWho, setForWho] = useState<AvatarPackFor>("any");
@@ -370,8 +369,16 @@ function ImportDialog({ mode, onClose, onDone }: { mode: "new" | "zip" | null; o
     setName("");
     setItems([]);
     setForWho("any");
-    if (mode === "zip") setTimeout(() => zipInput.current?.click(), 0);
+    if (mode === "zip") setTimeout(chooseZip, 0);
   }, [mode]);
+  // 选 zip: 不在页面里放原生文件框, 点时临时造一个 (选完即弃)
+  const chooseZip = () => {
+    const el = document.createElement("input");
+    el.type = "file";
+    el.accept = ".zip,application/zip";
+    el.onchange = () => void fromZip(el.files?.[0]);
+    el.click();
+  };
   const push = (got: KitPicked[]) => setItems((x) => [...x, ...got].slice(0, AVATAR_PACK_ITEMS_MAX));
   const fromZip = async (f: File | undefined) => {
     if (!f) return;
@@ -430,12 +437,11 @@ function ImportDialog({ mode, onClose, onDone }: { mode: "new" | "zip" | null; o
             <Button variant="outline" size="sm" disabled={busy} onClick={() => void add.pick().then(push)}>
               <Upload /> 选图片
             </Button>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => zipInput.current?.click()}>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={chooseZip}>
               <FileArchive /> 选 zip
             </Button>
             <span className="text-xs text-muted-foreground">或把 zip 拖到这里</span>
           </div>
-          <input ref={zipInput} type="file" accept=".zip,application/zip" hidden data-avatar-zip="" onChange={(e) => (void fromZip(e.target.files?.[0]), (e.target.value = ""))} />
         </div>
       </div>
     </KitOverlay>
