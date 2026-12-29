@@ -25,7 +25,7 @@ const ROUTE_ROOM = { action: "push", channels: ["ws"], reason: "测试" } as con
 const proj = (id: string): Project => ({ id, workspace: WS, name: id, access: "workspace", status: "active", createdBy: OWNER_UID, created: 1, ord: 0 });
 type Fake = WebSocket & { frames: Record<string, any>[]; closed?: { code: number; reason: string } };
 
-function setup(hosts: { name: string; base: string }[] = [], server = "hxoad/2.31.16") {
+function setup(hosts: { name: string; base: string }[] = [], server = "hxoad/2.31.16", up = true) {
   const t = chatCore(["u_in", "u_b"]);
   const socks = new Map<string, WebSocket[]>();
   const host = {
@@ -36,7 +36,7 @@ function setup(hosts: { name: string; base: string }[] = [], server = "hxoad/2.3
   };
   const ctx = new CtxService(t.sql, host as never, () => t.core);
   const typed: string[] = [];
-  const hub = { of: () => ({ bases: () => hosts.map((h, i) => ({ id: `c${i}`, name: h.name, base: `${h.base}/` })) }), push: { get: () => ({ ov: 1 }) }, live: { server: () => server } };
+  const hub = { of: () => ({ bases: () => hosts.map((h, i) => ({ id: `c${i}`, name: h.name, base: `${h.base}/` })) }), push: { get: () => ({ ov: 1 }) }, live: { server: () => server, wsUp: () => up } };
   const l2a = { on: () => hosts.length > 0, get: () => hub, publish: () => undefined };
   Object.assign(t.core, { ctx, l2a, config: { settings: async () => ({}) }, presence: { sent() {}, polled() {}, typed: (room: string) => void typed.push(room) } });
   t.core.pipeline.onSaved = (ev) => ctx.onSaved(ev);
@@ -184,11 +184,11 @@ test("直连谁: 颁发人推送登记过的 hxoad, 去掉末尾斜杠, 带缓�
 test("#1923 登录顺带回直连谁: ctx/me?relay=1 带与 /ctx/relay 同一份, 不带照旧不带", async () => { const g = await setup([{ name: "vps", base: "https://hxoa.example" }]).grant(["read", "send"]); assert.equal((await g.get("/me")).body.relay, undefined); const me = (await g.get("/me?relay=1")).body; assert.deepEqual(me.relay, (await g.get("/relay")).body); assert.equal(me.relay.hosts.length, 1); });
 test("#1730 直连谁按副本答不答得了: 没有 read 的给空; 没有 listen 的只给心跳报 ro 版本起的 hxoad, 没心跳当旧", async () => {
   const VPS = [{ name: "vps", base: "https://hxoa.example" }];
-  const relay = async (server: string, perms: string[]) => (await (await setup(VPS, server).grant(perms)).get("/relay")).body;
+  const relay = async (server: string, perms: string[], up = true) => (await (await setup(VPS, server, up).grant(perms)).get("/relay")).body;
   assert.equal((await relay("hxoad/2.31.16", ["send", "listen"])).hosts.length, 0, "没有 read");
   assert.equal((await relay("hxoad/2.31.15", ["read", "send", "dispatch"])).hosts.length, 0, "旧 hxoad 答不了无 listen");
   assert.equal((await relay("hxoad/2.31.15", ["read", "send"])).ttlS, CTX_RELAY_TTL_S, "旧版照常存");
-  assert.deepEqual(await relay("", ["read", "send"]), { hosts: [], ttlS: 600 }, "没收到过心跳: 不给, 缓存期短");
+  assert.deepEqual([await relay("", ["read", "send"]), await relay("", ["read", "send"], false)], [{ hosts: [], ttlS: 600 }, { hosts: [], ttlS: CTX_RELAY_TTL_S }], "没收到过心跳: 不给; 读副本 WS 开着缓存期短, 离线的不缩短 (#23241)");
   assert.equal((await relay("hxoad/2.31.16", ["read", "send", "dispatch"])).hosts.length, 1);
   assert.equal((await relay("hxoad/2.31.15", ["read", "listen"])).hosts.length, 1, "有 listen 的不看版本");
 });

@@ -23,15 +23,15 @@ const POINT = "ctx.relay.hosts";
 // 没收到过心跳 (DO 刚起) 判不了版本时, 让 CLI 早点再问, 不按 CTX_RELAY_TTL_S 存一天空主机
 const RELAY_UNSURE_TTL_S = 600;
 
-/** 颁发人推送已登记总览公钥的 hxoad (同总览直连的主机口径), 带最近心跳报的版本; hxoa 插件没开给空。 */
-function issuerConns(core: Core, g: CtxGrant): (CtxRelayHost & { server: string })[] {
+/** 颁发人推送已登记总览公钥的 hxoad (同总览直连的主机口径), 带最近心跳报的版本与读副本 WS 开没开着; hxoa 插件没开给空。 */
+function issuerConns(core: Core, g: CtxGrant): (CtxRelayHost & { server: string; up: boolean })[] {
   const hub = capOn<HxoaHub>(core, CAP_WORKSPACE_LINK);
   if (!hub) return [];
   return hub
     .of(g.uid)
     .bases()
     .filter((c) => hub.push.get(c.id)?.ov === 1)
-    .map((c) => ({ name: c.name, base: c.base.replace(/\/+$/, ""), server: hub.live.server(c.id) }));
+    .map((c) => ({ name: c.name, base: c.base.replace(/\/+$/, ""), server: hub.live.server(c.id), up: hub.live.wsUp(c.id) }));
 }
 
 /** 副本答不了的不给 (#1730): 没有 read 的令牌一个都不给; 没有 listen 的只给版本认 ro=1 的 (没收到心跳当不认)。 */
@@ -48,10 +48,11 @@ export async function relay(c: CtxReq): Promise<Response> {
   return json(await relayReply(c.core, c.grant));
 }
 
-/** 直连谁 (GET /ctx/relay 与登录时 ctx/me?relay=1 同一份, #1923): 登录本来就问 CF 一次, 顺带回, 新配置档不再单独问一次。 */
+/** 直连谁 (GET /ctx/relay 与登录时 ctx/me?relay=1 同一份, #1923): 登录本来就问 CF 一次, 顺带回, 新配置档不再单独问一次。
+ * 缓存期取短只看读副本 WS 开着却还没心跳的 (Hub 刚醒, 至多一个保活间隔补上); 离线的那台 (WS 没开) 不算, 否则它一直让每把令牌 10 分钟再问一次 (#23241)。 */
 export async function relayReply(core: Core, grant: CtxGrant): Promise<CtxRelayReply> {
   const out = await relayHosts(core, grant);
-  const unsure = grant.perms.includes("read") && issuerConns(core, grant).some((h) => !h.server && !answerable(grant, h.server));
+  const unsure = grant.perms.includes("read") && issuerConns(core, grant).some((h) => h.up && !h.server && !answerable(grant, h.server));
   return { hosts: out.hosts, ttlS: unsure ? RELAY_UNSURE_TTL_S : CTX_RELAY_TTL_S };
 }
 
