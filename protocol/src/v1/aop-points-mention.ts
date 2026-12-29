@@ -156,14 +156,14 @@ export const AOP_POINTS_MENTION = {
     core: "core:card-step (server/src/ctx/grant-points.ts cardUpdate, 协议 cardStep)",
     issue: "#612",
   },
-  // 回合回执 (#1209): 桥接回合落定 (完成或出错) 时给起回合的人发什么; from 是起回合那条的发送者 (认不出为 null), reply 是回合最后一段回复, ms 是派出到落定的时长
-  // core: 派活的 Agent (读写 / 桥接 / 只读) 收一条 @ (Agent 名, 状态, 用时, 最后一段回复或出错原因), 起回合的是人时不发 (#1784, 人看回合卡本身), 自己不收, 回执起的回合不再回执; 插件可改收件人, 改文案或短路不发 (to 为空)
+  // 回合回执 (#1209): 桥接回合落定 (完成或出错) 时给起回合的人发什么; from 是起回合那条的发送者 (认不出为 null), reply 是回合最后一段回复, ms 是派出到落定的时长, segs 是这一回合上游共回了几段 (#2350)
+  // core: 派活的 Agent (读写 / 桥接 / 只读) 收一条 @ (Agent 名, 状态, 用时, 段数, 最后一段回复或出错原因), 起回合的是人时不发 (#1784, 人看回合卡本身), 自己不收, 回执起的回合不再回执; 插件可改收件人, 改文案或短路不发 (to 为空)
   "agent.turn.receipt": {
     run: "server",
     sync: false,
     subject: "issuer",
     subjectAt: "grant.uid", reach: REACH_ROOM,
-    input: { grant: ctx("CtxGrant"), channel: ctx("string"), seq: ctx("number"), state: scalar("'done' | 'error'"), from: ctx("TurnReceiptFrom | null"), reason: scalar("string"), reply: scalar("string"), ms: scalar("number"), board: list("string[]") },
+    input: { grant: ctx("CtxGrant"), channel: ctx("string"), seq: ctx("number"), state: scalar("'done' | 'error'"), from: ctx("TurnReceiptFrom | null"), reason: scalar("string"), reply: scalar("string"), ms: scalar("number"), board: list("string[]"), segs: scalar("number") },
     output: { to: scalar("string?"), text: scalar("string") },
     core: "core:turn-receipt (server/src/ctx/receipt.ts)",
     issue: "#1209",

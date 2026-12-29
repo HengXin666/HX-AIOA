@@ -25,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -51,7 +50,6 @@ import com.hengxin.hxui.Text as KitText
 import com.hengxin.hxui.liuli
 import com.hengxin.hxui.pointerTap
 import com.hengxin.hxui.pressable
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val PREFETCH = 8
@@ -151,12 +149,7 @@ fun otpOf(m: MailItem): String? = m.code ?: m.digest.otp?.code
 private fun LatestOtp(s: MailState) {
     val context = LocalContext.current
     val c = Aioa.colors
-    val now by produceState(System.currentTimeMillis()) {
-        while (true) {
-            delay(OTP_TICK_MS)
-            value = System.currentTimeMillis()
-        }
-    }
+    val now by com.hengxin.aioa.ui.rememberTicking(OTP_TICK_MS) { System.currentTimeMillis() }
     val m = s.items.filter { otpOf(it) != null }.maxByOrNull { it.ts } ?: return
     val code = otpOf(m) ?: return
     val until = m.digest.otp?.expiresAt

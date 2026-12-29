@@ -151,7 +151,7 @@ function targetError(m: Record<string, unknown>): string | null {
 function walk(nodes: readonly ViewNode[], fn: (n: ViewNode) => void): void {
   for (const n of nodes) {
     fn(n);
-    if (n.t === "section") walk(n.nodes, fn);
+    if (n.t === "section" || n.t === "sheet") walk(n.nodes, fn);
     if (n.t === "tabs") for (const p of n.items) walk(p.nodes, fn);
     if (n.t === "list") for (const r of n.rows) if (r.detail) walk(r.detail, fn);
   }

@@ -148,7 +148,7 @@ function switchOver(core: Core, o: CtxGrant, r: CtxReplace, now: number): Promis
   const s = core.ctx.store.grant(r.shadow);
   const hO = hashOf(core, o.id), hS = s && hashOf(core, s.id);
   if (!s || !hO || !hS) return failed(core, o, r, ERR_REPLACE_SHADOW);
-  const { stale: _s, product: _p, ...rest } = o;
+  const { stale: _s, product: _p, told: _t, ...rest } = o;
   const product = r.to.product ?? o.product;
   const next: CtxGrant = { ...rest, target: s.target!, ...(product ? { product } : {}), ...(s.delivered ? { delivered: s.delivered } : {}), ...(s.inits ? { inits: s.inits } : {}), ...(s.anchor ? { anchor: s.anchor } : {}), replace: { ...r, phase: "grace", step: 6, switched: now, deadline: now + REPLACE_GRACE_MS } };
   const hold: CtxGrant = { ...s, target: r.from.target };
@@ -164,7 +164,7 @@ async function undo(core: Core, o: CtxGrant, now: number): Promise<CtxReplaced> 
   const s = r && core.ctx.store.grant(r.shadow);
   const hNew = hashOf(core, o.id), hOld = s && hashOf(core, s.id);
   if (!r || r.phase !== "grace" || now >= r.deadline || !s || !hNew || !hOld) throw conflict(ERR_REPLACE_NO_UNDO);
-  const { product: _p, anchor: _a, inits: _i, ...rest } = o;
+  const { product: _p, anchor: _a, inits: _i, told: _t, ...rest } = o;
   const back: CtxGrant = { ...rest, target: r.from.target, ...(r.from.product ? { product: r.from.product } : {}), ...(r.from.anchor ? { anchor: r.from.anchor } : {}), ...(r.from.inits ? { inits: r.from.inits } : {}), replace: { ...r, phase: "undone", deadline: now } };
   const hold: CtxGrant = { ...s, target: r.to.target };
   swapKeys(core, hold, back, hOld, hNew);

@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, ctxScopeTopic, topicForwardLine, ctxSourceId, TOPIC_COLLECT_MAX, TOPIC_PEOPLE_MAX, defaultPriority, topicApply, topicCardKey, topicCardText, topicEndKey, topicRevert, type Envelope, type EventData, type SourceRef, type Topic, type TopicAnchor, type TopicCandidate, type TopicClose, type TopicCreate, type TopicEdit, type TopicList, type TopicPatch, type TopicPerson, type TopicSaved, type CtxGrant } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, ctxScopeTopic, ctxSourceId, TOPIC_COLLECT_MAX, TOPIC_PEOPLE_MAX, defaultPriority, topicApply, topicCardKey, topicCardText, topicEndKey, topicRevert, type Envelope, type EventData, type SourceRef, type Topic, type TopicAnchor, type TopicCandidate, type TopicClose, type TopicCreate, type TopicEdit, type TopicList, type TopicPatch, type TopicPerson, type TopicSaved, type CtxGrant } from "@hx-aioa/protocol";
 import { isBotSource } from "../bots";
 import { refOf } from "../chat";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_NOT_FOUND } from "../constants";
@@ -191,18 +191,11 @@ export async function packetContext(core: Core, grant: CtxGrant, ev: Envelope, r
   return { ...c, ...stampPart(core, room), ...filesPart(core, room) };
 }
 
-/** 桥接转发的议题段 (#862): 触发在本群议题里时, 同触发包经切点 agent.context.compose 取议题卡与仓库; 群流里为空。 */
-/** 桥接转发的议题段 (#875): 只一行事实 "在议题 #N「标题」里", 不带卡与用法 (桥接只传信息)。 */
 /** 桥接回合在哪个议题 (#1490): 最近一次转发的那条 @ 所在的议题, 群流里为空。 */
 export const turnTopic = async (core: Core, rows: readonly { seq: number; at: number }[]): Promise<{ topic?: number }> => {
   const id = (await core.store.bySeq(rows.reduce((a, r) => (r.at > a.at ? r : a)).seq))?.topic;
   return id ? { topic: id } : {};
 };
-
-export async function forwardTopic(core: Core, seq: number): Promise<string> {
-  const id = (await core.store.bySeq(seq))?.topic;
-  return id ? topicForwardLine(id, core.chats.topics.get(id)?.title) : "";
-}
 
 /** 议题里的一条系统消息 (#881 审计: 结议题时 Agent 删除或回到群里), 以 "议题" 身份发进议题。 */
 export async function topicNote(core: Core, t: Topic, text: string): Promise<void> {
