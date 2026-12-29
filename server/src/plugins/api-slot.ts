@@ -19,7 +19,7 @@ import {
 } from "@hx-aioa/protocol";
 import { CODE_NOT_FOUND, GET } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
-import { ApiFail, etagged, pathParam } from "../http";
+import { ApiFail, bodyHash as hash, etagged, pathParam } from "../http";
 import { acct, effective } from "./allow-common";
 import { clientOfUrl } from "./client";
 import { noteView, viewDiag } from "./view-diag";
@@ -64,12 +64,6 @@ async function one(c: ReqCtx, uid: string, slot: SlotId, m: SlotItem & { view: s
     return { ...m, error: msg };
   }
 }
-
-const hash = (s: string): string => {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(36);
-};
 
 async function getSlot(c: ReqCtx): Promise<Response> {
   const uid = acct(c);
