@@ -7,7 +7,7 @@
 //   node tools/cf-gate.mjs --event            CI 用: 按 GITHUB_EVENT_* 找到 PR, 把结论写成提交状态 cf-gate
 import { readFileSync, readdirSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { botHint, latestTrusted, loginOf, ownerApprovedHead, trustCases } from "./gate-trust.mjs";
+import { latestTrusted, loginOf, trustCases } from "./gate-trust.mjs";
 
 const CONTEXT = "cf-gate";
 export const MARK = "## CF 额度评审";
@@ -148,15 +148,15 @@ function checkEstimate(rows) {
   return errs;
 }
 
-/** 最新一条评审: 段落齐, 估算表齐, 被标出的风险都回应了, 披露评审人, 末行结论通过; approved: 仓主批准了当前提交 (白名单机器人的评审才算)。 */
-export function checkReview(notes, det, approved = false) {
-  const { note, botWaiting } = latestTrusted(notes, MARK, firstLine, { approved });
+/** 最新一条评审 (有写权限的人或白名单机器人贴的, #2328): 段落齐, 估算表齐, 被标出的风险都回应了, 披露评审人, 末行结论通过。 */
+export function checkReview(notes, det) {
+  const note = latestTrusted(notes, MARK, firstLine, { bots: true });
   const where = det.hits
     .map((h) => h.file)
     .slice(0, 3)
     .join(", ");
   const touched = `碰了 CF 计费面 (${where}${det.hits.length > 3 ? " 等" : ""})`;
-  if (!note) return [botWaiting ? `${botHint(MARK)}; ${touched}` : `${touched}, PR 上没有首行为 "${MARK}" 的评论或 review`];
+  if (!note) return [`${touched}, PR 上没有首行为 "${MARK}" 的评论或 review`];
   const secs = sections(note.body);
   const errs = SECTIONS.filter((s) => !secs.get(s)?.length).map((s) => `额度评审缺 "${s}" 或该段为空`);
   if (secs.get(EST_SECTION)?.length) errs.push(...checkEstimate(secs.get(EST_SECTION)));
@@ -170,14 +170,13 @@ export function checkReview(notes, det, approved = false) {
   const verdict = VERDICT.exec(body.filter(Boolean).at(-1) ?? "")?.[1];
   if (!verdict) errs.push(`额度评审最后一行要是 "结论: 通过" 或 "结论: 需改"`);
   else if (verdict !== "通过") errs.push("最新的额度评审结论是需改");
-  if (errs.length && botWaiting) errs.push(botHint(MARK));
   return errs;
 }
 
-/** 纯规则: 输入 PR 的改动文件 (带补丁), PR 上的评论和 review, 仓主是否批准了当前提交。 */
-export function evaluate({ files, prNotes, approved = false }) {
+/** 纯规则: 输入 PR 的改动文件 (带补丁), PR 上的评论和 review。 */
+export function evaluate({ files, prNotes }) {
   const det = detect(files);
-  const problems = [...det.blocks, ...(det.triggered ? checkReview(prNotes, det, approved) : [])];
+  const problems = [...det.blocks, ...(det.triggered ? checkReview(prNotes, det) : [])];
   return { ok: problems.length === 0, ...det, problems };
 }
 
@@ -212,8 +211,7 @@ async function judge(number) {
   const comments = await all(`/repos/${REPO}/issues/${number}/comments`);
   const reviews = await all(`/repos/${REPO}/pulls/${number}/reviews`);
   const prNotes = [...comments.map((c) => note(c, c.updated_at)), ...reviews.map((r) => note(r, r.submitted_at))];
-  const approved = ownerApprovedHead(reviews, pr.head?.sha);
-  return { pr, verdict: evaluate({ files, prNotes, approved }) };
+  return { pr, verdict: evaluate({ files, prNotes }) };
 }
 
 function report(label, { ok, triggered, hits, flags, problems }) {
@@ -324,17 +322,13 @@ function selfTest() {
   expect("总览里加 Hub 请求: 硬拦, 合格评审也不放", evaluate({ files: ov, prNotes: [ok(sampleReview({ flags: "- `interval-poll` `fetch`: 无" }))] }).problems.some((p) => p.startsWith("overview-hub-call: client/web/src/ui/overview/BotBoard.tsx:")), true);
   expect("总览换令牌那一行不拦", forbidden(fixture("overview-token-ok.diff")), []);
 
-  // 白名单机器人的评审 (#2328): 仓主对当前提交 Approve 才算; approved 由 gate-trust 的 ownerApprovedHead 算出
-  const head = "h2";
-  const approvedBy = (state, sha = head, association = "OWNER") => ownerApprovedHead([{ state, commit_id: sha, author_association: association, submitted_at: at(3), user: { login: "HengXin666" } }], head);
-  const botNote = (login = "lolisuperagent[bot]") => ({ ...ok(sampleReview({ flags: flags701 }), "CONTRIBUTOR"), login });
-  const judgeBot = (approved, n = botNote()) => evaluate({ files: files701, prNotes: [n], approved }).problems;
-  expect("机器人评审 + 仓主批准当前提交: 通过", judgeBot(approvedBy("APPROVED")), []);
-  expect("机器人评审没批准: 拦下并提示", judgeBot(false), [`${botHint(MARK)}; 碰了 CF 计费面 (server/src/hxoa/mapping.ts)`]);
-  expect("机器人评审, 批准的是旧提交: 拦下", judgeBot(approvedBy("APPROVED", "h1")).length, 1);
-  expect("机器人评审, 批准者不是仓主: 拦下", judgeBot(approvedBy("APPROVED", head, "COLLABORATOR")).length, 1);
-  expect("非白名单机器人评审 + 仓主批准: 拦下", judgeBot(true, botNote("other-agent[bot]")).length, 1);
-  expect("机器人评审结论需改, 批准了也拦", evaluate({ files: files701, prNotes: [{ ...botNote(), body: sampleReview({ flags: flags701, verdict: "需改" }) }], approved: true }).problems, ["最新的额度评审结论是需改"]);
+  // 白名单机器人的评审 (#2328, 2026-12-30 定 B): 不等仓主 Approve, 内容合格即过, 不合格照样拦
+  const botNote = (login = "lolisuperagent[bot]", body = sampleReview({ flags: flags701 })) => ({ ...ok(body, "CONTRIBUTOR"), login });
+  expect("白名单机器人合格评审: 通过", judge([botNote()]), []);
+  expect("非白名单机器人评审: 拦下", judge([botNote("other-agent[bot]")]).length, 1);
+  expect("白名单机器人评审结论需改: 拦下", judge([botNote(undefined, sampleReview({ flags: flags701, verdict: "需改" }))]), ["最新的额度评审结论是需改"]);
+  expect("白名单机器人评审缺段: 拦下", judge([botNote(undefined, sampleReview({ flags: flags701 }).replace("- 每次唤醒读 2 行 × 1 万次唤醒\n", ""))]).length, 1);
+  expect("仓主旧评审不合格, 机器人新评审合格: 通过", judge([ok(`${MARK}\n结论: 通过`), { ...botNote(), at: at(2) }]), []);
   const trust = trustCases();
   expect(`gate-trust 纯函数 ${trust.total} 条`, trust.failed, []);
 
