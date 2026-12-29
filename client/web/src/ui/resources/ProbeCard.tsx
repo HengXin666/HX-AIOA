@@ -26,9 +26,8 @@ import { resources } from "../../core/resources";
 import { shortTime } from "../ChatList";
 import { KIT_DOT, TONE } from "../kit";
 import { NavLink } from "../../app/nav-link";
-import { hostFace, usageTone } from "./host-model";
+import { hostFace, usageTone, type HostFace } from "./host-model";
 import { AlertChip, ProbeChip } from "./host-parts";
-import { edgeOf } from "./HostRow";
 
 const PCT = 100;
 const GIB = 1024 ** 3;
@@ -308,3 +307,7 @@ function Stat({
     </div>
   );
 }
+
+/** 左边一道色线: 有红色告警红, 只有黄色告警黄 */
+const edgeOf = (face: HostFace): string | undefined =>
+  face.alerts.length ? KIT_DOT[face.alerts.some((a) => a.tone === "danger") ? "danger" : "warning"] : undefined;

@@ -92,6 +92,7 @@ data class HostBrief(
     val arch: String? = null,
     val pv: Int? = null,
     val reported: Boolean = hostname != null || ip != null || os != null || arch != null || pv != null,
+    val bootAt: Long? = null,
 )
 
 /** 探针版本: 最新写 "v18", 旧版写 "v13 可更新", 还不报版本的早期探针写 "旧版探针", 还没报过主机信息写 "-" */
@@ -178,11 +179,13 @@ fun hostSummary(rows: List<WallRow>): HostSum {
 enum class HostFilter(val label: String) { ALERT("告警"), OFFLINE("离线"), OLD("旧版") }
 
 /** 排序; short 是分段里的字 (手机宽度), label 同 Web SORT_LABEL */
-enum class HostSort(val short: String, val label: String) {
-    DEFAULT("默认", "默认排序"), CPU("CPU", "CPU 从高到低"), MEM("内存", "内存从高到低"), DISK("磁盘", "磁盘从高到低"), NAME("名字", "名字 A → Z"),
+/** 排序项 (#34257 按 dstatus 首页图, 与 Web HOST_SORTS 同序同名): 图里没数据的 (开机以来流量 / 到期 / 延迟 / 丢包率 / 剩余流量 / 今日流量) 不做 */
+enum class HostSort(val label: String) {
+    DEFAULT("默认排序"), NAME("名称"), UPTIME("在线时间"), CPU("CPU使用率"), MEM("内存使用率"), DISK("硬盘使用率"), RX("下载速度"), TX("上传速度"),
 }
 
-data class WallQuery(val filter: HostFilter? = null, val sort: HostSort = HostSort.DEFAULT, val q: String = "")
+/** asc: 从低到高 (默认从高到低; 名称默认 A → Z) */
+data class WallQuery(val filter: HostFilter? = null, val sort: HostSort = HostSort.DEFAULT, val q: String = "", val asc: Boolean = false)
 
 fun matchFilter(f: HostFace, filter: HostFilter?): Boolean = when (filter) {
     HostFilter.ALERT -> f.alerts.isNotEmpty()
@@ -201,23 +204,27 @@ fun matchQuery(b: HostBrief, q: String): Boolean {
     return words.all { hay.contains(it) }
 }
 
-private fun sortVal(v: HostVals, s: HostSort): Double? = when (s) {
-    HostSort.CPU -> v.cpu
-    HostSort.MEM -> v.mem
-    HostSort.DISK -> v.disk
+private fun sortVal(r: WallRow, s: HostSort): Double? = when (s) {
+    HostSort.CPU -> r.vals.cpu
+    HostSort.MEM -> r.vals.mem
+    HostSort.DISK -> r.vals.disk
+    HostSort.RX -> r.vals.rx
+    HostSort.TX -> r.vals.tx
+    HostSort.UPTIME -> r.brief.bootAt?.let { -it.toDouble() }
     else -> null
 }
 
-/** 按读数排序: 在线的在前 (离线的读数是旧快照), 同组按读数从高到低, 没读数的排最后; 名字按字母; 默认保持传入顺序 */
-fun sortHosts(rows: List<WallRow>, sort: HostSort): List<WallRow> = when (sort) {
+/** 排序: 在线的总在前 (离线的读数是旧快照), 同组按所选项从高到低 (asc 反过来), 没读数的排最后; 名称 A → Z (asc 反过来); 默认保持传入顺序 */
+fun sortHosts(rows: List<WallRow>, sort: HostSort, asc: Boolean = false): List<WallRow> = when (sort) {
     HostSort.DEFAULT -> rows.toList()
-    HostSort.NAME -> rows.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.brief.subject })
+    HostSort.NAME -> rows.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it: WallRow -> it.brief.subject }.let { if (asc) it.reversed() else it })
     else -> rows.sortedWith { a, b ->
         if (a.online != b.online) return@sortedWith if (a.online) -1 else 1
-        val x = sortVal(a.vals, sort)
-        val y = sortVal(b.vals, sort)
+        val x = sortVal(a, sort)
+        val y = sortVal(b, sort)
         when {
             x == null || y == null -> if (x == y) 0 else if (x == null) 1 else -1
+            asc -> x.compareTo(y)
             else -> y.compareTo(x)
         }
     }
@@ -225,7 +232,35 @@ fun sortHosts(rows: List<WallRow>, sort: HostSort): List<WallRow> = when (sort) 
 
 /** 墙上要画的主机: 先搜索再筛选再排序 */
 fun wallView(rows: List<WallRow>, w: WallQuery): List<WallRow> =
-    sortHosts(rows.filter { matchQuery(it.brief, w.q) && matchFilter(it.face, w.filter) }, w.sort)
+    sortHosts(rows.filter { matchQuery(it.brief, w.q) && matchFilter(it.face, w.filter) }, w.sort, w.asc)
+
+/** IP 是 v4 还是 v6 (卡头的 IPv4 / IPv6 标, 同 Web ipFamily); 没报 IP 时 null */
+fun ipFamily(ip: String?): String? = when {
+    ip.isNullOrEmpty() -> null
+    ip.contains(':') -> "IPv6"
+    else -> "IPv4"
+}
+
+/** 网速 KB/s -> (读数, 单位), dstatus 卡片的 Mbps 写法 (同 Web mbpsOf): 不到 1 Mbps 写 Kbps */
+fun mbpsOf(kbps: Double?): Pair<String, String> {
+    if (kbps == null) return HOST_DASH to ""
+    val kbit = kbps * KIB * 8 / 1000
+    return if (kbit >= 1000) String.format(Locale.US, "%.2f", kbit / 1000) to "Mbps" else String.format(Locale.US, if (kbit >= 100) "%.0f" else "%.1f", kbit) to "Kbps"
+}
+
+/** 负载占核数的百分比 (负载格的细条, 同 Web loadPct) */
+fun loadPct(load: Double?, cores: Int?): Double? = if (load == null || cores == null || cores <= 0) null else min(100.0, load * 100 / cores)
+
+/** 卡脚的已运行 (同 Web upShort): 满一天 "51天", 不满 "3小时" / "12分"; 没开机时间 "-" */
+fun upShort(bootAt: Long?, now: Long): String {
+    if (bootAt == null) return HOST_DASH
+    val m = max(0L, (now - bootAt) / MIN_MS)
+    return when {
+        m >= DAY_MIN -> "${m / DAY_MIN}天"
+        m >= HOUR_MIN -> "${m / HOUR_MIN}小时"
+        else -> "${m}分"
+    }
+}
 
 /** 字节 -> "12.3 GB" 这样的一位小数 */
 fun bytesOf(n: Double): String {

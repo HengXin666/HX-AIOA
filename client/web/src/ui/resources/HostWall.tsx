@@ -2,11 +2,10 @@ import type { HostCard } from "@hx-aioa/protocol";
 import type { MouseEvent, ReactNode } from "react";
 import type { HostLook } from "../../core/appearance";
 import { HOST_POINT, type HostVals } from "./host-model";
-import { HostRow } from "./HostRow";
-import { HostTable } from "./HostTable";
-import { ProbeCard } from "./ProbeCard";
+import { HostLine } from "./HostLine";
+import { HostTile } from "./HostTile";
 
-// 主机墙按外观 → 主机墙样式 排: 行 (默认) / 卡片 / 表格 (切点 ui.res.hosts.look); 主机页与外观页的预览共用这一份
+// 主机墙 (#34257 按 dstatus 首页图重写, 切点 ui.res.hosts.look): 卡片网格 (默认, 一格至少 270px, 1440 宽四列) / 列表 (一台一行); 主机页与外观页的预览共用这一份
 export type WallProps = {
   look: HostLook;
   list: HostCard[];
@@ -18,22 +17,15 @@ export type WallProps = {
 };
 
 export function HostWall({ look, list, isOnline, valuesOf, hrefOf, onMenu, cardExtra }: WallProps) {
-  if (look === "table") return <HostTable list={list} isOnline={isOnline} valuesOf={valuesOf} hrefOf={hrefOf} onMenu={onMenu} />;
-  // 行: 容器宽到 1572 (两列各 780 + 间距) 才排两列, 窄于它一台一整行
-  if (look === "rows")
-    return (
-      <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(780px,1fr))]" data-point={HOST_POINT.look} data-host-look={look}>
-        {list.map((h) => (
-          <HostRow key={h.subject} h={h} online={isOnline(h)} v={valuesOf(h)} href={hrefOf?.(h)} onMenu={onMenu?.(h)} />
-        ))}
-      </div>
-    );
+  const Item = look === "list" ? HostLine : HostTile;
   return (
-    <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(340px,1fr))]" data-point={HOST_POINT.look} data-host-look={look}>
+    <div
+      className={look === "list" ? "flex min-w-0 flex-col gap-2.5" : "grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(270px,1fr))]"}
+      data-point={HOST_POINT.look}
+      data-host-look={look}
+    >
       {list.map((h) => (
-        <div key={h.subject} className="contents" data-point={HOST_POINT.card} onContextMenu={onMenu?.(h)}>
-          <ProbeCard h={h} online={isOnline(h)} href={hrefOf?.(h)} extra={cardExtra?.(h)} />
-        </div>
+        <Item key={h.subject} h={h} online={isOnline(h)} v={valuesOf(h)} href={hrefOf?.(h)} onMenu={onMenu?.(h)} extra={cardExtra?.(h)} />
       ))}
     </div>
   );

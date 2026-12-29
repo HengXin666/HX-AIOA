@@ -26,7 +26,7 @@ const DEFAULT = "default";
 // 消息行排法: QQ 左右气泡是默认 (#803), 时间线 (Multica: 头像 + 名字与时间一行, 正文不套气泡) 可选
 const CHAT_LOOK_TEXT: Record<ChatLook, string> = { qq: "QQ 气泡", multica: "时间线" };
 // 主机墙排法 (#34257): 行 (哪吒式) 是默认, 卡片 (原探针卡), 表格 (Beszel 式)
-const HOST_LOOK_TEXT: Record<HostLook, string> = { rows: "行 (推荐)", card: "卡片", table: "表格" };
+const HOST_LOOK_TEXT: Record<HostLook, string> = { card: "卡片 (推荐)", list: "列表" };
 
 function Choice({ value, set, items }: { value: string; set: (v: string) => void; items: { value: string; label: ReactNode }[] }) {
   return (

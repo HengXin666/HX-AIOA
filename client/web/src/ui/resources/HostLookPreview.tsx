@@ -5,8 +5,8 @@ import { HOST_SAMPLES, valsOf } from "./host-parts";
 import { HostWall } from "./HostWall";
 
 // 外观 → 主机墙样式 的实时预览: 用两台示例主机 (一台正常, 一台磁盘吃紧) 按主机页的宽度原样画选中的排法, 再整体缩到设置栏宽; 只看不点 (切点 ui.res.hosts.look)
-// 每种排法按这个宽度画 (行一列, 卡片两列, 表格整表), 设置栏比它窄时等比缩小
-const NATURAL: Record<HostLook, number> = { rows: 800, card: 720, table: 960 };
+// 每种排法按这个宽度画 (卡片两列, 列表一行), 设置栏比它窄时等比缩小
+const NATURAL: Record<HostLook, number> = { card: 600, list: 1100 };
 
 export function HostLookPreview({ look }: { look: HostLook }) {
   const box = useRef<HTMLDivElement>(null);

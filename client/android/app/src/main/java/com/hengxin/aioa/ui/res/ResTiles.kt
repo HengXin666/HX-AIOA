@@ -88,12 +88,13 @@ internal fun PinnedRow(tools: List<PinTool>, onOpen: (PinTool) -> Unit, onUnpin:
 internal fun hostBrief(h: HostCard) = HostBrief(
     h.subject, h.hostname, h.ip, h.os, h.arch, h.pv,
     reported = listOf(h.hostname, h.ip, h.os, h.arch, h.cores, h.memTotal, h.diskTotal, h.bootAt, h.pv).any { it != null },
+    bootAt = h.bootAt,
 )
 
 internal fun wallRow(state: MetricsState, h: HostCard) = WallRow(hostBrief(h), h.online, HostVals.of(hostValues(state, h)))
 
 /**
- * 主机墙 (#167 探针样式 v3, 与 Web HostSummary + 主机墙同口径): 顶部总览数字 (点了按它筛) + 筛选 全部 / 告警 / 离线 / 旧版, 搜索, 排序 默认 / CPU / 内存 / 磁盘 / 名字,
+ * 主机墙 (#34257 按 dstatus 首页图重写, 与 Web HostBoard + HostSortBar + HostTile 同口径): 节点情况 / 网络情况, 筛选 全部 / 告警 / 离线 / 旧版, 排序条 (方向 + 搜索 + 排序项),
  * 下面是砖 (告警标点某一项打开详情并定位那张走势); 画法在 app/src/pages 的 HostWallView.kt, 这里只接状态。筛选与排序随页面状态保存, 不进网络。
  */
 @Composable
@@ -101,17 +102,27 @@ internal fun HostWall(state: MetricsState, hosts: List<HostCard>, menu: (HostCar
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf(HostSort.DEFAULT.name) }
     var q by rememberSaveable { mutableStateOf("") }
-    val query = WallQuery(filter?.let { f -> HostFilter.entries.firstOrNull { it.name == f } }, HostSort.entries.firstOrNull { it.name == sort } ?: HostSort.DEFAULT, q)
+    var asc by rememberSaveable { mutableStateOf(false) }
+    val query = WallQuery(filter?.let { f -> HostFilter.entries.firstOrNull { it.name == f } }, HostSort.entries.firstOrNull { it.name == sort } ?: HostSort.DEFAULT, q, asc)
     val rows = hosts.map { wallRow(state, it) }
     val shown = wallView(rows, query)
     val byId = hosts.associateBy { it.subject }
-    HostWallTop(hostSummary(rows), query, shown.size, { w -> filter = w.filter?.name; sort = w.sort.name; q = w.q })
+    HostWallTop(hostSummary(rows), query, shown.size, { w -> filter = w.filter?.name; sort = w.sort.name; q = w.q; asc = w.asc }, topRx = hostTop(rows) { it.rx }, topTx = hostTop(rows) { it.tx })
     if (shown.isEmpty()) KitQuiet("没有符合的主机", icon = "server")
     else HostTileGrid(
-        shown.map { r -> HostTileData(r.brief.subject, hostLabel(r.brief.hostname, r.brief.subject), r.online, byId[r.brief.subject]?.seen ?: 0L, r.vals, r.face) },
+        shown.map { r -> tileOf(r, byId[r.brief.subject]) },
         System.currentTimeMillis(), { s -> byId[s]?.let(menu).orEmpty() }, open,
     )
 }
+
+/** 在线主机里某一项最大的那台 (网络情况底行) */
+internal fun hostTop(rows: List<WallRow>, f: (HostVals) -> Double?): HostTop? =
+    rows.filter { it.online }.mapNotNull { r -> f(r.vals)?.let { HostTop(r.brief.subject, it) } }.maxByOrNull { it.kbps }
+
+internal fun tileOf(r: WallRow, h: HostCard?) = HostTileData(
+    r.brief.subject, hostLabel(r.brief.hostname, r.brief.subject), r.online, h?.seen ?: 0L, r.vals, r.face,
+    ip = h?.ip, os = h?.os, cores = h?.cores, bootAt = h?.bootAt, avail = h?.avail, beats = h?.beats,
+)
 
 /** 旧版探针 (不发主机卡片) 一行一台, 只有 CPU。 */
 @Composable

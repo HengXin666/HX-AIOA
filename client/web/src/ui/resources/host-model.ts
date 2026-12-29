@@ -81,13 +81,12 @@ export function beatsOf(beats: string | undefined, avail?: number): { cells: Bea
   return { cells, count, up: avail ?? (known ? (count.up * PCT) / known : undefined) };
 }
 
-// 主机墙 (#167, 探针样式: 行 / 卡片 / 表格三种排法共用一套状态语言) 与主机详情的界面切点; 插件与内部源码按这些 id 包皮
+// 主机墙 (#167; #34257 按 dstatus 首页图重写: 卡片 / 列表两种排法共用一套状态语言) 与主机详情的界面切点; 插件与内部源码按这些 id 包皮
 export const HOST_POINT = {
   summary: "ui.res.hosts.summary",
   filter: "ui.res.hosts.filter",
   row: "ui.res.hosts.row",
   card: "ui.res.hosts.card",
-  table: "ui.res.hosts.table",
   look: "ui.res.hosts.look",
   alert: "ui.res.hosts.alert",
   status: "ui.res.hosts.status",
@@ -182,10 +181,12 @@ export function hostSummary(list: readonly HostCard[], isOnline: (h: HostCard) =
 export const HOST_FILTERS = ["alert", "offline", "old"] as const;
 export type HostFilter = (typeof HOST_FILTERS)[number];
 export const FILTER_LABEL: Record<HostFilter, string> = { alert: "告警", offline: "离线", old: "旧版" };
-export const HOST_SORTS = ["default", "cpu", "mem", "disk", "name"] as const;
+// 排序 (#34257 按 dstatus 首页图): 图里的排序项只留我们有数据的; 开机以来流量 / 到期 / 延迟 / 丢包率 / 剩余流量 / 今日流量 探针没报, 不做
+export const HOST_SORTS = ["default", "name", "uptime", "cpu", "mem", "disk", "rx", "tx"] as const;
 export type HostSort = (typeof HOST_SORTS)[number];
-export const SORT_LABEL: Record<HostSort, string> = { default: "默认排序", cpu: "CPU 从高到低", mem: "内存从高到低", disk: "磁盘从高到低", name: "名字 A → Z" };
-export type WallQuery = { filter: HostFilter | null; sort: HostSort; q: string };
+export const SORT_LABEL: Record<HostSort, string> = { default: "默认排序", name: "名称", uptime: "在线时间", cpu: "CPU使用率", mem: "内存使用率", disk: "硬盘使用率", rx: "下载速度", tx: "上传速度" };
+export type SortDir = "desc" | "asc";
+export type WallQuery = { filter: HostFilter | null; sort: HostSort; dir: SortDir; q: string };
 
 export function matchFilter(f: HostFace, filter: HostFilter | null): boolean {
   if (filter === "alert") return f.alerts.length > 0;
@@ -202,16 +203,18 @@ export function matchQuery(h: HostCard, q: string): boolean {
   return words.every((w) => hay.includes(w));
 }
 
-/** 按读数排序: 在线的在前 (离线的读数是旧快照), 同组按读数从高到低, 没读数的排最后; 名字按字母; 默认保持传入顺序 */
-export function sortHosts<T extends { h: HostCard; on: boolean; v: HostVals }>(rows: readonly T[], sort: HostSort): T[] {
+/** 排序: 在线的总在前 (离线的读数是旧快照), 同组按所选项 (默认从高到低, asc 反过来), 没读数的排最后; 名字默认 A → Z; 默认保持传入顺序 */
+export function sortHosts<T extends { h: HostCard; on: boolean; v: HostVals }>(rows: readonly T[], sort: HostSort, dir: SortDir = "desc"): T[] {
   if (sort === "default") return [...rows];
-  if (sort === "name") return [...rows].sort((a, b) => a.h.subject.localeCompare(b.h.subject));
+  const sign = dir === "asc" ? -1 : 1;
+  if (sort === "name") return [...rows].sort((a, b) => sign * a.h.subject.localeCompare(b.h.subject));
+  const key = (r: T): number | undefined => (sort === "uptime" ? (r.h.info.bootAt === undefined ? undefined : -r.h.info.bootAt) : r.v[sort]);
   return [...rows].sort((a, b) => {
     if (a.on !== b.on) return Number(b.on) - Number(a.on);
-    const x = a.v[sort];
-    const y = b.v[sort];
+    const x = key(a);
+    const y = key(b);
     if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1;
-    return y - x;
+    return sign * (y - x);
   });
 }
 
@@ -225,7 +228,7 @@ export function wallView(list: readonly HostCard[], isOnline: (h: HostCard) => b
       return { h, on, v, face: hostFace(h, on, v) };
     })
     .filter((r) => matchFilter(r.face, w.filter));
-  return sortHosts(rows, w.sort).map((r) => r.h);
+  return sortHosts(rows, w.sort, w.dir).map((r) => r.h);
 }
 
 // 主机详情的走势: 探针在 watch 时把最近 1440 个一分钟点一次推来 (history), 之后每几秒追加实时点; 这里只切这一份缓冲, 不另取数据
@@ -269,6 +272,22 @@ export function spanOf(ts: readonly number[], values: readonly number[]): number
     }
   return lo === undefined || hi === undefined ? 0 : hi - lo;
 }
+
+/** IP 是 v4 还是 v6 (卡头的 IPv4 / IPv6 标); 没报 IP 不画 */
+export const ipFamily = (ip?: string): "IPv4" | "IPv6" | null => (!ip ? null : ip.includes(":") ? "IPv6" : "IPv4");
+
+/** 网速 KB/s -> Mbps (dstatus 卡片的写法): 不到 1 Mbps 写 Kbps; 没值给 "-" */
+export function mbpsOf(kbps?: number): { num: string; unit: string } {
+  if (kbps === undefined) return { num: DASH, unit: "" };
+  const bits = (kbps * KIB * 8) / 1000;
+  return bits >= 1000 ? { num: (bits / 1000).toFixed(2), unit: "Mbps" } : { num: bits.toFixed(bits >= 100 ? 0 : 1), unit: "Kbps" };
+}
+
+/** 负载占核数的百分比 (负载格的细条); 没核数或没负载时没有 */
+export const loadPct = (load?: number, cores?: number): number | undefined => (load === undefined || !cores ? undefined : Math.min(PCT, (load * PCT) / cores));
+
+/** 已运行整天数 (卡脚 "在线 N天"); 没开机时间时没有 */
+export const upDays = (bootAt?: number, now = Date.now()): number | undefined => (bootAt === undefined ? undefined : Math.max(0, Math.floor((now - bootAt) / 86_400_000)));
 
 // 探针协议里没有的读数: 页面写一行 "探针没报", 不拿别的数凑
 export const UNREPORTED = ["累计流量", "swap", "多磁盘", "load5 / load15"] as const;

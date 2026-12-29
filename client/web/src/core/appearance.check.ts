@@ -45,9 +45,10 @@ ok(turnLayoutPref(APPEARANCE_DEFAULT) === "latest", "没选过是 顶到最新 (
 ok(chatInfoLookOf(APPEARANCE_DEFAULT) === "card", "群聊信息没选过是 卡片 (推荐, #25810)");
 ok(parseAppearance({ chatInfo: "full" }).chatInfo === "full" && parseAppearance({ chatInfo: "now" }).chatInfo === null, "群聊信息只认 card / compact / full, 旧画法 now 不进设置");
 
-ok(hostLookOf(APPEARANCE_DEFAULT) === "rows", "主机墙默认一台一行 (#34257)");
+ok(hostLookOf(APPEARANCE_DEFAULT) === "card", "主机墙默认卡片网格 (#34257 dstatus 式)");
 ok(parseAppearance({ hosts: "grid" }).hosts === null, "认不出的主机墙样式按默认");
-ok(hostLookOf(parseAppearance({ hosts: "card" })) === "card" && parseAppearance({ hosts: "table" }).hosts === "table", "主机墙样式读回");
-ok(themeVars(undefined, true, { ...APPEARANCE_DEFAULT, hosts: "table" }).size === 0, "主机墙样式不写主题变量");
+ok(hostLookOf(parseAppearance({ hosts: "list" })) === "list" && hostLookOf(parseAppearance({})) === "card", "主机墙样式读回, 默认卡片");
+ok(parseAppearance({ hosts: "table" }).hosts === "list" && parseAppearance({ hosts: "rows" }).hosts === "list", "旧版的行 / 表格读成列表");
+ok(themeVars(undefined, true, { ...APPEARANCE_DEFAULT, hosts: "list" }).size === 0, "主机墙样式不写主题变量");
 
 console.log(`appearance.check 通过 ${n} 项`);

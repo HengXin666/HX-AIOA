@@ -5,10 +5,11 @@ import { APPEARANCE, THEME_VARS } from "./theme.gen";
 export const CHAT_LOOKS = ["qq", "multica"] as const;
 export type ChatLook = (typeof CHAT_LOOKS)[number];
 export const CHAT_LOOK_DEFAULT: ChatLook = "qq";
-/** 主机墙的排法 (#34257, 与安卓 AppearancePrefs.hosts 同名同值): rows = 一台一行 (哪吒式, 默认), card = 探针卡, table = 可排序表格 (Beszel 式)。 */
-export const HOST_LOOKS = ["rows", "card", "table"] as const;
+/** 主机墙的排法 (#34257 按 dstatus 首页图重写, 与安卓 AppearancePrefs.hosts 同名同值): card = 卡片网格 (默认), list = 一台一行; 旧版存下的 rows / table 读成 list。 */
+export const HOST_LOOKS = ["card", "list"] as const;
 export type HostLook = (typeof HOST_LOOKS)[number];
-export const HOST_LOOK_DEFAULT: HostLook = "rows";
+export const HOST_LOOK_DEFAULT: HostLook = "card";
+const LEGACY_HOST_LOOK: Record<string, HostLook> = { rows: "list", table: "list" };
 
 /** 群聊信息版式 (#25810, 外观 → 群聊信息): 群头 / 议题卡 / Agent 状态条; card 卡片 (推荐, 默认) / compact 紧凑 / full 完整。 */
 export const CHAT_INFO_LOOKS = ["card", "compact", "full"] as const;
@@ -47,7 +48,7 @@ export function parseAppearance(raw: unknown): Appearance {
     extLinkCard: o.extLinkCard === false ? false : null,
     extLinkSite: o.extLinkSite === false ? false : null,
     chatInfo: CHAT_INFO_LOOKS.includes(o.chatInfo as ChatInfoLook) ? (o.chatInfo as ChatInfoLook) : null,
-    hosts: HOST_LOOKS.includes(o.hosts as HostLook) ? (o.hosts as HostLook) : null,
+    hosts: HOST_LOOKS.includes(o.hosts as HostLook) ? (o.hosts as HostLook) : (LEGACY_HOST_LOOK[String(o.hosts)] ?? null),
   };
 }
 

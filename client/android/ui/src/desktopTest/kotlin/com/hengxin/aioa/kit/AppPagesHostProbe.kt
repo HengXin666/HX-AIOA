@@ -28,6 +28,7 @@ import com.hengxin.aioa.ui.res.HostOfflineCard
 import com.hengxin.aioa.ui.res.HostStatusBar
 import com.hengxin.aioa.ui.res.HostTileData
 import com.hengxin.aioa.ui.res.HostTileGrid
+import com.hengxin.aioa.ui.res.HostTop
 import com.hengxin.aioa.ui.res.HostTrendBlock
 import com.hengxin.aioa.ui.res.HostUpgradeBar
 import com.hengxin.aioa.ui.res.HostWallTop
@@ -99,15 +100,19 @@ internal fun probeBuffer(subject: String): HostBuffer {
 
 /** 资源站主机区: 区标题 + 墙顶 (总览, 筛选, 搜索, 排序) + 砖 (带告警标)。 */
 @Composable
-fun HostWallShot(start: WallQuery = WallQuery()) {
+fun HostWallShot(start: WallQuery = WallQuery(), cardsOnly: Boolean = false) {
     var q by remember { mutableStateOf(start) }
     val rows = PROBE_HOSTS.map { WallRow(it.brief, it.online, it.vals) }
     val shown = wallView(rows, q)
     PageFrame("资源", {}) {
         SectionTitle("主机 · ${rows.size} 台", action = "添加", top = SECTION_FIRST)
-        HostWallTop(hostSummary(rows), q, shown.size, { q = it })
+        fun top(f: (HostVals) -> Double?) = rows.filter { it.online }.mapNotNull { r -> f(r.vals)?.let { HostTop(r.brief.subject, it) } }.maxByOrNull { it.kbps }
+        if (!cardsOnly) HostWallTop(hostSummary(rows), q, shown.size, { q = it }, topRx = top { it.rx }, topTx = top { it.tx })
         HostTileGrid(
-            shown.map { r -> HostTileData(r.brief.subject, (r.brief.hostname ?: r.brief.subject).uppercase(), r.online, host(r.brief.subject).seen, r.vals, r.face) },
+            shown.map { r ->
+                val h = host(r.brief.subject)
+                HostTileData(r.brief.subject, r.brief.hostname ?: r.brief.subject, r.online, h.seen, r.vals, r.face, r.brief.ip, r.brief.os, h.cores, h.bootAt, h.avail, h.beats)
+            },
             NOW, { emptyList() }, { _, _ -> },
         )
     }
@@ -168,3 +173,5 @@ fun HostDetailShot(subject: String, trendsFirst: Boolean = false, focus: AlertFi
 }
 
 internal val ALERT_QUERY = WallQuery(filter = HostFilter.ALERT)
+internal val DISK_QUERY = WallQuery(sort = com.hengxin.aioa.proto.HostSort.DISK)
+internal val OFFLINE_QUERY = WallQuery(filter = HostFilter.OFFLINE)

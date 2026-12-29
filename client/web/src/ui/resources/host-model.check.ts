@@ -1,5 +1,5 @@
 import { PROBE_VERSION, type HostCard } from "@hx-aioa/protocol";
-import { alertsOf, alertText, beatsOf, bytes, cpuNote, hostFace, hostSummary, isHot, matchFilter, matchQuery, rateOf, sinceOf, sliceRange, sortHosts, spanOf, trendOf, unreportedOf, uptimeOf, uptimeTone, usageTone, usedOf, wallView, type HostVals } from "./host-model";
+import { ipFamily, loadPct, mbpsOf, alertsOf, alertText, beatsOf, bytes, cpuNote, hostFace, hostSummary, isHot, matchFilter, matchQuery, rateOf, sinceOf, sliceRange, sortHosts, spanOf, trendOf, unreportedOf, uptimeOf, uptimeTone, usageTone, usedOf, wallView, type HostVals } from "./host-model";
 
 // 主机详情的读数文字与配色 (#416 #14) 自测: node --import tsx src/ui/resources/host-model.check.ts (不进应用包)
 let passed = 0;
@@ -103,9 +103,14 @@ eq(sortHosts(rows, "default").map((r) => r.h.subject), ["z", "a", "m", "b"]);
 eq(sortHosts(rows, "cpu").map((r) => r.h.subject), ["m", "z", "b", "a"]);
 eq(sortHosts(rows, "mem").map((r) => r.h.subject), ["z", "m", "b", "a"]);
 eq(sortHosts(rows, "name").map((r) => r.h.subject), ["a", "b", "m", "z"]);
-eq(wallView([cur, stale, legacy, blank], isOn, valOf, { filter: "alert", sort: "cpu", q: "" }).map((h) => h.subject), ["a", "b"]);
-eq(wallView([cur, stale, legacy, blank], isOn, valOf, { filter: "old", sort: "default", q: "debian" }).map((h) => h.subject), ["b"]);
-eq(wallView([cur, stale, legacy, blank], isOn, valOf, { filter: null, sort: "name", q: "" }).length, 4);
+eq(sortHosts(rows, "cpu", "asc").map((r) => r.h.subject), ["z", "m", "b", "a"]);
+eq(sortHosts([{ h: host("old", { bootAt: 1 }), on: true, v: {} }, { h: host("new", { bootAt: 9 }), on: true, v: {} }], "uptime").map((r) => r.h.subject), ["old", "new"]);
+eq([ipFamily("10.0.0.1"), ipFamily("2001:db8::1"), ipFamily(undefined)], ["IPv4", "IPv6", null]);
+eq([mbpsOf(1280).num, mbpsOf(1280).unit, mbpsOf(10).unit, mbpsOf(undefined).num], ["10.49", "Mbps", "Kbps", "-"]);
+eq([loadPct(2, 8), loadPct(20, 8), loadPct(1, undefined)], [25, 100, undefined]);
+eq(wallView([cur, stale, legacy, blank], isOn, valOf, { filter: "alert", sort: "cpu", dir: "desc", q: "" }).map((h) => h.subject), ["a", "b"]);
+eq(wallView([cur, stale, legacy, blank], isOn, valOf, { filter: "old", sort: "default", dir: "desc", q: "debian" }).map((h) => h.subject), ["b"]);
+eq(wallView([cur, stale, legacy, blank], isOn, valOf, { filter: null, sort: "name", dir: "desc", q: "" }).length, 4);
 
 // 走势切片: 以最后一点为终点, 一分钟一格以上, 每格取峰值, 没点的格 null, 早于第一点不画
 const M = 60_000;
