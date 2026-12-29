@@ -7,13 +7,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import com.hengxin.aioa.ui.rememberTicking
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.ui.chat.ChatAgent
-import kotlinx.coroutines.delay
 
 private const val MINUTE = 60_000L
 private const val HOUR = 60 * MINUTE
@@ -76,14 +75,9 @@ fun StatusDot(state: AgentState, size: Dp = 10.dp) {
     Box(Modifier.size(size).background(color, CircleShape))
 }
 
-/** 每 15 秒刷新一次的当前时间, 用于 "x 分钟前" 和监听到期。 */
+/** 前台时每 15 秒刷新一次的当前时间, 用于 "x 分钟前" 和监听到期。 */
 @Composable
 fun rememberNow(): Long {
-    val now by produceState(System.currentTimeMillis()) {
-        while (true) {
-            delay(TICK_MS)
-            value = System.currentTimeMillis()
-        }
-    }
+    val now by rememberTicking(TICK_MS) { System.currentTimeMillis() }
     return now
 }

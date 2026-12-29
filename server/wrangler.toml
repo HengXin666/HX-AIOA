@@ -67,6 +67,10 @@ bucket_name = "hx-aioa-files"
 
 # HX-CF-Drive (字节存 TG): 同账号 Service Binding, 不经过公网和 WAF; CFD_ORIGIN 是 Drive 的公网地址, 用来生成客户端可访问的直链
 # 还要用 wrangler secret put CFD_TOKEN 配 Drive 后台建的受限令牌 (根目录 /aioa, read+write); 三项缺一就当没接入, 存储设置里选不了 cfd
+# 邮件详情手动转到邮箱 (#2284): CF 只投给账号下已验证的目标地址, 发信地址用收这封信的路由地址
+[[send_email]]
+name = "MAIL_OUT"
+
 [[services]]
 binding = "DRIVE"
 service = "hx-cf-drive"

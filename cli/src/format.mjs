@@ -1,4 +1,5 @@
-// 消息的人读格式: "#seq 时间 名字: 正文"; --json 时一行一条原样 Envelope
+// 消息的人读格式: "#seq 时间 名字 [回合状态]: 正文"; --json 时一行一条原样 Envelope
+import { turnTag } from "./turn-tag.mjs";
 // 正文拼接来源 protocol/src/v1/event.ts 的 messageText, 改协议时两边一起改
 export function textOf(ev) {
   const d = ev.data ?? {};
@@ -13,7 +14,8 @@ export function line(ev, card) {
   const reply = ev.reply ? ` (回复 #${ev.reply.seq})` : "";
   const folded = card ? ` [${ASK_FOLDED} #${card}]` : "";
   const time = new Date(ev.ts).toLocaleString("zh-CN", { hour12: false });
-  return `#${ev.seq} ${time} ${who}${reply}${folded}: ${textOf(ev)}`;
+  const turn = ev.turn ? ` ${turnTag(ev.turn, Date.now())}` : ""; // 回合卡带回合状态 (#2350), 同 ctx read
+  return `#${ev.seq} ${time} ${who}${turn}${reply}${folded}: ${textOf(ev)}`;
 }
 
 // 多行正文缩进两格, 一条消息的首行总以 #seq 开头, 方便 grep -n "^#123"

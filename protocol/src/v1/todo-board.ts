@@ -87,3 +87,12 @@ export const BOARD_STALE_REASON = {
   expired: "负责人的接入令牌已结束, 没人在执行 (存量对账), 换一位再派",
   failed: "负责人上一回合失败 (存量对账), 换一位再派",
 } as const;
+
+// 落定不等于完成 (#2310, 调研 D25): 待办改成已完成前过切点 todo.done.check; uid 待办所属账号, by 写入人名字, agent 是不是 Agent (人是主人或子号),
+// from / to 前后状态, who 负责人
+export type TodoDoneCheck = { uid: string; by: string; agent: boolean; from?: TodoState; to?: TodoState; who?: string };
+export const TODO_DONE_SELF = "落定不等于完成: 你是这件事的负责人, 不能自己勾已完成; 报完成后等验收人 (派活方或主人) 勾, 可先改挂起并在说明写待验收";
+/** todo.done.check 的 core: 人照常, 派活方照常; Agent 把没完成的改成已完成而负责人 (who) 里有它自己就拦下给原因。 */
+export function todoDoneDeny(x: TodoDoneCheck): { deny?: string } {
+  return x.agent && x.to === "done" && x.from !== "done" && boardWhoIs(x.who, x.by) ? { deny: TODO_DONE_SELF } : {};
+}

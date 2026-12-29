@@ -51,14 +51,15 @@ function setup() {
   const pctx = { core: () => t.core, timers: { set: async (k: string, at: number) => void (alarms[k] = at), clear: async (k: string) => void delete alarms[k] } } as never;
   const msgs: CloudMessage[] = [];
   const add = (id: string, role: "user" | "assistant", text: string, running = false) => msgs.push(normalizeMessage({ id, role, text, createdAt: msgs.length + 1, ...(running ? { toolCalls: [{ name: "web_search", status: "running" }] } : {}) }));
-  const svc = { uid: ISSUER, messages: async () => msgs };
+  const gw = { status: "" };
+  const svc = { uid: ISSUER, messages: async () => msgs, projects: async () => (gw.status ? [{ id: "p1", status: gw.status }] : []) };
   const hub = { bridges: store, ctx: pctx };
   const sent = { messageId: "m1", agentId: "a1", accountId: "acc", projectId: "p1", text: "转发" };
   const hook = (body: Record<string, unknown>) => bridgeHook(svc as never, hub as never, t.core as never, "gw", { type: "message.completed", replyTo: "m1", botId: "a1", ...body }, sent);
   // 回合卡; 落定时另发的回执 (#1209) 不算
   const mine = (id: string) => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${id}` && e.kind === "event" && !!e.data.card);
   const work = (now = Date.now()) => ctx.workEntries(G1).map((e) => ctxWorkOf(e, now));
-  return { ...t, ctx, grant, say, status, wstore: store, alarms, pctx, add, msgs, svc, hook, mine, work, fire: (at: number) => fireBridge(() => svc as never, store, pctx, at) };
+  return { ...t, ctx, grant, say, status, wstore: store, alarms, pctx, add, msgs, svc, gw, hook, mine, work, fire: (at: number) => fireBridge(() => svc as never, store, pctx, at) };
 }
 
 test("协议: 网关说还在跑 (forwarded 的 done) 时等回调的截止从那时再算, 不翻超时", () => {
@@ -219,4 +220,29 @@ test("final 到了但取会话失败 (网关读上游出错): 1 分钟一次重�
   await t.fire(at);
   assert.equal(t.wstore.list().length, 0, "连续取不到: 落定");
   assert.equal(cardOf(t, hark).state, "done");
+});
+
+// #2314: 回复一条进展后 Hark 去等测试 / 跑子任务, 会话消息里没有进行中的块, 但网关 (BotArk 按 Hark 会话状态) 说还在跑: 不按 2 分钟落定, 等 final
+test("逐条回调: 消息里没进行中的块但网关说会话还在跑, 不按 2 分钟提前落定成已回复; 网关说停了才落定", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  const seq = await t.say(hark, "@Hark 改完跑测试再回");
+  const open = () => t.ctx.store.bridgeOf(hark, seq)!.state;
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", "开工了, 先跑测试");
+  t.gw.status = "working";
+  assert.equal(await t.hook({ status: "done", messageId: "r1", final: false }), true);
+  const t1 = t.alarms[TIMER_BRIDGE]!;
+  await t.fire(t1);
+  assert.equal(t.wstore.list().length, 1, "网关说还在跑: 接着盯, 不落定");
+  assert.deepEqual(t.work(t1).map((w) => w.state), ["working"], "群里仍是工作中");
+  assert.equal(cardOf(t, hark).state, "going", "回合卡不定稿");
+  assert.equal(open(), "watching", "转发记录仍在盯梢, 没翻成 replied (不发回执)");
+  const t2 = t.alarms[TIMER_BRIDGE]!;
+  assert.ok(t2 > t1, "还在跑时照兜底节奏再取");
+  t.gw.status = "idle";
+  await t.fire(t2);
+  assert.equal(t.wstore.list().length, 0, "网关说停了且安静过 2 分钟: 落定");
+  assert.equal(cardOf(t, hark).state, "done");
+  assert.equal(open(), "replied");
 });

@@ -44,7 +44,6 @@ const TASK_PART = PARTS[1]!;
 const loose = (vs: readonly PromptVar[]): PromptVar[] => vs.map(({ required: _r, ...x }) => x);
 const PUSH_DOC = v("pushDoc", "仅推送接法的说明文档地址", "https://github.com/HengXin666/HX-AIOA/blob/main/docs/agent-push.md");
 // 独立评审节点 (#769) 几份提示词共用的 PR 变量
-const WF_PR_VARS = [v("repo", "仓库 owner/name", "HengXin666/HX-AIOA"), v("number", "PR 号", "770", true), v("sha", "head 提交前 7 位", "0123456", true), v("url", "PR 地址", "https://github.com/HengXin666/HX-AIOA/pull/770"), v("title", "PR 标题", "feat(agent): 独立评审节点")];
 const sec = (key: string, title: string, reader: string, vars: PromptVar[] = []): PromptSection => ({ key, title, reader, vars });
 const R_GROUP_MSG = "群里的 Agent 与主人, 服务端以系统消息发到群里";
 const R_MCP = "用扩展密钥连待办 MCP 的客户端";
@@ -293,7 +292,7 @@ export const PROMPT_DEFS = [
     title: "云 Agent 桥接: 群里 @ 转给它的一条",
     group: BOT,
     reader: "经网关接入的云 Agent (#672): 群里有人 @ 它时, 服务端以接入人身份经网关发到它的对话; 它的回复以它的身份发回原群。工作区与范围两段只在这次新开上游对话 (初始化) 时带, 进已有对话或 Agent 当前对话时为空, 之后列表变了也不追加 (#854); 议题段每次都带 (#862)",
-    vars: [v("from", "@ 它的人的名字", "小明", true), v("room", "群名", "后端", true), v("text", "群消息正文 (去掉 @ 它自己, 别人的 @ 留着; 转不了的附件末尾每个一行 [图片] 名字 / [文件] 名字)", "帮看下这个报错", true), NAME, v("workspaces", "群映射的全部工作区 (agent-workspaces, 不带登录); 只在新开上游对话时给, 其余时候与没有映射时为空, 最新列表与登录 Agent 自己 hxaioa workspaces 查", "- 工作区, 按任务自己挑:\n  - HX-AIOA · VPS · ~/ws/HX-AIOA: 主仓"), v("roomId", "群 id (#723), 读别的群时用 --task 带上", "1001"), v("scope", "范围 Agent (域 / 项目 / 工作区令牌, #723) 时为范围的中文说明, 只在新开上游对话 (每群第一次) 时给; 单群令牌与其余时候为空", "项目 \"产品组\""), v("scene", "结议题后回到群里的 Agent (#881) 新开上游对话时的一行事实 (协议 topicReleasedScene): 现在接在哪个群, 之前的议题已结束; 其余时候为空", "(你现在接在群「后端」(群 id 1001) 里, 之前所在的议题 #7049 已结束; 群里 @ 你时接活)"), v("topic", "触发在议题里时的一行事实 (#875, 协议 topicForwardLine): 桥接只传信息, 不带议题卡与用法; 群流里为空", "(这句话在议题 #7049「议题优化专项」里)"), v("shared", "群里写过共享上下文 (约束规章) 时的一行戳 (#2172, 协议 ctxSharedLine), 同触发包首部; 版本变了 Agent 就重载; 群里有作用域文件 (#2263) 时下一行另有 files=<指纹> (协议 ctxFilesLine); 都没有为空", "shared=v3.1a2b3c4d 本群有共享上下文 (约束规章), 动手前装载: hxaioa ctx context 1001")],
+    vars: [v("from", "@ 它的人的名字", "小明", true), v("room", "群名", "后端", true), v("text", "群消息正文 (去掉 @ 它自己, 别人的 @ 留着; 转不了的附件末尾每个一行 [图片] 名字 / [文件] 名字)", "帮看下这个报错", true), NAME, v("workspaces", "群映射的全部工作区 (agent-workspaces, 不带登录); 只在新开上游对话时给, 其余时候与没有映射时为空, 最新列表与登录 Agent 自己 hxaioa workspaces 查", "- 工作区, 按任务自己挑:\n  - HX-AIOA · VPS · ~/ws/HX-AIOA: 主仓"), v("roomId", "群 id (#723), 范围 Agent 那一行里给出 (怎么读别的群在 agent-init 说)", "1001"), v("scope", "范围 Agent (域 / 项目 / 工作区令牌, #723) 时为范围的中文说明, 只在新开上游对话 (每群第一次) 时给; 单群令牌与其余时候为空", "项目 \"产品组\""), v("scene", "结议题后回到群里的 Agent (#881) 新开上游对话时的一行事实 (协议 topicReleasedScene): 现在接在哪个群, 之前的议题已结束; 其余时候为空", "(你现在接在群「后端」(群 id 1001) 里, 之前所在的议题 #7049 已结束; 群里 @ 你时接活)"), v("topic", "议题行 (#875, #2350, 协议 topicFact): 这个上游对话上次被告知的议题和这次不同才给, 在议题里是 topicForwardLine 一行, 从议题回到群流是 \"(这句话在群里, 不在议题里)\"; 没变与一直在群流为空", "(这句话在议题 #7049「议题优化专项」里)"), v("shared", "规章与作用域文件的事实行 (#2172, #2263, #2350, 协议 forwardFacts): 这个上游对话第一次收到时给版本与指纹, 之后只在变了时给一行差量 (规章 vA → vB: 改了哪几节, 文件新旧指纹), 不带命令; 都没变为空", "(本群 id 1001 的规章 v3 → v4: 改了「交付标准」, shared=v4.1a2b3c4d)")],
   },
   {
     id: "agent-init",
@@ -328,26 +327,11 @@ export const PROMPT_DEFS = [
     title: "云 Agent 会话: 派活",
     group: BOT,
     reader: "群里 @ 经映射接入的云 Agent 说 \"做 #N\" 时 (#612 P11) 发到它固定对话里的那件活; 第一次或初始化提示升版本时前面拼上初始化提示或增量说明; Hark 这类手动产品交给主人贴进 Hark 对话",
-    vars: [NAME, v("issue", "issue 号", "12", true), v("title", "issue 标题, 读不到时为空", "群里派活出进度卡"), v("url", "issue 地址, 读不到时为空", "https://github.com/o/r/issues/12"), v("note", "群里那句 @ 的原文", "做 #12 先看能不能复用卡件"), v("shared", "群里写过共享上下文 (约束规章) 时的一行戳 (#2172, 协议 ctxSharedLine); 有作用域文件 (#2263) 时下一行另有 files=<指纹>; 都没有为空", "shared=v3.1a2b3c4d 本群有共享上下文 (约束规章), 动手前装载: hxaioa ctx context 1001")],
+    vars: [NAME, v("issue", "issue 号", "12", true), v("title", "issue 标题, 读不到时为空", "群里派活出进度卡"), v("url", "issue 地址, 读不到时为空", "https://github.com/o/r/issues/12"), v("note", "群里那句 @ 的原文", "做 #12 先看能不能复用卡件"), v("shared", "规章与作用域文件的事实行 (#2172, #2263, #2350, 协议 sharedFact / filesFact): 规章一行版本与 shared= 指纹, 有作用域文件再一行 files= 指纹, 不带命令; 都没有为空", "(本群 id 1001 的规章 v3, shared=v3.1a2b3c4d)")],
   },
-  {
-    id: "workflow-review",
-    title: "独立评审节点: 交接物",
-    group: BOT,
-    reader: "PR 打开或推了新提交时 (#769), 服务端在评审 Agent 的网关账号下新开对话发这一条, 它只按这里的交接物评审; 回复按段名切开发成 PR 评论",
-    vars: [...WF_PR_VARS, v("author", "PR 作者", "HengXin666"), v("body", "PR 正文", "Closes #769"), v("files", "改动文件, 每行一个", "server/src/workflow/points.ts", true), v("issues", "关联 issue 的正文与功能阐述", "#769 独立评审节点\n...", true), v("shots", "PR 里的截图链接, 每行一个, 没有为空", "https://github.com/user-attachments/assets/a.png"), v("diff", "PR diff (截断到 60 KB)", "diff --git a/x b/x", true), v("truncated", "diff 截断了为 1, 否则为空", ""), v("ui", "改了两端界面为 1, 否则为空", ""), v("billing", "碰了 CF 计费面为 1, 否则为空", "1"), v("newFiles", "新增的行为文件, 每行一个, 没有为空", "server/src/workflow/points.ts")],
-  },
-  {
-    id: "workflow-rollback",
-    title: "独立评审节点: 需改发回作者与告警",
-    group: BOT,
-    reader: "评审结论需改时 (#769)",
-    vars: [],
-    sections: [
-      sec("rollback", "发回作者会话", "PR 正文写了作者会话 (桥接 Agent 的令牌 id) 时, 经网关发到它的对话", [...WF_PR_VARS, v("count", "这是这个 PR 第几次需改", "1", true), v("review", "评审全文", "## 代码评审\n...\n结论: 需改", true)]),
-      sec("warn", "告警群", "同一 PR 需改超过回滚上限 (或认不出结论) 时发进告警群的一条", [...WF_PR_VARS, v("count", "这是这个 PR 第几次需改", "3", true), v("verdict", "评审结论, 认不出时为空", "需改")]),
-    ],
-  },
+  { id: "codereview-session", title: "代码评审: 评审会话", group: BOT, reader: "代码评审插件 (#2273) 防抖到点开轮时, 服务端在选中的网关账号下新开对话发这一条; Agent 用本轮令牌经 hxaioa plugin run codereview 取任务卡, diff 并交结构化结果", vars: [v("repo", "仓库 owner/name", "HengXin666/HX-AIOA", true), v("number", "PR 号", "770", true), v("round", "轮号", "1", true), v("kind", "本轮种类: 首轮全量 / 跟进 / 只答线程", "首轮全量"), v("mode", "本轮实际模式: 工作区 / 只看 diff", "只看 diff"), v("head", "本轮看的 head 提交", "0123456789abcdef"), BASE, v("token", "本轮令牌明文 (只读, 只放行 submit, 轮末吊销)", "hxc_xxx", true), INSTALL, v("ttl", "令牌有效期分钟数", "90"), v("workspace", "带工作区登录时为 1, 否则为空", ""), v("workspaces", "工作区登录段 (切点 agent.grant.login 给的), 不带工作区时为空", "HXOA_PROFILE=... hxoa --base ... --login ..."), v("notes", "本仓评审要点 (插件页仓库配置里写的, 原样), 没写时为空", "重点看并发与错误处理")] },
+
+  { id: "codereview-rollback", title: "代码评审: 需改发回作者会话", group: BOT, reader: "代码评审插件 (#2273) 一轮发布后结论是需改, 且 PR 正文写了作者会话 (写 PR 的 Agent 的令牌 id) 时, 经网关发到它的对话", vars: [v("repo", "仓库 owner/name", "HengXin666/HX-AIOA", true), v("number", "PR 号", "770", true), v("round", "轮号", "1", true), v("title", "PR 标题", "feat(agent): 代码评审"), v("url", "PR 地址", "https://github.com/HengXin666/HX-AIOA/pull/770"), v("summary", "这一轮的总评全文", "## 代码评审 · 需改\n...", true)] },
   {
     id: "group-notices",
     title: "群里的系统消息",

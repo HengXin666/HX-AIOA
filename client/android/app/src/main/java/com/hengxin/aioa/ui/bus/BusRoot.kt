@@ -16,8 +16,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.hengxin.aioa.ui.rememberTicking
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -117,7 +117,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
     val last by chat.projects.entered.collectAsState()
     // 上次的项目没了 (被移出, 删掉) 落到私聊
     val project = view.landing(last)
-    val clock = produceState(System.currentTimeMillis()) { while (true) { delay(TICK_MS); value = System.currentTimeMillis() } }
+    val clock = rememberTicking(TICK_MS) { System.currentTimeMillis() }
     val live: (String) -> String? = remember(g, chat) { { key -> if (chat.online && g.presence.has(key)) g.presence.line(key, clock.value) else null } }
     // 插件空间接管了的群 (#2284, 如邮件群) 不列
     val mounts = rememberAllMounts()

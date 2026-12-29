@@ -25,7 +25,7 @@ export function MessageBanner({ b }: { b: Banner }) {
         media={<KitAvatar face={{ kind: "chat", channel: b.channel, photo: b.avatar }} name={b.title} />}
         onOpen={() => {
           kitToast.dismiss(BANNER_ID);
-          pageAlert.open(b.channel);
+          pageAlert.open(b.channel, b.seq);
         }}
         actions={
           <Button size="icon" variant="ghost" aria-label="关闭" onClick={() => kitToast.dismiss(BANNER_ID)}>

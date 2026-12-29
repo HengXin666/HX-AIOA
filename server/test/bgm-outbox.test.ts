@@ -55,9 +55,9 @@ const home = async (svc: InstanceType<typeof BgmService>) => {
 const sync = async (svc: InstanceType<typeof BgmService>): Promise<ViewReply | void> => actPage(svc, U, "sync", {});
 
 test("bgm 待写回: 只有进度时文案沿用原说法; 三种混合时按分类写总数", () => {
-  assert.equal(outboxText({ progress: 2, want: 0, review: 0, error: "bgm.tv 返回 500" }), "2 部的进度先记在本地, 还没写回 bgm.tv。bgm.tv 返回 500");
-  assert.equal(outboxText({ progress: 1, want: 2, review: 1 }), "4 项改动先记在本地 (进度 1 部, 收藏状态 2 部, 评价 1 部), 还没写回 bgm.tv。");
-  assert.equal(outboxText({ progress: 0, want: 0, review: 1 }), "1 项改动先记在本地 (评价 1 部), 还没写回 bgm.tv。");
+  assert.equal(outboxText({ progress: 2, want: 0, review: 0, ep: 0, error: "bgm.tv 返回 500" }), "2 部的进度先记在本地, 还没写回 bgm.tv。bgm.tv 返回 500");
+  assert.equal(outboxText({ progress: 1, want: 2, review: 1, ep: 0 }), "4 项改动先记在本地 (进度 1 部, 收藏状态 2 部, 评价 1 部), 还没写回 bgm.tv。");
+  assert.equal(outboxText({ progress: 0, want: 0, review: 1, ep: 0 }), "1 项改动先记在本地 (评价 1 部), 还没写回 bgm.tv。");
 });
 
 test("bgm 待写回: 收藏状态与评价写不上时主页也有待写回条, 一次重试全部写回并清空", async () => {
@@ -65,12 +65,12 @@ test("bgm 待写回: 收藏状态与评价写不上时主页也有待写回条, 
   bgm.state.mode = "fail";
   await actPage(svc, U, "collect", { subject: 7, type: 3 });
   await actPage(svc, U, "review", { subject: 8, rate: "8", comment: "好看", tags: "" });
-  assert.deepEqual(outboxOf(svc, U), { progress: 0, want: 1, review: 1, error: "bgm.tv 返回 500" });
+  assert.deepEqual(outboxOf(svc, U), { progress: 0, want: 1, review: 1, ep: 0, error: "bgm.tv 返回 500" });
   const v = json(await home(svc));
   assert.match(v, /2 项改动先记在本地 \(收藏状态 1 部, 评价 1 部\), 还没写回 bgm.tv/);
   assert.match(v, /"call":"sync","label":"重试写回"/);
   bgm.state.mode = "ok";
-  assert.equal((await sync(svc))?.toast, "已写回 2 部");
+  assert.equal((await sync(svc))?.toast, "已写回 2 项");
   assert.deepEqual([store.wants(U).length, store.reviews(U).length], [0, 0]);
   assert.deepEqual(bgm.state.writes, ["POST /v0/users/-/collections/7", "PATCH /v0/users/-/collections/8"]);
   assert.doesNotMatch(json(await home(svc)), /待写回/);
@@ -82,11 +82,11 @@ test("bgm 待写回: 仍写不上时报还剩几部与原因, 待写都留着; �
   await actPage(svc, U, "collect", { subject: 7, type: 1 });
   await actPage(svc, U, "review", { subject: 8, rate: "6", comment: "", tags: "" });
   const r = await sync(svc);
-  assert.equal(r?.toast, "还有 2 部没写上: bgm.tv 返回 500");
+  assert.equal(r?.toast, "还有 2 项没写上: bgm.tv 返回 500");
   assert.deepEqual([store.wants(U).length, store.reviews(U).length], [1, 1]);
   bgm.state.mode = "ok";
   bgm.state.gone.add("8");
-  assert.equal((await sync(svc))?.toast, "已写回 1 部");
+  assert.equal((await sync(svc))?.toast, "已写回 1 项");
   assert.equal(store.reviews(U).length, 0);
 });
 

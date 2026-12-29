@@ -26,6 +26,10 @@ import com.hengxin.aioa.proto.ReceiptAgentStats
 import com.hengxin.aioa.proto.ReceiptListener
 import com.hengxin.aioa.proto.ReceiptStatsData
 import com.hengxin.aioa.ui.cloudagent.ReceiptStatsBody
+import com.hengxin.aioa.ui.cloudagent.CaRawBody
+import com.hengxin.aioa.ui.cloudagent.CaRawUi
+import com.hengxin.aioa.proto.CaRawLogs
+import org.json.JSONObject
 import com.hengxin.aioa.ui.cloudagent.ReceiptStatsUi
 import com.hengxin.aioa.ui.cloudagent.GatewaysView
 import com.hengxin.aioa.ui.cloudagent.caGatewayDropTitle
@@ -133,6 +137,18 @@ private val RECEIPTS = ReceiptStatsData(1798093481000L, 1798095000000L, 259_200_
     QuantLine("saved", "省下等待 1.6 小时, 上一期没有同口径记录 (每日汇总 2026-12-27 起记), 2027-01-02 起有对照", "none"),
 ))
 
+// 原始记录 (#2120 三): 一条用户, 一条带工具块与上游字段的回复, 一条对话页不画的空消息; 有更早一页
+private val RAW_MSGS = """[{"id":"m1","role":"user","text":"帮我把云 Agent 页按账号重构一下","blocks":[],"createdAt":1798950000000},
+{"id":"m2","role":"assistant","text":"好的, 先看接口","blocks":[{"type":"tool","name":"read_file","status":"done"}],"createdAt":1798950060000},
+{"id":"m3","role":"assistant","text":"","blocks":[],"createdAt":1798950090000}]"""
+private val RAW_UP = """[{"id":"m1","role":"user","content":"帮我把云 Agent 页按账号重构一下","token":"[已隐藏]"},
+{"id":"m2","role":"assistant","content":[{"type":"text","text":"好的, 先看接口"},{"type":"tool_use","name":"read_file"}],"model":"gpt-5","finish":"tool_calls"},
+{"id":"m3","role":"assistant","content":[{"type":"reasoning","summary":[]}]}]"""
+private fun rawPage(raw: Boolean) = JSONObject("""{"messages":$RAW_MSGS,${if (raw) "\"raw\":$RAW_UP," else ""}"hasMore":true,"nextBefore":"c1"}""")
+
+@Composable
+private fun RawShot(v: CaRawUi, raw: Boolean = true) { ShotSheet({}) { CaRawBody(v, raw, {}, {}, {}) } }
+
 @Composable
 private fun ReceiptShot(v: ReceiptStatsUi) { ShotSheet({}) { ReceiptStatsBody(v) } }
 
@@ -186,5 +202,11 @@ class AppShotsHxoaTest {
     @Test fun 回执监听只剩未判定() { for (d in listOf(true, false)) shot("50-ca-receipt-stats-unjudged", d) { ReceiptShot(ReceiptStatsUi(RECEIPTS.copy(agents = emptyList(), totals = com.hengxin.aioa.proto.ReceiptTotals(0, 0, 0L, 0, 0, unjudged = 888)))) } }
     @Test fun 回执监听读失败() { for (d in listOf(true, false)) shot("50-ca-receipt-stats-error", d) { ReceiptShot(ReceiptStatsUi(null, "服务端没有回应 (502)")) } }
     @Test fun 回执监听在读() { for (d in listOf(true, false)) shot("50-ca-receipt-stats-loading", d) { ReceiptShot(ReceiptStatsUi(null)) } }
+    // 原始记录 (#2120 三): 云 Agent 对话 ⋯ → 原始记录; 网关原文, 解析后, 旧服务端只有解析后, 读失败, 在读; 深浅两套
+    @Test fun 原始记录() { for (d in listOf(true, false)) shot("51-ca-raw-log", d) { RawShot(CaRawUi(CaRawLogs.page(rawPage(true)))) } }
+    @Test fun 原始记录解析后() = shot("51-ca-raw-log-parsed") { RawShot(CaRawUi(CaRawLogs.page(rawPage(true))), raw = false) }
+    @Test fun 原始记录旧服务端() = shot("51-ca-raw-log-noraw", false) { RawShot(CaRawUi(CaRawLogs.page(rawPage(false)))) }
+    @Test fun 原始记录读失败() = shot("51-ca-raw-log-error") { RawShot(CaRawUi(null, "服务端没有回应 (502)")) }
+    @Test fun 原始记录在读() = shot("51-ca-raw-log-loading") { RawShot(CaRawUi(null)) }
     @Test fun 回执监听多行() = shot("50-ca-receipt-stats-many") { ReceiptShot(ReceiptStatsUi(RECEIPTS.copy(agents = List(30) { i -> RECEIPTS.agents[i % RECEIPTS.agents.size].copy(agent = "ctx:$i") }))) }
 }

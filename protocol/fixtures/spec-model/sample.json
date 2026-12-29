@@ -358,26 +358,14 @@
     "title": "云 Agent 会话: 派活"
    },
    {
-    "key": "workflow-review",
-    "prompt": "workflow-review",
-    "title": "独立评审节点: 交接物"
+    "key": "codereview-session",
+    "prompt": "codereview-session",
+    "title": "代码评审: 评审会话"
    },
    {
-    "key": "workflow-rollback",
-    "prompt": "workflow-rollback",
-    "title": "独立评审节点: 需改发回作者与告警"
-   },
-   {
-    "key": "workflow-rollback#rollback",
-    "prompt": "workflow-rollback",
-    "section": "rollback",
-    "title": "独立评审节点: 需改发回作者与告警 · 发回作者会话"
-   },
-   {
-    "key": "workflow-rollback#warn",
-    "prompt": "workflow-rollback",
-    "section": "warn",
-    "title": "独立评审节点: 需改发回作者与告警 · 告警群"
+    "key": "codereview-rollback",
+    "prompt": "codereview-rollback",
+    "title": "代码评审: 需改发回作者会话"
    },
    {
     "key": "group-notices",

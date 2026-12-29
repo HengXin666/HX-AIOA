@@ -11,6 +11,9 @@ import type { AgentProgress, ProgressCard } from "./progress-card";
 import type { Topic } from "./topic";
 import type { CtxQuotaFill, DispatchStats } from "./agent-pick";
 import type { CtxAgentGroup } from "./agent-handoff";
+import { GATEWAY_HOP_LABEL, gatewayHopOf, quotaFailReason } from "./gateway-hop";
+import { TURN_OFFLINE_MS, type TurnState } from "./turn-state";
+import type { CtxAttach, CtxBundleCard, CtxQuote } from "./ctx-msg";
 
 // 外接令牌 (#266): 按账号对外暴露过滤后的聊天上下文; 本地 Agent 与用户触发的云 Agent (#534) 都拿它, 范围 x 权限即项目级权限
 export const CTX_TOKEN_PREFIX = "hxc_";
@@ -38,11 +41,11 @@ export const ctxScopeTopic = (s: CtxScope): number | undefined => (s.kind === "r
 export type CtxTopicReach = { topics: number[]; stream: boolean };
 export const ctxTopicReachCore = (topic: number): CtxTopicReach => ({ topics: [topic], stream: false });
 // dispatch (#861): 经令牌看见并调度颁发人网关里的云 Agent, 相当于给颁发人加一个队友; 颁发时显式勾选才给
-// register (#877): 经令牌给别的云 Agent 自助接入 (POST /ctx/register, 切点 agent.register.allow), 子令牌拿不到 register 与 dispatch; provision (#1212): 经令牌在颁发人的机器上开通工作区并配齐直授, 项目映射与 GitHub (POST /ctx/workspaces, 切点 agent.workspace.provision), 子令牌拿不到
-export type CtxPerm = "read" | "listen" | "send" | "dispatch" | "register" | "provision";
-export const CTX_PERMS: readonly CtxPerm[] = ["read", "listen", "send", "dispatch", "register", "provision"];
-export const CTX_PERMS_OPT_IN: readonly CtxPerm[] = ["dispatch", "register", "provision"]; // 默认不勾的权限: 接入窗口的初始值去掉它们
-export const CTX_PERMS_ANY_MODE: readonly CtxPerm[] = ["provision"]; // 和在群里怎么干活无关 (#1212): agent.grant.scope 的 core 按产品收窄时保留
+// register (#877): 经令牌给别的云 Agent 自助接入 (POST /ctx/register, 切点 agent.register.allow), 子令牌拿不到 register 与 dispatch; provision (#1212): 经令牌在颁发人的机器上开通工作区并配齐直授, 项目映射与 GitHub (POST /ctx/workspaces, 切点 agent.workspace.provision), 子令牌拿不到; skills (#2313): 在群层写共享 skill (作用域文件 skills/, 切点 files.write.allow), 还要 send, 子令牌拿不到
+export type CtxPerm = "read" | "listen" | "send" | "dispatch" | "register" | "provision" | "skills";
+export const CTX_PERMS: readonly CtxPerm[] = ["read", "listen", "send", "dispatch", "register", "provision", "skills"];
+export const CTX_PERMS_OPT_IN: readonly CtxPerm[] = ["dispatch", "register", "provision", "skills"]; // 默认不勾的权限: 接入窗口的初始值去掉它们
+export const CTX_PERMS_ANY_MODE: readonly CtxPerm[] = ["provision", "skills"]; // 和在群里怎么干活无关 (#1212): agent.grant.scope 的 core 按产品收窄时保留
 export type CtxTrigger = "mention";
 export const CTX_TRIGGERS: readonly CtxTrigger[] = ["mention"];
 
@@ -114,7 +117,7 @@ export type CtxGrant = {
   // 接入时选了同时接入工作区 (#612, #749): 有它才给 hxoa 登录, 不从关联的连接令牌数推; wsCheck 是报到自检的结果 (#2024), 能不能干活只看 wsBlockOf
   workspace?: boolean; wsCheck?: import("./ws-ready").CtxWsCheck;
   // 结议题时回到群里 (#881): 谁, 何时, 从哪个议题; 之后新开上游对话的初始化说明它现在在群里
-  released?: { by: string; at: number; topic: number }; inits?: string[]; anchor?: string; stale?: { at: number; why: string }; // inits: 收过初始化说明 (接入说明直送或 agent-init) 的上游对话 (#2061): projectId, 发到 Agent 当前对话记 "@current"; 没收过的送活前先补原文; anchor: 接入说明 (agent-connect-deliver) 送到的对话 (#2107), 群范围桥接的活只进它; stale: 需重接 (要进别的对话被拦或批量体检标的), 调度时自动收回重接
+  released?: { by: string; at: number; topic: number }; inits?: string[]; anchor?: string; stale?: { at: number; why: string }; told?: Record<string, import("./forward-told").CtxTold>; // told (#2350): 每个上游对话 (键同 inits) 上次转发告知的议题, 规章版本与文件指纹, 只在发成功后写; inits: 收过初始化说明 (接入说明直送或 agent-init) 的上游对话 (#2061): projectId, 发到 Agent 当前对话记 "@current"; 没收过的送活前先补原文; anchor: 接入说明 (agent-connect-deliver) 送到的对话 (#2107), 群范围桥接的活只进它; stale: 需重接 (要进别的对话被拦或批量体检标的), 调度时自动收回重接
   // 自助接入 (#877): 分组 (切点 agent.register.group) 与接它进来的父令牌 id
   group?: CtxAgentGroup;
   parent?: string; actions?: string[]; // actions (#2273): 这把令牌另可执行的插件写动作全名; 只有服务端颁发时按发起插件自己清单里的写动作填 (server/src/ctx/grant-actions.ts), 请求体与 CLI 填不进
@@ -149,10 +152,6 @@ export const CTX_REDACT_TEXT = "***";
 
 // 对外的消息形状: 由 Envelope 归一而来, 过滤与渲染都只看它
 export type CtxMsgKind = "text" | "image" | "file" | "card" | "feed" | "mail" | "bundle";
-export type CtxQuote = { seq: number; from: string; name: string; text: string };
-export type CtxAttach = { type: string; summary: string; handle: string };
-export type CtxBundleItem = { from: string; name: string; text: string };
-export type CtxBundleCard = { count: number; head: CtxBundleItem[]; room?: string };
 export type CtxMsg = {
   seq: number;
   ts: number;
@@ -169,6 +168,7 @@ export type CtxMsg = {
   attach?: CtxAttach;
   bundle?: CtxBundleCard;
   mentions?: string[];
+  turn?: import("./ctx-turn").CtxMsgTurn; // 回合卡的回合状态 (#2350 P3), 只经 turnStateOf 判
 };
 
 // 接口: 都在 /api/v1/ctx/, Bearer 外接令牌
@@ -263,10 +263,11 @@ export type TurnRecord = { agent: string; owner: string; items: TurnRecordItem[]
 export type CtxWorkState = "working" | "failed" | "timeout";
 // due: 到这个时间 (ms) 还是工作中就当超时, 客户端不等推送自己翻; at (#1490): 这一回合最近一次动静的时间 (ms), 全局 Agent 状态写最后活动
 // live (#712): 工作中时上游此刻在做什么 (思考 / 正在执行 X), 服务端盯梢时取来; 没有时两端写 "工作中"
-export type CtxWork = { state: CtxWorkState; reason?: string; due?: number; live?: string; at?: number };
+// turn (#2350): 九态回合状态 (turnStateOf), 两端状态条按它写字; 没有时按 state
+export type CtxWork = { state: CtxWorkState; reason?: string; due?: number; live?: string; at?: number; turn?: TurnState };
 export const CTX_WORK_LABEL: Record<CtxWorkState, string> = { working: "工作中", failed: "出错", timeout: "超时" };
 // 网关自己 30 分钟回调 interrupted (带它的原因), 多等 1 分钟让它优先; 回调根本不来才由这里判超时
-export const CTX_BRIDGE_TIMEOUT_MS = 31 * 60_000;
+export const CTX_BRIDGE_TIMEOUT_MS = TURN_OFFLINE_MS;
 // 出错与超时在状态行留这么久
 export const CTX_WORK_SHOW_MS = 2 * 60_000;
 // 网关回调只说明第一条回复写完 (#681 方案 A): 回调后接着盯网关会话, 这么久没有新回复就停, 回合落定
@@ -310,62 +311,20 @@ export const MENTION_REASON = {
   relaying: "正在转进它建定时任务的对话",
   patrol: "它下一轮巡群时处理",
 } as const;
-const CAUSE_MAX = 80;
-/** 桥接失败的原因带上网关给的错误 (#681), 紧跟出了什么事: "它回复出错 (超过 30 分钟仍未回完), 可以稍后再 @ 一次"; 状态行与投递状态同一句。 */
-export const bridgeFailReason = (kind: "sendFail" | "replyFail", cause?: string): string => {
-  const c = (cause ?? "").replace(/\s+/g, " ").trim().slice(0, CAUSE_MAX);
-  return c ? `${BRIDGE_FAIL[kind][0]} (${c}), ${BRIDGE_FAIL[kind][1]}` : MENTION_REASON[kind];
+const CAUSE_MAX = 400; // 桥接失败原因带网关原话 (#681): 留到 400 字不截在路径中间, 网关一跳类别写在前头, quota 是额度用完单独一句 (#2305)
+export const bridgeFailReason = (kind: "sendFail" | "replyFail" | "quota", cause?: string): string => {
+  const c = (cause ?? "").replace(/\s+/g, " ").trim().slice(0, CAUSE_MAX), hop = kind === "sendFail" && c ? gatewayHopOf(c) : undefined;
+  return kind === "quota" ? quotaFailReason(c) : c ? `${BRIDGE_FAIL[kind][0]}${hop ? ` [${GATEWAY_HOP_LABEL[hop]}]` : ""} (${c}), ${BRIDGE_FAIL[kind][1]}` : MENTION_REASON[kind];
 };
 export const mentionStatusLine = (d: MentionDelivery): string => (d.reason && d.state === "failed" ? `${MENTION_STATE_LABEL[d.state]}: ${d.reason}` : MENTION_STATE_LABEL[d.state]);
-/** 一条在线状态的工作状态: 没有 work 是读写模式 Agent 自己报的处理中, 当工作中; 到 due 还在工作中就是超时。 */
+/** 一条在线状态的工作状态: 没有 work 是读写模式 Agent 自己报的处理中, 当工作中; 到 due 还在工作中就是掉线 (同 turnStateOf 的 31 分钟)。 */
 export const ctxWorkOf = (e: { work?: CtxWork }, now: number): CtxWork => {
   const w = e.work ?? { state: "working" };
-  return w.state === "working" && w.due !== undefined && now >= w.due ? { state: "timeout", reason: MENTION_REASON.timeout } : w;
+  return w.state === "working" && w.due !== undefined && now >= w.due ? { state: "timeout", turn: "offline", reason: MENTION_REASON.timeout } : w;
 };
 // 一把令牌在一个群的一次桥接转发: forwarded 等回调, watching 回调后盯会话 (首段已发回), replied 落定, failed 失败; done 是落定时间, watching 时是最近一条新回复的时间, forwarded 时是网关最近一次说会话还在跑的时间 (#790, 0 是没说过)
 // live 是盯梢最近取到的上游动态 (#712), 回合落定后不用; queued (#723) 是坑满排着队还没转, live 是 "排队中 第N"
 export type CtxBridgeRow = { state: "forwarded" | "watching" | "replied" | "failed" | "queued"; at: number; done: number; reason: string; live?: string };
-// 这一回合最晚到何时: 等回调 31 分钟 (网关说还在跑就从那时再算, #790); 盯梢由服务端在 30 分钟没新回复时结束, 这里从最近一条新回复起多给 1 分钟兜底
-const turnEnd = (r: CtxBridgeRow): number => (r.state === "forwarded" ? Math.max(r.at, r.done) : r.done) + (r.state === "forwarded" || r.state === "watching" ? CTX_BRIDGE_TIMEOUT_MS : 0);
-/** 一次转发的回合还在不在进行 (#681), 工作中何时结束只在这里判: 等回调没过 31 分钟, 或回调后还在盯会话。 */
-export const ctxBridgeTurnOpen = (r: CtxBridgeRow, now: number): boolean => (r.state === "forwarded" || r.state === "watching") && now < turnEnd(r);
-/** 切点 agent.mention.work 的 core (#681): 回合还在进行 (ctxBridgeTurnOpen) 就是工作中 (等回调的截止按最新一次); 否则最后落定的那次是失败或超时且不到 2 分钟就带原因显示; until 是这条状态在客户端留到什么时候。 */
-export function ctxBridgeWork(rows: readonly CtxBridgeRow[], now: number): { work: CtxWork; until: number } | null {
-  const live = rows.filter((r) => ctxBridgeTurnOpen(r, now));
-  if (live.length) {
-    const until = Math.max(...live.map(turnEnd)) + CTX_WORK_SHOW_MS;
-    const waiting = live.filter((r) => r.state === "forwarded");
-    // 最新一回合的上游动态 (#712)
-    const doing = [...live].sort((a, b) => b.at - a.at).find((r) => r.live)?.live;
-    // 只有等回调的才有截止 (到点客户端自己翻超时); 盯梢中的由服务端结束时推帧
-    const base: CtxWork = waiting.length ? { state: "working", due: Math.max(...waiting.map(turnEnd)) } : { state: "working" };
-    return { work: doing ? { ...base, live: doing } : base, until };
-  }
-  // 排队的没有截止 (轮到才转), 状态行按工作中写排第几
-  const queued = rows.filter((r) => r.state === "queued").at(-1);
-  if (queued) return { work: { state: "working", live: queued.live || ctxQueueText(1) }, until: now + CTX_BRIDGE_TIMEOUT_MS };
-  const last = rows.reduce<CtxBridgeRow | null>((a, r) => (!a || turnEnd(r) > turnEnd(a) ? r : a), null);
-  if (!last || last.state === "replied" || last.state === "watching" || turnEnd(last) + CTX_WORK_SHOW_MS <= now) return null;
-  const work: CtxWork = last.state === "failed" ? { state: "failed", reason: last.reason || MENTION_REASON.replyFail } : { state: "timeout", reason: MENTION_REASON.timeout };
-  return { work, until: turnEnd(last) + CTX_WORK_SHOW_MS };
-}
-/** 输入框上方的工作轨 (#712, 同安卓 ChatWorkRail): 工作中的 Agent 各一行, text 是上游此刻在做什么, 没有时 "X 工作中"; 出错与超时仍在状态行。 */
-export function agentWorkRail(bots: readonly { id: string; name: string; work?: CtxWork }[], now: number): { id: string; name: string; text: string; live: boolean }[] {
-  const seen = new Set<string>();
-  return bots.flatMap((b) => {
-    const w = ctxWorkOf(b, now);
-    if (w.state !== "working" || seen.has(b.id)) return [];
-    seen.add(b.id);
-    return [{ id: b.id, name: b.name, text: w.live ? `${b.name}: ${w.live}` : `${b.name} ${CTX_WORK_LABEL.working}`, live: !!w.live }];
-  });
-}
-/** 状态行里 Agent 那几段: 出错与超时各一段带原因排在前面 (更要紧, 窄屏截断时也先看到), 工作中的并成 "甲, 乙 工作中" 在后。 */
-export function agentWorkParts(bots: readonly { name: string; work?: CtxWork }[], now: number): string[] {
-  const all = bots.map((b) => ({ name: b.name, w: ctxWorkOf(b, now) }));
-  const busy = [...new Set(all.filter((b) => b.w.state === "working").map((b) => b.name))];
-  const ended = all.filter((b) => b.w.state !== "working").map((b) => `${b.name} ${CTX_WORK_LABEL[b.w.state]}${b.w.reason ? `: ${b.w.reason}` : ""}`);
-  return [...ended, ...(busy.length ? [`${busy.join(", ")} ${CTX_WORK_LABEL.working}`] : [])];
-}
 // 临时对话 (切点 ui.chat.agent.chat) 没嵌对话时的一句说明: 不收群 @ 的说去对话里说; 送达失败时不写 (失败原因已说清下一步, 不叫人重复刚失败的动作), 返回空串
 export const AGENT_CHAT_NOTE = {
   noGroupAt: "它不收群里的 @, 只接接入它的人在对话里说的需求。",
@@ -497,7 +456,7 @@ export type CtxSearch = CtxPage & { q?: string };
 // 监听: 游标 = 消息 seq, 只在客户端存; 漏太多给 gap
 export type CtxListenQuery = { cursor?: number; wait?: number; format?: CtxFormat };
 // topic: 触发在议题里时的议题卡 (含关联), context 换成议题内最近的消息; repo: 群关联的 Git 项目 (#830, 切点 agent.context.compose); shared: 群的共享上下文戳 (#2172, 见 shared-context.ts); files: 作用域文件树指纹 (#2263, 见 scoped-files.ts)
-export type CtxTriggerPacket = { trigger: CtxMsg; chain: CtxMsg[]; context: CtxMsg[]; cursor: number; gap?: boolean; topic?: Topic; repo?: string; shared?: { rev: number; sha: string }; files?: import("./scoped-files").CtxFilesStamp };
+export type CtxTriggerPacket = { trigger: CtxMsg; chain: CtxMsg[]; context: CtxMsg[]; cursor: number; gap?: boolean; topic?: Topic; repo?: string; shared?: { rev: number; sha: string }; files?: import("./scoped-files").CtxFilesStamp; peers?: import("./ctx-turn").CtxTurnPeer[] }; // peers: 触发里还点到的别的桥接 Agent 此刻的回合状态 (#2350 P3)
 export type CtxListenIdle = { idle: true; cursor: number; gap?: boolean };
 export type CtxListenResult = CtxTriggerPacket | CtxListenIdle;
 export const isCtxIdle = (r: CtxListenResult): r is CtxListenIdle => "idle" in r && r.idle === true;

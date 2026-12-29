@@ -149,8 +149,8 @@ class Notifier(private val context: Context, private val db: MessageDb) {
             .setContentText(line)
             .setStyle(style)
             .setNumber(history.size)
-            // 消息带跳转目标 (提醒直达) 就去目标, 否则进群
-            .setContentIntent(msg.nav?.let(NavCodec::parse)?.let { NotifyKit.openNav(context, it) } ?: NotifyKit.openGroup(context, key))
+            // 消息带跳转目标 (提醒直达) 就去目标, 否则定位到最新这条 (#34479: 只进群时议题里的, 翻出窗口的旧消息找不到)
+            .setContentIntent(NotifyKit.openNav(context, msg.nav?.let(NavCodec::parse) ?: NavTarget.Chat(key, msg.seq)))
             .setGroup(Constants.GROUP_MESSAGE)
             .setAutoCancel(true)
             .setWhen(msg.ts)

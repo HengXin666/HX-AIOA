@@ -162,3 +162,21 @@ test("回包 patch 只给声明 ?patch=1 的客户端, 旧端拿到整份界面"
   assert.equal(neu.view, undefined);
   assert.deepEqual(neu.patch, [{ key: "line", node: { t: "text", text: "新", key: "line" } }]);
 });
+
+test("取界面带 ETag (#2351 u3): 没变回 304 不带回包, 数据变了换新 ETag", async () => {
+  const w = world();
+  const url = new URL(`https://hub.test/api/v1/plugin-view/${ID}/${encodeURIComponent(VIEW)}`);
+  const r = VIEW_ROUTES.find((x) => x.method === "GET" && x.re.test(url.pathname))!;
+  const get = (h: Record<string, string> = {}) => r.handler({ req: new Request(url, { headers: h }), url, params: r.re.exec(url.pathname)!.slice(1), who: owner, core: w.core } as never);
+  const a = await get();
+  const tag = a.headers.get("ETag");
+  assert.equal(a.status, 200);
+  assert.ok(tag, "首次取带 ETag");
+  const b = await get({ "If-None-Match": tag! });
+  assert.equal(b.status, 304, "没变回 304");
+  assert.equal(await b.text(), "", "304 不带回包");
+  await call(w.core, owner, "POST", VIEW, { call: "x" });
+  const c = await get({ "If-None-Match": tag! });
+  assert.equal(c.status, 200, "插件数据变了照常回界面");
+  assert.notEqual(c.headers.get("ETag"), tag);
+});

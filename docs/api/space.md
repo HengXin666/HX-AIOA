@@ -20,11 +20,11 @@
 - `PUT .../space {level, path, text, reason}`: 写一层的一个文件, 回 `FilePutReply {changed, entry, sha}`; 正文指纹没变不写 (`changed: false`, 0 行); 改规章要写理由
 - `DELETE .../space?level=&path=&reason=`: 删一个文件, 留一版修订, 正文不删; 本来就没有的 `changed: false`
 
-外接令牌写要 `send` 权限, 角色按颁发人。Agent 能力: `read.space` `read.space-raw` `read.space-history` `msg.space-put` `msg.space-delete`。
+外接令牌写要 `send` 权限, 角色按颁发人; 写或删群层 `skills/` 另要 `skills` (写共享 skill) 权限 (#2313, 默认不勾, 子令牌不继承), 没有时 403 并写明去 群信息 → 群里的 Agent → 这个 Agent 的 管理 → 权限 勾上。Agent 能力: `read.space` `read.space-raw` `read.space-history` `msg.space-put` `msg.space-delete`。
 
 ## 判权: 切点 `files.write.allow`
 
-入参 `{room, level, scope, path, kind, actor, role, owner, via}`, 结果 `{allow, reason?}`。`core:` (`server/src/space/points.ts`): `context/SKILL.md` 沿用 `context.write.allow`; 群层群里的人能写, 外接令牌在群层只写 `memory/` 与 `wiki/`; 项目, 域, 工作区层只有主账号。插件在同名切点上包切面收紧或放宽。
+入参 `{room, level, scope, path, kind, actor, role, owner, via, perms?}` (`perms` 是外接令牌的权限, 账号门没有), 结果 `{allow, reason?}`。`core:` (`server/src/space/points.ts`): `context/SKILL.md` 沿用 `context.write.allow`; 群层群里的人能写, 外接令牌在群层只写 `memory/` 与 `wiki/`, 令牌有 `skills` 权限时再加 `skills/`; 项目, 域, 工作区层只有主账号。插件在同名切点上包切面收紧或放宽。
 
 ## 存储与额度
 

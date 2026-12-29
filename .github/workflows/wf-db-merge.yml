@@ -1,0 +1,155 @@
+name: 工作流库数据搬迁 (一次性)
+
+# 一次性修复 (#2273): 部署令牌补上 D1 Edit 后, deploy.yml "确保工作流 D1" 建出了新库 hx-aioa-workflow,
+# WORKFLOW_DB 从此前退回用的 temp-email-db 换到空的新库, 旧数据没搬, 线上工作流与运行记录看不到了。
+# 本作业把 temp-email-db 里 aioa_flow / aioa_flow_run / aioa_wf_run 三张表的行合并进 hx-aioa-workflow:
+# 只用 INSERT OR IGNORE, 新库上线后新写的行 (主键相同时) 保留, 不覆盖; 不删不改 temp-email-db 的任何数据。
+# 只能手动触发, 不进部署; 重复跑是幂等的。跑完核对旧库每个主键都在新库里, 有缺的作业失败。
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: check 只数行与比对主键, merge 合并后再核对, inspect 列两库的库 id 与全部表的行数
+        type: choice
+        options: [merge, check, inspect]
+        default: merge
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wf-db-merge
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: server
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      SRC: temp-email-db
+      DST: hx-aioa-workflow
+      MODE: ${{ inputs.mode }}
+      # 在空目录里跑 wrangler: server/wrangler.toml 里 hx-aioa-workflow 的 database_id 是占位 WORKFLOW_DB_ID (部署时才填),
+      # 在 server 下按库名找会拿到占位 id 报 Invalid uuid; 空目录没有配置文件, wrangler 按名字经 API 找真 id
+      WR_DIR: /tmp/wfm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - name: 安装 wrangler
+        working-directory: .
+        run: pnpm install --frozen-lockfile
+
+      # 建表语句与 server/src/workflow/d1.ts 一致 (IF NOT EXISTS): 新库还没被访问过时表可能不在
+      - name: 新库确保表在
+        if: inputs.mode == 'merge'
+        run: |
+          cat > /tmp/schema.sql <<'SQL'
+          CREATE TABLE IF NOT EXISTS aioa_flow (id TEXT PRIMARY KEY, owner TEXT NOT NULL, channel TEXT NOT NULL, enabled INTEGER NOT NULL, keyword TEXT NOT NULL, updated INTEGER NOT NULL, body TEXT NOT NULL) WITHOUT ROWID;
+          CREATE TABLE IF NOT EXISTS aioa_flow_run (id TEXT PRIMARY KEY, flow TEXT NOT NULL, state TEXT NOT NULL, wait INTEGER NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL) WITHOUT ROWID;
+          CREATE TABLE IF NOT EXISTS aioa_wf_run (key TEXT PRIMARY KEY, repo TEXT NOT NULL, number INTEGER NOT NULL, state TEXT NOT NULL, gateway TEXT NOT NULL, account TEXT NOT NULL, project TEXT NOT NULL, verdict TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL) WITHOUT ROWID;
+          SQL
+          mkdir -p "$WR_DIR"; WR="$PWD/node_modules/.bin/wrangler"
+          (cd "$WR_DIR" && "$WR" d1 execute "$DST" --remote --yes --file /tmp/schema.sql)
+
+      # 核对读的是不是那个库: 打印库 id (与 server/wrangler.toml 里 TEMP_MAIL_DB 的 id 对照) 与每张表的行数
+      - name: 列两库的表与行数
+        if: inputs.mode == 'inspect'
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          CWD = os.environ["WR_DIR"]; WR = os.path.abspath("node_modules/.bin/wrangler"); os.makedirs(CWD, exist_ok=True)
+          def run(*a):
+              r = subprocess.run([WR, *a], capture_output=True, text=True, cwd=CWD)
+              return r.stdout + r.stderr
+          def rows(db, q):
+              out = run("d1", "execute", db, "--remote", "--json", "--command", q)
+              dec = json.JSONDecoder()
+              for m in re.finditer(r"\[", out):
+                  try:
+                      v, _ = dec.raw_decode(out[m.start():])
+                  except ValueError:
+                      continue
+                  if isinstance(v, list) and v and isinstance(v[0], dict) and "results" in v[0]:
+                      return v[0]["results"]
+              raise SystemExit(f"{db}: 读不出: {out[-800:]}")
+          for db in (os.environ["SRC"], os.environ["DST"]):
+              info = run("d1", "info", db, "--json")
+              print(f"== {db}", " ".join(re.findall(r'"(?:uuid|num_tables|database_size)":\s*"?[^",]+', info)))
+              tables = [r["name"] for r in rows(db, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+              for t in tables:
+                  n = rows(db, 'SELECT COUNT(*) AS n FROM "%s"' % t)[0]["n"]
+                  print(f"{db}.{t}: {n} 行")
+          PY
+
+      - name: 合并并核对
+        if: inputs.mode != 'inspect'
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess, sys
+          SRC, DST, MODE, CWD = os.environ["SRC"], os.environ["DST"], os.environ["MODE"], os.environ["WR_DIR"]
+          WR = os.path.abspath("node_modules/.bin/wrangler")
+          os.makedirs(CWD, exist_ok=True)
+          TABLES = [("aioa_flow", "id"), ("aioa_flow_run", "id"), ("aioa_wf_run", "key")]
+          def wr(*a):
+              r = subprocess.run([WR, *a], capture_output=True, text=True, cwd=CWD)
+              if r.returncode != 0:
+                  print(r.stdout[-2000:], r.stderr[-2000:])
+                  sys.exit(f"wrangler {' '.join(a[:3])} 失败")
+              return r.stdout
+          def first_json(text):
+              # 输出前面可能有提示行 (含 "[WARNING]"), 从每个 "[" 试着解析, 取第一个能解析成列表的
+              dec = json.JSONDecoder()
+              for m in re.finditer(r"\[", text):
+                  try:
+                      v, _ = dec.raw_decode(text[m.start():])
+                  except ValueError:
+                      continue
+                  if isinstance(v, list) and v and isinstance(v[0], dict) and "results" in v[0]:
+                      return v
+              sys.exit("读不出 wrangler 的 JSON 输出: " + text[-500:])
+          def keys(db, t, k):
+              # 表不在 (旧库从没建过某张表) 当成空
+              out = subprocess.run([WR, "d1", "execute", db, "--remote", "--json", "--command", f"SELECT {k} AS k FROM {t}"], capture_output=True, text=True, cwd=CWD)
+              if out.returncode != 0:
+                  if "no such table" in out.stdout + out.stderr:
+                      return None
+                  print(out.stdout[-2000:], out.stderr[-2000:])
+                  sys.exit(f"读 {db}.{t} 失败")
+              data = first_json(out.stdout)
+              return {r["k"] for r in data[0]["results"]}
+          bad = []
+          for t, k in TABLES:
+              src = keys(SRC, t, k)
+              dst = keys(DST, t, k) or set()
+              if src is None:
+                  print(f"{t}: 旧库没有这张表, 跳过")
+                  continue
+              print(f"{t}: 旧库 {len(src)} 行, 新库合并前 {len(dst)} 行 (其中新库独有 {len(dst - src)} 行)")
+              miss = src - dst
+              if MODE == "merge" and miss:
+                  path = f"/tmp/{t}.sql"
+                  wr("d1", "export", SRC, "--remote", "--table", t, "--no-schema", "--output", path)
+                  s = open(path).read()
+                  s, n = re.subn(r"^INSERT INTO ", "INSERT OR IGNORE INTO ", s, flags=re.M)
+                  if n != len(src):
+                      sys.exit(f"{t}: 导出 {n} 条 INSERT, 与旧库 {len(src)} 行对不上, 停下")
+                  open(path, "w").write(s)
+                  wr("d1", "execute", DST, "--remote", "--yes", "--file", path)
+                  dst = keys(DST, t, k) or set()
+                  miss = src - dst
+              print(f"{t}: 新库现在 {len(dst)} 行, 旧库主键缺 {len(miss)} 个")
+              if miss:
+                  bad.append(t)
+          if bad:
+              sys.exit(f"还有旧库的行不在新库: {', '.join(bad)}" + (" (check 模式只核对)" if MODE == "check" else ""))
+          print("核对通过: 旧库三张表的每一行都在新库里")
+          PY

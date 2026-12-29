@@ -1,7 +1,6 @@
 import {
   MAIL_CHANNEL,
   MAIL_PREFS_DEFAULT,
-  MAX_ID_LENGTH,
   PATH_MAIL_FORWARD,
   PATH_MAIL_PREFS,
   PATH_MAIL_RULES,
@@ -16,6 +15,7 @@ import {
   type Envelope,
   type MailEdge,
   type MailForwarded,
+  parseForward,
   type MailInfo,
   type MailPrefs,
   type MailPrefsView,
@@ -28,13 +28,15 @@ import { aop } from "../aop/run";
 import { htmlToText, messageInput } from "../api-events";
 import { CODE_NOT_FOUND, GET, OWNER_NAME, POST, PUT } from "../constants";
 import { type Core, OWNER, type ReqCtx, route } from "../core";
-import { ApiFail, badJson, fail, json, readJson } from "../http";
+import { ApiFail, fail, json, readJson } from "../http";
 import { removeMessage } from "../recall";
 import { ownerSeesRoom } from "../perm";
 import { hintRoute } from "../rules/engine";
 import type { PluginRoute } from "../plugins/sdk/types";
 import { mailSvc, mailsOf } from "./api";
+import { destsOf } from "./dests";
 import { isDoc } from "./docs";
+import { sendMailOut } from "./send";
 import type { MailService } from "./service";
 
 const KEY_PREFS = "prefs";
@@ -95,9 +97,18 @@ export async function forwardMail(core: Core, ev: Envelope, channel: string, by?
 /** 切点 mail.rule.match: core: 协议 rulesHit。 */
 export const matchRules = (core: Core, x: MailPoints["mail.rule.match"]["in"]) => aop.run(core, "mail.rule.match", x, async (y) => ({ hits: rulesHit(y.rules, y.mail, y.subject) }));
 
-/** 切点 mail.forward: core: 转进群用 forwardMail; 转邮箱在 Worker 收信时已做 (mail/edge.ts), 回 ok 为假。 */
+/** 手动转到邮箱: send_email 发纯文本 (不带附件)。 */
+async function mailOut(core: Core, ev: Envelope, email: string): Promise<{ ok: boolean }> {
+  if (ev.kind !== "event" || !ev.data.mail) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_MAIL);
+  const svc = mailSvc({ core });
+  await svc.init();
+  await sendMailOut(core.env, ev, email, (await plainOf(core, ev)).trim(), destsOf(svc));
+  return { ok: true };
+}
+
+/** 切点 mail.forward: core: 转进群用 forwardMail, 转邮箱用 send_email (规则命中的邮箱目标已在 Worker 收信时转出, 不经这里)。 */
 export const forwardTo = (core: Core, x: MailPoints["mail.forward"]["in"]) =>
-  aop.run(core, "mail.forward", x, async (y) => ("chat" in y.target ? { ok: true, id: (await forwardMail(core, y.ev, y.target.chat, y.by)).id } : { ok: false }));
+  aop.run(core, "mail.forward", x, async (y) => ("chat" in y.target ? { ok: true, id: (await forwardMail(core, y.ev, y.target.chat, y.by)).id } : mailOut(core, y.ev, y.target.email)));
 
 /** 新信到达后按规则自动转; 冒充的信不转。同一个目标只转一次, 有一条要求不保留就删掉。返回是否命中。 */
 export async function applyRules(core: Core, svc: MailService, ev: Envelope): Promise<boolean> {
@@ -105,7 +116,9 @@ export async function applyRules(core: Core, svc: MailService, ev: Envelope): Pr
   await svc.init();
   const { hits } = await matchRules(core, { mail: ev.data.mail, subject: ev.data.title, rules: mailRules(svc) });
   const done = new Set<string>();
+  // 转邮箱的已在 Worker 收信时用 forward() 原样转出 (mail/edge.ts), 这里只转群
   for (const r of hits) {
+    if ("email" in r.target) continue;
     const k = mailTargetKey(r.target);
     if (done.has(k)) continue;
     done.add(k);
@@ -118,15 +131,13 @@ export async function applyRules(core: Core, svc: MailService, ev: Envelope): Pr
 const OWNER_PRINCIPAL = { owner: true } as const;
 
 async function forward(c: ReqCtx): Promise<Response> {
-  const body = (await readJson(c.req)) as { channel?: unknown } | undefined;
-  if (!body || typeof body !== "object") return badJson();
-  const channel = typeof body.channel === "string" ? body.channel.trim() : "";
-  if (!channel || channel.length > MAX_ID_LENGTH) return fail(400, "需要 channel");
+  const target = parseForward(await readJson(c.req));
+  if (typeof target === "string") return fail(400, target);
   const [ev] = await mailsOf(c, [decodeURIComponent(c.params[0] ?? "")]);
   if (!ev) return fail(404, ERR_NO_MAIL, CODE_NOT_FOUND);
-  const out = await forwardTo(c.core, { ev, target: { chat: channel }, ...(c.who.owner && c.who.user ? { by: c.who.user.id } : {}) });
-  if (!out.ok || !out.id) return fail(409, "转发没有完成");
-  return json({ id: out.id, channel } satisfies MailForwarded);
+  const out = await forwardTo(c.core, { ev, target, ...(c.who.owner && c.who.user ? { by: c.who.user.id } : {}) });
+  if (!out.ok || ("chat" in target && !out.id)) return fail(409, "转发没有完成");
+  return json(("chat" in target ? { id: out.id ?? "", channel: target.chat } : { email: target.email }) satisfies MailForwarded);
 }
 
 async function putPrefs(c: ReqCtx): Promise<Response> {

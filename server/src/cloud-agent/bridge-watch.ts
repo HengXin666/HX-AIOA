@@ -11,6 +11,8 @@ import { whoOfUid } from "../sql-meter-who";
 import { meterAsGrant } from "./bridge-runs";
 import type { PluginContext } from "../plugins/sdk/types";
 import { fillMedia, keepTurnMedia } from "./media";
+import { TURN_UNREACH, appendReplies, watchHeard, watchMissed } from "./bridge-seg";
+import { turnSegs } from "../ctx/turn-seg";
 import { listId, liveOf, mediaKey, repliesAfter, stillRunning, turnParts, turnReplies } from "./render";
 import { PREFIX, type CloudAgentService } from "./service";
 import { WAKE_GRID_MS, WatchStore, alignWake, rearm, stepOf } from "./watch";
@@ -25,7 +27,6 @@ const STEPS_S = [BRIDGE_POLL_MS / 1000] as const;
 export const BRIDGE_PUSH_POLL_MS = 5 * 60_000;
 const PUSH_STEPS_S = [BRIDGE_PUSH_POLL_MS / 1000] as const;
 const stepsOf = (w: { push?: boolean }) => (w.push ? PUSH_STEPS_S : STEPS_S);
-const MAX_ERRORS = 5;
 // 首段带着待存的附件时第一次很快就取, 回合卡上的占位尽快换成图
 const MEDIA_SOON_MS = 1000;
 // 附件暂时取不到 (上游还在生成时回 404, 超时): 占位留着 "正在取", 按这个节奏再取, 从第一次取算起 10 分钟还取不到才写没取到
@@ -46,16 +47,16 @@ const VPS_UNTIL_MS = Math.min(CTX_BRIDGE_PUSH_QUIET_MS, 6 * 60 * 60_000);
 // vps (#1407): 接手盯会话的 hxoad 连接, 有变化才回调叫醒; vpsUntil 是 CF 自己的兜底取一次的时刻 (hxoad 最后一次回音后 31 分钟, #1974); 回收后推出的冷行第一轮重建后再交一次 (#1974), 没人接回到轮询
 // kick (#1974 计量): CF 自己盯的行被回调叫醒 (next = 此刻), 只用来给这次闹钟记原因
 type PendingMedia = CloudMedia & { since?: number };
-export type BridgeWatch = { id: string; next: number; uid: string; gid?: string; gateway: string; mid: string; agentId: string; accountId?: string; projectId?: string; cur: string; seen: number; tries: number; errors: number; media?: PendingMedia[]; mediaAt?: number; mediaTries?: number; poll?: number; done?: boolean; pre?: boolean; doing?: string; push?: boolean; final?: boolean; ack?: number; acked?: boolean; start?: number; cold?: boolean; vps?: string; vpsUntil?: number; recheck?: boolean; kick?: boolean };
-export type BridgeWatchInput = Omit<BridgeWatch, "id" | "next" | "tries" | "errors" | "pre" | "doing" | "ack" | "acked" | "start" | "cold" | "vps" | "vpsUntil" | "recheck" | "kick">;
+export type BridgeWatch = { id: string; next: number; uid: string; gid?: string; gateway: string; mid: string; agentId: string; accountId?: string; projectId?: string; cur: string; seen: number; tries: number; errors: number; media?: PendingMedia[]; mediaAt?: number; mediaTries?: number; poll?: number; done?: boolean; pre?: boolean; doing?: string; push?: boolean; final?: boolean; ack?: number; acked?: boolean; start?: number; cold?: boolean; vps?: string; vpsUntil?: number; recheck?: boolean; kick?: boolean; failAt?: number };
+export type BridgeWatchInput = Omit<BridgeWatch, "id" | "next" | "tries" | "errors" | "pre" | "doing" | "ack" | "acked" | "start" | "cold" | "vps" | "vpsUntil" | "recheck" | "kick" | "failAt">;
 // 会话里这条之后已有写完的回复, 回调却没来 (#25885 追问被网关并进前一件的回合, 回调记在前一条上): 按迟到的回调把回复接回群里并开始盯梢; 接上返回 true
 export type BridgeLate = (w: BridgeWatch) => Promise<boolean>;
 // 回收后推盯梢行要的发送信息: 归哪个账号, 哪个网关 Agent, 会话在哪; push 是这条接入逐条回调 (推断: 订了运行事件的新网关)
 export type BridgeOrigin = Pick<BridgeWatch, "uid" | "agentId" | "accountId" | "projectId" | "push">;
 export type BridgePreInput = Pick<BridgeWatch, "uid" | "gateway" | "mid" | "agentId" | "accountId" | "projectId"> & { runEvents?: boolean };
 // workspace (#25885): 截止核对网关侧栏忙闲; 测试替身可以不给
-type Svc = Pick<CloudAgentService, "messages" | "direct" | "fetch" | "hookSecrets"> & Partial<Pick<CloudAgentService, "workspace">>;
-const wsOf = (svc: Svc): Partial<Pick<Svc, "workspace">> => (svc.workspace ? { workspace: (id) => svc.workspace!(id) } : {});
+type Svc = Pick<CloudAgentService, "messages" | "direct" | "fetch" | "hookSecrets"> & Partial<Pick<CloudAgentService, "workspace" | "projects">>;
+const wsOf = (svc: Svc): Partial<Pick<Svc, "workspace" | "projects">> => ({ ...(svc.workspace ? { workspace: (id: string) => svc.workspace!(id) } : {}), ...(svc.projects ? { projects: (id: string, acc: string) => svc.projects!(id, acc) } : {}) });
 // 这次已拿到的会话 (#1427 hxoad 回调带来的): 本回合这一步取会话都用它, 不出网; 其余照原样
 const withList = (svc: Svc, list: CloudMessage[]): Svc => ({ messages: async () => list, direct: (id) => svc.direct(id), fetch: (...a) => svc.fetch(...a), hookSecrets: (id, now) => svc.hookSecrets(id, now), ...wsOf(svc) });
 
@@ -162,6 +163,13 @@ export async function upstreamNow(svc: Svc, w: Pick<BridgeWatch, "gateway" | "ag
   const a = await svc.workspace?.(w.gateway).then((ws) => ws.agents.find((x) => x.id === w.agentId), () => undefined);
   if (!a || !cloudAgentBusy(a)) return { live: "", queued: false };
   return { live: a.activity ? `${BRIDGE_REASON.queued} (网关: ${a.activity})` : BRIDGE_REASON.queued, queued: true };
+}
+
+/** 网关说这一回合的会话还在跑 (#2314): 消息里没有进行中的块不等于上游停了 (Hark 等测试, 跑子任务时会话仍是 working, BotArk 也按它才投 final); 不知道会话或取不到为 false。 */
+async function gatewayWorking(svc: Svc, w: Pick<BridgeWatch, "gateway" | "accountId" | "projectId">): Promise<boolean> {
+  if (!svc.projects || !w.accountId || !w.projectId) return false;
+  const list = await svc.projects(w.gateway, w.accountId).catch(() => []);
+  return list.some((p) => p.id === w.projectId && p.status === "working");
 }
 
 /** 桥接转发发出后登记: 回调是推来的, 这里不轮询, 只在等回调的时限前醒一次问网关会话 (还在跑就续等, 否则到时限把回合卡写出错); 不是桥接的发送到点就丢掉。 */
@@ -335,21 +343,15 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
         cur = { ...warm, cur: got.cur, seen: got.seen, media: pending };
       }
       const r = repliesAfter(list, cur.cur);
-      // 先记游标再发: 中途断了宁可少发一条, 不重复; 附件先存好再连同正文按原顺序接上卡, 暂时取不到的留着占位记进 media
-      for (const m of r.replies) {
-        const kept = await keepTurnMedia(svc, core, w.gateway, w.mid, m.media ?? []);
-        for (const k of kept) if (k.retry && !pending.some((x) => mediaKey(x) === k.id)) pending.push({ ...(m.media ?? []).find((x) => mediaKey(x) === k.id)!, since: now });
-        cur = { ...cur, cur: m.id, seen: now, media: pending };
-        store.put(cur);
-        if (!(await core.ctx.bridgeMore(w.gateway, w.mid, { op: "append", parts: fillMedia(turnParts([m]), kept) }))) {
-          gone = true;
-          break;
-        }
-      }
+      // 接上卡才记游标 (#2350): 没接上抛错, 下一轮从上一条重接, 卡按上游消息 id 去重; 每接一段推 ctx_turn
+      ({ cur, gone } = await appendReplies(svc, store, core, w, cur, pending, r.replies, now));
       // 逐条回调的网关不按 30 分钟静默停: 它还在跑就会再回调, 停了会把隔很久的回复丢掉 (#776); 不在跑时 final 丢了也不干等, 安静 2 分钟就落定
       const live = liveOf(list, cur.cur);
-      const idle = !!w.push && !live;
-      if (r.user || r.lost || w.final || (idle && now - cur.seen >= CTX_BRIDGE_IDLE_MS) || now - cur.seen >= (w.push ? CTX_BRIDGE_PUSH_QUIET_MS : CTX_BRIDGE_QUIET_MS)) done = true;
+      const quiet = now - cur.seen >= CTX_BRIDGE_IDLE_MS;
+      // 安静满 2 分钟准备按 "不在跑" 落定前问一次网关: 会话还是 working 就不算停 (#2314), 照 5 分钟兜底等 final
+      const idle = !!w.push && !live && !(quiet && !r.user && !r.lost && !w.final && (await gatewayWorking(svc, w)));
+      watchHeard(core, w, !!live, now);
+      if (r.user || r.lost || w.final || (idle && quiet) || now - cur.seen >= (w.push ? CTX_BRIDGE_PUSH_QUIET_MS : CTX_BRIDGE_QUIET_MS)) done = true;
       else doing ||= live;
       if (idle) idleAt = cur.seen + CTX_BRIDGE_IDLE_MS;
       tries = r.replies.length ? 0 : w.tries + 1;
@@ -368,25 +370,31 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
     const vpsUntil = w.vps ? (w.vpsUntil! > now ? w.vpsUntil! : now + CTX_BRIDGE_TIMEOUT_MS) : undefined;
     const poll = done ? undefined : pollDue ? (vpsUntil ?? gridded(store, w.id, Math.min(now + stepOf(tries, stepsOf(w)), idleAt ?? Infinity), now)) : (w.poll ?? w.next);
     const next = Math.min(poll ?? Infinity, mediaAt ?? Infinity);
-    store.put({ ...cur, media: pending, tries, errors: 0, poll, mediaAt, mediaTries, done, next, ...(vpsUntil ? { vpsUntil } : {}) });
+    const { failAt: _f, ...ok } = cur;
+    store.put({ ...ok, media: pending, tries, errors: 0, poll, mediaAt, mediaTries, done, next, ...(vpsUntil ? { vpsUntil } : {}) });
     // 冷行重建好游标后再交给 hxoad (#1974): 接上就同首条交接后一样只留兜底, 后续回调当场接; 没人接照旧轮询
     if (w.cold && !done) await handTo(svc, store, core, w.id, now, next);
   } catch (e) {
+    // 已接上的段游标已写进盯梢行 (#2350), 从它续
+    cur = store.list().find((x) => x.id === w.id) ?? cur;
     const errors = w.errors + 1;
-    if (errors >= MAX_ERRORS) {
-      console.warn("桥接盯梢连续取不到, 停止:", e);
-      await end();
+    const failAt = w.failAt ?? now;
+    // 连续取不到或接不上卡 (#2350): 标疑似掉线并按兜底节奏再取, 不静默停; 过了回合时限仍不行把回合写出错
+    const miss = await watchMissed(core, w, errors, failAt, now);
+    if (miss === "end" || miss === "done") {
+      console.warn(miss === "done" ? "桥接盯梢 final 后连续取不到, 落定:" : "桥接盯梢超过回合时限取不到, 回合写出错:", e);
+      await end(miss === "done" ? "done" : "error");
     } else {
-      // final 已到只差取最后几条: 按 1 分钟重取, 连续取不到就落定, 不按 5 分钟退避让卡转半小时
-      const at = w.vps && w.vpsUntil! > now ? w.vpsUntil! : gridded(store, w.id, now + stepOf(w.tries + 1, w.final ? STEPS_S : stepsOf(w)), now);
+      // final 已到只差取最后几条: 按 1 分钟重取, 不按 5 分钟退避让卡转半小时; 疑似掉线后按逐条回调的兜底节奏
+      const at = w.vps && w.vpsUntil! > now ? w.vpsUntil! : gridded(store, w.id, now + (miss === "stale" ? BRIDGE_PUSH_POLL_MS : stepOf(w.tries + 1, w.final ? STEPS_S : stepsOf(w))), now);
       const poll = w.done ? undefined : at;
-      store.put({ ...cur, media: pending, errors, tries: w.tries + 1, poll, next: Math.min(poll ?? at, pending.length ? (cur.mediaAt ?? at) : at) });
+      store.put({ ...cur, media: pending, errors, failAt, tries: w.tries + 1, poll, next: Math.min(poll ?? at, pending.length ? (cur.mediaAt ?? at) : at), ...(miss === "stale" ? { doing: TURN_UNREACH } : {}) });
     }
   }
 }
 
 /** 本回合 (from 那次转发起到 mid 这次回调之后的下一条用户消息) 已写完的回复按顺序接成卡部件; 附件用卡上存好的, 没存的再存 (文件 id 按附件地址定死, 不重复存), 暂时取不到的留占位交回 pending。 */
-async function turnRebuildParts(svc: Svc, core: Core, w: BridgeWatch, list: CloudMessage[], lost: TurnLost, now: number): Promise<{ parts: MsgCardPart[][]; last?: CloudMessage; pending: PendingMedia[] }> {
+async function turnRebuildParts(svc: Svc, core: Core, w: BridgeWatch, list: CloudMessage[], lost: TurnLost, now: number): Promise<{ parts: MsgCardPart[][]; ids: string[]; last?: CloudMessage; pending: PendingMedia[] }> {
   const all = turnReplies(list, listId(list, lost.from) || lost.from, listId(list, w.mid) || w.mid);
   const cut = all.findIndex(stillRunning);
   const replies = cut < 0 ? all : all.slice(0, cut);
@@ -399,7 +407,7 @@ async function turnRebuildParts(svc: Svc, core: Core, w: BridgeWatch, list: Clou
     for (const k of kept) if (k.retry) pending.push({ ...media.find((x) => mediaKey(x) === k.id)!, since: w.seen || now });
     parts.push(fillMedia(turnParts([m]), [...known, ...kept]));
   }
-  return { parts, ...(replies.length ? { last: replies.at(-1)! } : {}), pending };
+  return { parts, ids: replies.map((m) => m.id), ...(replies.length ? { last: replies.at(-1)! } : {}), pending };
 }
 
 /** 落定前 (#1350): 回合卡的中间版只在内存, 休眠丢了时按网关会话把这一回合的回复全部重新接上, 落定那一步写进库。 */
@@ -407,14 +415,18 @@ async function rebuildLost(svc: Svc, core: Core, w: BridgeWatch, scope: { accoun
   const lost = await bridgeLost(core, w.gateway, w.mid);
   if (!lost) return;
   const got = await turnRebuildParts(svc, core, w, await svc.messages(w.gateway, w.agentId, scope), lost, Date.now());
-  await bridgeRebuild(core, w.gateway, w.mid, got.parts);
+  if (await bridgeRebuild(core, w.gateway, w.mid, got.parts, Date.now(), got.ids)) await rebuiltSegs(core, w, got);
 }
+
+/** 重建后按卡上的段号把本回合各段重推一遍 (#2350): 休眠期间没推出去的补上, 推过的下游按号去重。 */
+const rebuiltSegs = (core: Core, w: BridgeWatch, got: { parts: MsgCardPart[][]; ids: string[] }) =>
+  turnSegs(core, w.gateway, w.mid, got.ids.map((id, i) => ({ id, parts: got.parts[i]! }))).catch((e: unknown) => console.warn("回合段重推失败:", e));
 
 /** 回收后第一轮 (#1367): 按会话把本回合已写完的回复重画上回合卡 (中间版只发实时帧, 不落库), 游标定在最后一条写完的回复, 之后只接新的, 不重复发段。 */
 async function resumeCold(svc: Svc, core: Core, w: BridgeWatch, list: CloudMessage[], now: number): Promise<{ cur: string; seen: number; pending: PendingMedia[] }> {
   const lost = await bridgeLost(core, w.gateway, w.mid, true);
   const got = await turnRebuildParts(svc, core, w, list, lost ?? { from: w.mid, files: {} }, now);
-  if (lost && got.parts.length) await bridgeRebuild(core, w.gateway, w.mid, got.parts, now);
+  if (lost && got.parts.length && (await bridgeRebuild(core, w.gateway, w.mid, got.parts, now, got.ids))) await rebuiltSegs(core, w, got);
   // 最近一条回复的时间: 库里的最多 10 分钟落一次, 会话里那条的时间更准 (不晚于此刻)
   return { cur: got.last?.id ?? (listId(list, w.mid) || w.mid), seen: Math.max(w.seen, Math.min(got.last?.createdAt ?? 0, now)), pending: got.pending };
 }

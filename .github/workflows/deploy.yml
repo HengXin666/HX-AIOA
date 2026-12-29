@@ -202,26 +202,31 @@ jobs:
       - name: 部署到 Cloudflare
         run: pnpm exec wrangler deploy
 
-      # 可选: 配置了 CF_ANALYTICS_TOKEN (只读 Account Analytics) 时启用 CF 额度页
+      # CF 额度页 (Account Analytics 读): 单独配了 CF_ANALYTICS_TOKEN 优先, 没配用部署令牌 CLOUDFLARE_API_TOKEN (#2334)
       - name: 同步 CF 额度查询凭据
         env:
-          AIOA_CF_TOKEN: ${{ secrets.CF_ANALYTICS_TOKEN }}
+          AIOA_CF_TOKEN: ${{ secrets.CF_ANALYTICS_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+          AIOA_CF_OWN: ${{ secrets.CF_ANALYTICS_TOKEN != '' }}
         run: |
-          if [ -z "$AIOA_CF_TOKEN" ]; then
-            echo "未配置 CF_ANALYTICS_TOKEN secret, 跳过, CF 额度页显示未配置"
-            exit 0
+          if [ "$AIOA_CF_OWN" = "true" ]; then
+            echo "用单独配置的 CF_ANALYTICS_TOKEN"
+          else
+            echo "没单独配 CF_ANALYTICS_TOKEN, 用部署令牌 CLOUDFLARE_API_TOKEN (要 Account Analytics 读权限, 缺了额度页报权限错)"
           fi
           printf '%s' "$AIOA_CF_TOKEN" | pnpm exec wrangler secret put CF_API_TOKEN
           printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | pnpm exec wrangler secret put CF_ACCOUNT_ID
 
-      # 可选: 配置了 CF_MAIL_TOKEN (Email Routing Addresses 编辑) 时同步, 邮件插件才能列出与添加转发目标邮箱 (#2284)
+      # 邮件插件转发目标邮箱 (Email Routing Addresses 编辑, #2284): 单独配了 CF_MAIL_TOKEN 优先, 没配用部署令牌 (#2334)
+      # secret put 不校验令牌权限, 部署令牌没这项权限只是列不出目标邮箱, 不会让部署失败
       - name: 同步邮件转发地址令牌
         env:
-          AIOA_CF_MAIL_TOKEN: ${{ secrets.CF_MAIL_TOKEN }}
+          AIOA_CF_MAIL_TOKEN: ${{ secrets.CF_MAIL_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+          AIOA_CF_MAIL_OWN: ${{ secrets.CF_MAIL_TOKEN != '' }}
         run: |
-          if [ -z "$AIOA_CF_MAIL_TOKEN" ]; then
-            echo "未配置 CF_MAIL_TOKEN secret, 跳过, 转发目标邮箱只能手填"
-            exit 0
+          if [ "$AIOA_CF_MAIL_OWN" = "true" ]; then
+            echo "用单独配置的 CF_MAIL_TOKEN"
+          else
+            echo "没单独配 CF_MAIL_TOKEN, 用部署令牌 CLOUDFLARE_API_TOKEN (没 Email Routing Addresses 编辑权限时转发目标邮箱只能手填)"
           fi
           printf '%s' "$AIOA_CF_MAIL_TOKEN" | pnpm exec wrangler secret put CF_MAIL_TOKEN
           printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | pnpm exec wrangler secret put CF_ACCOUNT_ID
@@ -280,17 +285,6 @@ jobs:
             exit 0
           fi
           printf '%s' "$AIOA_GITHUB_TOKEN" | pnpm exec wrangler secret put GITHUB_TOKEN
-
-      # 可选: 独立评审节点 (#769) 的验签密钥, 与 review-node workflow 用同一个仓库 secret
-      - name: 同步评审节点验签密钥
-        env:
-          AIOA_WF_SECRET: ${{ secrets.WORKFLOW_HOOK_SECRET }}
-        run: |
-          if [ -z "$AIOA_WF_SECRET" ]; then
-            echo "未配置 WORKFLOW_HOOK_SECRET secret, 跳过, 评审节点入口返回 503"
-            exit 0
-          fi
-          printf '%s' "$AIOA_WF_SECRET" | pnpm exec wrangler secret put WORKFLOW_HOOK_SECRET
 
       # gh 插件设备码授权: 仓库变量 AIOA_GH_CLIENT_ID 和 secret AIOA_GH_CLIENT_SECRET 必须一起配 (令牌 8 小时过期, 没 secret 续不了), 见 docs/deploy/env.md
       - name: 同步 GitHub 设备码凭据

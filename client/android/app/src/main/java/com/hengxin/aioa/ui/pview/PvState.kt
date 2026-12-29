@@ -81,7 +81,7 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
     fun load(plugin: String, view: String, q: Map<String, String> = emptyMap()) {
         val k = key(plugin, view, q)
         scope.launch(Dispatchers.IO) {
-            val r = Api.call(context, "GET", listOf(Constants.PLUGIN_VIEW_API, plugin, view), query = q)
+            val r = Api.call(context, "GET", listOf(Constants.PLUGIN_VIEW_API, plugin, view), query = PvFeats.with(q))
             val v = r.body?.let { runCatching { PvJson.view(it) }.getOrNull() }
             withContext(Dispatchers.Main) {
                 val cur = slots[k] ?: PvSlot()
@@ -94,7 +94,7 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
     fun act(plugin: String, view: String, a: PvAction, form: Map<String, Any>?, q: Map<String, String> = emptyMap(), go: (String) -> Unit = {}, done: (Boolean) -> Unit) {
         val k = key(plugin, view, q)
         scope.launch(Dispatchers.IO) {
-            val r = Api.call(context, "POST", listOf(Constants.PLUGIN_VIEW_API, plugin, view), PvJson.actBody(a, form), q + (Constants.QUERY_VIEW_PATCH to Constants.VIEW_PATCH_ON))
+            val r = Api.call(context, "POST", listOf(Constants.PLUGIN_VIEW_API, plugin, view), PvJson.actBody(a, form), PvFeats.with(q) + (Constants.QUERY_VIEW_PATCH to Constants.VIEW_PATCH_ON))
             val v = r.body?.optJSONObject("view")?.let { runCatching { PvJson.view(it) }.getOrNull() }
             val ops = r.body?.optJSONArray("patch")?.takeIf { v == null && it.length() > 0 }
             withContext(Dispatchers.Main) {

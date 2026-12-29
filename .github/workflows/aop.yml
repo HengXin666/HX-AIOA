@@ -5,10 +5,10 @@ name: 切面棘轮
 # PR 改松脚本, 棘轮或 workflow 都绕不过; 新的 raise 与 registered 默认写理由即可; PR 打 "需评审" 标签时才要主人发 "## 切面放行"
 on:
   pull_request:
-    paths: ["protocol/src/**", "server/src/**", "client/web/src/**", "cli/src/**", "client/android/app/src/proto/**", "client/android/app/src/main/java/**", "tools/check-aop.mjs", "tools/check-aop-selftest.mjs", "tools/aop-ratchet.json", "tools/ixd-gate.mjs", ".github/workflows/aop.yml", ".github/workflows/ixd-gate.yml"]
+    paths: ["protocol/src/**", "server/src/**", "client/web/src/**", "cli/src/**", "client/android/app/src/proto/**", "client/android/app/src/main/java/**", "tools/check-aop.mjs", "tools/check-aop-selftest.mjs", "tools/aop-ratchet.json", "tools/ixd-gate.mjs", "tools/gate-trust.mjs", ".github/workflows/aop.yml", ".github/workflows/ixd-gate.yml"]
   push:
     branches: [main]
-    paths: ["protocol/src/**", "server/src/**", "client/web/src/**", "cli/src/**", "client/android/app/src/proto/**", "client/android/app/src/main/java/**", "tools/check-aop.mjs", "tools/check-aop-selftest.mjs", "tools/aop-ratchet.json", "tools/ixd-gate.mjs", ".github/workflows/aop.yml", ".github/workflows/ixd-gate.yml"]
+    paths: ["protocol/src/**", "server/src/**", "client/web/src/**", "cli/src/**", "client/android/app/src/proto/**", "client/android/app/src/main/java/**", "tools/check-aop.mjs", "tools/check-aop-selftest.mjs", "tools/aop-ratchet.json", "tools/ixd-gate.mjs", "tools/gate-trust.mjs", ".github/workflows/aop.yml", ".github/workflows/ixd-gate.yml"]
 
 permissions:
   contents: read

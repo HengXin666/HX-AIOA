@@ -10,7 +10,9 @@ import { BgmClient, type OAuthApp } from "./client";
 import { BgmEpisodes } from "./episodes";
 import { actToday, BgmRemind, REMIND_CALL, REMIND_VIEW, renderToday } from "./remind";
 import { changed } from "./live";
-import { BGM_ACCENT, PAGE_CALL, PAGE_MAX, QUERY_MAX } from "./constants";
+import { BGM_ACCENT, PAGE_CALL, PAGE_MAX, QUERY_MAX, WB_TIMER } from "./constants";
+import { WriteBack } from "./writeback";
+import { retryDue } from "./outbox";
 import { BgmService } from "./service";
 import { BgmStore } from "./store";
 import { BGM_SHARE_SHELF, BGM_SHARE_TITLE } from "./constants";
@@ -71,6 +73,9 @@ export const bgmPlugin = defineServerPlugin({
     // 写回 bgm 不挡点击 (主人: "你不会在后台异步吗?"): 与 lazy.settle 一样在 DO 里回包后接着跑, 落定推 pdata_sync
     svc.later = (job) => void job;
     svc.settled = (u) => changed(ctx, u);
+    // 没写上的按写回状态退避重试: 软闹钟到点当场重写, 实例回收丢了闹钟由 cron 每 30 分钟兜底 (待写与状态都在库里)
+    svc.wb = new WriteBack(ctx.sql, ctx.table("wb"), Date.now);
+    svc.arm = (at) => void ctx.timers.set(WB_TIMER, at, true).catch((e: unknown) => console.error("bgm 写回闹钟没排上:", e));
     svc.friends = (u) =>
       ctx.shared(u, BGM_SHARE_SHELF).map((s) => {
         const p = ctx.core().users.get(s.owner);
@@ -83,7 +88,10 @@ export const bgmPlugin = defineServerPlugin({
     s.store.init();
     s.eps?.init();
     s.remind?.init();
+    s.wb?.init();
   },
+  timer: { names: [WB_TIMER], soft: [WB_TIMER], fire: async (svc) => void (await retryDue(svc)) },
+  cron: { halfHourly: (svc) => retryDue(svc) },
   routes: (): PluginRoute[] => [
     route(GET, PATH_BGM_STATUS, ROOM, (c) => json(svcOf(c).status(acct(c)))),
     route(POST, PATH_BGM_OAUTH_START, ROOM, (c) => json(svcOf(c).start(acct(c)))),
@@ -133,5 +141,5 @@ export const bgmPlugin = defineServerPlugin({
     },
     [REMIND_VIEW]: { render: async (svc, uid) => tint(await renderToday(svc, uid)), act: async (svc, uid, call, args, ctx) => tinted(await actToday(svc, uid, call, args, ctx)), calls: Object.values(REMIND_CALL) },
   },
-  purge: (svc, uid) => svc.store.purge(uid) + (svc.eps?.purge(uid) ?? 0) + (svc.remind?.purge(uid) ?? 0),
+  purge: (svc, uid) => svc.store.purge(uid) + (svc.eps?.purge(uid) ?? 0) + (svc.remind?.purge(uid) ?? 0) + (svc.wb?.purge(uid) ?? 0),
 });

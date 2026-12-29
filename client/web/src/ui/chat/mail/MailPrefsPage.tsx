@@ -2,19 +2,20 @@ import { MAIL_IMAGE_POLICIES, isMailAddr, mailTargetKey, type MailDest, type Mai
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator } from "@hx/ui/ui/dropdown-menu";
 import { Switch } from "@hx/ui/ui/switch";
-import { Forward, ImageIcon, Trash2 } from "lucide-react";
+import { Forward, ImageIcon, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { kitToast } from "../../kit/feedback";
 import { chats, titleOf } from "../../../core/chats";
 import { addMailDest, loadMailDests, loadMailPrefs, loadMailRules, saveMailPrefs, saveMailRules } from "../../../core/mail-prefs";
 import { KitBlock, KitQuiet, KitRow, KitRowGroup, KitLoading, KitNameDialog } from "../../kit";
 import { PickChat } from "./MailDetail";
+import { NewRuleDialog } from "./MailRuleNew";
 import { PageHeader } from "../../kit/Panes";
 import { INFO_TITLE } from "../info/model";
 
 export const TXT_MAIL_PREFS = INFO_TITLE.mail;
 
-// 邮件会话设置 (#416, 对照安卓 MailPrefsSheet): 远程图片默认策略与按发件人的偏好, 自动转发规则 (条件全满足就转进群或转到邮箱); 规则与发件人偏好在安卓邮件详情里加, 这里看, 开关, 改目标, 删
+// 邮件会话设置 (#416, 对照安卓 MailPrefsSheet): 远程图片默认策略与按发件人的偏好, 自动转发规则 (条件全满足或全部邮件就转进群或转到邮箱); 规则在这里新建, 开关, 改目标, 删
 const err = (e: unknown) => kitToast.error(e instanceof Error ? e.message : String(e));
 const POLICY: Record<MailImagePolicy, string> = { known: "只显示认识的厂商", all: "全部显示", none: "全部拦截" };
 const IMAGES = { show: "显示图片", block: "拦截图片" } as const;
@@ -31,6 +32,7 @@ const targetText = (t: MailTarget) => ("email" in t ? `转到 ${t.email}` : `转
 
 /** 一条规则的条件, 合成一行。 */
 export function ruleLine(r: MailRule): string {
+  if (r.all) return "全部邮件";
   return [r.from && `发件人 ${r.from}`, r.domain && `域名 ${r.domain}`, r.category && `分类 ${r.category}`, r.subject && `标题含 "${r.subject}"`, r.to && `收件 ${r.to}`].filter(Boolean).join(" 且 ");
 }
 
@@ -127,6 +129,7 @@ function RulesBlock() {
   const [rules, setRules] = useState<MailRule[] | null>(null);
   const [dests, setDests] = useState<MailDests>({ dests: [] });
   const [pick, setPick] = useState<{ id: string; kind: PickKind } | null>(null);
+  const [creating, setCreating] = useState(false);
   useEffect(() => void loadMailRules().then(setRules, err), []);
   useEffect(() => void loadMailDests().then(setDests, (e: unknown) => setDests({ dests: [], error: e instanceof Error ? e.message : String(e) })), []);
   const save = async (next: MailRule[]) => {
@@ -140,9 +143,15 @@ function RulesBlock() {
     }
   };
   const patch = (id: string, p: Partial<MailRule>) => rules && save(rules.map((x) => (x.id === id ? { ...x, ...p } : x)));
-  const hint = `新邮件满足条件就由服务端转进群或转到邮箱; 转邮箱只对在 CF 验证过的地址有效${dests.error ? `。${dests.error}` : ""}`;
+  const hint = `新邮件满足条件就由服务端转进群或转到邮箱; 转邮箱只对在 CF 验证过的地址有效${dests.error ? `。${dests.error}; 仍可手填已验证的地址` : ""}`;
+  const add = (
+    <Button size="sm" variant="outline" disabled={!rules} onClick={() => setCreating(true)}>
+      <Plus />
+      新建转发
+    </Button>
+  );
   return (
-    <KitBlock title="自动转发" icon={<Forward />} count={rules?.length} hint={hint}>
+    <KitBlock title="自动转发" icon={<Forward />} count={rules?.length} hint={hint} action={add}>
       {!rules ? (
         <KitLoading />
       ) : rules.length ? (
@@ -166,8 +175,9 @@ function RulesBlock() {
           ))}
         </KitRowGroup>
       ) : (
-        <KitQuiet icon={<Forward />}>还没有转发规则; 在安卓邮件详情里 "转进群" 时打开 "以后自动转" 即可添加</KitQuiet>
+        <KitQuiet icon={<Forward />}>还没有转发规则; 点右上 "新建转发" 选目标邮箱和条件 (或全部邮件) 即可添加</KitQuiet>
       )}
+      {creating && rules && <NewRuleDialog dests={dests} onDests={setDests} onSave={(r) => save([...rules, r])} onClose={() => setCreating(false)} />}
       {pick?.kind === "chat" && <PickChat onPick={(chat) => void patch(pick.id, { target: { chat } })?.catch(err)} onClose={() => setPick(null)} />}
       <KitNameDialog
         open={pick?.kind === "email"}

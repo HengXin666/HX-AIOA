@@ -4,6 +4,7 @@ import { ApiFail } from "../http";
 import type { ViewArgs } from "../plugins/sdk/types";
 import { ui } from "../plugins/sdk/view";
 import type { BgmService } from "./service";
+import { wbNote } from "./outbox";
 
 // 我的评价 (#947): 评分, 短评, 标签挂在 bgm 收藏上, 只对已收藏的番开放
 export const REVIEW_CALL = { save: "review", retry: "reviewRetry" } as const;
@@ -52,7 +53,7 @@ export function reviewNodes(svc: BgmService, uid: string, st: BgmStatus, id: num
   const draft = svc.store.review(uid, id);
   if (!mine && !draft) return ui.section("我的评价", [ui.empty("先加入想看或在看, 再打分, 写短评和标签。")], { key: RATE_KEY });
   const cur: BgmReview = draft ?? { rate: mine!.rate, comment: mine!.comment, tags: mine!.tags, ...(mine!.private ? { private: true } : {}) };
-  const head = draft ? [ui.banner("warning", `评价先记在本地, 还没写回 bgm.tv。${draft.error}`, { title: "评价待写回", action: ui.action(REVIEW_CALL.retry, "重试写回", { args: { subject: id } }) })] : [];
+  const head = draft ? [ui.banner("warning", `评价先记在本地, 还没写回 bgm.tv。${wbNote(svc, uid, "r", id, draft.error)}`, { title: "评价待写回", action: ui.action(REVIEW_CALL.retry, "重试写回", { args: { subject: id } }) })] : [];
   const show: ViewNode[] = [ui.text(rateText(cur.rate), cur.rate ? {} : { tone: "muted" })];
   if (cur.tags.length) show.push(ui.chips(cur.tags.map((t) => `#${t}`)));
   show.push(cur.comment ? ui.text(cur.comment) : ui.text("还没写短评。", { tone: "muted", size: "s" }));

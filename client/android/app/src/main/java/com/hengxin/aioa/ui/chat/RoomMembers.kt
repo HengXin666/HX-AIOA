@@ -147,7 +147,7 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
     Column(Modifier.fillMaxSize().background(Aioa.colors.page)) {
         GiBar("成员与 Agent", meta?.title ?: group, onBack, if (manage && !dm) "user-plus" else "", doInvite)
         if (showAgents) {
-            SpaceTabs(listOf(HomeSpace(TAB_MEMBERS, MEMBERS, "", badge = meta?.members ?: 0), HomeSpace(TAB_AGENTS, Constants.CLOUD_AGENT, "", badge = meta?.agents?.size ?: 0)), tab, { tab = it })
+            SpaceTabs(listOf(HomeSpace(TAB_MEMBERS, MEMBERS, "", badge = meta?.members ?: 0), HomeSpace(TAB_AGENTS, Constants.CLOUD_AGENT, "", badge = if (ctxRoom != null) rail.size else meta?.agents?.size ?: 0)), tab, { tab = it })
         }
         val list = rememberLazyListState()
         val atEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index == list.layoutInfo.totalItemsCount - 1 } }

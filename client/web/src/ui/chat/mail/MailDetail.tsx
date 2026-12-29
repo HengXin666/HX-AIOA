@@ -2,27 +2,28 @@ import type { MailInfo } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@hx/ui/ui/command";
-import { Copy, Languages, Send, ShieldAlert } from "lucide-react";
+import { Copy, Languages, MailPlus, Send, ShieldAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { kitCopy, kitToast } from "../../kit/feedback";
 import { chats, titleOf, type Message } from "../../../core/chats";
 import { EXTERNAL, LOCALE } from "../../../core/constants";
-import { mailBody, mailForward } from "../../../core/mail";
+import { mailBody, mailForward, mailForwardEmail } from "../../../core/mail";
 import { translateHtml, trLangOf } from "../../../core/mail-translate";
 import { PageHeader } from "../../kit/Panes";
 import { KitAvatar, KitLoading } from "../../kit";
 import { MailAvatar } from "./MailAvatar";
+import { PickMailbox } from "./MailToBox";
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
 const copy = (text: string, ok: string) => void kitCopy(text, ok);
 
-// 邮件详情 (对照安卓 ch-maildetail): 验证码, 要点, 关键链接, 正文 (沙箱, 不跑脚本), 外文给翻译条, 可转进群
+// 邮件详情 (对照安卓 ch-maildetail): 验证码, 要点, 关键链接, 正文 (沙箱, 不跑脚本), 外文给翻译条, 可转进群或转发到邮箱
 export function MailDetail({ m, back }: { m: Message; back?: () => void }) {
   const d = m.kind === "event" ? m.data : null;
   const mail = d?.mail as MailInfo | undefined;
   const [html, setHtml] = useState<string | null>(null);
   const [tr, setTr] = useState<{ on: boolean; html?: string; busy?: boolean }>({ on: false });
-  const [fwd, setFwd] = useState(false);
+  const [fwd, setFwd] = useState<"chat" | "email" | null>(null);
 
   useEffect(() => {
     setHtml(null);
@@ -51,7 +52,13 @@ export function MailDetail({ m, back }: { m: Message; back?: () => void }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PageHeader title={d.title || "(无主题)"} sub={mail.vendor} back={back} actions={<Button size="icon-sm" variant="ghost" aria-label="转进群" title="转进群" onClick={() => setFwd(true)}><Send /></Button>} />
+      <PageHeader title={d.title || "(无主题)"} sub={mail.vendor} back={back} actions={
+          <>
+            <Button size="icon-sm" variant="ghost" aria-label="转发到邮箱" title="转发到邮箱" onClick={() => setFwd("email")}><MailPlus /></Button>
+            <Button size="icon-sm" variant="ghost" aria-label="转进群" title="转进群" onClick={() => setFwd("chat")}><Send /></Button>
+          </>
+        }
+      />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
         <div className="flex items-center gap-3">
           <MailAvatar addr={mail.from} label={mail.name || mail.vendor || mail.from} />
@@ -121,7 +128,8 @@ export function MailDetail({ m, back }: { m: Message; back?: () => void }) {
           <Badge variant="secondary">{mail.category ?? mail.vendor}</Badge>
         </div>
       </div>
-      {fwd && <PickChat onPick={(c) => void mailForward(m.id, c).then(() => kitToast.success(`已转到 ${titleOf(chats.meta(c) ?? { channel: c, updated: 0 })}`)).catch((e: Error) => kitToast.error(e.message))} onClose={() => setFwd(false)} />}
+      {fwd === "chat" && <PickChat onPick={(c) => void mailForward(m.id, c).then(() => kitToast.success(`已转到 ${titleOf(chats.meta(c) ?? { channel: c, updated: 0 })}`)).catch((e: Error) => kitToast.error(e.message))} onClose={() => setFwd(null)} />}
+      {fwd === "email" && <PickMailbox onPick={(a) => void mailForwardEmail(m.id, a).then(() => kitToast.success(`已发到 ${a} (不含附件)`)).catch((e: Error) => kitToast.error(e.message))} onClose={() => setFwd(null)} />}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseFeed, CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, MENTION_REASON, agentWorkParts, bridgeFailReason, ctxBridgeWork, ctxMention, ctxWorkOf, type CtxChatBots, type CtxGrantTarget, type CloudMessage, type CtxPerm, type EventInput, type MentionDeliveries, type Project, type CloudAgentSendMedia, type FileRef, type MsgCard, type MsgCardPart, type TurnRecord, TURN_RECORD_NONE } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, parseFeed, CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, MENTION_REASON, agentWorkParts, bridgeFailReason, ctxBridgeWork, ctxMention, ctxWorkOf, type CtxChatBots, type CtxGrantTarget, type CloudMessage, type CtxPerm, type EventInput, type MentionDeliveries, type Project, type CloudAgentSendMedia, type FileRef, type MsgCard, type MsgCardPart, type TurnRecord, TURN_RECORD_NONE } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import { BRIDGE_POLL_MS, BRIDGE_PUSH_POLL_MS, TIMER_BRIDGE, bridgeSeed, fireBridge, nudgeBridge, preHeard, preWatchBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { WatchStore } from "../src/cloud-agent/watch";
@@ -51,7 +51,7 @@ function setup(fail = false) {
   const grant = async (name: string, perms: CtxPerm[], target?: CtxGrantTarget) => {
     const r = await ctx.store.issue(ISSUER, { kind: "cloud-user", name, product: "hark", scope: { kind: "room", channel: G1 }, perms, mention: { mode: "all" }, ttlMs: 86_400_000 });
     const g = ctx.store.grant(r.grant.id)!;
-    if (target) ctx.store.update({ ...g, target, delivered: 1 }); // 接入说明直送到接入目标的对话 (#645), 收过初始化 (#2061)
+    if (target) ctx.store.update({ ...g, target, delivered: 1, told: { [target.projectId ?? "@current"]: { v: AGENT_INIT_VERSION } } }); // 接入说明直送到接入目标的对话 (#645), 收过最新版初始化 (#2061 #2350)
     ctx.store.join(ctx.store.grant(g.id)!);
     return g.id;
   };
@@ -195,12 +195,12 @@ test("桥接工作状态 (协议): ctxBridgeWork 与状态行拼法", () => {
   assert.equal(ctxBridgeWork([{ state: "failed", at: now - 9000, done: now - 1000, reason: "r" }, { state: "replied", at: now - 500, done: now - 100, reason: "" }], now), null, "后一次回复了就不再显示前一次的出错");
   assert.equal(ctxBridgeWork([{ state: "failed", at: now - 9000, done: now - 1000, reason: "r" }, f(now - 100)], now)!.work.state, "working", "有在干的以工作中为准");
   const w = (done: number) => ({ state: "watching" as const, at: now - CTX_BRIDGE_TIMEOUT_MS * 2, done, reason: "" });
-  assert.deepEqual(ctxBridgeWork([w(now - 1000)], now), { work: { state: "working" }, until: now - 1000 + CTX_BRIDGE_TIMEOUT_MS + CTX_WORK_SHOW_MS }, "盯梢中是工作中, 没有截止");
-  assert.equal(ctxBridgeWork([w(now - CTX_BRIDGE_TIMEOUT_MS - 1)], now), null, "盯梢没人收尾时到点只是消失, 不报超时");
+  assert.deepEqual(ctxBridgeWork([w(now - 1000)], now), { work: { state: "working", turn: "replying" }, until: now - 1000 + CTX_BRIDGE_TIMEOUT_MS + CTX_WORK_SHOW_MS }, "盯梢中是回复中, 没有截止");
+  assert.deepEqual([ctxBridgeWork([w(now - CTX_BRIDGE_TIMEOUT_MS - 1)], now)!.work.turn, ctxBridgeWork([w(now - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS)], now)], ["offline", null], "盯梢 31 分钟没新段也是掉线, 只留 2 分钟 (#2350)");
   assert.equal(ctxBridgeWork([w(now - 1000), f(now - 100)], now)!.work.due, now - 100 + CTX_BRIDGE_TIMEOUT_MS, "盯梢中又被 @ (插话): 截止按等回调的那次");
   const bots = [{ name: "Hark", work: { state: "working" as const, due: now + 1 } }, { name: "小明的助手" }, { name: "读报", work: { state: "failed" as const, reason: "它回复出错" } }];
   assert.deepEqual(agentWorkParts(bots, now), ["读报 出错: 它回复出错", "Hark, 小明的助手 工作中"], "没有 work 的读写模式 Agent 也写工作中");
-  assert.deepEqual(agentWorkParts(bots, now + 1), [`Hark 超时: ${MENTION_REASON.timeout}`, "读报 出错: 它回复出错", "小明的助手 工作中"], "出错与超时排在前面");
+  assert.deepEqual(agentWorkParts(bots, now + 1), [`Hark 掉线: ${MENTION_REASON.timeout}`, "读报 出错: 它回复出错", "小明的助手 工作中"], "出错与掉线排在前面");
   assert.equal(bridgeFailReason("replyFail", " 超过 30 分钟\n仍未回完 "), "它回复出错 (超过 30 分钟 仍未回完), 可以稍后再 @ 一次", "网关的错误紧跟出了什么事");
   assert.equal(bridgeFailReason("sendFail"), MENTION_REASON.sendFail, "没有错误就是原句");
 });
@@ -367,7 +367,7 @@ test("桥接转发 @ 文本: 只 @ 它自己删掉 @名字; 还 @ 了别人原�
   await t.say(PEER, [hark], "@Hark 2 看下 Hark 2 的日志");
   assert.equal(body(0), "看下 Hark 2 的日志", "只 @ 它: 删掉它的 @, 正文里的同名文字不动");
   await t.say(PEER, [hark, pm], "@Hark 2 @产品经理 一起看");
-  assert.deepEqual([body(1), body(2)], ["@Hark 2 @产品经理 一起看", "@Hark 2 @产品经理 一起看"], "@ 了多个对象: 各自收到原文");
+  assert.deepEqual([body(1), body(2)].map((b) => b.split("\n")[0]), ["@Hark 2 @产品经理 一起看", "@Hark 2 @产品经理 一起看"], "@ 了多个对象: 各自收到原文"), assert.match(body(2), /\n\(Hark 2 此刻: /, "#2350 点到的别的 Agent 有回合时另起一行状态事实");
   const seq = await t.say(PEER, [plain], "@读报 早");
   assert.equal(t.sent.length, 3, "非桥接 (没接网关) 的不经转发");
   assert.equal(eventText(t.store.bySeq(seq)!), "@读报 早", "它读到的仍是原文");

@@ -184,9 +184,10 @@ export function idleJudge(f: IdleFacts): CtxIdleScan {
   return { items: items.filter(sendable), idleAll, noTo: items.filter((i) => !sendable(i)), ...(used.size ? { stale: [...used.values()] } : {}) };
 }
 
-/** 去重: IDLE_REPEAT_MS 内提醒过的同一键不再送; 返回这次要送的与要存的记录 (过期的删掉)。 */
+/** 去重 (#2299 D26): 卡点没变 (同一键还在) 就不再 @, 过 IDLE_REPEAT_MS 才保底再送; 这一轮没了的键当场清掉, 再出现算变了马上送。 */
 export function idleDue(items: CtxIdleItem[], sent: Record<string, number>, now: number): { due: CtxIdleItem[]; sent: Record<string, number> } {
-  const keep = Object.fromEntries(Object.entries(sent).filter(([, at]) => now - at < IDLE_REPEAT_MS));
+  const live = new Set(items.map((i) => i.key));
+  const keep = Object.fromEntries(Object.entries(sent).filter(([k, at]) => live.has(k) && now - at < IDLE_REPEAT_MS));
   const due = items.filter((i) => keep[i.key] === undefined);
   for (const i of due) keep[i.key] = now;
   return { due, sent: keep };

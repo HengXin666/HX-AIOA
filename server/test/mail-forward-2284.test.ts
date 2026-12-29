@@ -158,3 +158,24 @@ test("目标地址: 没令牌给原因并回缓存; 有令牌查 CF 并缓存, P
   assert.equal(down.dests.length, 2, "CF 出错回缓存");
   assert.match(down.error ?? "", /Authentication error/);
 });
+
+test("全部邮件 (all): 不带条件也算, 解析时丢掉条件; 没条件又没 all 被拒", () => {
+  const r = parseMailRules({ rules: [{ target: { email: BOX }, all: true, domain: "x.com" }] }) as MailRule[];
+  assert.deepEqual([r[0]?.all, r[0]?.domain], [true, undefined]);
+  const mail: MailInfo = { from: "anyone@whatever.org", to: "me@x.io", vendor: "", via: "cf" };
+  assert.deepEqual(rulesHit(r, mail, "随便").map((x) => x.target), [{ email: BOX }]);
+  assert.equal(rulesHit([{ ...r[0]!, on: false }], mail, "s").length, 0, "停用的 all 不命中");
+  assert.equal(typeof parseMailRules({ rules: [{ target: { email: BOX } }] }), "string", "空条件不算");
+  assert.equal(typeof parseMailRules({ rules: [{ target: { email: BOX }, all: "yes" }] }), "string", "all 只认 true");
+});
+
+test("全部邮件 (all): 进 edge 快照, Worker 收信对任意发件人都转", async () => {
+  const h = harness();
+  await put(h, [{ target: { email: BOX }, all: true }]);
+  const snap = JSON.parse((await edgeOf(h))!) as { rules: MailRule[] };
+  assert.deepEqual(snap.rules.map((r) => [r.target, r.all]), [[{ email: BOX }, true]]);
+  resetEdgeCache();
+  const a = fakeMsg();
+  assert.equal(await forwardEdge(h.f.d1, a.msg, input({ from: "who@random.net", messageId: "<all@x>" })), 1);
+  assert.deepEqual(a.sent.map((s) => s.to), [BOX]);
+});

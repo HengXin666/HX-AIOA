@@ -8,6 +8,7 @@ import { ghUsers } from "./gate";
 import { GhHub } from "./hub";
 import { GH_ASPECTS } from "./pr-comment";
 import { GH_PR_READ_ASPECTS } from "./pr-read";
+import { GH_PR_REVIEW_ASPECTS } from "./pr-review";
 import { GH_PROVISION_ASPECTS } from "./provision";
 import { ghNet } from "./net";
 import { GH_CALL, GH_VIEW, actGh, renderGh } from "./view";
@@ -73,7 +74,7 @@ export const ghPlugin = defineServerPlugin({
     },
   },
   // PR 评论 (#769): 独立评审节点以评审令牌颁发人的授权发; 读 PR 与文件 (#2273): 代码评审动作以仓库配置人的授权读
-  aspects: { ...GH_ASPECTS, ...GH_PR_READ_ASPECTS, ...GH_PROVISION_ASPECTS },
+  aspects: { ...GH_ASPECTS, ...GH_PR_READ_ASPECTS, ...GH_PR_REVIEW_ASPECTS, ...GH_PROVISION_ASPECTS },
   // 授权界面 (#1237): 服务端拼 plugin-view, 挂插槽 plugin.detail; 两端不手写 gh 界面
   views: {
     [GH_VIEW]: {

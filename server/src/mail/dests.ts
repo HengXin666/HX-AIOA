@@ -23,6 +23,8 @@ type Cred = { token: string; account: string };
 
 const credOf = (env: Env): Cred | string => (!env.CF_MAIL_TOKEN ? ERR_NO_MAIL_TOKEN : !env.CF_ACCOUNT_ID ? ERR_NO_ACCOUNT : { token: env.CF_MAIL_TOKEN, account: env.CF_ACCOUNT_ID });
 const cached = (svc: MailService): MailDest[] => svc.getConf<MailDest[]>(KEY_DESTS, []);
+/** 缓存的目标地址 (读前先 init), 手动转邮箱时拦没验证的。 */
+export const destsOf = cached;
 
 async function cf(c: Cred, path: string, init?: RequestInit): Promise<CfReply> {
   const res = await mailNet.fetch(`${CF_API}/accounts/${c.account}/email/routing/addresses${path}`, { ...init, headers: { authorization: `Bearer ${c.token}`, "content-type": "application/json" } });

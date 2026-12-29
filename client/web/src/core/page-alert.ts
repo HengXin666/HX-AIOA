@@ -34,6 +34,7 @@ const OPEN = "open";
 
 export type Banner = {
   channel: string;
+  seq: number;
   title: string;
   body: string;
   avatar?: string;
@@ -96,12 +97,13 @@ class PageAlert {
   }
 
   /** 进那个会话: 不在当前项目时先进它所在的项目, 再改路由。 */
-  open(channel: string): void {
+  /** 进会话; 给了 seq 就定位到那条 (#34479, 议题里的由会话页的 revealMsg 换进议题)。 */
+  open(channel: string, seq?: number): void {
     window.focus();
     const { view, current } = projects.snapshot();
     const key = projectKeyOf(view, channel);
     if (key !== current) projects.enter(key);
-    location.hash = hashOf("chat", channel);
+    location.hash = seq ? hashOf("chat", channel, String(seq)) : hashOf("chat", channel);
   }
 
   private onEvent(ev: Envelope): void {
@@ -144,6 +146,7 @@ class PageAlert {
     if (kind === "banner")
       return this.banners.emit({
         channel,
+        seq: ev.seq,
         title,
         body,
         ...(meta?.avatar ? { avatar: meta.avatar } : {}),
@@ -165,13 +168,13 @@ class PageAlert {
       return reg.showNotification(title, {
         body,
         tag: channel,
-        data: { url: `/${hashOf("chat", channel)}`, seq, channel },
+        data: { url: `/${hashOf("chat", channel, String(seq))}`, seq, channel },
         actions: CHAT_ACTIONS,
       } as NotificationOptions);
     const n = new Notification(title, { body, tag: channel });
     n.onclick = () => {
       n.close();
-      this.open(channel);
+      this.open(channel, seq);
     };
   }
 
@@ -188,7 +191,7 @@ class PageAlert {
     if (d?.t === OPEN && typeof d.url === "string") {
       const hash = new URL(d.url, location.origin).hash;
       const loc = parseLoc(hash);
-      if (loc.area === "chat" && loc.path[0]) return this.open(loc.path[0]);
+      if (loc.area === "chat" && loc.path[0]) return this.open(loc.path[0], Number(loc.path[1]) || undefined);
       location.hash = hash;
     }
   }

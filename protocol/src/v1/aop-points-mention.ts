@@ -35,6 +35,17 @@ export const AOP_POINTS_MENTION = {
     core: "core:human-ref-only (server/src/ctx/grant-points.ts supplementMention)",
     issue: "#778",
   },
+  // 落定后放行在忙时拦下的话 (#2350 P4): seq 是那一回合, items 是期间拦下的 Agent @; keep 是有新内容要转的, text 是合成的一条, keep 空就都丢弃
+  "agent.mention.nudge": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_ROOM,
+    input: { grant: ctx("CtxGrant"), channel: ctx("string"), seq: ctx("number"), items: ctx("NudgeItem[]") },
+    output: { keep: list("number[]"), text: scalar("string") },
+    core: "core:nudge-news (server/src/ctx/nudge.ts releaseNudges, 协议 nudgeCore: 去掉 @ 与催促词为空即纯催)",
+    issue: "#2350",
+  },
   // 新 @ 并进上一回合 (#827): running 是它还在跑, reset 是之间重置过接入
   "agent.turn.merge": {
     run: "server",
@@ -68,7 +79,7 @@ export const AOP_POINTS_MENTION = {
     core: "core:bridge-reply (server/src/ctx/service.ts CtxService.reply)",
     issue: "#687",
   },
-  // 桥接 Agent 在群里的工作状态 (#681): rows 是它在这个群最近的转发记录; until 是客户端留到什么时候
+  // 桥接 Agent 在群里的工作状态 (#681, #2350): rows 是它在这个群最近的转发记录, work.turn 是九态 (turnStateOf); until 是客户端留到什么时候
   "agent.mention.work": {
     run: "server",
     sync: false,
@@ -76,7 +87,7 @@ export const AOP_POINTS_MENTION = {
     subjectAt: "grant.uid", reach: REACH_ROOM,
     input: { grant: ctx("CtxGrant"), channel: ctx("string"), rows: ctx("CtxBridgeRow[]"), now: ctx("number") },
     output: { work: scalar("CtxWork?"), until: scalar("number?") },
-    core: "core:bridge-work (server/src/ctx/grant-points.ts workMention, 协议 ctxBridgeWork)",
+    core: "core:bridge-work (server/src/ctx/grant-points.ts workMention, 协议 ctxBridgeWork 调 turnStateOf)",
     issue: "#681",
   },
   // 网关接入的 Agent 连不连得上 (#861): core 不认识网关, 给空 (离线)
@@ -109,7 +120,7 @@ export const AOP_POINTS_MENTION = {
     subjectAt: "uid", reach: REACH_DEPLOY,
     input: { uid: ctx("string"), gateway: ctx("string"), accountId: ctx("string"), projectId: ctx("string"), text: scalar("string"), status: ctx("string") },
     output: { sent: scalar("number") },
-    core: "core:review-or-none (server/src/ctx/grant-points.ts replyArchive, workflow/points.ts reviewArchive)",
+    core: "core:none (server/src/ctx/grant-points.ts replyArchive)",
     issue: "#641",
   },
   // 它在本群做什么 (#779): 结果随 GET /chats/{channel}/ctx 的 card 下发; core 没有, 管进度卡的插件给最新一张未完成的
@@ -145,17 +156,29 @@ export const AOP_POINTS_MENTION = {
     core: "core:card-step (server/src/ctx/grant-points.ts cardUpdate, 协议 cardStep)",
     issue: "#612",
   },
-  // 回合回执 (#1209): 桥接回合落定 (完成或出错) 时给起回合的人发什么; from 是起回合那条的发送者 (认不出为 null), reply 是回合最后一段回复, ms 是派出到落定的时长
-  // core: 派活的 Agent (读写 / 桥接 / 只读) 收一条 @ (Agent 名, 状态, 用时, 最后一段回复或出错原因), 起回合的是人时不发 (#1784, 人看回合卡本身), 自己不收, 回执起的回合不再回执; 插件可改收件人, 改文案或短路不发 (to 为空)
+  // 回合回执 (#1209): 桥接回合落定 (完成或出错) 时给起回合的人发什么; from 是起回合那条的发送者 (认不出为 null), reply 是回合最后一段回复, ms 是派出到落定的时长, segs 是这一回合上游共回了几段 (#2350)
+  // core: 派活的 Agent (读写 / 桥接 / 只读) 收一条 @ (Agent 名, 状态, 用时, 段数, 最后一段回复或出错原因), 起回合的是人时不发 (#1784, 人看回合卡本身), 自己不收, 回执起的回合不再回执; 插件可改收件人, 改文案或短路不发 (to 为空)
   "agent.turn.receipt": {
     run: "server",
     sync: false,
     subject: "issuer",
     subjectAt: "grant.uid", reach: REACH_ROOM,
-    input: { grant: ctx("CtxGrant"), channel: ctx("string"), seq: ctx("number"), state: scalar("'done' | 'error'"), from: ctx("TurnReceiptFrom | null"), reason: scalar("string"), reply: scalar("string"), ms: scalar("number"), board: list("string[]") },
+    input: { grant: ctx("CtxGrant"), channel: ctx("string"), seq: ctx("number"), state: scalar("'done' | 'error'"), from: ctx("TurnReceiptFrom | null"), reason: scalar("string"), reply: scalar("string"), ms: scalar("number"), board: list("string[]"), segs: scalar("number") },
     output: { to: scalar("string?"), text: scalar("string") },
     core: "core:turn-receipt (server/src/ctx/receipt.ts)",
     issue: "#1209",
+  },
+  // 派活回合完成门 (#2310, research D20): Agent 派的活落定为完成前问一次; reply 是回合最后一段回复, tries 是这一回合已退回几次, on 是实例设置 turnGate (为假时不取回合正文, reply 给空)
+  // core: 没开或起回合的不是 Agent 时放行; 回复有 工作区 + 分支 或 PR / issue 链接之一放行; 都没有且 tries 小于 2 时退回 (ask 送回同一回合), 退满放行并给 mark 进回执; 插件可改判据, 改话或短路放行
+  "agent.turn.gate": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_ROOM,
+    input: { grant: ctx("CtxGrant"), channel: ctx("string"), seq: ctx("number"), from: ctx("TurnReceiptFrom | null"), reply: scalar("string"), tries: ctx("number"), on: ctx("boolean") },
+    output: { pass: scalar("boolean"), ask: scalar("string?"), mark: scalar("string?") },
+    core: "core:turn-gate (server/src/ctx/receipt.ts coreGate, 协议 turnGateMissing)",
+    issue: "#2310",
   },
   // 回合落定 (#1358): 桥接回合完成或出错后, 插件跟着自己的状态走 (如待办插件改挂起任务面板上的活); board 是回执里看板一行要列的标题
   // core: 什么也不做, 回空; 插件在 next 之后做自己的事, 把改了的标题并进 board, 多个插件各自追加能共存

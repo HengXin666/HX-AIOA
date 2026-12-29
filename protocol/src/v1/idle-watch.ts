@@ -13,7 +13,7 @@ export type CtxIdleStaleWhy = (typeof IDLE_STALE_WHY)[number];
 export type CtxIdleStale = { from: string; to?: string; why: CtxIdleStaleWhy };
 /** 调度方令牌这么久没用过算失效, 不再 @ (#28936)。 */
 export const IDLE_DORMANT_MS = 24 * 3_600_000;
-// 送达簿 (#1918): 每轮对账送了哪个群, 消息 seq, @ 了谁 (名字), 含哪些卡点; 没送的写原因 (dedupe 3 小时内提醒过, no_dispatcher 没有调度方可 @, failed 发了没送出, err 是原因, #1853)
+// 送达簿 (#1918): 每轮对账送了哪个群, 消息 seq, @ 了谁 (名字), 含哪些卡点; 没送的写原因 (dedupe 卡点没变且 6 小时内提醒过, no_dispatcher 没有调度方可 @, failed 发了没送出, err 是原因, #1853)
 export type CtxIdleSent = { room: string; seq: number; to: string[]; keys: string[] };
 export type CtxIdleSkip = { key: string; room: string; topic?: number; why: "dedupe" | "no_dispatcher" | "failed"; err?: string };
 // by: cron 或手动触发的令牌名; force: 手动触发跳过去重
@@ -24,8 +24,8 @@ export const IDLE_LOG_MAX = 48;
 export const PATH_CTX_IDLE = "/api/v1/ctx/idle";
 /** 议题无人干活或待报到这么久算卡住。 */
 export const IDLE_AFTER_MS = 30 * 60_000;
-/** 同一卡点 (同一原因) 这么久内不重复提醒。 */
-export const IDLE_REPEAT_MS = 3 * 3_600_000;
+/** 同一卡点 (同一原因) 一直没变时的保底再提醒间隔 (#2299 D26: 没变不叫醒, 6 小时保底)。 */
+export const IDLE_REPEAT_MS = 6 * 3_600_000;
 /** 派活失败记录这么久内的算这次卡点的原因。 */
 export const IDLE_FAIL_RECENT_MS = 24 * 3_600_000;
 export const IDLE_SOURCE = { id: "system:idle", name: "调度提醒" } as const;

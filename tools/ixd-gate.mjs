@@ -9,6 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { botHint, latestTrusted, loginOf, ownerApprovedHead, trustCases } from "./gate-trust.mjs";
 
 const CONTEXT = "ixd-gate";
 const SPEC_MARK = "## 功能阐述";
@@ -28,7 +29,6 @@ const NO_MARK = /^[-*]?\s*(无|不涉及|暂无|待定|n\/a)/i;
 const POINT_DOMAINS = new Set(["message", "push", "agent", "prompt", "perm", "msg", "sched", "ingest", "ui", "chat", "room", "aop"]);
 const isPointId = (id) => !NOT_POINT.test(id) && (POINT_DOMAINS.has(id.split(".")[0]) || id.split(".").length >= 3);
 const BENCH_SECTION = "### 对标";
-const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 const IMS = ["微信", "企业微信", "QQ", "飞书", "Lark", "钉钉", "Telegram", "Slack", "Discord", "WhatsApp", "Teams", "LINE", "Signal", "Element"];
 const REF = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\s*:?\s+#(\d+)\b/gi;
 // 界面文件: 两端的页面, 组件, 样式与资源; 单测, 自测, 截图台不算
@@ -81,19 +81,15 @@ export function issueRefs(prBody) {
 
 export const isUiFile = (f) => UI_PATHS.some((r) => r.test(f)) && !NOT_UI.some((r) => r.test(f));
 
-/** 带标记的评论里取最新一条, 只认有写权限的人。 */
-function latest(notes, mark) {
-  return notes
-    .filter((n) => TRUSTED.has(n.association) && firstLine(n.body) === mark)
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-    .at(-1);
-}
+/** 带标记的评论里取最新一条: 有写权限的人直接认, 白名单机器人要仓主批准了 PR 当前提交 (approved, #2328)。 */
+const latest = (notes, mark, approved = false) => latestTrusted(notes, mark, firstLine, { approved });
 
-function checkSpec(issue, ui) {
+/** 议题本身没有提交点, 议题上机器人写的功能阐述按引用它的 PR 的批准算。 */
+function checkSpec(issue, ui, approved = false) {
   const where = `#${issue.number}`;
   if (issue.isPR) return [`${where} 是 PR 不是 issue, Closes / Refs 要指向 issue`];
-  const note = latest(issue.comments, SPEC_MARK);
-  if (!note) return [`${where} 没有首行为 "${SPEC_MARK}" 的评论`];
+  const { note, botWaiting } = latest(issue.comments, SPEC_MARK, approved);
+  if (!note) return [botWaiting ? `${where}: ${botHint(SPEC_MARK)}` : `${where} 没有首行为 "${SPEC_MARK}" 的评论`];
   const secs = sections(note.body);
   const errs = SPEC_SECTIONS.filter((s) => !secs.get(s)?.length).map((s) => `${where} 的功能阐述缺 "${s}" 或该段为空`);
   if (ui && secs.get(BENCH_SECTION)?.length && !mentionsIm(secs.get(BENCH_SECTION).join(" ")))
@@ -101,6 +97,7 @@ function checkSpec(issue, ui) {
   const point = secs.get(POINT_SECTION) ?? [];
   if (point.length && !pointsOk(point))
     errs.push(`${where} 的功能阐述 "${POINT_SECTION}" 要逐行写切点 id (如 push.decide), 确实不挂写 "无, 理由: <理由>" (#578)`);
+  if (errs.length && botWaiting) errs.push(`${where}: ${botHint(SPEC_MARK)}`);
   return errs;
 }
 
@@ -114,22 +111,23 @@ function checkAop(aop, notes, review = false) {
   if (!aop) return [];
   const errs = aop.errors.map((e) => `切面棘轮: ${e}`);
   if (!review) return errs;
-  const note = latest(notes, AOP_MARK);
+  // 切面放行 Agent 不得代发 (AGENTS.md 第 0 节), 机器人写的永远不认
+  const { note } = latest(notes, AOP_MARK);
   const ok = new Set(note ? lines(note.body).map(bare) : []);
   const miss = aop.review.filter((r) => !ok.has(bare(r)));
   if (miss.length) errs.push(`切面棘轮有 ${miss.length} 项要主人放行 (PR 上发首行 "${AOP_MARK}" 的评论, 逐行贴出): ${miss.join("; ")}`);
   return errs;
 }
 
-/** 纯规则: 输入 PR 的正文, 改动文件, 引用的 issue 及其评论, PR 上的评论与 review, base 版 check-aop 的结果。 */
-export function evaluate({ body, files, issues, prNotes, aop = null, review = false }) {
+/** 纯规则: 输入 PR 的正文, 改动文件, 引用的 issue 及其评论, PR 上的评论与 review, base 版 check-aop 的结果, 仓主是否批准了当前提交。 */
+export function evaluate({ body, files, issues, prNotes, aop = null, review = false, approved = false }) {
   const refs = issueRefs(body);
   const ui = files.some(isUiFile);
   const problems = [];
   if (!refs.length) problems.push("PR 正文没有 Closes #N 或 Refs #N");
   for (const n of refs) {
     const issue = issues.find((i) => i.number === n);
-    problems.push(...(issue ? checkSpec(issue, ui) : [`#${n} 不存在`]));
+    problems.push(...(issue ? checkSpec(issue, ui, approved) : [`#${n} 不存在`]));
   }
   problems.push(...checkAop(aop, prNotes, review));
   const notices = !review && aop?.review.length ? [`切面棘轮有 ${aop.review.length} 项新登记/提高 (没打 "需评审" 标签, 默认不拦): ${aop.review.join("; ")}`] : [];
@@ -158,7 +156,7 @@ async function all(path) {
   }
 }
 
-const note = (c, at) => ({ body: c.body || "", association: c.author_association, at });
+const note = (c, at) => ({ body: c.body || "", association: c.author_association, login: loginOf(c), at });
 
 async function loadIssue(number) {
   const issue = await gh(`/repos/${REPO}/issues/${number}`);
@@ -209,7 +207,8 @@ async function judge(number) {
   const prNotes = [...comments.map((c) => note(c, c.updated_at)), ...reviews.map((r) => note(r, r.submitted_at))];
   const aop = pr.state === "open" ? aopOf(pr) : null;
   const review = (pr.labels ?? []).some((l) => REVIEW_LABELS.has(l.name));
-  return { pr, verdict: evaluate({ body: pr.body, files, issues, prNotes, aop, review }) };
+  const approved = ownerApprovedHead(reviews, pr.head?.sha);
+  return { pr, verdict: evaluate({ body: pr.body, files, issues, prNotes, aop, review, approved }) };
 }
 
 function report(number, { ok, ui, refs, problems, notices = [] }) {
@@ -319,6 +318,24 @@ function selfTest() {
     ["安卓页面算界面, 阐述齐全即过", { ...base, files: ["client/android/app/src/main/java/com/hengxin/aioa/ui/chat/Composer.kt"] }, true],
     ["安卓页面阐述没对标 IM 拦", { ...base, issues: [issue(spec("参考设计稿"))], files: ["client/android/app/src/main/java/com/hengxin/aioa/ui/chat/Composer.kt"] }, false],
     ["安卓长连接不算界面", { ...base, files: ["client/android/app/src/main/java/com/hengxin/aioa/link/Link.kt"] }, true],
+    // 白名单机器人的功能阐述 (#2328): 仓主对 PR 当前提交 Approve 才算; approved 由 gate-trust 的 ownerApprovedHead 算出
+    ...(() => {
+      const head = "h2";
+      const approvedBy = (sha = head, association = "OWNER") => ownerApprovedHead([{ state: "APPROVED", commit_id: sha, author_association: association, submitted_at: at(3), user: { login: "HengXin666" } }], head);
+      const botIssue = (login = "lolisuperagent[bot]") => ({ number: 7, isPR: false, comments: [{ body: spec(), association: "CONTRIBUTOR", login, at: at(1) }] });
+      const withBot = (approved, login) => ({ ...base, issues: [botIssue(login)], approved });
+      const aop = { errors: [], review: ["新登记行为文件 server/src/c.ts: 写死: 只是常量表"] };
+      const botAop = { body: "## 切面放行\n- `新登记行为文件 server/src/c.ts: 写死: 只是常量表`", association: "CONTRIBUTOR", login: "lolisuperagent[bot]", at: at(4) };
+      return [
+        ["机器人阐述 + 仓主批准当前提交通过", withBot(approvedBy()), true],
+        ["机器人阐述没批准拦下", withBot(false), false],
+        ["机器人阐述, 批准的是旧提交拦下", withBot(approvedBy("h1")), false],
+        ["机器人阐述, 批准者不是仓主拦下", withBot(approvedBy(head, "MEMBER")), false],
+        ["非白名单机器人阐述 + 仓主批准拦下", withBot(true, "other-agent[bot]"), false],
+        ["机器人阐述批准了内容不合格仍拦", { ...withBot(true), issues: [{ ...botIssue(), comments: [{ ...botIssue().comments[0], body: spec(undefined, "无") }] }] }, false],
+        ["机器人发的切面放行批准了也不算", { ...base, aop, review: true, approved: true, prNotes: [botAop] }, false],
+      ];
+    })(),
   ];
   let failed = 0;
   for (const [name, input, want] of cases) {
@@ -328,8 +345,13 @@ function selfTest() {
       console.error(`失败: ${name}, 期望 ${want ? "通过" : "拦下"}, 实际 ${got.ok ? "通过" : "拦下"} ${got.problems.join("; ")}`);
     }
   }
+  const botMiss = evaluate({ ...base, issues: [{ number: 7, isPR: false, comments: [{ body: spec(), association: "CONTRIBUTOR", login: "lolisuperagent[bot]", at: at(1) }] }] }).problems;
+  const trust = trustCases();
+  const extra = [...trust.failed, ...(botMiss.join() === `#7: ${botHint(SPEC_MARK)}` ? [] : [`机器人阐述没批准的提示, 实际 ${botMiss.join("; ")}`])];
+  for (const f of extra) console.error(`失败: ${f}`);
+  failed += extra.length;
   if (failed) process.exit(1);
-  console.log(`ixd-gate 自测 ${cases.length} 条通过`);
+  console.log(`ixd-gate 自测 ${cases.length + 1} 条与 gate-trust ${trust.total} 条通过`);
 }
 
 const [arg, value] = process.argv.slice(2);

@@ -26,6 +26,11 @@ import {
   type ViewHeatNode,
   type ViewKanbanColumn,
   type ViewKanbanNode,
+  type ViewChip,
+  type ViewHeroNode,
+  type ViewPosterLayout,
+  type ViewRatingBody,
+  type ViewSheetNode,
 } from "@hx-aioa/protocol";
 
 type Opt<T> = Partial<T>;
@@ -76,14 +81,20 @@ export const ui = {
   group: (title: string, nodes: ViewNode[], opt: Opt<Pick<Node<"group">, "icon" | "badge" | "count" | "key">> = {}): Node<"group"> => ({ t: "group", title, ...opt, nodes }),
   /** 时间线 (KitRail): 新的在前, 默认露 peek 条 (VIEW_PEEK)。 */
   rail: (items: ViewRailItem[], opt: Opt<Pick<Node<"rail">, "peek" | "empty">> = {}): Node<"rail"> => ({ t: "rail", items, ...opt }),
-  /** 一排小片 (KitChipList); path: 路径, 文件名在前目录灰。 */
-  chips: (items: string[], opt: Opt<Pick<Node<"chips">, "title" | "path" | "peek">> = {}): Node<"chips"> => ({ t: "chips", items, ...opt }),
+  /** 一排小片 (KitChipList); path: 路径, 文件名在前目录灰; 项可为 {text, count, action, on} (带数可点的筛选标签, #2351)。 */
+  chips: (items: (string | ViewChip)[], opt: Opt<Pick<Node<"chips">, "title" | "path" | "peek">> = {}): Node<"chips"> => ({ t: "chips", items, ...opt }),
   /** 需要你看 (KitAttention): 没有行就别放这个节点, 不写 "暂无"。 */
   attention: (rows: ViewAttnRow[], title?: string): Node<"attention"> => ({ t: "attention", rows, ...(title ? { title } : {}) }),
   /** 自上次查看以来 (KitDigest): items 为空时写 quiet。 */
   digest: (title: string, items: ViewCell[], opt: Opt<Pick<Node<"digest">, "quiet" | "note" | "action" | "key">> = {}): Node<"digest"> => ({ t: "digest", title, items, ...opt }),
   /** 1.4 (#909): 海报墙 (KitPoster), 列数随宽度自适应; 没有海报时写 empty 说清为什么空。 */
-  posters: (items: ViewPoster[], empty?: string, opt?: Key): Node<"posters"> => ({ t: "posters", ...k(opt), items, ...(empty ? { empty } : {}) }),
+  posters: (items: ViewPoster[], empty?: string, opt: Key & { layout?: ViewPosterLayout } = {}): Node<"posters"> => ({ t: "posters", ...k(opt), items, ...(empty ? { empty } : {}), ...(opt.layout ? { layout: opt.layout } : {}) }),
+  /** #2351 条目头 (KitHero): 封面压在模糊背景上, 标题, 次行, 元信息, 评分, 至多 3 个按钮; 只放界面最前。旧端由宿主降级成海报加小事实。 */
+  hero: (title: string, opt: Opt<Omit<ViewHeroNode, "t" | "title">> & Key = {}): Node<"hero"> => ({ t: "hero", title, ...opt }),
+  /** #2351 只读评分 (KitRating): score 0 到 max (默认 10), 人数, 排名, 我的评分; 旧端降级成小事实。 */
+  rating: (score: number, opt: Opt<Omit<ViewRatingBody, "score">> & Key = {}): Node<"rating"> => ({ t: "rating", score, ...opt }),
+  /** #2351 底部弹层 (KitSheet): 页上一个按钮, 点开弹出 nodes (如集数格); 弹层里不能再有弹层; 旧端降级成收起的 section。 */
+  sheet: (label: string, nodes: ViewNode[], opt: Opt<Omit<ViewSheetNode, "t" | "label" | "nodes">> & Key = {}): Node<"sheet"> => ({ t: "sheet", label, ...opt, nodes }),
   /** 1.5 (#942): 格子 (KitCellGrid), 集数 / 章节 / 签到日; label 最多 4 个字, on 高亮, tone 色点, dim 变淡。 */
   grid: (items: ViewGridCell[], opt: Opt<Pick<Node<"grid">, "title" | "note" | "empty" | "menu" | "key">> = {}): Node<"grid"> => ({ t: "grid", items, ...opt }),
   /** 1.7 (#1104): 依赖流 (KitFlow), 列表轨道与关系图; items 的 after 是组内前置的 id, 动作见 ViewFlowNode (check / open 收 id, link / unlink 收 from, to)。 */

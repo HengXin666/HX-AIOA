@@ -46,9 +46,10 @@
 
 | Worker 里 | 仓库里 | 级别 | 作用 / 缺了会怎样 |
 | --- | --- | --- | --- |
-| `CF_API_TOKEN` | `CF_ANALYTICS_TOKEN` (secret) | 可选 | CF 额度页, 只读 Account Analytics。缺了额度页显示未配置 |
-| `CF_ACCOUNT_ID` | 由 `CLOUDFLARE_ACCOUNT_ID` 同步 | 可选 | 跟着 `CF_ANALYTICS_TOKEN` 或 `CF_MAIL_TOKEN` 一起同步 |
-| `CF_MAIL_TOKEN` | `CF_MAIL_TOKEN` (secret) | 可选 | 邮件插件 (`hengxin666.mail`, #2284) 的转发目标邮箱: 令牌权限 Account → Email Routing Addresses: Edit, 用来列出和添加 CF 邮件路由的目标地址 (`GET/POST /api/v1/mail/dests`)。缺了地址列表报 "没配 CF_MAIL_TOKEN", 规则编辑器改为手填在 CF 后台验证过的地址; 收信时转邮箱 (`message.forward`) 不靠它, 照常 |
+| `CF_API_TOKEN` | `CF_ANALYTICS_TOKEN` (secret), 没配用 `CLOUDFLARE_API_TOKEN` | 可选 (部署总会同步) | CF 额度页, 要令牌有 Account Analytics 读权限 (#2334)。一般不用单独配, 给部署令牌加这项权限即可; 想拆开权限时配 `CF_ANALYTICS_TOKEN`, 配了优先用。令牌缺这项权限时额度页读不到数据 |
+| `CF_ACCOUNT_ID` | 由 `CLOUDFLARE_ACCOUNT_ID` 同步 | 可选 (部署总会同步) | 跟着 `CF_API_TOKEN` 与 `CF_MAIL_TOKEN` 每次部署一起同步 |
+| `CF_MAIL_TOKEN` | `CF_MAIL_TOKEN` (secret), 没配用 `CLOUDFLARE_API_TOKEN` | 可选 (部署总会同步) | 邮件插件 (`hengxin666.mail`, #2284) 的转发目标邮箱: 令牌权限 Account → Email Routing Addresses: Edit (一般给部署令牌加这项即可, 想拆开权限才单独配 `CF_MAIL_TOKEN`, 配了优先用, #2334), 用来列出和添加 CF 邮件路由的目标地址 (`GET/POST /api/v1/mail/dests`)。令牌缺这项权限时列不出地址, 规则编辑器改为手填在 CF 后台验证过的地址; 收信时转邮箱 (`message.forward`) 不靠它, 照常 |
+| `MAIL_OUT` | wrangler.toml 绑定 (send_email) | 可选 | 邮件插件 (`hengxin666.mail`, #2284) 详情里 "转到邮箱": 用收这封信的 CF 路由地址当发信人, 发纯文本 (不带附件), CF 只投给账号下已验证的目标地址。自托管 (docker) 没有这个绑定, 转邮箱回 400 "没绑 MAIL_OUT" |
 | `DRIVE` | wrangler.toml 绑定 (Service) | 可选 | HX-CF-Drive, 和下面两项三项都配了才算接入, 见 [files.md](../features/files.md) |
 | `CFD_ORIGIN` | wrangler.toml `[vars]` | 可选 | Drive 公网地址, 生成直链 |
 | `CFD_TOKEN` | `CFD_TOKEN` (secret) | 可选 | Drive 受限令牌 (根目录 /aioa, 读写)。缺了文件只走 R2。网盘默认也用它; 根目录改成 / 即整盘, 附件自动放 /aioa 下 |
@@ -64,10 +65,6 @@
 | `VAPID_PUBLIC_KEY` | `VAPID_PUBLIC_KEY` (variable) | 可选 | Web Push 公钥 (未压缩 P-256 点, base64url), 用 `node tools/gen-vapid.mjs` 生成, 三项一起配, 见 [web/push.md](web/push.md)。缺任一项 Web 端没有浏览器推送, `GET /api/v1/webpush/key` 返回 null |
 | `VAPID_PRIVATE_KEY` | `VAPID_PRIVATE_KEY` (secret) | 可选 | Web Push 私钥: base64url 的 `d`, 或整个 JWK。换了它所有浏览器订阅作废 |
 | `VAPID_SUBJECT` | `VAPID_SUBJECT` (variable) | 可选 | VAPID 联系方式, `mailto:` 或 `https:` 地址, 推送服务出问题时联系你 |
-| `WORKFLOW_HOOK_SECRET` | `WORKFLOW_HOOK_SECRET` (secret) | 可选 | 独立评审节点 (#769) 的验签密钥: 部署同步给 Worker, `review-node` workflow 用它签交接物。缺了 `POST /api/v1/workflow/review` 返回 503, Actions 跳过 |
-| — | `AIOA_REVIEW_GRANT` (variable) | 可选 | 评审者: 群里接入的某个桥接云 Agent 的令牌 id, 换评审者改它。缺了 `review-node` 直接跳过 (关掉评审节点) |
-| — | `AIOA_ALERT_CHANNEL` (variable) | 可选 | 同一 PR 第 3 次需改时告警的群号 (如 100011), 和 `AIOA_REVIEW_GRANT` 一起配 |
-| — | `AIOA_BASE` (variable) | 可选 | AIOA 服务地址 (如 `https://aioa.example.com`), `review-node` 往它的 `/api/v1/workflow/review` 发交接物, 和 `AIOA_REVIEW_GRANT` 一起配 |
 
 ## 插件携带
 

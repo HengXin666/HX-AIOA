@@ -3,7 +3,7 @@
 var API_V1 = "/api/v1";
 
 // protocol/src/v1/ctx.ts
-var CTX_PERMS_ANY_MODE = ["provision"];
+var CTX_PERMS_ANY_MODE = ["provision", "skills"];
 var CTX_AGENT_MODE_LABEL = { readonly: "只读", bridge: "桥接", readwrite: "读写" };
 var PATH_CTX = `${API_V1}/ctx`;
 var PATH_CTX_ME = `${PATH_CTX}/me`;
@@ -49,6 +49,7 @@ var MENTION_REASON = {
   denied: "它只收接入它的人的 @, 请对方放开谁能 @ 它",
   missed: "它读不到本群或被过滤, 请接入它的人放开后再 @",
   topic: "它只在接入它的那个议题里干活, 去议题里 @ 它",
+  depth: "机器人之间接力 @ 太深, 不再触发; 请人 @ 它, 或带 --cause 指向触发你的那条再 @",
   waiting: "它现在没在听, 上线后会收到",
   forwarding: "正在经网关转给它",
   forwarded: "已经网关以接入它的人的身份转给它, 回复会发回本群",
@@ -187,8 +188,8 @@ var BaseAgentAdapter = class {
 // protocol/src/v1/agent-kinds.ts
 var AGENT_FAMILY_LABEL = { local: "本地 Agent", cloud: "云 Agent" };
 var AGENT_KINDS = {
-  local: { family: "local", label: AGENT_FAMILY_LABEL.local, line: "被 @ 时干活, 用你电脑上的命令行", credential: "token", perms: ["read", "listen", "send", "dispatch", "register", "provision"] },
-  "cloud-user": { family: "cloud", mode: "user", label: AGENT_FAMILY_LABEL.cloud, line: "被 @ 才干活, 范围内的群都能用", credential: "token", perms: ["read", "listen", "send", "dispatch", "register", "provision"] },
+  local: { family: "local", label: AGENT_FAMILY_LABEL.local, line: "被 @ 时干活, 用你电脑上的命令行", credential: "token", perms: ["read", "listen", "send", "dispatch", "register", "provision", "skills"] },
+  "cloud-user": { family: "cloud", mode: "user", label: AGENT_FAMILY_LABEL.cloud, line: "被 @ 才干活, 范围内的群都能用", credential: "token", perms: ["read", "listen", "send", "dispatch", "register", "provision", "skills"] },
   "cloud-poll": { family: "cloud", mode: "poll", label: AGENT_FAMILY_LABEL.cloud, line: "长期定时看群, 自己接活处理", credential: "key", perms: ["read", "send"] }
 };
 var CTX_TOGGLE_SUB = `关掉后${AGENT_FAMILY_LABEL.local} 与用户触发的${AGENT_FAMILY_LABEL.cloud} 都看不到也发不了这个群; 定时巡群不受影响`;
@@ -783,6 +784,7 @@ var PATH_DISPATCH_FAILS = `${API_V1}/dispatch/fails`;
 var LABELS = Object.values(DISPATCH_FAIL_LABEL).join("|");
 var LABEL_RE = new RegExp(`(?:${LABELS})\\s*[:：=]?\\s*\\d+|["'“‘「『【《(（\\[](?:${LABELS})["'”’」』】》)）\\]]|(?:${LABELS})(?=\\s*[这那]?一?(?:类|栏|项|列|块|分类|计数|名单))`, "g");
 var TIMEOUT_REASONS = [MENTION_REASON.timeout, BRIDGE_REASON.unstarted, BRIDGE_REASON.stalled];
+var DISPATCH_DECLINE_RE = /^它回复(工作区没开|拒绝接活) \("([\s\S]*?)…?"\)/;
 
 // protocol/src/v1/agents-mirror.ts
 var AGENTS_FILL_WAIT_MS = 8e3;
@@ -912,6 +914,8 @@ function swapCause(b) {
   if (b.state !== "error") return void 0;
   return b.quotaLeft === 0 || quotaErrorLike(b.reason ?? "") ? "quota" : "502";
 }
+var swapReinitWs = (b) => b.state === "error" && !!b.wsBlock && !!b.reason?.startsWith(b.wsBlock);
+var swapReinitFirst = (b) => b.state === "error" && DISPATCH_DECLINE_RE.test(b.reason ?? "") || swapReinitWs(b);
 function swapCandidates(agents, origin, bridged) {
   const o = agents.find((a) => idOf(a) === idOf(origin));
   return agents.filter((a) => idOf(a) !== idOf(origin) && !bridged.has(idOf(a)) && pickTier({ busy: false, ...a }) !== void 0).map((a) => ({ id: idOf(a), name: a.name, left: a.quotaLeft + (quotaAmple(a) ? AMPLE_BONUS : 0) + (o?.platform && a.platform === o.platform ? SAME_PLATFORM_BONUS : 0) }));
@@ -921,7 +925,7 @@ function dispatchFailCore(x) {
   const to = quotaPick(x.candidates);
   return to ? { to: to.id } : { skip: true };
 }
-var SWAP_NONE = { candidate: "没有不忙, 额度够, 不在别的桥接里的", skip: "切点放弃换人", spent: `已自动换过 ${AUTO_SWAP_MAX} 次`, base: "服务刚重启还没收到过外接令牌请求, 下一轮对账再换" };
+var SWAP_NONE = { candidate: "没有不忙, 额度够, 不在别的桥接里的", skip: "切点放弃换人", spent: `已自动换过 ${AUTO_SWAP_MAX} 次`, base: "服务刚重启还没收到过外接令牌请求, 下一轮对账再换", hold: "议题卡写明在等主人或本人动作, 点头前不换" };
 export {
   composeAgents,
   ctxBridgesOf,
@@ -929,5 +933,6 @@ export {
   pickBlock,
   pickTier,
   swapCandidates,
-  swapCause
+  swapCause,
+  swapReinitFirst
 };

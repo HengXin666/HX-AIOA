@@ -38,10 +38,11 @@ export const mailTargetKey = (t: MailTarget): string => ("email" in t ? `email:$
 
 /** 转发目标: 转进群, 或转到已验证的邮箱 (CF 收信时原信转出)。 */
 export type MailTarget = { chat: string } | { email: string };
-/** 自动转发规则: 条件全部满足才转; 空条件不算。subject 为标题关键词 (不分大小写)。keep=false 时转完从邮件列表删掉; stop 为真时命中后不再看后面的规则。 */
+/** 自动转发规则: 条件全部满足才转; 空条件不算, 除非 all 为真 (全部邮件, 这时不看条件)。subject 为标题关键词 (不分大小写)。keep=false 时转完从邮件列表删掉; stop 为真时命中后不再看后面的规则。 */
 export type MailRule = {
   id: string;
   on: boolean;
+  all?: boolean;
   from?: string;
   domain?: string;
   category?: MailCategory;
@@ -53,8 +54,9 @@ export type MailRule = {
 };
 export const MAIL_RULES_MAX = 50;
 export type MailRules = { rules: MailRule[] };
-export type MailForwardInput = { channel: string };
-export type MailForwarded = { id: string; channel: string };
+/** 手动转发: channel 转进群, email 转到已验证的邮箱 (纯文本, 不带附件)。 */
+export type MailForwardInput = { channel: string } | { email: string };
+export type MailForwarded = { id: string; channel: string } | { email: string };
 /** Worker 收信时的规则快照: 只含影响转邮箱的规则 (转邮箱的与带 stop 的), 顺序同原表。 */
 export type MailEdge = { rules: MailRule[] };
 /** verified 为假是 CF 已发验证信, 对方还没点。 */
@@ -65,6 +67,17 @@ export type MailDestInput = { email: string };
 
 const has = (o: Record<string, unknown>, k: string, v: readonly string[]) => typeof o[k] === "string" && v.includes(o[k] as string);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** 手动转发的入参: 有 email 转邮箱, 否则要 channel; 回目标或原因。 */
+export function parseForward(raw: unknown): MailTarget | string {
+  if (!isObj(raw)) return "需要 JSON 对象";
+  if (typeof raw.email === "string") {
+    const email = raw.email.trim().toLowerCase();
+    return isMailAddr(email) ? { email } : "邮箱地址不合法";
+  }
+  const chat = typeof raw.channel === "string" ? raw.channel.trim() : "";
+  return chat && chat.length <= MAX_ID_LENGTH ? { chat } : "需要 channel 或 email";
+}
 
 /** 发件人偏好: 先找地址, 再从完整域名逐级往上找。 */
 export function senderPref(p: MailPrefs, from: string): MailSenderPref {
@@ -107,6 +120,7 @@ export function parseMailPrefs(raw: unknown): MailPrefs | string {
 /** 规则是否命中这封信。 */
 export function ruleMatches(r: MailRule, mail: MailInfo, subject: string): boolean {
   if (!r.on) return false;
+  if (r.all) return true;
   const conds = [r.from, r.domain, r.category, r.subject, r.to].filter(Boolean);
   if (!conds.length) return false;
   const d = domainOf(mail.from);
@@ -150,6 +164,11 @@ export function parseMailRules(raw: unknown): MailRule[] | string {
     const target = targetOf(r);
     if (typeof target === "string") return `${n}: ${target}`;
     const rule: MailRule = { id: optStr(r.id, MAX_ID_LENGTH) ?? `r${Date.now().toString(36)}${i}`, on: r.on !== false, target, keep: r.keep !== false, stop: r.stop === true };
+    // 全部邮件不带条件, 免得界面上看着有条件实际不看
+    if (r.all === true) {
+      out.push({ ...rule, all: true });
+      continue;
+    }
     const from = optStr(r.from, MAX_KEY)?.toLowerCase();
     const domain = optStr(r.domain, MAX_KEY)?.toLowerCase();
     const to = optStr(r.to, MAX_KEY)?.toLowerCase();
@@ -160,7 +179,7 @@ export function parseMailRules(raw: unknown): MailRule[] | string {
     if (to) rule.to = to;
     if (subject) rule.subject = subject;
     if (category) rule.category = category as MailCategory;
-    if (!from && !domain && !to && !subject && !category) return `${n}: 至少要一个条件`;
+    if (!from && !domain && !to && !subject && !category) return `${n}: 至少要一个条件, 或选全部邮件`;
     out.push(rule);
   }
   return out;

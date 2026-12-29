@@ -61,6 +61,9 @@ jobs:
           # tools/release_notes.py 用 gh 读合入 PR 的更新说明
           GH_TOKEN: ${{ github.token }}
         run: node site/scripts/gen-content.mjs
+      # 主页 README 顶部由 readme-assets 从同一份数据生成; 这里只保证生成器跟得上数据形状, 不改提交
+      - name: 主页 README 生成器能跑
+        run: node site/scripts/readme-assets.mjs
       - name: 构建 (CF Pages, 根路径)
         run: SITE_BASE=/ node site/scripts/build.mjs && mv site/dist site/dist-root
       - name: 构建 (GitHub Pages, 项目子路径)

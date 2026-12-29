@@ -299,3 +299,35 @@ test("ctx watch: 图片与文件行多带取回命令 fetch (#1047), 文字行�
     await srv.close();
   }
 });
+
+test("ctx watch 回合段 (#2350): WS 帧 ctx_turn 按 (turn, n) 去重, 一行 kind=turn_seg, stderr 打第几段, 不动游标; 长轮询带 turn 续 turnAt", async () => {
+  const seg = (n, text) => ({ room: "g1", roomTitle: "产研群", seq: 50, from: "ctx:a", fromName: "A", text, mentionsMe: false, kind: "card", ts: 1, turn: "e_t", n, src: `r${n}`, tid: n });
+  const { srv, dir } = await setup(undefined, (s, _n, req) => {
+    frame(s, { t: "ctx_stream_hello", cursor: Number(req.query.cursor ?? 0), head: HEAD, filter: {}, heartbeatS: 30 });
+    for (const x of [seg(1, "段1"), seg(2, "段2"), seg(2, "段2"), seg(3, "段3")]) frame(s, { t: "ctx_turn", event: x });
+  });
+  try {
+    const r = await run(dir, srv.base, ["ctx", "watch", "--timeout", "2"]);
+    assert.equal(r.code, 2, r.stderr);
+    assert.deepEqual(lines(r.stdout).map((e) => [e.kind, e.n, e.text]), [["turn_seg", 1, "段1"], ["turn_seg", 2, "段2"], ["turn_seg", 3, "段3"]]);
+    assert.match(r.stderr, /#50 A 第 2 段: 段2/);
+    assert.equal(savedCursor(dir), 0);
+  } finally {
+    await srv.close();
+  }
+  const p = await setup(({ path, query }) => {
+    if (path !== STREAM) return undefined;
+    const t = Number(query.turn);
+    return { json: { events: [], cursor: 0, head: 0, turns: t < 2 ? [seg(1, "段1"), seg(2, "段2")] : [seg(2, "段2")], turnAt: 2 } };
+  });
+  try {
+    const r = await run(p.dir, p.srv.base, ["ctx", "watch", "--poll", "--wait", "1", "--timeout", "2"]);
+    assert.equal(r.code, 2, r.stderr);
+    assert.deepEqual(lines(r.stdout).map((e) => e.n), [1, 2], "重推的同号段不再交出");
+    const polls = p.srv.reqs.filter((q) => q.method === "GET" && q.path === STREAM);
+    assert.equal(polls[0].query.turn, "0");
+    assert.equal(polls[1].query.turn, "2");
+  } finally {
+    await p.srv.close();
+  }
+});

@@ -306,7 +306,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val atQuery = MentionOps.query(room.draft, candidates.map { it.label })
     SideEffect {
         val picked = room.picked
-        room.subtitle = if (picked != null) "" else live ?: roomSub(meta, model.online, peer)
+        room.subtitle = if (picked != null) "" else live ?: roomSub(meta, model.online, peer, roomAgentCount(ctxRoom, meta))
         room.live = live != null
         // 布局 v2 S03: 返回不带计数
         room.badge = 0
