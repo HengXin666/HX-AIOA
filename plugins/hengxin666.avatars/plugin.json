@@ -2,8 +2,8 @@
   "id": "hengxin666.avatars",
   "name": "猫猫头像包",
   "summary": "样例插件: 启用后 设置 → 头像 多一个 8 张猫猫的头像包, 接入 Agent 与云网关账号都能选; 停用后用它的对象回到默认。",
-  "version": "1.0.0",
-  "icon": "cat",
+  "version": "1.0.1",
+  "icon": "image",
   "iconImage": "assets/cat-1.webp",
   "category": [
     "外观"
