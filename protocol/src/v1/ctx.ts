@@ -117,7 +117,7 @@ export type CtxGrant = {
   // 接入时选了同时接入工作区 (#612, #749): 有它才给 hxoa 登录, 不从关联的连接令牌数推; wsCheck 是报到自检的结果 (#2024), 能不能干活只看 wsBlockOf
   workspace?: boolean; wsCheck?: import("./ws-ready").CtxWsCheck;
   // 结议题时回到群里 (#881): 谁, 何时, 从哪个议题; 之后新开上游对话的初始化说明它现在在群里
-  released?: { by: string; at: number; topic: number }; inits?: string[]; anchor?: string; stale?: { at: number; why: string }; // inits: 收过初始化说明 (接入说明直送或 agent-init) 的上游对话 (#2061): projectId, 发到 Agent 当前对话记 "@current"; 没收过的送活前先补原文; anchor: 接入说明 (agent-connect-deliver) 送到的对话 (#2107), 群范围桥接的活只进它; stale: 需重接 (要进别的对话被拦或批量体检标的), 调度时自动收回重接
+  released?: { by: string; at: number; topic: number }; inits?: string[]; anchor?: string; stale?: { at: number; why: string }; told?: Record<string, import("./forward-told").CtxTold>; // told (#2350): 每个上游对话 (键同 inits) 上次转发告知的议题, 规章版本与文件指纹, 只在发成功后写; inits: 收过初始化说明 (接入说明直送或 agent-init) 的上游对话 (#2061): projectId, 发到 Agent 当前对话记 "@current"; 没收过的送活前先补原文; anchor: 接入说明 (agent-connect-deliver) 送到的对话 (#2107), 群范围桥接的活只进它; stale: 需重接 (要进别的对话被拦或批量体检标的), 调度时自动收回重接
   // 自助接入 (#877): 分组 (切点 agent.register.group) 与接它进来的父令牌 id
   group?: CtxAgentGroup;
   parent?: string; actions?: string[]; // actions (#2273): 这把令牌另可执行的插件写动作全名; 只有服务端颁发时按发起插件自己清单里的写动作填 (server/src/ctx/grant-actions.ts), 请求体与 CLI 填不进

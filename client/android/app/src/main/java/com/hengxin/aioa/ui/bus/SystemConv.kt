@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import com.hengxin.aioa.ui.rememberTicking
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -32,10 +32,9 @@ import com.hengxin.aioa.ui.chat.lookFace
 import com.hengxin.hxui.Icons
 import com.hengxin.aioa.proto.SenderLook
 import com.hengxin.aioa.update.AutoUpdate
-import kotlinx.coroutines.delay
 
 const val SYSTEM_TITLE = "系统"
-// 白名单是否已开: 从设置页回来后要重读, 半分钟看一次够了
+// 白名单是否已开: 从设置页回来时立刻重读, 前台再半分钟看一次
 private const val POWER_TICK_MS = 30_000L
 
 /** "系统" 会话里的一条 (S16): 客户端汇总的本地提示, 一条一张卡 + 一个动作。不进需要我, 不挂角标。 */
@@ -46,7 +45,7 @@ data class SystemItem(val id: String, val title: String, val text: String, val t
 fun rememberSystemItems(chat: ChatModel, actions: SystemActions, openAgent: (group: String, keyId: String) -> Unit): List<SystemItem> {
     val context = LocalContext.current
     val ready by AutoUpdate.ready.collectAsState()
-    val whitelisted by produceState(ignoresBattery(context)) { while (true) { delay(POWER_TICK_MS); value = ignoresBattery(context) } }
+    val whitelisted by rememberTicking(POWER_TICK_MS) { ignoresBattery(context) }
     val now = rememberNow()
     val out = ArrayList<SystemItem>()
     ready?.let { r -> out += SystemItem("update", "新版本 ${r.versionName} 已下载", r.lines.firstOrNull()?.text.orEmpty(), KitTone.Primary, "更新") { AutoUpdate.install(context) } }

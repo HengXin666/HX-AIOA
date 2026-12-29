@@ -7,7 +7,10 @@ import {
   QUERY_SLOT_CTX,
   QUERY_SLOT_ONLY,
   QUERY_SLOT_PLUGIN,
+  QUERY_VIEW_FEATS,
   checkPluginView,
+  downgradeView,
+  parseViewFeats,
   checkSlotView,
   isSlotId,
   lintPluginView,
@@ -57,7 +60,7 @@ async function one(c: ReqCtx, uid: string, slot: SlotId, m: SlotItem & { view: s
     const v: PluginView = await Promise.race([c.core.l2a.view(m.plugin, m.view, uid, { slot, ctx }), late]).finally(() => timer !== undefined && clearTimeout(timer));
     const errs = [...checkPluginView(v), ...checkSlotView(slot, v)];
     noteView(uid, m.plugin, m.view, errs, lintPluginView(v));
-    return errs.length ? { ...m, error: `界面不合法: ${errs.slice(0, 3).join("; ")}` } : { ...m, view$: v };
+    return errs.length ? { ...m, error: `界面不合法: ${errs.slice(0, 3).join("; ")}` } : { ...m, view$: downgradeView(v, parseViewFeats(c.url.searchParams.get(QUERY_VIEW_FEATS))) };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     noteView(uid, m.plugin, m.view, [msg], []);

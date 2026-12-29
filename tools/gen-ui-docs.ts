@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { CLIENT_CAPS, LINT_RULES, MAX_VIEW_KPI, SLOTS, UI_ICONS, UI_KIT, VIEW_FIELD_TYPES, VIEW_TIME_FMTS, VIEW_TONES, type SlotDef } from "@hx-aioa/protocol";
+import { CLIENT_CAPS, LINT_RULES, MAX_VIEW_KPI, MAX_VIEW_OPTIMISTIC, QUERY_VIEW_FEATS, SLOTS, UI_ICONS, UI_KIT, VIEW_FEATS, VIEW_FIELD_TYPES, VIEW_TIME_FMTS, VIEW_TONES, type SlotDef } from "@hx-aioa/protocol";
 
 // 由组件目录生成插件界面文档 (#214): docs/api/plugin-ui.md 给人, skill 的 impl/ui.md 给 Agent, 两份同源;
 // pnpm run gen:ui-docs 生成, --check 只核对 (CI 用), 不一致退出码 1。
@@ -31,6 +31,8 @@ const ROW_FIELDS: [string, string][] = [
   ["toggle", "开关 `{ on, action }`, 点开后显示"],
   ["actions", "操作按钮, 点开后显示, 不超过 5 个"],
   ["detail", "点开后的一串节点"],
+  ["cover", "#2351: 行首缩略图 `{ url, shape? }`, shape `round` 圆形头像 (评价, 人) / `thumb` 方角 (默认, 时间表) / `poster` 2:3 小封面"],
+  ["stars", "#2351: 只读星级 `{ value, max? }` (评价列表), value 是 0 到 max (默认 10) 的数"],
   ["pin", "1.3 (#612): actions 常显 (Web 行尾, 安卓行下), 1 到 3 个, 中性小按钮, 危险的先 KitConfirm; pin 行不就地展开 (没有 ⌄), 不能再带 detail / links / toggle"],
 ];
 
@@ -128,6 +130,17 @@ export function render(): string {
     "- 给会变的节点定 key (节点帮手的 `{ key }` 选项, 整个界面里唯一), 动作回 `{ patch: [ui.patch(key, 新节点 或 null)], toast }`: 两端按 key 原地换上 (null 删除), 不整页重画, 滚动, 折叠, 页签都留着; 端上找不到 key 就退回重取整页。",
     "- 宿主只把 patch 交给动作请求带 `?patch=1` 的客户端 (Web, 安卓 #2283 之后的构建); 旧端由宿主重画整份界面再回, 插件不用分端。",
     "- 海报 `menu` (至多 8 项): 安卓长按, Web 右键或卡角 ⋯ 打开, 执行时 args 加上 `poster: <海报 id>`; 动作 `pending` (至多 20 字): 点下到回包前按钮上显示的文案。",
+    "",
+    "## 富节点, 乐观补丁与旧端降级 (#2351)",
+    "",
+    "- `posters` 的 `layout`: `wall` 海报墙 (默认), `rail` 一行横滑 (继续观看), `rows` 左封面右文字的横卡; 海报 `aux` 是次按钮 (如 选集), rows 里与主色 `quick` 并排。`ui.posters(items, empty, { layout: \"rows\" })`。",
+    "- `hero` 条目头: `ui.hero(title, { cover, backdrop?, sub, facts, badges, rating, actions })`, 只放界面最前 (lint `hero-top`); `rating` 只读评分: `ui.rating(7.7, { count: 1796, rank: 617, mine: 8, action })`, score 不超过 max (默认 10)。",
+    "- `sheet` 底部弹层: `ui.sheet(\"选集\", [ui.grid(cells)], { icon, title })`, 页上一个按钮, 点开安卓底部弹出, Web 居中弹窗; 弹层里不能再有 sheet 或 `form.sheet`。",
+    "- `chips` 项可为 `{ text, count?, action?, on? }`: 带数可点的筛选标签 (\"悬疑 518\"); 行可带 `cover` 与 `stars`; `actions` 写 `block: true` 时按钮占满一行。",
+    `- 动作 \`optimistic\`: 1 到 ${MAX_VIEW_OPTIMISTIC} 个补丁 \`[ui.patch(key, 换上去的节点 或 null)]\`, key 必须是本界面里的节点; 两端点下先套补丁再发请求, 回包 (新界面或 patch) 覆盖, 失败退回原样并 toast (切点 \`ui.pview.optimistic\`)。有它就不写 \`pending\` (lint \`optimistic-pending\`)。`,
+    "- 界面 `cache: false`: 宿主不在本机存这份界面 (含敏感数据的页); 默认两端按 (账号, 插件, 界面, 插槽 ctx) 存上一份 (`viewCacheKey`), 进页先画缓存, 再带 ETag 校对 (没变 304), 没缓存时画骨架 (KitLoading), 安卓下拉 / Web 页头刷新键重取 (切点 `ui.pview.cache`)。骨架与刷新是宿主行为, 不需要插件写字段。",
+    `- 旧端降级 (写死, 插件不用管): 客户端在界面, 动作与插槽请求上带 \`?${QUERY_VIEW_FEATS}=\` 列出画得了的能力 (${VIEW_FEATS.map((f) => `\`${f}\``).join(" ")}); 没列的由宿主降级再下发: hero 退成单张海报加小事实与按钮的 section, rating 退成 kv (有 action 时加一排按钮), sheet 退成收起的 section, rail / rows 退成海报墙, aux 并进海报菜单, 带数标签退成 "悬疑 518" 文字, 行 stars 退成一格小事实, cover / block / optimistic 去掉; key 保留。\`expectView\` 同时核对降级后的界面合法 (hero 降级多一层 section, 别放太深)。`,
+    "- 样例 `protocol/fixtures/plugin-view/media.json`: `view` 是插件给的, `legacy` 是旧端拿到的。",
     "",
     "## 写法示例",
     "",

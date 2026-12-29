@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CTX_BRIDGE_SLOTS, ctxMention, ctxQueueText, ctxWorkOf, type CtxGrantTarget, type CtxScope, type EventInput, type MentionDeliveries, type MsgCardPart, type Project } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, CTX_BRIDGE_SLOTS, ctxMention, ctxQueueText, ctxWorkOf, type CtxGrantTarget, type CtxScope, type EventInput, type MentionDeliveries, type MsgCardPart, type Project } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import type { WsContext } from "../src/ctx/grant-points";
@@ -48,7 +48,7 @@ function setup(admit: Admit[] = [], ws: WsAspect[] = []) {
   ROOMS.forEach((ch, i) => t.projects.place(ch, "j:a", i));
   const grant = async (target: CtxGrantTarget, scope: CtxScope = { kind: "project", id: "j:a" }) => {
     const r = await ctx.store.issue(ISSUER, { kind: "cloud-user", name: "Hark", product: "hark", scope, perms: ["read"], mention: { mode: "all" }, ttlMs: 86_400_000 });
-    ctx.store.update({ ...ctx.store.grant(r.grant.id)!, target, delivered: 1 });
+    ctx.store.update({ ...ctx.store.grant(r.grant.id)!, target, delivered: 1, told: { [target.projectId ?? "@current"]: { v: AGENT_INIT_VERSION } } }); // 收过最新版初始化 (#2350)
     ctx.store.join(ctx.store.grant(r.grant.id)!);
     return r.grant.id;
   };

@@ -223,8 +223,8 @@ test("戳: 没有文件时触发包与转发都没有 files; 有文件后带指�
   assert.equal(stampsForward(t.core, CH), "");
   const r = (await chat(t.core, ownerWho, "PUT", SPACE, put("room", "memory/a.md", "a"))).body as FilePutReply;
   assert.deepEqual(filesPart(t.core, CH), { files: { sha: r.sha } });
+  assert.equal(stampsForward(t.core, CH), `(本群 id ${CH} 的作用域文件 files=${r.sha})`, "派活只给指纹, 不带命令");
   const line = `files=${r.sha} 本群有作用域文件 (skill, 记忆, 文档, 规章), 动手前同步: hxaioa ctx space ${CH}`;
-  assert.equal(stampsForward(t.core, CH), line);
   const trigger = { seq: 5, ts: 1, room: CH, from: "u_mem", name: "成员", kind: "text", text: "@我 做" } as unknown as CtxMsg;
   assert.equal(renderCtxPacket({ trigger, chain: [], context: [], cursor: 5, ...filesPart(t.core, CH) }).split("\n")[1], line);
   assert.doesNotMatch(renderCtxPacket({ trigger, chain: [], context: [], cursor: 5 }), /files=/);

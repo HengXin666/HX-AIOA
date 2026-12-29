@@ -2,6 +2,7 @@ name: 安卓连接实测
 
 # 首次打开与切后台回来的连接 (#1381): 本地起 wrangler 服务端, 建主人与一个群; 模拟器装本分支的 debug 包,
 # 经 debug 广播登录后跑 tools/ws-shot.sh: 冷启动与切后台 30 秒回来各看一次有没有离线条, 主人发的消息几秒出现在首页
+# 实时消息用时按 logcat 打点 (脚本发消息到 App 群页显示) 算, uiautomator 轮询只证明画出来了 (#2358)
 # 产物是两张截图与 result.md; 只在改了连接相关代码或本流程时跑, 也能手动跑; 不发布任何东西
 on:
   pull_request:
@@ -10,6 +11,8 @@ on:
       - "client/android/app/src/main/java/com/hengxin/aioa/ui/ChatModel.kt"
       - "client/android/app/src/main/java/com/hengxin/aioa/ui/bus/BusRoot.kt"
       - "client/android/app/src/debug/**"
+      - "client/android/app/src/main/java/com/hengxin/aioa/data/StartTrace.kt"
+      - "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/GroupRoom.kt"
       - "tools/ws-shot.sh"
       - ".github/workflows/ws-shot.yml"
   workflow_dispatch:

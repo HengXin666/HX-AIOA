@@ -13,11 +13,14 @@ import android.util.Log
 object StartTrace {
     private const val TAG = "AioaStart"
     private const val MAX_LINES = 120
+    private const val TEXT_CHARS = 24
 
     @Volatile
     private var on = false
     @Volatile
     private var lines = 0
+    @Volatile
+    private var shownSeq = 0L
 
     fun init(context: Context) {
         on = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
@@ -27,5 +30,12 @@ object StartTrace {
         if (!on || lines >= MAX_LINES) return
         lines++
         Log.i(TAG, "${SystemClock.uptimeMillis() - Process.getStartUptimeMillis()}ms ${Process.myPid()} $what")
+    }
+
+    /** 群页要画的列表里出现更新的一条消息; 实测脚本拿它和发消息的时刻相减算实时消息用时。 */
+    fun shown(seq: Long, text: String) {
+        if (!on || seq <= shownSeq) return
+        shownSeq = seq
+        mark("群页显示 $seq ${text.take(TEXT_CHARS)}")
     }
 }
