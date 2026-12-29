@@ -1,6 +1,6 @@
 # 代码评审 (hengxin666.codereview)
 
-> 状态: 闸门与一次发布已上 (#2273 S5), 过渡 diff 与逐轮收敛在 S6, 界面在 S7。设计见 [design/code-review.md](../design/code-review.md)。
+> 状态: 闸门与一次发布 (#2273 S5), 过渡 diff 与逐轮收敛 (S6), 界面 (S7)。设计见 [design/code-review.md](../design/code-review.md)。
 
 PR 打开或推了新提交, 云 Agent 在全新会话里审它, 结果由服务端核对后作为一个 review (行评) 与一条原地更新的总评回到 PR。取代原来的独立评审节点 (#769, Actions `review-node` 组交接物, 回复切段发评论), 旧链路的代码已删。
 
@@ -12,7 +12,14 @@ PR 打开或推了新提交, 云 Agent 在全新会话里审它, 结果由服务
 4. 闸门 (`codereview.finding.gate`, 协议 `gateSubmission`): 锚点要在本轮行号表里且不是平凡行, evidence 要逐字在锚点那块里, 不收没有触发条件的条目, 待核对的跟踪号结论要齐, 结论要有据, 同一块不重报, 按轮收档位与预算。整份通过才进台账, 否则整份退回并给每条理由, 每轮最多交 3 次。
 5. 发布: 经 `vcs.pr.review` 用 GraphQL 建一个 pending review, 一次放进全部新行评与线程回复, 以 `COMMENT` 提交, 再 resolve / unresolve 线程; review 正文带 `<!-- cr:<PR 号>:<轮> -->`, 重跑时已有带它的 review 就不重发。总评经 `vcs.pr.comment` (带 `edit`) 原地更新, 版式走 `codereview.comment.render`。
 6. 结论 (`codereview.verdict`): 有待核对的必须改为需改; 需改且 PR 正文写了作者会话时把总评发回作者会话 (提示词 `codereview-rollback`); 到轮次上限给最终结论不再开轮。轮记 published, 收回本轮令牌, run 轮数加一, 记下审过的提交, 清零连续没审完; 期间推了新提交按新 head 再排。
-7. GitHub 没发成的轮留在 submitted, 每 30 分钟的扫描重发; 派出 45 分钟没交的轮记超时换人, 连续 2 轮没审完停开。
+7. GitHub 没发成的轮留在 submitted, 每 30 分钟的扫描重发; 派出 45 分钟没交的轮记超时换人, 连续 2 轮没审完停开, 总评写明原因。
+
+## 逐轮收敛
+
+- 跟进轮的 `diff` 是过渡 diff (协议 `renderTransitionalDiff`): 比 合并基..上轮 与 合并基..本轮 两份补丁, 只给变了的行, 被替换的上轮写法并排, 讨论串 (`vcs.pr.threads.read`) 插在锚着的块后面, 待重锚的单列。作者把主线合进来不算本轮改动。新发现只能锚在本轮改的行上; 上轮提交读不到 (强推) 时按补丁哈希挑出变了的文件给全量行号 diff。
+- 台账状态只经协议 `findingStep` 一张表: 开跟进轮前在新提交里重找锚定窗口, 找不到或不止一处进 `lost` (待重锚, 照样算待核对); PR 关掉全进 `closed`, 重开按关前状态恢复。
+- 答复轮: 作者只在我们的线程里回复不推送时, 最后一条回复 10 分钟后开 `r1` `r2` (每个 PR 最多 3 次, 不占轮次上限), 只核对有新回复的跟踪号, 不收新发现; 我们的回复带隐藏标记 `<!-- cr-reply:<跟踪号> -->`, 不算新回复。
+- GitHub 上被标已解决 (评论与作者 Agent 常共用主人账号, 分不清谁关的) 只记 `gh-resolved`, 条目仍待核对, 下一轮任务卡里标出来优先核对。
 
 ## 前提与限制
 

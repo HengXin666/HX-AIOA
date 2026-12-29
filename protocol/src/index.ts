@@ -90,6 +90,8 @@ export * from "./v1/codereview-submit";
 export * from "./v1/codereview-fp";
 export * from "./v1/codereview-gate";
 export * from "./v1/codereview-text";
+export * from "./v1/codereview-step";
+export * from "./v1/codereview-interdiff";
 export * from "./v1/vcs-pr";
 export * from "./v1/plugin-page-dedupe";
 export * from "./v1/plugin-view";

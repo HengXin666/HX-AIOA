@@ -8,6 +8,11 @@ export const CR_SUMMARY_MARK = "<!-- hx-aioa-codereview -->";
 export const crReviewMark = (number: number, n: string) => `<!-- cr:${number}:${n} -->`;
 export const crThreadMark = (track: string) => `<!-- cr:${track} -->`;
 export const CR_THREAD_MARK_RE = /<!-- cr:([0-9a-f]{4,24}) -->/;
+// 我们在线程里的回复也带隐藏标记: 评论以主人的账号发出, 认新回复时据它跳过自己
+export const crReplyMark = (track: string) => `<!-- cr-reply:${track} -->`;
+export const CR_REPLY_MARK_RE = /<!-- cr-reply:[0-9a-f]{4,24} -->/;
+/** 这条评论是不是评审自己写的 (行评或线程回复)。 */
+export const crOurs = (body: string) => CR_THREAD_MARK_RE.test(body) || CR_REPLY_MARK_RE.test(body);
 export const CR_VERDICT_TEXT: Record<Exclude<CrVerdict, "">, string> = { pass: "通过", changes: "需改" };
 const MODE: Record<CrContext, string> = { workspace: "工作区", diff: "只看 diff" };
 const NIT_SHOWN = 3;
@@ -26,7 +31,7 @@ export function crLineComment(f: CrFinding, seq: number): string {
 }
 
 /** 线程里的一两句回复。 */
-export const crReplyText = (track: string, body: string, seq: number) => `${body}\n\n<sub>跟踪号 ${track} · 第 ${seq} 轮</sub>`;
+export const crReplyText = (track: string, body: string, seq: number) => `${body}\n\n<sub>跟踪号 ${track} · 第 ${seq} 轮</sub>\n${crReplyMark(track)}`;
 
 /** 结论: 有待核对的必须改为需改, 否则通过。 */
 export function crVerdictOf(ledger: readonly CrFinding[]): Exclude<CrVerdict, ""> {

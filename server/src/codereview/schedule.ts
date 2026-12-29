@@ -1,4 +1,4 @@
-import { CODEREVIEW_PLUGIN, type CrRepo, type CrRun, type CrRunState } from "@hx-aioa/protocol";
+import { CODEREVIEW_PLUGIN, findingStep, type CrLedgerOp, type CrRepo, type CrRun, type CrRunKey, type CrRunState, type CrStep } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import type { GrantAdvices } from "../ctx/grant-points";
 import type { PluginContext } from "../plugins/sdk/types";
@@ -28,12 +28,25 @@ export function scheduleCore(x: CrScheduleIn): CrScheduleOut {
   return { ...flag, due: now + CR_DEBOUNCE_MS };
 }
 
+/** PR 关掉时台账全进 closed, 重开时按关前状态恢复 (状态只经 findingStep)。 */
+async function stepLedger(svc: CodeReviewService, key: CrRunKey, step: Extract<CrStep, "close" | "restore">): Promise<void> {
+  const ops = (await svc.store!.ledger(key)).flatMap((f): CrLedgerOp[] => {
+    const to = findingStep(f, step);
+    return to ? [{ kind: "set", from: f.status, finding: to }] : [];
+  });
+  await svc.store!.applyLedger(key, ops);
+}
+
 /** 排程结果落库: 条件写, 输给并发时不重试 (下一个事件或到点会再看); 排了 due 就挂软闹钟。 */
 async function apply(svc: CodeReviewService, ctx: PluginContext, uid: string, e: VcsPrEvent, run: CrRun | null, out: CrScheduleOut, now: number): Promise<void> {
   const store = svc.store!;
   const cur = run ?? blankRun(uid, e, now);
   const from = run ? run.state : null;
-  if (out.close) return void (await store.putRun({ ...cur, state: CR_RUN.closed, due: 0, updated: now }, from));
+  if (out.close) {
+    if (await store.putRun({ ...cur, state: CR_RUN.closed, due: 0, updated: now }, from)) await stepLedger(svc, cur, "close");
+    return;
+  }
+  if (out.reopen) await stepLedger(svc, cur, "restore");
   const base = out.reopen ? { ...cur, state: CR_RUN.idle } : cur;
   if (out.due === undefined) return void (out.reopen ? await store.putRun({ ...base, updated: now }, from) : undefined);
   // 在跑的轮不在这里收: 到点开轮时按新 head 顶掉它 (dispatch.ts), 中间这 2 分钟它交上来的照常进台账
