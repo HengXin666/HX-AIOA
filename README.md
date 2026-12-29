@@ -10,11 +10,11 @@
   <a href="https://hengxin666.github.io/HX-AIOA/"><img alt="官网" src="https://img.shields.io/badge/%E5%AE%98%E7%BD%91-hengxin666.github.io-25292F?style=flat-square"></a>
   <a href="https://github.com/HengXin666/HX-AIOA/releases/latest"><img alt="安卓" src="https://img.shields.io/github/v/release/HengXin666/HX-AIOA?filter=android-*&include_prereleases&label=%E5%AE%89%E5%8D%93&color=25292F&style=flat-square"></a>
   <a href="https://github.com/HengXin666/HX-AIOA/releases?q=cli-v"><img alt="命令行" src="https://img.shields.io/github/v/release/HengXin666/HX-AIOA?filter=cli-v*&include_prereleases&label=%E5%91%BD%E4%BB%A4%E8%A1%8C&color=25292F&style=flat-square"></a>
-  <a href="https://hengxin666.github.io/HX-AIOA/plugins/"><img alt="插件" src="https://img.shields.io/badge/%E6%8F%92%E4%BB%B6-9%20%E4%B8%AA-25292F?style=flat-square"></a>
+  <a href="https://hengxin666.github.io/HX-AIOA/plugins/"><img alt="插件" src="https://img.shields.io/badge/%E6%8F%92%E4%BB%B6-10%20%E4%B8%AA-25292F?style=flat-square"></a>
   <a href="https://github.com/HengXin666/HX-AIOA/actions/workflows/site.yml"><img alt="官网构建" src="https://github.com/HengXin666/HX-AIOA/actions/workflows/site.yml/badge.svg"></a>
 </p>
 <p><a href="https://hengxin666.github.io/HX-AIOA/features/"><img src="docs/assets/readme/capabilities.svg" width="100%" alt="能力: 群与单聊, 合并转发, 收藏, 精选, 议题, 待办, 日常看板, 服务器看板, 资源, GitHub, hxoa 工作区, 网盘, 三种 Agent, Agent GUI, hxaioa 命令行, 消息推送, 插件, 全局搜索"></a></p>
-<p><a href="https://hengxin666.github.io/HX-AIOA/community/#wall"><img src="docs/assets/readme/people.svg" alt="贡献者: Heng_Xin, Hark, Codex"></a></p>
+<p><a href="https://hengxin666.github.io/HX-AIOA/community/#wall"><img src="docs/assets/readme/people.svg" alt="贡献者: Heng_Xin, lolisuperagent[bot], Hark, Codex"></a></p>
 <!-- site:end -->
 
 > [!IMPORTANT]
