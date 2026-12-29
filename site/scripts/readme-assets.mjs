@@ -60,7 +60,7 @@ async function people(list) {
     const cx = 12 + i * cw + cw / 2;
     const r = SIZE / 2;
     let face;
-    if (p.agent) {
+    if (p.kind === "agent") {
       const b = BRANDS[p.brand];
       const s = SIZE * 0.56;
       face = `<circle cx="${cx}" cy="${12 + r}" r="${r}" fill="${b.color ?? "white"}"/><g transform="translate(${cx - s / 2} ${12 + r - s / 2}) scale(${s / 24})"><path d="${b.d}" fill="${b.color ? "white" : "black"}"${b.evenodd ? ' fill-rule="evenodd"' : ""}/></g>`;
