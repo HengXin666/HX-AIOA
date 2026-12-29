@@ -15,8 +15,9 @@ export function cardBridge(ev: Envelope): { gid: string; seq: number; card: MsgC
   return card?.face && seq > 0 && ev.source.type === CTX_SOURCE_TYPE && ev.source.id.startsWith(CTX_MENTION_PREFIX) ? { gid: ev.source.id.slice(CTX_MENTION_PREFIX.length), seq, card } : null;
 }
 
-/** 卡上已到几段: 上游每回一次 (同一次追加的各部件时间相同) 算一段, 补充与步骤不算。 */
+/** 卡上已到几段: 有段号 (srcs, 一回合各张接着记) 读段号; 老卡按上游每回一次 (同一次追加的各部件时间相同) 算一段, 补充与步骤不算。 */
 export function cardSegs(card: MsgCard): number {
+  if (card.srcs?.length) return card.srcs.length;
   return new Set(card.parts.filter((p) => !NOT_SEG.has(p.type)).map((p, i) => p.at ?? -i - 1)).size;
 }
 
@@ -32,8 +33,8 @@ export function cardTurn(core: Core, ev: Envelope, now = Date.now()): CtxMsgTurn
   const f = c.card.face, beat = Math.max(f?.upd ?? 0, f?.liveAt ?? 0); // 卡上新段与上游动态的时间都是服务端盖的, 算心跳
   const facts = { seg: cardSegs(c.card), ...(beat ? { beat } : {}) };
   if (c.card.state !== "going") return ctxTurnOf(settledRow(ev, c.card), facts, now);
-  const b = core.ctx.store.bridgeOf(c.gid, c.seq);
-  return b ? ctxTurnOf(rowOf(b), facts, now) : undefined;
+  const b = core.ctx.store.bridgeOf(c.gid, c.seq), mem = b ? core.ctx.store.bm.factsOf(b) : {}; // 盯梢记的段号, 心跳与问网关的结论 (#2350 g5)
+  return b ? ctxTurnOf(rowOf(b), { ...mem, seg: Math.max(facts.seg, mem.seg ?? 0), ...(Math.max(beat, mem.beat ?? 0) ? { beat: Math.max(beat, mem.beat ?? 0) } : {}) }, now) : undefined;
 }
 
 /** 这条 @ (seq) 里除 self 外点到的桥接 Agent 此刻的回合状态: 各自在这条之前的最近一回合 (这条自己也转给它时不算这条); 没有回合的不列。 */
@@ -46,10 +47,10 @@ export async function turnPeers(core: Core, at: { seq: number; room: string; men
   for (const id of gids) {
     const l = last.get(id), b = l && l.seq >= at.seq ? core.ctx.store.bridgeBefore(id, at.room, at.seq) : l, g = core.ctx.store.grant(id);
     if (!b || !g) continue;
-    const open = b.state === "forwarded" || b.state === "watching"; // 落定的只画落定时刻, 不读卡数段
-    const card = open ? await core.store.byDedupe(`${ctxSourceId(id)}|${TURN_KEY}${b.seq}`) : null;
+    const open = b.state === "forwarded" || b.state === "watching", mem = open ? core.ctx.store.bm.factsOf(b) : {}; // 落定的只画落定时刻, 不读卡数段; 内存记着段号就不读卡
+    const card = open && !mem.seg ? await core.store.byDedupe(`${ctxSourceId(id)}|${TURN_KEY}${b.seq}`) : null;
     const c = card && !card.deleted ? cardBridge(card) : null;
-    out.push({ name: g.name, turn: ctxTurnOf(rowOf(b), { seg: c ? cardSegs(c.card) : 0 }, now) });
+    out.push({ name: g.name, turn: ctxTurnOf(rowOf(b), { ...mem, seg: mem.seg ?? (c ? cardSegs(c.card) : 0) }, now) });
   }
   return out;
 }
@@ -69,7 +70,8 @@ export const packetPeers = async (core: Core, ev: Envelope, self: string): Promi
 /** 一回合上游共回了几段 (回执用, #2350): 这一回合的各张卡相加。 */
 export async function turnSegs(core: Core, g: CtxGrant, b: { seq: number; room: string }): Promise<number> {
   const slots = await loadTurn(core, { grant: g, room: b.room, sid: ctxSourceId(g.id), key: `${TURN_KEY}${b.seq}` });
-  return slots.filter((s) => !s.ev.deleted).reduce((n, s) => n + cardSegs(s.card), 0);
+  const live = slots.filter((s) => !s.ev.deleted), last = live.at(-1)?.card;
+  return last?.srcs?.length ? last.srcs.length : live.reduce((n, s) => n + cardSegs(s.card), 0); // 有段号读最后一张的 (各张接着记, 不能相加)
 }
 
 /** next 的待处理消息带回合状态 (#2350): 与 ctx read 同一字段。 */

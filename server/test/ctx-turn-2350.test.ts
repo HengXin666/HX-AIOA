@@ -5,6 +5,7 @@ import { CTX_SOURCE_TYPE, ctxMention, ctxTurnFact, ctxTurnTag, renderCtx, render
 import { messageInput } from "../src/api-events";
 import { CtxService, packetOf } from "../src/ctx/service";
 import { CtxReader } from "../src/ctx/view";
+import { cardSegs } from "../src/ctx/turn-view";
 import { eventText } from "../src/event-text";
 import { OWNER_UID, chatCore } from "./chat-core";
 
@@ -103,4 +104,10 @@ test("回执带段数: 回了 3 次, 回执写 共 3 段", async () => {
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
   assert.match(eventText(await t.card(hark, seq)), /Hark 已完成 · 用时 1 分 · 共 3 段/);
+});
+
+test("段数: 卡上有段号 (srcs) 读段号, 老卡按追加次数 (#2350 g5)", () => {
+  const md = (at: number) => ({ type: "markdown" as const, text: "x", at });
+  assert.equal(cardSegs({ state: "going", parts: [md(1), md(1), md(2)] }), 2, "老卡: 同一时间的部件算一段");
+  assert.equal(cardSegs({ state: "going", parts: [md(1)], srcs: ["m1", "m2", "m3"] }), 3, "有段号读段号");
 });
