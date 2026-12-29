@@ -1,6 +1,6 @@
 // 用户外观的合成 (#230 #497): node --import tsx client/web/src/core/appearance.check.ts (不进应用包)
 import { THEME_ON_ACCENT } from "@hx-aioa/protocol";
-import { APPEARANCE_DEFAULT, chatInfoLookOf, chatLookOf, extLinkPrefsOf, parseAppearance, themeVars, turnLayoutPref } from "./appearance-model";
+import { APPEARANCE_DEFAULT, chatFlowOf, chatInfoLookOf, chatLookOf, extLinkPrefsOf, parseAppearance, themeVars, turnLayoutPref } from "./appearance-model";
 import { APPEARANCE, THEME_VARS } from "./theme.gen";
 
 let n = 0;
@@ -43,6 +43,7 @@ ok(parseAppearance({ extLink: "card" }).extLink === null, "外部链接非法版
 ok(parseAppearance({ turn: "locate" }).turn === "locate" && parseAppearance({ turn: "x" }).turn === null, "云 Agent 消息版式只认 latest / locate (#1835)");
 ok(turnLayoutPref(APPEARANCE_DEFAULT) === "latest", "没选过是 顶到最新 (图例推荐, #1835)");
 ok(chatInfoLookOf(APPEARANCE_DEFAULT) === "card", "群聊信息没选过是 卡片 (推荐, #25810)");
+ok(chatFlowOf(APPEARANCE_DEFAULT) === "event" && parseAppearance({ chatFlow: "card" }).chatFlow === "card" && parseAppearance({ chatFlow: "x" }).chatFlow === null, "群流没选过是 逐条 (#2340 一件事一张卡确认前默认关)");
 ok(parseAppearance({ chatInfo: "full" }).chatInfo === "full" && parseAppearance({ chatInfo: "now" }).chatInfo === null, "群聊信息只认 card / compact / full, 旧画法 now 不进设置");
 
 console.log(`appearance.check 通过 ${n} 项`);
