@@ -103,6 +103,10 @@ export class D1ReviewStore implements ReviewStore {
     await this.write(upsert(REPO), toRow(REPO, r));
   }
 
+  async dropRepo(uid: string, repo: string): Promise<void> {
+    await this.write(`DELETE FROM ${REPO.name} WHERE ${keyWhere(REPO)}`, [uid, repo]);
+  }
+
   run(k: CrRunKey): Promise<CrRun | null> {
     return this.one(RUN, runArgs(k));
   }
@@ -118,6 +122,10 @@ export class D1ReviewStore implements ReviewStore {
 
   round(k: CrRunKey, n: CrRoundNo): Promise<CrRound | null> {
     return this.one(ROUND, [...runArgs(k), n]);
+  }
+
+  rounds(k: CrRunKey): Promise<CrRound[]> {
+    return this.all(ROUND, "uid = ? AND repo = ? AND number = ? ORDER BY at", runArgs(k));
   }
 
   claimRound(r: CrRound): Promise<boolean> {

@@ -114,6 +114,7 @@ interface ReviewStore {
   repo(uid: string, repo: string): Promise<CrRepo | null>;
   repos(uid: string): Promise<CrRepo[]>;
   saveRepo(r: CrRepo): Promise<void>;
+  dropRepo(uid: string, repo: string): Promise<void>;   // 界面删配置, 记录不动
   run(k: RunKey): Promise<CrRun | null>;
   putRun(r: CrRun, from: CrRunState | null): Promise<boolean>;
   due(now: number): Promise<CrRun[]>;
@@ -124,6 +125,7 @@ interface ReviewStore {
   ledger(k: RunKey): Promise<CrFinding[]>;
   applyLedger(k: RunKey, ops: LedgerOp[]): Promise<void>; // 一个事务
   runs(uid: string, limit: number, before?: number): Promise<CrRun[]>; // 界面
+  rounds(k: RunKey): Promise<CrRound[]>;                // 界面台账详情
 }
 ```
 

@@ -5,12 +5,16 @@ export interface ReviewStore {
   repo(uid: string, repo: string): Promise<CrRepo | null>;
   repos(uid: string): Promise<CrRepo[]>;
   saveRepo(r: CrRepo): Promise<void>;
+  // 界面删仓库配置; 已有的评审记录不动
+  dropRepo(uid: string, repo: string): Promise<void>;
   run(k: CrRunKey): Promise<CrRun | null>;
   // from 为 null: 只在这个 run 还没有时新建
   putRun(r: CrRun, from: CrRunState | null): Promise<boolean>;
   due(now: number): Promise<CrRun[]>;
   // 按 (run, n) 取一轮: 开轮前看这一轮是新开, 重派 (expired / failed 后) 还是已交在等发布
   round(k: CrRunKey, n: CrRoundNo): Promise<CrRound | null>;
+  // 一个 PR 的全部轮 (界面台账详情)
+  rounds(k: CrRunKey): Promise<CrRound[]>;
   // 同一 run + n 只成一次, 并发占位只有一个拿到 true
   claimRound(r: CrRound): Promise<boolean>;
   // 只在库里这一轮仍是 was 读到的 state 与 tries 时写, 并发交结果只有一个拿到 true
