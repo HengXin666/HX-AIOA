@@ -363,6 +363,11 @@
     "title": "独立评审节点: 交接物"
    },
    {
+    "key": "codereview-session",
+    "prompt": "codereview-session",
+    "title": "代码评审: 评审会话"
+   },
+   {
     "key": "workflow-rollback",
     "prompt": "workflow-rollback",
     "title": "独立评审节点: 需改发回作者与告警"
