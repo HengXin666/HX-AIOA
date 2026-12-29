@@ -12,13 +12,15 @@ import {
   type AvatarHolder,
   type AvatarKind,
   type AvatarPack,
-  type AvatarPackFor,
   type AvatarPackPatch,
   type AvatarRef,
   type AvatarShown,
   type CtxGrant,
   type CtxGrantTarget,
   type ResolveInput,
+  type PluginAvatarPack,
+  avatarPacksError,
+  pluginAvatarId,
 } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import type { Core } from "../core";
@@ -38,20 +40,15 @@ export type AvatarPoints = {
 };
 
 const KINDS: readonly AvatarKind[] = ["agent", "gateway", "sender"];
-const FORS: readonly AvatarPackFor[] = ["any", "agent", "gateway"];
 
-/** 插件清单 provides.avatarPacks (形如 [{ id, name, for, items }]); 不是数组就当没有。 */
+/** 已启用插件清单顶层 avatarPacks (#2123 P4, 格式见协议 plugin-show.ts): 包 id 是 <插件>/<包>, 每张图映射成图 id pa~<插件>~<文件>; 格式不对的包跳过。 */
 function pluginPacks(core: Core): AvatarPack[] {
   const k = core.kernel;
   if (!k?.list) return [];
   return k.list().flatMap((p) => {
-    const raw = (k.get(p.id)?.manifest as { provides?: Record<string, unknown> } | undefined)?.provides?.avatarPacks;
-    if (!Array.isArray(raw)) return [];
-    return raw.flatMap((x: Record<string, unknown>) =>
-      x && typeof x.id === "string" && typeof x.name === "string" && Array.isArray(x.items)
-        ? [{ id: `${p.id}/${x.id}`, name: x.name, source: "plugin" as const, plugin: p.id, for: FORS.includes(x.for as AvatarPackFor) ? (x.for as AvatarPackFor) : "any", items: x.items.filter((i): i is string => typeof i === "string") }]
-        : [],
-    );
+    const raw = (k.get(p.id)?.manifest as { avatarPacks?: unknown } | undefined)?.avatarPacks;
+    if (raw === undefined || avatarPacksError(raw)) return [];
+    return (raw as PluginAvatarPack[]).map((x) => ({ id: `${p.id}/${x.id}`, name: x.name, source: "plugin" as const, plugin: p.id, for: x.for ?? "any", items: x.items.map((i) => pluginAvatarId(p.id, i)) }));
   });
 }
 

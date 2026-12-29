@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { assetError, assetPaths, checkPlugins, cmpVer, parseVer, satisfies, type PluginManifest, type PluginShow } from "@hx-aioa/protocol";
+import { assetError, assetPaths, checkPlugins, iconAssetPaths, cmpVer, parseVer, satisfies, type PluginManifest, type PluginShow } from "@hx-aioa/protocol";
 
 export type IndexEntry = { id: string; version: string; name?: string; summary?: string; icon?: string; author?: string; clients?: unknown; engines?: unknown; manifest?: unknown; assets?: Record<string, string> };
 
@@ -18,6 +18,7 @@ export function assetHashes(dir: string, m: PluginShow): Record<string, string> 
 export function checkAssets(root: string, m: PluginManifest, entry: IndexEntry | undefined, errors: string[]): void {
   const dir = join(root, m.id);
   const want: Record<string, string> = {};
+  const icons = new Set(iconAssetPaths(m));
   for (const p of assetPaths(m)) {
     const f = join(dir, p);
     if (!existsSync(f)) {
@@ -25,7 +26,7 @@ export function checkAssets(root: string, m: PluginManifest, entry: IndexEntry |
       continue;
     }
     const bytes = readFileSync(f);
-    const bad = assetError(p, new Uint8Array(bytes), p === m.iconImage ? "icon" : "shot");
+    const bad = assetError(p, new Uint8Array(bytes), icons.has(p) ? "icon" : "shot");
     if (bad) errors.push(`${m.id}: ${bad}`);
     want[p] = createHash("sha256").update(bytes).digest("hex");
   }

@@ -48,9 +48,12 @@ private const val ACCOUNT = "hark-01"
 private fun root(): File = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "protocol/fixtures/avatar-ref").isDirectory }
 
 private val CATS = (1..8).map { "cat$it" }
+// 样例插件 plugins/hengxin666.avatars 的包 (#2123 P4): 图 id 是 pa~<插件>~<文件>, 图就是插件目录里那 8 张
+private val PLUGIN_CATS = (1..8).map { "pa~hengxin666.avatars~cat-$it.webp" }
 private val PHOTOS: Map<String, ImageBitmap> by lazy {
-    val dir = File(root(), "client/web/src/ui/me/avatar-proto")
-    CATS.mapIndexed { i, id -> id to Image.makeFromEncoded(File(dir, "cat-${i + 1}.webp").readBytes()).toComposeImageBitmap() }.toMap()
+    val dir = File(root(), "plugins/hengxin666.avatars/assets")
+    val img = { i: Int -> Image.makeFromEncoded(File(dir, "cat-${i + 1}.webp").readBytes()).toComposeImageBitmap() }
+    CATS.mapIndexed { i, id -> id to img(i) }.toMap() + PLUGIN_CATS.mapIndexed { i, id -> id to img(i) }.toMap()
 }
 
 private val STATE = AvatarModel.state(
@@ -60,7 +63,8 @@ private val STATE = AvatarModel.state(
          "packs":[
            {"id":"builtin.anime","name":"二次元","source":"builtin","for":"agent","items":[${(1..61).joinToString(",") { "\"anime/%02d\"".format(it) }}],"hashSpan":61},
            {"id":"builtin.mascot","name":"看板娘","source":"builtin","for":"gateway","items":[${(1..12).joinToString(",") { "\"mascot/%02d\"".format(it) }}],"hashSpan":12},
-           {"id":"user.cats","name":"猫猫组","source":"user","for":"any","items":[${CATS.joinToString(",") { "\"$it\"" }}]}],
+           {"id":"user.cats","name":"猫猫组","source":"user","for":"any","items":[${CATS.joinToString(",") { "\"$it\"" }}]},
+           {"id":"hengxin666.avatars/cats","name":"猫猫","source":"plugin","plugin":"hengxin666.avatars","for":"any","items":[${PLUGIN_CATS.joinToString(",") { "\"$it\"" }}]}],
          "defaults":{"agent":"builtin.anime","gateway":"builtin.mascot","sender":null},
          "holders":[
            {"holder":"acct:gw/$ACCOUNT","kind":"gateway","name":"Hark · 主号","where":"云网关","ref":{"seed":"$SEED","span":61},"shown":{"builtin":"anime/51"},"from":{"via":"own","pack":"builtin.anime","item":"anime/51"}},
@@ -99,6 +103,8 @@ class AvatarsShotTest {
     @Test fun 头像页浅色() = shot("01-avatars", dark = false) { Column(Modifier.verticalScroll(rememberScrollState())) { AvatarsSections(STATE, null, {}, NO_ACT) } }
     @Test fun 换头像() = shot("02-pick") { AvatarPickView(STATE, "grant:g2", "前端开发-小像", { null }, { null }, {}, initialSel = AvatarRef.Pick("user.cats", "cat6")) }
     @Test fun 包详情() = shot("03-pack") { AvatarPackView(STATE, STATE.pack("user.cats")!!, { emptyList() }, { _, _ -> null }, {}) }
+    @Test fun 换头像插件包() = shot("02-pick-plugin") { AvatarPickView(STATE, "grant:g3", "Claude Code", { null }, { null }, {}, initialSel = AvatarRef.Pick("hengxin666.avatars/cats", PLUGIN_CATS[4])) }
+    @Test fun 插件包详情() = shot("04-plugin-pack") { AvatarPackView(STATE, STATE.pack("hengxin666.avatars/cats")!!, { emptyList() }, { _, _ -> null }, {}) }
     @Test fun 新建包() = shot("05-new-pack") { AvatarNewPackView({ emptyList() }, { _, _, _ -> null }, {}, initialName = "猫猫组二", initialItems = CATS.take(4)) }
 
     // 迁移前后 (定 A): 同一个 Hark, 改前群里按令牌种子画二次元, 网关列表按账号 id 画看板娘; 改后两处都画服务端下发的同一张

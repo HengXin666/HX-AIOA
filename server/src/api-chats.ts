@@ -51,7 +51,11 @@ import {
   type Envelope,
   type OnboardResult,
   type Scope,
+  ICON_MAX_BYTES,
+  SHA256_RE,
+  parsePluginAvatarId,
 } from "@hx-aioa/protocol";
+import { serveAsset } from "./plugins/api-asset";
 import { dropAgentAlias } from "./agent-name";
 import { mintSecret, type Minted } from "./auth";
 import type { SetupPlugin } from "./agent-prompt";
@@ -437,7 +441,18 @@ async function putAvatar(c: ReqCtx): Promise<Response> {
   return json({ id });
 }
 
-function getAvatar(c: ReqCtx): Response {
+/** 插件头像包里的一张 (#2123 P4, id pa~<插件>~<文件>): 只给已启用插件索引里登记了 sha256 的图, 经插件图代理拉取核对。 */
+async function pluginAvatar(c: ReqCtx, plugin: string, path: string): Promise<Response> {
+  if (!c.core.kernel?.get(plugin)) return notFound();
+  const l = await c.core.market.located(plugin).catch(() => null);
+  const sha = l?.entry.assets?.[path];
+  if (!l || !sha || !SHA256_RE.test(sha)) return notFound();
+  return serveAsset(l, path, sha, () => c.core.market.asset(l.src, plugin, path, ICON_MAX_BYTES));
+}
+
+function getAvatar(c: ReqCtx): Response | Promise<Response> {
+  const pa = parsePluginAvatarId(param(c, 0));
+  if (pa) return pluginAvatar(c, pa.plugin, pa.path);
   const a = c.core.chats.avatar(param(c, 0));
   if (!a) return notFound();
   // 旧数据里可能有 SVG: 按下载给, 不让浏览器当页面渲染

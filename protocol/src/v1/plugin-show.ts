@@ -11,6 +11,10 @@ export const MAX_TAGS = 5;
 export const MAX_TAG_LEN = 12;
 export const MAX_GALLERY = 6;
 export const MAX_CAPTION = 40;
+// 插件头像包 (#2123 P4): 清单顶层 avatarPacks, 每包的图是插件目录 assets/ 下的方形图, 与图标同规格 (PNG/WebP ≤64KB)
+export const MAX_AVATAR_PACKS = 4;
+export const MAX_AVATAR_PACK_ITEMS = 64;
+export const AVATAR_PACK_FORS = ["any", "agent", "gateway"] as const;
 // 图标: 方形 PNG/WebP, ≤64KB, 边长 64 到 1024 (建议 256); 截图: PNG/WebP/JPEG, ≤400KB, 宽 ≤1600
 export const ICON_MAX_BYTES = 64 * 1024;
 export const ICON_MIN_PX = 64;
@@ -33,7 +37,9 @@ export const isAssetPath = (v: unknown): v is string => typeof v === "string" &&
 
 export type GalleryItem = { src: string; caption?: string; client?: ClientKind };
 // 清单里的展示字段 (都可选; 官方源与私有源 CI 要求 category)
-export type PluginShow = { iconImage?: string; gallery?: GalleryItem[]; category?: PluginCategory[] };
+/** 清单里的一个头像包: id 在插件内唯一 (服务端对外是 <插件 id>/<id>), items 是 assets/ 下的图。 */
+export type PluginAvatarPack = { id: string; name: string; for?: (typeof AVATAR_PACK_FORS)[number]; items: string[] };
+export type PluginShow = { iconImage?: string; gallery?: GalleryItem[]; category?: PluginCategory[]; avatarPacks?: PluginAvatarPack[] };
 // 下发给客户端的图片: 已经是代理地址
 export type GalleryShot = { url: string; caption?: string; client?: ClientKind };
 
@@ -73,12 +79,35 @@ export function showError(raw: Record<string, unknown>): string | null {
       if (!Object.keys(s).every((k) => ["src", "caption", "client"].includes(k))) return "gallery 每项只能有 src, caption, client";
     }
   }
+  return raw.avatarPacks === undefined ? null : avatarPacksError(raw.avatarPacks);
+}
+
+/** avatarPacks 的格式 (#2123 P4); 图片文件本身按图标规格由 CI 查。 */
+export function avatarPacksError(v: unknown): string | null {
+  if (!Array.isArray(v) || !v.length || v.length > MAX_AVATAR_PACKS) return `avatarPacks 是 1 到 ${MAX_AVATAR_PACKS} 个包`;
+  const ids = new Set<string>();
+  for (const p of v) {
+    if (!isObj(p) || typeof p.id !== "string" || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(p.id)) return "avatarPacks 每包要有 id (小写字母数字和 -, 最多 32 字)";
+    if (ids.has(p.id)) return `avatarPacks 的 id ${p.id} 重复`;
+    ids.add(p.id);
+    if (typeof p.name !== "string" || !p.name.trim() || [...p.name].length > MAX_TAG_LEN) return `avatarPacks/${p.id} 的 name 是 1 到 ${MAX_TAG_LEN} 字`;
+    if (p.for !== undefined && !(AVATAR_PACK_FORS as readonly unknown[]).includes(p.for)) return `avatarPacks/${p.id} 的 for 只能是 ${AVATAR_PACK_FORS.join(" / ")}`;
+    const items = p.items;
+    if (!Array.isArray(items) || !items.length || items.length > MAX_AVATAR_PACK_ITEMS || !items.every(isAssetPath)) return `avatarPacks/${p.id} 的 items 是 1 到 ${MAX_AVATAR_PACK_ITEMS} 张插件目录 ${ASSET_DIR} 下的图`;
+    if (new Set(items).size !== items.length) return `avatarPacks/${p.id} 的 items 有重复`;
+    if (!Object.keys(p).every((k) => ["id", "name", "for", "items"].includes(k))) return "avatarPacks 每包只能有 id, name, for, items";
+  }
   return null;
+}
+
+/** 按图标规格查的图 (图标与头像包里的图): 方形 PNG/WebP ≤64KB。 */
+export function iconAssetPaths(m: PluginShow): string[] {
+  return [...new Set([...(m.iconImage ? [m.iconImage] : []), ...(m.avatarPacks ?? []).flatMap((p) => p.items)])];
 }
 
 /** 清单里用到的图片路径 (图标在前)。 */
 export function assetPaths(m: PluginShow): string[] {
-  return [...new Set([...(m.iconImage ? [m.iconImage] : []), ...(m.gallery ?? []).map((g) => g.src)])];
+  return [...new Set([...(m.iconImage ? [m.iconImage] : []), ...(m.gallery ?? []).map((g) => g.src), ...(m.avatarPacks ?? []).flatMap((p) => p.items)])];
 }
 
 export type ImageInfo = { format: ImageFormat; w: number; h: number };
