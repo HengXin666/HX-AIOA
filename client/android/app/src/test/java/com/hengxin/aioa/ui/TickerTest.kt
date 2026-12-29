@@ -38,6 +38,21 @@ class TickerTest {
         assertEquals(List(3) { PERIOD }, slept)
     }
 
+    // rememberTicking 把 read 包成取最新闭包的提供者: 中途换了 read, 下一格就读新的
+    @Test
+    fun readsLatestProvider() {
+        var read: () -> Int = { 1 }
+        val got = mutableListOf<Int>()
+        runBlocking {
+            try {
+                tickWhile(true, PERIOD, { read() }, { if (got.size >= 2) throw Stop(); read = { 2 } }) { got += it }
+            } catch (stop: Stop) {
+                assertEquals(2, got.size, stop.message)
+            }
+        }
+        assertEquals(listOf(1, 2), got)
+    }
+
     // 界面里不看生命周期的时钟定时器: while (true) 里 delay 后取当前时间, 应改用 rememberTicking
     @Test
     fun noUngatedClockLoops() {
