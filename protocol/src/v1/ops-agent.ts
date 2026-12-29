@@ -56,6 +56,7 @@ export const AGENT_OPS: readonly OpDef[] = [
   read("workspaces", "列能用的工作区与该连哪台", READ, { cli: "hxaioa ctx workspaces [--prompt 名字]", alias: "hxaioa workspaces", http: "GET /api/v1/ctx/workspaces" }),
   read("board", "读任务看板, board set 写自己那组 (要 send)", READ, { cli: "hxaioa ctx board [--mine] [--all] | board set <id> [标题] [--state doing|done] [--parent id]", http: "GET /api/v1/ctx/board" }, { issue: "#1062" }),
   read("todos", "读本群待办 (含关联本群议题的看板活), 可只看关联某个议题的", READ, { cli: "hxaioa ctx todos <群> [--topic id]", http: "GET /api/v1/ctx/todos" }, { since: "0.9.80", issue: "#2149" }),
+  read("ledger", "读落实总账: 令牌范围内每句原话走到哪一步, 带已发的落实提醒, 自己核推进与通知幂等", READ, { http: "GET /api/v1/ctx/ledger" }, { issue: "#2259" }),
   read("overview-token", "取 1 小时只读总览令牌, 直连 hxoad 的 /v1/overview (只含能用的工作区)", READ, { http: "GET /api/v1/ctx/overview/token" }, { issue: "#1115" }),
   read("relay", "问一次哪些 hxoad 有这把令牌的读副本 (监听与巡检读先读它, 不通回落 CF)", READ, { http: "GET /api/v1/ctx/relay" }, { issue: "#1409" }),
   read("cf", "看 CF 行读写, 请求, 时长与入口语句明细", READ, { cli: "hxaioa ctx cf [--prev] [--top n] [--entry 关键词]", http: "GET /api/v1/ctx/cf" }, { since: "0.9.22", issue: "#1106" }),
