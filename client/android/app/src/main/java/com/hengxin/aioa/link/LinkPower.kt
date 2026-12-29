@@ -26,9 +26,9 @@ enum class PowerTier(val label: String) {
 /** 维护 (检查更新, 刷新订阅) 搭哪些唤醒: 任何已有唤醒, 或只在亮屏时。 */
 enum class MaintainOn { ANY_WAKE, SCREEN_ON }
 
-/** 服务端的兜底推送通道 (key 同协议 DELIVERY_CHANNELS); here = 推送落到这台手机的 AIOA, 只有这种能替断着的长连接。 */
+/** 服务端的兜底推送通道 (表照抄协议 DELIVERY_CHANNELS, 单测核对); here = 推送落到这台手机的 AIOA, 只有这种能替断着的长连接。今天安卓 App 没有任何一项能进通道集。 */
 enum class FallbackChannel(val key: String, val here: Boolean) {
-    // regId 是这台手机经 reg 上报的, 系统通道送进本 App
+    // 协议上 regId 由本机经 reg 上报, 系统通道送进本 App; 但项目没有小米推送 SDK (也不接), 安卓不发 reg, 它永远不会在通道集里, 留这一项只为对上协议
     MIPUSH("mipush", true),
     // 进用户的微信, 不唤醒 :link, 服务端也不知道微信在哪台设备
     WXPUSHER("wxpusher", false),
@@ -114,7 +114,7 @@ object LinkPower {
         )
     }
 
-    /** 切点 link.power.fallback 的 core:link-fallback: ready 是服务端确认送得到这台手机的通道, 有一个落到本 App 才算有兜底。 */
+    /** 切点 link.power.fallback 的 core:link-fallback: ready 是服务端确认送得到这台手机的通道, 有一个落到本 App 才算有兜底; 今天入参恒为空集, 结果恒为否, 这里是以后真有落到本机的通道时唯一的计入处。 */
     fun fallbackReady(ready: Set<FallbackChannel>): Boolean = ready.any { it.here }
 
     /** 空闲被边缘回收是常态不是节点坏了, 任何档位都不测速; 真断线才按档位决定。 */

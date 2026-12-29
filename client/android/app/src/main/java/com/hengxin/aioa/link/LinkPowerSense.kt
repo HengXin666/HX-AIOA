@@ -8,7 +8,7 @@ import android.os.PowerManager
 import com.hengxin.aioa.config.ConfigStore
 
 // :link 读手机此刻的省电相关状态交给 LinkPower; 都是一次系统调用, 只在已有的唤醒与保活计时里读, 本身不制造唤醒
-// fallback: 服务端确认送得到这台手机的兜底通道 (切点 link.power.fallback 的入参); 安卓还不发 reg, 服务端没有本机 regId, 所以默认空集
+// fallback: 服务端确认送得到这台手机的兜底通道 (切点 link.power.fallback 的入参); 项目没有小米推送 SDK (也不接), 安卓不发 reg, 没有通道落到本机, 所以恒为空集, 深睡看门狗保持 5 分钟
 class LinkPowerSense(
     private val context: Context,
     private val uiBound: () -> Boolean,
