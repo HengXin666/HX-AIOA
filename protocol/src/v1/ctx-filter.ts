@@ -1,16 +1,15 @@
 import {
   CTX_MASK_TEXT,
   CTX_REDACT_TEXT,
-  type CtxBundleItem,
   type CtxFilter,
   type CtxMatch,
   type CtxMatchKind,
   type CtxMsg,
   type CtxMsgKind,
-  type CtxQuote,
   type CtxRule,
   type CtxRuleDraft,
 } from "./ctx";
+import type { CtxBundleItem, CtxQuote } from "./ctx-msg";
 
 export const CTX_ALIAS_PREFIX = "alias:";
 

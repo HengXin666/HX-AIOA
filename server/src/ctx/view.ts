@@ -29,6 +29,8 @@ import { groupOf } from "../store";
 import { ctxCanSee } from "../perm";
 import { reachHas, topicReachStrict, type TopicReach } from "./topic-scope";
 import { CTX_MAX_CHARS_CAP, TEXT_PLAIN } from "./constants";
+import { cardTurn } from "./turn-view";
+export { packetPeers, turnPeerLines } from "./turn-view";
 
 // topics: 副本说 relay_model=2, 认议题范围令牌的群尾巴页 (#1794 第四片)
 export type CtxOut = { format: CtxFormat; maxChars: number; model?: boolean; topics?: boolean };
@@ -108,6 +110,8 @@ export class CtxReader {
   async msg(ev: Envelope): Promise<CtxMsg | null> {
     if (this.reach && !reachHas(this.reach, ev)) return null;
     const out = this.norm(ev);
+    const turn = out && !out.masked ? cardTurn(this.core, ev) : undefined; // 回合卡带回合状态 (#2350 P3)
+    if (out && turn) out.turn = turn;
     if (!out || out.masked || !this.filter?.rules.length) return out;
     if (ev.reply) {
       const ref = await this.core.store.bySeq(ev.reply.seq);
