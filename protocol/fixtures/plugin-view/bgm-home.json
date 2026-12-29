@@ -1,0 +1,1271 @@
+{
+ "说明": "bgm 追番主页 (#2351 对齐 Animeko 追番页): view 是服务端 bgm 主页真实生成 (假 bgm 数据), 在看页签顶部继续观看 rail, 追番列表 rows 每行带 key, quick 带 optimistic; reply 是点看完第 4 话后的局部回包。",
+ "view": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "tabs",
+    "items": [
+     {
+      "id": "s3",
+      "title": "在看",
+      "nodes": [
+       {
+        "t": "group",
+        "title": "在看",
+        "count": "2 部",
+        "key": "grp:3",
+        "nodes": [
+         {
+          "t": "text",
+          "text": "继续观看",
+          "size": "s",
+          "tone": "muted"
+         },
+         {
+          "t": "posters",
+          "items": [
+           {
+            "id": "101",
+            "title": "中101",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "https://lain.bgm.tv/pic/101.jpg",
+            "sub": "看到第 11 话",
+            "progress": {
+             "i": 11,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 101
+             }
+            }
+           },
+           {
+            "id": "102",
+            "title": "中102",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "https://lain.bgm.tv/pic/102.jpg",
+            "sub": "看到第 3 话",
+            "progress": {
+             "i": 3,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 102
+             }
+            }
+           }
+          ],
+          "layout": "rail"
+         },
+         {
+          "t": "posters",
+          "key": "card:101",
+          "items": [
+           {
+            "id": "101",
+            "title": "中101",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "https://lain.bgm.tv/pic/101.jpg",
+            "sub": "看过 11 · 全 12 话",
+            "progress": {
+             "i": 11,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 101
+             }
+            },
+            "menu": [
+             {
+              "call": "mark",
+              "label": "标看过",
+              "args": {
+               "subject": 101,
+               "type": 2,
+               "all": true
+              },
+              "confirm": "标成看过? 还有 1 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+              "yes": "全部标看过",
+              "alt": {
+               "call": "mark",
+               "label": "只改状态",
+               "args": {
+                "subject": 101,
+                "type": 2
+               }
+              }
+             },
+             {
+              "call": "mark",
+              "label": "搁置",
+              "args": {
+               "subject": 101,
+               "type": 4
+              }
+             },
+             {
+              "call": "mark",
+              "label": "抛弃",
+              "args": {
+               "subject": 101,
+               "type": 5
+              }
+             },
+             {
+              "call": "mark",
+              "label": "想看",
+              "args": {
+               "subject": 101,
+               "type": 1
+              }
+             },
+             {
+              "call": "uncollect",
+              "label": "取消收藏",
+              "tone": "danger",
+              "args": {
+               "subject": 101
+              }
+             }
+            ],
+            "quick": {
+             "call": "next",
+             "label": "✓ 看完第 12 话",
+             "tone": "primary",
+             "args": {
+              "subject": 101,
+              "ep": 12
+             },
+             "optimistic": [
+              {
+               "key": "card:101",
+               "node": {
+                "t": "posters",
+                "key": "card:101",
+                "items": [
+                 {
+                  "id": "101",
+                  "title": "中101",
+                  "tag": {
+                   "text": "在看",
+                   "on": true
+                  },
+                  "cover": "https://lain.bgm.tv/pic/101.jpg",
+                  "sub": "看过 12 · 全 12 话",
+                  "progress": {
+                   "i": 12,
+                   "n": 12,
+                   "label": "看到",
+                   "at": "cover"
+                  },
+                  "hint": {
+                   "text": "看完了",
+                   "tone": "success"
+                  },
+                  "action": {
+                   "call": "detail",
+                   "label": "看详情",
+                   "args": {
+                    "subject": 101
+                   }
+                  },
+                  "menu": [
+                   {
+                    "call": "mark",
+                    "label": "标看过",
+                    "args": {
+                     "subject": 101,
+                     "type": 2
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "搁置",
+                    "args": {
+                     "subject": 101,
+                     "type": 4
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "抛弃",
+                    "args": {
+                     "subject": 101,
+                     "type": 5
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "想看",
+                    "args": {
+                     "subject": 101,
+                     "type": 1
+                    }
+                   },
+                   {
+                    "call": "uncollect",
+                    "label": "取消收藏",
+                    "tone": "danger",
+                    "args": {
+                     "subject": 101
+                    }
+                   }
+                  ],
+                  "aux": {
+                   "call": "detail",
+                   "label": "选集",
+                   "args": {
+                    "subject": 101,
+                    "open": "eps"
+                   }
+                  }
+                 }
+                ],
+                "layout": "rows"
+               }
+              }
+             ]
+            },
+            "aux": {
+             "call": "detail",
+             "label": "选集",
+             "args": {
+              "subject": 101,
+              "open": "eps"
+             }
+            }
+           }
+          ],
+          "layout": "rows"
+         },
+         {
+          "t": "posters",
+          "key": "card:102",
+          "items": [
+           {
+            "id": "102",
+            "title": "中102",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "https://lain.bgm.tv/pic/102.jpg",
+            "sub": "看过 3 · 全 12 话",
+            "progress": {
+             "i": 3,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 102
+             }
+            },
+            "menu": [
+             {
+              "call": "mark",
+              "label": "标看过",
+              "args": {
+               "subject": 102,
+               "type": 2,
+               "all": true
+              },
+              "confirm": "标成看过? 还有 9 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+              "yes": "全部标看过",
+              "alt": {
+               "call": "mark",
+               "label": "只改状态",
+               "args": {
+                "subject": 102,
+                "type": 2
+               }
+              }
+             },
+             {
+              "call": "mark",
+              "label": "搁置",
+              "args": {
+               "subject": 102,
+               "type": 4
+              }
+             },
+             {
+              "call": "mark",
+              "label": "抛弃",
+              "args": {
+               "subject": 102,
+               "type": 5
+              }
+             },
+             {
+              "call": "mark",
+              "label": "想看",
+              "args": {
+               "subject": 102,
+               "type": 1
+              }
+             },
+             {
+              "call": "uncollect",
+              "label": "取消收藏",
+              "tone": "danger",
+              "args": {
+               "subject": 102
+              }
+             }
+            ],
+            "quick": {
+             "call": "next",
+             "label": "✓ 看完第 4 话",
+             "tone": "primary",
+             "args": {
+              "subject": 102,
+              "ep": 4
+             },
+             "optimistic": [
+              {
+               "key": "card:102",
+               "node": {
+                "t": "posters",
+                "key": "card:102",
+                "items": [
+                 {
+                  "id": "102",
+                  "title": "中102",
+                  "tag": {
+                   "text": "在看",
+                   "on": true
+                  },
+                  "cover": "https://lain.bgm.tv/pic/102.jpg",
+                  "sub": "看过 4 · 全 12 话",
+                  "progress": {
+                   "i": 4,
+                   "n": 12,
+                   "label": "看到",
+                   "at": "cover"
+                  },
+                  "action": {
+                   "call": "detail",
+                   "label": "看详情",
+                   "args": {
+                    "subject": 102
+                   }
+                  },
+                  "menu": [
+                   {
+                    "call": "mark",
+                    "label": "标看过",
+                    "args": {
+                     "subject": 102,
+                     "type": 2,
+                     "all": true
+                    },
+                    "confirm": "标成看过? 还有 8 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+                    "yes": "全部标看过",
+                    "alt": {
+                     "call": "mark",
+                     "label": "只改状态",
+                     "args": {
+                      "subject": 102,
+                      "type": 2
+                     }
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "搁置",
+                    "args": {
+                     "subject": 102,
+                     "type": 4
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "抛弃",
+                    "args": {
+                     "subject": 102,
+                     "type": 5
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "想看",
+                    "args": {
+                     "subject": 102,
+                     "type": 1
+                    }
+                   },
+                   {
+                    "call": "uncollect",
+                    "label": "取消收藏",
+                    "tone": "danger",
+                    "args": {
+                     "subject": 102
+                    }
+                   }
+                  ],
+                  "quick": {
+                   "call": "next",
+                   "label": "✓ 看完第 5 话",
+                   "tone": "primary",
+                   "args": {
+                    "subject": 102,
+                    "ep": 5
+                   },
+                   "pending": "记下了"
+                  },
+                  "aux": {
+                   "call": "detail",
+                   "label": "选集",
+                   "args": {
+                    "subject": 102,
+                    "open": "eps"
+                   }
+                  }
+                 }
+                ],
+                "layout": "rows"
+               }
+              }
+             ]
+            },
+            "aux": {
+             "call": "detail",
+             "label": "选集",
+             "args": {
+              "subject": 102,
+              "open": "eps"
+             }
+            }
+           }
+          ],
+          "layout": "rows"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "title": "想看",
+      "nodes": [
+       {
+        "t": "group",
+        "title": "想看",
+        "count": "1 部",
+        "key": "grp:1",
+        "nodes": [
+         {
+          "t": "posters",
+          "items": [
+           {
+            "id": "201",
+            "title": "中201",
+            "tag": {
+             "text": "想看"
+            },
+            "cover": "https://lain.bgm.tv/pic/201.jpg",
+            "sub": "0 / 12 话 · 2020",
+            "progress": {
+             "i": 0,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 201
+             }
+            },
+            "menu": [
+             {
+              "call": "mark",
+              "label": "标看过",
+              "args": {
+               "subject": 201,
+               "type": 2,
+               "all": true
+              },
+              "confirm": "标成看过? 还有 12 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+              "yes": "全部标看过",
+              "alt": {
+               "call": "mark",
+               "label": "只改状态",
+               "args": {
+                "subject": 201,
+                "type": 2
+               }
+              }
+             },
+             {
+              "call": "mark",
+              "label": "在看",
+              "args": {
+               "subject": 201,
+               "type": 3
+              }
+             },
+             {
+              "call": "mark",
+              "label": "搁置",
+              "args": {
+               "subject": 201,
+               "type": 4
+              }
+             },
+             {
+              "call": "mark",
+              "label": "抛弃",
+              "args": {
+               "subject": 201,
+               "type": 5
+              }
+             },
+             {
+              "call": "uncollect",
+              "label": "取消收藏",
+              "tone": "danger",
+              "args": {
+               "subject": 201
+              }
+             }
+            ]
+           }
+          ],
+          "empty": "还没有想看的番。长按在看的卡, 或在详情里选想看。"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "title": "看过",
+      "nodes": [
+       {
+        "t": "group",
+        "title": "看过",
+        "count": "0 部",
+        "key": "grp:2",
+        "nodes": [
+         {
+          "t": "posters",
+          "items": [],
+          "empty": "还没有看过的番。看完最后一话会自动移到这里。"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "s4",
+      "title": "搁置",
+      "nodes": [
+       {
+        "t": "group",
+        "title": "搁置",
+        "count": "0 部",
+        "key": "grp:4",
+        "nodes": [
+         {
+          "t": "posters",
+          "items": [],
+          "empty": "没有搁置的番。"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "s5",
+      "title": "抛弃",
+      "nodes": [
+       {
+        "t": "group",
+        "title": "抛弃",
+        "count": "0 部",
+        "key": "grp:5",
+        "nodes": [
+         {
+          "t": "posters",
+          "items": [],
+          "empty": "没有抛弃的番。"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "air",
+      "title": "放送",
+      "nodes": [
+       {
+        "t": "group",
+        "title": "每日放送",
+        "nodes": [
+         {
+          "t": "tabs",
+          "items": [
+           {
+            "id": "d3",
+            "title": "今天",
+            "nodes": [
+             {
+              "t": "posters",
+              "items": [],
+              "empty": "这天没有新番放送。"
+             }
+            ],
+            "badge": "0"
+           },
+           {
+            "id": "d4",
+            "title": "周四",
+            "nodes": [
+             {
+              "t": "posters",
+              "items": [],
+              "empty": "这天没有新番放送。"
+             }
+            ],
+            "badge": "0"
+           },
+           {
+            "id": "d5",
+            "title": "周五",
+            "nodes": [
+             {
+              "t": "posters",
+              "items": [],
+              "empty": "这天没有新番放送。"
+             }
+            ],
+            "badge": "0"
+           },
+           {
+            "id": "d6",
+            "title": "周六",
+            "nodes": [
+             {
+              "t": "posters",
+              "items": [],
+              "empty": "这天没有新番放送。"
+             }
+            ],
+            "badge": "0"
+           },
+           {
+            "id": "d7",
+            "title": "周日",
+            "nodes": [
+             {
+              "t": "posters",
+              "items": [],
+              "empty": "这天没有新番放送。"
+             }
+            ],
+            "badge": "0"
+           },
+           {
+            "id": "d1",
+            "title": "周一",
+            "nodes": [
+             {
+              "t": "posters",
+              "items": [],
+              "empty": "这天没有新番放送。"
+             }
+            ],
+            "badge": "0"
+           },
+           {
+            "id": "d2",
+            "title": "周二",
+            "nodes": [
+             {
+              "t": "posters",
+              "items": [],
+              "empty": "这天没有新番放送。"
+             }
+            ],
+            "badge": "0"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "find",
+      "title": "发现",
+      "nodes": [
+       {
+        "t": "form",
+        "id": "search",
+        "fields": [
+         {
+          "name": "q",
+          "label": "搜番",
+          "type": "text",
+          "value": "",
+          "placeholder": "番名, 中文或日文都行"
+         }
+        ],
+        "actions": [
+         {
+          "call": "search",
+          "label": "搜索"
+         }
+        ],
+        "auto": true
+       }
+      ]
+     },
+     {
+      "id": "me",
+      "title": "我的",
+      "nodes": [
+       {
+        "t": "section",
+        "title": "Bangumi 账号",
+        "nodes": [
+         {
+          "t": "kv",
+          "items": [
+           {
+            "label": "账号",
+            "value": "loli"
+           },
+           {
+            "label": "方式",
+            "value": "个人令牌"
+           }
+          ]
+         },
+         {
+          "t": "actions",
+          "items": [
+           {
+            "call": "repat",
+            "label": "更换令牌"
+           },
+           {
+            "call": "unlink",
+            "label": "断开",
+            "tone": "danger",
+            "confirm": "断开 Bangumi? 令牌会从服务端删掉, 没写上 bgm 的进度仍留在本地。"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ },
+ "reply": {
+  "toast": "已记看完第 4 集",
+  "patch": [
+   {
+    "key": "grp:3",
+    "node": {
+     "t": "group",
+     "title": "在看",
+     "count": "2 部",
+     "key": "grp:3",
+     "nodes": [
+      {
+       "t": "text",
+       "text": "继续观看",
+       "size": "s",
+       "tone": "muted"
+      },
+      {
+       "t": "posters",
+       "items": [
+        {
+         "id": "101",
+         "title": "中101",
+         "tag": {
+          "text": "在看",
+          "on": true
+         },
+         "cover": "https://lain.bgm.tv/pic/101.jpg",
+         "sub": "看到第 11 话",
+         "progress": {
+          "i": 11,
+          "n": 12,
+          "label": "看到",
+          "at": "cover"
+         },
+         "action": {
+          "call": "detail",
+          "label": "看详情",
+          "args": {
+           "subject": 101
+          }
+         }
+        },
+        {
+         "id": "102",
+         "title": "中102",
+         "tag": {
+          "text": "在看",
+          "on": true
+         },
+         "cover": "https://lain.bgm.tv/pic/102.jpg",
+         "sub": "看到第 4 话",
+         "progress": {
+          "i": 4,
+          "n": 12,
+          "label": "看到",
+          "at": "cover"
+         },
+         "action": {
+          "call": "detail",
+          "label": "看详情",
+          "args": {
+           "subject": 102
+          }
+         }
+        }
+       ],
+       "layout": "rail"
+      },
+      {
+       "t": "posters",
+       "key": "card:101",
+       "items": [
+        {
+         "id": "101",
+         "title": "中101",
+         "tag": {
+          "text": "在看",
+          "on": true
+         },
+         "cover": "https://lain.bgm.tv/pic/101.jpg",
+         "sub": "看过 11 · 全 12 话",
+         "progress": {
+          "i": 11,
+          "n": 12,
+          "label": "看到",
+          "at": "cover"
+         },
+         "action": {
+          "call": "detail",
+          "label": "看详情",
+          "args": {
+           "subject": 101
+          }
+         },
+         "menu": [
+          {
+           "call": "mark",
+           "label": "标看过",
+           "args": {
+            "subject": 101,
+            "type": 2,
+            "all": true
+           },
+           "confirm": "标成看过? 还有 1 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+           "yes": "全部标看过",
+           "alt": {
+            "call": "mark",
+            "label": "只改状态",
+            "args": {
+             "subject": 101,
+             "type": 2
+            }
+           }
+          },
+          {
+           "call": "mark",
+           "label": "搁置",
+           "args": {
+            "subject": 101,
+            "type": 4
+           }
+          },
+          {
+           "call": "mark",
+           "label": "抛弃",
+           "args": {
+            "subject": 101,
+            "type": 5
+           }
+          },
+          {
+           "call": "mark",
+           "label": "想看",
+           "args": {
+            "subject": 101,
+            "type": 1
+           }
+          },
+          {
+           "call": "uncollect",
+           "label": "取消收藏",
+           "tone": "danger",
+           "args": {
+            "subject": 101
+           }
+          }
+         ],
+         "quick": {
+          "call": "next",
+          "label": "✓ 看完第 12 话",
+          "tone": "primary",
+          "args": {
+           "subject": 101,
+           "ep": 12
+          },
+          "optimistic": [
+           {
+            "key": "card:101",
+            "node": {
+             "t": "posters",
+             "key": "card:101",
+             "items": [
+              {
+               "id": "101",
+               "title": "中101",
+               "tag": {
+                "text": "在看",
+                "on": true
+               },
+               "cover": "https://lain.bgm.tv/pic/101.jpg",
+               "sub": "看过 12 · 全 12 话",
+               "progress": {
+                "i": 12,
+                "n": 12,
+                "label": "看到",
+                "at": "cover"
+               },
+               "hint": {
+                "text": "看完了",
+                "tone": "success"
+               },
+               "action": {
+                "call": "detail",
+                "label": "看详情",
+                "args": {
+                 "subject": 101
+                }
+               },
+               "menu": [
+                {
+                 "call": "mark",
+                 "label": "标看过",
+                 "args": {
+                  "subject": 101,
+                  "type": 2
+                 }
+                },
+                {
+                 "call": "mark",
+                 "label": "搁置",
+                 "args": {
+                  "subject": 101,
+                  "type": 4
+                 }
+                },
+                {
+                 "call": "mark",
+                 "label": "抛弃",
+                 "args": {
+                  "subject": 101,
+                  "type": 5
+                 }
+                },
+                {
+                 "call": "mark",
+                 "label": "想看",
+                 "args": {
+                  "subject": 101,
+                  "type": 1
+                 }
+                },
+                {
+                 "call": "uncollect",
+                 "label": "取消收藏",
+                 "tone": "danger",
+                 "args": {
+                  "subject": 101
+                 }
+                }
+               ],
+               "aux": {
+                "call": "detail",
+                "label": "选集",
+                "args": {
+                 "subject": 101,
+                 "open": "eps"
+                }
+               }
+              }
+             ],
+             "layout": "rows"
+            }
+           }
+          ]
+         },
+         "aux": {
+          "call": "detail",
+          "label": "选集",
+          "args": {
+           "subject": 101,
+           "open": "eps"
+          }
+         }
+        }
+       ],
+       "layout": "rows"
+      },
+      {
+       "t": "posters",
+       "key": "card:102",
+       "items": [
+        {
+         "id": "102",
+         "title": "中102",
+         "tag": {
+          "text": "在看",
+          "on": true
+         },
+         "cover": "https://lain.bgm.tv/pic/102.jpg",
+         "sub": "看过 4 · 全 12 话",
+         "progress": {
+          "i": 4,
+          "n": 12,
+          "label": "看到",
+          "at": "cover"
+         },
+         "action": {
+          "call": "detail",
+          "label": "看详情",
+          "args": {
+           "subject": 102
+          }
+         },
+         "menu": [
+          {
+           "call": "mark",
+           "label": "标看过",
+           "args": {
+            "subject": 102,
+            "type": 2,
+            "all": true
+           },
+           "confirm": "标成看过? 还有 8 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+           "yes": "全部标看过",
+           "alt": {
+            "call": "mark",
+            "label": "只改状态",
+            "args": {
+             "subject": 102,
+             "type": 2
+            }
+           }
+          },
+          {
+           "call": "mark",
+           "label": "搁置",
+           "args": {
+            "subject": 102,
+            "type": 4
+           }
+          },
+          {
+           "call": "mark",
+           "label": "抛弃",
+           "args": {
+            "subject": 102,
+            "type": 5
+           }
+          },
+          {
+           "call": "mark",
+           "label": "想看",
+           "args": {
+            "subject": 102,
+            "type": 1
+           }
+          },
+          {
+           "call": "uncollect",
+           "label": "取消收藏",
+           "tone": "danger",
+           "args": {
+            "subject": 102
+           }
+          }
+         ],
+         "quick": {
+          "call": "next",
+          "label": "✓ 看完第 5 话",
+          "tone": "primary",
+          "args": {
+           "subject": 102,
+           "ep": 5
+          },
+          "optimistic": [
+           {
+            "key": "card:102",
+            "node": {
+             "t": "posters",
+             "key": "card:102",
+             "items": [
+              {
+               "id": "102",
+               "title": "中102",
+               "tag": {
+                "text": "在看",
+                "on": true
+               },
+               "cover": "https://lain.bgm.tv/pic/102.jpg",
+               "sub": "看过 5 · 全 12 话",
+               "progress": {
+                "i": 5,
+                "n": 12,
+                "label": "看到",
+                "at": "cover"
+               },
+               "action": {
+                "call": "detail",
+                "label": "看详情",
+                "args": {
+                 "subject": 102
+                }
+               },
+               "menu": [
+                {
+                 "call": "mark",
+                 "label": "标看过",
+                 "args": {
+                  "subject": 102,
+                  "type": 2,
+                  "all": true
+                 },
+                 "confirm": "标成看过? 还有 7 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+                 "yes": "全部标看过",
+                 "alt": {
+                  "call": "mark",
+                  "label": "只改状态",
+                  "args": {
+                   "subject": 102,
+                   "type": 2
+                  }
+                 }
+                },
+                {
+                 "call": "mark",
+                 "label": "搁置",
+                 "args": {
+                  "subject": 102,
+                  "type": 4
+                 }
+                },
+                {
+                 "call": "mark",
+                 "label": "抛弃",
+                 "args": {
+                  "subject": 102,
+                  "type": 5
+                 }
+                },
+                {
+                 "call": "mark",
+                 "label": "想看",
+                 "args": {
+                  "subject": 102,
+                  "type": 1
+                 }
+                },
+                {
+                 "call": "uncollect",
+                 "label": "取消收藏",
+                 "tone": "danger",
+                 "args": {
+                  "subject": 102
+                 }
+                }
+               ],
+               "quick": {
+                "call": "next",
+                "label": "✓ 看完第 6 话",
+                "tone": "primary",
+                "args": {
+                 "subject": 102,
+                 "ep": 6
+                },
+                "pending": "记下了"
+               },
+               "aux": {
+                "call": "detail",
+                "label": "选集",
+                "args": {
+                 "subject": 102,
+                 "open": "eps"
+                }
+               }
+              }
+             ],
+             "layout": "rows"
+            }
+           }
+          ]
+         },
+         "aux": {
+          "call": "detail",
+          "label": "选集",
+          "args": {
+           "subject": 102,
+           "open": "eps"
+          }
+         }
+        }
+       ],
+       "layout": "rows"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

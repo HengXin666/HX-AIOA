@@ -216,7 +216,7 @@ test("bgm 写回队列: 读时本地待写盖住 bgm 旧值, 不闪回; 写上�
   await actPage(svc, U, "next", { subject: SID, ep: 9 });
   await drain();
   const v = await home(svc, clock.now);
-  assert.match(v, /"sub":"9 \/ 12 话"/, "bgm 还是 4 话, 卡上按本地 9 话");
+  assert.match(v, /"sub":"看过 9 · 全 12 话"/, "bgm 还是 4 话, 卡上按本地 9 话");
   assert.match(v, /待写回: bgm.tv 返回 502, 马上自动重试/);
 });
 
