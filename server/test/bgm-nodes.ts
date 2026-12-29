@@ -23,3 +23,17 @@ export function tabOf(v: PluginView, title: string): ViewNode[] {
   if (!t) throw new Error(`没有页签 ${title}`);
   return t.nodes;
 }
+
+type Posters = Of<"posters">;
+const postersIn = (nodes: readonly ViewNode[]) => nodes.filter((n): n is Posters => n.t === "posters");
+
+/** 分组里的海报 (#2351): 在看是一部一行的 rows 横卡, 别的类是海报墙; 继续观看 rail 不算。 */
+export function cardsOf(g: ViewNode | null | undefined): Posters["items"] {
+  if (!g || g.t !== "group") return [];
+  return postersIn(g.nodes).filter((p) => p.layout !== "rail").flatMap((p) => p.items);
+}
+
+/** 在看分组顶部的继续观看 rail。 */
+export function railOf(g: ViewNode | null | undefined): Posters | undefined {
+  return g && g.t === "group" ? postersIn(g.nodes).find((p) => p.layout === "rail") : undefined;
+}

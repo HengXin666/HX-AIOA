@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import type { PluginView, ViewNode, ViewReply } from "@hx-aioa/protocol";
 import { memSql } from "./sql";
@@ -8,7 +9,7 @@ const { BgmService } = await import("../src/bgm/service");
 const { BgmStore } = await import("../src/bgm/store");
 const { actPage, renderPage } = await import("../src/bgm/view");
 const { expectView } = await import("./expect-view");
-const { flatNodes, tabOf } = await import("./bgm-nodes");
+const { cardsOf, flatNodes, railOf, tabOf } = await import("./bgm-nodes");
 const { checkPluginView, checkViewPatch } = await import("@hx-aioa/protocol");
 
 // 主页第二轮 (#bgm2): 按收藏状态分页签, 海报长按菜单改状态, 看完最后一话自动转看过, 回包只带局部替换
@@ -20,7 +21,8 @@ const A = 101; // 在看, 看到 11 / 12
 const B = 102; // 在看, 看到 3 / 12
 const C = 201; // 想看
 const epOf = (s: number, i: number) => s * 1000 + i;
-const subject = (id: number) => ({ id, name: `n${id}`, name_cn: `中${id}`, eps: EPS, date: "2020-01-01" });
+const subject = (id: number) => ({ id, name: `n${id}`, name_cn: `中${id}`, eps: EPS, date: "2020-01-01", images: { common: `https://lain.bgm.tv/pic/${id}.jpg` } });
+const FX_URL = new URL("../../protocol/fixtures/plugin-view/bgm-home.json", import.meta.url);
 
 /** 假 bgm: 收藏按 type 过滤 (状态与集数可改), 记下每次改收藏状态 (POST) 与标集数 (PATCH)。 */
 function fakeBgm() {
@@ -69,10 +71,7 @@ async function setup() {
 
 type Group = Extract<ViewNode, { t: "group" }>;
 const groupOf = (nodes: ViewNode[], title: string) => nodes.find((n): n is Group => n.t === "group" && n.title === title)!;
-const idsOf = (g: Group | ViewNode | null | undefined) => {
-  const w = g && g.t === "group" ? g.nodes.find((n) => n.t === "posters") : undefined;
-  return w && w.t === "posters" ? w.items.map((p) => p.id) : [];
-};
+const idsOf = (g: Group | ViewNode | null | undefined) => cardsOf(g).map((p) => p.id);
 const patchOf = (r: ViewReply | void, key: string) => r?.patch?.find((p) => p.key === key)?.node;
 
 test("bgm 主页: 按收藏状态分页签 (在看默认在前), 每类一个带 key 的分组, 每张海报带长按菜单", async () => {
@@ -86,7 +85,8 @@ test("bgm 主页: 按收藏状态分页签 (在看默认在前), 每类一个带
   assert.deepEqual(idsOf(groupOf(tabOf(v, "在看"), "在看")), [String(A), String(B)]);
   assert.deepEqual(idsOf(groupOf(tabOf(v, "想看"), "想看")), [String(C)]);
   const keys = flatNodes(v.nodes).flatMap((n) => (n.key ? [n.key] : []));
-  assert.deepEqual(keys, ["grp:3", "grp:1", "grp:2", "grp:4", "grp:5"], "一类收藏一个可局部替换的分组");
+  assert.deepEqual(keys, ["grp:3", `card:${A}`, `card:${B}`, "grp:1", "grp:2", "grp:4", "grp:5"], "一类收藏一个可局部替换的分组, 在看每行一个 key (乐观补丁只换那一行)");
+  assert.deepEqual(railOf(groupOf(tabOf(v, "在看"), "在看"))?.items.map((p) => p.id), [String(A), String(B)], "在看顶部继续观看 rail");
   const wish = groupOf(tabOf(v, "想看"), "想看").nodes[0]!;
   assert.ok(wish.t === "posters");
   const card = wish.items[0]!;
@@ -129,7 +129,7 @@ test("bgm 主页: 看完第 n 话只换在看分组 (卡上进度 +1); 看完最
   const mid = await actPage(svc, U, "next", { subject: B, ep: 4 });
   assert.equal(mid?.view, undefined);
   assert.deepEqual(mid?.patch?.map((p) => p.key), ["grp:3"]);
-  assert.match(JSON.stringify(patchOf(mid, "grp:3")), /"sub":"4 \/ 12 话 · 2020".*✓ 看完第 5 话/);
+  assert.match(JSON.stringify(patchOf(mid, "grp:3")), /"sub":"看过 4 · 全 12 话".*✓ 看完第 5 话/);
   assert.deepEqual(bgm.st.posts, [], "没看完不改状态");
 
   const last = await actPage(svc, U, "next", { subject: A, ep: EPS });
@@ -141,4 +141,17 @@ test("bgm 主页: 看完第 n 话只换在看分组 (卡上进度 +1); 看完最
   assert.deepEqual(idsOf(patchOf(last, "grp:2")), [String(A)], "进了看过");
   const v = await renderPage(svc, U, NOW);
   assert.deepEqual(idsOf(groupOf(tabOf(v, "看过"), "看过")), [String(A)]);
+});
+
+test("bgm 主页样例 (#2351): 继续观看 rail + 追番 rows (选集, 看完第 n 话带乐观补丁) 与看完一话的局部回包, 两端截图共读", async () => {
+  const { svc } = await setup();
+  const view = await renderPage(svc, U, NOW);
+  expectView(view, { slot: "space.panel" });
+  const row = cardsOf(groupOf(tabOf(view, "在看"), "在看")).find((p) => p.id === String(B))!;
+  assert.equal(row.quick?.optimistic?.[0]?.key, `card:${B}`, "样例里有一例乐观补丁");
+  const reply = await actPage(svc, U, "next", { subject: B, ep: 4 });
+  assert.deepEqual(checkViewPatch(reply?.patch), []);
+  const fx = { 说明: "bgm 追番主页 (#2351 对齐 Animeko 追番页): view 是服务端 bgm 主页真实生成 (假 bgm 数据), 在看页签顶部继续观看 rail, 追番列表 rows 每行带 key, quick 带 optimistic; reply 是点看完第 4 话后的局部回包。", view, reply };
+  if (process.env.BGM_FX) writeFileSync(FX_URL, `${JSON.stringify(fx, null, 1)}\n`);
+  assert.deepEqual(JSON.parse(readFileSync(FX_URL, "utf8")), JSON.parse(JSON.stringify(fx)), "样例过期: BGM_FX=1 重跑本测试");
 });

@@ -93,7 +93,7 @@ export function posterMenu(c: BgmCollection, tag = ""): ViewAction[] {
 }
 
 /**
- * 一张收藏海报: 点卡进详情, 长按菜单改状态; 在看且没看完的卡下常显 "看完第 n 话" (quick), 一点写回只换这张卡。
+ * 一张收藏海报: 点卡进详情, 长按菜单改状态; 在看且没看完的常显 "看完第 n 话" (quick), 一点先乐观换上新卡再写回。
  * 本地还没写回 bgm 的 (进度或状态) 提示待写回。
  */
 export function cardOf(c: BgmCollection, air: AirCtx, local: boolean, tag = ""): ViewPoster {
@@ -105,6 +105,33 @@ export function cardOf(c: BgmCollection, air: AirCtx, local: boolean, tag = ""):
     p.quick = { ...ui.action(PAGE_CALL.next, `✓ 看完第 ${c.ep + 1} 话`, { tone: "primary", args: { subject: c.subject.id, ep: c.ep + 1, ...(tag ? { tag } : {}) } }), pending: "记下了" };
   }
   return p;
+}
+
+// 追番列表 (#2351): 一部一行横卡, 各自带 key, "看完第 n 话" 乐观只换这一行
+export const cardKey = (id: number) => `card:${id}`;
+const RAIL_MAX = 10;
+const EPS_ARG = "eps";
+
+/** 在看的一行: 次行 "看过 n · 全 m 话", aux 选集 (打开详情的选集), quick 带乐观补丁 (先把这一行换成看完后的样子, 回包再换成真值)。 */
+export function rowCardOf(c: BgmCollection, air: AirCtx, local: boolean, tag = "", deep = true): ViewNode {
+  const p = cardOf(c, air, local, tag);
+  const s = c.subject;
+  p.sub = `看过 ${c.ep}${s.eps ? ` · 全 ${s.eps} 话` : " 话"}`;
+  p.aux = ui.action(DETAIL_CALL.detail, "选集", { args: { subject: s.id, open: EPS_ARG } });
+  if (p.quick && deep) {
+    const next = rowCardOf({ ...c, ep: c.ep + 1 }, air, local, tag, false);
+    const { pending: _drop, ...quick } = p.quick;
+    p.quick = { ...quick, optimistic: [{ key: cardKey(s.id), node: next }] };
+  }
+  return ui.posters([p], undefined, { layout: "rows", key: cardKey(s.id) });
+}
+
+/** 继续观看: 在看里没看完的, 最近动过的在前, 一行横滑; 点卡进详情。 */
+export function continueRail(items: readonly BgmCollection[], air: AirCtx): ViewNode[] {
+  const left = items.filter((c) => !c.subject.eps || c.ep < c.subject.eps).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, RAIL_MAX);
+  if (!left.length) return [];
+  const cards = left.map((c) => ({ ...posterOf(c, air), sub: `看到第 ${c.ep} 话`, action: detailAction(c.subject.id) }));
+  return [ui.text("继续观看", { size: "s", tone: "muted" }), ui.posters(cards, undefined, { layout: "rail" })];
 }
 
 /** 在看墙按 #标签 筛 (#2204): 墙上出现过的标签按部数多到少列, 至多 TAG_FILTERS 个; 选中的再点回到全部。 */
@@ -150,9 +177,10 @@ function shelfGroup(t: BgmCollectionType, s: Shelf, air: AirCtx, local: Readonly
   const all = s.items.map((c) => cardOf(c, air, local.has(c.subject.id), t === WATCHING ? tag : ""));
   const label = BGM_COLLECTION_LABEL[t];
   if (t !== WATCHING) return ui.group(label, [ui.posters(all, EMPTY[t])], { count: `${s.total} 部`, key: groupKey(t) });
-  const shown = tag ? all.filter((p) => p.tags?.includes(tag)) : all;
-  const wall = ui.posters(shown, tag ? `在看里没有带 #${tag} 的番。` : EMPTY[t]);
-  return ui.group(label, [...tagFilter(all, tag), wall], { count: tag ? `#${tag} ${shown.length} / ${s.total} 部` : `${s.total} 部`, key: groupKey(t) });
+  const shown = s.items.filter((c, i) => !tag || all[i]!.tags?.includes(tag));
+  const rows = shown.map((c) => rowCardOf(c, air, local.has(c.subject.id), tag));
+  const list = rows.length ? rows : [ui.empty(tag ? `在看里没有带 #${tag} 的番。` : EMPTY[t])];
+  return ui.group(label, [...continueRail(s.items, air), ...tagFilter(all, tag), ...list], { count: tag ? `#${tag} ${shown.length} / ${s.total} 部` : `${s.total} 部`, key: groupKey(t) });
 }
 
 function failNodes(t: BgmCollectionType, e: unknown): ViewNode[] {
