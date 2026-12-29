@@ -99,7 +99,7 @@ export default function Look() {
       <Group title="群聊信息">
         <Choice value={infoV} set={(v) => setChatInfoLook(v as ChatInfoLook)} items={CHAT_INFO_LOOKS.map((k) => ({ value: k, label: CHAT_INFO_LOOK_TEXT[k] }))} />
         <InfoLookPreview look={infoV} />
-        {/* #2340: 群流 逐条 (现状) / 一件事一张卡 (预览, 主人确认前默认关); 选回默认就不存 */}
+        {/* #2340: 群流 一件事一张卡 (默认) / 逐条 (旧排法); 选回默认就不存 */}
         <span className="text-xs text-muted-foreground">群流</span>
         <Choice value={chatFlowOf(user)} set={(v) => appearance.set({ chatFlow: v === CHAT_FLOW_DEFAULT ? null : (v as ChatFlow) })} items={CHAT_FLOWS.map((k) => ({ value: k, label: CHAT_FLOW_TEXT[k] }))} />
       </Group>

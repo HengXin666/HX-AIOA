@@ -21,7 +21,7 @@ export type TopicDelta = { m: Msg; topic: Topic; from?: string; to: string; seqs
 export type OneRow = { kind: "msg"; m: Msg } | { kind: "card"; g: OneCardGroup } | { kind: "topic"; d: TopicDelta };
 
 const ADD_MS = 5 * 60_000;
-// @ 链 (#2340 二版): 卡里的 Agent 在这段时间内再 @ 别的 Agent (转派), 或 @ 卡里已有的 Agent, 收进这张卡
+// @ 链 (#2340, 同安卓): 卡上的 Agent 再 @ 别的 Agent (转派), 或 @ 卡上已有的 Agent, 离卡里最后一条不过这段时间, 收进这张卡
 export const TURN_MS = 30 * 60_000;
 export const agentMentionsOf = (m: Msg): string[] => (m.mentions ?? []).filter((x) => x.startsWith(CTX_MENTION_PREFIX) || x.startsWith(MENTION_AGENT_PREFIX));
 const isAgent = (m: Msg): boolean => m.source.type === "ctx" || m.source.id.startsWith(CTX_MENTION_PREFIX);
@@ -35,7 +35,7 @@ const linksOf = (m: Msg): number[] => [m.reply?.seq, dataOf(m).rcpt?.seq, dataOf
 /**
  * 分组: rows 是群流里要画的 (按 seq, 已去掉议题内消息), all 是本地读到的全部 (含议题里的回复, 有就收进卡, 没有不影响)。
  * 收进卡的: 引用 / 回执 / 回合卡来源指向卡里任一条的; 插进卡里回合卡的补充; 锚的作者 5 分钟内紧跟着、不 @ 别人的补充;
- * @ 链: Agent 发的 @ Agent, 说话的是卡里的 Agent 且离它在卡里上一次出声不过 TURN_MS, 或 @ 到的已在卡里且离卡里上一条不过 TURN_MS (取最近的一张)。
+ * @ 链 (同安卓): Agent 发的 @ Agent, 说话的或 @ 到的已在卡上, 且离卡里最后一条 (任何人) 不过 TURN_MS (取最近的一张)。
  */
 export type OneOpts = { names?: (id: string) => string | undefined; working?: ReadonlySet<number> };
 export function oneCardRows(rows: readonly Msg[], all: readonly Msg[] = rows, opts: OneOpts = {}): OneRow[] {
@@ -72,9 +72,8 @@ export function oneCardRows(rows: readonly Msg[], all: readonly Msg[] = rows, op
     for (let i = groups.length - 1; i >= 0; i--) {
       const g = groups[i]!;
       const w = who.get(g)!;
-      const said = w.get(m.source.id);
-      if (said !== undefined && m.ts - said <= TURN_MS) return g;
-      if (to.some((id) => w.has(id)) && m.ts - (lastAt.get(g) ?? 0) <= TURN_MS) return g;
+      // 同安卓: 说话的或 @ 到的已在卡上, 且离卡里最后一条 (谁说的都算) 不过 TURN_MS
+      if ((w.has(m.source.id) || to.some((id) => w.has(id))) && m.ts - (lastAt.get(g) ?? 0) <= TURN_MS) return g;
     }
     return undefined;
   };

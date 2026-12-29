@@ -1,7 +1,7 @@
 import { PATH_AVATAR, PATH_CHATS, PATH_SETTINGS, type ChatMeta, type Topic } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { setPane } from "../../../app/hooks";
-import { appearance, CHAT_FLOW_TEXT, CHAT_FLOWS, useChatFlow, type ChatFlow } from "../../../core/appearance";
+import { appearance, CHAT_FLOW_DEFAULT, CHAT_FLOW_TEXT, CHAT_FLOWS, useChatFlow, type ChatFlow } from "../../../core/appearance";
 import { chats } from "../../../core/chats";
 import { link } from "../../../core/link";
 import { presence } from "../../../core/presence";
@@ -51,7 +51,7 @@ mockApi({ ...MOCK_USERS[0]!, display: "Heng_Xin" }, (path, init, url) => {
 
 const flowOf = (v: string | null): ChatFlow => (v === "before" ? "event" : "card");
 async function boot(): Promise<void> {
-  appearance.set({ chatFlow: flowOf(params.get("flow")) === "card" ? "card" : null });
+  appearance.set({ chatFlow: flowOf(params.get("flow")) === CHAT_FLOW_DEFAULT ? null : flowOf(params.get("flow")) });
   setPane(false);
   await mockSignIn();
   chats.attach();
@@ -69,7 +69,7 @@ function Switch() {
   const flow = useChatFlow();
   return (
     <div className="fixed right-4 bottom-24 z-50 rounded-xl border border-sem-border bg-sem-background p-3 shadow-lg" data-onecard-ctl="">
-      <KitSegment label="群流" value={flow} onChange={(v) => appearance.set({ chatFlow: v === "card" ? "card" : null })} options={CHAT_FLOWS.map((k) => ({ value: k, label: k === "event" ? `改前 · ${CHAT_FLOW_TEXT[k]}` : `改后 · ${CHAT_FLOW_TEXT[k]}` }))} />
+      <KitSegment label="群流" value={flow} onChange={(v) => appearance.set({ chatFlow: v === CHAT_FLOW_DEFAULT ? null : (v as ChatFlow) })} options={CHAT_FLOWS.map((k) => ({ value: k, label: k === "event" ? `改前 · ${CHAT_FLOW_TEXT[k]}` : `改后 · ${CHAT_FLOW_TEXT[k]}` }))} />
     </div>
   );
 }

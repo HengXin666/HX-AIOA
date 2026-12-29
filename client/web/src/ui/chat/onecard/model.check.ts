@@ -27,12 +27,13 @@ ok(rows.length > out.length, `改后行数变少 (${rows.length} -> ${out.length
 ok(!out.some((r) => r.kind === "msg" && r.m.seq === 34421), "补充 (引用锚的 @4B 是功能和样式) 收进卡, 不再单独一行");
 ok(!out.some((r) => r.kind === "msg" && [34564, 34565, 34445, 34446, 34603, 34604, 34630].includes(r.m.seq)), "出错回执, 回复, 补充都收进各自的卡");
 
-// 4B 探针那件: 投递失败 (上游 mid-reply) 但它后来回了 -> 已回复, 不出错; 没被 @ 的总监回了也算一行
+// 4B 探针那件: 投递失败 (上游 mid-reply) 但它后来回了, 不出错; 没被 @ 的总监回了也算一行;
+// 13:00 4B @前端开发-信息流UI核验 (离卡里最后一条 12:42 只 18 分, 4B 在卡上) 接力进这张卡, 13:03 4B 等你贴门禁 -> 4B 等你确认
 const a = view(34416);
-ok(a.lines.map((l) => `${l.name}:${l.state}:${l.via}`).join(",") === "4B-Muse之王:done:ask,NekoPM总监:done:follow", "被 @ 的在前, 跟进的在后, 都已回复");
-ok(!a.lines.some((l) => l.state === "wait") && !a.error, "它问的那句 (还是三样式成品本身不对?) 主人已补充回答, 不再等你");
+ok(a.lines.map((l) => `${l.name}:${l.state}:${l.via}`).join(",") === "4B-Muse之王:wait:ask,前端开发-信息流UI核验:done:hand,NekoPM总监:done:follow", `被 @ 的在前, 接力的, 跟进的 (${a.lines.map((l) => `${l.name}:${l.state}:${l.via}`)})`);
+ok(!a.error, "投递失败但后来回了, 不出错");
 // 二版: 对话按时间全画出来, 最后一条回复就是结论; 系统噪音另算
-ok(a.convo.map((c) => c.seq).join(",") === "34419,34420,34421,34428,34434", `对话按时间: 两位的回复与主人的补充 (${a.convo.map((c) => c.seq)})`);
+ok(a.convo.map((c) => c.seq).join(",") === "34419,34420,34421,34428,34434,34442,34445,34446", `对话按时间: 回复, 主人的补充, 接力 (${a.convo.map((c) => c.seq)})`);
 ok(a.convo.find((c) => c.seq === 34421)?.human && a.convo.find((c) => c.seq === 34421)?.add, "主人的补充在对话里, 靠右标 补充");
 ok(a.convo.find((c) => c.seq === 34420)?.id === "ctx:ctx_1225c0adba98ad3d" && a.convo.find((c) => c.seq === 34419)?.id === "ctx:ctx_93e415fec16ac870", "多位 Agent 的回复各是各的说话人");
 const full = (seq: number) => all.find((m) => m.seq === seq)!;
@@ -49,9 +50,9 @@ ok(e9?.state === "error" && e.error?.text === "网关没送到" && e.error.id ==
 ok(e.system.some((p) => p.kind === "error" && p.seq === 34564) && !e.convo.some((c) => c.seq === 34564), "出错回执是系统噪音");
 ok(e.convo.find((c) => c.seq === 34565)?.who === "4B-Muse之王", "4B 换人那句是对话");
 
-// 等你确认: 4B 跟进那句 "全绿等你贴门禁和定 S1/S6", 主人还没回 -> 头行 4B 派活 · 等你确认 (就是它那条气泡, 不另画卡点)
-const w = view(34442);
-ok(w.lines.find((l) => l.state === "wait")?.name === "4B-Muse之王" && w.lines.find((l) => l.state === "wait")?.via === "lead", "等你确认 pill 挂在派活的 4B 那行");
+// 等你确认: 4B 跟进那句 "全绿等你贴门禁和定 S1/S6", 主人还没回 -> 头行 4B · 等你确认 (就是它那条气泡, 不另画卡点); 它之前问的那句主人已补充回答
+const w = a;
+ok(w.lines.filter((l) => l.state === "wait").map((l) => l.name).join() === "4B-Muse之王", "等你确认 pill 只挂在 4B 那行");
 ok(w.lines.find((l) => l.name === "前端开发-信息流UI核验")?.state === "done", "被 @ 的那位已回复");
 ok(w.convo.some((c) => c.seq === 34446 && c.blocks.some((b) => b.t === "md" && /等你贴门禁/.test(b.text))), "等你的那句就是对话里 4B 的气泡");
 
@@ -70,9 +71,19 @@ ok(!said(34621) && c2.system.some((p) => p.seq === 34621 && p.kind === "error"),
 ok(c2.convo.map((c) => c.seq).join(",") === "34603,34604,34619,34620,34622,34623,34628", `对话按时间 (${c2.convo.map((c) => c.seq)})`);
 ok(c2.conv?.seq === 34628 && c2.conv.conv.grant === "ctx_228fb1605f0b7f2e", "看完整对话 打开最新那条回合卡盖的会话");
 ok(!c2.lines.some((l) => l.state === "wait"), "派活里转述的 \"等 Heng_Xin 点头\" 不算等你");
-// @ 链有时间窗: 4B 13:00 的巡检派活离它在探针那件里上次出声 43 分钟, 自成一张卡 (它与 13:02 的回复在一起)
-ok(card(34442)?.folded.map((m) => m.seq).join() === "34445,34446" && !card(34416)!.folded.some((m) => m.seq === 34442), "隔得久的派活不并进旧卡");
-ok(view(34442).convo.find((c) => c.seq === 34445)?.who === "前端开发-信息流UI核验", "13:02 的回复是它自己的气泡");
+// @ 链时间窗按卡里最后一条 (同安卓), 不按说话人自己上次出声: 4B 13:00 离它自己 12:17 已 43 分, 但离卡里 12:42 只 18 分 -> 并进探针那张
+ok(["34442", "34445", "34446"].every((s) => card(34416)!.folded.some((m) => String(m.seq) === s)) && !card(34442), "13:00 派活, 13:02 回复, 13:03 4B 都并进 12:14 探针卡");
+ok(!out.some((r) => r.kind === "msg" && [34442, 34445, 34446].includes(r.m.seq)), "接力三条不在群流单独一行");
+ok(view(34416).convo.find((c) => c.seq === 34445)?.who === "前端开发-信息流UI核验", "13:02 的回复是它自己的气泡");
+// 离卡里最后一条超过 30 分的派活自成一张卡: 把 13:00 那三条挪到 12:42 + 31 分之后
+{
+  const last = all.find((m) => m.seq === 34434)!.ts;
+  const shift = last + 31 * 60_000 - all.find((m) => m.seq === 34442)!.ts;
+  const moved = all.map((m) => ([34442, 34445, 34446].includes(m.seq) ? { ...m, ts: m.ts + shift } : m));
+  const o2 = oneCardRows(topicStream(moved).map((r) => r.m), moved, { working });
+  const g2 = o2.find((r): r is Extract<OneRow, { kind: "card" }> => r.kind === "card" && r.g.anchor.seq === 34442)?.g;
+  ok(g2?.folded.map((m) => m.seq).join() === "34445,34446", "离卡里最后一条超过 30 分, 不并进旧卡");
+}
 
 // 补充插进回合卡 (note.ins): 包括功能 收进 dstatus 那张卡
 ok(card(34602)?.folded.some((m) => m.seq === 34603), "插进回合卡的补充收进同一张卡");
@@ -81,7 +92,7 @@ ok(c2.convo.filter((c) => c.human && /包括功能/.test(c.blocks.map((b) => (b.
 // 进行中只跟 presence 且只在该 Agent 最新一张卡上 (状态单一来源, 同底部胶囊)
 const r = view(34629);
 ok(r.lines[0]?.state === "run" && r.lines[0].live?.startsWith("正在逐个派活"), "最新一张卡跟 presence: 进行中 + 此刻在做");
-ok(a.lines[0]?.state === "done", "4B 更早的卡不跟 presence, 停在当时的结果");
+ok(a.lines[0]?.state === "wait" && !a.lines[0].live, "4B 更早的卡不跟 presence, 停在当时的结果");
 const runIds = new Set(out.flatMap((x) => (x.kind === "card" ? cardView(x.g, dl(x.g.anchor.seq), typing, (id) => latest.get(id) === x.g.anchor.seq, now).lines.filter((l) => l.state === "run").map((l) => l.id) : [])));
 const presRun = new Set(typing.filter((t) => t.work?.state === "working").map((t) => t.id));
 ok([...runIds].every((id) => presRun.has(id)), "卡上 进行中 的都在底部 工作中 里");

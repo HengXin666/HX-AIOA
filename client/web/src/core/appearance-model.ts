@@ -11,11 +11,11 @@ export const CHAT_INFO_LOOKS = ["card", "compact", "full"] as const;
 export type ChatInfoLook = (typeof CHAT_INFO_LOOKS)[number];
 export const CHAT_INFO_LOOK_DEFAULT: ChatInfoLook = "card";
 export const CHAT_INFO_LOOK_TEXT: Record<ChatInfoLook, string> = { card: "卡片 (推荐)", compact: "紧凑", full: "完整" };
-/** 群流排法 (#2340, 外观 → 群聊信息): event 逐条 (现状, 默认) / card 一件事一张卡 (人的 @ 为锚, 回复 回执 送达 补充收进卡; 主人确认前默认关)。 */
+/** 群流排法 (#2340, 外观 → 群聊信息): card 一件事一张卡 (默认; 人的 @ 为锚, 回复 回执 送达 补充 接力收进卡) / event 逐条 (旧排法, 仍可选)。 */
 export const CHAT_FLOWS = ["event", "card"] as const;
 export type ChatFlow = (typeof CHAT_FLOWS)[number];
-export const CHAT_FLOW_DEFAULT: ChatFlow = "event";
-export const CHAT_FLOW_TEXT: Record<ChatFlow, string> = { event: "逐条", card: "一件事一张卡" };
+export const CHAT_FLOW_DEFAULT: ChatFlow = "card";
+export const CHAT_FLOW_TEXT: Record<ChatFlow, string> = { event: "逐条", card: "一件事一张卡 (推荐)" };
 
 /** 用户外观 (#230), 字段与安卓 AppearancePrefs 同名, 只存相对默认的覆盖: null / false = 用皮肤自己的; chat 为 null = 默认排法。 */
 // topicRef: 正文里 议题#号 的版式 (#1782), null = 默认 (#1838 起是 分类 + 短标题); topicRefBody: 悬浮卡显不显示议题内容 (#1838), null = 默认只看标题与状态
@@ -63,7 +63,7 @@ export type ExtLinkPrefs = { look: ExtLinkLook; title: boolean; card: boolean; s
 export const extLinkPrefsOf = (a: Appearance): ExtLinkPrefs => ({ look: a.extLink ?? EXT_LINK_LOOK_DEFAULT, title: a.extLinkTitle !== false, card: a.extLinkCard !== false, site: a.extLinkSite !== false });
 /** 生效的群聊信息版式 (#25810): 用户没选按默认 (卡片)。 */
 export const chatInfoLookOf = (a: Appearance): ChatInfoLook => a.chatInfo ?? CHAT_INFO_LOOK_DEFAULT;
-/** 生效的群流排法 (#2340): 用户没选按默认 (逐条)。 */
+/** 生效的群流排法 (#2340): 用户没选按默认 (一件事一张卡)。 */
 export const chatFlowOf = (a: Appearance): ChatFlow => a.chatFlow ?? CHAT_FLOW_DEFAULT;
 /** 生效的云 Agent 消息版式: 用户没选按默认 (顶到最新, 图例推荐)。 */
 export const turnLayoutPref = (a: Appearance): TurnLayout => a.turn ?? TURN_LAYOUT_DEFAULT;
