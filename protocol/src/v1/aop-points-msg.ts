@@ -225,6 +225,17 @@ export const AOP_POINTS_MSG = {
     core: "core:board-own-group (server/src/ctx/board.ts)",
     issue: "#1062",
   },
+  // 待办改已完成前 (#2310, 调研 D25 落定不等于完成): 看板写, 通用 pdata 写, 插件动作, 旧待办接口四处都过; core: Agent 是这条的负责人 (who 里有它) 就 deny, 人与派活方照常; 插件可放宽或收紧
+  "todo.done.check": {
+    run: "server",
+    sync: true,
+    subject: "resource-owner",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), by: ctx("string"), agent: ctx("boolean"), from: scalar("TodoState?"), to: scalar("TodoState?"), who: scalar("string?") },
+    output: { deny: scalar("string?") },
+    core: "core:todo-done-deny (protocol/src/v1/todo-board.ts todoDoneDeny)",
+    issue: "#2310",
+  },
   // 看板跟着回合 (#1266): 桥接回合落定时, 颁发人看板上 who 是它且进行中的活; core: 改挂起, 说明前面写原因 (失败原因或回合已结束), 插件可改写或给空不动
   "todo.board.follow": {
     run: "server",

@@ -1,7 +1,7 @@
 import type { SenseSpec, HookAdapter, PluginBudget, PluginChange, PluginView, ShareAccess, ShareResource, ShareRole, ShareState, SlotId, ViewFetched, ViewReply, ViewScalar } from "@hx-aioa/protocol";
 import { ApiFail } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../../constants";
-import type { Core, ReqCtx, Route } from "../../core";
+import type { Core, Principal, ReqCtx, Route } from "../../core";
 import type { GrantAdvices, GrantPoint } from "../../ctx/grant-points";
 import type { AspectMeta } from "../../aop/types";
 import type { Env } from "../../env";
@@ -84,7 +84,7 @@ export type PDataHooks = {
   /** 集合声明之外的取值校验。 */
   check?: (id: string, body: unknown) => string | null;
   /** 写入前规范化 (服务端维护的字段), 返回最终写入的内容; 不合法就抛 ApiFail。at 是写入的账号, 供整群约束查同集合。 */
-  fix?: (prev: unknown, body: unknown, id: string, at: { core: Core; acct: string }) => unknown;
+  fix?: (prev: unknown, body: unknown, id: string, at: { core: Core; acct: string; who?: Principal }) => unknown;
   /** 主人账号的数据改了 (channels 为涉及的群), 例如通知旧客户端。 */
   touched?: (core: Core, channels: string[]) => void;
   /**

@@ -8,6 +8,7 @@ import { maybeSync, syncTodoIssues } from "../gh/todo-sync";
 import { pushPData } from "./notify";
 import { acctOf } from "./who";
 import { todoSvc } from "./todo-svc";
+import { actorOf, doneDeny } from "./todos";
 
 const ADMIN_RANK = rank("admin");
 
@@ -72,6 +73,14 @@ async function postTodos(c: ReqCtx): Promise<Response> {
     inputs.push(p);
   }
   const acct = todoAcct(c);
+  // 落定不等于完成 (#2310): Agent 勾已完成过 todo.done.check
+  // 只有要改成已完成时才读现有行 (CF: 平常的写不多读)
+  const have = new Map(inputs.some((i) => i.state === "done") ? todoSvc(c.core).todos.list(channel, acct).map((t) => [t.id, t]) : []);
+  for (const i of inputs) {
+    const prev = have.get(i.id);
+    const deny = doneDeny(c.core, { uid: acct, ...actorOf(c.who), from: prev?.state, to: i.state, who: i.who === undefined ? prev?.who : (i.who ?? undefined) });
+    if (deny) return fail(403, deny, CODE_FORBIDDEN);
+  }
   const out = todoSvc(c.core).todos.upsert(channel, inputs, Date.now(), acct);
   if (typeof out === "string") return fail(400, out);
   if (out.rev) syncTodos(c.core, channel, out.rev, acct);
