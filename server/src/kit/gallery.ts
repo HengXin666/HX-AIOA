@@ -1,4 +1,4 @@
-import { SLOTS, SLOT_IDS, UI_ICONS, UI_KIT, VIEW_TONES, type KitEntry, type PluginView, type ViewNode, type ViewRow } from "@hx-aioa/protocol";
+import { kitBuilt, SLOTS, SLOT_IDS, UI_ICONS, UI_KIT, VIEW_TONES, type KitEntry, type PluginView, type ViewNode, type ViewRow } from "@hx-aioa/protocol";
 import { ui } from "../plugins/sdk/view";
 
 // 组件库 (#219): 把 AIOA Kit 目录里的每个件用假数据真画一遍, 两端用同一个渲染器, 创作者在自己的设备与主题下看到的就是插件会得到的样子。
@@ -206,8 +206,8 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
   KitDigest: () => [{ t: "digest", title: "自上次查看以来", items: [ui.cell("个检查点", "4"), ui.cell("次失败", "1", "danger")], note: "来自 2 个 Agent", action: ui.action("demo", "全部标为已看", { args: { what: "已看" } }) }],
 };
 
-// 已定契约还没实现的件 (planned, #535) 等两端做出来再进画廊
-export const BUILT_KIT = UI_KIT.filter((k) => !k.planned);
+// 已定契约还没实现的件 (planned, #535) 与只做了一端的 (todo, #2351) 等两端做出来再进画廊
+export const BUILT_KIT = UI_KIT.filter(kitBuilt);
 
 function entrySection(k: KitEntry, now: number): ViewNode {
   const sample = KIT_SAMPLES[k.name]?.(now) ?? [ui.empty(`${k.name} 还没有样例`, "danger")];

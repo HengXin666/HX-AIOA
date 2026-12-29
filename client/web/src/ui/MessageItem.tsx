@@ -3,7 +3,7 @@ import { flowConfirmOf, navHref, parseMsgCard, parseProgressCard, type RoomRole 
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, MessageSquareReply, SmilePlus, Sparkles, Star, Trash2, Undo2 } from "lucide-react";
-import { memo, useState } from "react";
+import { memo, useState, type ReactNode } from "react";
 import { kitCopy, kitToast } from "./kit/feedback";
 import { mentionsMe, textOf, type Message } from "../core/chats";
 import { saveFile } from "../core/drive";
@@ -53,7 +53,8 @@ export const LIVE_ACT: MessageActions = { onReply: NOOP, onForward: NOOP, onSele
 // picks: 可以收录到的日报 / 周报群 (精选, 对照安卓 GroupHandler.actions)
 export type PickTarget = { channel: string; title: string };
 // folded: 议题卡底下折着的、开议题时从群流收进去的消息 (#832); ask: 收进这张回合卡卡顶的那条 (#28146, 群流不再单画)
-type Props = { m: Message; mine: boolean; role?: RoomRole; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; name: string; tag?: string; picks: readonly PickTarget[]; folded?: readonly Message[]; dim?: boolean; ask?: Message };
+// card: 群流 一件事一张卡 (#2340) 时挂在这条 @ 下面的卡, 取代投递状态行, 引用收成一行
+type Props = { m: Message; mine: boolean; role?: RoomRole; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; name: string; tag?: string; picks: readonly PickTarget[]; folded?: readonly Message[]; dim?: boolean; ask?: Message; card?: ReactNode };
 
 const recall = (m: Message) => void removeOnServer(m, "recall").catch((e: Error) => kitToast.error(e.message));
 
@@ -85,7 +86,7 @@ function AskQuote({ m }: { m: Message }) {
   );
 }
 
-export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, name, tag, picks, folded = NO_FOLD, dim, ask }: Props) {
+export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, name, tag, picks, folded = NO_FOLD, dim, ask, card: oneCard }: Props) {
   // 聊天呈现插件 (core.chat.renderer) 的绝对时间开关
   const absolute = useChatTimeAbsolute();
   // 消息行排法 (外观 → 聊天样式): Multica 排法自己的也写名字, 引用收成一行 "回复 谁: 原文"
@@ -94,7 +95,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const mentionNames = useMentionNames(m.channel ?? "", m.mentions);
   // 贴表情那一排开着没 (#999 片2)
   const [picking, setPicking] = useState(false);
-  const delivery = mine && !m.deleted && m.channel && agentMentions(m.mentions).length > 0;
+  const delivery = !oneCard && mine && !m.deleted && m.channel && agentMentions(m.mentions).length > 0;
   if (m.deleted) {
     return <p className="text-center text-xs text-muted-foreground">{m.deleted.mode === "recall" ? `${mine ? "你" : m.source.name}撤回了一条消息` : "消息已删除"}</p>;
   }
@@ -154,7 +155,10 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
     <AskQuote m={ask} />
   ) : m.reply && (
     <button type="button" onClick={() => jump(m, m.reply!.seq, m.reply!.id)} className="flex w-full min-w-0 flex-col text-left opacity-90 hover:opacity-100">
-      {turn || flat ? (
+      {oneCard ? (
+        // 一件事一张卡 (#2340): 引用只留一行 "回复 谁: 原文", 不再整段重抄对方的话
+        <span className="line-clamp-1 min-w-0 break-all opacity-90" data-quote-line="">回复 {m.reply.src}: {m.reply.text}</span>
+      ) : turn || flat ? (
         <span className="flex min-w-0 items-center gap-1">
           <CornerUpLeft className="size-3 shrink-0" />
           <span className="truncate">
@@ -200,6 +204,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           {html && <HtmlCard html={html} />}
           {d?.kb && <KbRefLine refs={d.kb} />}
           {delivery && <MentionDeliveryLine channel={m.channel!} seq={m.seq} text={text} />}
+          {oneCard}
           <ReactionBar seq={m.seq} own={(m as { reactions?: unknown }).reactions} mine={mine} picking={picking} onPicked={() => setPicking(false)} />
         </>
       }

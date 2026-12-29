@@ -12,6 +12,7 @@ import { ViewBars } from "./ViewBars";
 import { ViewHeat } from "./ViewHeat";
 import { ViewKanban } from "./ViewKanban";
 import { ViewFlow } from "./ViewFlow";
+import { ViewHero, ViewRating, ViewSheet } from "./ViewMedia";
 
 // 插件界面 (#209) 渲染器: 每种节点一一映射到 AIOA Kit 的同名件 (#214, 目录 protocol/src/v1/ui-kit.ts), 这里不再自拼样式
 
@@ -67,7 +68,14 @@ function Node({ n, top }: { n: ViewNode; top?: boolean }) {
     case "link":
       return <KitLink label={n.label} url={n.url} onOpen={open ? () => open({ kind: "link", url: n.url, label: n.label }) : undefined} />;
     case "actions":
-      return (
+      // block (#2351): 每个按钮占满一行, 竖排
+      return n.block ? (
+        <div className="flex min-w-0 flex-col gap-2">
+          {n.items.map((a, i) => (
+            <ActionButton key={`${a.call}-${i}`} a={a} block />
+          ))}
+        </div>
+      ) : (
         <KitActions>
           {n.items.map((a, i) => (
             <ActionButton key={`${a.call}-${i}`} a={a} />
@@ -108,6 +116,12 @@ function Node({ n, top }: { n: ViewNode; top?: boolean }) {
       return <ViewKanban n={n} />;
     case "flow":
       return <ViewFlow n={n} />;
+    case "hero":
+      return <ViewHero n={n} />;
+    case "rating":
+      return <ViewRating n={n} />;
+    case "sheet":
+      return <ViewSheet n={n} />;
     default:
       // 老客户端不认识的新节点不画 (协议只加不改)
       return null;

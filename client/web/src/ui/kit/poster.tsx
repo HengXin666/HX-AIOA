@@ -2,7 +2,7 @@ import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Progress } from "@hx/ui/ui/progress";
 import { ImageIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { isValidElement, useState, type ReactNode } from "react";
 import { KitQuiet } from "./states";
 import { KIT_BADGE, type KitTone } from "./tone";
 
@@ -10,6 +10,8 @@ import { KIT_BADGE, type KitTone } from "./tone";
 const PERCENT = 100;
 // 列宽下限: 宽屏每张约 8rem; 窄屏按 (宽 - 两道间距) / 3 取, 保证至少 3 列
 const GRID = { gridTemplateColumns: "repeat(auto-fill, minmax(min(8rem, calc((100% - 1rem) / 3)), 1fr))" } as const;
+// 排法 (#2351): wall 海报墙; rail 一行横滑 (继续观看); rows 左封面右文字的横卡, 一张一行
+export type KitPosterLayout = "wall" | "rail" | "rows";
 
 export type KitPosterBadge = { text: string; tone?: KitTone; live?: boolean };
 /** at "cover" (#2204): 只在封面底边画 2px 主色细条, 卡下不写进度字。 */
@@ -55,13 +57,14 @@ function Cover({ src, alt, badge, tag, corner, bar }: { src?: string; alt: strin
   );
 }
 
-function QuickButton({ q }: { q: KitPosterQuick }) {
+// aux: 次按钮 (描边); inRow: 横卡里并排, 不占满
+function QuickButton({ q, aux, inRow }: { q: KitPosterQuick; aux?: boolean; inRow?: boolean }) {
   return (
     <Button
       type="button"
       size="sm"
-      variant={q.tone === "danger" ? "destructive" : "default"}
-      className="w-full"
+      variant={aux ? "outline" : q.tone === "danger" ? "destructive" : "default"}
+      className={inRow ? undefined : "w-full"}
       disabled={q.busy || q.disabled}
       aria-busy={q.busy || undefined}
       onClick={(e) => {
@@ -78,11 +81,13 @@ function QuickButton({ q }: { q: KitPosterQuick }) {
  * 一张海报: 2:3 封面 (取不到画占位, 高度不变), 左上角标, 标题两行截断, 次行, 底部进度 (有总数才画细条); onOpen 给了整张可点; quick 给了最下面常显一个全宽快捷按钮。
  * 第二版 (#2204): tag 左上状态标签 (有 tag 时不画 badge), corner 右上等宽角标, tags 卡下 #标签, hint 卡下带色点的一行提示, progress.at "cover" 画在封面底边。
  */
-export function KitPoster({ title, cover, sub, badge, progress, dim, onOpen, quick, tag, corner, tags, hint }: { title: string; cover?: string; sub?: ReactNode; badge?: KitPosterBadge; progress?: KitPosterProgress; dim?: boolean; onOpen?: () => void; quick?: KitPosterQuick; tag?: KitPosterTag; corner?: string; tags?: string[]; hint?: KitPosterBadge }) {
+export function KitPoster({ title, cover, sub, badge, progress, dim, onOpen, quick, aux, row, tag, corner, tags, hint }: { title: string; cover?: string; sub?: ReactNode; badge?: KitPosterBadge; progress?: KitPosterProgress; dim?: boolean; onOpen?: () => void; quick?: KitPosterQuick; aux?: KitPosterQuick; row?: boolean; tag?: KitPosterTag; corner?: string; tags?: string[]; hint?: KitPosterBadge }) {
   const onCover = progress?.at === "cover";
+  const pic = <Cover src={cover} alt={title} badge={badge} tag={tag} corner={corner} bar={onCover ? progress : undefined} />;
+  if (row) return <PosterRow {...{ title, sub, progress, dim, onOpen, quick, aux, tags, hint, pic }} />;
   const body = (
     <>
-      <Cover src={cover} alt={title} badge={badge} tag={tag} corner={corner} bar={onCover ? progress : undefined} />
+      {pic}
       <span className="line-clamp-2 min-h-[2lh] text-sm leading-snug font-medium break-words text-sem-text" title={title}>
         {title}
       </span>
@@ -121,9 +126,69 @@ export function KitPoster({ title, cover, sub, badge, progress, dim, onOpen, qui
   );
 }
 
-/** 海报网格: 列数随宽度自适应, 窄屏至少 3 列; 没有海报时画 empty 一句空态 (KitQuiet), 不给就不画。 */
-export function KitPosterGrid({ children, empty }: { children: ReactNode[]; empty?: ReactNode }) {
+type RowProps = { title: string; sub?: ReactNode; progress?: KitPosterProgress; dim?: boolean; onOpen?: () => void; quick?: KitPosterQuick; aux?: KitPosterQuick; tags?: string[]; hint?: KitPosterBadge; pic: ReactNode };
+// 横卡 (#2351 rows): 左 2:3 封面, 右标题, 次行, #标签, 提示, 进度; 右下 aux (次按钮, 描边) 与 quick (主按钮) 并排, 点它们不触发整张
+function PosterRow({ title, sub, progress, dim, onOpen, quick, aux, tags, hint, pic }: RowProps) {
+  const onCover = progress?.at === "cover";
+  const text = (
+    <>
+      <span className="w-20 shrink-0">{pic}</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-1 py-0.5">
+        <span className="line-clamp-2 text-sm leading-snug font-medium break-words text-sem-text" title={title}>
+          {title}
+        </span>
+        {sub && <span className="truncate text-xs text-sem-text-muted tabular-nums">{sub}</span>}
+        {!!tags?.length && <span className="truncate text-xs text-sem-text-muted">{tags.map((t) => `#${t}`).join(" ")}</span>}
+        {hint && (
+          <Badge variant="outline" dot={KIT_BADGE[hint.tone ?? "default"]} live={hint.live} className="max-w-full self-start truncate">
+            {hint.text}
+          </Badge>
+        )}
+        {progress && !onCover && !!progress.n && <Progress value={pct(progress)} size="sm" aria-label={posterProgressText(progress)} className="mt-auto" />}
+      </span>
+    </>
+  );
+  const look = `flex min-w-0 flex-1 gap-3 text-left ${dim ? "opacity-60" : ""}`;
+  return (
+    <div data-kit="poster" data-row="" className="flex min-w-0 items-stretch gap-2 rounded-md">
+      {onOpen ? (
+        <button type="button" onClick={onOpen} aria-label={title} className={`${look} cursor-pointer rounded-md outline-none focus-visible:ring-2 focus-visible:ring-sem-accent [&:hover_img]:scale-[1.03] [&_img]:transition-transform`}>
+          {text}
+        </button>
+      ) : (
+        <div className={look}>{text}</div>
+      )}
+      {(aux || quick) && (
+        <span className="flex shrink-0 items-end gap-2">
+          {aux && <QuickButton q={aux} aux inRow />}
+          {quick && <QuickButton q={quick} inRow />}
+        </span>
+      )}
+    </div>
+  );
+}
+
+const RAIL_ITEM = "w-32 shrink-0 snap-start";
+
+/** 海报网格: 列数随宽度自适应, 窄屏至少 3 列; rail 一行横滑, rows 一张一行; 没有海报时画 empty 一句空态 (KitQuiet), 不给就不画。 */
+export function KitPosterGrid({ children, empty, layout = "wall" }: { children: ReactNode[]; empty?: ReactNode; layout?: KitPosterLayout }) {
   if (!children.length) return empty ? <KitQuiet icon={<ImageIcon />}>{empty}</KitQuiet> : null;
+  if (layout === "rail")
+    return (
+      <div data-kit="poster-rail" className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-2">
+        {children.map((c, i) => (
+          <div key={isValidElement(c) && c.key !== null ? c.key : i} className={RAIL_ITEM}>
+            {c}
+          </div>
+        ))}
+      </div>
+    );
+  if (layout === "rows")
+    return (
+      <div data-kit="poster-rows" className="flex min-w-0 flex-col gap-3">
+        {children}
+      </div>
+    );
   return (
     <div data-kit="poster-grid" className="grid gap-x-2 gap-y-4" style={GRID}>
       {children}

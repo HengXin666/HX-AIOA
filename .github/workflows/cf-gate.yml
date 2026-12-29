@@ -2,7 +2,7 @@ name: cf-gate
 
 # CF 额度评审 (#767): 碰到 CF 计费面的 PR 要有 "## CF 额度评审", 结论写成提交状态 cf-gate (main 的必需检查); PR 上补了评审评论或 review 会重跑
 # 检出一律是 base, PR 的源码只当文件读, 不执行; 规则 tools/cf-gate-rules.json 同样取 base, PR 改不松它
-# 白名单机器人 (tools/gate-trust.mjs) 贴的评审要仓主在本 PR 对当前提交 Approve 才算 (#2328), Approve 经 pull_request_review 触发重跑
+# 白名单机器人 (tools/gate-trust.mjs 的 BOT_LOGINS, 取 base) 贴的评审与有写权限的人一样直接算, 内容合格即过 (#2328); 补了评论或 review 会重跑
 # pull_request_review 跑的是 PR 分支上的本文件: 改了本文件的 PR 能自己写出 cf-gate 状态, 这类 PR 由评审看
 on:
   pull_request_target:

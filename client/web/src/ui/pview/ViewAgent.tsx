@@ -1,8 +1,8 @@
-import { VIEW_CARD_STATE, chipText, confirmParts, type ViewAction, type ViewAttnRow, type ViewCard, type ViewLine, type ViewNode, type ViewRailItem, type ViewTime } from "@hx-aioa/protocol";
+import { VIEW_CARD_STATE, confirmParts, type ViewAction, type ViewAttnRow, type ViewCard, type ViewLine, type ViewNode, type ViewRailItem, type ViewTime } from "@hx-aioa/protocol";
 import { useContext, useState, useSyncExternalStore } from "react";
 import { DynamicIcon, type IconName } from "lucide-react/dynamic";
 import { KitAgentCard, KitAgentCards, KitAttention, KitChipList, KitConfirm, KitDigest, KitGroup, KitRail, type KitLine } from "../kit";
-import { ActCtx, ActionButton, TimeText } from "./ctx";
+import { ActCtx, ActionButton, TimeText, useAsk } from "./ctx";
 import { cellsOf, Nodes } from "./nodes";
 
 // 插件界面 1.3 (#612) 的 Agent 节点 -> Kit 件; 只做映射, 排法在 kit/agent.tsx
@@ -68,7 +68,17 @@ const railOf = (x: ViewRailItem) => ({ id: x.id, when: <TimeText t={x.time} />, 
 
 export const ViewRail = ({ n }: { n: Node<"rail"> }) => <KitRail items={n.items.map(railOf)} peek={n.peek} empty={n.empty} />;
 
-export const ViewChips = ({ n }: { n: Node<"chips"> }) => <KitChipList items={n.items.map(chipText)} title={n.title} path={n.path} peek={n.peek} />;
+// chips 项带 action (#2351) 时可点 (如条目标签筛选), 写了 confirm 先确认
+export function ViewChips({ n }: { n: Node<"chips"> }) {
+  const ask = useAsk();
+  const items = n.items.map((c) => (typeof c === "string" ? c : { text: c.text, count: c.count, on: c.on, onClick: c.action ? () => ask.go(c.action!) : undefined }));
+  return (
+    <>
+      <KitChipList items={items} title={n.title} path={n.path} peek={n.peek} />
+      {ask.dialog}
+    </>
+  );
+}
 
 const FLASH_MS = 1600;
 const FLASH = "ring-2 ring-sem-primary";

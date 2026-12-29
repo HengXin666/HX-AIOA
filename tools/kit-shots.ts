@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { UI_KIT } from "@hx-aioa/protocol";
+import { kitBuilt, UI_KIT } from "@hx-aioa/protocol";
 
 const OUT = "docs/api/plugin-ui";
 const PORT = 5199;
@@ -20,8 +20,8 @@ const MIN_SHOT_W = 80;
 const TRIES = 5;
 const BUDGET_MS = 8000;
 const ANDROID_OUT = "client/android/ui/build/outputs/roborazzi/kit-gallery";
-// 只给宿主外框用的件 (nodes 为空) 插件碰不到, 不截; 还没两端实现的件 (planned) 同画廊 BUILT_KIT, 做齐了再截
-export const SHOT_KITS = UI_KIT.filter((k) => k.nodes.length && !k.planned).map((k) => k.name);
+// 只给宿主外框用的件 (nodes 为空) 插件碰不到, 不截; 还没两端实现的件 (planned / todo) 同画廊 BUILT_KIT, 做齐了再截
+export const SHOT_KITS = UI_KIT.filter((k) => k.nodes.length && kitBuilt(k)).map((k) => k.name);
 
 const args = process.argv.slice(2);
 const both = !args.includes("--web") && !args.includes("--android");

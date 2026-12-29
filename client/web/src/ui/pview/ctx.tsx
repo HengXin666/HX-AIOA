@@ -132,12 +132,15 @@ export function ActionButton({
   size = "sm",
   disabled,
   quiet,
+  block,
 }: {
   a: ViewAction;
   form?: () => FormValues;
   size?: "xs" | "sm";
   disabled?: boolean;
   quiet?: boolean;
+  // actions.block (#2351): 全宽按钮 (如 "看完第 n 话")
+  block?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
@@ -164,7 +167,7 @@ export function ActionButton({
       <Button
         size={size}
         variant={variant}
-        className={a.tone === "danger" && !quiet ? DANGER_TEXT : undefined}
+        className={[a.tone === "danger" && !quiet ? DANGER_TEXT : "", block ? "w-full" : ""].join(" ").trim() || undefined}
         disabled={busy || disabled}
         aria-haspopup={a.menu ? "menu" : undefined}
         onClick={click}

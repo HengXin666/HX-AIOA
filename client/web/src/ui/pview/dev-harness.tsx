@@ -21,6 +21,7 @@ import GHD_FX from "../../../../../protocol/fixtures/plugin-view/github-daily.js
 import GHH_FX from "../../../../../protocol/fixtures/plugin-view/github-heat.json";
 import GHR_FX from "../../../../../protocol/fixtures/plugin-view/github-repo.json";
 import GHF_FX from "../../../../../protocol/fixtures/plugin-view/github-footprint.json";
+import MEDIA_FX from "../../../../../protocol/fixtures/plugin-view/media.json";
 import KIT_GALLERY from "../../../../../docs/api/plugin-ui/gallery.json";
 import { GitBranch } from "lucide-react";
 
@@ -187,12 +188,13 @@ const findKanban = (v: unknown): unknown => {
 };
 const KB_VIEW = { v: 1, nodes: [findKanban(KIT_GALLERY)] } as unknown as View;
 
-// &pvsrc=<地址>: 插件作者预览自己的界面 JSON (插件单测里 JSON.stringify(view) 存成文件, vite 下放 public/ 或任意可跨域地址)
-const SRC = new URLSearchParams(location.search).get("pvsrc");
+// &pvsrc=<地址>: 插件作者预览自己的界面 JSON (插件单测里 JSON.stringify(view) 存成文件, vite 下放 public/ 或任意可跨域地址); media.json 是协议富节点样例 (#2351, 与安卓, 服务端单测同一份), 动作只回空
+const SRC = new URLSearchParams(location.search).get("pvsrc"), MEDIA = SRC === "media.json";
 const real = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   if (!url.includes("/api/")) return real(input, init);
+  if (MEDIA && url.includes("/plugin-view/")) return Response.json(init?.method === "POST" ? {} : MEDIA_FX.view);
   if (SRC && url.includes("/plugin-view/") && init?.method !== "POST") return real(SRC);
   if (url.includes("/auth/refresh")) return Response.json({ access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } });
   // 同服务端: 动作回新的界面
@@ -243,7 +245,7 @@ function Reference() {
 function useAgentsTheme() {
   const { setMode, setAccent } = useTheme();
   useEffect(() => {
-    if (!AGENTS && !POSTERS && !BGM_DETAIL && !GH && !TODO && !GHB && !GHD && !GHH && !GHR && !KB && !GHF) return;
+    if (!AGENTS && !MEDIA && !POSTERS && !BGM_DETAIL && !GH && !TODO && !GHB && !GHD && !GHH && !GHR && !KB && !GHF) return;
     setMode((new URLSearchParams(location.search).get("theme") ?? "dark") as ThemeMode);
     setAccent("ink");
     // setMode / setAccent 每次都是新函数, 放进依赖会一直重设主题

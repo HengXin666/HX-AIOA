@@ -7,7 +7,7 @@ const { BgmService } = await import("../src/bgm/service");
 const { BgmStore } = await import("../src/bgm/store");
 const { actPage, codeOf, renderPage, weekdayCn } = await import("../src/bgm/view");
 const { expectView } = await import("./expect-view");
-const { findNode, tabOf } = await import("./bgm-nodes");
+const { cardsOf, findNode, railOf, tabOf } = await import("./bgm-nodes");
 const { actToday, renderToday } = await import("../src/bgm/remind");
 const { TOKEN_PAGE } = await import("../src/bgm/constants");
 
@@ -150,7 +150,7 @@ test("bgm 主页: 更换令牌给不预填的粘贴框, 换错了旧连接不动
   assert.ok(svc.status(U).linked, "换错了旧连接还在");
 });
 
-test("bgm 界面 (#2204): 在看海报按图例, 状态标签, 右上评分, 9 / 12 话 · 年份, #标签, 有新话与看完了, 今日更新写落后几话", async () => {
+test("bgm 界面 (#2204): 在看顶部继续观看, 追番列表一部一行 (看过 n · 全 m 话, 选集, 看完第 n 话乐观), #标签, 有新话与看完了, 今日更新写落后几话", async () => {
   const { svc } = setup();
   await actPage(svc, U, "pat", { token: PAT });
   const v = await renderPage(svc, U, NOW);
@@ -166,13 +166,14 @@ test("bgm 界面 (#2204): 在看海报按图例, 状态标签, 右上评分, 9 /
   const group = chase.find((n) => n.t === "group" && n.title === "在看");
   assert.ok(group && group.t === "group");
   assert.equal(group.count, "3 部");
-  const filter = group.nodes[0]!;
-  assert.ok(filter.t === "actions", "在看墙上方是 #标签 筛选");
+  assert.deepEqual(railOf(group)?.items.map((p) => [p.id, p.sub]), [["1", "看到第 4 话"], ["2", "看到第 5 话"]], "顶部继续观看只列没看完的");
+  const filter = group.nodes.find((n) => n.t === "actions");
+  assert.ok(filter && filter.t === "actions", "在看列表上方是 #标签 筛选");
   assert.deepEqual(filter.items.map((a) => a.label), ["全部", "#治愈", "#奇幻"]);
-  const wall = group.nodes[1]!;
-  assert.ok(wall.t === "posters");
-  const [full, b, c] = wall.items;
-  const { menu, ...a } = full!;
+  const rows = group.nodes.filter((n) => n.t === "posters" && n.layout === "rows");
+  assert.deepEqual(rows.map((n) => n.key), ["card:1", "card:3", "card:2"], "追番列表一部一行, 各带 key");
+  const [full, b, c] = cardsOf(group);
+  const { menu, quick, ...a } = full!;
   assert.deepEqual(menu?.map((m) => m.label), ["标看过", "搁置", "抛弃", "想看", "取消收藏"], "长按菜单 (在看的卡不列在看)");
   assert.deepEqual(a, {
     id: "1",
@@ -180,13 +181,21 @@ test("bgm 界面 (#2204): 在看海报按图例, 状态标签, 右上评分, 9 /
     tag: { text: "在看", on: true },
     cover: "https://lain.bgm.tv/pic/1.jpg",
     corner: "★ 8.3",
-    sub: "4 / 12 话 · 2026",
+    sub: "看过 4 · 全 12 话",
     tags: ["治愈", "奇幻"],
     progress: { i: 4, n: 12, label: "看到", at: "cover" },
     hint: { text: "有新话", tone: "primary", live: true },
     action: { call: "detail", label: "看详情", args: { subject: 1 } },
-    quick: { call: "next", label: "✓ 看完第 5 话", tone: "primary", args: { subject: 1, ep: 5 }, pending: "记下了" },
+    aux: { call: "detail", label: "选集", args: { subject: 1, open: "eps" } },
   });
+  const { optimistic, ...q } = quick!;
+  assert.deepEqual(q, { call: "next", label: "✓ 看完第 5 话", tone: "primary", args: { subject: 1, ep: 5 } }, "带乐观补丁就不写 pending 文本");
+  assert.equal(optimistic?.length, 1);
+  assert.equal(optimistic![0]!.key, "card:1", "乐观只换这一行");
+  const after = optimistic![0]!.node;
+  assert.ok(after.t === "posters" && after.key === "card:1");
+  assert.equal(after.items[0]!.sub, "看过 5 · 全 12 话", "先显示看完后的进度");
+  assert.equal(after.items[0]!.quick?.label, "✓ 看完第 6 话");
   assert.equal(b!.hint?.text, "看完了", "集数看满还在在看写看完了");
   assert.deepEqual(b!.tags, ["治愈"], "我打的标签优先");
   assert.equal(b!.quick, undefined, "看完了的卡不给 +1");
@@ -194,7 +203,7 @@ test("bgm 界面 (#2204): 在看海报按图例, 状态标签, 右上评分, 9 /
   assert.equal(c!.corner, undefined, "没评分不画右上角标");
   assert.equal(c!.hint, undefined, "不在播的不写有新话");
   assert.equal(b!.action?.call, "detail", "在看卡都点进详情 (收尾 #8710), 看完下一集在详情里");
-  assert.equal(c!.sub, "看到 5 话 · 2026");
+  assert.equal(c!.sub, "看过 5 话");
   assert.equal(c!.progress, undefined, "不知道总集数不画进度条");
   assert.equal(weekdayCn(Date.UTC(2026, 11, 20, 17)), 1);
 });
@@ -206,11 +215,10 @@ test("bgm 界面 (#2204): 点 #标签 只留带这个标签的在看, 再点回�
   const group = tabOf(r!.view!, "在看").find((n) => n.t === "group" && n.title === "在看");
   assert.ok(group && group.t === "group");
   assert.equal(group.count, "#奇幻 1 / 3 部");
-  const wall = group.nodes[1]!;
-  assert.ok(wall.t === "posters");
-  assert.deepEqual(wall.items.map((p) => p.id), ["1"]);
-  const filter = group.nodes[0]!;
-  assert.ok(filter.t === "actions");
+  assert.deepEqual(cardsOf(group).map((p) => p.id), ["1"]);
+  assert.deepEqual(railOf(group)?.items.map((p) => p.id), ["1", "2"], "继续观看不随标签筛");
+  const filter = group.nodes.find((n) => n.t === "actions");
+  assert.ok(filter && filter.t === "actions");
   const on = filter.items.find((a) => a.label === "#奇幻")!;
   assert.equal(on.tone, "primary");
   assert.deepEqual(on.args, { tag: "" }, "选中的再点回到全部");
@@ -218,8 +226,8 @@ test("bgm 界面 (#2204): 点 #标签 只留带这个标签的在看, 再点回�
 
 test("bgm 界面: 没有在看是说清原因的空态; bgm 连不上有旧数据就提示, 没有就是错误条与重试", async () => {
   const { svc, bgm, clock } = setup();
-  await actPage(svc, U, "pat", { token: PAT });
   bgm.state.mode = "empty";
+  await actPage(svc, U, "pat", { token: PAT });
   const empty = await renderPage(svc, U, NOW);
   expectView(empty, { slot: "space.panel" });
   assert.match(nodesOf(empty), /还没有在看的番/);

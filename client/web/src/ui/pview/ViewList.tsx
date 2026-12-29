@@ -1,9 +1,9 @@
-import { isInAppHref, type ViewRow } from "@hx-aioa/protocol";
+import { isInAppHref, MAX_VIEW_STARS, type ViewRow } from "@hx-aioa/protocol";
 import { Sparkline } from "@hx/ui/data";
 import { Switch } from "@hx/ui/ui/switch";
 import { useContext, useEffect, useState } from "react";
 import { rowOpenable, sparkShape } from "../../core/pview-fmt";
-import { KIT_TEXT, KitActions, KitRow, KitRowGroup, TONE } from "../kit";
+import { KIT_TEXT, KitActions, KitRow, KitRowGroup, KitStars, KitThumb, TONE } from "../kit";
 import { ActCtx, ActionButton, TimeText } from "./ctx";
 import { cellsOf, Nodes } from "./nodes";
 
@@ -84,6 +84,8 @@ export function ViewRowItem({ r }: { r: ViewRow }) {
       tone={r.tone ?? "default"}
       badges={r.badges}
       dim={r.dim}
+      media={r.cover ? <KitThumb url={r.cover.url} shape={r.cover.shape} alt={r.title} /> : undefined}
+      below={r.stars ? <KitStars value={r.stars.value} max={r.stars.max ?? MAX_VIEW_STARS} /> : undefined}
       actions={r.pin ? <Pinned r={r} /> : undefined}
       open={rowOpenable(r) ? <Open r={r} /> : undefined}
     />
