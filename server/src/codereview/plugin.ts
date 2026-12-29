@@ -11,6 +11,8 @@ import { SCHEDULE_ASPECTS } from "./schedule";
 import { THREAD_ASPECTS } from "./threads";
 import { actCodeReview, renderCodeReview } from "./view";
 import { WS_CHECK_ASPECTS } from "./ws-check";
+import { poolOptions, type CrPoolOut } from "./points";
+import { poolOptionsCore } from "./pool";
 import type { ReviewStore } from "./store";
 
 // 本轮的 PR: 标题正文与按 base...head 的文件补丁
@@ -28,6 +30,8 @@ export class CodeReviewService {
   readonly threads = new Map<string, Promise<VcsPrThread[]>>();
   // 账号的仓库配置 (只留启用的), 内存里放一会儿: 无关仓库的 PR 事件不读库
   private readonly repoCache = new Map<string, { at: number; list: Map<string, CrRepo> }>();
+  // 选人范围的候选 (网关分组), 界面每次画都要: 内存里放一会儿, 不每次问网关; 读失败的不留
+  private readonly poolCache = new Map<string, { at: number; out: Promise<CrPoolOut> }>();
 
   constructor(db: D1Database | undefined) {
     this.store = db ? new D1ReviewStore(db) : null;
@@ -75,6 +79,16 @@ export class CodeReviewService {
     return hit.list.get(repo) ?? null;
   }
 
+  /** 仓库配置下拉里的网关分组 (切点 codereview.pool.options), 过了有效期才再问网关。 */
+  poolsOf(core: Core, uid: string, now = Date.now()): Promise<CrPoolOut> {
+    const hit = this.poolCache.get(uid);
+    if (hit && now - hit.at <= CR_REPO_TTL_MS) return hit.out;
+    const out = poolOptions(core, uid, (u) => poolOptionsCore(core, u));
+    this.poolCache.set(uid, { at: now, out });
+    out.catch(() => this.poolCache.get(uid)?.out === out && this.poolCache.delete(uid));
+    return out.catch((e: unknown) => ({ options: [], errors: [e instanceof Error ? e.message : String(e)] }));
+  }
+
   /** 配置改了 (界面保存) 时作废这个账号的缓存。 */
   forgetRepos(uid: string): void {
     this.repoCache.delete(uid);
@@ -94,7 +108,7 @@ export const codeReviewPlugin = defineServerPlugin({
   // 评审 Agent 只经通用动作口 (hxaioa plugin run codereview <动作>) 拿输入与交结果, 写动作 submit 只有本轮令牌放行
   actions: CR_ACTIONS,
   // 界面: 仓库配置 (cr_repo 唯一写入口), PR 列表与台账详情, 停止评审 / 再审一轮; 没绑 REVIEW_DB 只显示提示
-  views: { [CR_VIEW]: { render: (svc, uid) => renderCodeReview(svc, uid), act: (svc, uid, call, args, ctx, _at, client) => actCodeReview(svc, uid, call, args, ctx, client), calls: Object.values(CR_VIEW_CALL) } },
+  views: { [CR_VIEW]: { render: (svc, uid, ctx) => renderCodeReview(svc, uid, ctx), act: (svc, uid, call, args, ctx, _at, client) => actCodeReview(svc, uid, call, args, ctx, client), calls: Object.values(CR_VIEW_CALL) } },
   // D1 建表在 Hub init 里发起一次; 没绑库或建表失败只记日志, 存储方法会再试
   // vcs.pr.event 上排程; 工作区自检没过的轮降级只看 diff
   // vcs.pr.thread 上认自己的线程: 作者回复排答复轮, GitHub 上被标已解决只记 gh-resolved
