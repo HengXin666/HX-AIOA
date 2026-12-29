@@ -1,4 +1,4 @@
-import type { CrRound, CrRoundNo, CrRoundState, CrRun, CtxGrant } from "@hx-aioa/protocol";
+import { crAuthorSession, type CrRound, type CrRoundNo, type CrRoundState, type CrRun, type CtxGrant } from "@hx-aioa/protocol";
 import { CLI_INSTALL } from "../agent-prompt";
 import type { Core } from "../core";
 import { storedBase } from "../ctx/dispatch";
@@ -9,6 +9,7 @@ import { CR_DEBOUNCE_MS, CR_DUE_TIMER, CR_GRANT_TTL_MS, CR_MISS_MAX, CR_NO_AGENT
 import { pickCore } from "./pick";
 import type { CodeReviewService } from "./plugin";
 import { pick } from "./points";
+import { publish } from "./publish";
 import type { D1ReviewStore } from "./d1-store";
 
 // 开轮 (#2273 S4): 防抖到点的 run 占一轮, 过 codereview.reviewer.pick 铸令牌选人, 先把令牌记进轮再发会话; 没开成, 超时与被顶掉都收回令牌
@@ -75,6 +76,14 @@ async function launch(core: Core, ctx: PluginContext, store: Store, run: CrRun, 
   }
 }
 
+/** PR 正文 `作者会话: <令牌 id>` 那把令牌绑的网关账号; 读不到 PR 就不排除。 */
+async function authorAccounts(svc: CodeReviewService, core: Core, run: CrRun): Promise<string[]> {
+  const pr = await svc.prFor(core, run).catch(() => null);
+  const id = pr ? crAuthorSession(pr.meta.body) : undefined;
+  const t = id ? core.ctx.store.grant(id)?.target : undefined;
+  return t ? [t.accountId ?? t.agentId] : [];
+}
+
 /** 到点的一个 run: 占住 (queued → running), 按轮号新开或重派一轮; 已交还没发布的轮不动 (发布时按 head 再排)。 */
 async function openRound(svc: CodeReviewService, core: Core, ctx: PluginContext, queued: CrRun, now: number): Promise<boolean> {
   const store = svc.store!;
@@ -84,14 +93,16 @@ async function openRound(svc: CodeReviewService, core: Core, ctx: PluginContext,
   if (!(await store.putRun(run, CR_RUN.queued))) return false;
   const n = String(run.round + 1) as CrRoundNo;
   const old = await store.round(run, n);
-  if (old?.state === CR_ROUND.submitted || old?.state === CR_ROUND.published) return false;
+  // 已交没发布的轮先发掉, 发布时按新 head 再排
+  if (old?.state === CR_ROUND.submitted) return (await publish(svc, ctx, old, now).catch((e: unknown) => console.warn("代码评审补发布失败:", e)), false);
+  if (old?.state === CR_ROUND.published) return false;
   // 旧 head 上还在跑的这一轮被新提交顶掉: 记 failed 收回令牌, 不算没审完
   if (old?.state === CR_ROUND.dispatched && !(await endRound(core, store, old, CR_ROUND.failed, CR_SUPERSEDED, now))) return false;
   const fresh: CrRound = { uid: run.uid, repo: run.repo, number: run.number, n, kind: run.round === 0 ? "full" : "follow", head: run.head, prev: run.reviewed, base: run.base, mode: config.context, state: CR_ROUND.dispatched, grant: "", gateway: "", account: "", project: "", tries: 0, review: "", meta: null, at: now, done: 0 };
   const was = old ? { state: old.state === CR_ROUND.dispatched ? CR_ROUND.failed : old.state, tries: old.tries } : null;
   if (!(was ? await store.moveRound(fresh, was) : await store.claimRound(fresh))) return false;
-  // 重派时不再选上一次没审完的那个账号
-  const exclude = old?.account && old.state !== CR_ROUND.dispatched ? [old.account] : [];
+  // 重派时不再选上一次没审完的那个账号; 写这个 PR 的 Agent (正文的作者会话) 所在账号也不选
+  const exclude = [...(old?.account && old.state !== CR_ROUND.dispatched ? [old.account] : []), ...(await authorAccounts(svc, core, run))];
   return launch(core, ctx, store, run, fresh, config.pool, exclude, now);
 }
 
@@ -107,13 +118,17 @@ export async function tick(svc: CodeReviewService, ctx: PluginContext, now = Dat
   return opened;
 }
 
-/** 每 30 分钟: 派出超过 45 分钟没交的轮记 expired, 收回令牌, 换个账号马上重开 (连续没审完到上限就停); PR 已关或已停的轮直接收掉。 */
+/** 每 30 分钟: 已交没发布的轮重发; 派出超过 45 分钟没交的轮记 expired, 收回令牌, 换个账号马上重开 (连续没审完到上限就停); PR 已关或已停的轮直接收掉。 */
 export async function sweep(svc: CodeReviewService, ctx: PluginContext, now = Date.now()): Promise<{ expired: number; opened: number }> {
   const store = svc.store;
   if (!store) return { expired: 0, opened: 0 };
   const core = ctx.core();
   let expired = 0;
   for (const r of await store.openRounds()) {
+    if (r.state === CR_ROUND.submitted) {
+      await publish(svc, ctx, r, now).catch((e: unknown) => console.warn(`代码评审补发布失败 ${r.repo}#${r.number}:`, e));
+      continue;
+    }
     if (r.state !== CR_ROUND.dispatched) continue;
     const run = await store.run(r);
     const late = now - r.at > CR_ROUND_TIMEOUT_MS;

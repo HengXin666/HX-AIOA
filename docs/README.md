@@ -49,7 +49,7 @@
 | [mail.md](features/mail.md) | 邮件聚合: CF 邮件路由 / HX-Email / 通用推送, 分类, 搜索, 正文存储 |
 | [translate.md](features/translate.md) | 翻译: 微软 F0, 分段, 缓存, 每月自动停止 |
 | [sharing.md](features/sharing.md) | 共享: 插件资源按邀请给别的账号 (待办分区), 内核共享面板, 限额与安全边界 (#204) |
-| [review-node.md](features/review-node.md) | 独立评审节点: PR 打开或推新提交时新开桥接云 Agent 会话评审, 评论回 PR, 需改回滚作者, 第 3 次告警 (#769) |
+| [code-review.md](features/code-review.md) | 代码评审插件: PR 推新提交后云 Agent 新会话审, 闸门核对后一次 review 发出行评与总评, 需改发回作者会话 (#2273, 取代独立评审节点 #769) |
 | [workflow.md](features/workflow.md) | 用户工作流: 群资料或设置里编排, 每个 Agent 节点选本群桥接云 Agent 写提示词, 运行时在群里依次 @, 上一步回复传给下一步 (#819) |
 | [gh.md](features/gh.md) | GitHub 授权插件: 服务端保管令牌, 仓库范围, Agent 代办 issue, 待办与 issue 同步, 外部接入 (MCP) |
 | [github-quota.md](features/github-quota.md) | GitHub Actions 额度: 本月全局与分仓库分钟, 侧栏 / 底部岛入口, 缺权限说明, 缓存与成本 (#766) |

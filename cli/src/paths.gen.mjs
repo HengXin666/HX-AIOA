@@ -410,6 +410,5 @@ export const PATH_USER_FACES = "/api/v1/users/faces";
 export const PATH_USER_PROFILE = "/api/v1/users/{id}/profile";
 export const PATH_USER_ROOMS = "/api/v1/users/{id}/rooms";
 export const PATH_WEBPUSH_KEY = "/api/v1/webpush/key";
-export const PATH_WORKFLOW_REVIEW = "/api/v1/workflow/review";
 export const PATH_WORKSPACES = "/api/v1/workspaces";
 export const STREAM_PATH = "/api/v1/stream";

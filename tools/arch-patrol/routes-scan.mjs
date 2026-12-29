@@ -108,7 +108,6 @@ export function scanRoutes(repo, serverFiles, VAL) {
     ["GET", v("API_MESSAGES_PATH"), "server/src/api.ts", "legacy()"],
     ["WS", v("STREAM_PATH"), "server/src/hub.ts", "hub.fetch Upgrade"],
     ["GET", v("HEALTH_PATH"), "server/src/index.ts", "Worker fetch"],
-    ["POST", v("PATH_WORKFLOW_REVIEW"), "server/src/workflow/hook.ts", "isWorkflowHook"],
     ["PUT", v("PATH_FILE_DATA"), "server/src/files/data.ts", "fileData"],
     ["GET", v("PATH_FILE_DATA"), "server/src/files/data.ts", "fileData"],
     ["PUT", v("PATH_FILE_CHUNK"), "server/src/files/data.ts", "fileData"],

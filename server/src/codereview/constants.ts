@@ -46,6 +46,7 @@ export const CR_DUE_TIMER = "codereview:due";
 export const CR_SUBMIT_ACTION = "hengxin666.codereview.submit";
 export const CR_GROUP_TITLE = "代码评审";
 export const CR_SESSION_PROMPT = "codereview-session";
+export const CR_ROLLBACK_PROMPT = "codereview-rollback";
 
 export const CR_SKIP = { draft: "草稿 PR 不审", same: "head 没变", noRun: "这个 PR 还没有评审记录", top: "已到轮次上限" } as const;
 export const CR_HALT_TEXT = { closed: "PR 已关掉", final: "已到轮次上限, 给过最终结论", stopped: "连续没审完已停, 等主人点再审一轮" } as const;
@@ -57,6 +58,7 @@ export const CR_WS_NO_LOGIN = "工作区没有给这把令牌登录段, 本轮�
 export const CR_TIMED_OUT = "派出 45 分钟还没交结果, 已超时";
 export const crAgentName = (number: number, n: string) => `代码评审-PR${number}第${n}轮`;
 export const crSessionTitle = (repo: string, number: number, n: string) => `评审 ${repo}#${number} 第 ${n} 轮`;
+export const crVcsNoPost = (repo: string) => `${repo} 的评审没发出去: 仓库配置人没有可用的代码托管授权 (启用 GitHub 授权插件, 放行这个仓库, 令牌要 Pull requests 写)`;
 export const crSendFail = (e: unknown) => `评审会话没发出去: ${e instanceof Error ? e.message : String(e)}`;
 
 // run 与轮的状态值 (多处比较与写入用同一份)

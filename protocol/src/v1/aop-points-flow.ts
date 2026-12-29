@@ -152,49 +152,27 @@ export const AOP_POINTS_FLOW = {
     core: "core:palette (protocol flowPalette)",
     issue: "#819",
   },
-  // 独立评审节点 (#769): 同一 repo#pr@sha 只评一次, 每天有上限, 经 agent.session.send 新开评审对话并记运行
-  "agent.workflow.start": {
-    run: "server",
-    sync: false,
-    subject: "deploy",
-    reach: REACH_DEPLOY,
-    input: { handoff: ctx("WfHandoff"), now: ctx("number") },
-    output: { run: scalar("WfRun?"), duplicate: scalar("boolean?"), error: scalar("string?") },
-    core: "core:review-once (server/src/workflow/points.ts)",
-    issue: "#769",
-  },
-  // 评审回复落定 (#769): 切出三段与结论, 每段过 vcs.pr.comment, 再过 agent.workflow.route
-  "agent.workflow.verdict": {
-    run: "server",
-    sync: false,
-    subject: "deploy",
-    reach: REACH_DEPLOY,
-    input: { run: ctx("WfRun"), text: scalar("string"), status: ctx("string") },
-    output: { verdict: scalar("WfVerdict | null"), posted: scalar("number") },
-    core: "core:parse-review (server/src/workflow/points.ts, 协议 parseReview)",
-    issue: "#769",
-  },
-  // 评审结论去向 (#769): done / rollback / alert
-  "agent.workflow.route": {
-    run: "server",
-    sync: false,
-    subject: "deploy",
-    reach: REACH_DEPLOY,
-    input: { run: ctx("WfRun"), verdict: ctx("WfVerdict | null"), review: ctx("string") },
-    output: { route: scalar("WfRoute") },
-    core: "core:review-route (server/src/workflow/points.ts, 协议 reviewRoute)",
-    issue: "#769",
-  },
-  // 以 uid 的代码托管授权发 PR 评论 (#769): core 不发, GitHub 授权插件一层发
+  // 以 uid 的代码托管授权发 PR 评论 (#769): edit 给了评论 id 就原地改 (代码评审总评每轮更新, #2273), id 回评论 id; core 不发, GitHub 授权插件一层发
   "vcs.pr.comment": {
     run: "server",
     sync: false,
     subject: "issuer",
     subjectAt: "uid", reach: REACH_DEPLOY,
-    input: { uid: ctx("string"), repo: ctx("string"), number: ctx("number"), body: scalar("string") },
-    output: { posted: scalar("boolean"), url: scalar("string?") },
-    core: "core:no-post (server/src/workflow/points.ts prComment)",
+    input: { uid: ctx("string"), repo: ctx("string"), number: ctx("number"), body: scalar("string"), edit: ctx("number?") },
+    output: { posted: scalar("boolean"), url: scalar("string?"), id: scalar("number?") },
+    core: "core:no-post (server/src/vcs/points.ts prComment)",
     issue: "#769",
+  },
+  // 以 uid 的代码托管授权发一次 PR review (#2273): 全部新行评与线程回复放进一个 pending review 再以 COMMENT 提交, 之后 resolve / unresolve 线程; body 里带 marker, 已有带它的 review 只补回线程映射不重发; threads 按跟踪号给新串的 id, 第一条评论 id 与链接
+  "vcs.pr.review": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), repo: ctx("string"), number: ctx("number"), commit: ctx("string"), body: scalar("string"), marker: ctx("string"), comments: list("VcsReviewComment[]"), replies: list("{thread, body}[]"), resolve: list("string[]"), unresolve: list("string[]") },
+    output: { posted: scalar("boolean"), reviewId: scalar("string?"), threads: scalar("Record<string, VcsReviewThread>") },
+    core: "core:no-post (server/src/vcs/points.ts prReview)",
+    issue: "#2273",
   },
   // 以 uid 的代码托管授权读 PR (#2273): meta 是标题正文与两端提交, files 是每个文件的补丁; 给了 base 时按 base...head 比 (钉住这一轮看的提交), truncated 为文件太多只读了前面一段
   "vcs.pr.read": {

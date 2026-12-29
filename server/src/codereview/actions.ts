@@ -1,15 +1,15 @@
-import { ApiFail, CR_SUBMIT_MAX, crDiffFiles, crRoundBudget, parseCrSubmission, renderNumberedDiff, type CrRound } from "@hx-aioa/protocol";
+import { ApiFail, CR_SUBMIT_MAX, crAnchorKey, crDiffFiles, crRoundBudget, parseCrSubmission, renderNumberedDiff, type CrGateIn, type CrRound } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core, ReqCtx } from "../core";
 import type { ActionFn } from "../plugins/sdk/types";
-import { prFileRead, prRead } from "../vcs/pr-read";
+import { prFileRead } from "../vcs/pr-read";
 import { crCardText } from "./card";
 import { CODE_PR_UNREADABLE, CR_DIFF_TEXT_MAX, CR_FILE_MAX_LINES, CR_NO_ROUND, CR_RACE, CR_ROUNDS_DEFAULT, CR_ROUND_ONLY, CR_STATE_TEXT, crBadSubmit, crFileUnreadable, crNoFile, crOverLimit, crUnreadable, crWrongRound } from "./constants";
 import type { CodeReviewService, CrPr } from "./plugin";
 import { gate } from "./points";
+import { publish, seqOf } from "./publish";
 
 // 评审 Agent 经 hxaioa plugin run codereview <动作> 用的四个动作 (#2273 S3, 清单 contributes.actions); 一律按调用令牌认轮, 不收入参里的 PR
-const UNREAD = 502;
 const OPEN_STATES = new Set(["open", "lost"]);
 
 /** 调用者必须是本轮的 ctx 令牌: 按令牌 id 认轮, 轮属于令牌的颁发人。 */
@@ -22,18 +22,7 @@ async function roundOf(svc: CodeReviewService, uid: string, req: ReqCtx): Promis
   return round;
 }
 
-/** 本轮的 PR (按轮的 base...head 读, Hub 内存里按轮缓存, 丢了重拉); 读不到时报授权缺什么。 */
-function prOf(svc: CodeReviewService, core: Core, r: CrRound): Promise<CrPr> {
-  const key = `${r.uid}|${r.repo}|${r.number}|${r.base}|${r.head}`;
-  const hit = svc.prs.get(key);
-  if (hit) return hit;
-  const p = prRead(core, { uid: r.uid, repo: r.repo, number: r.number, head: r.head, ...(r.base ? { base: r.base } : {}) }).then((x) => {
-    if (!x.meta) throw new ApiFail(UNREAD, CODE_PR_UNREADABLE, crUnreadable(r.repo));
-    return { meta: x.meta, files: x.files, truncated: x.truncated };
-  });
-  svc.remember(key, p);
-  return p;
-}
+const prOf = (svc: CodeReviewService, core: Core, r: CrRound): Promise<CrPr> => svc.prFor(core, r);
 
 const numOf = (n: string) => Number(n.replace(/^r/, ""));
 
@@ -78,7 +67,17 @@ export const file: ActionFn<CodeReviewService> = async (svc, uid, args, req) => 
   return { text: [`文件 ${path} @ ${ref} 第 ${from}-${to} 行 (共 ${lines.length} 行)`, ...body].join("\n"), path, ref, from, to, total: lines.length };
 };
 
-export const submit: ActionFn<CodeReviewService> = async (svc, uid, args, req) => {
+/** 闸门的入参: 本轮行号表, 台账, 预算, 不审的路径; 跟进轮的新发现只能落在新增行上。 */
+async function gateIn(svc: CodeReviewService, core: Core, round: CrRound, sub: CrGateIn["submission"]): Promise<CrGateIn> {
+  const store = svc.storeForRound();
+  const [pr, repo, ledger, run] = await Promise.all([prOf(svc, core, round), store.repo(round.uid, round.repo), store.ledger(round), store.run(round)]);
+  const index = renderNumberedDiff(crDiffFiles(pr.files)).anchors;
+  const budget = crRoundBudget(round.kind, numOf(round.n), repo?.rounds ?? CR_ROUNDS_DEFAULT);
+  const scope = round.kind === "follow" ? index.filter((a) => a.kind === "add").map((a) => crAnchorKey(a.path, a.side, a.line)) : undefined;
+  return { key: { uid: round.uid, repo: round.repo, number: round.number }, seq: seqOf(round, run), submission: sub, index, ledger, budget, ignore: repo?.ignore ?? [], ...(scope ? { scope } : {}) };
+}
+
+export const submit: ActionFn<CodeReviewService> = async (svc, uid, args, req, ctx) => {
   const round = await roundOf(svc, uid, req);
   if (round.state !== "dispatched") throw new ApiFail(409, CODE_CONFLICT, CR_STATE_TEXT[round.state]);
   if (round.tries >= CR_SUBMIT_MAX) throw new ApiFail(409, CODE_CONFLICT, crOverLimit(CR_SUBMIT_MAX));
@@ -87,7 +86,7 @@ export const submit: ActionFn<CodeReviewService> = async (svc, uid, args, req) =
   const sub = parsed.value;
   if (sub.round !== undefined && sub.round !== round.n) throw new ApiFail(409, CODE_CONFLICT, crWrongRound(round.n, sub.round));
   const store = svc.storeForRound();
-  const g = await gate(req.core, { round, submission: sub, ledger: await store.ledger(round) });
+  const g = await gate(req.core, { round, gate: await gateIn(svc, req.core, round, sub) });
   const tries = round.tries + 1;
   const meta = round.meta ?? {};
   if (g.rejected.length) {
@@ -98,8 +97,10 @@ export const submit: ActionFn<CodeReviewService> = async (svc, uid, args, req) =
   }
   // 台账写法都是条件写, 下面记已交没成时重交也收敛到同一结果
   await store.applyLedger(round, g.ops);
-  if (!(await store.moveRound({ ...round, state: "submitted", tries, meta: { ...meta, submission: sub } }, round))) throw new ApiFail(409, CODE_CONFLICT, CR_RACE);
-  return { ok: true, round: round.n, text: `已交, 第 ${round.n} 轮的结果过了闸门, 等发布。交完跑 hxaioa ctx done 结束这次评审` };
+  const done: CrRound = { ...round, state: "submitted", tries, meta: { ...meta, submission: sub } };
+  if (!(await store.moveRound(done, round))) throw new ApiFail(409, CODE_CONFLICT, CR_RACE);
+  const sent = await publish(svc, ctx, done).catch((e: unknown) => (console.warn(`代码评审发布失败 ${round.repo}#${round.number} 第 ${round.n} 轮, 等扫描重试:`, e), false));
+  return { ok: true, round: round.n, published: sent, text: sent ? `已交并发到 PR 上, 第 ${round.n} 轮结束。跑 hxaioa ctx done 结束这次评审` : `已交, 第 ${round.n} 轮的结果过了闸门, 发布稍后重试。跑 hxaioa ctx done 结束这次评审` };
 };
 
 export const CR_ACTIONS = { show, diff, file, submit };

@@ -1,5 +1,9 @@
 // 代码评审插件 (#2273) 的 id 与数据形状, 存储 (server/src/codereview/store.ts) 只认这些类型; 设计见 docs/design/code-review.md 第 2 节
 export const CODEREVIEW_PLUGIN = "hengxin666.codereview";
+// PR 正文里一行 `作者会话: <令牌 id>`: 写这个 PR 的 Agent 的令牌, 需改时要点发回它的会话, 选评审人时排除它的账号
+export const CR_AUTHOR_MARK = "作者会话";
+const AUTHOR_RE = new RegExp(`^\\s*${CR_AUTHOR_MARK}\\s*[:：]\\s*(\\S+)\\s*$`, "m");
+export const crAuthorSession = (prBody: string): string | undefined => AUTHOR_RE.exec(prBody)?.[1];
 // 部署没绑 REVIEW_DB 时插件不开新轮, 回这个码
 export const CR_STORE_MISSING = "review_store_missing";
 

@@ -412,7 +412,6 @@ object ApiPaths {
     const val PATH_USER_PROFILE = "api/v1/users/{id}/profile"
     const val PATH_USER_ROOMS = "api/v1/users/{id}/rooms"
     const val PATH_WEBPUSH_KEY = "api/v1/webpush/key"
-    const val PATH_WORKFLOW_REVIEW = "api/v1/workflow/review"
     const val PATH_WORKSPACES = "api/v1/workspaces"
     const val STREAM_PATH = "api/v1/stream"
 }

@@ -40,7 +40,7 @@
 | `agent-init` | 云 Agent 会话: 初始化提示 (#612 P12), 第一次派活与重置会话时发 (接了什么, 有哪些工具, 怎么回报), 不含令牌; 变量 name, base, scope, workspaces (全部绑定的一段, 不带令牌, #700), send | 本地 Agent 与用户触发 |
 | `agent-init-delta` | 云 Agent 会话: 初始化增量说明 (#612 P12), 协议 `AGENT_INIT_VERSION` 升了以后已初始化的会话只补这一段; 变量 name, from, to | 本地 Agent 与用户触发 |
 | `agent-kb-guide` / `agent-hark-guide` / `agent-dispatch` | 云 Agent 会话: 知识库与引用规矩 / 与 Hark 交流的指南 / 派活 | 本地 Agent 与用户触发 |
-| `workflow-review` / `workflow-rollback` | 独立评审节点: 交接物 / 需改发回作者与告警 | 本地 Agent 与用户触发 |
+| `codereview-rollback` | 代码评审: 需改时把总评发回作者会话 | 用户触发 |
 | `codereview-session` | 代码评审插件开轮时评审会话的第一条 (变量 repo, number, round, kind, mode, head, base, token, install, ttl, workspace, workspaces) | 本地 Agent 与用户触发 |
 | `group-notices` | 群里的系统消息 (分节: stale, acked, major, core-changes, core-missing) | 提示与报错 |
 | `api-errors` | 接口报错 (分节: conflict, expired, feed) | 提示与报错 |

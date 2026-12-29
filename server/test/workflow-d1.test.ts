@@ -1,25 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FLOW_SOURCE_TYPE, PATH_WORKFLOW_REVIEW, WF_SIG_HEADER, WF_TS_HEADER, type CtxGrant, type CtxGrantTarget, type EventInput, type FlowGraph, type FlowItem, type MsgCardPart, type Project, type WfRun } from "@hx-aioa/protocol";
+import { FLOW_SOURCE_TYPE, type CtxGrantTarget, type EventInput, type FlowGraph, type FlowItem, type MsgCardPart, type Project } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
-import { hmac } from "../src/auth";
 import type { Core } from "../src/core";
 import { CtxService } from "../src/ctx/service";
-import { replyArchive } from "../src/ctx/grant-points";
 import { eventText } from "../src/event-text";
 import { ApiFail } from "../src/http";
-import { DEFAULT_BOOK } from "../src/prompts/book";
 import { WorkflowD1 } from "../src/workflow/d1";
 import { FLOW_ROUTES } from "../src/workflow/flow-api";
 import { flowKeyword } from "../src/workflow/flow-run";
 import { FlowStore } from "../src/workflow/flow-store";
-import { handleWorkflowHook } from "../src/workflow/hook";
-import { WfStore } from "../src/workflow/store";
 import { OWNER_UID, call, chatCore, memberWho } from "./chat-core";
 import { fakeD1 } from "./d1-fake";
 import { meteredSql } from "./metered";
 
-// 工作流数据只进插件自己的 D1 (#1440): 用户工作流与评审两条路径上, Hub 库一条语句都不碰 flow / flow_run / wf_run, 评审路径 Hub 写 0 行; 顺带量出 D1 每次操作的读写行数 (CF 评审用)
+// 工作流数据只进插件自己的 D1 (#1440): 用户工作流路径上 Hub 库一条语句都不碰 flow / flow_run / wf_run; 顺带量出 D1 每次操作的读写行数 (CF 评审用)
 const OLD_TABLES = /\b(flow|flow_run|wf_run)\b/i;
 const WS = "w:team";
 const G1 = "1001";
@@ -151,54 +146,3 @@ test("并发: 同一工作流两次起跑只进一条开着的运行 (insert 一
   assert.equal(await store.insert(run("fr_c")), true, "上一次落定后能再跑");
 });
 
-// 评审路径 (#769) 的装配同 workflow-review.test.ts
-const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual?: (a: ArrayBufferView, b: ArrayBufferView) => boolean };
-subtle.timingSafeEqual ??= (a, b) => Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) === 0;
-const SECRET = "wf_secret";
-const NOW = 1_800_000_000_000;
-const GW = "gw1";
-const ACC = "acc1";
-const REVIEWER = "ctx_rev";
-const AUTHOR = "ctx_author";
-const sha = (n: number) => `${n}`.repeat(40).slice(0, 40);
-const grantOf = (id: string, uid: string, target: CtxGrant["target"]): CtxGrant => ({ id, name: id, uid, kind: "cloud-user", scope: { kind: "room", channel: G1 }, perms: ["read"], triggers: [], prefix: "hxc", created: 1, expires: NOW * 2, target }) as CtxGrant;
-
-test("评审路径: 开评审, 重复, 需改回滚, 再一次通过; Hub 写 0 行, 不碰旧表", async () => {
-  const m = meteredSql();
-  const f = fakeD1();
-  const d = meter(f);
-  const grants: Record<string, CtxGrant> = { [REVIEWER]: grantOf(REVIEWER, "u_rev", { gateway: GW, agentId: "bot", accountId: ACC }), [AUTHOR]: grantOf(AUTHOR, "u_dev", { gateway: "gw2", agentId: "dev", accountId: "acc2", projectId: "p_dev" }) };
-  let project = 0;
-  const sent: unknown[] = [];
-  const send = { plugin: "cloud", run: async (x: { projectId?: string; accountId?: string }) => (sent.push(x), { accountId: x.accountId, projectId: x.projectId ?? `p${++project}` }) };
-  const core = {
-    env: { WORKFLOW_HOOK_SECRET: SECRET },
-    workflow: new WfStore(new WorkflowD1(f.d1, m.sql)),
-    prompts: DEFAULT_BOOK,
-    pipeline: { fromInput: async () => undefined },
-    ctx: { store: { grant: (id: string) => grants[id] ?? null } },
-    l2a: { aspects: (p: string) => (p === "agent.session.send" ? [send] : []) },
-  } as unknown as Core;
-  const handoff = (n: number) => ({ pr: { repo: "o/r", number: 770, sha: sha(n), url: "u", title: "t", body: "b", author: "hx" }, diff: "d", diffTruncated: false, files: [], issues: [], shots: [], gates: { ui: false, billing: false, newFiles: [] }, reviewer: REVIEWER, alert: "100011", authorSession: AUTHOR });
-  const post = async (body: unknown) => {
-    const raw = JSON.stringify(body);
-    const ts = String(Math.floor(NOW / 1000));
-    const headers = { [WF_TS_HEADER]: ts, [WF_SIG_HEADER]: `sha256=${await hmac(SECRET, `${ts}.${raw}`)}` };
-    const res = await handleWorkflowHook(core, new Request(`https://aioa.test${PATH_WORKFLOW_REVIEW}`, { method: "POST", body: raw, headers }), NOW);
-    return (await res.json()) as { duplicate?: boolean; run?: WfRun };
-  };
-  const reply = (run: WfRun, text: string) => replyArchive(core, { uid: "u_rev", gateway: GW, accountId: ACC, projectId: run.session.projectId, text, status: "done" });
-  const first = await d.op("开评审 (hook, 新开对话)", () => post(handoff(1)));
-  assert.equal((await d.op("同一 sha 再来 (duplicate)", () => post(handoff(1)))).duplicate, true);
-  await d.op("网关普通回复 (不是评审对话)", () => replyArchive(core, { uid: "u_rev", gateway: GW, accountId: ACC, projectId: "p_other", text: "x", status: "done" }));
-  await d.op("评审落定: 需改 (切段 + 回滚 + 记去向)", () => reply(first.run!, "## 代码评审\n少了单测\n结论: 需改"));
-  const second = await post(handoff(2));
-  await d.op("评审落定: 通过", () => reply(second.run!, "## 代码评审\n没问题\n结论: 通过"));
-  const rows = f.db.prepare("SELECT key, verdict, state FROM aioa_wf_run ORDER BY key").all() as { verdict: string; state: string }[];
-  assert.deepEqual(rows.map((r) => [r.verdict, r.state]), [["需改", "settled"], ["通过", "settled"]]);
-  assert.equal(sent.length, 3, "开两次对话 + 一次回滚");
-  assert.equal(m.rowsWritten(), 0, "评审路径 Hub 写 0 行");
-  assert.deepEqual(m.log.filter((x) => OLD_TABLES.test(x.q)), [], "Hub 上没有一条语句碰旧表");
-  assert.deepEqual(hubTables(m.base), []);
-  console.table(d.rows);
-});

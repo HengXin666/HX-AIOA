@@ -23,7 +23,7 @@ const config = (over: Partial<CrRepo> = {}): CrRepo => ({ uid: OWNER, repo: REPO
 const event = (over: Record<string, unknown> = {}) => ({ users: [OWNER], repo: REPO, action: "synced" as const, number: 7, url: "https://x/pull/7", title: "修重试", body: "", branch: "f", head: "h1", base: "b0", baseRef: "main", draft: false, author: "foo", at: T0, ...over });
 const runOf = (over: Partial<CrRun> = {}): CrRun => ({ ...blankRun(OWNER, event(), T0), ...over });
 
-type Stub = { picks: Record<string, unknown>[]; sends: Record<string, unknown>[]; revoked: string[]; pickOut: (n: number) => Record<string, unknown>; sendFail?: boolean; seenAtSend: (CrRound | null)[] };
+type Stub = { prBody?: string; picks: Record<string, unknown>[]; sends: Record<string, unknown>[]; revoked: string[]; pickOut: (n: number) => Record<string, unknown>; sendFail?: boolean; seenAtSend: (CrRound | null)[] };
 
 function setup(opts: { store?: boolean } = {}) {
   const d1 = fakeD1();
@@ -41,6 +41,7 @@ function setup(opts: { store?: boolean } = {}) {
         if (g) grants.set(g.id as string, g);
         return out;
       },
+      "vcs.pr.read": async (_x: unknown, _jp: unknown, next: () => Promise<unknown>) => (s.prBody === undefined ? next() : { meta: { title: "t", body: s.prBody, author: "foo", head: "h1", base: "b0", draft: false, url: "u" }, files: [], truncated: false }),
       "agent.session.send": async (_x: unknown, jp: { input: Record<string, unknown> }) => {
         s.sends.push(jp.input);
         const g = [...grants.keys()].at(-1)!;
@@ -259,4 +260,14 @@ test("pickCore: 铸只读令牌 (插件群范围, 只放行 submit), 跳过排�
   assert.ok(ws.why);
   workspace = true;
   assert.equal((await pickCore(h.core as never)({ ...base, mode: "workspace" })).mode, "workspace");
+});
+
+test("选人排除写这个 PR 的 Agent: PR 正文 作者会话 那把令牌绑的账号进 exclude", async () => {
+  const t = setup();
+  t.s.prBody = "Closes #1\n作者会话: ctx_author";
+  t.grants.set("ctx_author", { id: "ctx_author", uid: OWNER, target: { gateway: "gw", agentId: "dev", accountId: "acc_dev" } });
+  await t.store.saveRepo(config());
+  await t.emit({ action: "opened" });
+  await tick(t.svc, t.ctx, (await t.store.run(KEY))!.due);
+  assert.deepEqual(t.s.picks[0]!.exclude, ["acc_dev"]);
 });

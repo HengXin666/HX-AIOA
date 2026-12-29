@@ -1,8 +1,10 @@
-import { ApiFail, CODEREVIEW_PLUGIN, CR_STORE_MISSING, type CrRepo, type VcsPrFile, type VcsPrMeta } from "@hx-aioa/protocol";
+import { ApiFail, CODEREVIEW_PLUGIN, CR_STORE_MISSING, type CrRepo, type CrRound, type VcsPrFile, type VcsPrMeta } from "@hx-aioa/protocol";
+import type { Core } from "../core";
+import { prRead } from "../vcs/pr-read";
 import manifest from "../../../plugins/hengxin666.codereview/plugin.json";
 import { defineServerPlugin } from "../plugins/sdk/types";
 import { CR_ACTIONS } from "./actions";
-import { CR_DUE_TIMER, CR_PR_CACHE_MAX, CR_REPO_TTL_MS, CR_VIEW, CR_VIEW_CALL } from "./constants";
+import { CODE_PR_UNREADABLE, CR_DUE_TIMER, CR_PR_CACHE_MAX, CR_REPO_TTL_MS, CR_VIEW, CR_VIEW_CALL, crUnreadable } from "./constants";
 import { D1ReviewStore } from "./d1-store";
 import { sweep, tick } from "./dispatch";
 import { SCHEDULE_ASPECTS } from "./schedule";
@@ -13,6 +15,7 @@ import type { ReviewStore } from "./store";
 // 本轮的 PR: 标题正文与按 base...head 的文件补丁
 export type CrPr = { meta: VcsPrMeta; files: VcsPrFile[]; truncated: boolean };
 
+const UNREAD = 502;
 export const CR_STORE_MISSING_TEXT = "评审存储不可用: 部署没绑 REVIEW_DB, 代码评审不开新轮";
 
 /** 评审插件的服务: 只认自己的 REVIEW_DB, 没绑就没有存储, 不退回别的库。 */
@@ -25,6 +28,19 @@ export class CodeReviewService {
 
   constructor(db: D1Database | undefined) {
     this.store = db ? new D1ReviewStore(db) : null;
+  }
+
+  /** 一轮看的 PR (按轮的 base...head 读, 内存里按轮缓存, 丢了重拉); 读不到时报授权缺什么。 */
+  prFor(core: Core, r: Pick<CrRound, "uid" | "repo" | "number" | "base" | "head">): Promise<CrPr> {
+    const key = `${r.uid}|${r.repo}|${r.number}|${r.base}|${r.head}`;
+    const hit = this.prs.get(key);
+    if (hit) return hit;
+    const p = prRead(core, { uid: r.uid, repo: r.repo, number: r.number, head: r.head, ...(r.base ? { base: r.base } : {}) }).then((x) => {
+      if (!x.meta) throw new ApiFail(UNREAD, CODE_PR_UNREADABLE, crUnreadable(r.repo));
+      return { meta: x.meta, files: x.files, truncated: x.truncated };
+    });
+    this.remember(key, p);
+    return p;
   }
 
   /** 开新轮前取存储; 没绑 REVIEW_DB 时抛 503, 调用方据此停开新轮。 */
