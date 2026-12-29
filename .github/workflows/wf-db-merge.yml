@@ -34,6 +34,9 @@ jobs:
       SRC: temp-email-db
       DST: hx-aioa-workflow
       MODE: ${{ inputs.mode }}
+      # 在空目录里跑 wrangler: server/wrangler.toml 里 hx-aioa-workflow 的 database_id 是占位 WORKFLOW_DB_ID (部署时才填),
+      # 在 server 下按库名找会拿到占位 id 报 Invalid uuid; 空目录没有配置文件, wrangler 按名字经 API 找真 id
+      WR_DIR: /tmp/wfm
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -54,29 +57,43 @@ jobs:
           CREATE TABLE IF NOT EXISTS aioa_flow_run (id TEXT PRIMARY KEY, flow TEXT NOT NULL, state TEXT NOT NULL, wait INTEGER NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL) WITHOUT ROWID;
           CREATE TABLE IF NOT EXISTS aioa_wf_run (key TEXT PRIMARY KEY, repo TEXT NOT NULL, number INTEGER NOT NULL, state TEXT NOT NULL, gateway TEXT NOT NULL, account TEXT NOT NULL, project TEXT NOT NULL, verdict TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL) WITHOUT ROWID;
           SQL
-          pnpm exec wrangler d1 execute "$DST" --remote --yes --file /tmp/schema.sql
+          mkdir -p "$WR_DIR"; WR="$PWD/node_modules/.bin/wrangler"
+          (cd "$WR_DIR" && "$WR" d1 execute "$DST" --remote --yes --file /tmp/schema.sql)
 
       - name: 合并并核对
         run: |
           python3 - <<'PY'
           import json, os, re, subprocess, sys
-          SRC, DST, MODE = os.environ["SRC"], os.environ["DST"], os.environ["MODE"]
+          SRC, DST, MODE, CWD = os.environ["SRC"], os.environ["DST"], os.environ["MODE"], os.environ["WR_DIR"]
+          WR = os.path.abspath("node_modules/.bin/wrangler")
+          os.makedirs(CWD, exist_ok=True)
           TABLES = [("aioa_flow", "id"), ("aioa_flow_run", "id"), ("aioa_wf_run", "key")]
           def wr(*a):
-              r = subprocess.run(["pnpm", "exec", "wrangler", *a], capture_output=True, text=True)
+              r = subprocess.run([WR, *a], capture_output=True, text=True, cwd=CWD)
               if r.returncode != 0:
                   print(r.stdout[-2000:], r.stderr[-2000:])
                   sys.exit(f"wrangler {' '.join(a[:3])} 失败")
               return r.stdout
+          def first_json(text):
+              # 输出前面可能有提示行 (含 "[WARNING]"), 从每个 "[" 试着解析, 取第一个能解析成列表的
+              dec = json.JSONDecoder()
+              for m in re.finditer(r"\[", text):
+                  try:
+                      v, _ = dec.raw_decode(text[m.start():])
+                  except ValueError:
+                      continue
+                  if isinstance(v, list) and v and isinstance(v[0], dict) and "results" in v[0]:
+                      return v
+              sys.exit("读不出 wrangler 的 JSON 输出: " + text[-500:])
           def keys(db, t, k):
               # 表不在 (旧库从没建过某张表) 当成空
-              out = subprocess.run(["pnpm", "exec", "wrangler", "d1", "execute", db, "--remote", "--json", "--command", f"SELECT {k} AS k FROM {t}"], capture_output=True, text=True)
+              out = subprocess.run([WR, "d1", "execute", db, "--remote", "--json", "--command", f"SELECT {k} AS k FROM {t}"], capture_output=True, text=True, cwd=CWD)
               if out.returncode != 0:
                   if "no such table" in out.stdout + out.stderr:
                       return None
                   print(out.stdout[-2000:], out.stderr[-2000:])
                   sys.exit(f"读 {db}.{t} 失败")
-              data = json.loads(out.stdout[out.stdout.index("["):])
+              data = first_json(out.stdout)
               return {r["k"] for r in data[0]["results"]}
           bad = []
           for t, k in TABLES:
