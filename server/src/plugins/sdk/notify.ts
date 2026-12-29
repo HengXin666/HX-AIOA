@@ -57,7 +57,7 @@ export async function notifyPlugin(core: Core, plugin: string, uid: string, n: P
   if (n.at !== undefined && !(Number.isInteger(n.at) && n.at > 0 && n.at <= Date.now() + MAX_REMIND_AHEAD_MS)) throw new Error("at 要是 30 天内的毫秒时刻");
   const name = look.group ?? core.kernel?.get(plugin)?.manifest.name ?? plugin;
   // 自带会话的 (云 Agent) 留在自己的群; 其余插件提醒进收件人的收件箱, 发送者统一是 "通知" (#1743)
-  const room = look.group ? groupOf(core, plugin, uid, name) : undefined;
+  const room = look.group ? pluginGroup(core, plugin, uid, name) : undefined;
   const icon = core.kernel?.get(plugin)?.manifest.icon ?? PLUGIN_ICON;
   await emitNotice(core, {
     uid,
@@ -77,7 +77,8 @@ export async function notifyPlugin(core: Core, plugin: string, uid: string, n: P
   });
 }
 
-function groupOf(core: Core, plugin: string, uid: string, name: string): string {
+/** 插件群第一次用到时建好资料 (标题, 子号入群), 返回群 id; 插件颁令牌把范围定在自己群时也先调它。 */
+export function pluginGroup(core: Core, plugin: string, uid: string, name: string): string {
   const channel = pluginNoticeChannel(core, plugin, uid);
   if (!core.chats.chat(channel)) core.chats.patchChat(channel, { title: name });
   if (uid !== core.users.ownerId() && !core.rooms.member(channel, uid)) core.rooms.add(channel, uid, "member");

@@ -929,6 +929,10 @@
     "server/src/codereview/card.ts": "plugin.action.run",
     "server/src/codereview/constants.ts": "写死: 代码评审动作的上限与报错文字 (#2273), 无行为; 动作结果经 plugin.action.run 可改",
     "server/src/codereview/points.ts": "codereview.finding.gate",
+    "server/src/codereview/schedule.ts": "codereview.run.schedule",
+    "server/src/codereview/pick.ts": "codereview.reviewer.pick",
+    "server/src/codereview/dispatch.ts": "codereview.reviewer.pick",
+    "server/src/codereview/ws-check.ts": "agent.workspace.check",
     "server/src/ctx/grant-actions.ts": "写死: 颁令牌时核对写动作只能是发起插件自己清单里的 (#2273), 是安全边界不给切面放宽; 颁发本身仍走 agent.grant.issue",
     "server/src/gh/pr-read.ts": "vcs.pr.read",
     "server/src/vcs/pr-read.ts": "vcs.pr.read"

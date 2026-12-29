@@ -1,4 +1,4 @@
-import type { CrFinding, CrLedgerOp, CrRepo, CrRound, CrRoundState, CrRun, CrRunKey, CrRunState } from "@hx-aioa/protocol";
+import type { CrFinding, CrLedgerOp, CrRepo, CrRound, CrRoundNo, CrRoundState, CrRun, CrRunKey, CrRunState } from "@hx-aioa/protocol";
 import { FINDING_T, REPO_T, REVIEW_SCHEMA, ROUND_T, RUN_T } from "./schema";
 import type { ReviewStore } from "./store";
 
@@ -114,6 +114,10 @@ export class D1ReviewStore implements ReviewStore {
 
   due(now: number): Promise<CrRun[]> {
     return this.all(RUN, "state = 'queued' AND due > 0 AND due <= ? ORDER BY due", [now]);
+  }
+
+  round(k: CrRunKey, n: CrRoundNo): Promise<CrRound | null> {
+    return this.one(ROUND, [...runArgs(k), n]);
   }
 
   claimRound(r: CrRound): Promise<boolean> {

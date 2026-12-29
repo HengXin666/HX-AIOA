@@ -30,5 +30,5 @@ export function hub(defs: Record<string, any>, rows: ReturnType<typeof row>[], e
   const timers = { set: async (n: string, at: number) => void alarms.set(n, at), clear: async (n: string) => void alarms.delete(n) } as never;
   const host = new PluginHost(defs, {} as never, counted, {} as never, () => core as never, timers);
   core.l2a = host;
-  return { core, kernel, host, queries: () => queries };
+  return { core, kernel, host, alarms, queries: () => queries };
 }
