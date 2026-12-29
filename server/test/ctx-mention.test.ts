@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CTX_SETTING_ISSUER_PREFIX, PATH_SETTINGS, ctxBotName, ctxMention, ctxMentionAllows, type CtxChatBot, type CtxMention, type CtxPollAgent, type CtxScope, type Envelope, type Project } from "@hx-aioa/protocol";
+import { AGENT_CHAT_NOTE, CTX_SETTING_ISSUER_PREFIX, PATH_SETTINGS, agentChatNote, ctxBotName, ctxMention, ctxMentionAllows, type CtxChatBot, type CtxMention, type CtxPollAgent, type CtxScope, type Envelope, type Project } from "@hx-aioa/protocol";
 import { CONFIG_ROUTES } from "../src/api-config";
 import { allowed, type Principal } from "../src/core";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { handleCtx } from "../src/ctx/route";
+import { botsView } from "../src/ctx/mention";
 import { CtxService } from "../src/ctx/service";
 import { BASE, OWNER_UID, call, chatCore, memberWho, ownerWho } from "./chat-core";
 
@@ -130,6 +131,33 @@ test("本群在读: 看得到本群的人都能看, 带颁发者与 canMention, 
   t.chats.patchChat(G1, { ctx: true });
   t.ctx.store.update({ ...t.ctx.store.grant(g.grant.id)!, expires: 1 });
   assert.deepEqual((await t.bots(memberWho(PEER))).bots, []);
+});
+
+test("网关目标只给能管它的人 (#34845): 别人的在读与 ctx_bots 帧都只有 bridged, 拿不到网关 / Agent / 账号 / 会话 id; 接入人照旧拿全", async () => {
+  const t = setup();
+  const g = await t.grant({ kind: "project", id: "j:a" }, { mode: "all" });
+  const target = { gateway: "gw_secret", agentId: "agent_secret", accountId: "acc_secret", projectId: "proj_secret" };
+  t.ctx.store.join(t.ctx.store.grant(g.grant.id)!);
+  t.ctx.store.update({ ...t.ctx.store.grant(g.grant.id)!, target });
+  const mine = (await t.bots(memberWho(ISSUER))).bots[0]!;
+  assert.deepEqual(mine.target, target, "接入人拿全: 看真对话 / 右键替换 / 管理改目标 / 额度都靠它");
+  assert.equal(mine.bridged, true);
+  assert.equal(mine.mode, "bridge");
+  for (const who of [memberWho(PEER), memberWho(OTHER), ownerWho]) {
+    const view = (await t.bots(who)).bots;
+    assert.equal(view.length, 1);
+    assert.equal(view[0]!.target, undefined, "普通成员与系统管理员都拿不到别人的 target");
+    assert.equal(view[0]!.bridged, true, "照样知道它接了网关");
+    assert.equal(view[0]!.canMention, true, "能不能 @ 不受影响");
+    for (const secret of Object.values(target)) assert.ok(!JSON.stringify(view).includes(secret), secret);
+    assert.equal(agentChatNote(view[0], false), AGENT_CHAT_NOTE.gateway, "临时窗口照旧写经网关转给它");
+  }
+  const frame = await botsView(t.core, G1, PEER);
+  assert.equal(frame.bots[0]!.target, undefined, "ctx_bots 推送帧与 GET 同一份, 也不带");
+  assert.deepEqual((await botsView(t.core, G1, ISSUER)).bots[0]!.target, target);
+  t.ctx.store.update({ ...t.ctx.store.grant(g.grant.id)!, target: undefined });
+  const plain = (await t.bots(memberWho(PEER))).bots[0]!;
+  assert.equal(plain.bridged, undefined, "没接网关的不标 bridged");
 });
 
 test("定时巡群名单 (#601): 成员拿到本群定时巡群的名字, 来源与产品, 拿不到 keyId / reads / task; 关外接与关在听提示都照给", async () => {
