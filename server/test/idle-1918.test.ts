@@ -55,7 +55,7 @@ test("#1918 每轮写送达簿: 哪个群, 消息 seq, @ 了谁; 去重与没调
   assert.deepEqual(log.map((r) => [r.by, r.force, r.sent.length]), [["网关开发-接手psss", true, 2], ["cron", false, 0], ["cron", false, 2]], "新的在前");
   assert.deepEqual(log[2]!.sent.map((s) => [s.room, s.seq, s.to, s.keys]), [["r1", 101, ["NeKo-PM"], ["idle:1:a"]], ["r2", 102, ["NeKo-PM"], ["idle:2:a"]]]);
   const later = await idleRound(h.core, h.storage, NOW + IDLE_REPEAT_MS + 200_000);
-  assert.equal(later.sent.length, 2, "force 也记进去重, 过了 3 小时照常");
+  assert.equal(later.sent.length, 2, "force 也记进去重, 过了保底间隔照常");
 });
 
 test("#1918 GET /ctx/idle 读送达簿; 没 dispatch 或不是主人颁发的令牌拒", async () => {

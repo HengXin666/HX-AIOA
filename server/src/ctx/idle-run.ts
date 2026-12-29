@@ -26,6 +26,7 @@ const ROUTE = hintRoute("quiet", IDLE_SOURCE.name);
 type P<K extends keyof GrantPoints> = GrantPoints[K];
 
 const lit = (v: string) => JSON.stringify(v);
+const sameKeys = (a: Record<string, number>, b: Record<string, number>) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => k in b);
 
 /** 已关闭或已合入的 GitHub issue / PR: 主人优先的授权账号, 每批 40 个一次 GraphQL; 没授权或出错的当作没关, 不提示结单。 */
 export async function ghClosed(core: Core, keys: string[]): Promise<Set<string>> {
@@ -168,7 +169,9 @@ export async function idleRound(core: Core, storage: DurableObjectStorage, now =
   }
   // 只把送成的记成已提醒, 没送出的下一轮再试 (#1853)
   const kept = Object.fromEntries(Object.entries(sent).filter(([k]) => !dueKeys.has(k) || ok.has(k)));
-  if (due.length) await storage.put(KEY_SENT, opt.force ? { ...before, ...kept } : kept);
+  // 记录有变就写回 (#2299): 卡点消失时清掉它的键也要落盘, 否则再出现会被旧记录挡住
+  const next = opt.force ? { ...before, ...kept } : kept;
+  if (due.length || !sameKeys(before, next)) await storage.put(KEY_SENT, next);
   const log = (await storage.get<CtxIdleRound[]>(IDLE_LOG_KEY)) ?? [];
   await storage.put(IDLE_LOG_KEY, [round, ...log].slice(0, IDLE_LOG_MAX));
   return round;
