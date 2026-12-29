@@ -25,7 +25,7 @@ const ROUTE_ROOM = { action: "push", channels: ["ws"], reason: "测试" } as con
 const proj = (id: string): Project => ({ id, workspace: WS, name: id, access: "workspace", status: "active", createdBy: OWNER_UID, created: 1, ord: 0 });
 type Fake = WebSocket & { frames: Record<string, any>[]; closed?: { code: number; reason: string } };
 
-function setup(hosts: { name: string; base: string }[] = [], server = "hxoad/2.31.16") {
+function setup(hosts: { name: string; base: string }[] = [], server = "hxoad/2.31.16", up = true) {
   const t = chatCore(["u_in", "u_b"]);
   const socks = new Map<string, WebSocket[]>();
   const host = {
@@ -36,7 +36,7 @@ function setup(hosts: { name: string; base: string }[] = [], server = "hxoad/2.3
   };
   const ctx = new CtxService(t.sql, host as never, () => t.core);
   const typed: string[] = [];
-  const hub = { of: () => ({ bases: () => hosts.map((h, i) => ({ id: `c${i}`, name: h.name, base: `${h.base}/` })) }), push: { get: () => ({ ov: 1 }) }, live: { server: () => server } };
+  const hub = { of: () => ({ bases: () => hosts.map((h, i) => ({ id: `c${i}`, name: h.name, base: `${h.base}/` })) }), push: { get: () => ({ ov: 1 }) }, live: { server: () => server, wsUp: () => up } };
   const l2a = { on: () => hosts.length > 0, get: () => hub, publish: () => undefined };
   Object.assign(t.core, { ctx, l2a, config: { settings: async () => ({}) }, presence: { sent() {}, polled() {}, typed: (room: string) => void typed.push(room) } });
   t.core.pipeline.onSaved = (ev) => ctx.onSaved(ev);
@@ -189,6 +189,7 @@ test("#1730 直连谁按副本答不答得了: 没有 read 的给空; 没有 lis
   assert.equal((await relay("hxoad/2.31.15", ["read", "send", "dispatch"])).hosts.length, 0, "旧 hxoad 答不了无 listen");
   assert.equal((await relay("hxoad/2.31.15", ["read", "send"])).ttlS, CTX_RELAY_TTL_S, "旧版照常存");
   assert.deepEqual(await relay("", ["read", "send"]), { hosts: [], ttlS: 600 }, "没收到过心跳: 不给, 缓存期短");
+  assert.deepEqual((await (await setup(VPS, "", false).grant(["read", "send"])).get("/relay")).body, { hosts: [], ttlS: CTX_RELAY_TTL_S }, "#23241 离线的 (读副本 WS 没开) 不让缓存期变短");
   assert.equal((await relay("hxoad/2.31.16", ["read", "send", "dispatch"])).hosts.length, 1);
   assert.equal((await relay("hxoad/2.31.15", ["read", "listen"])).hosts.length, 1, "有 listen 的不看版本");
 });

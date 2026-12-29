@@ -88,6 +88,8 @@ export function relayState(store, ask, now = () => Date.now()) {
         } catch (e) {
           if (signal?.aborted) return { why: STOPPED };
           why = e?.name === "TimeoutError" ? "timeout" : "unreachable";
+          // 超时 = 连上了答得慢, 主机没变 (#23241): 不重问直连谁, 同 relay_down 跳一会儿, 后面的进程不再白等 15 秒
+          if (why === "timeout") (reached = true), mark("skip", h.base, now() + RIDE_SKIP_MS);
           continue;
         }
         if (res.status === 404 && !res.headers.get(RELAY_HEADER)) {
