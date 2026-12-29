@@ -24,6 +24,9 @@ Cloudflare 后台 → My Profile → API Tokens → Create Token → Custom toke
 - **Account** · Workers KV Storage · **Edit** (若以后用到 KV)
 - **Zone** · Workers Routes · **Edit**
 - **Account** · Account Settings · **Read**
+- **Account** · D1 · **Edit** (部署自动建 `hx-aioa-review` 代码评审库与 `hx-aioa-workflow` 工作流库; 没有它代码评审插件报 "评审存储不可用", 工作流退回 `temp-email-db`)
+
+已有 token 补权限: API Tokens → 该 token 右侧 ⋯ → Edit → Add more → Account · D1 · Edit → Continue to summary → Update Token, 不用换 GitHub secret, 再跑一次 deploy 即建库并绑定。
 
 Account Resources 选 `Heng_Xin`; Zone Resources 选 `woa.qzz.io` (自定义域名在该 zone 下)。
 
