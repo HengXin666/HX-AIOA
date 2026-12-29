@@ -25,8 +25,8 @@ export const AGENT_FAMILY_LINE: Record<AgentFamily, string> = { local: "你电�
 export const CLOUD_MODE_TAB: Record<CloudMode, string> = { user: "用户触发", poll: "定时巡群" };
 
 export const AGENT_KINDS: Record<AgentKind, AgentKindInfo> = {
-  local: { family: "local", label: AGENT_FAMILY_LABEL.local, line: "被 @ 时干活, 用你电脑上的命令行", credential: "token", perms: ["read", "listen", "send", "dispatch", "register", "provision"] },
-  "cloud-user": { family: "cloud", mode: "user", label: AGENT_FAMILY_LABEL.cloud, line: "被 @ 才干活, 范围内的群都能用", credential: "token", perms: ["read", "listen", "send", "dispatch", "register", "provision"] },
+  local: { family: "local", label: AGENT_FAMILY_LABEL.local, line: "被 @ 时干活, 用你电脑上的命令行", credential: "token", perms: ["read", "listen", "send", "dispatch", "register", "provision", "skills"] },
+  "cloud-user": { family: "cloud", mode: "user", label: AGENT_FAMILY_LABEL.cloud, line: "被 @ 才干活, 范围内的群都能用", credential: "token", perms: ["read", "listen", "send", "dispatch", "register", "provision", "skills"] },
   "cloud-poll": { family: "cloud", mode: "poll", label: AGENT_FAMILY_LABEL.cloud, line: "长期定时看群, 自己接活处理", credential: "key", perms: ["read", "send"] },
 };
 export const AGENT_KIND_IDS: readonly AgentKind[] = ["local", "cloud-user", "cloud-poll"];
@@ -161,12 +161,12 @@ export type CtxPermPreset = "root" | "admin" | "dev";
 export type CtxPermPresetInfo = { label: string; line: string; perms: readonly CtxPerm[] | "all" };
 export const CTX_PERM_PRESETS: Record<CtxPermPreset, CtxPermPresetInfo> = {
   root: { label: "root", line: "全给, 以后新增的权限也自动包含", perms: "all" },
-  admin: { label: "管理员", line: "能干活, 调度网关 Agent, 接别的 Agent 进群, 开通工作区", perms: ["read", "listen", "send", "dispatch", "register", "provision"] },
+  admin: { label: "管理员", line: "能干活, 调度网关 Agent, 接别的 Agent 进群, 开通工作区, 写共享 skill", perms: ["read", "listen", "send", "dispatch", "register", "provision", "skills"] },
   dev: { label: "开发者", line: "读群, 被 @ 开工, 发消息, 开通工作区写代码", perms: ["read", "listen", "send", "provision"] },
 };
 export const CTX_PERM_PRESET_IDS: readonly CtxPermPreset[] = ["root", "admin", "dev"];
 // 子令牌 (#877 自助接入进来的) 不继承的权限, root 也不例外
-export const CTX_PERMS_NOT_INHERITED: readonly CtxPerm[] = ["register", "dispatch", "provision"];
+export const CTX_PERMS_NOT_INHERITED: readonly CtxPerm[] = ["register", "dispatch", "provision", "skills"];
 
 const ordered = (s: ReadonlySet<CtxPerm>): CtxPerm[] => CTX_PERMS.filter((p) => s.has(p));
 

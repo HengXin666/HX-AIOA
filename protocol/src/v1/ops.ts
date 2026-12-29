@@ -35,6 +35,7 @@ export const OP_PERMS: readonly OpPermInfo[] = [
   { id: "dispatch", title: "dispatch 调度", means: "能用颁发人的云 Agent 网关: 列 Agent 与额度, 派活, 收回, 换人, 改名分组" },
   { id: "register", title: "register 自助接入", means: "能给自己或别的云 Agent 颁发新令牌, 新令牌不继承 register 与 dispatch" },
   { id: "provision", title: "provision 开通工作区", means: "能在颁发人的机器上新建工作区 (只建在它已能用的工作区旁边), 直授给自己, 并进它范围内颁发人管的项目映射, 放行颁发人 GitHub 授权里的那个仓库; 子令牌不继承" },
+  { id: "skills", title: "skills 写共享 skill", means: "能在范围内的群层写与删作用域文件的 skills/<名>/ (还要 send); 别的 Agent 收活时会同步装上它写的 skill; 子令牌不继承" },
   { id: "key", title: "群密钥", means: "定时巡群 Agent 的身份: 读写它所在的群, 记已处理, 长期记忆" },
   { id: "token", title: "任一外接令牌", means: "只要令牌有效就能做, 只涉及令牌自己" },
   { id: "member", title: "登录的成员", means: "人自己在 Web 上做, 作用于自己的东西" },

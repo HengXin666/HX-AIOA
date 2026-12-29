@@ -14,14 +14,14 @@ export const AOP_POINTS_CONTEXT = {
     core: "core:context-write (server/src/context/points.ts)",
     issue: "#2127",
   },
-  // 作用域文件 (#2263) 谁能写哪层的哪个路径: kind 由路径首段定, via 区分账号与外接令牌; core: 群层成员可写, 外接令牌在群层只写 memory/ wiki/, 项目 / 域 / 工作区层只有主账号, context/SKILL.md 沿用 context.write.allow
+  // 作用域文件 (#2263) 谁能写哪层的哪个路径: kind 由路径首段定, via 区分账号与外接令牌; core: 群层成员可写, 外接令牌在群层只写 memory/ wiki/ (有 skills 权限再加 skills/, #2313, 入参 perms 是令牌权限), 项目 / 域 / 工作区层只有主账号, context/SKILL.md 沿用 context.write.allow
   "files.write.allow": {
     run: "server",
     sync: false,
     subject: "sender",
     subjectAt: "actor.id",
     reach: REACH_ROOM,
-    input: { room: ctx("string"), level: ctx("FileLevel"), scope: ctx("string"), path: ctx("string"), kind: ctx("FileKind"), actor: ctx("FileUser"), role: ctx("RoomRole?"), owner: ctx("boolean"), via: ctx("string") },
+    input: { room: ctx("string"), level: ctx("FileLevel"), scope: ctx("string"), path: ctx("string"), kind: ctx("FileKind"), actor: ctx("FileUser"), role: ctx("RoomRole?"), owner: ctx("boolean"), via: ctx("string"), perms: ctx("CtxPerm[]?") },
     output: { allow: scalar("boolean"), reason: scalar("string?") },
     core: "core:files-write (server/src/space/points.ts)",
     issue: "#2263",
