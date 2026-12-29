@@ -20,8 +20,8 @@ enum class CloudMode(val wire: String, val tab: String) {
  * workspace: 能经映射接工作区 (同协议 AGENT_KIND_CAPS, #1144): 页面与接入表读这些字段, 不按种类名写分支。
  */
 enum class AgentKind(val wire: String, val family: AgentFamily, val mode: CloudMode?, val line: String, val token: Boolean, val perms: List<String>, val workspace: Boolean) {
-    LOCAL("local", AgentFamily.LOCAL, null, "被 @ 时干活, 用你电脑上的命令行", true, listOf("read", "listen", "send", "dispatch", "register", "provision", "skills"), false),
-    CLOUD_USER("cloud-user", AgentFamily.CLOUD, CloudMode.USER, "被 @ 才干活, 范围内的群都能用", true, listOf("read", "listen", "send", "dispatch", "register", "provision", "skills"), true),
+    LOCAL("local", AgentFamily.LOCAL, null, "被 @ 时干活, 用你电脑上的命令行", true, listOf("read", "listen", "send", "dispatch", "register", "provision"), false),
+    CLOUD_USER("cloud-user", AgentFamily.CLOUD, CloudMode.USER, "被 @ 才干活, 范围内的群都能用", true, listOf("read", "listen", "send", "dispatch", "register", "provision"), true),
     CLOUD_POLL("cloud-poll", AgentFamily.CLOUD, CloudMode.POLL, "长期定时看群, 自己接活处理", false, listOf("read", "send"), false);
 
     /** 拿群密钥 (定时巡群, 同协议 keyKind): 接入走 /chat/agents, 有推送 / 全量两种接法, 接入后有任务框。 */
@@ -119,8 +119,9 @@ val AgentFamily.products: List<AgentProduct> get() = when (this) {
  * 接入弹窗与头像单独展示的产品 (#589): 实例设置 connectFeatured, 服务端随本群在读下发; 回应里缺这个字段时按协议默认 DEFAULT (#603)。
  * 两边是产品 id; 认不出的 id 与 other 跳过。
  */
-/** 接入 Agent 的头像 (#711, 同协议 AgentFace): 服务端经切点 agent.face 解析好随本群在读下发, 两端只画; avatar 是设的图 id, seed 是它生成的二次元头像种子 (#757, 有它不画品牌), product 是单独展示的产品, 都空画兜底。 */
-data class AgentFace(val avatar: String? = null, val product: String? = null, val seed: String? = null)
+/** 接入 Agent 的头像 (#711, 同协议 AgentFace): 服务端经切点 agent.face 解析好随本群在读下发, 两端只画; avatar 是设的图 id, seed 是它生成的二次元头像种子 (#757, 有它不画品牌), product 是单独展示的产品, 都空画兜底;
+ * shown 是头像统一 (#2123) 后服务端经 avatar.resolve 算好的那张 (自己设的 > 跟网关账号 > 默认包), 有就只画它, 老服务端没有这个字段时为 null 照旧画 avatar / seed。 */
+data class AgentFace(val avatar: String? = null, val product: String? = null, val seed: String? = null, val shown: AvatarShown? = null)
 
 data class AgentFeatured(val local: List<String>, val cloud: List<String>) {
     fun wires(f: AgentFamily): List<String> = when (f) {
@@ -327,8 +328,8 @@ class HarkAgentAdapter : AgentAdapter() {
         private const val ID_PREFIX = "hark_"
         private val IP_REFUSED = Regex("hark_forbidden|Hark API error 403|Hark 拒绝了请求", RegexOption.IGNORE_CASE)
         private val READ_ONLY = listOf("read")
-        // 同协议 CTX_PERMS_ANY_MODE: 与在群里怎么干活无关, 按产品收窄时保留 (#1212, skills #2313)
-        private val ANY_MODE = listOf("provision", "skills")
+        // 同协议 CTX_PERMS_ANY_MODE: 与在群里怎么干活无关, 按产品收窄时保留 (#1212)
+        private val ANY_MODE = listOf("provision")
         private val DROP = setOf("perms", "mention")
     }
 }

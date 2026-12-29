@@ -99,8 +99,7 @@ fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit, onOpe
         is GsPage.Members -> RoomMembersPage(model, group, top.agents, pop) { push(GsPage.Agent(it)) }
         is GsPage.Agent -> AgentSettingsPage(model, group, top.keyId, pop)
         GsPage.Search -> GroupSearchPage(model, group, false, pop)
-        GsPage.Files -> GroupSearchPage(model, group, true, pop) { push(GsPage.Context) }
-        GsPage.Context -> com.hengxin.aioa.ui.groupinfo.SharedContextPage(model, group, pop)
+        GsPage.Files -> GroupSearchPage(model, group, true, pop)
         GsPage.Album -> GroupAlbumPage(model, group, pop)
         GsPage.Picks -> GroupPicksPage(model, group, pop)
         GsPage.Topics -> com.hengxin.aioa.ui.chat.TopicListPage(model, group, pop) { stack = GsStack(); onBack() }
@@ -133,7 +132,6 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
     var invite by remember { mutableStateOf<RoomInvite?>(null) }
     var notifyOpen by remember { mutableStateOf(false) }
     var mappingOpen by remember { mutableStateOf(false) }
-    var facing by remember { mutableStateOf<Pair<String, String>?>(null) }
     val projects by model.projects.view.collectAsState()
     val canNotify = canNotifyGroup(model, group)
     // 上传在应用级作用域里跑 (#125): 离开页面继续, 回来接着看进度; 失败留着裁好的图, 点 "重试" 不用重新选图
@@ -159,8 +157,10 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
                 // 成员拿不到定时巡群资料 (群主私有), 按服务端给的只读名单列, 只看 (#601, 同 Web)
                 val polls = meta?.agents.orEmpty()
                 val open: ((String) -> Unit)? = if (owner) ({ push(GsPage.Agent(it)) }) else null
-                // 每种 Agent 都能改名换头像 (#745 #747, 同 Web): 群主长按行, 打开发送者资料 (senders alias / avatar), 各端同步
-                val onFace: ((String, String) -> Unit)? = if (owner) ({ sid, n -> facing = sid to n }) else null
+                // 改名与头像 (#2123): 群主长按开设置 → 头像 同一个换头像弹层, 顶上就地改名 (名字仍存发送者资料)
+                val onFace: ((String, String) -> Unit)? = if (owner) ({ sid, n ->
+                    com.hengxin.aioa.ui.settings.openSenderAvatar(sid, n) { v -> dir.renameSender(sid, v.ifEmpty { null }, true)?.let { throw IllegalStateException(it) } }
+                }) else null
                 // 行尾状态与额度同成员栏 (#877 盲审): 在听与在干活的按 presence
                 val now = com.hengxin.aioa.ui.agents.rememberNow()
                 val heard = model.groups.presence.listeners(group, now).flatMap { listOf(it.id, it.name) }.toSet()
@@ -168,7 +168,6 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
                     PollAgentRows(model, group, polls, open, onFace)
                     MemberPollRows(model, group, shared, onFace)
                 }
-                facing?.let { (sid, n) -> com.hengxin.aioa.ui.chat.SenderEditSheet(sid, n, dir) { facing = null } }
                 // 工作区 (#612 P6): 映射的工作区在线否与连着的 Agent; 没有映射不画, 建映射在下面群管理
                 WorkspaceSection(model, group, if (manage) ({ mappingOpen = true }) else null)
             }

@@ -4,7 +4,7 @@ package com.hengxin.aioa.proto
 data class CtxGrantTarget(val gateway: String, val agentId: String, val accountId: String? = null, val projectId: String? = null)
 
 /** 网关里的一个云 Agent (#640); status 是云端给的工作状态, 没有就不写。 */
-data class ConnectAgent(val id: String, val name: String, val accountId: String? = null, val status: String? = null, val quota: String? = null, val accountName: String? = null, val accountEmail: String? = null, val groupName: String? = null)
+data class ConnectAgent(val id: String, val name: String, val accountId: String? = null, val status: String? = null, val quota: String? = null, val accountName: String? = null, val accountEmail: String? = null, val groupName: String? = null, val face: AvatarShown? = null)
 
 /** 一个已接入的网关 (#640), 候选按它分组。 */
 data class ConnectGateway(val id: String, val name: String, val agents: List<ConnectAgent>)
@@ -13,6 +13,8 @@ data class ConnectGateway(val id: String, val name: String, val agents: List<Con
 data class ConnectTarget(
     val value: String, val gateway: String, val gatewayName: String, val label: String, val target: CtxGrantTarget, val status: String? = null, val quota: String? = null,
     val accountName: String? = null, val accountEmail: String? = null, val groupName: String? = null,
+    // 头像统一 (#2123): 网关账号列表项下发的那张, 没有为 null
+    val face: AvatarShown? = null,
 )
 
 // 接入弹窗的名称与高级设置 (#586), 照协议 agent-connect.ts 一张表移植; 加一项设置只动表与 tokenAsk / pollAsk, 单测 AgentConnectTest 逐字核对协议
@@ -27,9 +29,9 @@ object AgentConnect {
     const val TTL_FOLLOW = "default"
     private const val OTHER = "other"
     private val TTL_DAYS = listOf(1, 7, 30, 90, 365)
-    val PERM_LABEL = linkedMapOf("read" to "读消息", "listen" to "被 @ 时开工", "send" to "发消息", "dispatch" to "调度网关 Agent", "register" to "可自助接入群", "provision" to "开通工作区", "skills" to "写共享 skill")
+    val PERM_LABEL = linkedMapOf("read" to "读消息", "listen" to "被 @ 时开工", "send" to "发消息", "dispatch" to "调度网关 Agent", "register" to "可自助接入群", "provision" to "开通工作区")
     // 同协议 CTX_PERMS_OPT_IN (#861 #877): 颁发时显式勾选才给
-    val PERMS_OPT_IN = setOf("dispatch", "register", "provision", "skills")
+    val PERMS_OPT_IN = setOf("dispatch", "register", "provision")
     val MENTION_LABEL = linkedMapOf("self" to "只有我", "all" to "群里所有人", "list" to "指定成员")
     val MODE_LABEL = linkedMapOf("full" to "完整接入", "push" to "仅推送")
     // 接入面板里定时巡群的干活方式 (同协议 CONNECT_MODE_CHOICE): 面向主人的说法, 不用内部的 "完整接入"
@@ -346,7 +348,7 @@ object ConnectWs {
         g.agents.map { a ->
             ConnectTarget(
                 "${g.id}/${a.id}", g.id, g.name, a.name, CtxGrantTarget(g.id, a.id, a.accountId), a.status?.ifEmpty { null }, a.quota?.ifEmpty { null },
-                a.accountName?.ifEmpty { null }, a.accountEmail?.ifEmpty { null }, a.groupName?.ifEmpty { null },
+                a.accountName?.ifEmpty { null }, a.accountEmail?.ifEmpty { null }, a.groupName?.ifEmpty { null }, a.face,
             )
         }
     }

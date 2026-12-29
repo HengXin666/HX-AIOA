@@ -2,10 +2,7 @@ package com.hengxin.aioa.ui.groupinfo
 
 import com.hengxin.aioa.ui.clipWrite
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import com.hengxin.aioa.ui.cloudagent.CaAccountList
-import com.hengxin.aioa.ui.cloudagent.LocalCaPhoto
-import com.hengxin.aioa.ui.cloudagent.caPhoto
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
@@ -155,7 +152,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
             val order = al?.groups.orEmpty().map { it.name }
             val groupOf = al?.accounts.orEmpty().associate { a -> a.id to al!!.groups.firstOrNull { it.id == a.groupId }?.name }
             fun rank(n: String?) = if (n == null) order.size + 1 else order.indexOf(n).let { if (it < 0) order.size else it }
-            ConnectGateway(g.id, g.name, agents.map { ConnectAgent(it.id, it.name, it.accountId, it.status, accountName = it.accountName, accountEmail = it.accountEmail, groupName = it.accountId?.let { id -> groupOf[id] }) }.sortedBy { rank(it.groupName) })
+            ConnectGateway(g.id, g.name, agents.map { ConnectAgent(it.id, it.name, it.accountId, it.status, accountName = it.accountName, accountEmail = it.accountEmail, groupName = it.accountId?.let { id -> groupOf[id] }, face = it.face) }.sortedBy { rank(it.groupName) })
         })
         targets = rows
     }
@@ -254,7 +251,6 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     }
     val pk = rememberPushKey(push)
     val targetEdit = rememberTargetEdit(caLists) { tload++ }
-    CompositionLocalProvider(LocalCaPhoto provides { id -> caPhoto(id) }) {
     AgentConnectView(
         ConnectView(
             push = push,
@@ -317,7 +313,6 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         onMakePush = pk.third,
         edit = targetEdit,
     )
-    }
 }
 
 private class Ask(

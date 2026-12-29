@@ -1,7 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
 import com.hengxin.hxui.chartPalette
-import android.content.Context
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -32,18 +30,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
+import com.hengxin.aioa.kit.builtinPainter
 import com.hengxin.aioa.kit.mascotPainter
+import com.hengxin.aioa.proto.AvatarModel
+import com.hengxin.aioa.proto.AvatarShown
 import com.hengxin.hxui.Aioa
 
-// 账号头像 (#187, 对照 Web Avatar.tsx): 看板娘的 12 张 Q 版头像, 每个账号按 id 固定一张 (与 Web 同一个哈希);
-// 用户在信息页换的只记在本机 (界面偏好)。状态叠在图上: 工作中是动图 (外圈彩色光环转, 人物轻晃, 右上三点跳), 出错红点, 离线变灰
+// 账号头像 (#187, 对照 Web Avatar.tsx): 状态叠在图上: 工作中是动图 (外圈彩色光环转, 人物轻晃, 右上三点跳), 出错红点, 离线变灰。
+// 头像统一 (#2123): 画哪张只看服务端下发的 (账号列表项 face, 或 avatar-state 里 acct:<网关>/<账号> 那行的 shown), 本机不再存看板娘序号 (老键由 CaLocalFaces 报一次后删掉);
+// 老服务端什么都没下发时才按账号 id 画看板娘 (过渡一个版本)。
 enum class AvatarMood { Idle, Working, Error, Offline }
 
-private const val PREFS = "cloud-agent"
-private const val KEY = "avatar."
 private const val OFFLINE_ALPHA = 0.5f
 private const val BADGE_RATIO = 0.28f
 private const val RING_MS = 2600
@@ -67,36 +70,9 @@ internal fun Spinner(size: Dp, color: Color = workingTint) {
     Box(Modifier.size(size).rotate(deg).border(2.dp, Brush.sweepGradient(listOf(Color.Transparent, color)), CircleShape))
 }
 
-/** 本机换过的头像; 多处同时显示要一起变, 所以放 Compose 状态里。 */
-internal object CaAvatars {
-    private val picked = mutableStateMapOf<String, Int>()
-    private val loaded = mutableSetOf<String>()
-
-    fun index(context: Context, accountId: String): Int {
-        if (loaded.add(accountId)) {
-            val v = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY + accountId, -1)
-            if (v in 0 until AVATAR_COUNT) picked[accountId] = v
-        }
-        return picked[accountId] ?: avatarIndex(accountId)
-    }
-
-    fun set(context: Context, accountId: String, index: Int) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-        if (index == avatarIndex(accountId)) {
-            prefs.remove(KEY + accountId)
-            picked.remove(accountId)
-        } else {
-            prefs.putInt(KEY + accountId, index)
-            picked[accountId] = index
-        }
-        loaded.add(accountId)
-        prefs.apply()
-    }
-}
-
 /** 一张头像图 (圆形), 状态叠在上面。 */
 @Composable
-internal fun AvatarImage(index: Int, size: Dp, mood: AvatarMood = AvatarMood.Idle, selected: Boolean = false) {
+internal fun AvatarImage(painter: Painter, size: Dp, mood: AvatarMood = AvatarMood.Idle, selected: Boolean = false) {
     val c = Aioa.colors
     val ring = when {
         selected -> Modifier.border(2.dp, c.accent, CircleShape)
@@ -110,7 +86,7 @@ internal fun AvatarImage(index: Int, size: Dp, mood: AvatarMood = AvatarMood.Idl
     Box(Modifier.size(size)) {
         if (working) Box(Modifier.size(size).rotate(spin).border(3.dp, Brush.sweepGradient(ringColors()), CircleShape))
         Image(
-            mascotPainter(index), null,
+            painter, null,
             Modifier.size(size).graphicsLayer {
                 if (working) {
                     rotationZ = bob * BOB_DEG
@@ -139,12 +115,26 @@ internal fun AvatarImage(index: Int, size: Dp, mood: AvatarMood = AvatarMood.Idl
     }
 }
 
-/** 账号头像: 自选图 (账号设置 caFaces, #747) 优先, 其次本机选的看板娘, 最后按账号 id。 */
+/** 账号头像在哪个网关下 (#2123 holder acct:<网关>/<账号>): 云 Agent 页按当前网关给。 */
+internal val LocalCaGateway = compositionLocalOf { "" }
+
+/** 这个账号画哪张: 列表项带的 face > avatar-state 里这个账号那行; 都没有 (老服务端) 为 null。 */
 @Composable
-internal fun AccountAvatar(accountId: String, size: Dp, mood: AvatarMood = AvatarMood.Idle) {
-    val photo = caPhoto(accountId)
-    if (photo != null) com.hengxin.aioa.kit.KitAvatar(accountId, size, com.hengxin.aioa.kit.Face.Agent(null, photo))
-    else AvatarImage(CaAvatars.index(LocalContext.current, accountId), size, mood)
+internal fun rememberAccountShown(gateway: String, accountId: String, face: AvatarShown? = null): AvatarShown? =
+    face ?: com.hengxin.aioa.ui.settings.AvatarStore.rememberShown(AvatarModel.acct(gateway, accountId))
+
+/** 下发的那张的画笔: 图 (下好之前与老服务端都按账号 id 画看板娘), 内置图; 空 ({}) 交回看板娘兜底。 */
+@Composable
+internal fun accountPainter(accountId: String, shown: AvatarShown?): Painter {
+    val bmp = com.hengxin.aioa.ui.chat.rememberAvatarBitmap((shown as? AvatarShown.Img)?.id)
+    val builtin = (shown as? AvatarShown.Builtin)?.let { builtinPainter(it.item) }
+    return bmp?.let { remember(it) { BitmapPainter(it) } } ?: builtin ?: mascotPainter(avatarIndex(accountId))
+}
+
+/** 账号头像: 画服务端下发的那张 (#2123), 状态叠在上面。 */
+@Composable
+internal fun AccountAvatar(accountId: String, size: Dp, mood: AvatarMood = AvatarMood.Idle, face: AvatarShown? = null) {
+    AvatarImage(accountPainter(accountId, rememberAccountShown(LocalCaGateway.current, accountId, face)), size, mood)
 }
 
 internal fun moodOf(a: CaAccount, working: Boolean, quotaError: Boolean) = when {

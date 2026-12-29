@@ -55,6 +55,8 @@ import org.json.JSONObject
 data class SenderInfo(
     val sid: String, val name: String, val alias: String?, val avatar: String?, val icon: String?, val last: Long,
     val agent: Boolean = false, val gone: Boolean = false,
+    // 头像统一 (#2123): 服务端经 avatar.resolve 算好的那张 (SenderMeta.shown), 老服务端没有为 null
+    val shown: com.hengxin.aioa.proto.AvatarShown? = null,
 ) {
     val display: String get() = alias ?: name
 }
@@ -68,7 +70,10 @@ object Senders {
     /** 最近出现的在前。 */
     fun list(): List<SenderInfo> = metas.values.sortedByDescending { it.last }
 
-    fun avatarOf(sid: String?): String? = sid?.let { metas[it]?.avatar }
+    fun avatarOf(sid: String?): String? = sid?.let { metas[it]?.let { m -> (m.shown as? com.hengxin.aioa.proto.AvatarShown.Img)?.id ?: m.avatar.takeIf { m.shown == null } } }
+
+    /** 服务端下发的内置图 (#2123); 没有给 null。 */
+    fun builtinOf(sid: String?): String? = sid?.let { (metas[it]?.shown as? com.hengxin.aioa.proto.AvatarShown.Builtin)?.item }
 
     fun aliasOf(sid: String?): String? = sid?.let { metas[it]?.alias }
 
@@ -84,7 +89,7 @@ object Senders {
                 o.optString("sid"), o.optString("name").ifEmpty { o.optString("sid") },
                 o.optString("alias").ifEmpty { null }, o.optString("avatar").ifEmpty { null },
                 o.optString("icon").ifEmpty { null }, o.optLong("last"),
-                o.optBoolean("agent"), o.optBoolean("gone"),
+                o.optBoolean("agent"), o.optBoolean("gone"), com.hengxin.aioa.proto.AvatarModel.shownIn(o, "shown"),
             )
         }.filter { it.sid.isNotEmpty() }.associateBy { it.sid }
         metas.keys.filter { it !in next }.forEach { metas.remove(it) }
@@ -137,10 +142,10 @@ fun SenderFace(
 }
 
 /** [SenderLook] 的结果转成 Face: 来源图形画琉璃圆, 品牌画品牌, 认不出品牌的 Agent 交给 KitAvatar 按 seed 画二次元兜底 (#757), 认不出的来源画人形; bmp 是已取到的图。 */
-fun lookFace(look: SenderLook.Look, brand: AgentBrand?, bmp: ImageBitmap?): Face = when (look.kind) {
-    SenderLook.AGENT -> Face.Agent(brand, bmp)
-    SenderLook.SYSTEM -> Face.System(look.glyph ?: SenderLook.FACE_GLYPH, bmp)
-    else -> Face.Other(bmp)
+fun lookFace(look: SenderLook.Look, brand: AgentBrand?, bmp: ImageBitmap?, builtin: String? = null): Face = when (look.kind) {
+    SenderLook.AGENT -> Face.Agent(brand.takeIf { builtin == null }, bmp, builtin)
+    SenderLook.SYSTEM -> Face.System(look.glyph ?: SenderLook.FACE_GLYPH, bmp, builtin)
+    else -> Face.Other(bmp, builtin)
 }
 
 @Composable
@@ -153,7 +158,7 @@ private fun SourceFace(sid: String?, name: String, size: Dp, modifier: Modifier,
     }
     // 品牌只认 Agent: 系统来源的名字撞上品牌词 (如 "GitHub 同步") 也画来源图形; Agent 的图也是圆形 (#859)
     val look = SenderLook.of(Icons.names::contains, sid, Senders.iconOf(sid) ?: icon, type, brand = brand?.takeIf { agent }?.name, agent = agent, seed = seed)
-    KitAvatar(look.seed ?: sid ?: name, size, face = lookFace(look, brand?.takeIf { agent }, img), modifier = modifier)
+    KitAvatar(look.seed ?: sid ?: name, size, face = lookFace(look, brand?.takeIf { agent }, img, Senders.builtinOf(sid)), modifier = modifier)
 }
 
 /** 头像 id 的位图: 先给缓存, 没有就后台读 (本地文件或下载); id 为空给 null。 */
@@ -166,7 +171,7 @@ fun rememberAvatarBitmap(id: String?): androidx.compose.ui.graphics.ImageBitmap?
 
 /** 接入 Agent 的头像 (#711, 同 Web AgentFace.tsx): 只画服务端解析好的 face (设的图 > 它生成的头像 seed > 产品品牌 > 按 key 组合的兜底, #757); @ 候选, 消息, 成员栏, 群资料同一个。 */
 @Composable
-fun rememberAgentFace(face: com.hengxin.aioa.proto.AgentFace?): Face.Agent = com.hengxin.aioa.ui.groupinfo.agentKitFace(face, rememberAvatarBitmap(face?.avatar))
+fun rememberAgentFace(face: com.hengxin.aioa.proto.AgentFace?): Face.Agent = com.hengxin.aioa.ui.groupinfo.agentKitFace(face, rememberAvatarBitmap(com.hengxin.aioa.ui.groupinfo.agentPhotoId(face)))
 
 /** key 是来源 id (ctx:<令牌 id> / 定时巡群的 sourceId); 兜底的种子先用它生成的 seed。 */
 @Composable
@@ -179,31 +184,19 @@ fun SenderEditSheet(sid: String, fallbackName: String, dir: ChatDirectory, close
     // 新接入的云 Agent 本机可能还没拉到登记 (#121), 打开时补拉一次
     androidx.compose.runtime.LaunchedEffect(sid) { if (info == null) dir.refreshSenders() }
     var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    // #535: 选图走 KitImagePicker (1:1 圆形裁剪, WebP 256)
-    val pickImage = com.hengxin.hxui.rememberKitImagePicker()
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    // 换头像 (#2123): 开设置 → 头像 同一个换头像弹层 (选包点一张 / 上传 / 恢复默认), 写 avatar-state 的 grant: / src: 那行
     val pick: () -> Unit = {
-        scope.launch {
-            val img = try {
-                pickImage(com.hengxin.hxui.KitPickOptions(com.hengxin.hxui.KitCrop.Avatar, animated = true)).firstOrNull()
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = e.message ?: "读不了这张图片"
-                null
-            } ?: return@launch
-            busy = true
-            error = dir.setSenderAvatar(sid, img.bytes)
-            busy = false
-        }
+        close()
+        com.hengxin.aioa.ui.settings.openSenderAvatar(sid, info?.display ?: fallbackName)
     }
     Sheet(close) {
         Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // 资料头一律 KitEntityHead (#535 entity-card); 点头像换头像
             KitEntityHead(info?.display ?: fallbackName, sub = if (info?.alias != null) "$sid · 默认名 ${info.name}" else sid) {
-                SenderFace(sid, info?.display ?: fallbackName, KitEntitySize.Card.face, Modifier.kitClickable { if (!busy) pick() })
+                SenderFace(sid, info?.display ?: fallbackName, KitEntitySize.Card.face, Modifier.kitClickable { if (info != null) pick() })
             }
             if (info == null) {
                 KitText("这个发送者还没登记 (不是系统发送者或 Agent), 只能看。", MaterialTheme.colorScheme.outline, 13, maxLines = Int.MAX_VALUE)
@@ -215,8 +208,10 @@ fun SenderEditSheet(sid: String, fallbackName: String, dir: ChatDirectory, close
                     editing = true, onEditingChange = { editing = it }, label = label, allowEmpty = !info.agent,
                     validate = { if (it.length > NAME_MAX) "最多 $NAME_MAX 个字" else null })
                 else KitRow("名字", status = name.ifEmpty { "默认 ${info.name}" }, end = { MetaChevron() }, onClick = { editing = true })
-                SheetRow(if (busy) "正在上传..." else "换头像") { if (!busy) pick() }
-                if (info.avatar != null) SheetRow("头像恢复默认") { dir.clearSenderAvatar(sid) }
+                SheetRow("换头像") { pick() }
+                if (info.avatar != null || info.shown is com.hengxin.aioa.proto.AvatarShown.Img || info.shown is com.hengxin.aioa.proto.AvatarShown.Builtin) SheetRow("头像恢复默认") {
+                    scope.launch { error = com.hengxin.aioa.ui.settings.resetAvatar(context, com.hengxin.aioa.proto.AvatarModel.holderOfSource(sid)) }
+                }
                 KitText("所有群里这个发送者都会换掉, 其它设备同步; 改名后新消息按新名字发。", MaterialTheme.colorScheme.outline, 12, maxLines = Int.MAX_VALUE)
             }
             error?.let { KitText(it, MaterialTheme.colorScheme.error, 13, maxLines = Int.MAX_VALUE) }

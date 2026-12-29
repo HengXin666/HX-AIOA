@@ -18,7 +18,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.Aioa
-import com.hengxin.aioa.kit.Face
 import com.hengxin.hxui.HxButton
 import com.hengxin.hxui.HxButtonSize
 import com.hengxin.hxui.HxButtonVariant
@@ -102,8 +101,6 @@ fun MentionDeliveryLine(items: List<MentionDelivery>, onOpen: (MentionDelivery) 
 fun AgentChatView(
     title: String, sub: String, status: MentionDelivery?, onOpenFull: (() -> Unit)?, onClose: () -> Unit, modifier: Modifier = Modifier,
     note: String = MentionDeliveries.GROUP_CHAT, chat: (@Composable (Modifier) -> Unit)? = null, quote: String? = null,
-    // 看对话 (#2120 一): 嵌的不是它现在的会话时顶上一行淡提示 (MsgCards.CONV_STALE)
-    stale: String? = null,
 ) {
     val c = Aioa.colors
     Column(modifier.fillMaxWidth()) {
@@ -115,7 +112,6 @@ fun AgentChatView(
                 if (quote == null) KitNotice(s.line, tone(s.state), icon = icon(s.state))
                 else KitNotice(listOfNotNull(s.reason?.takeIf { s.state != MentionState.DELIVERED }, MentionDeliveries.echo(quote)).joinToString("\n"), tone(s.state), title = s.state.label, icon = icon(s.state))
             }
-            stale?.let { KitNotice(it, KitTone.Default) }
             if (chat != null) Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(CHAT_CORNER))) { chat(Modifier.fillMaxSize()) }
             else if (note.isNotEmpty()) KitQuiet(note, icon = "message-circle")
             onOpenFull?.let { open -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { HxButton(MentionDeliveries.OPEN_FULL, open, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "external-link") } }
@@ -172,7 +168,7 @@ fun RailAgentsView(rows: List<RailAgent>, onOpen: (RailAgent) -> Unit, modifier:
         val sub = listOf(r.sub, more, r.why.orEmpty()).filter { it.isNotEmpty() }.joinToString(com.hengxin.aioa.proto.AgentLine.SEP)
         KitRow(
             r.name, if (w == null) keepWords(sub) else AgentWorks.sub(w), subLines = 2, tags = tags, facts = r.quota.take(com.hengxin.aioa.proto.AgentLine.QUOTA_LINES), dim = r.state == RailState.NOT_JOINED, below = bar,
-            lead = { KitAvatar(r.id, FACE, Face.Agent(com.hengxin.aioa.ui.groupinfo.faceBrand(r.face), photo(r.face.avatar))) },
+            lead = { KitAvatar(com.hengxin.aioa.ui.groupinfo.agentSeed(r.face, r.id), FACE, com.hengxin.aioa.ui.groupinfo.agentKitFace(r.face, photo(com.hengxin.aioa.ui.groupinfo.agentPhotoId(r.face)))) },
             end = { Icon("chevron-right", Aioa.colors.textSecondary, CHIP_ICON) },
             onClick = { onOpen(r) },
         )

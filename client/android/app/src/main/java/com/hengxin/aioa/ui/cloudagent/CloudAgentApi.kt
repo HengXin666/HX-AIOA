@@ -51,6 +51,7 @@ private const val GROUPS = "groups"
 private const val PROJECTS = "projects"
 private const val MESSAGES = "messages"
 private const val QUOTA = "quota"
+private const val FACE = "face"
 private const val PROXY = "proxy"
 private const val WS_PATH = "/workspace"
 private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
@@ -63,13 +64,15 @@ data class CaAccount(
     val pinned: Boolean = false, val lastActivityAt: Long = 0, val botId: String? = null,
     val sessionId: String? = null, val sessionTitle: String? = null, val busy: Boolean = false, val activity: String? = null,
     val platform: String? = null,
+    // 头像统一 (#2123): 服务端经 avatar.resolve 算好的那张 (网关账号列表项 face), 直连网关与老服务端没有为 null
+    val face: com.hengxin.aioa.proto.AvatarShown? = null,
 ) {
     /** 列表与标题用的主名: 名字优先 (改名立刻看得到), 邮箱放副行。 */
     val label get() = name.ifEmpty { email.ifEmpty { id } }
 }
 data class CaAccountList(val groups: List<CaGroup>, val accounts: List<CaAccount>)
 // 工作区里的一个云 Agent (#640): status 是云端实时状态 (working 工作中), 没有就是空闲
-data class CaWorkspaceAgent(val id: String, val name: String, val accountId: String?, val status: String? = null, val accountName: String? = null, val accountEmail: String? = null)
+data class CaWorkspaceAgent(val id: String, val name: String, val accountId: String?, val status: String? = null, val accountName: String? = null, val accountEmail: String? = null, val face: com.hengxin.aioa.proto.AvatarShown? = null)
 // status 是云端给的实时状态 (working 工作中 / unread 有未读), 没有就是空闲; activityAt 毫秒, 0 为不知道
 data class CaProject(val id: String, val kind: String, val title: String, val activityAt: Long = 0, val status: String? = null)
 data class CaRun(val messageId: String, val accountId: String?, val projectId: String?, val text: String, val at: Long, val status: String, val error: String?)
@@ -113,7 +116,8 @@ internal fun parseWorkspaceAgents(b: JSONObject): List<CaWorkspaceAgent> {
         val account = accounts[it.s(K_ACCOUNT).orEmpty()]
         val accountName = account?.optString("name").orEmpty()
         val accountEmail = account?.optString("handle").orEmpty()
-        CaWorkspaceAgent(it.optString(K_ID), it.optString(K_NAME), it.s(K_ACCOUNT), it.s("status"), accountName.ifEmpty { null }, accountEmail.ifEmpty { null })
+        val face = com.hengxin.aioa.proto.AvatarModel.shownIn(account, FACE) ?: com.hengxin.aioa.proto.AvatarModel.shownIn(it, FACE)
+        CaWorkspaceAgent(it.optString(K_ID), it.optString(K_NAME), it.s(K_ACCOUNT), it.s("status"), accountName.ifEmpty { null }, accountEmail.ifEmpty { null }, face)
     }
 }
 
@@ -123,7 +127,7 @@ internal fun parseAccounts(b: JSONObject): CaAccountList = CaAccountList(
         CaAccount(
             it.optString(K_ID), it.optString("email"), it.optString(K_NAME), it.optString("status"), it.optString("groupId"),
             it.optBoolean("pinned"), it.optLong("lastActivityAt"), it.s("botId"), it.s("sessionId"), it.s(K_SESSION_TITLE),
-            it.optBoolean("busy"), it.s("activity"), it.s("platform"),
+            it.optBoolean("busy"), it.s("activity"), it.s("platform"), com.hengxin.aioa.proto.AvatarModel.shownIn(it, FACE),
         )
     },
 )

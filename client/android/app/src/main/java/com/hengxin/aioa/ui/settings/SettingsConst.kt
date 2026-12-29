@@ -31,6 +31,7 @@ enum class SettingsPage(val title: String, val icon: String) {
     LINK_LOG("调试模式", "file-text"),
     NOTIFY("通知设置", "bell"),
     APPEARANCE("外观", "palette"),
+    AVATARS("头像", "smile"),
     SYSTEM("系统权限", "shield-check"),
     CF_USAGE("CF 总览", "gauge"),
     SENDERS("系统发送者", "bell"),

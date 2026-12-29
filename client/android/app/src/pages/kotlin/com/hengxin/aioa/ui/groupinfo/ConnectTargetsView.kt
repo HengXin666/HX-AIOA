@@ -50,7 +50,7 @@ data class TargetGroup(val id: String, val name: String)
 
 /**
  * 账号列表的编辑 (#741 #745 #747, 同 Web TargetEdit): 长按行出 重命名 / 移动到分组 / 新建分组 / 更换头像 / 恢复默认头像; 标题行 ⋯, 长按组头与列表底部空白出 新建分组。
- * App 写进网关的分组与账号名, 头像写账号设置 caFaces, 之后重读; groupOf 的键是 "网关/账号"。
+ * App 写进网关的分组与账号名, 之后重读; 头像 (#2123) 开换头像弹层写 avatar-state 的 acct:<网关>/<账号>; groupOf 的键是 "网关/账号"。
  */
 class TargetEdit(
     val groups: Map<String, List<TargetGroup>> = emptyMap(),
@@ -179,7 +179,7 @@ private fun TargetRow(
             tags = quotaTags(q),
             selected = on,
             dim = !enabled && !on,
-            lead = { CloudAccountAvatar(acc ?: t.value, 32.dp) },
+            lead = { CloudAccountAvatar(acc ?: t.value, 32.dp, gateway = t.gateway, face = t.face) },
             end = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (q.state == ConnectQuota.State.LOADING) KitLoading(inline = true)

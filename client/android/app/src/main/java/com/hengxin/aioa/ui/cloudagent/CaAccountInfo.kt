@@ -50,7 +50,6 @@ import kotlinx.coroutines.launch
 
 // 账号信息 (#187, 对照 Web AccountInfo.tsx), 手机上是底部抽屉: 头像 (点一下换, 选择器默认收起), 邮箱可复制,
 // 套餐与额度, 出口 IP (随机换一个可用的), 本账号最近的回复
-private const val PICK_COLS = 4
 private const val MINE_N = 5
 
 internal suspend fun rotateIp(api: CloudAgentApi, gateway: String, accountId: String): Pair<CaProxy?, String> =
@@ -82,18 +81,17 @@ internal fun AccountInfoSheet(
     var proxy by remember(account.id) { mutableStateOf<CaProxy?>(null) }
     var proxyErr by remember(account.id) { mutableStateOf(false) }
     var rotating by remember { mutableStateOf(false) }
-    var picking by remember { mutableStateOf(false) }
     LaunchedEffect(gateway, account.id) {
         runCatching { api.proxy(gateway, account.id) }.onSuccess { proxy = it }.onFailure { proxyErr = true }
     }
-    val current = CaAvatars.index(context, account.id)
+    val face = accountPainter(account.id, rememberAccountShown(gateway, account.id))
     Sheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Card {
-                // 资料头一律 KitEntityHead (#535 entity-card); 点头像展开看板娘选择
+                // 资料头一律 KitEntityHead (#535 entity-card); 点头像开换头像弹层 (#2123, 与设置 → 头像 同一个件)
                 val status: (@Composable RowScope.() -> Unit)? = if (account.status.isNotEmpty()) ({ SoftTag(account.status, statusColor(account.status)) }) else null
                 KitEntityHead(account.name.ifEmpty { account.label }, sub = "ID ${account.id}", tags = status) {
-                    Box(Modifier.clip(CircleShape).pressable { picking = !picking }) { AvatarImage(current, KitEntitySize.Card.face) }
+                    Box(Modifier.clip(CircleShape).pressable { com.hengxin.aioa.ui.settings.AvatarPick.open(com.hengxin.aioa.proto.AvatarModel.acct(gateway, account.id), account.label) }) { AvatarImage(face, KitEntitySize.Card.face) }
                 }
                 account.sessionTitle?.let { Text("当前会话: $it", c.textSecondary, 13, Modifier.padding(top = 8.dp)) }
                 if (account.email.isNotEmpty()) Row(
@@ -105,7 +103,6 @@ internal fun AccountInfoSheet(
                     Text(account.email, c.text, 15, Modifier.weight(1f))
                     Icon("copy", c.textSecondary, 16.dp)
                 }
-                if (picking) AvatarPicker(current) { i -> CaAvatars.set(context, account.id, i); picking = false }
             }
             InfoCard("套餐与额度", action = {
                 TopBarRound("refresh-cw", false, "刷新额度", onRefreshQuota)
@@ -138,14 +135,3 @@ internal fun AccountInfoSheet(
     }
 }
 
-@Composable
-private fun AvatarPicker(current: Int, onPick: (Int) -> Unit) {
-    val c = Aioa.colors
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        (0 until AVATAR_COUNT).chunked(PICK_COLS).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                row.forEach { i -> Box(Modifier.clip(CircleShape).pressable { onPick(i) }) { AvatarImage(i, 52.dp, selected = i == current) } }
-            }
-        }
-    }
-}

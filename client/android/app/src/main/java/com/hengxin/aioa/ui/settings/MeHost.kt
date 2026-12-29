@@ -125,6 +125,7 @@ private fun Detail(p: SettingsPage, deps: MeDeps, onBack: (() -> Unit)?, toRoot:
         SettingsPage.LINK_LOG -> LinkLogPage(deps.settings(), onBack)
         SettingsPage.NOTIFY -> NotifyPage(deps.actions, deps.chat.notify, onBack)
         SettingsPage.APPEARANCE -> AppearancePage(deps.prefs, deps.setPrefs, onBack)
+        SettingsPage.AVATARS -> AvatarsPage(onBack)
         SettingsPage.SYSTEM -> SystemPage(deps.actions, onBack)
         SettingsPage.CF_USAGE -> CfUsagePage(onBack)
         SettingsPage.SENDERS -> SystemSendersPage(chat.groups.directory, onBack)

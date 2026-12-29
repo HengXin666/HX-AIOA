@@ -30,7 +30,7 @@ private val CHAT_CORNER = 12.dp
 private val AVATAR = 32.dp
 
 /** 接入后实时视图要画的 (#653 #654): 账号名, 头像用的账号 id, 邮箱, 接入进度与额度; 对话由调用方给。 */
-data class ConnectLiveData(val account: String, val accountId: String, val email: String?, val steps: List<ConnectStep>, val since: Long?, val quota: ConnectQuota)
+data class ConnectLiveData(val account: String, val accountId: String, val email: String?, val steps: List<ConnectStep>, val since: Long?, val quota: ConnectQuota, val gateway: String? = null)
 
 /**
  * 切点 ui.connect.live (#647 #653 #654, 同 Web ConnectLive): 上面一行账号条 (头像, 名称, 与进度同源的状态, 额度, 次要的 "打开完整对话"), 接入进度, 下面就地嵌对话。
@@ -44,7 +44,7 @@ fun ConnectLiveView(d: ConnectLiveData, now: Long, onOpen: () -> Unit, modifier:
                 title = d.account,
                 sub = listOfNotNull(ConnectProgress.status(d.steps), d.email).joinToString(" · "),
                 tags = quotaTags(d.quota),
-                lead = { CloudAccountAvatar(d.accountId, AVATAR) },
+                lead = { CloudAccountAvatar(d.accountId, AVATAR, gateway = d.gateway) },
                 end = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (d.quota.state == ConnectQuota.State.LOADING) KitLoading(inline = true)

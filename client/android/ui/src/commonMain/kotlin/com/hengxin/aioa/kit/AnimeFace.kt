@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.Dp
 import com.hengxin.aioa.kit.res.Res
 import com.hengxin.aioa.kit.res.anime_avatar_01
@@ -114,6 +115,10 @@ fun animeAvatarIndex(seed: String): Int {
     for (ch in seed) h = (h xor ch.code) * FNV_PRIME
     return ((h.toLong() and U32) % ANIME_AVATAR_COUNT).toInt()
 }
+
+/** 第 index 张 (0 起) 二次元头像图; 服务端下发 builtin anime/NN 时 KitAvatar 经它画 (#2123)。 */
+@Composable
+internal fun animePainter(index: Int): Painter = painterResource(ANIME_AVATARS[index.mod(ANIME_AVATAR_COUNT)])
 
 /** Agent 没设头像的兜底 (切点 ui.avatar.fallback): 圆形, 撑满 size; 同一个种子两端是同一张图。 */
 @Composable
