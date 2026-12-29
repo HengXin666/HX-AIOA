@@ -114,6 +114,7 @@ interface ReviewStore {
   repo(uid: string, repo: string): Promise<CrRepo | null>;
   repos(uid: string): Promise<CrRepo[]>;
   saveRepo(r: CrRepo): Promise<void>;
+  dropRepo(uid: string, repo: string): Promise<void>;   // 界面删配置, 记录不动
   run(k: RunKey): Promise<CrRun | null>;
   putRun(r: CrRun, from: CrRunState | null): Promise<boolean>;
   due(now: number): Promise<CrRun[]>;
@@ -124,6 +125,7 @@ interface ReviewStore {
   ledger(k: RunKey): Promise<CrFinding[]>;
   applyLedger(k: RunKey, ops: LedgerOp[]): Promise<void>; // 一个事务
   runs(uid: string, limit: number, before?: number): Promise<CrRun[]>; // 界面
+  rounds(k: RunKey): Promise<CrRound[]>;                // 界面台账详情
 }
 ```
 
@@ -332,7 +334,7 @@ interface ReviewStore {
 | `vcs.pr.review` (新) | uid, repo, number, commit, body, marker, comments[], replies[], resolve[], unresolve[] | reviewId?, threads{track: {id, root, url}}, posted | 不发; gh 插件一层用 GraphQL pending review |
 | `vcs.pr.comment` (扩展) | 原字段加 edit? (评论 id) | posted, url?, id? | 不发; core 从 `workflow/points.ts` 搬到 `server/src/vcs/points.ts` |
 | `codereview.run.schedule` | event, config, run? | due?, skip?, reopen? | 读内存里的仓库配置; 跳草稿, 已停, 到顶, head 未变; 防抖 2 分钟 |
-| `codereview.reviewer.pick` | uid, repo, mode, exclude[] | grant?, target?, mode | 铸 T, `ctx.dispatch.agents` + `ctx.dispatch.pick`, 限 pool, 排除作者账号, 派会话, 按 `wsBlockOf(T)` 定模式 |
+| `codereview.reviewer.pick` | uid, repo, number, n, mode, pool, exclude[] | grant?, token?, name?, mode, why? | 铸 T, `ctx.dispatch.agents` + `ctx.dispatch.pick`, 限 pool, 排除上一次没审完的账号, 绑目标, 要工作区没接上降为 diff; 不派会话: 开轮先把 T 记进轮再经 `agent.session.send` 发, 自检没过由 `agent.workspace.check` 上的切面降级 |
 | `codereview.finding.gate` | round, submission, index, ledger | accepted[], rejected[{item, why}], ops[] | 协议 `gateSubmission` |
 | `codereview.comment.render` | finding 或 summary, round, kind | markdown | 协议 `renderLineComment` / `renderSummary` |
 | `codereview.verdict` | run, round, ledger | verdict, route | 协议 `crVerdict`; 去向 done / rollback / alert / final |

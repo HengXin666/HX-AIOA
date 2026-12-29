@@ -39,7 +39,8 @@ import com.hengxin.hxui.AioaShape
 import com.hengxin.hxui.Icon
 import kotlinx.coroutines.launch
 
-private const val PAD = 20
+internal const val PAD = 20
+private const val RULES_EMPTY = "还没有转发规则; 点上面 \"新建转发\" 选目标邮箱和条件即可添加"
 
 /** 邮件设置: 远程图片默认策略, 按发件人记住的选择, 自动转发规则 (点规则改目标: 群或已验证的邮箱, 命中后停)。 */
 @Composable
@@ -50,6 +51,7 @@ fun MailPrefsSheet(s: MailState, close: () -> Unit) {
     val tp = MailTrPrefs.of(LocalContext.current)
     @Suppress("UNUSED_VARIABLE") val tv = tp.version
     var editing by remember { mutableStateOf<String?>(null) }
+    var creating by remember { mutableStateOf(false) }
     var dests by remember { mutableStateOf(MailDests()) }
     var chats by remember { mutableStateOf<List<ChatMeta>>(emptyList()) }
     LaunchedEffect(Unit) {
@@ -76,7 +78,10 @@ fun MailPrefsSheet(s: MailState, close: () -> Unit) {
                 tp.muted.sorted().forEach { site -> Line(site, "不提示翻译") { tp.setMuted(site, false) } }
             }
             Head("自动转发 (${s.rules.size})")
-            if (s.rules.isEmpty()) Empty("在邮件详情里 \"转进群\" / \"交给${com.hengxin.aioa.Constants.CLOUD_AGENT}\" 时打开 \"以后自动转\" 即可添加")
+            val addDest = { addr: String -> scope.launch { s.api.addDest(addr).onSuccess { dests = it }.onFailure { dests = dests.copy(error = it.message) } }; Unit }
+            SheetRow("plus", "新建转发", "转到邮箱或群, 可按条件, 也可转全部邮件", checked = creating) { creating = !creating }
+            if (creating) NewRuleForm(dests, chats, addDest) { rule -> scope.launch { if (s.saveRules(s.rules + rule)) creating = false } }
+            if (s.rules.isEmpty() && !creating) Empty(RULES_EMPTY)
             s.rules.forEach { r ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(AioaShape.tag)).kitClickable { editing = if (editing == r.id) null else r.id }) {
@@ -86,7 +91,6 @@ fun MailPrefsSheet(s: MailState, close: () -> Unit) {
                     Switch(r.on, { on -> scope.launch { s.saveRules(s.rules.map { if (it.id == r.id) it.copy(on = on) else it }) } })
                     Icon("trash-2", c.textSecondary, 18.dp, Modifier.padding(start = 10.dp).clip(RoundedCornerShape(AioaShape.tag)).kitClickable { scope.launch { s.saveRules(s.rules.filter { it.id != r.id }) } })
                 }
-                val addDest = { addr: String -> scope.launch { s.api.addDest(addr).onSuccess { dests = it }.onFailure { dests = dests.copy(error = it.message) } }; Unit }
                 if (editing == r.id) RuleTarget(r, dests, chats, addDest) { next -> scope.launch { s.saveRules(s.rules.map { if (it.id == r.id) next else it }) } }
             }
         }
@@ -95,8 +99,8 @@ fun MailPrefsSheet(s: MailState, close: () -> Unit) {
 
 /** 一条规则的目标: 群或邮箱二选一 (邮箱从 CF 里已验证的选, 或手填), 命中后停。 */
 @Composable
-private fun RuleTarget(r: MailRule, dests: MailDests, chats: List<ChatMeta>, addDest: (String) -> Unit, save: (MailRule) -> Unit) {
-    var email by remember(r.id) { mutableStateOf(r.email != null) }
+internal fun RuleTarget(r: MailRule, dests: MailDests, chats: List<ChatMeta>, addDest: (String) -> Unit, save: (MailRule) -> Unit) {
+    var email by remember(r.id) { mutableStateOf(r.email != null || r.chat == null) }
     var typed by remember(r.id) { mutableStateOf("") }
     val addr = typed.trim().lowercase()
     Column(Modifier.padding(bottom = 8.dp)) {
@@ -122,7 +126,7 @@ private fun Head(t: String) {
 }
 
 @Composable
-private fun Empty(t: String) {
+internal fun Empty(t: String) {
     KitText(t, Aioa.colors.textSecondary, 12, Modifier.padding(horizontal = PAD.dp, vertical = 6.dp), maxLines = Int.MAX_VALUE)
 }
 

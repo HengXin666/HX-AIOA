@@ -80,7 +80,7 @@ const viaChat =
     return h({ core: c.core, url: c.url, room, actor: userActor(c, room), ...(write ? { body: await readJson(c.req) } : {}) });
   };
 
-/** 外接令牌门: 群从 ?room= (PUT 先看请求体的 room) 取, 要在令牌范围里; 写还要 send, 角色按颁发人。 */
+/** 外接令牌门: 群从 ?room= (PUT 先看请求体的 room) 取, 要在令牌范围里; 写还要 send, 角色按颁发人, 令牌权限带进切点 (skills/ 看 skills, #2313)。 */
 const viaCtx =
   (h: Handler, write = false, body = false) =>
   async (c: CtxReq): Promise<Response> => {
@@ -88,7 +88,7 @@ const viaCtx =
     const room = (body && isObj(raw) && typeof raw.room === "string" ? raw.room : "") || (c.url.searchParams.get(Q.room) ?? "");
     await seenRoom(c, room);
     if (write && !c.grant.perms.includes(SEND)) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CONTEXT_NEED_SEND);
-    const actor: SpaceActor = { actor: await ctxWho(c, room), role: issuerRole(c.core, c.grant.uid, room), owner: false, via: "ctx" };
+    const actor: SpaceActor = { actor: await ctxWho(c, room), role: issuerRole(c.core, c.grant.uid, room), owner: false, via: "ctx", perms: c.grant.perms };
     return h({ core: c.core, url: c.url, room, actor, ...(body ? { body: raw } : {}) });
   };
 

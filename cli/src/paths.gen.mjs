@@ -168,6 +168,7 @@ export const PATH_CTX_GRANT_RESET = "/api/v1/ctx-grants/{id}/reset";
 export const PATH_CTX_HANDOFF = "/api/v1/ctx/handoff";
 export const PATH_CTX_IDLE = "/api/v1/ctx/idle";
 export const PATH_CTX_KB = "/api/v1/ctx/kb";
+export const PATH_CTX_LEDGER = "/api/v1/ctx/ledger";
 export const PATH_CTX_LEGACY_USE = "/api/v1/ctx/legacy-use";
 export const PATH_CTX_LISTEN = "/api/v1/ctx/listen";
 export const PATH_CTX_ME = "/api/v1/ctx/me";

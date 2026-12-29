@@ -81,10 +81,11 @@ data class MailPrefs(
     }
 }
 
-/** 自动转发规则: 条件全满足才转; 目标是群 (chat) 或已验证的邮箱 (email) 二选一; keep=false 转完从邮件列表删掉; stop 命中后不再看后面的规则。 */
+/** 自动转发规则: 条件全满足才转, all 为真时不看条件转全部邮件; 目标是群 (chat) 或已验证的邮箱 (email) 二选一; keep=false 转完从邮件列表删掉; stop 命中后不再看后面的规则。 */
 data class MailRule(
     val id: String = "",
     val on: Boolean = true,
+    val all: Boolean = false,
     val from: String? = null,
     val domain: String? = null,
     val category: String? = null,
@@ -95,7 +96,7 @@ data class MailRule(
     val keep: Boolean = true,
     val stop: Boolean = false,
 ) {
-    fun label(): String = listOfNotNull(from?.let { "发件人 $it" }, domain?.let { "域名 $it" }, category?.let { "分类 $it" }, subject?.let { "标题含 \"$it\"" }, to?.let { "收件 $it" }).joinToString(" 且 ")
+    fun label(): String = if (all) "全部邮件" else listOfNotNull(from?.let { "发件人 $it" }, domain?.let { "域名 $it" }, category?.let { "分类 $it" }, subject?.let { "标题含 \"$it\"" }, to?.let { "收件 $it" }).joinToString(" 且 ")
 
     fun target(chatName: (String) -> String): String = email?.let { "转到 $it" } ?: "转进 ${chatName(chat.orEmpty())}"
 
@@ -104,6 +105,7 @@ data class MailRule(
     fun json(): JSONObject = JSONObject().put("on", on).put("keep", keep).put("stop", stop).apply {
         put("target", JSONObject().apply { if (email != null) put("email", email) else put("chat", chat.orEmpty()) })
         if (id.isNotEmpty()) put("id", id)
+        if (all) put("all", true)
         from?.let { put("from", it) }
         domain?.let { put("domain", it) }
         category?.let { put("category", it) }
@@ -118,6 +120,7 @@ data class MailRule(
             return MailRule(
                 id = o.optString("id"),
                 on = o.optBoolean("on", true),
+                all = o.optBoolean("all", false),
                 from = o.optString("from").ifEmpty { null },
                 domain = o.optString("domain").ifEmpty { null },
                 category = o.optString("category").ifEmpty { null },

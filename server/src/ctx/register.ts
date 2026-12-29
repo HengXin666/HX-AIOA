@@ -3,6 +3,7 @@ import {
   AGENT_GROUP_NONE,
   AGENT_NAME_EMPTY,
   AGENT_NAME_TAKEN,
+  CTX_PERMS_NOT_INHERITED,
   CTX_TOKEN_PREFIX,
   ERR_REGISTER_PERM,
   HANDOFF_EMPTY,
@@ -22,7 +23,6 @@ import {
   type CtxGrant,
   type CtxHandoff,
   type CtxHandoffPatch,
-  type CtxPerm,
   type CtxRegisterReq,
   type CtxRegistered,
   type HandoffCause,
@@ -48,7 +48,6 @@ import { recentTurns } from "./replace-side";
 
 // 云 Agent 自助接入与交接包 (#877): 子令牌一律是用户触发的云 Agent, 颁发人记父令牌的颁发人, 权限不沿链扩散
 const KIND = "cloud-user";
-const NOT_INHERITED: readonly CtxPerm[] = ["register", "dispatch", "provision"];
 const HANDOFF_KEY = "handoff:";
 const HANDOFF_PROMPT: PromptId = "agent-handoff";
 const ROOM_MAX = 64;
@@ -62,7 +61,7 @@ type P<K extends keyof GrantPoints> = GrantPoints[K];
 export const allowCore =
   (core: Core) =>
   async ({ parent, req }: P<"agent.register.allow">["in"]): Promise<P<"agent.register.allow">["out"]> => {
-    const perms = parent.perms.filter((p) => !NOT_INHERITED.includes(p));
+    const perms = parent.perms.filter((p) => !CTX_PERMS_NOT_INHERITED.includes(p));
     // 父令牌是单群 (含议题范围 #844) 时只能接进同一个群, 范围原样沿用, 不放大到整个群
     const scope = req.room && parent.scope.kind !== "room" ? ({ kind: "room", channel: req.room } as const) : parent.scope;
     const roomOk = !req.room || (parent.scope.kind === "room" ? parent.scope.channel === req.room : ctxRooms(core, parent).includes(req.room));

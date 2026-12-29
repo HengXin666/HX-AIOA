@@ -1,4 +1,4 @@
-import type { CrFinding, CrLedgerOp, CrRepo, CrRound, CrRoundState, CrRun, CrRunKey, CrRunState } from "@hx-aioa/protocol";
+import type { CrFinding, CrLedgerOp, CrRepo, CrRound, CrRoundNo, CrRoundState, CrRun, CrRunKey, CrRunState } from "@hx-aioa/protocol";
 import { FINDING_T, REPO_T, REVIEW_SCHEMA, ROUND_T, RUN_T } from "./schema";
 import type { ReviewStore } from "./store";
 
@@ -103,6 +103,10 @@ export class D1ReviewStore implements ReviewStore {
     await this.write(upsert(REPO), toRow(REPO, r));
   }
 
+  async dropRepo(uid: string, repo: string): Promise<void> {
+    await this.write(`DELETE FROM ${REPO.name} WHERE ${keyWhere(REPO)}`, [uid, repo]);
+  }
+
   run(k: CrRunKey): Promise<CrRun | null> {
     return this.one(RUN, runArgs(k));
   }
@@ -114,6 +118,14 @@ export class D1ReviewStore implements ReviewStore {
 
   due(now: number): Promise<CrRun[]> {
     return this.all(RUN, "state = 'queued' AND due > 0 AND due <= ? ORDER BY due", [now]);
+  }
+
+  round(k: CrRunKey, n: CrRoundNo): Promise<CrRound | null> {
+    return this.one(ROUND, [...runArgs(k), n]);
+  }
+
+  rounds(k: CrRunKey): Promise<CrRound[]> {
+    return this.all(ROUND, "uid = ? AND repo = ? AND number = ? ORDER BY at", runArgs(k));
   }
 
   claimRound(r: CrRound): Promise<boolean> {

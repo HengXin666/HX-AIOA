@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { filesCompose, filesSha, renderCtxPacket, type ContextView, type CtxMsg, type FileEntry, type FileHistoryReply, type FilePutReply, type FilesTree } from "@hx-aioa/protocol";
+import { filesCompose, filesSha, renderCtxPacket, type ContextView, type CtxMsg, type CtxPerm, type FileEntry, type FileHistoryReply, type FilePutReply, type FilesTree } from "@hx-aioa/protocol";
 import { CONTEXT_ROUTES } from "../src/context/api";
 import type { Core, Principal, ReqCtx } from "../src/core";
 import { handleCtx } from "../src/ctx/route";
@@ -61,8 +61,8 @@ async function chat(core: Core, who: Principal, method: string, path: string, bo
   }
 }
 
-async function ctxDoor(t: ReturnType<typeof world>) {
-  const g = await t.core.ctx.store.issue(OWNER_UID, { kind: "local", name: "澈明", scope: { kind: "room", channel: CH }, perms: ["read", "send"], ttlMs: 86_400_000 });
+async function ctxDoor(t: ReturnType<typeof world>, perms: CtxPerm[] = ["read", "send"]) {
+  const g = await t.core.ctx.store.issue(OWNER_UID, { kind: "local", name: perms.includes("skills") ? "写 skill 的" : "澈明", scope: { kind: "room", channel: CH }, perms, ttlMs: 86_400_000 });
   t.core.ctx.store.join(t.core.ctx.store.grant(g.grant.id)!);
   return async (method: string, q: string, body?: unknown): Promise<Hit> => {
     const url = new URL(`${BASE}/api/v1/ctx/space${q}`);
@@ -154,6 +154,27 @@ test("外接令牌: 群层 memory/ 能写, skill 与项目层不能; 读树与 r
   assert.equal((await door("DELETE", `?room=${CH}&level=room&path=memory/x.md&reason=r`)).body.changed, true);
   const viaQuery = await door("PUT", `?room=${CH}`, put("room", "wiki/q.md", "群在查询串\n"));
   assert.equal(viaQuery.status, 200, "PUT 的群也可只在 ?room=");
+});
+
+test("外接令牌 skills 权限 (#2313): 有它群层 skills/ 能写能读回能删, 没有 403 且指明去哪勾; memory/ 不受影响, 项目层照旧拒", async () => {
+  const t = world({ project: true });
+  const plain = await ctxDoor(t);
+  const no = await plain("PUT", "", { room: CH, ...put("room", "skills/派活/SKILL.md", "x") });
+  assert.equal(no.status, 403);
+  assert.match(no.body.error, /skills \(写共享 skill\) 权限/);
+  assert.match(no.body.error, /群里的 Agent → 这个 Agent 的 管理 → 权限/);
+  assert.equal((await plain("PUT", "", { room: CH, ...put("room", "memory/m.md", "m\n") })).status, 200, "没有 skills 也照旧写 memory/");
+  const door = await ctxDoor(t, ["read", "send", "skills"]);
+  const ok = await door("PUT", "", { room: CH, ...put("room", "skills/派活/SKILL.md", "---\nname: 派活\n---\n先读议题\n", "从记忆搬过来") });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.entry.kind, "skill");
+  assert.equal((await door("GET", `/raw?room=${CH}&level=room&path=${encodeURIComponent("skills/派活/SKILL.md")}`)).body, "---\nname: 派活\n---\n先读议题\n");
+  const tree = (await door("GET", `?room=${CH}`)).body as FilesTree;
+  assert.equal(tree.files!.find((f) => f.path === "skills/派活/SKILL.md")?.editable, true);
+  assert.equal((await door("PUT", "", { room: CH, ...put("room", "wiki/w.md", "w\n") })).status, 200, "有 skills 也照旧写 wiki/");
+  assert.equal((await door("PUT", "", { room: CH, ...put("project", "skills/派活/SKILL.md", "x") })).status, 403, "项目层仍只有主账号");
+  assert.equal((await plain("DELETE", `?room=${CH}&level=room&path=${encodeURIComponent("skills/派活/SKILL.md")}&reason=r`)).status, 403, "没有 skills 删不了");
+  assert.equal((await door("DELETE", `?room=${CH}&level=room&path=${encodeURIComponent("skills/派活/SKILL.md")}&reason=r`)).body.changed, true);
 });
 
 test("context/SKILL.md 就是共享上下文: /space 读到 /context 的正文, 经 /space 写留 ctx_rev 修订, 旧接口读到同一份", async () => {
