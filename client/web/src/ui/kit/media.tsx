@@ -80,12 +80,13 @@ export type KitHeroBadge = { text: string; tone?: KitTone; live?: boolean };
 /** 条目头: 封面压在模糊背景上 (backdrop 不给用封面), 标题, 次行, 元信息小事实, 标签, 评分与按钮; 只放在界面最前。 */
 export function KitHero({ title, cover, backdrop, sub, facts, badges, rating, actions }: { title: string; cover?: string; backdrop?: string; sub?: ReactNode; facts?: KitCell[]; badges?: KitHeroBadge[]; rating?: KitRatingProps; actions?: ReactNode }) {
   const [failed, setFailed] = useState(false);
-  const bg = backdrop ?? cover;
+  const [bgFailed, setBgFailed] = useState(false);
+  const bg = bgFailed ? undefined : (backdrop ?? cover);
   return (
     <section data-kit="hero" className="relative isolate overflow-hidden rounded-xl border border-sem-border bg-sem-card">
       {bg && (
         <span aria-hidden className="absolute inset-0 -z-10">
-          <img src={bg} alt="" referrerPolicy="no-referrer" className="size-full scale-110 object-cover opacity-40 blur-2xl" />
+          <img src={bg} alt="" referrerPolicy="no-referrer" onError={() => setBgFailed(true)} className="size-full scale-110 object-cover opacity-40 blur-2xl" />
           <span className="absolute inset-0 bg-gradient-to-t from-sem-card via-sem-card/80 to-sem-card/40" />
         </span>
       )}
