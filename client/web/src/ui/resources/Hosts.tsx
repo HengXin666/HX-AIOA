@@ -21,6 +21,10 @@ import { HostSummary } from "./HostSummary";
 import { HostWall } from "./HostWall";
 import { useWallVals } from "./host-parts";
 import { useHostLook } from "../../core/appearance";
+import { useHostFilter } from "./host-filter";
+import { wallView, type AlertField } from "./host-model";
+import { useLoc } from "../../app/router";
+import { SearchX } from "lucide-react";
 import {
   ProbeUpdateBadge,
   ProbeUpdateBar,
@@ -34,6 +38,9 @@ const card = (subject: string): HostCard => ({
   seen: Date.now(),
   info: {},
 });
+
+// 详情页第三段: 从告警标点进来时定位的那张走势 (#/res/hosts/<探针名>/disk)
+const FOCUS: readonly AlertField[] = ["cpu", "mem", "disk", "temp"];
 
 // 主机 (#167, 探针墙): 顶部汇总, 下面按外观 → 主机墙样式 排 (行 默认 / 卡片 / 表格); 看得见时全部 watch; 点卡片进主机详情页 #/res/hosts/<探针名> (#416)
 export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
@@ -62,6 +69,9 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
   }, [key, visible]);
   const look = useHostLook();
   const valuesOf = useWallVals(list);
+  const query = useHostFilter();
+  const loc = useLoc();
+  const shown = wallView(list, up, valuesOf, query);
   const open = subject ? list.find((h) => h.subject === subject) : undefined;
   if (subject)
     return (
@@ -71,6 +81,7 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
           h={open}
           online={Boolean(open && up(open))}
           actions={actions.items}
+          focus={FOCUS.includes(loc.path[2] as AlertField) ? (loc.path[2] as AlertField) : undefined}
         />
         {actions.node}
       </>
@@ -78,28 +89,32 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
   return (
     <div className="h-full w-full overflow-y-auto">
       <div className="flex w-full flex-col gap-4 p-4 md:p-6 3xl:px-8">
-        <div className="flex items-center gap-3">
-          <HostSummary list={list} isOnline={up} valuesOf={valuesOf} />
-          {owner && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="shrink-0"
-              onClick={() => setAdd(true)}
-            >
-              <Plus />
-              添加主机
-            </Button>
-          )}
-        </div>
+        <HostSummary
+          list={list}
+          isOnline={up}
+          valuesOf={valuesOf}
+          query={query}
+          shown={shown.length}
+          extra={
+            owner && (
+              <Button size="sm" variant="outline" onClick={() => setAdd(true)}>
+                <Plus />
+                添加主机
+              </Button>
+            )
+          }
+        />
         {owner && <ProbeUpdateBar hosts={list} isOnline={(h) => up(h)} />}
         {!list.length && (
           <KitQuiet icon={<Server />}>还没有探针, 点添加主机</KitQuiet>
         )}
-        {list.length > 0 && (
+        {list.length > 0 && !shown.length && (
+          <KitQuiet icon={<SearchX />}>没有符合筛选的主机, 点上面的 全部 看所有主机</KitQuiet>
+        )}
+        {shown.length > 0 && (
           <HostWall
             look={look}
-            list={list}
+            list={shown}
             isOnline={up}
             valuesOf={valuesOf}
             hrefOf={(h) => href({ name: "res", tab: "hosts", id: h.subject })}

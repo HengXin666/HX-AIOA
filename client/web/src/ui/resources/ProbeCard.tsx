@@ -24,10 +24,11 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { CHART_FROM_ZERO } from "../../core/constants";
 import { resources } from "../../core/resources";
 import { shortTime } from "../ChatList";
-import { TONE } from "../kit";
+import { KIT_DOT, TONE } from "../kit";
 import { NavLink } from "../../app/nav-link";
-import { hostFace, isHot } from "./host-model";
-import { ProbeChip } from "./host-parts";
+import { hostFace, usageTone } from "./host-model";
+import { AlertChip, ProbeChip } from "./host-parts";
+import { edgeOf } from "./HostRow";
 
 const PCT = 100;
 const GIB = 1024 ** 3;
@@ -35,8 +36,6 @@ const KIB = 1024;
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const TREND = 40;
-const WARN = 70;
-const DANGER = 90;
 const BEAT_COLOR: Record<string, string> = {
   g: TONE.success,
   y: TONE.warning,
@@ -63,14 +62,8 @@ const uptime = (bootAt?: number) => {
     ? `${Math.floor(ms / DAY)} 天`
     : `${Math.floor(ms / HOUR)} 小时`;
 };
-const level = (pct?: number) =>
-  pct === undefined
-    ? TONE.muted
-    : pct >= DANGER
-      ? TONE.danger
-      : pct >= WARN
-        ? TONE.warning
-        : TONE.success;
+// 条与走势的颜色同主机墙一档: 80 留意, 90 严重 (host-model usageTone)
+const level = (pct?: number) => KIT_DOT[usageTone(pct)];
 
 /** 一台主机的最新值: 实时推送优先, 没到时用卡片里的最后快照 */
 export function useHostValues(h: HostCard) {
@@ -118,19 +111,24 @@ export function ProbeCard({
       ? (disk / PCT) * info.diskTotal
       : undefined;
   const beats = h.beats ?? "";
-  // 与行 / 表格同一套状态语言: 头部总有探针版本标, 有 >= 90% 的读数左边一道红线
-  const face = hostFace(h, online, { cpu, mem, disk });
-  const Shell = href ? NavLink : "div";
+  // 与行 / 表格同一套状态语言: 头部总有探针版本标, 有告警时左边一道色线, 下面一行告警标 (点某项进详情定位那张走势)
+  const face = hostFace(h, online, { cpu, mem, disk, temp: last(FIELD_TEMP) });
+  const edge = edgeOf(face);
+  const chip = face.state === "offline" || face.alerts.length > 0;
   return (
-    <Shell
-      href={href as string}
-      className={`@container flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 transition-colors ${href ? "cursor-pointer hover:border-ring/60" : ""} ${isHot(face) ? "border-l-2 border-l-destructive" : ""} ${online ? "" : "opacity-70"}`}
+    <div
+      className={`@container relative flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card py-4 pr-4 transition-colors ${href ? "cursor-pointer hover:border-ring/60" : ""} ${edge ? "border-l-[3px] pl-3.5" : "pl-4"}`}
+      style={edge ? { borderLeftColor: edge } : undefined}
     >
       <div className="flex items-center gap-2">
         <LiveDot tone={online ? "success" : "muted"} live={online} />
-        <span className="min-w-0 max-w-[55%] shrink-0 truncate text-sm font-semibold">
-          {h.subject}
-        </span>
+        {href ? (
+          <NavLink href={href} className="min-w-0 max-w-[55%] shrink-0 truncate text-sm font-semibold after:absolute after:inset-0 after:rounded-xl">
+            {h.subject}
+          </NavLink>
+        ) : (
+          <span className="min-w-0 max-w-[55%] shrink-0 truncate text-sm font-semibold">{h.subject}</span>
+        )}
         {info.os && (
           <span className="min-w-0 truncate rounded-md bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
             {[info.os, info.arch].filter(Boolean).join(" ")}
@@ -142,8 +140,14 @@ export function ProbeCard({
           {online ? uptime(info.bootAt) || "在线" : `${shortTime(h.seen)} 离线`}
         </span>
       </div>
+      {chip && (
+        <div className="-mt-1 flex min-w-0">
+          <AlertChip subject={h.subject} face={face} seen={h.seen} link={Boolean(href)} />
+        </div>
+      )}
       <div className="flex flex-col gap-2.5">
         <Bar
+          muted={!online}
           icon={<Cpu />}
           label="CPU"
           pct={cpu}
@@ -156,6 +160,7 @@ export function ProbeCard({
           }
         />
         <Bar
+          muted={!online}
           icon={<MemoryStick />}
           label="内存"
           pct={mem}
@@ -168,6 +173,7 @@ export function ProbeCard({
           }
         />
         <Bar
+          muted={!online}
           icon={<HardDrive />}
           label="磁盘"
           pct={disk}
@@ -243,22 +249,25 @@ export function ProbeCard({
         </div>
       )}
       {extra}
-    </Shell>
+    </div>
   );
 }
 
+// 离线时读数是最后快照, 条一律灰 (同表格)
 function Bar({
   icon,
   label,
   pct,
   value,
+  muted,
 }: {
   icon: ReactNode;
   label: string;
   pct?: number;
   value: string;
+  muted?: boolean;
 }) {
-  const c = level(pct);
+  const c = muted ? TONE.muted : level(pct);
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-1.5 text-xs">

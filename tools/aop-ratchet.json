@@ -938,7 +938,10 @@
     "client/web/src/ui/resources/HostLookPreview.tsx": "ui.res.hosts.look",
     "client/web/src/ui/resources/HostSummary.tsx": "ui.res.hosts.summary",
     "client/web/src/ui/resources/HostRow.tsx": "ui.res.hosts.row",
-    "client/web/src/ui/resources/HostTable.tsx": "ui.res.hosts.table"
+    "client/web/src/ui/resources/HostTable.tsx": "ui.res.hosts.table",
+    "client/web/src/ui/resources/host-filter.ts": "ui.res.hosts.filter",
+    "client/web/src/ui/resources/HostCharts.tsx": "ui.res.hosts.trends",
+    "client/web/src/ui/resources/HostStatus.tsx": "ui.res.hosts.status"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",

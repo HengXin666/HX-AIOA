@@ -1,9 +1,12 @@
 import { FIELD_CPU, FIELD_DISK, FIELD_LOAD, FIELD_MEM, FIELD_RX, FIELD_TEMP, FIELD_TX, PROBE_VERSION, type HostCard } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
-import { useEffect, useReducer } from "react";
+import { AlertTriangle, PowerOff } from "lucide-react";
+import { Fragment, useEffect, useReducer } from "react";
+import { NavLink } from "../../app/nav-link";
+import { link } from "../../app/router";
 import { resources } from "../../core/resources";
-import { KIT_DOT, TONE, type KitTone } from "../kit";
-import { PROBE_TONE, usageTone, type HostFace, type HostVals } from "./host-model";
+import { KIT_DOT, KIT_TEXT, TONE, tint, type KitTone } from "../kit";
+import { alertText, HOST_POINT, PROBE_TONE, sinceOf, usageTone, type AlertField, type HostFace, type HostVals } from "./host-model";
 
 // 主机墙三种排法 (行 / 卡片 / 表格) 共用的小件: 读数, 探针版本标, 细进度条, 迷你心跳
 const PCT = 100;
@@ -37,6 +40,50 @@ export function ProbeChip({ probe }: { probe: HostFace["probe"] }) {
   return (
     <Badge variant="outline" dot={BADGE_DOT[PROBE_TONE[probe.kind]]} className="shrink-0 tabular-nums" title={probe.kind === "stale" ? `可更新到 v${PROBE_VERSION}` : undefined}>
       {probe.text}
+    </Badge>
+  );
+}
+
+/** 主机详情的地址; field 给了就打开后定位到那张走势 (#/res/hosts/<探针名>/<cpu|mem|disk|temp>) */
+export const hostHref = (subject: string, field?: AlertField): string => (field ? link("res", "hosts", subject, field) : link("res", "hosts", subject));
+
+const CHIP = "gap-1.5 px-2 font-medium tabular-nums [&>svg]:size-3";
+const chipStyle = (color: string) => ({ background: tint(color, 14), borderColor: tint(color, 40) });
+
+/** 告警标: 只按最新读数, 一个标列出各项 ("磁盘 96.8% · CPU 91.5%"), 点哪一项进详情并定位到那张走势; 离线主机给 "离线 3 小时" (切点 ui.res.hosts.alert) */
+export function AlertChip({ subject, face, seen, link: linked = true }: { subject: string; face: HostFace; seen: number; link?: boolean }) {
+  if (face.state === "offline") {
+    const text = `离线 ${sinceOf(seen)}`;
+    return (
+      <Badge variant="outline" className={`${CHIP} ${KIT_TEXT.muted}`} data-point={HOST_POINT.alert}>
+        <PowerOff />
+        {linked ? (
+          <NavLink href={hostHref(subject)} className="relative z-10 hover:underline">
+            {text}
+          </NavLink>
+        ) : (
+          text
+        )}
+      </Badge>
+    );
+  }
+  if (!face.alerts.length) return null;
+  const tone: KitTone = face.alerts.some((a) => a.tone === "danger") ? "danger" : "warning";
+  return (
+    <Badge variant="outline" className={`${CHIP} ${KIT_TEXT[tone]}`} style={chipStyle(KIT_DOT[tone])} data-point={HOST_POINT.alert} title="按最新读数: 80% 起黄, 90% 起红, 温度 85°C 起红">
+      <AlertTriangle />
+      {face.alerts.map((a, i) => (
+        <Fragment key={a.field}>
+          {i > 0 && <span aria-hidden className="opacity-50">·</span>}
+          {linked ? (
+            <NavLink href={hostHref(subject, a.field)} className={`relative z-10 hover:underline ${KIT_TEXT[a.tone]}`}>
+              {alertText(a)}
+            </NavLink>
+          ) : (
+            <span className={KIT_TEXT[a.tone]}>{alertText(a)}</span>
+          )}
+        </Fragment>
+      ))}
     </Badge>
   );
 }

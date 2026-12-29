@@ -13,12 +13,17 @@ import { KitBlock, KitFold, KitPage, KitQuiet, KitRow, KitRowGroup, KitSection }
 import type { KitMenuItem } from "../kit/KitMenu";
 import { PluginSlot } from "../pview/Slot";
 import { HostAutoUpdate } from "./HostAuto";
-import { HostActivity, HostTrends } from "./HostActivity";
-import { bytes, DASH } from "./host-model";
+import { HostActivity } from "./HostActivity";
+import { HostCharts } from "./HostCharts";
+import { HostStatus, OfflineCard, UpgradeCard } from "./HostStatus";
+import { valsOf } from "./host-parts";
+import { useHostValues } from "./ProbeCard";
+import { bytes, DASH, type AlertField } from "./host-model";
 import { agentDenied, ScopeFix } from "./ProbeDialogs";
 
 // 主机详情页 #/res/hosts/<探针名> (#416 #14, 对照安卓 ResHostPage): 页头 (名字, 在线状态, 系统 · IP · 探针版本, 终端与更新),
-// 活动卡 (含 24 小时在线), 主机信息, CPU / 内存走势, 全部实时指标 (折叠), 管理 (自动更新, Docker, 删除), 插件 (host.detail 插槽)
+// 状态条 (当前告警 / 离线多久), 活动卡 (含 24 小时在线) 或离线处置卡, 旧版探针卡, 主机信息, 走势 (1h / 6h / 24h 六张图, 告警标点进来时定位 focus 那张),
+// 全部实时指标 (折叠), 管理 (自动更新, Docker, 删除), 插件 (host.detail 插槽)
 const PERCENT = "%";
 const ACTION_TERM = "打开终端";
 const ACTION_DELETE = "删除主机";
@@ -36,7 +41,7 @@ function status(h: HostCard, online: boolean): string {
     .join(" · ");
 }
 
-export function HostDetail({ subject, h, online, actions }: { subject: string; h?: HostCard; online: boolean; actions: (h: HostCard, online: boolean) => KitMenuItem[] }) {
+export function HostDetail({ subject, h, online, actions, focus }: { subject: string; h?: HostCard; online: boolean; actions: (h: HostCard, online: boolean) => KitMenuItem[]; focus?: AlertField }) {
   const owner = useUser()?.role === "owner";
   const back = () => go({ name: "res", tab: "hosts" });
   if (!h)
@@ -89,15 +94,7 @@ export function HostDetail({ subject, h, online, actions }: { subject: string; h
       }
     >
       {agentDenied(h) && <ScopeFix subject={subject} shell={h.info.shell === true} />}
-      <div className="grid grid-cols-12 gap-4">
-        <div className="col-span-8">
-          <HostActivity h={h} online={online} />
-        </div>
-        <div className="col-span-4">
-          <HostInfo h={h} />
-        </div>
-      </div>
-      <HostTrends h={h} online={online} />
+      <Body h={h} online={online} owner={owner} focus={focus} onUpdate={update?.onSelect} onCopy={copy?.onSelect} onDelete={del?.onSelect} />
       <AllMetrics subject={subject} />
       {owner && (
         <KitBlock title="管理" icon={<Settings2 />}>
@@ -125,6 +122,24 @@ export function HostDetail({ subject, h, online, actions }: { subject: string; h
       )}
       <PluginSlot slot="host.detail" ctx={{ [SLOT_CTX_HOST]: subject }} />
     </KitPage>
+  );
+}
+
+/** 状态条 + 活动 (离线时换成离线处置) / 旧版探针 / 主机信息 + 走势; 读数随推送重画 */
+function Body({ h, online, owner, focus, onUpdate, onCopy, onDelete }: { h: HostCard; online: boolean; owner: boolean; focus?: AlertField; onUpdate?: () => void; onCopy?: () => void; onDelete?: () => void }) {
+  useHostValues(h);
+  return (
+    <>
+      <HostStatus h={h} online={online} v={valsOf(h)} />
+      <UpgradeCard h={h} online={online} owner={owner} onUpdate={onUpdate} onCopy={onCopy} />
+      <div className="grid grid-cols-12 gap-4">
+        <div className="col-span-8">{online ? <HostActivity h={h} online={online} /> : <OfflineCard h={h} owner={owner} onDelete={onDelete} />}</div>
+        <div className="col-span-4">
+          <HostInfo h={h} />
+        </div>
+      </div>
+      <HostCharts h={h} online={online} focus={focus} />
+    </>
   );
 }
 

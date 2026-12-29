@@ -8,15 +8,16 @@ import { NavLink } from "../../app/nav-link";
 import { shortTime } from "../ChatList";
 import { KIT_DOT, KIT_TEXT } from "../kit";
 import { HOST_POINT, hostFace, PROBE_TONE, uptimeOf, usageTone, type HostFace, type HostVals } from "./host-model";
-import { MiniBar, MiniBeats, pctOf } from "./host-parts";
+import { AlertChip, MiniBar, MiniBeats, pctOf } from "./host-parts";
 import { rate } from "./ProbeCard";
 
 // 方案 B · 表格 (Beszel 式): 一台一行, 点表头排序 (只在本页, 默认 在线在前再按名字), 点行进主机详情 (切点 ui.res.hosts.table)
-type Key = "name" | "cpu" | "mem" | "disk" | "net" | "load" | "beat" | "probe" | "up";
+type Key = "name" | "alert" | "cpu" | "mem" | "disk" | "net" | "load" | "beat" | "probe" | "up";
 type Sort = { key: Key; desc: boolean } | null;
 type Row = { h: HostCard; on: boolean; v: HostVals; face: HostFace };
 const COLS: { key: Key; label: string; className?: string }[] = [
-  { key: "name", label: "主机", className: "w-[16%]" },
+  { key: "name", label: "主机", className: "w-[12%]" },
+  { key: "alert", label: "告警", className: "w-[18%]" },
   { key: "cpu", label: "CPU" },
   { key: "mem", label: "内存" },
   { key: "disk", label: "磁盘" },
@@ -24,10 +25,12 @@ const COLS: { key: Key; label: string; className?: string }[] = [
   { key: "load", label: "负载" },
   { key: "beat", label: "心跳" },
   { key: "probe", label: "探针" },
-  { key: "up", label: "运行" },
+  { key: "up", label: "运行", className: "w-[10%]" },
 ];
 // 每列排序取的数; 没有的排最后
 const SORT_VAL: Record<Exclude<Key, "name">, (r: Row) => number | undefined> = {
+  // 红的在前, 同档按最高读数; 离线排在告警之后, 都没有的最后
+  alert: (r) => (r.face.alerts.length ? (r.face.alerts[0]!.tone === "danger" ? 1000 : 500) + r.face.alerts[0]!.value : r.face.state === "offline" ? 1 : undefined),
   cpu: (r) => r.v.cpu,
   mem: (r) => r.v.mem,
   disk: (r) => r.v.disk,
@@ -64,7 +67,7 @@ export function HostTable({ list, isOnline, valuesOf, hrefOf, onMenu }: { list: 
     setSort((s) => (s?.key !== key ? { key, desc: key !== "name" } : s.desc === (key !== "name") ? { key, desc: !s.desc } : null));
   return (
     <div className="overflow-x-auto rounded-xl border border-border bg-card" data-point={HOST_POINT.table}>
-      <Table className="min-w-[60rem] table-fixed">
+      <Table className="min-w-[68rem] table-fixed">
         <TableHeader>
           <TableRow>
             {COLS.map((c) => (
@@ -91,7 +94,7 @@ function HostTr({ r, href, onMenu }: { r: Row; href?: string; onMenu?: (e: Mouse
   const { h, on, v, face } = r;
   const live = face.state === "online";
   return (
-    <TableRow className={`relative ${href ? "cursor-pointer" : ""} ${on ? "" : "opacity-60"}`} onContextMenu={onMenu}>
+    <TableRow className={`relative ${href ? "cursor-pointer" : ""}`} onContextMenu={onMenu}>
       <TableCell>
         <div className="flex min-w-0 items-center gap-2">
           <LiveDot tone={on ? "success" : "muted"} live={on} />
@@ -102,6 +105,15 @@ function HostTr({ r, href, onMenu }: { r: Row; href?: string; onMenu?: (e: Mouse
             </NavLink>
           ) : (
             <span className="min-w-0 truncate font-medium">{h.subject}</span>
+          )}
+        </div>
+      </TableCell>
+      <TableCell>
+        <div className="flex min-w-0">
+          {face.state !== "offline" && !face.alerts.length ? (
+            <span className="text-xs text-muted-foreground">-</span>
+          ) : (
+            <AlertChip subject={h.subject} face={face} seen={h.seen} link={Boolean(href)} />
           )}
         </div>
       </TableCell>
@@ -125,7 +137,7 @@ function HostTr({ r, href, onMenu }: { r: Row; href?: string; onMenu?: (e: Mouse
         <Dot color={KIT_DOT[PROBE_TONE[face.probe.kind]]}>{face.probe.text}</Dot>
       </TableCell>
       <TableCell className="truncate text-xs text-muted-foreground tabular-nums">
-        {on ? (h.info.bootAt ? uptimeOf(h.info.bootAt) : "-") : `${shortTime(h.seen)} 离线`}
+        {on ? (h.info.bootAt ? uptimeOf(h.info.bootAt) : "-") : `离线于 ${shortTime(h.seen)}`}
       </TableCell>
     </TableRow>
   );

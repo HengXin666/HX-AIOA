@@ -81,25 +81,36 @@ export function beatsOf(beats: string | undefined, avail?: number): { cells: Bea
   return { cells, count, up: avail ?? (known ? (count.up * PCT) / known : undefined) };
 }
 
-// 主机墙 (#167, 探针样式: 行 / 卡片 / 表格三种排法共用一套状态语言) 的界面切点; 插件与内部源码按这些 id 包皮
+// 主机墙 (#167, 探针样式: 行 / 卡片 / 表格三种排法共用一套状态语言) 与主机详情的界面切点; 插件与内部源码按这些 id 包皮
 export const HOST_POINT = {
   summary: "ui.res.hosts.summary",
+  filter: "ui.res.hosts.filter",
   row: "ui.res.hosts.row",
   card: "ui.res.hosts.card",
   table: "ui.res.hosts.table",
   look: "ui.res.hosts.look",
+  alert: "ui.res.hosts.alert",
+  status: "ui.res.hosts.status",
+  offline: "ui.res.hosts.offline",
+  upgrade: "ui.res.hosts.upgrade",
+  trends: "ui.res.hosts.trends",
+  unreported: "ui.res.hosts.unreported",
 } as const;
 
 /** 一台主机的读数 (实时推送优先, 没到时是最后快照); 字段同协议 FIELD_* */
 export type HostVals = { cpu?: number; mem?: number; disk?: number; load?: number; rx?: number; tx?: number; temp?: number };
 export type HostState = "online" | "offline" | "empty";
 export type ProbeKind = "current" | "stale" | "legacy" | "unknown";
-export type AlertField = "cpu" | "mem" | "disk";
-export type HostAlert = { field: AlertField; pct: number; tone: "warning" | "danger" };
+export type AlertField = "cpu" | "mem" | "disk" | "temp";
+export type HostAlert = { field: AlertField; value: number; tone: "warning" | "danger" };
 export type HostFace = { state: HostState; probe: { kind: ProbeKind; text: string }; alerts: HostAlert[] };
-const ALERT_FIELDS: readonly AlertField[] = ["cpu", "mem", "disk"];
-export const ALERT_LABEL: Record<AlertField, string> = { cpu: "CPU", mem: "内存", disk: "磁盘" };
+const USAGE_FIELDS = ["cpu", "mem", "disk"] as const;
+// 温度到 85°C 算告警 (只有一档, 红); 75°C 起读数标黄
+export const TEMP_HOT = 85;
+export const TEMP_WARN = 75;
+export const ALERT_LABEL: Record<AlertField, string> = { cpu: "CPU", mem: "内存", disk: "磁盘", temp: "温度" };
 export const PROBE_TONE: Record<ProbeKind, KitTone> = { current: "success", stale: "warning", legacy: "danger", unknown: "muted" };
+export const tempTone = (c?: number): KitTone => (c === undefined ? "muted" : c >= TEMP_HOT ? "danger" : c >= TEMP_WARN ? "warning" : "success");
 
 /** 探针版本: 最新写 "v18", 旧版写 "v13 可更新", 还不报版本的早期探针写 "旧版探针", 还没报过主机信息写 "-" */
 export function probeOf(h: HostCard): HostFace["probe"] {
@@ -109,40 +120,157 @@ export function probeOf(h: HostCard): HostFace["probe"] {
   return { kind: "current", text: `v${h.info.pv}` };
 }
 
-/** 主机墙一台主机的状态: 在线 / 离线 / 在线但还没有指标; 告警只看在线主机 (离线的读数是旧快照) */
-export function hostFace(h: HostCard, online: boolean, v: Pick<HostVals, AlertField>): HostFace {
-  const empty = ALERT_FIELDS.every((f) => v[f] === undefined);
-  const state: HostState = !online ? "offline" : empty ? "empty" : "online";
-  const alerts: HostAlert[] = [];
-  if (state === "online")
-    for (const field of ALERT_FIELDS) {
-      const pct = v[field];
-      if (pct !== undefined && pct >= USAGE_WARN) alerts.push({ field, pct, tone: pct >= USAGE_HOT ? "danger" : "warning" });
-    }
-  return { state, probe: probeOf(h), alerts };
+/** 只按最新读数算的当前告警: CPU / 内存 / 磁盘 >= 80 黄, >= 90 红; 温度 >= 85 红。红的在前, 同档按读数从高到低 */
+export function alertsOf(v: Pick<HostVals, AlertField>): HostAlert[] {
+  const out: HostAlert[] = [];
+  for (const field of USAGE_FIELDS) {
+    const pct = v[field];
+    if (pct !== undefined && pct >= USAGE_WARN) out.push({ field, value: pct, tone: pct >= USAGE_HOT ? "danger" : "warning" });
+  }
+  if (v.temp !== undefined && v.temp >= TEMP_HOT) out.push({ field: "temp", value: v.temp, tone: "danger" });
+  return out.sort((a, b) => Number(b.tone === "danger") - Number(a.tone === "danger") || b.value - a.value);
 }
 
-/** 有没有 >= 90% 的严重告警 (行与卡片左边的红线, 汇总的告警数) */
+/** 告警一项的文字: "磁盘 96.8%" / "温度 88.0°C" */
+export const alertText = (a: HostAlert): string => `${ALERT_LABEL[a.field]} ${a.value.toFixed(1)}${a.field === "temp" ? "°C" : "%"}`;
+
+/** 主机墙一台主机的状态: 在线 / 离线 / 在线但还没有指标; 告警只看在线主机 (离线的读数是旧快照, 计进离线不计告警) */
+export function hostFace(h: HostCard, online: boolean, v: Pick<HostVals, AlertField>): HostFace {
+  const empty = USAGE_FIELDS.every((f) => v[f] === undefined);
+  const state: HostState = !online ? "offline" : empty ? "empty" : "online";
+  return { state, probe: probeOf(h), alerts: state === "online" ? alertsOf(v) : [] };
+}
+
+/** 有没有红色告警 (行与卡片左边的红线) */
 export const isHot = (f: HostFace): boolean => f.alerts.some((a) => a.tone === "danger");
+/** 旧版探针 = 可更新 + 不认远程更新的早期探针 */
+export const isOld = (f: HostFace): boolean => f.probe.kind === "stale" || f.probe.kind === "legacy";
 
-export type HostSum = { total: number; online: number; offline: number; alerts: number; stale: number; rx: number; tx: number };
+/** 离线多久: "刚刚" / "12 分钟" / "3 小时" / "2 天" */
+export function sinceOf(at: number, now = Date.now()): string {
+  const min = Math.max(0, Math.floor((now - at) / 60_000));
+  if (min < 1) return "刚刚";
+  if (min < 60) return `${min} 分钟`;
+  if (min < 1440) return `${Math.floor(min / 60)} 小时`;
+  return `${Math.floor(min / 1440)} 天`;
+}
 
-/** 主机墙顶部汇总: 告警 = 有严重告警的在线主机, 待更新 = 旧版 + 早期探针, 网络 = 在线主机的速率合计 (KB/s) */
+export type HostSum = { total: number; online: number; offline: number; alerts: number; hot: number; old: number; rx: number; tx: number };
+
+/** 主机墙顶部汇总: 告警 = 有告警的在线主机 (hot 是其中有红色的), 旧版 = 可更新 + 早期探针, 网络 = 在线主机的速率合计 (KB/s) */
 export function hostSummary(list: readonly HostCard[], isOnline: (h: HostCard) => boolean, valuesOf: (h: HostCard) => HostVals): HostSum {
-  const sum: HostSum = { total: list.length, online: 0, offline: 0, alerts: 0, stale: 0, rx: 0, tx: 0 };
+  const sum: HostSum = { total: list.length, online: 0, offline: 0, alerts: 0, hot: 0, old: 0, rx: 0, tx: 0 };
   for (const h of list) {
     const on = isOnline(h);
     const v = valuesOf(h);
     const f = hostFace(h, on, v);
-    if (f.probe.kind === "stale" || f.probe.kind === "legacy") sum.stale++;
+    if (isOld(f)) sum.old++;
     if (!on) {
       sum.offline++;
       continue;
     }
     sum.online++;
-    if (isHot(f)) sum.alerts++;
+    if (f.alerts.length) sum.alerts++;
+    if (isHot(f)) sum.hot++;
     sum.rx += v.rx ?? 0;
     sum.tx += v.tx ?? 0;
   }
   return sum;
 }
+
+// 主机墙的筛选 / 排序 / 搜索 (三种排法共用, 记在查询串 ?hf=&hs=&hq=)
+export const HOST_FILTERS = ["alert", "offline", "old"] as const;
+export type HostFilter = (typeof HOST_FILTERS)[number];
+export const FILTER_LABEL: Record<HostFilter, string> = { alert: "告警", offline: "离线", old: "旧版" };
+export const HOST_SORTS = ["default", "cpu", "mem", "disk", "name"] as const;
+export type HostSort = (typeof HOST_SORTS)[number];
+export const SORT_LABEL: Record<HostSort, string> = { default: "默认排序", cpu: "CPU 从高到低", mem: "内存从高到低", disk: "磁盘从高到低", name: "名字 A → Z" };
+export type WallQuery = { filter: HostFilter | null; sort: HostSort; q: string };
+
+export function matchFilter(f: HostFace, filter: HostFilter | null): boolean {
+  if (filter === "alert") return f.alerts.length > 0;
+  if (filter === "offline") return f.state === "offline";
+  if (filter === "old") return isOld(f);
+  return true;
+}
+
+/** 搜索: 按空格分词, 每个词都要出现在 探针名 / 主机名 / IP / 系统 里 (不分大小写) */
+export function matchQuery(h: HostCard, q: string): boolean {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const hay = [h.subject, h.info.hostname, h.info.ip, h.info.os, h.info.arch].filter(Boolean).join(" ").toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+
+/** 按读数排序: 在线的在前 (离线的读数是旧快照), 同组按读数从高到低, 没读数的排最后; 名字按字母; 默认保持传入顺序 */
+export function sortHosts<T extends { h: HostCard; on: boolean; v: HostVals }>(rows: readonly T[], sort: HostSort): T[] {
+  if (sort === "default") return [...rows];
+  if (sort === "name") return [...rows].sort((a, b) => a.h.subject.localeCompare(b.h.subject));
+  return [...rows].sort((a, b) => {
+    if (a.on !== b.on) return Number(b.on) - Number(a.on);
+    const x = a.v[sort];
+    const y = b.v[sort];
+    if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1;
+    return y - x;
+  });
+}
+
+/** 墙上要画的主机: 先搜索再筛选再排序 */
+export function wallView(list: readonly HostCard[], isOnline: (h: HostCard) => boolean, valuesOf: (h: HostCard) => HostVals, w: WallQuery): HostCard[] {
+  const rows = list
+    .filter((h) => matchQuery(h, w.q))
+    .map((h) => {
+      const on = isOnline(h);
+      const v = valuesOf(h);
+      return { h, on, v, face: hostFace(h, on, v) };
+    })
+    .filter((r) => matchFilter(r.face, w.filter));
+  return sortHosts(rows, w.sort).map((r) => r.h);
+}
+
+// 主机详情的走势: 探针在 watch 时把最近 1440 个一分钟点一次推来 (history), 之后每几秒追加实时点; 这里只切这一份缓冲, 不另取数据
+const MIN = 60_000;
+export const TREND_RANGES = { "1h": 60 * MIN, "6h": 360 * MIN, "24h": 1440 * MIN } as const;
+export type TrendRange = keyof typeof TREND_RANGES;
+export const RANGE_LABEL: Record<TrendRange, string> = { "1h": "1 小时", "6h": "6 小时", "24h": "24 小时" };
+// 一张图最多这么多格; 每格至少一分钟 (探针历史就是一分钟一点, 更细只会切出空格)
+export const TREND_SLOTS = 240;
+export type TrendPoint = { t: number; v: number | null };
+
+/** 把缓冲切到最近 rangeMs (以最后一点为终点), 按等长时间格聚合, 每格取峰值 (尖峰不被平均掉); 没有点的格给 null (图上断开, 不补数) */
+export function sliceRange(ts: readonly number[], values: readonly number[], rangeMs: number, slots = TREND_SLOTS): TrendPoint[] {
+  const end = ts.at(-1);
+  if (end === undefined) return [];
+  const slot = Math.max(MIN, rangeMs / slots);
+  const n = Math.ceil(rangeMs / slot);
+  const start = end - n * slot;
+  const peak: (number | null)[] = new Array(n).fill(null);
+  let first = n;
+  for (let i = 0; i < ts.length; i++) {
+    const t = ts[i]!;
+    const v = values[i];
+    if (t <= start || v === undefined || !Number.isFinite(v)) continue;
+    const k = Math.min(n - 1, Math.floor((t - start - 1) / slot));
+    peak[k] = peak[k] === null ? v : Math.max(peak[k]!, v);
+    first = Math.min(first, k);
+  }
+  // 缓冲早于第一点的部分不画 (那段探针没给数据, 不是 0)
+  return peak.slice(first).map((v, i) => ({ t: start + (first + i + 1) * slot, v }));
+}
+
+/** 缓冲里这个字段有数据的时长 (毫秒), 用来写 "探针只给了最近 2 小时" */
+export function spanOf(ts: readonly number[], values: readonly number[]): number {
+  let lo: number | undefined;
+  let hi: number | undefined;
+  for (let i = 0; i < ts.length; i++)
+    if (Number.isFinite(values[i])) {
+      lo ??= ts[i];
+      hi = ts[i];
+    }
+  return lo === undefined || hi === undefined ? 0 : hi - lo;
+}
+
+// 探针协议里没有的读数: 页面写一行 "探针没报", 不拿别的数凑
+export const UNREPORTED = ["累计流量", "swap", "多磁盘", "load5 / load15"] as const;
+/** 探针没报的读数: 协议里本来就没有的 + 这台没报过的温度 */
+export const unreportedOf = (hasTemp: boolean): string[] => [...UNREPORTED, ...(hasTemp ? [] : ["温度"])];

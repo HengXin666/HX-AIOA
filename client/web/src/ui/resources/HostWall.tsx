@@ -19,10 +19,10 @@ export type WallProps = {
 
 export function HostWall({ look, list, isOnline, valuesOf, hrefOf, onMenu, cardExtra }: WallProps) {
   if (look === "table") return <HostTable list={list} isOnline={isOnline} valuesOf={valuesOf} hrefOf={hrefOf} onMenu={onMenu} />;
-  // 行: 容器宽到 1280 (两列各 632 + 间距) 才排两列, 窄于它一台一整行
+  // 行: 容器宽到 1572 (两列各 780 + 间距) 才排两列, 窄于它一台一整行
   if (look === "rows")
     return (
-      <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(632px,1fr))]" data-point={HOST_POINT.look} data-host-look={look}>
+      <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(780px,1fr))]" data-point={HOST_POINT.look} data-host-look={look}>
         {list.map((h) => (
           <HostRow key={h.subject} h={h} online={isOnline(h)} v={valuesOf(h)} href={hrefOf?.(h)} onMenu={onMenu?.(h)} />
         ))}
