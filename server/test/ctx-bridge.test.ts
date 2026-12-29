@@ -195,12 +195,12 @@ test("桥接工作状态 (协议): ctxBridgeWork 与状态行拼法", () => {
   assert.equal(ctxBridgeWork([{ state: "failed", at: now - 9000, done: now - 1000, reason: "r" }, { state: "replied", at: now - 500, done: now - 100, reason: "" }], now), null, "后一次回复了就不再显示前一次的出错");
   assert.equal(ctxBridgeWork([{ state: "failed", at: now - 9000, done: now - 1000, reason: "r" }, f(now - 100)], now)!.work.state, "working", "有在干的以工作中为准");
   const w = (done: number) => ({ state: "watching" as const, at: now - CTX_BRIDGE_TIMEOUT_MS * 2, done, reason: "" });
-  assert.deepEqual(ctxBridgeWork([w(now - 1000)], now), { work: { state: "working" }, until: now - 1000 + CTX_BRIDGE_TIMEOUT_MS + CTX_WORK_SHOW_MS }, "盯梢中是工作中, 没有截止");
-  assert.equal(ctxBridgeWork([w(now - CTX_BRIDGE_TIMEOUT_MS - 1)], now), null, "盯梢没人收尾时到点只是消失, 不报超时");
+  assert.deepEqual(ctxBridgeWork([w(now - 1000)], now), { work: { state: "working", turn: "replying" }, until: now - 1000 + CTX_BRIDGE_TIMEOUT_MS + CTX_WORK_SHOW_MS }, "盯梢中是回复中, 没有截止");
+  assert.deepEqual([ctxBridgeWork([w(now - CTX_BRIDGE_TIMEOUT_MS - 1)], now)!.work.turn, ctxBridgeWork([w(now - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS)], now)], ["offline", null], "盯梢 31 分钟没新段也是掉线, 只留 2 分钟 (#2350)");
   assert.equal(ctxBridgeWork([w(now - 1000), f(now - 100)], now)!.work.due, now - 100 + CTX_BRIDGE_TIMEOUT_MS, "盯梢中又被 @ (插话): 截止按等回调的那次");
   const bots = [{ name: "Hark", work: { state: "working" as const, due: now + 1 } }, { name: "小明的助手" }, { name: "读报", work: { state: "failed" as const, reason: "它回复出错" } }];
   assert.deepEqual(agentWorkParts(bots, now), ["读报 出错: 它回复出错", "Hark, 小明的助手 工作中"], "没有 work 的读写模式 Agent 也写工作中");
-  assert.deepEqual(agentWorkParts(bots, now + 1), [`Hark 超时: ${MENTION_REASON.timeout}`, "读报 出错: 它回复出错", "小明的助手 工作中"], "出错与超时排在前面");
+  assert.deepEqual(agentWorkParts(bots, now + 1), [`Hark 掉线: ${MENTION_REASON.timeout}`, "读报 出错: 它回复出错", "小明的助手 工作中"], "出错与掉线排在前面");
   assert.equal(bridgeFailReason("replyFail", " 超过 30 分钟\n仍未回完 "), "它回复出错 (超过 30 分钟 仍未回完), 可以稍后再 @ 一次", "网关的错误紧跟出了什么事");
   assert.equal(bridgeFailReason("sendFail"), MENTION_REASON.sendFail, "没有错误就是原句");
 });
