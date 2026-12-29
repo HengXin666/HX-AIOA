@@ -669,6 +669,8 @@
     "server/src/bgm/lazy.ts": "hengxin666.bgm.read",
     "protocol/src/v1/plugin-view-fetch.ts": "写死: 界面 fetch 的形状, 校验与路径常量, 纯函数无行为",
     "protocol/src/v1/plugin-view-patch.ts": "写死: 回包局部替换的校验与按 key 换节点, 纯函数无行为",
+    "protocol/src/v1/plugin-view-media.ts": "写死: 插件界面海报排法, hero, rating, sheet 的类型与校验, 纯数据无行为 (#2351)",
+    "protocol/src/v1/plugin-view-compat.ts": "写死: 按客户端能力标记 ?vf= 把新节点降级成老节点, 缓存键与 ETag 算法, 纯函数无行为 (#2351)",
     "client/web/src/core/pview-net.ts": "写死: 按服务端插件给的 fetch 用浏览器直连并原样交回的纯函数, 请求内容与取舍都由插件的 hengxin666.bgm.read 切点定",
     "client/web/src/core/feed-swipe.ts": "ui.feed.swipe",
     "protocol/src/v1/feed-flow.ts": "feed.item.admit",
@@ -953,7 +955,9 @@
     "server/src/codereview/threads.ts": "vcs.pr.thread",
     "server/src/codereview/pool.ts": "codereview.pool.options",
     "server/src/codereview/view-repo.ts": "hengxin666.codereview.view",
-    "client/web/src/core/pview-cache.ts": "ui.pview.cache"
+    "client/web/src/core/pview-cache.ts": "ui.pview.cache",
+    "protocol/src/v1/forward-told.ts": "agent.mention.forward",
+    "server/src/ctx/forward-told.ts": "agent.mention.forward"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",

@@ -1,5 +1,6 @@
-import { CTX_BRIDGE_SLOTS, bridgeLastAt, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, gatewayHopOf, quotaErrorLike, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
-import { initLead, noteInited, withInit } from "./bridge-init";
+import { AGENT_INIT_VERSION, CTX_BRIDGE_SLOTS, bridgeLastAt, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, gatewayHopOf, quotaErrorLike, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
+import { deltaLead, initLead, keyOf, noteInited, sentKey, withInit } from "./bridge-init";
+import { markTold, toldFacts } from "./forward-told";
 import { assertAnchored, offAnchorReason } from "./bridge-anchor";
 import { hopOf, senderUid } from "../bots";
 import { eventText } from "../event-text";
@@ -16,7 +17,7 @@ import { postAsGrant, postTurn } from "./send";
 import { CtxStore, type Bridge } from "./store";
 import { bridgeUnsure, syncBridge } from "./bridge-sync";
 import { agentBook, say } from "../prompts/book";
-import { forwardTopic, packetContext, turnTopic } from "../topic/service";
+import { packetContext, turnTopic } from "../topic/service";
 import { CtxReader } from "./view";
 import { triggerFires } from "./trigger-fire";
 import { TURN_KEY, attachedFiles, dropSelfMention, flowMark, ownSessions, postInTurn, titleOf, routeSupplements, supplementText } from "./supplement";
@@ -33,7 +34,6 @@ import type { RotateSwitch } from "../cloud-agent/rotate";
 export type { WsHost } from "../bus/hub-bus";
 import type { WsHost } from "../bus/hub-bus";
 import { ReadLog } from "./read-log";
-import { stampsForward } from "../space/service";
 
 const MINUTE_MS = 60_000;
 const FORWARD_PROMPT = "agent-mention-forward";
@@ -165,18 +165,18 @@ export class CtxService {
     // fresh (#819 工作流 "新开对话"): 接了账号时只给账号, 网关新开一个对话做这一回合, 不记成接入的对话
     const to = own ? { accountId: t.accountId!, ...(s ? { projectId: s.projectId } : {}) } : x.fresh && t.accountId ? { accountId: t.accountId } : { ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}) };
     const init = !!to.accountId && !to.projectId;
-    const lead = await initLead(core, this.store.grant(g.id) ?? g, to, x.channel); // #2061 新开或没收过初始化的对话先带 agent-init 原文, 不只带转述
+    const cur = this.store.grant(g.id) ?? g, keep = !x.fresh || own, told = await toldFacts(core, cur, keyOf(to), x.channel, x.seq); // #2350 按对话只交代一次: 议题, 规章, 文件只带变了的
+    const lead = (await initLead(core, cur, to, x.channel)) || (await deltaLead(core, cur, keyOf(to))); // #2061 新开或没收过初始化的对话先带 agent-init 原文; 收过旧版的补增量
     const [ws, scope] = init ? [lead ? "" : await workspacesFor(core, { grant: g, channel: x.channel }), g.scope.kind === "room" ? "" : scopeText(core, g.scope)] : ["", ""];
     const room = core.chats.chat(x.channel)?.title || x.channel;
-    // 桥接转发只传信息, 不注入提示词 (#875, AGENTS.md 4.9): 议题只给一行 "在议题 #N「标题」里", 议题怎么用在初始化 (agent-init) 说; 结议题后回到群里的 (#881): 新开对话时说明它现在在群里, 跟着这句 @ 一起送 (送达只认群里 @)
-    const scene = init && g.released && g.scope.kind === "room" && g.scope.topic === undefined ? topicReleasedScene(room, x.channel, g.released.topic) : "";
-    const text = withInit(lead, say(agentBook(core.prompts, g), FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope, scene, topic: await forwardTopic(core, x.seq), shared: stampsForward(core, x.channel) }));
+    const scene = init && g.released && g.scope.kind === "room" && g.scope.topic === undefined ? topicReleasedScene(room, x.channel, g.released.topic) : ""; // 桥接只传信息 (#875, AGENTS.md 4.9), 用法在 agent-init 说; 结议题回到群里的 (#881) 新开对话时说明它在群里
+    const text = withInit(lead, say(agentBook(core.prompts, g), FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope, scene, topic: told.topic, shared: told.shared }));
     const off = this.sending.add({ g, b: row, gateway: t.gateway, ...(to.accountId ? { accountId: to.accountId } : {}) });
     try {
       assertAnchored(core, g, to); // #2107 直送过接入说明的群范围桥接只进那个对话, 别的对话 (新开的, 换过议题的) 不发, 标需重接
       const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...to, title: own ? `${g.name}${SESSION_TITLE_SEP}${room}` : g.name, text, ...(media.length ? { media } : {}), bridge: true });
       if (init && out.projectId && (!x.fresh || own)) this.store.opened(g, own ? x.channel : null, { accountId: out.accountId ?? to.accountId!, projectId: out.projectId });
-      this.store.bridge({ ...row, mid: out.messageId ?? "" }); noteInited(core, g.id, lead, out.projectId ?? to.projectId, to.accountId);
+      this.store.bridge({ ...row, mid: out.messageId ?? "" }); noteInited(core, g.id, lead, out.projectId ?? to.projectId, to.accountId); if (keep) markTold(core, g.id, sentKey(out.projectId ?? to.projectId, to.accountId), { ...told.next, ...(lead ? { v: AGENT_INIT_VERSION } : {}) });
       this.stream.op(opOf(g, row, "forwarded"));
       // 排过队的: 回合卡上的 "排队中" 换回工作中
       if (was === "queued") await replyMention(core, { grant: g, channel: x.channel, seq: x.seq, ok: true, step: { op: "live", text: "" } }).catch(() => undefined);

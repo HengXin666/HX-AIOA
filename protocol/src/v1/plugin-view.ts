@@ -5,7 +5,8 @@ import { checkFlowNode, type ViewFlowNode } from "./plugin-view-flow";
 import { checkBarsNode, type ViewBarsNode } from "./plugin-view-bars";
 import { checkHeatNode, type ViewHeatNode } from "./plugin-view-heat";
 import { checkKanbanNode, type ViewKanbanNode } from "./plugin-view-kanban";
-import { accentOk, checkActionExt, checkViewKeys, gridExtOk, MAX_GRID_COUNT, MAX_VIEW_STARS, starsOk, type ViewKeyed, type ViewPatch } from "./plugin-view-ext";
+import { accentOk, checkActionExt, checkViewKeys, chipErr, gridExtOk, MAX_GRID_COUNT, MAX_VIEW_STARS, optimisticErr, rowExtErr, starsOk, type ViewChip, type ViewKeyed, type ViewPatch, type ViewRowExt } from "./plugin-view-ext";
+import { checkMediaNode, checkPoster, posterLayoutOk, type ViewHeroNode, type ViewPoster, type ViewPosterLayout, type ViewRatingNode, type ViewSheetNode } from "./plugin-view-media";
 
 // 插件界面 (plugin-view v1, #209): 服务端插件用自己的代码拼出一棵声明式组件树, 两端用同一套通用渲染器画;
 // 没有任意 HTML / JS, 按钮与表单只能回到这个插件自己的 act 处理函数。公开仓库因此不需要任何插件专属界面代码。
@@ -48,7 +49,7 @@ export const VIEW_PEEK = 6;
 export type ViewScalar = string | number | boolean;
 export type ViewTime = { at: number; fmt: ViewTimeFmt };
 /** 动作: call 是插件自己定义的动作名; args 原样带回; confirm 给了先让用户确认; menu / alt / pending 见 plugin-view-ext.ts。 */
-export type ViewAction = { call: string; label: string; args?: Record<string, ViewScalar>; confirm?: string; tone?: ViewTone; icon?: string; menu?: ViewAction[]; alt?: ViewAction; yes?: string; pending?: string };
+export type ViewAction = { call: string; label: string; args?: Record<string, ViewScalar>; confirm?: string; tone?: ViewTone; icon?: string; menu?: ViewAction[]; alt?: ViewAction; yes?: string; pending?: string; optimistic?: ViewPatch[] };
 // url 是 http(s) 外链, 或 "#/" 开头的站内地址 (#1361, 同 Web 的 hash 路由, 如 #/res/gh/<仓库>, #/plugins/<插件>/<页面>): 两端在应用里跳转, 不开浏览器
 export type ViewLink = { label: string; url: string };
 export const VIEW_IN_APP = "#/";
@@ -70,7 +71,7 @@ export type ViewField = {
   hint?: string;
 };
 /** 列表的一行: 标题, 副标题, 右侧的值与变化, 标签, 时刻, 走势, 链接, 开关, 操作; detail 是点开后的内容, 走势 (spark) 也只在点开后画大图。 */
-export type ViewRow = {
+export type ViewRow = ViewRowExt & {
   id: string;
   // 1.1: 独立的次要数据 (史低, 目标价, 来源), 两端用 Facts 横排; 不要拼进 note (#211, #214)
   facts?: ViewCell[];
@@ -106,7 +107,7 @@ export type ViewNode = ViewKeyed & (
   | { t: "table"; cols: string[]; rows: string[][] }
   | { t: "image"; url: string; alt?: string; height?: number }
   | { t: "link"; label: string; url: string }
-  | { t: "actions"; items: ViewAction[] }
+  | { t: "actions"; items: ViewAction[]; block?: boolean }
   // auto: 改一个字段就用第一个动作提交; 打字的字段 (text, textarea) 停顿 VIEW_AUTO_DEBOUNCE_MS 才提交 (#932 搜索框)
   // 1.8 (#1160): quick 是 NextTodo 的快速添加栏: 只一个文字字段, 胶囊输入框钉在所在页底部, 回车用第一个动作提交并清空, 不画标签与按钮
   | { t: "form"; id: string; fields: ViewField[]; actions: ViewAction[]; auto?: boolean; quick?: boolean; sheet?: string }
@@ -118,11 +119,11 @@ export type ViewNode = ViewKeyed & (
   | { t: "cards"; items: ViewCard[]; empty?: string }
   | { t: "group"; title: string; icon?: string; badge?: ViewBadge; count?: string; nodes: ViewNode[] }
   | { t: "rail"; items: ViewRailItem[]; peek?: number; empty?: string }
-  | { t: "chips"; items: string[]; title?: string; path?: boolean; peek?: number }
+  | { t: "chips"; items: (string | ViewChip)[]; title?: string; path?: boolean; peek?: number }
   | { t: "attention"; rows: ViewAttnRow[]; title?: string }
   | { t: "digest"; title: string; items: ViewCell[]; quiet?: string; note?: string; action?: ViewAction }
-  // 1.4 (#909): 海报墙, 列数随宽度自适应 (窄屏 3 列); 形状见下面 1.4 一节
-  | { t: "posters"; items: ViewPoster[]; empty?: string }
+  // 1.4 (#909): 海报墙, 列数随宽度自适应 (窄屏 3 列); layout (#2351) 横滑 / 横卡; 形状见 plugin-view-media.ts
+  | { t: "posters"; items: ViewPoster[]; empty?: string; layout?: ViewPosterLayout }
   // 1.5 (#942): 格子 (集数, 章节, 签到日), 一格一个短标签; 形状见下面 1.5 一节
   | { t: "grid"; items: ViewGridCell[]; title?: string; note?: string; empty?: string; menu?: ViewAction[] }
   // 1.7 (#1104): 依赖流, 列表轨道与关系图; 形状见 plugin-view-flow.ts
@@ -132,14 +133,18 @@ export type ViewNode = ViewKeyed & (
   // 1.10 (#1196): 热力格, 一天一格按周排列; 形状见 plugin-view-heat.ts
   | ViewHeatNode
   // 1.11 (#1308): 看板, 一列一种状态, 卡片可勾选, 打开, 移列; 形状见 plugin-view-kanban.ts
-  | ViewKanbanNode);
+  | ViewKanbanNode
+  // #2351: 条目头, 评分, 底部弹层; 形状见 plugin-view-media.ts, 老客户端由宿主按能力降级 (plugin-view-compat.ts)
+  | ViewHeroNode
+  | ViewRatingNode
+  | ViewSheetNode);
 /** 自动提交的表单里打字的字段停顿多久才提交; 两端同值 (安卓 PluginViewForm.kt 的 AUTO_DEBOUNCE_MS)。 */
 export const VIEW_AUTO_DEBOUNCE_MS = 400;
 /** 打字的字段: 自动提交时防抖, 别的字段 (选择, 开关, 数字) 改了立刻提交。 */
 export const VIEW_TYPED_FIELDS: readonly string[] = ["text", "textarea"];
 export type ViewTab = { id: string; title: string; badge?: string; nodes: ViewNode[] };
 export type ViewNodeType = ViewNode["t"];
-export const VIEW_NODE_TYPES: readonly ViewNodeType[] = ["section", "text", "stats", "kv", "list", "tree", "progress", "table", "image", "link", "actions", "form", "banner", "empty", "tabs", "cards", "group", "rail", "chips", "attention", "digest", "posters", "grid", "flow", "bars", "heat", "kanban"];
+export const VIEW_NODE_TYPES: readonly ViewNodeType[] = ["section", "text", "stats", "kv", "list", "tree", "progress", "table", "image", "link", "actions", "form", "banner", "empty", "tabs", "cards", "group", "rail", "chips", "attention", "digest", "posters", "grid", "flow", "bars", "heat", "kanban", "hero", "rating", "sheet"];
 
 // ---- 1.3 (#612): 一个干活的 Agent (或任何一条工作线) 一眼看全; 通用节点, 不点名哪个插件 ----
 // 状态词两端同一张表: 在做 (在跑或刚有操作) / 等待 (一阵没动) / 空闲 (很久没动) / 已结束 (计划做完)
@@ -185,15 +190,6 @@ export function viewSeriesOf(id: string): number {
 export type ViewRailItem = { id: string; time: ViewTime; text: string; label?: string; tone?: ViewTone; note?: string; fresh?: boolean };
 /** 需要你看的一条: 谁 · 什么事, 原文, 多久; action 给了整行可点; target 是同页一张卡片 (ViewCard.id), 点后滚到它并短暂高亮, 有 target 才画 › (#637)。 */
 export type ViewAttnRow = { id: string; who: string; what: string; text: string; tone?: ViewTone; time?: ViewTime & { label?: string }; action?: ViewAction; target?: string };
-// ---- 1.4 (#909): 媒体海报 (番剧, 书籍, 游戏, 搜索结果通用); 通用节点, 不点名哪种媒体 ----
-/** 进度: 已到第 i, 共 n (不知道总数不写 n, 不画条); label 前缀如 "看到"; at "cover" (#2204) 只在封面底边画 2px 主色细条, 进度字由调用方写进 sub。 */
-export type ViewPosterProgress = { i: number; n?: number; label?: string; at?: "cover" };
-/** 海报左上角的状态标签 (#2204): 统一深灰底白字, on 时字用主色 (如 "在看"), 不按状态分颜色。 */
-export type ViewPosterTag = { text: string; on?: boolean };
-export const MAX_POSTER_TAGS = 3; // 海报 #标签 至多几个, 两端同值
-// 一张海报: 2:3 封面 (取不到画占位), 标题两行, 次行, 封面角标, 底部进度, dim 变淡; action 整张可点; quick (#1069) 卡底常显的全宽快捷按钮, 只执行 quick
-// 第二版 (#2204): tag 左上状态标签; corner 右上等宽角标 (如 "★ 7.8"); tags 卡下 #标签; hint 卡下带色点的提示 (有 tag 时不画 badge); 老客户端不认就不画
-export type ViewPoster = { id: string; title: string; cover?: string; sub?: string; badge?: ViewBadge; progress?: ViewPosterProgress; dim?: boolean; action?: ViewAction; quick?: ViewAction; tag?: ViewPosterTag; corner?: string; tags?: string[]; hint?: ViewBadge; menu?: ViewAction[] };
 // ---- 1.5 (#942): 格子 (集数, 章节, 签到日通用); 通用节点, 不点名哪种媒体 ----
 /** 格子标签最多几个字 (一格放得下, 如 "12" "SP1" "第3话"); 两端同值。 */
 export const MAX_GRID_LABEL = 4;
@@ -204,7 +200,7 @@ export type ViewRefresh = { data?: boolean; everySec?: number };
 /** 1.2: 这个界面最重点的几个数字, 铃铛数据道的单行小看板读它 (#426); 不写就由客户端从 stats / list 里挑。 */
 export type ViewKpi = ViewCell & { delta?: ViewBadge; spark?: number[] };
 // fetch (1.6, #1097): 请客户端用用户自己的网络取的请求, 见 plugin-view-fetch.ts
-export type PluginView = { v: typeof VIEW_VERSION; title?: string; nodes: ViewNode[]; refresh?: ViewRefresh; kpi?: ViewKpi[]; fetch?: ViewFetch[]; accent?: string };
+export type PluginView = { v: typeof VIEW_VERSION; title?: string; nodes: ViewNode[]; refresh?: ViewRefresh; kpi?: ViewKpi[]; fetch?: ViewFetch[]; accent?: string; cache?: boolean };
 /** 动作的回包: 新界面 (view 与 patch 都不给就由宿主重取当前界面), 局部替换 (patch, 见 plugin-view-ext.ts) 与一句提示。 */
 // copy: 客户端放进剪贴板 (如新建令牌的连接提示, 只给这一次), 两端随后照常给 toast (#216)
 // go (#1311): 动作做完要去的地方 (站内地址 #/ 或 https), 两端照点链接那样跳 (如依赖流点行打开待办详情)
@@ -218,7 +214,8 @@ const NAME_RE = /^[a-zA-Z][\w.-]{0,63}$/;
 const URL_RE = /^(https?:\/\/|#\/)[^\s]{1,2000}$/;
 const IMG_RE = /^https:\/\/[^\s]{1,2000}$/;
 
-type Ctx = { n: number; errs: string[] };
+// sheet: 正在弹层里 (弹层不嵌弹层); opt: 乐观补丁指向的 key, 最后核对界面里有
+type Ctx = { n: number; errs: string[]; sheet?: boolean; opt: string[] };
 const fail = (c: Ctx, at: string, msg: string) => void c.errs.push(`${at}: ${msg}`);
 const text = (v: unknown, opt = false) => (v === undefined ? opt : typeof v === "string" && v.length <= MAX_VIEW_TEXT);
 const tone = (v: unknown) => v === undefined || has(VIEW_TONES, v);
@@ -233,6 +230,8 @@ function action(c: Ctx, at: string, a: unknown): void {
   if (!args(a.args)) fail(c, at, `args 只能是至多 ${MAX_VIEW_ARGS} 个字符串, 数字或布尔`);
   const ext = checkActionExt(a, (x, sub) => action(c, `${at}.${sub}`, x));
   if (ext) fail(c, at, ext);
+  const opt = a.optimistic === undefined ? null : optimisticErr(a.optimistic, c.opt, (x, sub) => { const was = c.sheet; c.sheet = false; node(c, `${at}.${sub}`, x, 1); c.sheet = was; });
+  if (opt) fail(c, at, opt);
 }
 
 function cells(c: Ctx, at: string, v: unknown): void {
@@ -282,6 +281,8 @@ function row(c: Ctx, at: string, r: unknown, depth: number): void {
     if (Array.isArray(r.facts) && r.facts.length > MAX_VIEW_FACTS) fail(c, at, `facts 最多 ${MAX_VIEW_FACTS} 格`);
     else cells(c, `${at}.facts`, r.facts);
   }
+  const ext = rowExtErr(r);
+  if (ext) fail(c, at, ext);
   if (r.detail !== undefined) nodes(c, `${at}.detail`, r.detail, depth + 1);
 }
 
@@ -306,7 +307,6 @@ function tree(c: Ctx, at: string, v: unknown, level: number, depth: number): voi
 
 const peek = (v: unknown) => v === undefined || (Number.isInteger(v) && (v as number) > 0);
 const ltime = (v: unknown) => v === undefined || (time(v) && isObj(v) && text(v.label, true));
-const texts = (v: unknown) => Array.isArray(v) && v.length <= MAX_VIEW_LIST && v.every((x) => text(x));
 
 function line(c: Ctx, at: string, l: unknown): void {
   if (l === undefined) return;
@@ -332,20 +332,6 @@ function card(c: Ctx, at: string, v: unknown, depth: number): void {
     if (!v.fold) fail(c, at, "有 detail 就要有 fold (收起时的标题)");
     nodes(c, `${at}.detail`, v.detail, depth + 1);
   }
-}
-
-function poster(c: Ctx, at: string, v: unknown): void {
-  if (!isObj(v) || typeof v.id !== "string" || !v.id || !text(v.id) || !text(v.title)) return fail(c, at, "海报要有 id 与 title");
-  if (v.cover !== undefined && !(typeof v.cover === "string" && IMG_RE.test(v.cover))) fail(c, at, "cover 只能是 https 地址");
-  if (!text(v.sub, true) || (v.badge !== undefined && !badge(v.badge)) || !(v.dim === undefined || typeof v.dim === "boolean")) fail(c, at, "sub / badge / dim 不合法");
-  const p = v.progress;
-  if (p !== undefined && !(isObj(p) && Number.isInteger(p.i) && (p.i as number) >= 0 && (p.n === undefined || (Number.isInteger(p.n) && (p.n as number) >= 0)) && text(p.label, true) && (p.at === undefined || p.at === "cover"))) fail(c, `${at}.progress`, "progress 要有非负整数 i, n 不写或非负整数, label 太长, at 只能是 cover");
-  if (v.tag !== undefined && !(isObj(v.tag) && typeof v.tag.text === "string" && v.tag.text && text(v.tag.text) && (v.tag.on === undefined || typeof v.tag.on === "boolean"))) fail(c, `${at}.tag`, "tag 要有 text, on 只能是布尔");
-  if (!text(v.corner, true) || (v.hint !== undefined && !badge(v.hint))) fail(c, at, "corner / hint 不合法");
-  if (v.tags !== undefined && !(Array.isArray(v.tags) && v.tags.length <= MAX_POSTER_TAGS && v.tags.every((x) => typeof x === "string" && x && text(x)))) fail(c, `${at}.tags`, `tags 至多 ${MAX_POSTER_TAGS} 个非空字符串`);
-  if (v.action !== undefined) action(c, `${at}.action`, v.action);
-  if (v.quick !== undefined) action(c, `${at}.quick`, v.quick);
-  if (v.menu !== undefined) action(c, `${at}.menu`, { call: "menu", label: "海报菜单", menu: v.menu });
 }
 
 function gridCell(c: Ctx, at: string, v: unknown): void {
@@ -396,13 +382,13 @@ function node(c: Ctx, at: string, n: unknown, depth: number): void {
       if (!text(n.label) || typeof n.url !== "string" || !URL_RE.test(n.url)) fail(c, at, "link 要有 label 与 http(s) 或 #/ 开头的站内 url");
       return;
     case "actions":
-      if (!Array.isArray(n.items) || n.items.length > MAX_VIEW_ARGS) return fail(c, at, "items 必须是数组");
+      if (!Array.isArray(n.items) || n.items.length > MAX_VIEW_ARGS || !(n.block === undefined || typeof n.block === "boolean")) return fail(c, at, "items 必须是数组, block 是布尔");
       return n.items.forEach((a, i) => action(c, `${at}.items[${i}]`, a));
     case "form":
       if (typeof n.id !== "string" || !NAME_RE.test(n.id) || !Array.isArray(n.fields) || n.fields.length > MAX_VIEW_ARGS || !Array.isArray(n.actions) || !n.actions.length) return fail(c, at, "form 要有 id, fields 与至少一个动作");
       n.fields.forEach((f, i) => field(c, `${at}.fields[${i}]`, f));
       if (n.quick !== undefined && (typeof n.quick !== "boolean" || (n.quick && (n.auto || n.fields.length !== 1 || !isObj(n.fields[0]) || n.fields[0].type !== "text")))) fail(c, at, "quick 表单只能有一个 text 字段, 不能同时 auto");
-      if (n.sheet !== undefined && (typeof n.sheet !== "string" || !n.sheet || !text(n.sheet) || n.quick || n.auto)) fail(c, at, "sheet 是弹层按钮的文字, 不能和 quick / auto 同用");
+      if (n.sheet !== undefined && (typeof n.sheet !== "string" || !n.sheet || !text(n.sheet) || n.quick || n.auto || c.sheet)) fail(c, at, "sheet 是弹层按钮的文字, 不能和 quick / auto 同用, 弹层里不能再收成弹层");
       return n.actions.forEach((a, i) => action(c, `${at}.actions[${i}]`, a));
     case "banner":
       if (!text(n.text) || !has(VIEW_TONES, n.tone) || !text(n.title, true)) fail(c, at, "banner 要有 text 与 tone");
@@ -430,9 +416,12 @@ function node(c: Ctx, at: string, n: unknown, depth: number): void {
         if (!isObj(x) || typeof x.id !== "string" || !x.id || !text(x.id) || !text(x.text) || !time(x.time) || x.time === undefined || !text(x.label, true) || !text(x.note, true) || !tone(x.tone) || !(x.fresh === undefined || typeof x.fresh === "boolean")) fail(c, here, "时间线一条要有 id, time 与 text");
       });
     case "chips":
-      if (!texts(n.items) || !text(n.title, true) || !(n.path === undefined || typeof n.path === "boolean") || !peek(n.peek)) fail(c, at, "chips 要有 items (字符串数组), title / path / peek 格式要对");
-      c.n += Array.isArray(n.items) ? n.items.length : 0;
-      return;
+      if (!Array.isArray(n.items) || n.items.length > MAX_VIEW_LIST || !text(n.title, true) || !(n.path === undefined || typeof n.path === "boolean") || !peek(n.peek)) return fail(c, at, "chips 要有 items 数组, title / path / peek 格式要对");
+      c.n += n.items.length;
+      return n.items.forEach((x, i) => {
+        const e = chipErr(x, text, (a) => action(c, `${at}.items[${i}].action`, a));
+        if (e) fail(c, `${at}.items[${i}]`, `chips: ${e}`);
+      });
     case "attention":
       if (!text(n.title, true)) fail(c, at, "title 太长");
       return list(c, `${at}.rows`, n.rows, (x, here) => {
@@ -446,8 +435,15 @@ function node(c: Ctx, at: string, n: unknown, depth: number): void {
       if (n.action !== undefined) action(c, `${at}.action`, n.action);
       return;
     case "posters":
-      if (!text(n.empty, true)) fail(c, at, "empty 太长");
-      return list(c, `${at}.items`, n.items, (x, here) => poster(c, here, x));
+      if (!text(n.empty, true) || !posterLayoutOk(n.layout)) fail(c, at, "empty 太长, layout 只能是 wall / rail / rows");
+      return list(c, `${at}.items`, n.items, (x, here) => checkPoster(media(c, depth), here, x));
+    case "hero":
+    case "rating":
+    case "sheet": {
+      const was = c.sheet;
+      checkMediaNode(media(c, depth), at, n, !!was);
+      return void (c.sheet = was);
+    }
     case "grid":
       if (!text(n.title, true) || !text(n.note, true) || !text(n.empty, true)) fail(c, at, "title / note / empty 太长");
       if (n.menu !== undefined) action(c, `${at}.menu`, { call: "menu", label: "格子菜单", menu: n.menu });
@@ -463,31 +459,29 @@ function node(c: Ctx, at: string, n: unknown, depth: number): void {
   }
 }
 
+const media = (c: Ctx, depth: number) => ({ text, tone, badge, fail: (a: string, m: string) => fail(c, a, m), action: (a: string, v: unknown) => action(c, a, v), cells: (a: string, v: unknown) => cells(c, a, v), nodes: (a: string, v: unknown) => ((c.sheet = true), nodes(c, a, v, depth + 1)), count: (k: number) => void (c.n += k) });
+
 function nodes(c: Ctx, at: string, v: unknown, depth: number): void {
   if (depth > MAX_VIEW_DEPTH) return fail(c, at, `嵌套超过 ${MAX_VIEW_DEPTH} 层`);
   if (!Array.isArray(v)) return fail(c, at, "必须是节点数组");
   v.forEach((n, i) => node(c, `${at}[${i}]`, n, depth));
 }
 
-/** 动作的确认文字拆成确认框的标题与说明 (#612, patterns/confirm.md): "删除令牌 a? 不能恢复。" 的问句是标题, 其余是后果; 没有问句时标题用动作名。 */
-export function confirmParts(confirm: string, label: string): { title: string; description: string } {
-  const i = confirm.indexOf("?");
-  if (i < 0) return { title: label, description: confirm };
-  return { title: confirm.slice(0, i + 1).trim(), description: confirm.slice(i + 1).trim() };
-}
-
 /** 校验插件给的界面; 返回全部错误 (空数组就是合法)。宿主回给客户端前必过一遍, 插件写错了直接报给作者。 */
-export function checkPluginView(v: unknown): string[] {
-  const c: Ctx = { n: 0, errs: [] };
+// partial: 只校验一块 (回包的 patch), 乐观补丁指向的 key 可能在这块外面, 不核对存在
+export function checkPluginView(v: unknown, opt?: { partial?: boolean }): string[] {
+  const c: Ctx = { n: 0, errs: [], opt: [] };
   if (!isObj(v) || v.v !== VIEW_VERSION) return [`界面要写 v: ${VIEW_VERSION}`];
   if (JSON.stringify(v).length > MAX_VIEW_BYTES) return [`界面超过 ${MAX_VIEW_BYTES} 字节`];
   const r = v.refresh;
   if (r !== undefined && !(isObj(r) && (r.data === undefined || typeof r.data === "boolean") && (r.everySec === undefined || (Number.isInteger(r.everySec) && (r.everySec as number) >= MIN_VIEW_POLL_S)))) c.errs.push(`refresh 只能是 {data?: 布尔, everySec?: 不小于 ${MIN_VIEW_POLL_S} 的整数}`);
   if (v.kpi !== undefined) kpi(c, v.kpi);
-  if (!text(v.title, true) || !accentOk(v.accent)) c.errs.push("title 太长, 或 accent 不是 #RRGGBB");
+  if (!text(v.title, true) || !accentOk(v.accent) || !(v.cache === undefined || typeof v.cache === "boolean")) c.errs.push("title 太长, accent 不是 #RRGGBB, 或 cache 不是布尔");
   if (v.fetch !== undefined) c.errs.push(...checkViewFetch(v.fetch));
   nodes(c, "nodes", v.nodes, 1);
-  c.errs.push(...checkViewKeys(v.nodes));
+  const keys = new Set<string>();
+  c.errs.push(...checkViewKeys(v.nodes, keys));
+  if (!opt?.partial) for (const k of new Set(c.opt)) if (!keys.has(k)) c.errs.push(`optimistic: 界面里没有 key "${k}" 的节点`);
   if (c.n > MAX_VIEW_NODES) c.errs.push(`节点超过 ${MAX_VIEW_NODES} 个`);
   return c.errs;
 }
