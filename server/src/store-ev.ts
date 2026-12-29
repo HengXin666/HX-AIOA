@@ -114,6 +114,10 @@ class Memo {
 }
 
 /** 群消息存储门面: 方法与参数同 EventStore 但都异步 (切点可挂网络后端), 每个都经 store.ev.* 切点, core: 查 EV_CORE 表; Hub 还没挂上 core (构造期) 与单测里没有 core 时直接跑 core:。 */
+type SeqReads = { bySeq(seq: number): Envelope | null | Promise<Envelope | null>; bySeqs(seqs: number[]): Envelope[] | Promise<Envelope[]> };
+/** 按一个号取, 换过号的 (#2214 ev_moved) 给当前版 (seq 是新号): 只给定位 / 读那一条的入口 (#29530), 判断那个号本身还在不在的照用 bySeq。没命中才多问一次, 只读不写。 */
+export const bySeqNow = async (store: SeqReads, seq: number): Promise<Envelope | null> => (await store.bySeq(seq)) ?? (await store.bySeqs([seq]))[0] ?? null;
+
 export class EvStore {
   private readonly stamps = new Stamps();
   private readonly memo = new Memo();

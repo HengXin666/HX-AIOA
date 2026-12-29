@@ -21,9 +21,9 @@ export async function bundleOf(store: EvStore, b: BundleRequest, canSee: CanSee)
 }
 
 // 转发合并转发卡片: 只带上原卡片自己能展开的原消息 (#487, 母号做的旧卡片不经子号转发带出母号看不到的群)
+// 按 ok 重新挑, 不按号剔: 换过号的原消息 (#2214) 按旧号取回来是新号, 按号剔会漏掉, 让看不到的借旧号混进去 (#29530)
 async function reBundle(store: EvStore, b: BundleInfo, ok: CanSee): Promise<BundleInfo | string> {
-  const drop = new Set((await store.bySeqs(b.refs)).filter((ev) => !ok(ev)).map((ev) => ev.seq));
-  return drop.size ? await bundleOf(store, { from: b.from, seqs: b.refs.filter((s) => !drop.has(s)) }, () => true) : b;
+  return (await store.bySeqs(b.refs)).some((ev) => !ok(ev)) ? await bundleOf(store, { from: b.from, seqs: b.refs }, ok) : b;
 }
 
 // 聊天发送: 正文, 目标群, 引用, 转发 (转发时正文取原消息全文), @ 与合并转发; cardRefs 给出一张卡片能展开哪些原消息

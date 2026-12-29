@@ -152,3 +152,17 @@ test("cid 列迁移 (#330): 旧库补列, 最近的消息回填 cid, DO 重建�
   assert.deepEqual((await again.byCid("c-new", 0)).map((ev) => ev.id), ["m2"]);
   assert.deepEqual((await again.byCid("c-new", 10)), []);
 });
+
+test("子号转发主人的合并转发卡: refs 里看不到的原消息换了号也不带出去 (#29530, #487)", async () => {
+  const t = chatCore(["u_a"]);
+  t.rooms.add("g", "u_a", "member");
+  const mine = said(t.store, "g", "群里的");
+  const secret = said(t.store, "私密", "主人自己的");
+  const card = t.store.put({ id: "card", seq: 0, ts: 1, kind: "event", source: { id: "user:主人", name: "主人" }, channel: "g", priority: "happening", data: { title: "[聊天记录] x", severity: "normal", bundle: { from: "x", count: 2, refs: [mine.seq, secret.seq], head: [] } } } as Envelope);
+  t.store.put({ ...secret, seq: 0, data: { title: "主人自己的 (改过)", severity: "normal" } } as Envelope);
+  const canSee = (ev: Envelope) => !!t.rooms.member(ev.channel ?? "", "u_a");
+  const input = await chatInput(t.store, send({ channel: "g", fwd: card.seq }), canSee, () => canSee);
+  assert.ok(typeof input !== "string");
+  const refs = (input.data as { bundle: { refs: number[] } }).bundle.refs;
+  assert.deepEqual(refs, [mine.seq], "看不到的那条换号后不能借旧号混进去");
+});

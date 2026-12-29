@@ -58,3 +58,12 @@ test("via 链: 内层卡片要在外层 refs 里, 最多两层 (#132)", async ()
   const other = card(t.store, "别的群", "other", [b]);
   assert.equal((await call(t.core, BUNDLE_ROUTES, who, GET, `/api/v1/events/seq?seqs=${b}&via=${outer},${other}`)).status, 403);
 });
+
+test("via: refs 里的原消息换了号 (卡落定, 回执并卡) 照样给当前版, 不在 refs 里的仍不给 (#29530)", async () => {
+  const { t, a, secret, outer } = world();
+  const now = t.store.put({ ...t.store.bySeq(a)!, seq: 0, data: { title: "一 (落定)", severity: "normal" } } as Envelope);
+  const sec = t.store.put({ ...t.store.bySeq(secret)!, seq: 0 } as Envelope);
+  const via = await call(t.core, BUNDLE_ROUTES, memberWho("u_b"), GET, `/api/v1/events/seq?seqs=${a},${secret}&via=${outer}`);
+  assert.deepEqual(seqsOf(via), [now.seq]);
+  assert.ok(!seqsOf(via).includes(sec.seq));
+});

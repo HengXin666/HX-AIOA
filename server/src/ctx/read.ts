@@ -20,7 +20,7 @@ import { ApiFail, clampInt, json } from "../http";
 import { cardRefOk } from "../room-access";
 import { workspaceContext } from "./grant-points";
 import { groupOf } from "../store";
-import type { EvStore } from "../store-ev";
+import { bySeqNow, type EvStore } from "../store-ev";
 import { ctxRooms } from "./access";
 import { CTX_AROUND_DEFAULT, CTX_AROUND_MAX, CTX_BUNDLE_MAX, CTX_CHAIN_DEPTH, CTX_REPLY_SCAN, ERR_CTX_ANCHOR, ERR_CTX_GONE, ERR_CTX_ROOM, ERR_CTX_TASK_ROOM, NEWEST } from "./constants";
 import type { CtxReq } from "./route";
@@ -179,7 +179,7 @@ export async function messages(c: CtxReq): Promise<Response> {
 
 /** 一条可见消息: 不存在, 不可见, 被 drop 一律 404。 */
 async function visibleAt(rd: CtxReader, seq: number, what: string): Promise<{ ev: Envelope; msg: CtxMsg; room: string }> {
-  const ev = Number.isSafeInteger(seq) && seq > 0 ? await rd.core.store.bySeq(seq) : null;
+  const ev = Number.isSafeInteger(seq) && seq > 0 ? await bySeqNow(rd.core.store, seq) : null; // 换过号的旧号也给当前版 (#29530)
   const room = ev ? groupOf(ev) : null;
   if (room && rd.guard?.denied.has(room)) throw deniedRoom(rd, room, what);
   const msg = ev && room && rd.sees(room) ? await rd.msg(ev) : null;
@@ -193,7 +193,7 @@ export async function chainOf(rd: CtxReader, ev: Envelope, room: string): Promis
   const out: CtxMsg[] = [];
   let cur = ev;
   for (let i = 0; i < CTX_CHAIN_DEPTH && cur.reply; i++) {
-    const ref = await rd.core.store.bySeq(cur.reply.seq);
+    const ref = (await rd.core.store.bySeq(cur.reply.seq)) ?? (cur.reply.id ? await rd.core.store.get(cur.reply.id) : null); // 引用快照带 id, 原消息换了号按 id 补 (#29530)
     const m = ref && groupOf(ref) === room ? await rd.msg(ref) : null;
     if (!ref || !m) break;
     out.push(m);
