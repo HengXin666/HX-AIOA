@@ -55,5 +55,7 @@ export const swapNoneTail = (none: string): string => `没有自动换人: ${non
 export const swapHandedNote = (from: string): string => `(这句话原本 @ 的是 ${from}, ${from} 没开工, 自动转给了你)`;
 // #2234: 拒接 / 工作区未装不是终态: 先收回旧令牌, 同一 Agent 带工作区开新对话直送接入说明 (规范初始化), 报到后转原活; 重接后再拒接才换人
 export const SWAP_DECLINE_WHY = "回复拒接或工作区未装";
+// #2352: 报到后工作区自检没过 (wsBlockOf 判不通) 同一条路: 先带工作区规范初始化重接, 重接过还不通才换人
+export const SWAP_WS_WHY = "报到后工作区自检没过";
 export const swapReinitTail = (name: string): string => `正在重接: 已给 ${name} 规范初始化新对话 (带工作区), 它报到后把原来那条活转给它`;
 export const swapReinitNote = (from: string): string => `(这句话原本 @ 的是 ${from}, 上一个对话拒接或工作区未装, 已按接入说明规范初始化新对话重接, 原活转给你)`;

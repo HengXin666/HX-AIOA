@@ -1,4 +1,4 @@
-import { AGENT_KIND_CAPS, AUTO_SWAP_MAX, BRIDGE_REASON, CTX_AGENT_NAME_RE, DISPATCH_DECLINE_RE, SWAP_ATTEMPT, SWAP_DECLINE_WHY, SWAP_NONE, swapReinitNote, swapReinitTail, bridgeJoinLate, dispatchFailCore, swapCandidates, swapDoneTail, swapHandedNote, swapNoneTail, swapPassTail, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, AUTO_SWAP_MAX, BRIDGE_REASON, CTX_AGENT_NAME_RE, DISPATCH_DECLINE_RE, SWAP_ATTEMPT, SWAP_DECLINE_WHY, SWAP_NONE, SWAP_WS_WHY, swapReinitNote, swapReinitTail, bridgeJoinLate, dispatchFailCore, swapCandidates, swapDoneTail, swapHandedNote, swapNoneTail, swapPassTail, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import { senderUid } from "../bots";
 import type { Core } from "../core";
@@ -48,12 +48,14 @@ function baseOf(core: Core): URL | null {
 const swapping = new Set<string>();
 const idOf = (a: { gateway: string; agentId: string }) => `${a.gateway}/${a.agentId}`;
 
-/** 一把桥接令牌该不该自动换: 没报到超时或没开工 / 没动静的异常, 还在时间窗里, 上次没换成已过重试间隔。 */
+/** 一把桥接令牌该不该自动换: 没报到超时, 没开工 / 没动静, 拒接, 报到后工作区自检没过的异常, 还在时间窗里, 上次没换成已过重试间隔。 */
 export function swapDue(g: G, b: CtxAgentBridge, last: Bridge | null, now: number): SwapDue | null {
   if (g.autoSwap && now - g.autoSwap.at < AUTO_SWAP_RETRY_MS) return null;
   if (bridgeJoinLate(b)) return now - (g.delivered ?? 0) < AUTO_SWAP_WINDOW_MS ? { g, why: JOIN_WHY, ...(last ? { seq: last.seq } : {}) } : null;
   const fresh = !!last && now - (last.done || last.at) < AUTO_SWAP_WINDOW_MS;
   if (b.state === "error" && DISPATCH_DECLINE_RE.test(b.reason ?? "")) return fresh ? { g, why: SWAP_DECLINE_WHY, seq: last!.seq, decline: true } : null;
+  // #2352: 报到后自检没过 (ctxBridgeState 给工作区不通的异常, 判据仍只有 wsBlockOf) 同拒接: 先规范初始化重接, 时间窗按最近活动算
+  if (b.state === "error" && b.wsBlock && b.reason?.startsWith(b.wsBlock)) return now - b.lastActive < AUTO_SWAP_WINDOW_MS ? { g, why: SWAP_WS_WHY, ...(last ? { seq: last.seq } : {}), decline: true } : null;
   const why = b.state === "error" ? UNSTARTED.find((r) => b.reason?.startsWith(r)) : undefined;
   return why && fresh ? { g, why, seq: last!.seq } : null;
 }
