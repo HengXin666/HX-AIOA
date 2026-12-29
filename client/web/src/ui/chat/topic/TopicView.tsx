@@ -33,6 +33,11 @@ import { canFavorite, deleteKind } from "../msg-perms";
 import { DeleteConfirm, SelectBar } from "../SelectBar";
 import { CloseAgents, releasable, releaseAll } from "./CloseAgents";
 import { setTopicPinOpen, TOPIC_ICON, TOPIC_POINT, TopicPill, topicPeople, topicWhen, useTopicPinOpen, WhoStack } from "./parts";
+import { useChatInfoLook, type ChatInfoView } from "../ui25810/look";
+import { topicDoneHead, TopicRefRow } from "../ui25810/TopicResult";
+import { KitLinkRef } from "../ui25810/RefChip";
+import { linkRefs, type RefState } from "../ui25810/refs";
+import { AgentStatusBar, failsOf } from "../ui25810/AgentStatusBar";
 
 const ForwardDialog = lazy(() => import("../ForwardDialog"));
 const isCard = (m: Message): boolean => m.kind === "event" && (Boolean((m.data?.card as { face?: unknown } | undefined)?.face) || Boolean(m.data?.topic));
@@ -131,6 +136,9 @@ export function TopicView({ channel, id, focus }: { channel: string; id: number;
   };
   const back = link("chat", channel);
   const open = t?.status === "open";
+  // #25810 群聊信息版式: now 是改前画法 (dev 对照基线), 其余换新画法 (收起行整句 + 胶囊, 关联胶囊, 参与整行, 出错胶囊, 页头不重复回群聊)
+  const look = useChatInfoLook();
+  const fails = look === "now" ? [] : failsOf(typing, bots);
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-point={TOPIC_POINT.view} data-topic-view={id}>
@@ -151,12 +159,14 @@ export function TopicView({ channel, id, focus }: { channel: string; id: number;
           )}
           {t && <TopicPill status={t.status} />}
         </nav>
-        <Button size="sm" variant="ghost" asChild data-topic-back="">
-          <NavLink href={back}>
-            <ChevronLeft />
-            回群聊
-          </NavLink>
-        </Button>
+        {look === "now" && (
+          <Button size="sm" variant="ghost" asChild data-topic-back="">
+            <NavLink href={back}>
+              <ChevronLeft />
+              回群聊
+            </NavLink>
+          </Button>
+        )}
         {open && (
           <Button size="sm" variant="secondary" className="text-success" onClick={() => setClosing(true)} data-topic-close="">
             <TopicDoneIcon />
@@ -175,7 +185,7 @@ export function TopicView({ channel, id, focus }: { channel: string; id: number;
       ) : (
         <>
           <div className={`shrink-0 overflow-y-auto border-b border-border px-5 ${pinOpen ? "max-h-[45%] py-3" : "py-1.5"}`}>
-            <div className={CHAT_COLUMN}>{pinOpen ? <PinnedCard topic={t} edits={d?.edits} people={people} channel={channel} save={save} /> : <PinnedLine topic={t} people={people} />}</div>
+            <div className={CHAT_COLUMN}>{pinOpen ? <PinnedCard topic={t} edits={d?.edits} people={people} channel={channel} save={save} look={look} /> : look === "now" ? <PinnedLine topic={t} people={people} /> : <PinnedSummary topic={t} people={people} />}</div>
           </div>
           <ChatScroll box={box} onScroll={onScroll} lead={!d && <KitLoading />}>
             {d && !msgs.length && !pending.length && (
@@ -212,7 +222,7 @@ export function TopicView({ channel, id, focus }: { channel: string; id: number;
               <PendingItem key={p.cid} p={p} onRetry={() => chats.outbox.retry(p.cid)} onDiscard={() => chats.outbox.discard(p.cid)} />
             ))}
           </ChatScroll>
-          <ChatAgentRail items={rail} />
+          {look === "now" ? <ChatAgentRail items={rail} /> : <AgentStatusBar channel={channel} items={rail} fails={fails} bots={topicBots} people="" />}
           {selected ? (
             <SelectBar channel={channel} items={picked} can={{ favorite: canFavorite(), delete: deleteKind(role, owner) }} onForward={(mode) => setFwd({ items: picked, mode })} onDone={() => setSelected(null)} />
           ) : (
@@ -313,6 +323,28 @@ function PinnedLine({ topic: t, people }: { topic: Topic; people: ReturnType<typ
   );
 }
 
+/** #25810 收起行新画法: 不写 "议题卡 / 现在: / 展开", 整句换行不截断; 已结写结论重点一句 (同群流 KitTopicResult), 下面跟 issue / PR 胶囊; 点句子展开。 */
+function PinnedSummary({ topic: t, people }: { topic: Topic; people: ReturnType<typeof topicPeople> }) {
+  const head = t.status !== "open" ? topicDoneHead(t) : null;
+  const line = head ? head.headline : (t.card.now ?? t.card.goal);
+  return (
+    <div className="flex flex-col gap-1 py-0.5" data-topic-pin-line={t.id}>
+      <Button variant="ghost" className="h-auto w-full items-start justify-start gap-2 px-2 py-1.5 font-normal whitespace-normal" onClick={() => setTopicPinOpen(true)} aria-label="展开议题卡">
+        <TOPIC_ICON className="mt-0.5" />
+        <span className={`min-w-0 flex-1 text-left text-sm leading-relaxed break-words ${head ? "font-medium text-foreground" : "text-foreground"}`} data-topic-headline="">
+          {line}
+        </span>
+        <WhoStack room={t.room} people={people} />
+        <span className="mt-0.5 ml-1 shrink-0 text-xs text-muted-foreground">
+          {t.count} 条消息 · {topicWhen(t.last)}
+        </span>
+        <ChevronDown className="mt-0.5 text-muted-foreground" />
+      </Button>
+      {head && <TopicRefRow room={t.room} refs={head.refs} nos={head.nos} className="pb-1 pl-8" />}
+    </div>
+  );
+}
+
 /** 主分类 (#1838): 当前分类块 + 预设一点就换, 也能就地写自己的分类; 清空回到按标题推断 (标 "自动")。 */
 function TagLine({ topic: t, save }: { topic: Topic; save: (p: TopicPatch) => Promise<void> }) {
   const tag = topicTagOf(t.title, t.tag);
@@ -338,7 +370,10 @@ function TagLine({ topic: t, save }: { topic: Topic; save: (p: TopicPatch) => Pr
 }
 
 /** 钉在议题内页顶上的议题卡: 每项点了就地改 (KitInlineEdit), 改卡记录折在卡底, 每条可回退。 */
-function PinnedCard({ topic: t, edits, people, channel, save }: { topic: Topic; edits?: TopicEdit[]; people: ReturnType<typeof topicPeople>; channel: string; save: (p: TopicPatch) => Promise<void> }) {
+function PinnedCard({ topic: t, edits, people, channel, save, look }: { topic: Topic; edits?: TopicEdit[]; people: ReturnType<typeof topicPeople>; channel: string; save: (p: TopicPatch) => Promise<void>; look: ChatInfoView }) {
+  // #25810: issue / PR 画成与群流卡同一套状态胶囊 (合入 / 进行中 / 已关一眼看出), 其余链接照旧
+  const chips = look === "now" ? [] : linkRefs(t.links as (Topic["links"][number] & { state?: RefState })[], "");
+  const plain = look === "now" ? t.links : t.links.filter((l) => !chips.some((r) => r.url === l.url));
   const thread = chats.thread(channel)?.items ?? [];
   const refText = (seq: number) => {
     const m = thread.find((x) => x.seq === seq);
@@ -388,8 +423,11 @@ function PinnedCard({ topic: t, edits, people, channel, save }: { topic: Topic; 
         )}
         {t.links.length > 0 && (
           <Line label="关联">
-            <span className="flex flex-wrap gap-1.5">
-              {t.links.map((l) => (
+            <span className="flex flex-wrap items-center gap-1.5" data-topic-links="">
+              {chips.map((r) => (
+                <KitLinkRef key={r.url} value={r} />
+              ))}
+              {plain.map((l) => (
                 <Button key={l.url} size="xs" variant="outline" className="max-w-80" asChild>
                   <a href={l.url} target="_blank" rel="noreferrer">
                     <span className="truncate">{linkLabel(l)}</span>
@@ -402,13 +440,25 @@ function PinnedCard({ topic: t, edits, people, channel, save }: { topic: Topic; 
           </Line>
         )}
         <Line label="参与">
-          <span className="flex min-w-0 items-center gap-2">
-            <WhoStack room={channel} people={people} />
-            <span className="truncate text-xs text-muted-foreground">
-              {people.map((p) => p.name).join(", ")}
-              {t.peopleMore ? ` 等 ${people.length + t.peopleMore} 人` : ""}
+          {look === "now" ? (
+            <span className="flex min-w-0 items-center gap-2">
+              <WhoStack room={channel} people={people} />
+              <span className="truncate text-xs text-muted-foreground">
+                {people.map((p) => p.name).join(", ")}
+                {t.peopleMore ? ` 等 ${people.length + t.peopleMore} 人` : ""}
+              </span>
             </span>
-          </span>
+          ) : (
+            <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" data-topic-people="">
+              <WhoStack room={channel} people={people} />
+              {people.map((p) => (
+                <span key={p.id} className="text-xs break-words text-foreground">
+                  {p.name}
+                </span>
+              ))}
+              {t.peopleMore ? <span className="text-xs text-muted-foreground">等 {people.length + t.peopleMore} 人</span> : null}
+            </span>
+          )}
         </Line>
       </dl>
       {log.length > 0 && (
