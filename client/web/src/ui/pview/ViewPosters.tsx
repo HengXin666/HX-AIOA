@@ -9,7 +9,8 @@ type Point = { x: number; y: number };
 
 // 插件界面 1.4 (#909): 海报墙节点 → KitPosterGrid + KitPoster; 点整张执行 action, quick (#1069) 只执行 quick, 写了 confirm 都先确认;
 // 有 menu 时 (#bgm2) 右键 (触屏长按同样触发 contextmenu) 或卡角 ⋯ 弹出菜单, 执行时 args 带上 poster: 海报 id; quick 写了 pending 点下就先显示它
-function Poster({ p }: { p: ViewPoster }) {
+// layout rows (#2351): 横卡, aux (次按钮, 如 "选集") 与 quick 并排; 别的排法 aux 放进菜单最前
+function Poster({ p, row }: { p: ViewPoster; row: boolean }) {
   const act = useContext(ActCtx);
   const ask = useAsk();
   const [conf, setConf] = useState<ViewAction | null>(null);
@@ -27,7 +28,8 @@ function Poster({ p }: { p: ViewPoster }) {
   const tap = (a: ViewAction) => (a.confirm ? setConf(a) : void run(a));
   const a = p.action;
   const q = p.quick;
-  const items = p.menu;
+  const extra = !row && p.aux ? [p.aux] : [];
+  const items = extra.length || p.menu ? [...extra, ...(p.menu ?? [])] : undefined;
   const parts = conf?.confirm ? confirmParts(conf.confirm, conf.label) : null;
   const openAt = (e: MouseEvent) => {
     e.preventDefault();
@@ -51,6 +53,8 @@ function Poster({ p }: { p: ViewPoster }) {
         corner={p.corner}
         tags={p.tags}
         hint={p.hint}
+        row={row}
+        aux={row && p.aux ? { label: p.aux.label, tone: p.aux.tone, onQuick: () => tap(p.aux!) } : undefined}
         onOpen={a ? () => tap(a) : undefined}
         quick={q ? { label: busy && q.pending ? q.pending : q.label, tone: q.tone, busy, onQuick: () => tap(q) } : undefined}
       />
@@ -67,7 +71,7 @@ function Poster({ p }: { p: ViewPoster }) {
             <Ellipsis />
           </Button>
           <KitMenu at={menu} onClose={() => setMenu(null)} label={p.title}>
-            <KitMenuItems items={items.map((m) => ({ label: m.label, danger: m.tone === "danger", onSelect: () => ask.go({ ...m, args: { ...m.args, poster: p.id } }) }))} />
+            <KitMenuItems items={items.map((m) => ({ label: m.label, danger: m.tone === "danger", onSelect: () => ask.go(m === p.aux ? m : { ...m, args: { ...m.args, poster: p.id } }) }))} />
           </KitMenu>
           {ask.dialog}
         </>
@@ -79,9 +83,9 @@ function Poster({ p }: { p: ViewPoster }) {
 
 export function ViewPosters({ n }: { n: Extract<ViewNode, { t: "posters" }> }) {
   return (
-    <KitPosterGrid empty={n.empty}>
+    <KitPosterGrid empty={n.empty} layout={n.layout}>
       {n.items.map((p) => (
-        <Poster key={p.id} p={p} />
+        <Poster key={p.id} p={p} row={n.layout === "rows"} />
       ))}
     </KitPosterGrid>
   );

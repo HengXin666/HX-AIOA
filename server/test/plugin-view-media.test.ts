@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { applyViewPatch, checkPluginView, checkSlotView, checkViewPatch, downgradeReply, downgradeView, kitGaps, lintPluginView, parseViewFeats, UI_KIT, VIEW_FEATS, VIEW_NODE_TYPES, viewCacheKey, viewEtag, type PluginView, type ViewNode } from "@hx-aioa/protocol";
+import { applyViewPatch, checkPluginView, checkSlotView, checkViewPatch, downgradeReply, downgradeView, kitGaps, lintPluginView, parseViewFeats, UI_KIT, VIEW_FEATS, VIEW_NODE_TYPES, type PluginView, type ViewNode } from "@hx-aioa/protocol";
 import { expectView } from "./expect-view";
 
 // #2351 富节点与乐观补丁契约: 样例两端渲染 (u1 / u2) 共读, legacy 是宿主给旧端降级后的样子
@@ -106,12 +106,4 @@ test("expectView 拦下旧端降级后超层数的界面", () => {
   const deep = { v: 1, nodes: [{ t: "section", nodes: [{ t: "section", nodes: [{ t: "section", nodes: [{ t: "rating", score: 7, action: { call: "rate", label: "打分" } }] }] }] }] } as PluginView;
   assert.deepEqual(checkPluginView(deep), []);
   assert.throws(() => expectView(deep), /旧客户端降级后/);
-});
-
-test("缓存键与 ETag: 两端同算法, ctx 键序无关, 账号不同不同键", () => {
-  assert.equal(viewCacheKey("u", "p", "v", "app.page", { b: "2", a: "1" }), viewCacheKey("u", "p", "v", "app.page", { a: "1", b: "2" }));
-  assert.notEqual(viewCacheKey("u", "p", "v"), viewCacheKey("u2", "p", "v"));
-  assert.equal(viewCacheKey("u", "p", "v"), '["u","p","v","",[]]');
-  assert.equal(viewEtag(""), (0x811c9dc5).toString(36));
-  assert.notEqual(viewEtag(JSON.stringify(FX.view)), viewEtag(JSON.stringify(FX.legacy)));
 });

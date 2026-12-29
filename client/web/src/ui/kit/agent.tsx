@@ -250,7 +250,43 @@ export function KitRail({ items, peek = KIT_PEEK, empty }: { items: KitRailItem[
 }
 
 /** 只读的一排小片: path 时目录灰, 文件名在前; 超过 peek 个折成 +n。 */
-export function KitChipList({ items, title, path, peek = KIT_PEEK }: { items: string[]; title?: string; path?: boolean; peek?: number }) {
+/** 一项: 字符串是只读小片; 对象可带数 (count, 字后小字) 与点法 (onClick, 如按标签筛选), on 是当前选中。 */
+export type KitChip = string | { text: string; count?: number; on?: boolean; onClick?: () => void };
+const chipKey = (c: KitChip) => (typeof c === "string" ? c : c.text);
+
+function Chip({ c, path }: { c: KitChip; path?: boolean }) {
+  if (typeof c !== "string") {
+    const inner = (
+      <>
+        <span className="truncate">{c.text}</span>
+        {c.count !== undefined && <span className={`font-mono tabular-nums ${c.on ? "opacity-80" : "text-sem-text-muted"}`}>{c.count}</span>}
+      </>
+    );
+    if (!c.onClick)
+      return (
+        <Badge variant={c.on ? "default" : "secondary"} className="max-w-full gap-1 font-normal">
+          {inner}
+        </Badge>
+      );
+    return (
+      <Button type="button" size="xs" variant={c.on ? "default" : "secondary"} aria-pressed={!!c.on} onClick={c.onClick} className="max-w-full font-normal">
+        {inner}
+      </Button>
+    );
+  }
+  const k = path ? c.lastIndexOf("/") : -1;
+  return (
+    <Badge variant="secondary" title={c} className="max-w-full font-mono font-normal">
+      <span className="truncate">
+        {k > 0 && <span className="text-sem-text-muted">{c.slice(0, k + 1)}</span>}
+        {c.slice(k + 1)}
+      </span>
+    </Badge>
+  );
+}
+
+/** 一排小片 (#612): 文件 (path 时目录灰), 标签; #2351 起一项可带数与点法 (条目标签点了筛选); 放不下换行, 超过 peek 个折成 +n。 */
+export function KitChipList({ items, title, path, peek = KIT_PEEK }: { items: KitChip[]; title?: string; path?: boolean; peek?: number }) {
   const [open, setOpen] = useState(false);
   if (!items.length) return null;
   const shown = open ? items : items.slice(0, peek);
@@ -262,17 +298,9 @@ export function KitChipList({ items, title, path, peek = KIT_PEEK }: { items: st
         </span>
       )}
       <div className="flex min-w-0 flex-wrap gap-1">
-        {shown.map((f) => {
-          const k = path ? f.lastIndexOf("/") : -1;
-          return (
-            <Badge key={f} variant="secondary" title={f} className="max-w-full font-mono font-normal">
-              <span className="truncate">
-                {k > 0 && <span className="text-sem-text-muted">{f.slice(0, k + 1)}</span>}
-                {f.slice(k + 1)}
-              </span>
-            </Badge>
-          );
-        })}
+        {shown.map((c) => (
+          <Chip key={chipKey(c)} c={c} path={path} />
+        ))}
         {items.length > peek && (
           <Button variant="outline" size="xs" className="text-sem-text-muted" onClick={() => setOpen((o) => !o)}>
             {open ? "收起" : `+${items.length - peek}`}

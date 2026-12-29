@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { CLIENT_CAPS, LINT_RULES, MAX_VIEW_KPI, MAX_VIEW_OPTIMISTIC, QUERY_VIEW_FEATS, SLOTS, UI_ICONS, UI_KIT, VIEW_FEATS, VIEW_FIELD_TYPES, VIEW_TIME_FMTS, VIEW_TONES, type SlotDef } from "@hx-aioa/protocol";
+import { CLIENT_CAPS, kitBuilt, LINT_RULES, MAX_VIEW_KPI, MAX_VIEW_OPTIMISTIC, QUERY_VIEW_FEATS, SLOTS, UI_ICONS, UI_KIT, VIEW_FEATS, VIEW_FIELD_TYPES, VIEW_TIME_FMTS, VIEW_TONES, type SlotDef } from "@hx-aioa/protocol";
 
 // 由组件目录生成插件界面文档 (#214): docs/api/plugin-ui.md 给人, skill 的 impl/ui.md 给 Agent, 两份同源;
 // pnpm run gen:ui-docs 生成, --check 只核对 (CI 用), 不一致退出码 1。
@@ -11,8 +11,10 @@ const SHOTS_MD = `${SHOTS_DIR}/shots.md`;
 const SHOTS_STAMP = `${SHOTS_DIR}/shots.stamp`;
 const GALLERY = `${SHOTS_DIR}/gallery.json`;
 const SHOTS_URL = "https://github.com/HengXin666/HX-AIOA/blob/main/docs/api/plugin-ui/shots.md";
-// 同 kit-shots.ts: 还没两端实现的件 (planned) 不截, 做齐了再进
-const SHOT_KITS = UI_KIT.filter((k) => k.nodes.length && !k.planned);
+// 同 kit-shots.ts: 还没两端实现的件 (planned / todo) 不截, 做齐了再进
+const SHOT_KITS = UI_KIT.filter((k) => k.nodes.length && kitBuilt(k));
+const END_NAME = { web: "Web", android: "安卓" } as const;
+const todoText = (t: NonNullable<(typeof UI_KIT)[number]["todo"]>) => (Object.entries(t) as [keyof typeof END_NAME, string][]).map(([e, i]) => `${END_NAME[e]}待实现 ${i}`).join(", ");
 
 // 列表行的字段 (ViewRow): 收起时只显示前五项, 其余点开后
 const ROW_FIELDS: [string, string][] = [
@@ -78,7 +80,7 @@ function slotRow(id: string, d: SlotDef): string {
 }
 
 export function render(): string {
-  const kit = UI_KIT.map((k) => `| \`${k.name}\` | ${k.nodes.length ? k.nodes.map((n) => `\`${n}\``).join(" ") : "宿主外框"}${k.planned ? ` (待实现 ${k.planned})` : ""} | ${k.use} | ${k.avoid} |`);
+  const kit = UI_KIT.map((k) => `| \`${k.name}\` | ${k.nodes.length ? k.nodes.map((n) => `\`${n}\``).join(" ") : "宿主外框"}${k.planned ? ` (待实现 ${k.planned})` : k.todo ? ` (${todoText(k.todo)})` : ""} | ${k.use} | ${k.avoid} |`);
   const ex = Object.entries(EXAMPLE).map(([n, code]) => `- \`${n}\`: \`${code}\`。`);
   return [
     "# 插件界面: 组件目录, 插槽与写法",
@@ -138,7 +140,7 @@ export function render(): string {
     "- `sheet` 底部弹层: `ui.sheet(\"选集\", [ui.grid(cells)], { icon, title })`, 页上一个按钮, 点开安卓底部弹出, Web 居中弹窗; 弹层里不能再有 sheet 或 `form.sheet`。",
     "- `chips` 项可为 `{ text, count?, action?, on? }`: 带数可点的筛选标签 (\"悬疑 518\"); 行可带 `cover` 与 `stars`; `actions` 写 `block: true` 时按钮占满一行。",
     `- 动作 \`optimistic\`: 1 到 ${MAX_VIEW_OPTIMISTIC} 个补丁 \`[ui.patch(key, 换上去的节点 或 null)]\`, key 必须是本界面里的节点; 两端点下先套补丁再发请求, 回包 (新界面或 patch) 覆盖, 失败退回原样并 toast (切点 \`ui.pview.optimistic\`)。有它就不写 \`pending\` (lint \`optimistic-pending\`)。`,
-    "- 界面 `cache: false`: 宿主不在本机存这份界面 (含敏感数据的页); 默认两端按 (账号, 插件, 界面, 插槽 ctx) 存上一份 (`viewCacheKey`), 进页先画缓存, 再带 ETag 校对 (没变 304), 没缓存时画骨架 (KitLoading), 安卓下拉 / Web 页头刷新键重取 (切点 `ui.pview.cache`)。骨架与刷新是宿主行为, 不需要插件写字段。",
+    "- 界面 `cache: false`: 宿主不在本机存这份界面 (含敏感数据的页); 默认两端按 (账号, 插件, 界面, 插槽 ctx) 存上一份, 进页先画缓存, 再带 ETag 校对 (没变 304), 没缓存时画骨架 (KitLoading), 安卓下拉 / Web 页头刷新键重取 (切点 `ui.pview.cache`)。骨架与刷新是宿主行为, 不需要插件写字段。",
     `- 旧端降级 (写死, 插件不用管): 客户端在界面, 动作与插槽请求上带 \`?${QUERY_VIEW_FEATS}=\` 列出画得了的能力 (${VIEW_FEATS.map((f) => `\`${f}\``).join(" ")}); 没列的由宿主降级再下发: hero 退成单张海报加小事实与按钮的 section, rating 退成 kv (有 action 时加一排按钮), sheet 退成收起的 section, rail / rows 退成海报墙, aux 并进海报菜单, 带数标签退成 "悬疑 518" 文字, 行 stars 退成一格小事实, cover / block / optimistic 去掉; key 保留。\`expectView\` 同时核对降级后的界面合法 (hero 降级多一层 section, 别放太深)。`,
     "- 样例 `protocol/fixtures/plugin-view/media.json`: `view` 是插件给的, `legacy` 是旧端拿到的。",
     "",

@@ -12,7 +12,14 @@ export type KitEntry = {
   nodes: readonly ViewNodeType[];
   // 已定契约, 两端还没实现 (写明 issue); check:kit 暂不核对两端, 实现后删掉这一项
   planned?: string;
+  // 一端已实现, 另一端还没 (键是没做的端, 值写 issue); check:kit 只核对做了的那端, 两端齐了才进画廊与截图, 做完删掉
+  todo?: Partial<Record<"web" | "android", string>>;
 };
+
+/** 两端都做好了 (画廊样例与截图只收这些)。 */
+export const kitBuilt = (k: KitEntry): boolean => !k.planned && !k.todo;
+/** 这一端做好了 (check:kit 按端核对)。 */
+export const kitBuiltOn = (k: KitEntry, end: "web" | "android"): boolean => !k.planned && !k.todo?.[end];
 
 export const UI_KIT: readonly KitEntry[] = [
   { name: "KitPage", use: "整页: 页头 (标题, 说明, 右上动作) 下面放内容; app.page 插槽的外框", avoid: "页面里自己写大标题和背景", nodes: [] },
@@ -45,13 +52,13 @@ export const UI_KIT: readonly KitEntry[] = [
   { name: "KitAgentCard", use: "一个干活的 Agent 一眼看全 (#612): 左侧色条 (series 取第几号系列色, 同一个对象用 viewSeriesOf(它的 id) 各处同色, 两端同一张 THEME_SERIES), 名字, 状态词 (在做 / 等待 / 空闲 / 已结束, 同一张表 VIEW_CARD_STATE), 新变化, 计划一行 \"第 n 步 标题\" + i/n 与细进度条, 检查点一行, 正在做, 最后错误, 小事实, 收起的原始时间线; 多张排成网格", avoid: "用 section 套 list 拼 Agent 状态; 状态只靠颜色不写字; 时间线常驻展开", nodes: ["cards"] },
   { name: "KitGroup", use: "分组头 (#612): 图标, 组名, 标签, 一条细线, 右侧计数; 下面是这一组的内容, 不套卡片 (如按工作区分组的 Agent 卡片)", avoid: "section (卡片) 里再放卡片; 用大号 text 当组名", nodes: ["group"] },
   { name: "KitRail", use: "时间线 (#612): 一条一行, 时刻, 类别色条, 内容, 右侧补充; 上次查看后的标 \"新\"; 默认露前几条, 其余点 \"还有 n 条\"", avoid: "用 table 或一串 text 当日志", nodes: ["rail"] },
-  { name: "KitChipList", use: "只读的一排小片 (#612): 文件 (目录灰, 文件名在前), 标签; 放不下换行, 超过几个折成 +n", avoid: "拿来筛选 (用 KitChips); 用逗号拼成一句", nodes: ["chips"] },
+  { name: "KitChipList", use: "一排小片 (#612): 文件 (目录灰, 文件名在前), 标签; 放不下换行, 超过几个折成 +n; #2351 起一项可带数与动作 ({text, count, action, on}): 条目标签 \"奇幻 518\" 点了按标签筛选, on 标当前选中", avoid: "页内只换一种视图的单选分段 (用 KitChips / KitSegment); 用逗号拼成一句; 数字拼进 text (写 count)", nodes: ["chips"] },
   { name: "KitAttention", use: "需要你看 (#612): 一条一行, 谁 · 什么事 (语义色圆点), 原文, 多久; 点一行去处理; 没有就整块不画", avoid: "用 banner 一条条堆; 没事时也占一块写 暂无", nodes: ["attention"] },
   { name: "KitDigest", use: "自上次查看以来 (#612): 一条横排, 几个计数 (有数才着色), 来自谁, 右侧 \"全部标为已看\"; 没有变化时一句话", avoid: "拿 stats 一排大数字表达增量; 每张卡各放一个已看按钮", nodes: ["digest"] },
-  { name: "KitPoster", use: "媒体海报墙 (#909): 番剧, 书籍, 游戏, 搜索结果通用; 一张是 2:3 封面 (取不到画占位, 不塌版), 左上角标 (今日更新, 已完结), 标题两行截断, 次行 (评分, 放送日), 底部 \"看到 i/n\" + 细进度条, 点整张执行动作; quick 给了在卡片最下面常显一个全宽快捷按钮 (如看完下一集, #1069); 多张排成网格, 列数随宽度自适应, 窄屏至少 3 列", avoid: "用 image + list 拼海报; 封面里叠文字代替标题; 每张卡放一排按钮 (只许一个 quick); 写死某种媒体的字段", nodes: ["posters"] },
-  { name: "KitHero", use: "条目头 (#2351, Animeko 条目页): 封面压在模糊背景上, 标题, 次行 (年月), 至多 4 行元信息 (\"连载至 37 · 预定全 24 话\"), 标签, 评分 (同 KitRating) 与至多 3 个按钮 (收藏状态 menu); 只放在界面最前", avoid: "用 image + text + kv 拼页头; 一个界面放多个; 放在列表或弹层里", nodes: ["hero"], planned: "#2351 u1 (Web) / u2 (安卓)" },
-  { name: "KitRating", use: "只读评分 (#2351): 大号分数 + 星级 (按 max 折成 5 颗), 评分人数, 排名, 我的评分; 点了执行 action (如打开打分弹层 form.sheet)", avoid: "用 text 写 \"★ 7.7\"; 拿它收用户打分 (用 stars 字段)", nodes: ["rating"], planned: "#2351 u1 (Web) / u2 (安卓)" },
-  { name: "KitSheet", use: "底部弹层 (#2351): 页上一个按钮 (label, icon), 点开安卓从底部弹出, Web 居中弹窗 (KitOverlay), 里面任意节点 (选集的集数格); 关掉回到原滚动位置", avoid: "弹层里再开弹层; 只放一两句话 (直接放出来); 拿它做页面导航 (用 tabs 或 app.page 子页)", nodes: ["sheet"], planned: "#2351 u1 (Web) / u2 (安卓)" },
+  { name: "KitPoster", use: "媒体海报墙 (#909): 番剧, 书籍, 游戏, 搜索结果通用; 一张是 2:3 封面 (取不到画占位, 不塌版), 左上角标 (今日更新, 已完结), 标题两行截断, 次行 (评分, 放送日), 底部 \"看到 i/n\" + 细进度条, 点整张执行动作; quick 给了在卡片最下面常显一个全宽快捷按钮 (如看完下一集, #1069); 多张排成网格, 列数随宽度自适应, 窄屏至少 3 列; #2351 layout rail 一行横滑 (继续观看), rows 左封面右文字一张一行, 右下 aux 次按钮 (如选集) 与 quick 并排 (别的排法 aux 进菜单)", avoid: "用 image + list 拼海报; 封面里叠文字代替标题; 每张卡放一排按钮 (只许 quick, rows 再加一个 aux); 写死某种媒体的字段", nodes: ["posters"] },
+  { name: "KitHero", use: "条目头 (#2351, Animeko 条目页): 封面压在模糊背景上, 标题, 次行 (年月), 至多 4 行元信息 (\"连载至 37 · 预定全 24 话\"), 标签, 评分 (同 KitRating) 与至多 3 个按钮 (收藏状态 menu); 只放在界面最前", avoid: "用 image + text + kv 拼页头; 一个界面放多个; 放在列表或弹层里", nodes: ["hero"], todo: { android: "#2351 u2" } },
+  { name: "KitRating", use: "只读评分 (#2351): 大号分数 + 星级 (按 max 折成 5 颗), 评分人数, 排名, 我的评分; 点了执行 action (如打开打分弹层 form.sheet)", avoid: "用 text 写 \"★ 7.7\"; 拿它收用户打分 (用 stars 字段)", nodes: ["rating"], todo: { android: "#2351 u2" } },
+  { name: "KitSheet", use: "底部弹层 (#2351): 页上一个按钮 (label, icon), 点开安卓从底部弹出, Web 居中弹窗 (KitOverlay, Web 只做电脑宽度), 里面任意节点 (选集的集数格); 关掉回到原滚动位置", avoid: "弹层里再开弹层; 只放一两句话 (直接放出来); 拿它做页面导航 (用 tabs 或 app.page 子页)", nodes: ["sheet"], todo: { android: "#2351 u2" } },
   { name: "KitCellGrid", use: "格子 (#942): 集数, 章节, 签到日; 一格一个短标签 (最多 4 字), 看过高亮 (主色填满), 待写回右上角色点, 未放送变淡, 点一格执行动作; 格子等宽按宽度排满, 手机一排约 6 到 7 格", avoid: "用 actions 一排按钮代替; 用 chips 只显示不能点; 格子里放长文字或图标", nodes: ["grid"] },
   { name: "KitBars", use: "柱状图 (#1259): 每天 / 每周的次数; 一个系列时高亮一格 (默认最后一格, 如今天) 别的变淡, 可带均值虚线; 多个系列 (至多 4 个) 堆叠带图例; 图上一行标题与合计, 图下一行说明; 横轴只标头, 中, 尾", avoid: "用 stats 一排数字或 table 冒充走势; 页面自己拼 svg / recharts / Canvas 画柱; 用柱状图画比例 (用 progress)", nodes: ["bars"] },
   { name: "KitHeat", use: "热力格 (#1196): 每天的次数 (提交, 签到, 打卡); 一天一格, 一周一列周一在上, 按当段最大值分 4 档着色, 高亮一格 (默认最后一格, 如今天); 上方一行标题与合计, 下方一行说明与 少 ▢▢▢▢ 多 图例; 一整年时横向滚到最近", avoid: "用 grid 格子或 table 冒充日历; 页面自己拼 svg / Canvas 画格子; 用热力格画比例或排名 (用 progress / bars)", nodes: ["heat"] },
