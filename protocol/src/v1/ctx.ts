@@ -39,10 +39,11 @@ export type CtxTopicReach = { topics: number[]; stream: boolean };
 export const ctxTopicReachCore = (topic: number): CtxTopicReach => ({ topics: [topic], stream: false });
 // dispatch (#861): 经令牌看见并调度颁发人网关里的云 Agent, 相当于给颁发人加一个队友; 颁发时显式勾选才给
 // register (#877): 经令牌给别的云 Agent 自助接入 (POST /ctx/register, 切点 agent.register.allow), 子令牌拿不到 register 与 dispatch; provision (#1212): 经令牌在颁发人的机器上开通工作区并配齐直授, 项目映射与 GitHub (POST /ctx/workspaces, 切点 agent.workspace.provision), 子令牌拿不到
-export type CtxPerm = "read" | "listen" | "send" | "dispatch" | "register" | "provision";
-export const CTX_PERMS: readonly CtxPerm[] = ["read", "listen", "send", "dispatch", "register", "provision"];
-export const CTX_PERMS_OPT_IN: readonly CtxPerm[] = ["dispatch", "register", "provision"]; // 默认不勾的权限: 接入窗口的初始值去掉它们
-export const CTX_PERMS_ANY_MODE: readonly CtxPerm[] = ["provision"]; // 和在群里怎么干活无关 (#1212): agent.grant.scope 的 core 按产品收窄时保留
+// skills (#2313): 在群层写共享 skill (作用域文件 skills/, 切点 files.write.allow), 还要 send; 子令牌拿不到
+export type CtxPerm = "read" | "listen" | "send" | "dispatch" | "register" | "provision" | "skills";
+export const CTX_PERMS: readonly CtxPerm[] = ["read", "listen", "send", "dispatch", "register", "provision", "skills"];
+export const CTX_PERMS_OPT_IN: readonly CtxPerm[] = ["dispatch", "register", "provision", "skills"]; // 默认不勾的权限: 接入窗口的初始值去掉它们
+export const CTX_PERMS_ANY_MODE: readonly CtxPerm[] = ["provision", "skills"]; // 和在群里怎么干活无关 (#1212): agent.grant.scope 的 core 按产品收窄时保留
 export type CtxTrigger = "mention";
 export const CTX_TRIGGERS: readonly CtxTrigger[] = ["mention"];
 

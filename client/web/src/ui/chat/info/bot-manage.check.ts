@@ -25,7 +25,7 @@ ok(archiveOn({}) && archiveOn({ archive: true }) && !archiveOn({ archive: false 
 ok(feedOn({}) && feedOn({ feed: true }) && !feedOn({ feed: false }), "回复按信息流展示默认开, 只有显式 false 才关");
 
 // 权限编辑 (#882)
-ok(permChoicesOf("cloud-user").map((c) => c.value).join() === "read,listen,send,dispatch,register,provision" && permChoicesOf("local")[0]!.label === "读消息", "可勾的是种类允许集, 带中文名");
+ok(permChoicesOf("cloud-user").map((c) => c.value).join() === "read,listen,send,dispatch,register,provision,skills" && permChoicesOf("local")[0]!.label === "读消息" && permChoicesOf("local").at(-1)!.label === "写共享 skill", "可勾的是种类允许集, 带中文名");
 ok(permsError("local", []) === PERMS_EMPTY, "空的不让存");
 ok(permsError("local", ["send", "read"]) === null, "允许集里的通过");
 ok(permsError("local", ["read", "bogus" as never]) === PERMS_OUT, "越出允许集的拦下");
@@ -51,11 +51,11 @@ console.log(`bot-manage.check: ${n} 项通过`);
   const dev = presetDraft("local", base, "dev");
   ok(dev.perms.join() === "read,listen,send,register,provision" && !dev.root, "套开发者不冲掉已有的 register");
   const root = presetDraft("local", base, "root");
-  ok(root.root && root.perms.join() === "read,listen,send,dispatch,register,provision", "套 root 全勾并标 root");
+  ok(root.root && root.perms.join() === "read,listen,send,dispatch,register,provision,skills", "套 root 全勾并标 root");
   ok(JSON.stringify(permsPatch(root, false)) === JSON.stringify({ root: true }), "root 只发 root");
   const tweak = tweakDraft(root.perms.filter((p) => p !== "dispatch"));
-  ok(!tweak.root && tweak.perms.length === 5, "微调退出 root, 已勾的保留");
-  ok(JSON.stringify(permsPatch(tweak, true)) === JSON.stringify({ root: false, perms: ["read", "listen", "send", "register", "provision"] }), "从 root 退出时连同微调发");
+  ok(!tweak.root && tweak.perms.length === 6, "微调退出 root, 已勾的保留");
+  ok(JSON.stringify(permsPatch(tweak, true)) === JSON.stringify({ root: false, perms: ["read", "listen", "send", "register", "provision", "skills"] }), "从 root 退出时连同微调发");
   ok(JSON.stringify(permsPatch(dev, false)) === JSON.stringify({ perms: dev.perms }), "非 root 只发 perms");
   ok(PERM_PRESET_CHOICES.map((c) => c.label).join() === "root,管理员,开发者", "三个预设按钮");
 }

@@ -20,8 +20,8 @@ enum class CloudMode(val wire: String, val tab: String) {
  * workspace: 能经映射接工作区 (同协议 AGENT_KIND_CAPS, #1144): 页面与接入表读这些字段, 不按种类名写分支。
  */
 enum class AgentKind(val wire: String, val family: AgentFamily, val mode: CloudMode?, val line: String, val token: Boolean, val perms: List<String>, val workspace: Boolean) {
-    LOCAL("local", AgentFamily.LOCAL, null, "被 @ 时干活, 用你电脑上的命令行", true, listOf("read", "listen", "send", "dispatch", "register", "provision"), false),
-    CLOUD_USER("cloud-user", AgentFamily.CLOUD, CloudMode.USER, "被 @ 才干活, 范围内的群都能用", true, listOf("read", "listen", "send", "dispatch", "register", "provision"), true),
+    LOCAL("local", AgentFamily.LOCAL, null, "被 @ 时干活, 用你电脑上的命令行", true, listOf("read", "listen", "send", "dispatch", "register", "provision", "skills"), false),
+    CLOUD_USER("cloud-user", AgentFamily.CLOUD, CloudMode.USER, "被 @ 才干活, 范围内的群都能用", true, listOf("read", "listen", "send", "dispatch", "register", "provision", "skills"), true),
     CLOUD_POLL("cloud-poll", AgentFamily.CLOUD, CloudMode.POLL, "长期定时看群, 自己接活处理", false, listOf("read", "send"), false);
 
     /** 拿群密钥 (定时巡群, 同协议 keyKind): 接入走 /chat/agents, 有推送 / 全量两种接法, 接入后有任务框。 */
@@ -327,8 +327,8 @@ class HarkAgentAdapter : AgentAdapter() {
         private const val ID_PREFIX = "hark_"
         private val IP_REFUSED = Regex("hark_forbidden|Hark API error 403|Hark 拒绝了请求", RegexOption.IGNORE_CASE)
         private val READ_ONLY = listOf("read")
-        // 同协议 CTX_PERMS_ANY_MODE: 与在群里怎么干活无关, 按产品收窄时保留 (#1212)
-        private val ANY_MODE = listOf("provision")
+        // 同协议 CTX_PERMS_ANY_MODE: 与在群里怎么干活无关, 按产品收窄时保留 (#1212, skills #2313)
+        private val ANY_MODE = listOf("provision", "skills")
         private val DROP = setOf("perms", "mention")
     }
 }

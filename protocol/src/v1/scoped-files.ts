@@ -2,6 +2,7 @@ import { fnv32 } from "./agent-face";
 import { API_V1 } from "./constants";
 import type { InheritLevel } from "./inherit";
 import type { RoomRole } from "./room";
+import type { CtxPerm } from "./ctx";
 
 // 作用域文件 (#2263, 接 共享上下文 #2127 #2172 #2191): 跟着 域 / 项目 / 群 / 工作区 走的一棵文件树, 放 Agent 之间交接要用的东西:
 // skill, 记忆, wiki 文档, 约束规章 (原 共享上下文/SKILL.md 就是 context/SKILL.md 这一个文件)。替代 "群文件" 页: 聊天附件另列。
@@ -85,9 +86,10 @@ export const PATH_CTX_SPACE = `${API_V1}/ctx/space`;
 export const PATH_CTX_SPACE_RAW = `${API_V1}/ctx/space/raw`;
 export const PATH_CTX_SPACE_HISTORY = `${API_V1}/ctx/space/history`;
 
-// 切点: 谁能写哪层的哪个路径 (core: 群层成员可写, 外接令牌可写本群 memory/ wiki/, 域 / 项目层只有主人; context/ 沿用 context.write.allow 的判断)
+// 切点: 谁能写哪层的哪个路径 (core: 群层成员可写, 外接令牌可写本群 memory/ wiki/, 有 skills 权限再可写 skills/ (#2313), 域 / 项目层只有主人; context/ 沿用 context.write.allow 的判断)
+// perms: 外接令牌的权限 (via 为 ctx 时有), 账号门没有
 export const POINT_FILES_WRITE_ALLOW = "files.write.allow";
-export type FilesWriteAllowIn = { room: string; level: FileLevel; scope: string; path: string; kind: FileKind; actor: FileUser; role: RoomRole | null; owner: boolean; via: "user" | "ctx" };
+export type FilesWriteAllowIn = { room: string; level: FileLevel; scope: string; path: string; kind: FileKind; actor: FileUser; role: RoomRole | null; owner: boolean; via: "user" | "ctx"; perms?: CtxPerm[] };
 export type FilesWriteAllowOut = { allow: boolean; reason?: string };
 // 界面: 沿用群信息 "群文件" 的切点 ui.chat.info.files (files.ts), 页面改成作用域文件为主, 聊天附件作一个分栏
 

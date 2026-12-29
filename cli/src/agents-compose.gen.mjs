@@ -3,7 +3,7 @@
 var API_V1 = "/api/v1";
 
 // protocol/src/v1/ctx.ts
-var CTX_PERMS_ANY_MODE = ["provision"];
+var CTX_PERMS_ANY_MODE = ["provision", "skills"];
 var CTX_AGENT_MODE_LABEL = { readonly: "只读", bridge: "桥接", readwrite: "读写" };
 var PATH_CTX = `${API_V1}/ctx`;
 var PATH_CTX_ME = `${PATH_CTX}/me`;
@@ -49,6 +49,7 @@ var MENTION_REASON = {
   denied: "它只收接入它的人的 @, 请对方放开谁能 @ 它",
   missed: "它读不到本群或被过滤, 请接入它的人放开后再 @",
   topic: "它只在接入它的那个议题里干活, 去议题里 @ 它",
+  depth: "机器人之间接力 @ 太深, 不再触发; 请人 @ 它, 或带 --cause 指向触发你的那条再 @",
   waiting: "它现在没在听, 上线后会收到",
   forwarding: "正在经网关转给它",
   forwarded: "已经网关以接入它的人的身份转给它, 回复会发回本群",
@@ -187,8 +188,8 @@ var BaseAgentAdapter = class {
 // protocol/src/v1/agent-kinds.ts
 var AGENT_FAMILY_LABEL = { local: "本地 Agent", cloud: "云 Agent" };
 var AGENT_KINDS = {
-  local: { family: "local", label: AGENT_FAMILY_LABEL.local, line: "被 @ 时干活, 用你电脑上的命令行", credential: "token", perms: ["read", "listen", "send", "dispatch", "register", "provision"] },
-  "cloud-user": { family: "cloud", mode: "user", label: AGENT_FAMILY_LABEL.cloud, line: "被 @ 才干活, 范围内的群都能用", credential: "token", perms: ["read", "listen", "send", "dispatch", "register", "provision"] },
+  local: { family: "local", label: AGENT_FAMILY_LABEL.local, line: "被 @ 时干活, 用你电脑上的命令行", credential: "token", perms: ["read", "listen", "send", "dispatch", "register", "provision", "skills"] },
+  "cloud-user": { family: "cloud", mode: "user", label: AGENT_FAMILY_LABEL.cloud, line: "被 @ 才干活, 范围内的群都能用", credential: "token", perms: ["read", "listen", "send", "dispatch", "register", "provision", "skills"] },
   "cloud-poll": { family: "cloud", mode: "poll", label: AGENT_FAMILY_LABEL.cloud, line: "长期定时看群, 自己接活处理", credential: "key", perms: ["read", "send"] }
 };
 var CTX_TOGGLE_SUB = `关掉后${AGENT_FAMILY_LABEL.local} 与用户触发的${AGENT_FAMILY_LABEL.cloud} 都看不到也发不了这个群; 定时巡群不受影响`;
