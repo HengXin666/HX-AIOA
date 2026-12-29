@@ -135,6 +135,14 @@
 
 `GET /api/v1/plugin-asset/{id}/{version}/{sha256}/{文件名}` (主人, 子号): 只给索引里登记了的图, 版本与 sha256 都要对上 (否则 404); 拉到后核对 sha256, 不对或认不出是图片回 502 且不缓存。私有源用主人令牌读, 子号只能拿到主人已放行的私有插件的图。命中走边缘缓存 (`caches.default`, 键是内部地址, 鉴权后才查), 不写 DO; 响应 `private, max-age=31536000, immutable`, `nosniff`, `sandbox` CSP。版本 + sha256 决定地址, 新版本自然换图。
 
+### 头像包 `avatarPacks` (#2123 P4)
+
+清单顶层 (不放 `provides`, 那里只收服务接口版本), 最多 4 包: `[{ "id": "cats", "name": "猫猫", "for"?: "any" | "agent" | "gateway", "items": ["assets/cat-1.webp", ...] }]`。`id` 小写字母数字和 -, `name` ≤12 字, `items` 1 到 64 张 `assets/` 下的图, 按图标规格查 (方形 PNG / WebP, ≤64KB), 也算进索引 `assets` 的 sha256。
+
+- 插件启用后切点 `avatar.packs` 多出包 `<插件 id>/<包 id>` (`source: "plugin"`), 每张的图 id 是 `pa~<插件 id>~<文件名>` (`pluginAvatarId`); 两端照旧 `GET /api/v1/avatars/{id}` 取图, 服务端认出前缀后只给已启用插件索引里登记了的图, 经上面的图片代理拉取核对。
+- 停用插件后包消失, 选了它的对象按协议 `resolveAvatar` 回到该类默认包。
+- 样例: `plugins/hengxin666.avatars` (无 Agent 无服务端, 8 张猫猫)。主人在 我的 → 插件市场 启用它, 设置 → 头像 的包列表多出 "猫猫" (标 插件), 换头像弹层里能选; 停用后用它的对象回到默认。
+
 ### 列表与详情
 
 - `GET /plugins` 每项多带 `category`, `tags` (以清单为准), `iconUrl` (图标的代理地址, 没有就不给), `facets`。列表不带截图。

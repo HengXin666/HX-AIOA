@@ -13,7 +13,7 @@ export const AOP_POINTS_AVATAR = {
     core: "core:avatar-resolve (server/src/avatar/points.ts resolveShown, 协议 avatar.ts resolveAvatar; 落到默认包且认得品牌时给空, 两端画品牌)",
     issue: "#2123",
   },
-  // 有哪些头像包: 内置 (协议 BUILTIN_PACKS) + 主人传的用户包 (avatar_pack 表) + 插件清单 provides.avatarPacks; 插件可再加包或藏包
+  // 有哪些头像包: 内置 (协议 BUILTIN_PACKS) + 主人传的用户包 (avatar_pack 表) + 插件清单顶层 avatarPacks (#2123 P4); 插件可再加包或藏包
   "avatar.packs": {
     run: "server",
     sync: false,

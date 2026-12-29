@@ -2098,6 +2098,90 @@
           ]
         }
       }
+    },
+    {
+      "id": "hengxin666.avatars",
+      "name": "猫猫头像包",
+      "summary": "样例插件: 启用后 设置 → 头像 多一个 8 张猫猫的头像包, 接入 Agent 与云网关账号都能选; 停用后用它的对象回到默认。",
+      "version": "1.0.0",
+      "icon": "cat",
+      "author": "HengXin666",
+      "tags": [
+        "头像",
+        "样例"
+      ],
+      "category": [
+        "外观"
+      ],
+      "clients": [
+        "*"
+      ],
+      "engines": {
+        "aioa": "^2"
+      },
+      "tenancy": {
+        "audience": "all",
+        "data": "own"
+      },
+      "assets": {
+        "assets/cat-1.webp": "8a6504f54dc8c7fd4c319ef5246cdcedbca97d841e378a9bc37731835f5c524d",
+        "assets/cat-2.webp": "335e405a2dbc85bf5e14db2658d29507075288bf87d3a1760bb17fab7c16204b",
+        "assets/cat-3.webp": "1e7676fe4a79c7bce1cbf1a89f529d8d0f2e5ebc97c90f2a58466571121e38ec",
+        "assets/cat-4.webp": "c3fc5df0f65e8bf50048e32b9e36da5a29cbd19dd2fd8d6c2a06f8f7bebb132d",
+        "assets/cat-5.webp": "7ab0d746317aeef0b907dfaee4eafc88d5ed482a2d4c6c1b701e5427907761fb",
+        "assets/cat-6.webp": "7740f5b168ad91996fdd6bde2cba9d589adc87c573606948da7a37cdda3fb3f0",
+        "assets/cat-7.webp": "933f2757ac3f6731befa37ff1b144f318cee623282899afea01293b54fa247b0",
+        "assets/cat-8.webp": "a3f36387564f9213f0652cc51a69c9468ecdb077e3d1a921589ed7f63597c331"
+      },
+      "manifest": {
+        "id": "hengxin666.avatars",
+        "name": "猫猫头像包",
+        "summary": "样例插件: 启用后 设置 → 头像 多一个 8 张猫猫的头像包, 接入 Agent 与云网关账号都能选; 停用后用它的对象回到默认。",
+        "version": "1.0.0",
+        "icon": "cat",
+        "iconImage": "assets/cat-1.webp",
+        "category": [
+          "外观"
+        ],
+        "tags": [
+          "头像",
+          "样例"
+        ],
+        "author": "HengXin666",
+        "readme": "README.md",
+        "prompt": "prompt.md",
+        "group": {
+          "title": "猫猫头像包"
+        },
+        "api": "2",
+        "tenancy": {
+          "audience": "all",
+          "data": "own"
+        },
+        "engines": {
+          "aioa": "^2"
+        },
+        "clients": [
+          "*"
+        ],
+        "avatarPacks": [
+          {
+            "id": "cats",
+            "name": "猫猫",
+            "for": "any",
+            "items": [
+              "assets/cat-1.webp",
+              "assets/cat-2.webp",
+              "assets/cat-3.webp",
+              "assets/cat-4.webp",
+              "assets/cat-5.webp",
+              "assets/cat-6.webp",
+              "assets/cat-7.webp",
+              "assets/cat-8.webp"
+            ]
+          }
+        ]
+      }
     }
   ]
 }

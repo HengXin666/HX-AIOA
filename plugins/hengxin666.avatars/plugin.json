@@ -1,0 +1,49 @@
+{
+  "id": "hengxin666.avatars",
+  "name": "猫猫头像包",
+  "summary": "样例插件: 启用后 设置 → 头像 多一个 8 张猫猫的头像包, 接入 Agent 与云网关账号都能选; 停用后用它的对象回到默认。",
+  "version": "1.0.0",
+  "icon": "cat",
+  "iconImage": "assets/cat-1.webp",
+  "category": [
+    "外观"
+  ],
+  "tags": [
+    "头像",
+    "样例"
+  ],
+  "author": "HengXin666",
+  "readme": "README.md",
+  "prompt": "prompt.md",
+  "group": {
+    "title": "猫猫头像包"
+  },
+  "api": "2",
+  "tenancy": {
+    "audience": "all",
+    "data": "own"
+  },
+  "engines": {
+    "aioa": "^2"
+  },
+  "clients": [
+    "*"
+  ],
+  "avatarPacks": [
+    {
+      "id": "cats",
+      "name": "猫猫",
+      "for": "any",
+      "items": [
+        "assets/cat-1.webp",
+        "assets/cat-2.webp",
+        "assets/cat-3.webp",
+        "assets/cat-4.webp",
+        "assets/cat-5.webp",
+        "assets/cat-6.webp",
+        "assets/cat-7.webp",
+        "assets/cat-8.webp"
+      ]
+    }
+  ]
+}

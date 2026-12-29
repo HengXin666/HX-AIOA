@@ -31,10 +31,20 @@ export function parseRef(v: unknown): AvatarRef | null {
 }
 
 // ---- 头像包 ----
-// builtin 随协议发布 (只读, 记死 hashSpan: 以后加图只能手选, 不进哈希范围, 没设头像的对象一张不变); user 主人传的 (avatar_pack 表); plugin 插件清单 provides.avatarPacks
+// builtin 随协议发布 (只读, 记死 hashSpan: 以后加图只能手选, 不进哈希范围, 没设头像的对象一张不变); user 主人传的 (avatar_pack 表); plugin 插件清单顶层 avatarPacks (plugin-show.ts PluginAvatarPack)
 export type AvatarPackSource = "builtin" | "user" | "plugin";
 export type AvatarPackFor = "any" | "agent" | "gateway";
 export type AvatarPack = { id: string; name: string; source: AvatarPackSource; for: AvatarPackFor; items: string[]; hashSpan?: number; at?: number; plugin?: string };
+
+// 插件包的图 id (#2123 P4): pa~<插件 id>~<assets/ 下的文件名>; 两端照旧 GET /avatars/{id}, 服务端认出前缀走插件图代理
+export const PLUGIN_AVATAR_PREFIX = "pa~";
+const PLUGIN_AVATAR_RE = /^pa~([a-z0-9][\w.-]{0,79})~([\w-][\w.-]{0,63}\.(?:png|webp))$/;
+export const pluginAvatarId = (plugin: string, path: string): string => `${PLUGIN_AVATAR_PREFIX}${plugin}~${path.replace(/^assets\//, "")}`;
+/** 插件包图 id -> 插件与 assets/ 路径; 不是这种 id 给 null。 */
+export function parsePluginAvatarId(id: string): { plugin: string; path: string } | null {
+  const m = PLUGIN_AVATAR_RE.exec(id);
+  return m && !id.includes("..") ? { plugin: m[1]!, path: `assets/${m[2]}` } : null;
+}
 
 const nn = (i: number) => String(i + 1).padStart(2, "0");
 export const ANIME_PACK = "builtin.anime";
