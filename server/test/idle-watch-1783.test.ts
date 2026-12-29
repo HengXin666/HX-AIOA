@@ -57,7 +57,7 @@ test("#1783 看板进行中但负责人空闲: @ 派活方, 在它所在的群",
   assert.deepEqual(r.items.map((i) => [i.kind, i.room, i.to]), [["board", "r9", ["ctx:pm"]]]);
 });
 
-test("#1783 去重: 3 小时内同一键不再送, 原因变了算新键; 过期记录删掉", () => {
+test("#1783 去重: 保底间隔内同一键不再送, 原因变了算新键; 过期记录删掉", () => {
   const it = (key: string) => ({ key, kind: "idle" as const, room: "r1", to: ["ctx:pm"], text: key });
   const a = idleDue([it("x"), it("y")], { x: NOW - 60_000, old: NOW - IDLE_REPEAT_MS }, NOW);
   assert.deepEqual([a.due.map((i) => i.key), Object.keys(a.sent).sort()], [["y"], ["x", "y"]]);
