@@ -1,3 +1,4 @@
+import { faceShown } from "../../core/avatar-state-model";
 import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, MENTION_AGENT_PREFIX, POINT_AVATAR_LONG, kindTitle, senderLook } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
@@ -114,7 +115,7 @@ export function SenderAvatar({ m, mine, name, size }: { m: Message; mine: boolea
     ) : uid ? (
       <PersonAvatar uid={uid} name={name} size={px} />
     ) : (
-      <KitAvatar face={lookFace(sourceLook(m))} name={name} size={px} />
+      <KitAvatar face={lookFace(sourceLook(m), undefined, faceShown(faces.sender(m.source.id)))} name={name} size={px} />
     );
   const agentSettings = () => who.agentKey && agentBus.emit({ channel: ch, keyId: who.agentKey });
   // 点头像直接进设置 (#1252): 定时巡群只有主人管 (同群资料 canManageAgents)

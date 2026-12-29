@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RAW_SEGMENT, navHref, runsMerge, type CloudAccount, type CloudAccountList, type CloudRegistryGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RAW_SEGMENT, acctHolder, navHref, runsMerge, type AvatarHolder, type CloudAccount, type CloudAccountList, type CloudRegistryGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Plus, RefreshCw, Settings2 } from "lucide-react";
@@ -13,6 +13,7 @@ import { spaceIcon } from "../../core/spaces";
 import { PageHeader, TwoPane } from "../kit/Panes";
 import { NavIcon } from "../shell/NavIcon";
 import { AccountInfo } from "./AccountInfo";
+import { AvatarPickDialog } from "../people/AvatarPickDialog";
 import { type AccountActions, AccountList, type Live, newGroupParent, RunList, sidebarOrder } from "./AccountList";
 import { KitNameDialog, KitOverlay } from "../kit";
 import { CA_HIDDEN_STATUS, CA_LABEL_MAX, CA_RUNS_POLL_MS, STORAGE_CA_ACCOUNT, STORAGE_CA_GATEWAY, TXT_CA_ADD, TXT_CA_EMPTY, TXT_CA_MANAGE, TXT_CA_NEW_GROUP, TXT_CA_PICK } from "./constants";
@@ -70,6 +71,8 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const [proxyRev, setProxyRev] = useState(0);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  // 换头像窗口开着的账号 (#2123): acct:<网关>/<账号>
+  const [facing, setFacing] = useState<AvatarHolder | null>(null);
   const [live, setLive] = useState<Record<string, Live>>({});
   const prevRuns = useRef<CloudRun[]>([]);
   const liveSig = useRef("");
@@ -250,6 +253,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     open: (a) => pick(a.id),
     refreshQuota: (a) => (loadQuota(a.id), kitToast.success(`正在刷新 ${a.name || a.email} 的额度`)),
     rotateIp: (a) => void rotateIp(a),
+    face: (a) => setFacing(acctHolder(gw, a.id)),
     collapse: (g, collapsed) => void ca.caCollapseGroup(gw, g.id, collapsed).catch(() => undefined),
     rename: (a) => setRenaming(`a:${a.id}`),
     move: (a, groupId) => void write(ca.caPatchAccount(gw, a.id, { groupId })).catch(() => undefined),
@@ -335,6 +339,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         onRotate={() => rotateIp(account)}
         runs={runs}
         onOpenRun={openRun}
+        onFace={() => setFacing(acctHolder(gw, account.id))}
       />
     </CaBoundary>
   );
@@ -412,6 +417,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
           {infoPane}
         </KitOverlay>
       )}
+      <AvatarPickDialog holder={facing} name={list?.accounts.find((a) => facing === acctHolder(gw, a.id))?.name} onClose={() => setFacing(null)} />
       <KitNameDialog open={ask?.kind === "group"} title={TXT_CA_NEW_GROUP} description={ask?.kind === "group" ? groupAskNote(ask, list?.groups ?? []) : undefined} maxLength={CA_LABEL_MAX} onSubmit={(v) => write(ca.caAddGroupWith(gw, v, ask?.kind === "group" ? ask.account?.id : undefined, ask?.kind === "group" ? ask.parent?.id : undefined))} onClose={() => setAsk(null)} />
       {ask?.kind === "drop" && (
         <KitConfirm

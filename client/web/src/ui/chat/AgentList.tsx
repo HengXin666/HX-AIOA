@@ -21,7 +21,7 @@ import { canManageAgents, type InfoWho } from "./info/model";
 import { keepWords } from "./Mentions";
 import { AgentChat } from "./MentionDelivery";
 import { useRailQuota } from "./RailQuota";
-import { SenderEditDialog } from "./SenderEdit";
+import { SenderFaceDialog } from "./SenderEdit";
 
 // Agent 行菜单的动词 (#773), 右栏与子页同一份
 const RAIL_TALK = "和它对话";
@@ -111,7 +111,7 @@ export function useAgentMenu() {
       {talking && <AgentChat channel={talking.channel} bot={talking.bot} poll={talking.poll} name={talking.name} onClose={() => setTalking(null)} />}
       {managing && <BotManage channel={managing.channel} bot={managing.bot} onClose={() => setManaging(null)} onReplace={() => setReplacing(managing)} />}
       {replacing && <AgentReplace channel={replacing.channel} bot={replacing.bot} onClose={() => setReplacing(null)} />}
-      <SenderEditDialog sid={facing} onClose={() => setFacing(null)} />
+      <SenderFaceDialog sid={facing} onClose={() => setFacing(null)} />
     </>
   );
   return { items, talk, node };
