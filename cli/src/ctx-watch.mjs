@@ -3,6 +3,7 @@
 // { cursor, room, roomTitle, topicId?, seq, from, fromName, text, mentionsMe, kind, ts, bot? }, 游标是全局消息 seq;
 // WS 先给 ctx_stream_hello { cursor, heartbeatS }, 之后都是 ctx_stream 批; 过滤原样交给服务端, 本地只按游标去重
 // 操作状态 (#1053) 是另一种帧 ctx_op { event }: 桥接派活的 forwarded / switching / delivered / done / failed, 没有游标, 只走 WS, text 是服务端写好的一行
+// 回合段 (#2350) 是帧 ctx_turn { event }: 桥接回合卡每接上一段推一帧 (turn 回合, n 段号), 长轮询带 turn=<上批 turnAt> 时批里带 turns; 按 (turn, n) 去重, 不推游标
 import { spawn } from "node:child_process";
 import { ApiError, call, headers, longPollTimeout } from "./http.mjs";
 import { backoffMs } from "./retry.mjs";
@@ -18,6 +19,10 @@ const FRAME_OP = "ctx_op";
 const FRAME_SNAP = "ctx_op_snap";
 // 直连 ask 回复到 (#1169): { event: { messageId, gateway, status } }, 只有给了 onAsk 的才用
 const FRAME_ASK = "ctx_ask";
+const FRAME_TURN = "ctx_turn";
+// 去重记最近这么多段
+const TURN_KEEP = 2000;
+const TURN_KIND = "turn_seg";
 // 协议 CTX_STREAM_MAX_WAIT_S; --poll 不给 --wait 时也挂满它 (#2003, 协议默认同值)
 const MAX_WAIT_S = 55;
 // ctx watch 回落到 CF WS 后隔多久看一次副本能不能用 (#1922), 能用就按游标换回
@@ -78,7 +83,7 @@ function wsUrl(p, st, filters) {
 }
 
 /** WS 收流 (连接, 心跳, 退避重连在共用连接层): 返回 "stop" 或 "fallback" (连不上); 令牌吊销抛错; on 的回调抛错原样抛出。why: 读副本答不了改开 WS 的原因 (#21337), caller: 谁在等 (#1837), 都带给 CF 计量。 */
-export async function viaWs(p, st, filters, { onHello, onBatch, onOp, onSnap, onAsk, why, caller }, signal) {
+export async function viaWs(p, st, filters, { onHello, onBatch, onOp, onSnap, onAsk, onTurn, why, caller }, signal) {
   const onFrame = (f, ctl) => {
     if (f?.t === FRAME_HELLO) {
       ctl.beat(f.heartbeatS);
@@ -88,6 +93,7 @@ export async function viaWs(p, st, filters, { onHello, onBatch, onOp, onSnap, on
     if (f?.t === FRAME_OP) return onOp?.(f.event);
     if (f?.t === FRAME_SNAP) return onSnap?.(f);
     if (f?.t === FRAME_ASK) return onAsk?.(f.event);
+    if (f?.t === FRAME_TURN) return onTurn?.(f.event);
   };
   const r = await link({
     url: () => wsUrl(p, st, filters),
@@ -115,7 +121,7 @@ function pollStream(p, v, st, filters, onBatch, signal, io, { until = Infinity, 
     signal,
     step: async () => {
       if (Date.now() >= until) return { done: WS_AGAIN };
-      const r = await io.get(p, { ...v, json: true }, "/stream", { ...filters, cursor: st.cursor, wait }, more);
+      const r = await io.get(p, { ...v, json: true }, "/stream", { ...filters, cursor: st.cursor, wait, ...(st.turnAt !== undefined ? { turn: st.turnAt } : {}) }, more);
       if (!signal.aborted) await onBatch(r.body ?? {});
     },
     onError: (e, fails) => {
@@ -254,7 +260,8 @@ function runExec(cmd, ev, line) {
  */
 export async function streamWatch(p, v, io) {
   io.ready(p);
-  const st = { cursor: startCursor(v, io.saved()) };
+  // turnAt (#2350): 长轮询要回合段, 从环里还在的最早的起 (重复的按段号去重)
+  const st = { cursor: startCursor(v, io.saved()), turnAt: 0 };
   const filters = filterParams(v);
   const ctl = new AbortController();
   let exit = EXIT_STOP;
@@ -284,11 +291,26 @@ export async function streamWatch(p, v, io) {
     } else process.stdout.write(line);
     advance(ev.cursor);
   };
-  const onBatch = async ({ events = [], cursor, gap }) => {
+  // 回合段 (#2350): 一行 NDJSON (kind=turn_seg), stderr 打 "#seq 名字 第 n 段: 正文"; 同号的重推丢掉, --exec 失败也不停
+  const segs = new Set();
+  const onTurn = async (s) => {
+    const key = `${s?.turn}|${s?.n}`;
+    if (!s?.turn || !Number.isInteger(s.n) || segs.has(key)) return;
+    if (segs.size >= TURN_KEEP) segs.delete(segs.values().next().value);
+    segs.add(key);
+    note(`#${s.seq} ${s.fromName ?? ""} 第 ${s.n} 段: ${String(s.text ?? "").replace(/\s+/g, " ").slice(0, 120)}`);
+    const line = `${JSON.stringify({ ...s, kind: TURN_KIND })}\n`;
+    if (!v.exec) return void process.stdout.write(line);
+    const code = await runExec(v.exec, { ...s, kind: TURN_KIND }, line);
+    if (code !== 0) note(`命令退出码 ${code} (回合段 #${s.seq} 第 ${s.n} 段, 不重收)`);
+  };
+  const onBatch = async ({ events = [], cursor, gap, turns, turnAt }) => {
     if (gap) note(`游标 ${gap.from} 到 ${gap.to} 之间积压太多没补发, 可能漏了消息; 需要时用 hxaioa ctx read 按群补看`);
     for (const [i, ev] of events.entries()) await emit(ev, i === 0 ? gap : undefined);
     // 批的游标是扫到的最后一条 (过滤掉的也算扫过), 全部交出后跟上它
     advance(cursor);
+    for (const s of Array.isArray(turns) ? turns : []) await onTurn(s);
+    if (Number.isInteger(turnAt)) st.turnAt = turnAt;
   };
   // 第一次从现在开始时记下服务端给的起点, 进程重启也不漏这之后的
   const onHello = (h) => st.cursor === undefined && advance(h.cursor);
@@ -311,7 +333,7 @@ export async function streamWatch(p, v, io) {
       while (!how && !ctl.signal.aborted) {
         const why = (await p.relay?.usable()) ? await relayWait(p, st, filters, onBatch, onOp, ctl.signal, left) : undefined;
         if (ctl.signal.aborted) break;
-        how = await wsUntilRelay(p, st, filters, { onHello, onBatch, onOp, why, caller: "watch" }, ctl.signal);
+        how = await wsUntilRelay(p, st, filters, { onHello, onBatch, onOp, onTurn, why, caller: "watch" }, ctl.signal);
       }
       if (how !== "fallback" || ctl.signal.aborted) break;
       // 显式 --poll 一直长轮询; WS 连不上回落的每 WS_RETRY_MS 回去试一次 WS (#2130)

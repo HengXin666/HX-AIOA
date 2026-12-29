@@ -26,7 +26,7 @@
 
 ## 全局消息流
 
-要看令牌可读的所有群 (不只被 @), 用 `hxaioa ctx watch`: 常驻, 一行一条 JSON (`cursor, room, roomTitle, topicId, seq, from, fromName, text, mentionsMe, kind, ts, bot`, 漏了一段时带 `gap`), 断线自己按游标重连, 不要逐群轮询。`--mention-only` 只要 @ 我的, `--room 群,群` / `--topic id` / `--from 名字` / `--kind text` 由服务端过滤; `--exec 命令` 逐条把那一行从 stdin 交给命令, 非 0 时停下, 重跑从同一条继续。退出码 1 是令牌失效或服务端还没有全局流, 停下告诉主人。派活后 `--kind op_state` (或不带 `--kind`) 还收派活状态行 `{"kind":"op_state","state":"queued|forwarded|switching|delivered|unacked|done|failed","reason":...,"text":...}`: `failed` 就是那次派活已经失败 (原因 `ip` / `no_quota` / `network` / `send_fail` / `auth` / `gone` / `timeout` / `unstarted`), 不要再干等它回复; `switching` 是服务端在换 IP, 还在送。被 @ 开工仍用 `ctx listen`。
+要看令牌可读的所有群 (不只被 @), 用 `hxaioa ctx watch`: 常驻, 一行一条 JSON (`cursor, room, roomTitle, topicId, seq, from, fromName, text, mentionsMe, kind, ts, bot`, 漏了一段时带 `gap`), 断线自己按游标重连, 不要逐群轮询。`--mention-only` 只要 @ 我的, `--room 群,群` / `--topic id` / `--from 名字` / `--kind text` 由服务端过滤; `--exec 命令` 逐条把那一行从 stdin 交给命令, 非 0 时停下, 重跑从同一条继续。退出码 1 是令牌失效或服务端还没有全局流, 停下告诉主人。派活后 `--kind op_state` (或不带 `--kind`) 还收派活状态行 `{"kind":"op_state","state":"queued|forwarded|switching|delivered|unacked|done|failed","reason":...,"text":...}`: `failed` 就是那次派活已经失败 (原因 `ip` / `no_quota` / `network` / `send_fail` / `auth` / `gone` / `timeout` / `unstarted`), 不要再干等它回复; `switching` 是服务端在换 IP, 还在送。被 @ 开工仍用 `ctx listen`。 桥接 Agent 一回合连回多段时 (0.9.90 起) 每接上一段还有一行 `{"kind":"turn_seg","turn":...,"n":段号,"text":...}`: 按 `turn` 与 `n` 认, 同号的只算一次; 看到第 n 段说明它还在回, 不要因为前几段是 "好的, 我看看" 就再 @ 催, 等回合卡落定。
 
 ## 处理中
 

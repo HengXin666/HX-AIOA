@@ -272,7 +272,7 @@ export class CtxService {
 
   /** 网关回调: replyTo 对上一次桥接转发就经切点 agent.mention.reply 发回原群, 返回 true (不再归档); 对不上返回 false。回调只说明第一条回复写完 (#681), 成功时进盯梢 (watching), 回合卡 (#687) 以首段的部件开张, 工作中继续到 bridgeEnd; ok 为假时 err 是出错原因。 */
   // opt (#1055): acked 是网关 run.started 已推过 delivered, 首条回复不再推; fail 是 run.failed 经切点算好的原因; hold (#22729) 是调用方这一请求里接着就 bridgeEnd, 盯梢只记内存
-  async bridged(gateway: string, mid: string, parts: MsgCardPart[], ok: boolean, err = "", opt: { acked?: boolean; fail?: OpExtra; hold?: boolean } = {}): Promise<boolean> {
+  async bridged(gateway: string, mid: string, parts: MsgCardPart[], ok: boolean, err = "", opt: { acked?: boolean; fail?: OpExtra; hold?: boolean; ids?: string[] } = {}): Promise<boolean> {
     const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     if (!b || !g) return false;
     // 令牌已结束: 不再以它的身份发, 回合直接落定
@@ -289,7 +289,7 @@ export class CtxService {
     if (!ok || !opt.acked) this.stream.op(opOf(g, b, ok ? "delivered" : "failed", ok ? { via: "reply" } : (opt.fail ?? opFail(err))));
     try {
       // 首段没发出去就不盯 (免得群里只见后续不见开头)
-      const lost = !(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok, step: { op: "append", parts }, ...(ok ? {} : { text: err }) })).posted && ok;
+      const lost = !(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok, step: { op: "append", parts, ...(opt.ids?.length ? { ids: opt.ids } : {}) }, ...(ok ? {} : { text: err }) })).posted && ok;
       if (lost) this.store.bridgeEnd(b);
       // 出错: 回调前因动态开张的回合卡 (#712) 落定成出错, 没有卡什么也不发; 定稿到回执一段 (#1861)
       if (!ok) await this.core().store.settleBatch(async () => (await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state: "error" } }), await turnSettled(this.core(), b, "error")));
@@ -303,12 +303,12 @@ export class CtxService {
     return true;
   }
 
-  /** 盯梢改回合卡 (#681 #687): 后续回复接在后面, 或首段的附件存好后换掉占位; 同首段走切点 agent.mention.reply; 回合已不在盯梢或令牌结束返回 false。 */
+  /** 盯梢改回合卡 (#681 #687): 后续回复接在后面, 或首段的附件存好后换掉占位; 同首段走切点 agent.mention.reply; 回合已不在盯梢或令牌结束返回 false; 回复没接上卡抛错 (#2350 盯梢不推游标, 退避重接)。 */
   async bridgeMore(gateway: string, mid: string, step: TurnStep): Promise<boolean> {
     const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     if (!b || !g || b.state !== "watching" || g.expires <= Date.now()) return false;
     try {
-      if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step })).posted && step.op === "append") console.warn("桥接后续回复没发出去:", b.gid, b.seq);
+      if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step })).posted && step.op === "append") throw new Error(`桥接后续回复没接上回合卡: ${b.gid} #${b.seq}`);
       if (step.op === "append") this.store.bridgeSeen(b), await syncBridge(this.core(), this.store);
     } finally {
       await this.rework(b.room);
@@ -422,7 +422,7 @@ export class CtxService {
     const title = async (seq: number) => titleOf(await core.store.bySeq(seq));
     // 正文里整段或一个代码块是信息流 JSON (#705): 从卡里拆出来另发一条信息流消息 (信息流群按卡片画, 普通群是摘要), 卡里留其余正文; 这个 Agent 关了 "回复按信息流展示" (#710) 就按原文
     const feeds: FeedData[] = [];
-    const step: TurnStep = x.step.op !== "append" || x.grant.feed === false ? x.step : { op: "append", parts: x.step.parts.flatMap((p): MsgCardPart[] => {
+    const step: TurnStep = x.step.op !== "append" || x.grant.feed === false ? x.step : { ...x.step, parts: x.step.parts.flatMap((p): MsgCardPart[] => {
       const split = p.type === "markdown" ? feedOfReply(p.text) : null;
       if (!split) return [p];
       feeds.push(split.feed);

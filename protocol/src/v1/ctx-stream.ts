@@ -27,6 +27,8 @@ export const CTX_STREAM_Q = {
   hxoa: "hxoa",
   // #1803: 读副本要人员池镜像 (ctx_relay_agents); 只给有 dispatch 的令牌推
   agents: "agents",
+  // #2350: 长轮询要回合段, 值是上一批的 turnAt (第一次给 0); 不带的旧客户端批里没有 turns
+  turn: "turn",
 } as const;
 
 // 补发最多回看多少条; 超过的标 gap
@@ -90,7 +92,17 @@ export type CtxStreamBatch = {
   head: number;
   gap?: CtxStreamGap;
   more?: boolean;
+  // #2350: 带了 turn 参数才有; turnAt 是下次要带的 turn
+  turns?: CtxTurnSeg[];
+  turnAt?: number;
 };
+
+// 回合段 (#2350 P5): 桥接回合卡每接上一段上游回复推一帧 ctx_turn, 只在内存不写库, 不推游标; 回合卡本身照旧是 card 消息 (开张与落定进库)
+// turn 是回合卡的消息 id, n 是段号 (1 起, 同一回合同一上游消息永远同号), src 是上游消息 id; 下游按 (turn, n) 去重, 断线重连或服务端重建可能重推
+// tid 是本实例单调的段序号, 长轮询按它续; 读副本连接不推 (副本转发另做)
+export const CTX_TURN_FRAME = "ctx_turn";
+export type CtxTurnSeg = Omit<CtxStreamEvent, "cursor" | "msg"> & { turn: string; n: number; src: string; tid: number };
+export type CtxTurnFrame = { t: typeof CTX_TURN_FRAME; event: CtxTurnSeg };
 
 // WS 帧: 连上先给 hello (生效的过滤, 心跳), 之后补发批与实时消息都是 ctx_stream; 客户端发来的帧只认 PING_TEXT
 export type CtxStreamHello = {
