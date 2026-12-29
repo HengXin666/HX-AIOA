@@ -124,16 +124,3 @@ export function downgradeView(v: PluginView, has: ReadonlySet<ViewFeat>): Plugin
 export function downgradeReply(r: ViewReply, has: ReadonlySet<ViewFeat>): ViewReply {
   return { ...r, ...(r.view ? { view: downgradeView(r.view, has) } : {}), ...(r.patch ? { patch: down(r.patch, has) as ViewPatch[] } : {}) };
 }
-
-/** 界面内容的弱 ETag (FNV-1a, 36 进制): 宿主据它回 304, 客户端缓存秒开后校对用。 */
-export function viewEtag(body: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < body.length; i++) h = Math.imul(h ^ body.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(36);
-}
-
-/** 本机界面缓存的键 (切点 ui.pview.cache): 账号, 插件, 界面, 插槽与 ctx (按键排序); 两端同算法, 切账号不串。 */
-export function viewCacheKey(acct: string, plugin: string, view: string, slot?: string, ctx?: Record<string, string>): string {
-  const c = Object.entries(ctx ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  return JSON.stringify([acct, plugin, view, slot ?? "", c]);
-}

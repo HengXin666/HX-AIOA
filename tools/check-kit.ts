@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hxUiKtSrc } from "./hx-ui-kt-src.mjs";
-import { CLIENT_CAPS, CLIENT_KINDS, CUSTOM_GLYPHS, FN_ICON, KIT_NAMES, NATIVE_FROZEN, UI_ICONS, UI_KIT } from "@hx-aioa/protocol";
+import { CLIENT_CAPS, CLIENT_KINDS, CUSTOM_GLYPHS, FN_ICON, KIT_NAMES, kitBuiltOn, NATIVE_FROZEN, UI_ICONS, UI_KIT } from "@hx-aioa/protocol";
 
 // AIOA Kit 两端核对 (#214): 目录里每个件两端都有, 插件图标两端都内置, 手写插件界面不新增, 页面里的原生控件只减不增 (棘轮)。
 // pnpm run check:kit; --update-debt 在原生控件减少后刷新 design/ui-debt.json (只能变少)。
@@ -45,13 +45,14 @@ const errs: string[] = [];
 const read = (p: string) => readFileSync(p, "utf8");
 
 const web = read(WEB_KIT);
-// planned: 已定契约还没实现的件 (#535), 不核对两端
-const built = KIT_NAMES.filter((n) => !UI_KIT.find((k) => k.name === n)?.planned);
-for (const n of built) if (!new RegExp(`\\b${n}\\b`).test(web)) errs.push(`Web ${WEB_KIT} 没有导出 ${n}`);
+// planned: 已定契约还没实现的件 (#535), 不核对两端; todo: 只核对已做的那一端 (#2351)
+const builtOn = (end: "web" | "android") => KIT_NAMES.filter((n) => { const k = UI_KIT.find((x) => x.name === n); return !k || kitBuiltOn(k, end); });
+const built = builtOn("web").filter((n) => builtOn("android").includes(n));
+for (const n of builtOn("web")) if (!new RegExp(`\\b${n}\\b`).test(web)) errs.push(`Web ${WEB_KIT} 没有导出 ${n}`);
 
 if (existsSync(ANDROID_KIT)) {
   const kt = [ANDROID_KIT, ANDROID_BIZ].filter((d) => existsSync(d)).flatMap((d) => readdirSync(d).filter((f) => f.endsWith(".kt")).map((f) => read(join(d, f)))).join("\n");
-  for (const n of built) if (!new RegExp(`fun (<[^>]+> )?${n}\\(`).test(kt)) errs.push(`安卓 kit 包里没有 @Composable fun ${n}(...)`);
+  for (const n of builtOn("android")) if (!new RegExp(`fun (<[^>]+> )?${n}\\(`).test(kt)) errs.push(`安卓 kit 包里没有 @Composable fun ${n}(...)`);
   const icons = read(ANDROID_ICONS);
   for (const i of UI_ICONS) if (!icons.includes(`"${i}" to`)) errs.push(`安卓 LucideIcons.kt 缺图标 ${i} (tools/gen_icons.py 加上再生成)`);
   for (const [name, paths] of Object.entries(CUSTOM_GLYPHS))
@@ -141,4 +142,4 @@ if (errs.length) {
   process.exit(1);
 }
 const total = Object.values(now).reduce((a, b) => a + b, 0);
-console.log(`AIOA Kit 核对通过: ${built.length} 个件两端齐全 (另有 ${KIT_NAMES.length - built.length} 个已定契约待实现), ${UI_ICONS.length} 个图标, 两端存量原生控件与写死样式 ${total} 处 (只减不增)`);
+console.log(`AIOA Kit 核对通过: ${built.length} 个件两端齐全 (另有 ${KIT_NAMES.length - built.length} 个已定契约待实现或只做了一端), ${UI_ICONS.length} 个图标, 两端存量原生控件与写死样式 ${total} 处 (只减不增)`);

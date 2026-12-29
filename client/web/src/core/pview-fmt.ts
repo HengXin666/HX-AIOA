@@ -1,5 +1,7 @@
-import type {
-  ViewField,
+import {
+  viewFeatsQuery,
+  type ViewFeat,
+  type ViewField,
   ViewRow,
   ViewScalar,
   ViewTime,
@@ -9,6 +11,9 @@ import type {
 
 // 插件界面 (#209) 的纯逻辑: 时刻怎么显示, 语义色映射, 表单初值与提交值; 与安卓 kit/PluginViewFmt.kt 同一套规则
 export const SECOND = 1000;
+// Web 画得了的新节点与字段 (#2351, ?vf=): 界面, 动作, 插槽请求都带, 没列的由宿主降级成老节点; 新接上一样加一样
+export const WEB_VIEW_FEATS: readonly ViewFeat[] = ["hero", "rating", "sheet", "rail", "rows", "aux", "chip", "cover", "stars", "block", "optimistic"];
+export const WEB_VF = viewFeatsQuery(WEB_VIEW_FEATS);
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;

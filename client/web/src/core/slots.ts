@@ -1,4 +1,5 @@
-import { CLIENT_CAPS, MOUNTS_POINT, pluginSlotPath, QUERY_CLIENT, QUERY_CLIENT_BUILD, QUERY_SLOT_CTX, QUERY_SLOT_ONLY, QUERY_SLOT_PLUGIN, type MountDecl, type SlotId, type SlotItem, type SlotReply } from "@hx-aioa/protocol";
+import { CLIENT_CAPS, MOUNTS_POINT, pluginSlotPath, QUERY_CLIENT, QUERY_CLIENT_BUILD, QUERY_SLOT_CTX, QUERY_SLOT_ONLY, QUERY_SLOT_PLUGIN, QUERY_VIEW_FEATS, type MountDecl, type SlotId, type SlotItem, type SlotReply } from "@hx-aioa/protocol";
+import { WEB_VF } from "./pview-fmt";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "./auth";
 import { contrib } from "./plugin-ext";
@@ -67,7 +68,7 @@ export function useSlot(slot: SlotId, ctx?: Record<string, string>, filter: Slot
   const plugin = filter.plugin;
   useEffect(() => {
     let live = true;
-    const q = new URLSearchParams({ [QUERY_CLIENT]: "web", [QUERY_CLIENT_BUILD]: String(__WEB_BUILD__.web), ...(key !== "{}" ? { [QUERY_SLOT_CTX]: key } : {}), ...(plugin ? { [QUERY_SLOT_PLUGIN]: plugin } : {}), ...(only !== undefined ? { [QUERY_SLOT_ONLY]: only } : {}) });
+    const q = new URLSearchParams({ [QUERY_CLIENT]: "web", [QUERY_CLIENT_BUILD]: String(__WEB_BUILD__.web), [QUERY_VIEW_FEATS]: WEB_VF, ...(key !== "{}" ? { [QUERY_SLOT_CTX]: key } : {}), ...(plugin ? { [QUERY_SLOT_PLUGIN]: plugin } : {}), ...(only !== undefined ? { [QUERY_SLOT_ONLY]: only } : {}) });
     api<SlotReply>(`${pluginSlotPath(slot)}?${q}`)
       .then((r) => live && set({ items: r.items, ready: true }))
       .catch(() => live && set({ items: [], ready: true }));

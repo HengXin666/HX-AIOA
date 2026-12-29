@@ -1,4 +1,4 @@
-import { applyViewPatch, isInAppHref, pluginViewFetchedPath, pluginViewPath, QUERY_SLOT, QUERY_SLOT_CTX, QUERY_VIEW_NET, QUERY_VIEW_PATCH, VIEW_NET_ON, VIEW_PATCH_ON, type PluginView, type SlotId, type ViewAction, type ViewReply } from "@hx-aioa/protocol";
+import { applyViewPatch, isInAppHref, pluginViewFetchedPath, pluginViewPath, QUERY_SLOT, QUERY_SLOT_CTX, QUERY_VIEW_FEATS, QUERY_VIEW_NET, QUERY_VIEW_PATCH, VIEW_NET_ON, VIEW_PATCH_ON, type PluginView, type SlotId, type ViewAction, type ViewReply } from "@hx-aioa/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { kitCopy, kitToast } from "../ui/kit/feedback";
 import { api, apiRaw, currentUser } from "./auth";
@@ -6,7 +6,7 @@ import { cacheGet, cachePut } from "./cache";
 import { link } from "./link";
 import { freshFetches, pullOne } from "./pview-net";
 import { optimisticStart, optimisticUndo, pviewKey, pviewMerge, pviewOpen, type PvCached, type PvStore } from "./pview-cache";
-import { SECOND, type FormValues } from "./pview-fmt";
+import { SECOND, WEB_VF, type FormValues } from "./pview-fmt";
 
 // 数据变化后等一下再重取: 采集一轮会连着写好几个集合
 const DATA_DEBOUNCE_MS = 600;
@@ -27,9 +27,9 @@ const idb: PvStore = { get: (k) => cacheGet<PvCached>(k), put: (k, v) => cachePu
 export type ViewOpts = { slot?: SlotId; ctx?: Record<string, string>; initial?: PluginView };
 
 /** 经插槽打开 (#214) 时带上插槽与上下文, 插件按位置画, 动作也回到同一位置。 */
-// net=1 (#1097): 告诉插件 Web 会按界面的 fetch 用浏览器直连, 插件就不必等服务端出网; patch=1 (#2283): Web 认得回包的局部替换
+// net=1 (#1097): 告诉插件 Web 会按界面的 fetch 用浏览器直连, 插件就不必等服务端出网; patch=1 (#2283): Web 认得回包的局部替换; vf (#2351): 画得了的新节点
 function pathOf(plugin: string, view: string, o: ViewOpts): string {
-  const q = new URLSearchParams({ [QUERY_VIEW_NET]: VIEW_NET_ON, [QUERY_VIEW_PATCH]: VIEW_PATCH_ON, ...(o.slot ? { [QUERY_SLOT]: o.slot } : {}), ...(o.slot && o.ctx && Object.keys(o.ctx).length ? { [QUERY_SLOT_CTX]: JSON.stringify(o.ctx) } : {}) });
+  const q = new URLSearchParams({ [QUERY_VIEW_NET]: VIEW_NET_ON, [QUERY_VIEW_PATCH]: VIEW_PATCH_ON, [QUERY_VIEW_FEATS]: WEB_VF, ...(o.slot ? { [QUERY_SLOT]: o.slot } : {}), ...(o.slot && o.ctx && Object.keys(o.ctx).length ? { [QUERY_SLOT_CTX]: JSON.stringify(o.ctx) } : {}) });
   return `${pluginViewPath(plugin, view)}?${q}`;
 }
 
@@ -133,7 +133,7 @@ export function usePluginView(plugin: string, view: string, opts: ViewOpts = {})
   }, []);
   const asks = st.view?.fetch;
   useEffect(() => {
-    const done = `${pluginViewFetchedPath(plugin, view)}?${QUERY_VIEW_NET}=${VIEW_NET_ON}`;
+    const done = `${pluginViewFetchedPath(plugin, view)}?${new URLSearchParams({ [QUERY_VIEW_NET]: VIEW_NET_ON, [QUERY_VIEW_FEATS]: WEB_VF })}`;
     for (const f of freshFetches(asks, started.current))
       void pullOne(f)
         .then((got) => api<ViewReply>(done, { method: "POST", body: JSON.stringify(got) }))

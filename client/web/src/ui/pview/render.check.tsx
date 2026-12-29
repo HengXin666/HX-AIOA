@@ -1,6 +1,7 @@
 // 插件界面通用渲染自测 (服务端渲染成 HTML 再查文字): node --import tsx client/web/src/ui/pview/render.check.tsx (不进应用包)
 import { applyViewPatch, type PluginView } from "@hx-aioa/protocol";
 import AGENTS from "../../../../../protocol/fixtures/plugin-view/agents.json";
+import MEDIA from "../../../../../protocol/fixtures/plugin-view/media.json";
 import { renderToStaticMarkup } from "react-dom/server";
 import { accentStyle, NowCtx } from "./ctx";
 import { nodeKeys, Nodes } from "./nodes";
@@ -73,4 +74,14 @@ ok(applyViewPatch(det, [{ key: "nope", node: null }]) === null, "找不到 key �
 const before = nodeKeys(det.nodes);
 const after = nodeKeys([{ t: "banner", tone: "warning", text: "待写回" }, ...det.nodes]);
 ok(JSON.stringify(after.slice(1)) === JSON.stringify(before) && before[1] === "k:eps", "顶上多一条 banner, 段/格子/页签的 key 不变");
+// #2351 富节点: hero / rating / sheet / posters rail+rows+aux / chips 带数可点 / 行 cover+stars / actions block, 样例与安卓, 服务端单测同一份
+const media = renderToStaticMarkup(<Nodes nodes={(MEDIA.view as PluginView).nodes} />);
+const mt = strip(media);
+for (const s of ["葬送的芙莉莲", "2023 年 10 月", "连载至", "已完结", "8.9", "1796 人评分", "#617", "我的评分", "已在看", "看完第 13 话", "选集", "奇幻", "518", "继续观看", "看完第 14 话", "药屋少女的呢喃", "看过 03 · 全 24 话", "看完第 4 话", "孤独摇滚!", "7.7", "芙莉莲粉", "节奏慢但很耐看"]) ok(mt.includes(s), `富节点渲染出 ${s}`);
+ok(media.includes('data-kit="hero"') && media.includes('data-kit="rating"') && media.includes('data-kit="sheet"'), "hero / rating / sheet 画成同名 Kit 件");
+ok(media.includes('data-kit="poster-rail"') && media.includes('data-kit="poster-rows"') && media.includes("data-row"), "posters 的 rail 与 rows 排法");
+ok(!mt.includes("05") && !mt.includes("选集 · 全 12 话"), "sheet 里的集数格点开前不渲染");
+ok(media.includes('aria-pressed="true"'), "带 action 的标签可点, on 标选中");
+ok((media.match(/role="img" aria-label="(9|7) \/ 10"/g) ?? []).length === 2, "评价行的只读星级");
+ok(/class="[^"]*w-full[^"]*"[^>]*>看完第 13 话/.test(media), "actions.block 是全宽按钮");
 console.log(`render.check: ${n} 项通过`);
