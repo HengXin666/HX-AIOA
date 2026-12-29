@@ -260,6 +260,8 @@ data class CtxChatBot(
     val reach: CtxReach? = null,
     // 自助接入的分组 (#877, 切点 agent.register.group): 两端群里的 Agent 列表按它折叠 (AgentGroups)
     val group: CtxAgentGroup? = null,
+    // 接了网关 (同协议 bridged, #34845): target 只给能管它的人, 别人只凭它判桥接; 旧服务端没有时看 target
+    val bridged: Boolean = false,
     // 工作区不通的整句 (#2024, 同协议 CtxChatBot.ws): 有它 GatewayOnline 判离线带原因, 能用时为空
     val ws: String? = null,
 )

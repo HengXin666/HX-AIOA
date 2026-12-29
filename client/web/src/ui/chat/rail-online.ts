@@ -7,7 +7,7 @@ import { ctx } from "../../core/ctx";
  * 只在最早一个连通结论过了半个新鲜期 (一直没推来新的) 时重读一次让服务端补探, 回到前台马上读一次。
  */
 export function useReachPoll(channel: string, bots: readonly CtxChatBot[]): void {
-  const due = reachDueAt(bots.filter((b) => b.joined && b.target).map((b) => b.reach));
+  const due = reachDueAt(bots.filter((b) => b.joined && (b.target || b.bridged)).map((b) => b.reach));
   useEffect(() => {
     if (due === null) return;
     const tick = () => {

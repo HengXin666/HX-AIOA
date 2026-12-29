@@ -137,6 +137,7 @@ object CtxJson {
             reach = CtxReach.parse(o.optJSONObject("reach")),
             group = AgentGroups.parse(o.optJSONObject("group")),
             ws = o.str("ws"),
+            bridged = o.optBoolean("bridged"),
         )
     }
 

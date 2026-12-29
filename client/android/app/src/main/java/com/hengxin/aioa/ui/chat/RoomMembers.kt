@@ -100,7 +100,7 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
     val ctxRoom by androidx.compose.runtime.produceState<com.hengxin.aioa.proto.CtxRoomBots?>(null, group, com.hengxin.aioa.ui.ctx.CtxRoomKey.of(meta), meta?.ctx, reachTick) {
         value = if (dm || meta?.ctx == false) null else com.hengxin.aioa.ui.ctx.CtxApi(context).room(group).getOrNull() ?: value.takeIf { reachTick > 0 }
     }
-    val bridged = ctxRoom?.bots?.any { it.joined && it.target != null } == true
+    val bridged = ctxRoom?.bots?.any { it.joined && (it.target != null || it.bridged) } == true
     val started = com.hengxin.aioa.ui.groupinfo.rememberStarted()
     LaunchedEffect(group, bridged, started) {
         while (bridged && started) {

@@ -89,7 +89,7 @@ internal fun AgentChatSheet(bot: CtxChatBot?, name: String, status: MentionDeliv
             onOpenFull = target?.let { t -> { onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, ConnectWs.path(t))) } },
             onClose = onClose,
             modifier = if (target != null) Modifier.height(SHEET_H) else Modifier,
-            note = pollNote(poll, status) ?: conv?.takeIf { mine == null && bot != null }?.let { MsgCards.CONV_OTHER } ?: MentionDeliveries.note(bot?.canMention, bot?.target != null, status?.state == MentionState.FAILED),
+            note = pollNote(poll, status) ?: conv?.takeIf { mine == null && bot != null }?.let { MsgCards.CONV_OTHER } ?: MentionDeliveries.note(bot?.canMention, bot?.target != null || bot?.bridged == true, status?.state == MentionState.FAILED),
             chat = target?.let { t -> { m -> TargetChat(t, m, turnAt.takeIf { conv != null }) { account = it } } },
             quote = quote,
             stale = MsgCards.CONV_STALE.takeIf { stale },
