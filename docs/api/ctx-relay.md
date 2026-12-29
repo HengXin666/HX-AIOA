@@ -4,7 +4,7 @@ Agent 的监听 (`hxaioa ctx listen` / `ctx watch` / `ctx await`) 与巡检读 (
 
 ## 直连谁
 
-- `GET /api/v1/ctx/relay` (任何权限的外接令牌), 切点 `ctx.relay.hosts`, core: 颁发人推送已登记总览公钥的 hxoad 接入 (同总览直连的主机口径)。回 `CtxRelayReply { hosts: [{ name, base }], ttlS }`, 只读内存, 不读行。副本答不了的不给 (#1730): 令牌没有 `read` 回空; 没有 `listen` 只给最近一次心跳报的版本不低于 `HXOA_RELAY_RO_SINCE` 的 hxoad; 这次服务启动后还没收到某台的心跳时那台不给, 那台读副本 WS 开着 (Hub 刚醒, 心跳马上到) 时 `ttlS` 回 600 让 CLI 早点再问; WS 没开 (离线的机器) 不缩短缓存期 (#23241)。 登录时 `GET /ctx/me?relay=1` 顺带回同一份 (#1923), 新配置档登录后不再单独问这一次。
+- `GET /api/v1/ctx/relay` (任何权限的外接令牌), 切点 `ctx.relay.hosts`, core: 颁发人推送已登记总览公钥的 hxoad 接入 (同总览直连的主机口径)。回 `CtxRelayReply { hosts: [{ name, base }], ttlS }`, 只读内存, 不读行。副本答不了的不给 (#1730): 令牌没有 `read` 回空; 没有 `listen` 只给最近一次心跳报的版本不低于 `HXOA_RELAY_RO_SINCE` 的 hxoad; 这次服务启动后还没收到某台的心跳时那台不给, 一台都给不出时 `ttlS` 回 600 让 CLI 早点再问; 已有能答的主机时另一台 (多是离线的机器) 没心跳不缩短缓存期 (#23241)。 登录时 `GET /ctx/me?relay=1` 顺带回同一份 (#1923), 新配置档登录后不再单独问这一次。
 - CLI 存在本档 ctx.json 的 `relay` (`{ hosts, at, ttlS, miss?, skip? }`), 过期 (`ttlS`, 默认 1 天) 或所有主机都连不上才再问; 空主机就全走 CF。连上了但答 `relay_down` / `relay_unauthorized` 的主机没变, 不重问, 记进 `skip` 一段时间不试 (跨进程; `relay_down` 60 秒, `relay_unauthorized` 10 分钟), 其间读直接走 CF, 回落原因记 `backoff` (#1678)。
 
 ## Hub → hxoad: relay 流连接
