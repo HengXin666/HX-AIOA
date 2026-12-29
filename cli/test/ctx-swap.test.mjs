@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { merge } from "../src/ctx-bridges.mjs";
-import { swapCandidates, swapCause, swapPlan } from "../src/ctx-swap.mjs";
+import { swapCandidates, swapCause, swapPlan, swapReinitFirst } from "../src/ctx-swap.mjs";
 import { fakeServer, home, run } from "./helpers.mjs";
 // #1929: 可派要按量剩余不少于 1M
 const BIG = [{ label: "今日额度", used: 0, limit: 8_000_000, unit: "token" }];
@@ -70,4 +70,17 @@ test("ctx swap 默认只列不动; --apply 收回超时与异常的原令牌; --
   } finally {
     await srv.close();
   }
+});
+
+test("拒接与工作区不通先规范初始化重接 (#2352, 同服务端 swapReinitFirst): 计划给 ctx reconnect 不换人, --apply 也不收回", async () => {
+  const decline = br("ctx_r", "bot3", "error", { reason: '它回复拒绝接活 ("不支持从外部看板接活"), 宿主不接外部派活, 请接入它的人检查后再用' });
+  const ws = br("ctx_w", "bot4", "error", { reason: "工作区不通: hx-aioa: 本机没装 hxoa; 一键修复: 取消并重新接入 (hxaioa ctx reconnect ctx_w)", wsBlock: "工作区不通: hx-aioa: 本机没装 hxoa" });
+  const other = br("ctx_d", "bot5", "error", { reason: "转给它失败 (网关 502)" });
+  assert.equal(swapReinitFirst(decline), true);
+  assert.equal(swapReinitFirst(ws), true);
+  assert.equal(swapReinitFirst(other), false);
+  assert.equal(swapReinitFirst({ state: "idle", wsBlock: "工作区不通: 接入时没带工作区" }), false, "没带工作区的空闲接入不是异常, 不走这条");
+  const plan = await swapPlan([decline, ws, other], AGENTS.agents);
+  assert.deepEqual(plan.map((s) => [s.id, s.reconnect ?? null, s.to ?? null]), [["ctx_r", "hxaioa ctx reconnect ctx_r", null], ["ctx_w", "hxaioa ctx reconnect ctx_w", null], ["ctx_d", null, "gw1/bot7"]]);
+  assert.equal(plan[0].release, undefined, "重接的不收回");
 });
