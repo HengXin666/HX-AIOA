@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, ctxAgentMode, ctxSourceId, declineOf, withTail, type CtxGrant, type DispatchFailKind, type Envelope, type TurnReceiptFrom } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, SETTING_TURN_GATE, TURN_GATE_BY, TURN_GATE_MAX, ctxAgentMode, ctxSourceId, declineOf, turnGateAsk, turnGateMark, turnGateMissing, withTail, type CtxGrant, type DispatchFailKind, type Envelope, type TurnReceiptFrom } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { eventText } from "../event-text";
 import { hopOf, isBotSource, senderUid } from "../bots";
@@ -150,11 +150,42 @@ async function noteTurnFail(core: Core, g: CtxGrant, b: Bridge, d: Decline | nul
   await noteFail(core, g, { room: b.room, seq: card?.seq ?? b.seq, ...(topic ? { topic } : {}), reason, ...(d ? { decline: d.kind } : {}), said: d?.said ?? reason }, now);
 }
 
+/** 切点 agent.turn.gate 的 core:turn-gate (#2310): 没开或不是 Agent 派的活放行; 回复带 工作区 + 分支 或 PR / issue 链接之一放行; 都没带时退回, 退满 TURN_GATE_MAX 次放行并在回执里标未带证据。 */
+function coreGate(x: { from: TurnReceiptFrom | null; reply: string; tries: number; on: boolean }): { pass: boolean; ask?: string; mark?: string } {
+  if (!x.on || !receiptWanted(x.from)) return { pass: true };
+  const missing = turnGateMissing(x.reply);
+  if (!missing.length) return { pass: true };
+  return x.tries < TURN_GATE_MAX ? { pass: false, ask: turnGateAsk(missing, TURN_GATE_MAX - x.tries - 1) } : { pass: true, mark: turnGateMark(missing) };
+}
+
+// 每回合 (令牌 id | 起回合那条 seq) 已退回几次; 只在本实例内存, 放行即删, 实例重启后从 0 再数 (门默认关, 开了最多多退几次, 不会卡死)
+const gateTries = new Map<string, number>();
+
+/** 完成门 (#2310): 回合将落定为完成时过切点 agent.turn.gate; 退回就把缺什么作为补充转回同一回合 (同一条 seq, 接着这回合干), 这次不落定不回执; 放行时给回执要加的那一行。 */
+async function turnGate(core: Core, g: CtxGrant, b: Bridge, now: number): Promise<{ bounced: boolean; mark?: string }> {
+  const from = receiptTo(core, g, await core.store.bySeq(b.seq), now);
+  if (!receiptWanted(from)) return { bounced: false };
+  const key = `${b.gid}|${b.seq}`, tries = gateTries.get(key) ?? 0;
+  const on = (await core.config.settings())[SETTING_TURN_GATE] === true;
+  // 门没开时不多读回合正文 (CF 行读, #767): reply 给空, core 照样放行
+  const reply = on ? (await turnOutput(core, b, TURN_KEY, receiptProse)) || (await turnOutput(core, b, TURN_KEY)) : "";
+  const out = await aop.run(core, "agent.turn.gate", { grant: g, channel: b.room, seq: b.seq, from, reply, tries, on }, async (y) => coreGate(y));
+  if (out.pass || !out.ask) return (gateTries.delete(key), out.mark ? { bounced: false, mark: out.mark } : { bounced: false });
+  gateTries.set(key, tries + 1);
+  // 动态引入避开 grant-points → receipt 的环 (同 auto-swap)
+  const { forwardMention } = await import("./grant-points");
+  await forwardMention(core, { grant: g, channel: b.room, seq: b.seq, by: TURN_GATE_BY, text: out.ask });
+  return { bounced: true };
+}
+
 /** 回合落定 (五条路径都走这里): 拒绝接活的改记失败, 出错的记进派活没接成 (#1294), 推进工作流 (#819), 经切点 agent.turn.settled 让插件跟着变 (任务面板), 再经切点 agent.turn.receipt 给派活的 Agent 发回执; 发不发按 receiptTo 与 receiptWanted。 */
 export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, now = Date.now()): Promise<void> {
   const decline = settled === "done" ? await refused(core, b, now) : null;
   const refuse = decline?.why ?? "";
   const state: ReceiptState = refuse ? "error" : settled;
+  const g0 = state === "done" ? core.ctx.store.grant(b.gid) : null;
+  const gate = g0 ? await turnGate(core, g0, b, now).catch((e: unknown) => (console.warn("完成门没过成:", e), { bounced: false } as { bounced: boolean; mark?: string })) : { bounced: false };
+  if (gate.bounced) return;
   await flowSettled(core, b, state);
   try {
     const g = core.ctx.store.grant(b.gid);
@@ -170,7 +201,8 @@ export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, 
     // 该不该回执在这里记下 (#1736 二期), 观测只认它, 不在读时按此刻订阅反推
     if (!g || !ref || !room || !from) return await noteReceiptDue(core, b.gid, b.seq, false, now);
     const reason = failWhy;
-    const reply = state === "done" ? (await turnOutput(core, b, TURN_KEY, receiptProse)) || (await turnOutput(core, b, TURN_KEY)) : "";
+    const said = state === "done" ? (await turnOutput(core, b, TURN_KEY, receiptProse)) || (await turnOutput(core, b, TURN_KEY)) : "";
+    const reply = gate.mark ? `${gate.mark}\n${said}`.trim() : said;
     const x = { grant: g, channel: room, seq: b.seq, state, from, reason, reply, ms: now - b.at, board };
     const out = await aop.run(core, POINT, x, async (y) => ((await subscribed(core, y.from, y.grant.id, y.channel)) ? { text: "" } : coreReceipt(y)));
     await noteReceiptDue(core, b.gid, b.seq, !!(out.to && out.text), now);
