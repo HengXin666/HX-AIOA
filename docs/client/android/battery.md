@@ -36,7 +36,7 @@
 | 省电 | 10 分钟 (有兜底通道时 15 分钟) | 不发 | 等看门狗 / 亮屏 / 网络回调 | 不测 | 只在亮屏时 | 300 秒 |
 
 - 界面绑着 `:link` 时那条连接是界面在用的, 任何档位都照发醒着的保活。
-- 看门狗间隔就是连接断着时推送的最大延迟。安卓不发 `reg`, 服务端的兜底 (WxPusher / Web Push) 能不能送到这台手机端里不知道, 所以兜底一项现在恒为否: 深睡不拉长, 只有省电档 (用户选 总是 或开了系统省电) 拉到 10 分钟。
+- 看门狗间隔就是连接断着时推送的最大延迟, 所以 "有兜底通道" 只认落到这台手机 AIOA 的通道 (切点 `link.power.fallback`, core 是 `LinkPower.fallbackReady` 查 `FallbackChannel` 表, 入参是服务端确认送得到本机的通道集, `LinkPowerSense` 的 `fallback`): 小米推送算 (regId 是本机上报的); WxPusher 不算 (进微信, 不唤醒 `:link`, 服务端也不知道微信在哪台设备); Web Push 不算 (安卓 App 没有订阅)。安卓不发 `reg`, 也没有小米推送 SDK, 入参默认空集, 兜底一项现在恒为否: 深睡不拉长, 只有省电档 (用户选 总是 或开了系统省电) 拉到 10 分钟; `dumpsys` 第一段的 `兜底=` 显示当前通道集。接入小米推送后, `:link` 发 `reg` 收到服务端确认时把 mipush 放进这个通道集 (或由服务端在 welcome 下发已就绪通道), 看门狗自动拉长, 不用改档位表。
 - 手机正常用着 (亮屏或熄屏没进深睡, 没开系统省电) 时自动档与改之前完全一样。
 
 相关常量都在 `client/android/app/src/main/java/com/hengxin/aioa/Constants.kt` (`EDGE_IDLE_MS`, `LINK_KEEPALIVE_MS`, `WATCHDOG_INTERVAL_MS`, `WATCHDOG_WAKE_MS`, `RECONNECT_*`, `PROXY_IDLE_STOP_MS`, `PROXY_OPTIMIZE_MAX_AGE_MS`, `UPDATE_INTERVAL_MS`, 省电档的 `WATCHDOG_IDLE_FALLBACK_MS` `WATCHDOG_SAVER_MS` `WATCHDOG_SAVER_FALLBACK_MS` `RECONNECT_SAVE_MAX_MS`), 决策逻辑在 `link/LinkPolicy.kt` 与 `link/LinkPower.kt`。
@@ -130,7 +130,7 @@ App 内计数 (设置 → 调试模式第一行) 在测量开始与结束各记�
 
 ## 4. 还没做的
 
-- 息屏且长时间无消息时更多依赖 MiPush 系统通道 (需要先接入 MiPush SDK 与服务端兜底推送)。
+- 息屏且长时间无消息时更多依赖 MiPush 系统通道 (需要先接入 MiPush SDK 并发 `reg`; 服务端兜底推送已有, 接上后填 `link.power.fallback` 的入参即可拉长深睡看门狗)。
 - 深睡时的秒级推送: 受 CF 100 秒回收与闹钟配额所限, 长连接做不到, 只能靠系统推送通道 (上一条)。
 
 ## 调试模式的监听 (#111)

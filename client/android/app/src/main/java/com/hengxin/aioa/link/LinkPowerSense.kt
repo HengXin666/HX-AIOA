@@ -8,7 +8,12 @@ import android.os.PowerManager
 import com.hengxin.aioa.config.ConfigStore
 
 // :link 读手机此刻的省电相关状态交给 LinkPower; 都是一次系统调用, 只在已有的唤醒与保活计时里读, 本身不制造唤醒
-class LinkPowerSense(private val context: Context, private val uiBound: () -> Boolean) {
+// fallback: 服务端确认送得到这台手机的兜底通道 (切点 link.power.fallback 的入参); 安卓还不发 reg, 服务端没有本机 regId, 所以默认空集
+class LinkPowerSense(
+    private val context: Context,
+    private val uiBound: () -> Boolean,
+    private val fallback: () -> Set<FallbackChannel> = { emptySet() },
+) {
 
     private val power = context.getSystemService(PowerManager::class.java)
 
@@ -21,8 +26,7 @@ class LinkPowerSense(private val context: Context, private val uiBound: () -> Bo
         charging = charging(),
         screenOn = power.isInteractive,
         dozing = power.isDeviceIdleMode,
-        // 安卓不发 reg, 服务端的兜底 (WxPusher / Web Push) 是否送得到这台手机端里不知道; 不知道就不拉长看门狗
-        fallbackReady = false,
+        fallbackReady = LinkPower.fallbackReady(fallback()),
         uiBound = uiBound(),
     )
 
@@ -44,7 +48,8 @@ class LinkPowerSense(private val context: Context, private val uiBound: () -> Bo
         val s = state()
         val p = LinkPower.policy(s)
         return "模式=${s.mode.label} 档位=${p.tier.label} 看门狗=${p.watchdogMs / MS_PER_MIN}min 醒着保活=${p.awakePing} 断线测速=${p.optimizeOnDrop} " +
-            "维护=${p.maintain} 后台退避上限=${p.bgBackoffCapMs / MS_PER_SEC}s (省电模式=${s.saver} 充电=${s.charging} 亮屏=${s.screenOn} 深睡=${s.dozing})"
+            "维护=${p.maintain} 后台退避上限=${p.bgBackoffCapMs / MS_PER_SEC}s (省电模式=${s.saver} 充电=${s.charging} 亮屏=${s.screenOn} 深睡=${s.dozing} " +
+            "兜底=${fallback().joinToString("+") { it.key }.ifEmpty { "无" }})"
     }
 
     private fun charging(): Boolean {
