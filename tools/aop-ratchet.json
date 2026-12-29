@@ -567,6 +567,8 @@
     "protocol/src/v1/gateway-online.ts": "agent.gateway.online",
     "protocol/src/v1/turn-state.ts": "agent.mention.work",
     "protocol/src/v1/turn-work.ts": "agent.mention.work",
+    "protocol/src/v1/turn-nudge.ts": "agent.bridge.admit",
+    "server/src/ctx/nudge.ts": "agent.mention.nudge",
     "protocol/src/v1/ctx-turn.ts": "agent.mention.work",
     "server/src/ctx/turn-view.ts": "agent.mention.work",
     "cli/src/turn-tag.mjs": "agent.mention.work",

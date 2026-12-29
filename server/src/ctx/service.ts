@@ -26,6 +26,7 @@ import { answerHop, isReceipt, turnSettled } from "./receipt";
 import { markQuotaOut } from "./quota-out";
 import { followTopic, topicReach } from "./topic-scope";
 import { StreamHub } from "./stream-hub";
+import { holdNudge, nudgeOf } from "./nudge";
 import { listenDeliver, listenTag } from "./listen";
 import { ctxStatus, pushMention } from "./mention-status";
 import { OpSending, opFail, opOf, type OpExtra } from "./op-state";
@@ -141,14 +142,16 @@ export class CtxService {
     if (!t) return { handled: false };
     const core = this.core(), own = ownSessions(g);
     const row: Bridge = { gid: g.id, seq: x.seq, room: x.channel, gateway: t.gateway, mid: "", state: "forwarded", reason: "", at: Date.now(), done: 0 };
-    const was = this.store.bridgeOf(g.id, x.seq)?.state;
+    const was = this.store.bridgeOf(g.id, x.seq)?.state, nudge = was === undefined ? await nudgeOf(core, g, x.channel, x.seq, row.at) : null; // Agent 的 @ 带它在本群这一回合的状态 (#2350)
     // 判坑位到占坑之间不让同一把令牌的别的转发插进来, 免得同时放过第 4 个
     const admit = await this.serial(g.id, async () => {
       const queue = [...new Set(this.store.queued(g.id).map((b) => b.room))];
-      const ok = (await bridgeAdmit(core, { grant: g, channel: x.channel, busy: this.store.busyRooms(g.id, row.at), queue, slots: own || g.scope.kind === "room" ? CTX_BRIDGE_SLOTS : 1 })).admit;
-      this.store.bridge({ ...row, state: ok ? "forwarded" : "queued", at: ok || was !== "queued" ? row.at : (this.store.bridgeOf(g.id, x.seq)?.at ?? row.at) }, ok && was === undefined); // 新登记的占坑 (#1869): 拿到 mid 前只在内存, 登记行不插入后马上回填
-      return ok;
+      const r = await bridgeAdmit(core, { grant: g, channel: x.channel, busy: this.store.busyRooms(g.id, row.at), queue, slots: own || g.scope.kind === "room" ? CTX_BRIDGE_SLOTS : 1, ...(nudge ? { nudge: nudge.facts } : {}) });
+      if (nudge && r.held !== undefined) return r.held; // 在忙时拦下的催促: 不占坑, 不登记转发
+      this.store.bridge({ ...row, state: r.admit ? "forwarded" : "queued", at: r.admit || was !== "queued" ? row.at : (this.store.bridgeOf(g.id, x.seq)?.at ?? row.at) }, r.admit && was === undefined); // 新登记的占坑 (#1869): 拿到 mid 前只在内存, 登记行不插入后马上回填
+      return r.admit;
     });
+    if (typeof admit === "string") return (await holdNudge(core, g, x.channel, x.seq, nudge!, admit), { handled: true });
     this.told(row);
     if (!admit) {
       await this.requeue(g); await syncBridge(core, this.store); // 排队的登记行 (#1869) 存进 VPS
@@ -260,9 +263,7 @@ export class CtxService {
   }
 
   // @ 投递状态变了 (#1169): 推给发这条 @ 的人, 不等
-  private told(b: Pick<Bridge, "gid" | "room" | "seq">): void {
-    void pushMention(this.core(), b.gid, b.room, b.seq);
-  }
+  private told(b: Pick<Bridge, "gid" | "room" | "seq">): void { void pushMention(this.core(), b.gid, b.room, b.seq); }
 
   private serial<T>(key: string, fn: () => Promise<T>): Promise<T> {
     const out = (this.gates.get(key) ?? Promise.resolve()).then(fn, fn);
@@ -378,7 +379,6 @@ export class CtxService {
 
   /** 在线状态推帧时取本群桥接 Agent 的工作状态条目 (#681); DO 刚起来第一次取时按表重建, 重建完再推。 */
   workEntries(room: string): PresenceEntry[] { return (this.warm(room), this.works.get(room) ?? []); }
-
   workRooms(): string[] { return (this.warm(), [...this.works.keys()]); }
 
   // 按表重建 (#1943 二): 只问一个群 (在线状态帧, 重算本群) 只重建这个群, 不为它整扫全部群落定的; 全部群 (新连上的客户端) 才整份; 排队照放 (只读开着的)
