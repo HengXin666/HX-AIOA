@@ -261,7 +261,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             if (one == null && !delivery && kb.empty && rx.isEmpty()) null
             else ({
                 androidx.compose.foundation.layout.Column(horizontalAlignment = if (m.mine) androidx.compose.ui.Alignment.End else androidx.compose.ui.Alignment.Start) {
-                    if (one != null) OneCardBelow(open, one, gr.oneLatest, g.presence.typingIn(open, now), now, agentFaceOf) { r -> mention(com.hengxin.aioa.ui.ctx.botTargets(ctxBots).firstOrNull { it.token == r.id } ?: quoteTarget(r.id, r.name, r.id)) }
+                    if (one != null) OneCardBelow(open, one, gr.oneLatest, g.presence.typingIn(open, now), now, agentFaceOf, { d -> chatWith = d to m.text }) { r -> mention(com.hengxin.aioa.ui.ctx.botTargets(ctxBots).firstOrNull { it.token == r.id } ?: quoteTarget(r.id, r.name, r.id)) }
                     if (delivery) DeliveryLine(open, m.seq) { chatWith = it to m.text }
                     ReactionRow(rx, Me.uid, { e -> GroupReactions.toggle(scope, context, g, m.seq, e) }, { e -> whoFor = m.seq to e })
                     if (!kb.empty) KbRefLine(kb, { k -> if (k.topic > 0) g.topics.show(k.room, k.topic) else if (k.room == open) g.jumpTo(k.seq) else g.openAt(k.room, k.seq) })

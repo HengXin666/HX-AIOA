@@ -438,6 +438,8 @@ internal fun oneOf(m: ServerFrame.Msg, look: GroupLook): OneMsg {
         text = m.text.trim(), mentions = m.mentions, replySeq = m.reply?.seq,
         cardState = card?.state?.ifEmpty { null }, cardSrc = card?.face?.src, cardIns = insOf(card),
         topic = topicOf(m)?.first, topicEnd = m.topicEnd, inTopic = m.topic, deleted = m.deleted != null,
+        // 卡里对话气泡的整段正文 (#2340 二版, 同 OneCards.parse): 回合卡按 markdown 段, 否则正文去掉尾巴上的回执段
+        body = OneCards.bodyOf(card?.parts?.filterIsInstance<com.hengxin.aioa.proto.MsgCardPart.Md>()?.joinToString("\n\n") { it.text.trim() }?.ifEmpty { null } ?: m.text),
     )
 }
 

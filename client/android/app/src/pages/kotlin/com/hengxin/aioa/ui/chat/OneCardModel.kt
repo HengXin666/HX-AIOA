@@ -34,10 +34,12 @@ data class OneMsg(
     val inTopic: Long? = null,
     val deleted: Boolean = false,
     val by: String? = null,
+    // 卡里对话气泡画的整段正文 (#2340 二版): 回合卡按 markdown 段 (插进来的补充 note 不算, 它自己是一条), 否则 summary ?: title; 去掉尾巴上的回执段
+    val body: String = text,
 )
 
-/** 卡上的 Agent: 被 @ 的在前 (asked), 没被 @ 但回了的跟在后面。 */
-data class CardAgent(val id: String, val name: String, val asked: Boolean)
+/** 卡上的 Agent: 被 @ 的在前 (asked), 没被 @ 但回了的跟在后面; by 是在这一回合里 @ 它派活的 Agent (Agent 派 Agent, #2340 二版)。 */
+data class CardAgent(val id: String, val name: String, val asked: Boolean, val by: String? = null)
 
 /** 一张卡: 锚与收进来的消息 (按 seq)。 */
 data class OneCardGroup(val anchor: OneMsg, val agents: List<CardAgent>, val folded: List<OneMsg>)
@@ -55,16 +57,23 @@ sealed interface OneRow {
 /** 本群在线状态的一项 (同协议 PresenceEntry 的子集): topic 是它此刻在干的议题, at 是 work 的时间 (没有给 0)。 */
 data class OnePresence(val id: String, val name: String, val work: CtxWork? = null, val topic: Long? = null, val at: Long = 0L)
 
-enum class CardState(val key: String, val text: String) { Run("run", "进行中"), Done("done", "已回复"), Error("error", "出错"), Wait("wait", "等你") }
-enum class SummaryKind(val text: String) { Doing("在做"), Result("结论"), None("状态") }
+enum class CardState(val key: String, val text: String) { Run("run", "进行中"), Done("done", "已回复"), Error("error", "出错"), Wait("wait", "等你确认") }
+enum class SummaryKind(val text: String) { Doing("在做"), None("状态") }
+/** 卡头一位 Agent: 名字 + 状态胶囊 (等你确认 / 出错 也只在这里); summary 只给 在做 (presence 的此刻) 与 出错 的人话原因, 不再有 结论 一行。 */
 data class CardLine(val id: String, val name: String, val asked: Boolean, val state: CardState, val at: Long, val summary: String, val summaryKind: SummaryKind, val face: OneMsg? = null)
 data class CardRetry(val id: String, val name: String)
-enum class BlockTone { Wait, Error }
-data class CardBlock(val tone: BlockTone, val who: String, val text: String, val retry: CardRetry? = null)
-enum class ProcKind(val text: String) { Add("补充"), Reply("回复"), Delivery("送达"), Error("出错"), Receipt("回执"), Echo("转发") }
+/** 等你确认: 哪位问的, 问的那一句 (卡上只画胶囊, 这句给无障碍与单测)。 */
+data class CardWait(val id: String, val who: String, val ask: String)
+/** 出错: 卡头下面一行 (人话, 一行, 带 再 @)。 */
+data class CardErr(val id: String, val name: String, val text: String, val retry: CardRetry)
+// 对话 (#2340 二版, 默认展开, 正文不折不截): Agent 的回复, Agent 在这一回合里 @ 别的 Agent 派活, 人的补充; 按时间穿插
+enum class ConvKind(val text: String) { Reply("回复"), Dispatch("派活"), Add("补充") }
+data class ConvEntry(val key: String, val seq: Long, val at: Long, val id: String, val who: String, val human: Boolean, val kind: ConvKind, val to: List<String>, val text: String)
+// 系统 (默认收起): 投递 / 重试, 回执, 出错回执, 转发回显; 插件挂在锚下的 (自动分类这类) 也收在这里
+enum class ProcKind(val text: String) { Delivery("送达"), Error("出错"), Receipt("回执"), Echo("转发") }
 enum class ProcTone { Danger, Success, Muted }
 data class ProcEntry(val key: String, val at: Long?, val who: String, val kind: ProcKind, val text: String, val seq: Long? = null, val tone: ProcTone? = null)
-data class CardView(val lines: List<CardLine>, val block: CardBlock?, val refs: String, val process: List<ProcEntry>)
+data class CardView(val lines: List<CardLine>, val conversation: List<ConvEntry>, val system: List<ProcEntry>, val wait: CardWait?, val error: CardErr?, val refs: String)
 
 object OneCards {
     /** 外观里的值 (与 Web 外观 chatFlow 同名同值): event 逐条 (现状, 默认) / card 一件事一张卡。 */
@@ -83,6 +92,9 @@ object OneCards {
     private const val USER = "user"
     private const val CTX = "ctx"
     private const val NOTE = "note"
+    private const val MD = "markdown"
+    // Agent 派 Agent 并进同一回合: 派活的 (或被派的) 已在这张卡上, 且离卡上最后一条不超过 30 分钟 (#2340 二版)
+    private const val ROUND_MS = 30 * 60_000L
 
     // ---- 解码 (协议 Envelope 的 JSON, 样例与服务端同形) ----
 
@@ -95,6 +107,7 @@ object OneCards {
         val card = d.optJSONObject("card")
         val parts = card?.optJSONArray("parts")
         val ins = (0 until (parts?.length() ?: 0)).mapNotNull { i -> parts?.optJSONObject(i)?.takeIf { it.optString("type") == NOTE && it.has("ins") }?.optLong("ins") }
+        val md = (0 until (parts?.length() ?: 0)).mapNotNull { i -> parts?.optJSONObject(i)?.takeIf { it.optString("type") == MD }?.optString("text")?.trim()?.ifEmpty { null } }
         val topic = d.optJSONObject("topic")?.let(Topics::parse)
         val ments = o.optJSONArray("mentions")
         return OneMsg(
@@ -116,7 +129,19 @@ object OneCards {
             inTopic = if (o.has("topic") && !o.isNull("topic")) o.optLong("topic") else null,
             deleted = o.has("deleted") && !o.isNull("deleted"),
             by = o.optString("by").ifEmpty { null },
+            body = bodyOf(md.joinToString("\n\n").ifEmpty { null } ?: summary ?: title ?: ""),
         )
+    }
+
+    // 回执段: "@派活的 它的名字 已完成 · 用时 2 分" 起到结尾 (回合卡把回执贴在 summary 尾巴上, 气泡里不重复)
+    private val RCPT_TAIL = Regex("(^|\\n)@\\S+\\s+\\S+\\s+(已完成|完成|出错|超时)\\s*·\\s*用时[\\s\\S]*$")
+    fun bodyOf(s: String): String = s.trim().replace(RCPT_TAIL, "").trim()
+
+    private val MENTION_HEAD = Regex("^(?:@\\S+\\s+)+")
+    /** 正文开头的 @ 名字 (画成 @ 胶囊) 与去掉它们的正文。 */
+    fun mentionHead(s: String): Pair<List<String>, String> {
+        val h = MENTION_HEAD.find(s) ?: return emptyList<String>() to s
+        return h.value.trim().split(Regex("\\s+")).map { it.removePrefix("@") } to s.substring(h.range.last + 1).trim()
     }
 
     // ---- 群流 (同 Web core/topic-model.ts topicStream): 议题内消息不出, 已结议题的结论消息不单出, 收进议题的折进卡 ----
@@ -148,11 +173,12 @@ object OneCards {
     // 这条接在哪一条后面: 引用, 回执, 回合卡的来源
     private fun linksOf(m: OneMsg): List<Long> = listOfNotNull(m.replySeq, m.rcptSeq, m.cardSrc)
 
-    private class Building(val anchor: OneMsg, val agents: MutableList<CardAgent>, val folded: MutableList<OneMsg> = ArrayList())
+    private class Building(val anchor: OneMsg, val agents: MutableList<CardAgent>, val folded: MutableList<OneMsg> = ArrayList(), var lastTs: Long = anchor.ts)
 
     /**
      * 分组: rows 是群流里要画的 (按 seq, 已去掉议题内消息), all 是本地读到的全部 (含议题里的回复, 有就收进卡, 没有不影响)。
-     * 收进卡的: 引用 / 回执 / 回合卡来源指向卡里任一条的; 插进卡里回合卡的补充; 锚的作者 5 分钟内紧跟着、不 @ 别人的补充。
+     * 收进卡的: 引用 / 回执 / 回合卡来源指向卡里任一条的; 插进卡里回合卡的补充; 锚的作者 5 分钟内紧跟着、不 @ 别人的补充;
+     * 这一回合里 Agent @ 别的 Agent 派活 (#2340 二版): 派活的或被派的已在某张卡上, 离那张卡最后一条不超过 ROUND_MS, 并进那张卡 (被派的回它时经引用跟进来)。
      * names: Agent id -> 名字 (在读名单); working: 此刻有 Agent 在干的议题 (presence 的 topic)。
      */
     fun rows(rows: List<OneMsg>, all: List<OneMsg> = rows, names: (String) -> String? = { null }, working: Set<Long> = emptySet()): List<OneRow> {
@@ -175,15 +201,21 @@ object OneCards {
             }
             val via = (linksOf(m) + (insBy[m.seq] ?: -1L)).firstNotNullOfOrNull { owner[it] }
             val near = last?.takeIf { (g, t) -> m.seq in shown && m.srcId == g.anchor.srcId && agentMentionsOf(m).isEmpty() && m.replySeq == null && m.ts - t <= ADD_MS }?.first
-            val g = via ?: near
+            val asked = agentMentionsOf(m)
+            // Agent 派 Agent: 没有引用 / 来源指着卡里, 但派活的 (或被派的) 正在某张卡的这一回合里
+            val chain = if (via == null && near == null && m.seq in shown && isAgent(m) && asked.isNotEmpty() && m.replySeq == null) {
+                groups.lastOrNull { b -> m.ts >= b.anchor.ts && m.ts - b.lastTs <= ROUND_MS && (b.agents.any { it.id == m.srcId } || (b.anchor.srcId == m.srcId && isAgent(b.anchor)) || asked.any { id -> b.agents.any { it.id == id } }) }
+            } else null
+            val g = via ?: near ?: chain
             if (g != null) {
                 g.folded += m
+                g.lastTs = maxOf(g.lastTs, m.ts)
                 owner[m.seq] = g
+                if (chain != null) for (id in asked) if (g.agents.none { it.id == id } && id != g.anchor.srcId) g.agents += CardAgent(id, names(id) ?: id, true, m.srcName)
                 if (m.seq in shown) last = g to m.ts
                 continue
             }
             if (m.seq !in shown) continue
-            val asked = agentMentionsOf(m)
             if (asked.isEmpty()) {
                 last = null
                 continue
@@ -280,16 +312,21 @@ object OneCards {
         return if (HAN.containsMatchIn(head)) head.replace(Regex("[,，]\\s*$"), "") else "上游出错"
     }
 
+    // 纯回执 (首行 "@谁 它 已完成 · 用时", 后面没有正文): 系统
+    private val RCPT_HEAD = Regex("""^@\S+\s+\S+\s+(已完成|完成|超时)\s*·\s*用时""")
+
     /**
-     * 一张卡的显示模型: 每个 Agent 一行状态 + 一句在做 / 结论, 卡点 (只在要人出手时), 过程 (转发回显, 回执, 送达, 出错, 补充)。
+     * 一张卡的显示模型 (#2340 二版): 卡头每个 Agent 一个名字 + 状态胶囊 (等你确认 / 出错 只在这里), 出错时卡头下一行人话;
+     * 对话 (Agent 的回复, Agent 派 Agent, 人的补充, 按时间穿插, 正文整段); 系统 (投递 / 重试, 回执, 出错回执, 转发回显, 默认收起)。
      * deliveries: 锚的投递状态 (服务端 mention 状态); typing: 本群 presence; latest: 这张卡是不是该 Agent 在群流里最新的一张 (只有它跟 presence 走)。
      */
     fun view(g: OneCardGroup, deliveries: List<MentionDelivery>?, typing: List<OnePresence>, latest: (String) -> Boolean, now: Long): CardView {
         val human = g.anchor.srcId.takeIf { isHuman(g.anchor) }
-        val process = ArrayList<ProcEntry>()
+        val system = ArrayList<ProcEntry>()
+        val conv = ArrayList<ConvEntry>()
         for (d in deliveries.orEmpty()) {
             val back = g.folded.any { it.srcId == d.id && !ERR_RCPT.containsMatchIn(it.text) }
-            process += if (d.state == MentionState.FAILED) {
+            system += if (d.state == MentionState.FAILED) {
                 ProcEntry("d:${d.id}", g.anchor.ts, d.name, ProcKind.Delivery, plainError(d.reason) + if (back) ", 已自动重试, 后来回复了" else ", 可再 @ 一次", tone = if (back) ProcTone.Muted else ProcTone.Danger)
             } else {
                 val text = when (d.state) {
@@ -305,14 +342,16 @@ object OneCards {
         var lastHuman = if (human != null) g.anchor.seq else 0L
         for (f in g.folded) {
             val t = f.text
+            val (to, body) = mentionHead(f.body)
             when {
-                ERR_RCPT.containsMatchIn(t) -> process += ProcEntry("m${f.seq}", f.ts, f.srcName, ProcKind.Error, plainError(reasonOf(f) ?: t), f.seq, ProcTone.Danger)
+                ERR_RCPT.containsMatchIn(t) -> system += ProcEntry("m${f.seq}", f.ts, f.srcName, ProcKind.Error, plainError(reasonOf(f) ?: t), f.seq, ProcTone.Danger)
+                body.isEmpty() || RCPT_HEAD.containsMatchIn(t) && bodyOf(t).isEmpty() -> system += ProcEntry("m${f.seq}", f.ts, f.srcName, ProcKind.Receipt, firstLine(t), f.seq, ProcTone.Muted)
                 isHuman(f) -> {
-                    process += ProcEntry("m${f.seq}", f.ts, f.srcName, ProcKind.Add, firstLine(t), f.seq)
+                    conv += ConvEntry("m${f.seq}", f.seq, f.ts, f.srcId, f.srcName, true, ConvKind.Add, to, body)
                     if (f.srcId == human) lastHuman = f.seq
                 }
                 else -> {
-                    process += ProcEntry("m${f.seq}", f.ts, f.srcName, if (f.rcptSeq != null) ProcKind.Receipt else ProcKind.Reply, firstLine(t), f.seq)
+                    conv += ConvEntry("m${f.seq}", f.seq, f.ts, f.srcId, f.srcName, false, if (agentMentionsOf(f).isNotEmpty() && f.replySeq == null) ConvKind.Dispatch else ConvKind.Reply, to, body)
                     val ask = if (human != null || OWNER.containsMatchIn(t)) sentences(f.title ?: t).firstOrNull { WAIT_ME.containsMatchIn(it) && TO_ME.containsMatchIn(it) } else null
                     if (ask != null) wait = f to ask.replace(ASK_HEAD, "")
                 }
@@ -320,7 +359,9 @@ object OneCards {
         }
         if (wait != null && lastHuman > wait!!.first.seq) wait = null
         val waitNow = wait
-        val lines = g.agents.map { a ->
+        // 派活的 Agent (锚的作者) 本身问了人: 卡头也给它一个胶囊
+        val heads = if (waitNow != null && g.agents.none { it.id == waitNow.first.srcId }) g.agents + CardAgent(waitNow.first.srcId, waitNow.first.srcName, false) else g.agents
+        val lines = heads.map { a ->
             val mine = g.folded.filter { it.srcId == a.id }
             val replies = mine.filter { !ERR_RCPT.containsMatchIn(it.text) }
             val errs = mine.filter { ERR_RCPT.containsMatchIn(it.text) }
@@ -329,28 +370,22 @@ object OneCards {
             val p = if (latest(a.id)) typing.firstOrNull { it.id == a.id } else null
             val w = p?.let { CtxWork.of(it.work, now) }
             val at = maxOf(g.anchor.ts, mine.maxOfOrNull { it.ts } ?: 0L, if (w != null) p?.at ?: 0L else 0L)
-            val result = reply?.let { firstLine(it.title ?: it.text) } ?: ""
             val base = CardLine(a.id, reply?.srcName ?: a.name, a.asked, CardState.Run, at, "", SummaryKind.None, reply)
             when {
-                w?.state == CtxWork.WORKING -> base.copy(state = CardState.Run, summary = w.live ?: result.ifEmpty { "已接手" }, summaryKind = SummaryKind.Doing)
+                w?.state == CtxWork.WORKING -> base.copy(state = CardState.Run, summary = w.live ?: "已接手", summaryKind = SummaryKind.Doing)
                 w != null -> base.copy(state = CardState.Error, summary = plainError(w.reason))
-                waitNow?.first?.srcId == a.id -> base.copy(state = CardState.Wait, summary = result, summaryKind = SummaryKind.Result)
-                reply != null && (errs.isEmpty() || reply.seq > errs.last().seq) -> base.copy(state = if (reply.cardState == "going") CardState.Run else CardState.Done, summary = result, summaryKind = SummaryKind.Result)
+                waitNow?.first?.srcId == a.id -> base.copy(state = CardState.Wait)
+                reply != null && (errs.isEmpty() || reply.seq > errs.last().seq) -> base.copy(state = if (reply.cardState == "going") CardState.Run else CardState.Done)
                 errs.isNotEmpty() || d?.state == MentionState.FAILED -> base.copy(state = CardState.Error, summary = plainError(if (errs.isNotEmpty()) reasonOf(errs.last()) else d?.reason))
                 d?.state == MentionState.REPLIED -> base.copy(state = CardState.Done, summary = "回复落在议题或对话里, 群流没有这条")
                 else -> base.copy(state = CardState.Run, summary = when { d?.state == MentionState.WAITING -> "等它来取"; d != null -> "已送达, 还没回"; else -> "已发出" })
             }
         }
-        // 卡点只在要人出手时: 等你确认 > 出错 (没人回过来)
         val err = lines.firstOrNull { it.state == CardState.Error }
-        val block = when {
-            waitNow != null -> CardBlock(BlockTone.Wait, waitNow.first.srcName, waitNow.second)
-            err != null -> CardBlock(BlockTone.Error, err.name, "${err.summary} · ${if ("网关" in err.summary) "请接入它的人看下网关, 好了再 @" else "可以再 @ 一次, 或换一位"}", CardRetry(err.id, err.name))
-            else -> null
-        }
+        val error = err?.let { CardErr(it.id, it.name, "${it.summary}${if ("网关" in it.summary) ", 请接入它的人看下网关" else ""}", CardRetry(it.id, it.name)) }
         // 产出只看 Agent 回过来的 (锚里提到的号是人在问, 不算产出)
         val refs = g.folded.filter { !isHuman(it) }.joinToString("\n") { it.text }
-        return CardView(lines, block, refs, process.sortedBy { it.at ?: 0L })
+        return CardView(lines, conv.sortedWith(compareBy({ it.at }, { it.seq })), system.sortedBy { it.at ?: 0L }, waitNow?.let { CardWait(it.first.srcId, it.first.srcName, it.second) }, error, refs)
     }
 
     /** 每个 Agent 在群流里最新的一张卡 (只有它跟 presence 的此刻状态走, 旧卡停在当时的结果)。 */
@@ -373,6 +408,23 @@ object OneCards {
         val issues = ISSUE.findAll(text).map { "issue #${it.groupValues[1]}" }
         val topics = TOPIC_NO.findAll(text).map { it.groupValues[1].toLong() }.filter { it != skip }.map { "议题#$it" }
         return (prs + issues + topics).distinct().take(CHIPS_MAX).toList()
+    }
+
+    /** 产出胶囊 (#2340 二版画成 kit 链接胶囊): 种类, 号, 文字里同号的 GitHub 链接 (没有给 null, 只画不跳)。 */
+    enum class RefKind { Pr, Issue, Topic }
+    data class RefChip(val kind: RefKind, val num: Long, val url: String?)
+    private val GH_URL = Regex("""https://github\.com/[^\s)\]]+/(pull|issues)/(\d+)""")
+
+    fun refChips(text: String, skip: Long? = null): List<RefChip> {
+        val urls = GH_URL.findAll(text).associate { (if (it.groupValues[1] == "pull") "PR" else "issue") + "#" + it.groupValues[2] to it.value }
+        return chips(text, skip).map { l ->
+            val n = Regex("\\d+").findAll(l).last().value.toLong()
+            when {
+                l.startsWith("PR") -> RefChip(RefKind.Pr, n, urls["PR#$n"])
+                l.startsWith("issue") -> RefChip(RefKind.Issue, n, urls["issue#$n"])
+                else -> RefChip(RefKind.Topic, n, null)
+            }
+        }
     }
 
     /** 议题变化一行的产出: 关联链接 (PR / issue) 加结论与现在里提到的号。 */
