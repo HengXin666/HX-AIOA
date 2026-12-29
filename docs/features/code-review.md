@@ -1,6 +1,6 @@
 # 代码评审 (hengxin666.codereview)
 
-> 状态: 闸门与一次发布 (#2273 S5), 过渡 diff 与逐轮收敛 (S6), 界面 (S7)。设计见 [design/code-review.md](../design/code-review.md)。
+> 状态: 闸门与一次发布 (#2273 S5), 过渡 diff 与逐轮收敛 (S6), 界面 (S7, r8 加选人分组与评审要点)。设计见 [design/code-review.md](../design/code-review.md)。
 
 PR 打开或推了新提交, 云 Agent 在全新会话里审它, 结果由服务端核对后作为一个 review (行评) 与一条原地更新的总评回到 PR。取代原来的独立评审节点 (#769, Actions `review-node` 组交接物, 回复切段发评论), 旧链路的代码已删。
 
@@ -13,6 +13,10 @@ PR 打开或推了新提交, 云 Agent 在全新会话里审它, 结果由服务
 5. 发布: 经 `vcs.pr.review` 用 GraphQL 建一个 pending review, 一次放进全部新行评与线程回复, 以 `COMMENT` 提交, 再 resolve / unresolve 线程; review 正文带 `<!-- cr:<PR 号>:<轮> -->`, 重跑时已有带它的 review 就不重发。总评经 `vcs.pr.comment` (带 `edit`) 原地更新, 版式走 `codereview.comment.render`。
 6. 结论 (`codereview.verdict`): 有待核对的必须改为需改; 需改且 PR 正文写了作者会话时把总评发回作者会话 (提示词 `codereview-rollback`); 到轮次上限给最终结论不再开轮。轮记 published, 收回本轮令牌, run 轮数加一, 记下审过的提交, 清零连续没审完; 期间推了新提交按新 head 再排。
 7. GitHub 没发成的轮留在 submitted, 每 30 分钟的扫描重发; 派出 45 分钟没交的轮记超时换人, 连续 2 轮没审完停开, 总评写明原因。
+
+## 界面
+
+插件页 (侧栏 代码评审) 上方是评审仓库: 添加或点行上的 "编辑" 改一个仓库的上下文, 轮次上限, 派给哪个云 Agent 分组 (下拉列账号每个网关的分组, 切点 `codereview.pool.options`; 选 "全部账号" 为不限, 选了只在这个分组连同子分组里选人, 组里没人可派这一轮就不开, 不退回组外) 与本仓评审要点 (最多 2000 字, 原样进提示词 `codereview-session` 与任务卡), 行上写所选分组名。中间 "评审提示词" 两行的 "编辑评审提示词" 打开全局提示词页的 `codereview-session` / `codereview-rollback` (Web `#/me/prompts/<id>`, 改了对所有仓库生效)。下方按仓库分组的 PR 评审, 点进台账详情, 可停止或再审一轮。
 
 ## 逐轮收敛
 

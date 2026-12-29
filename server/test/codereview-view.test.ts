@@ -22,16 +22,26 @@ const config = (over: Partial<CrRepo> = {}): CrRepo => ({ uid: OWNER, repo: REPO
 const runOf = (over: Partial<CrRun> = {}): CrRun => ({ ...KEY, state: "idle", head: "abcdef1234", base: "b0", reviewed: "", round: 1, replies: 0, misses: 0, due: 0, verdict: "", summary: "", updated: T0, ...over });
 const roundOf = (over: Partial<CrRound> = {}): CrRound => ({ ...KEY, n: "2", kind: "follow", head: "abcdef1234", prev: "h0", base: "b0", mode: "diff", state: "dispatched", grant: "ctx_g1", gateway: "gw", account: "acc", project: "p", tries: 0, review: "", meta: { agent: "评审-1" }, at: T0, done: 0, ...over });
 
+const POOLS = [{ value: "g_rev", label: "g / 评审" }, { value: "g_dev", label: "g / 开发" }];
+
 function setup(opts: { store?: boolean } = {}) {
   const d1 = fakeD1();
   const svc = new CodeReviewService(opts.store === false ? undefined : d1.d1);
   const revoked: string[] = [];
-  const stub = { id: STUB, create: () => null, aspects: { "agent.grant.revoke": async (_x: unknown, jp: { input: { grant: { id: string } } }) => (revoked.push(jp.input.grant.id), { revoked: true }) } };
+  const poolAsks: string[] = [];
+  const stub = {
+    id: STUB,
+    create: () => null,
+    aspects: {
+      "agent.grant.revoke": async (_x: unknown, jp: { input: { grant: { id: string } } }) => (revoked.push(jp.input.grant.id), { revoked: true }),
+      "codereview.pool.options": async (_x: unknown, jp: { input: { uid: string } }) => (poolAsks.push(jp.input.uid), { options: POOLS }),
+    },
+  };
   const t = hub({ [CR]: { ...codeReviewPlugin, create: () => svc }, [STUB]: stub }, [row(CR, { name: manifest.name, contributes: manifest.contributes }), row(STUB)], { [OWNER]: [CR, STUB] });
   t.core.ctx = { store: { grant: (id: string) => (id ? { id, uid: OWNER } : null) } };
   const ctx = (t.host as unknown as { ctx: (id: string) => never }).ctx(CR);
   const act = (call: string, args: Record<string, string | number | boolean> = {}, patch = false) => actCodeReview(svc, OWNER, call, args, ctx, { net: false, patch });
-  return { ...t, svc, store: svc.store!, ctx, act, revoked };
+  return { ...t, svc, store: svc.store!, ctx, act, revoked, poolAsks };
 }
 
 const walk = (ns: readonly ViewNode[]): ViewNode[] => ns.flatMap((n) => [n, ...(n.t === "section" ? walk(n.nodes) : [])]);
@@ -49,7 +59,7 @@ test("清单: 一个界面挂 app.page, 代码登记同名 view, 按钮全在 ca
 
 test("没绑 REVIEW_DB: 界面只有一条提示, 按钮也只回这条, 不报错", async () => {
   const t = setup({ store: false });
-  const v = await renderCodeReview(t.svc, OWNER);
+  const v = await renderCodeReview(t.svc, OWNER, t.ctx);
   expectView(v, SLOT);
   assert.deepEqual(v.nodes, [{ t: "banner", tone: "warning", text: C.CR_UI_NO_STORE, title: "代码评审" }]);
   assert.deepEqual((await t.act(CALL.stop, { repo: REPO, number: 7 })).view, v);
@@ -57,9 +67,9 @@ test("没绑 REVIEW_DB: 界面只有一条提示, 按钮也只回这条, 不报�
 
 test("仓库配置: 空态, 添加 (网址也认), 同名再存是修改且保留选人范围, 开关, 删除; 认得 patch 的端只换仓库那一块", async () => {
   const t = setup();
-  const empty = await renderCodeReview(t.svc, OWNER);
+  const empty = await renderCodeReview(t.svc, OWNER, t.ctx);
   expectView(empty, SLOT);
-  assert.deepEqual(titles(empty), ["评审仓库", "PR 评审"]);
+  assert.deepEqual(titles(empty), ["评审仓库", "评审提示词", "PR 评审"]);
   await assert.rejects(t.act(CALL.save, { ...save, repo: "不是仓库" }), /owner\/name/);
   await assert.rejects(t.act(CALL.save, { ...save, rounds: C.CR_ROUNDS_MAX + 1 }), /轮次上限/);
   await t.act(CALL.save, { ...save, repo: "https://github.com/HengXin666/HX-AIOA.git" });
@@ -84,7 +94,7 @@ test("PR 列表按仓库分组: 号, 状态, 已审轮数, 最近提交; 会自�
   await t.store.putRun(runOf({ number: 8, state: "stopped", misses: 2, updated: T0 + 1 }), null);
   await t.store.putRun(runOf({ number: 9, state: "closed", updated: T0 + 2 }), null);
   await t.store.putRun(runOf({ repo: "o/x", number: 1, state: "final", round: 4, verdict: "pass", summary: overText() }), null);
-  const v = await renderCodeReview(t.svc, OWNER);
+  const v = await renderCodeReview(t.svc, OWNER, t.ctx);
   expectView(v, SLOT);
   const prs = rows(v).filter((r) => r.id.includes("#"));
   const by = new Map(prs.map((r) => [r.id, r]));
@@ -150,7 +160,37 @@ test("台账详情: 状态与结论, 各轮 (原因写在次行), 发现 (档位
 test("PR 很多时列表不超协议上限", async () => {
   const t = setup();
   for (const r of overList((i) => runOf({ number: i + 1, updated: T0 + i }), C.CR_RUNS_SHOWN + 5)) await t.store.putRun(r, null);
-  const v = await renderCodeReview(t.svc, OWNER);
+  const v = await renderCodeReview(t.svc, OWNER, t.ctx);
   expectView(v, SLOT);
-  assert.equal(rows(v).length, C.CR_RUNS_SHOWN);
+  assert.equal(rows(v).filter((r) => r.id.includes("#")).length, C.CR_RUNS_SHOWN);
+});
+
+const fieldsOf = (v: PluginView | ViewNode) => walk("nodes" in v && v.t !== "section" ? (v as PluginView).nodes : [v as ViewNode]).flatMap((n) => (n.t === "form" ? n.fields : []));
+
+test("仓库配置的分组与评审要点: 下拉列网关分组 (全部账号为空), 存进 pool / notes, 行上写分组名; 编辑带回现值; 要点超长拒收; 提示词入口打开全局提示词页", async () => {
+  const t = setup();
+  const v = await renderCodeReview(t.svc, OWNER, t.ctx);
+  expectView(v, SLOT);
+  const pool = fieldsOf(v).find((f) => f.name === "pool")!;
+  assert.deepEqual([pool.type, pool.value, pool.options], ["select", "", [{ value: "", label: C.CR_POOL_ALL }, ...POOLS]]);
+  assert.equal(fieldsOf(v).find((f) => f.name === "notes")!.type, "textarea");
+  await assert.rejects(t.act(CALL.save, { ...save, pool: "g_rev", notes: "长".repeat(C.CR_NOTES_MAX + 1) }), /最多 2000 字/);
+  await t.act(CALL.save, { ...save, pool: "g_rev", notes: " 重点看并发 " });
+  assert.deepEqual((({ pool, notes }) => ({ pool, notes }))((await t.store.repo(OWNER, save.repo))!), { pool: "g_rev", notes: "重点看并发" });
+  const home = await renderCodeReview(t.svc, OWNER, t.ctx);
+  expectView(home, SLOT);
+  const r = rows(home).find((x) => x.id === save.repo)!;
+  assert.deepEqual(r.facts, [{ label: "派给", value: "g / 评审" }, { label: "评审要点", value: "5 字" }]);
+  assert.deepEqual(callsOf(r), [CALL.edit, CALL.toggle, CALL.drop]);
+  const edit = await t.act(CALL.edit, { repo: save.repo }, true);
+  assert.equal(edit.patch?.[0]?.key, "cr-repos");
+  const form = Object.fromEntries(fieldsOf(edit.patch![0]!.node).map((f) => [f.name, f.value]));
+  assert.deepEqual([form.repo, form.pool, form.notes, form.rounds], [save.repo, "g_rev", "重点看并发", 3]);
+  expectView((await t.act(CALL.edit, { repo: save.repo })).view!, SLOT);
+  await assert.rejects(t.act(CALL.edit, { repo: "o/none" }), /不在评审配置/);
+  await t.store.saveRepo({ ...(await t.store.repo(OWNER, save.repo))!, pool: "g_gone" });
+  assert.equal(rows(await renderCodeReview(t.svc, OWNER, t.ctx)).find((x) => x.id === save.repo)!.facts?.[0]?.value, "分组 g_gone (现在读不到)");
+  const links = rows(home).flatMap((x) => x.links ?? []).map((l) => l.url);
+  assert.deepEqual(links, [`#/me/prompts/${C.CR_SESSION_PROMPT}`, `#/me/prompts/${C.CR_ROLLBACK_PROMPT}`]);
+  assert.equal(t.poolAsks.length, 1, "分组候选在内存里放一会儿, 不每次问网关");
 });

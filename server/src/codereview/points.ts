@@ -9,6 +9,8 @@ export type CrScheduleOut = { due?: number; skip?: string; reopen?: boolean; clo
 export type CrPickIn = { uid: string; repo: string; number: number; n: CrRoundNo; mode: CrContext; pool: string; exclude: string[] };
 export type CrPickOut = { grant?: CtxGrant; token?: string; name?: string; mode: CrContext; why?: string };
 export type CrRoute = "done" | "rollback" | "final";
+export type CrPoolOption = { value: string; label: string };
+export type CrPoolOut = { options: CrPoolOption[]; errors?: string[] };
 export type CrRender = { kind: "line"; finding: CrFinding; seq: number } | { kind: "summary"; summary: CrSummaryIn };
 
 // 代码评审插件自己的切点 (契约登记在协议 aop-points-codereview.ts, #2273)
@@ -18,6 +20,7 @@ export type CodeReviewPoints = {
   "codereview.reviewer.pick": { in: CrPickIn; out: CrPickOut };
   "codereview.verdict": { in: { run: CrRun; round: CrRound; ledger: CrFinding[]; final: boolean; author?: string }; out: { verdict: Exclude<CrVerdict, "">; route: CrRoute } };
   "codereview.comment.render": { in: CrRender; out: { markdown: string } };
+  "codereview.pool.options": { in: { uid: string }; out: CrPoolOut };
 };
 type In<P extends keyof CodeReviewPoints> = CodeReviewPoints[P]["in"];
 
@@ -36,6 +39,9 @@ export const verdict = (core: Core, x: In<"codereview.verdict">) =>
     const v = crVerdictOf(y.ledger);
     return { verdict: v, route: y.final ? "final" : v === "changes" && y.author ? "rollback" : "done" };
   });
+
+/** 切点 codereview.pool.options: core 见 pool.ts poolOptionsCore (账号网关的全部分组)。 */
+export const poolOptions = (core: Core, uid: string, dflt: (uid: string) => Promise<CrPoolOut>) => aop.run(core, "codereview.pool.options", { uid }, (y) => dflt(y.uid));
 
 /** 切点 codereview.comment.render: core 是协议 crLineComment / crSummaryText; 插件可换版式。 */
 export const render = (core: Core, x: CrRender) => aop.run(core, "codereview.comment.render", x, async (y) => ({ markdown: y.kind === "line" ? crLineComment(y.finding, y.seq) : crSummaryText(y.summary) }));

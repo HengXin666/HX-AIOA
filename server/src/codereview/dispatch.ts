@@ -1,4 +1,4 @@
-import { crAuthorSession, type CrRound, type CrRoundMeta, type CrRoundNo, type CrRoundState, type CrRun, type CtxGrant } from "@hx-aioa/protocol";
+import { crAuthorSession, type CrRepo, type CrRound, type CrRoundMeta, type CrRoundNo, type CrRoundState, type CrRun, type CtxGrant } from "@hx-aioa/protocol";
 import { CLI_INSTALL } from "../agent-prompt";
 import type { Core } from "../core";
 import { storedBase } from "../ctx/dispatch";
@@ -48,23 +48,23 @@ async function missed(ctx: PluginContext, store: Store, run: CrRun, r: CrRound, 
 }
 
 /** 评审会话的第一条 (提示词 codereview-session, 主人可在提示词页覆盖); 工作区模式带 hxoa 登录段, 拿不到登录段时这一轮按只看 diff。 */
-async function sessionOf(core: Core, r: CrRound, g: CtxGrant, token: string, base: string): Promise<{ text: string; mode: CrRound["mode"] }> {
+async function sessionOf(core: Core, r: CrRound, g: CtxGrant, token: string, base: string, notes: string): Promise<{ text: string; mode: CrRound["mode"] }> {
   const { logins, vars = {} } = r.mode === "workspace" ? await grantLogins(core, g, token) : { logins: [] as string[], vars: {} as Record<string, string> };
   const mode = logins.length > 0 ? r.mode : "diff";
-  const text = say(agentBook(core.prompts, g), CR_SESSION_PROMPT, { repo: r.repo, number: String(r.number), round: r.n, kind: KIND[r.kind], mode: MODE[mode], head: r.head, base, token, install: CLI_INSTALL, ttl: String(CR_GRANT_TTL_MS / MIN_MS), workspace: mode === "workspace" ? "1" : "", workspaces: vars.workspaces ?? "" });
+  const text = say(agentBook(core.prompts, g), CR_SESSION_PROMPT, { repo: r.repo, number: String(r.number), round: r.n, kind: KIND[r.kind], mode: MODE[mode], head: r.head, base, token, install: CLI_INSTALL, ttl: String(CR_GRANT_TTL_MS / MIN_MS), workspace: mode === "workspace" ? "1" : "", workspaces: vars.workspaces ?? "", notes: notes.trim() });
   return { text, mode };
 }
 
-/** 选人, 记令牌, 发会话; 没成的记一次没审完。 */
-async function launch(core: Core, ctx: PluginContext, store: Store, run: CrRun, r: CrRound, pool: string, exclude: string[], now: number): Promise<boolean> {
+/** 选人 (只在仓库配置的分组 pool 里), 记令牌, 发会话 (带本仓评审要点 notes); 没成的记一次没审完。 */
+async function launch(core: Core, ctx: PluginContext, store: Store, run: CrRun, r: CrRound, config: Pick<CrRepo, "pool" | "notes">, exclude: string[], now: number): Promise<boolean> {
   const fail = async (round: CrRound, why: string) => (await endRound(core, store, round, CR_ROUND.failed, why, now), await missed(ctx, store, run, round, why, now + CR_RETRY_MS, now), false);
   const base = storedBase(core.ctx.store.sql);
   if (!base) return fail(r, CR_NO_BASE);
-  const p = await pick(core, { uid: r.uid, repo: r.repo, number: r.number, n: r.n, mode: r.mode, pool, exclude }, pickCore(core)).catch((e: unknown) => ({ mode: r.mode, why: errText(e), grant: undefined, token: undefined, name: undefined }));
+  const p = await pick(core, { uid: r.uid, repo: r.repo, number: r.number, n: r.n, mode: r.mode, pool: config.pool, exclude }, pickCore(core)).catch((e: unknown) => ({ mode: r.mode, why: errText(e), grant: undefined, token: undefined, name: undefined }));
   const t = p.grant?.target;
   if (!p.grant || !p.token || !t) return fail(r, p.why ?? CR_NO_AGENT);
   const picked: CrRound = { ...r, mode: p.mode, grant: p.grant.id, gateway: t.gateway, account: t.accountId ?? t.agentId };
-  const s = await sessionOf(core, picked, p.grant, p.token, base).catch((e: unknown) => crSendFail(e));
+  const s = await sessionOf(core, picked, p.grant, p.token, base, config.notes).catch((e: unknown) => crSendFail(e));
   if (typeof s === "string") return (await revokeRound(core, picked), fail(r, s));
   const wsBlock = p.why ?? (s.mode !== picked.mode ? CR_WS_NO_LOGIN : undefined);
   // 先把令牌记进轮再发会话: Agent 一登录就取任务卡, 那时这把令牌必须认得出轮
@@ -126,7 +126,7 @@ async function openRound(svc: CodeReviewService, core: Core, ctx: PluginContext,
   if (!(was ? await store.moveRound(fresh, was) : await store.claimRound(fresh))) return false;
   // 重派时不再选上一次没审完的那个账号; 写这个 PR 的 Agent (正文的作者会话) 所在账号也不选
   const exclude = [...(old?.account && old.state !== CR_ROUND.dispatched ? [old.account] : []), ...(await authorAccounts(svc, core, run))];
-  return launch(core, ctx, store, run, fresh, config.pool, exclude, now);
+  return launch(core, ctx, store, run, fresh, config, exclude, now);
 }
 
 /** 软闹钟到点 (或 cron 兜底): 开到点的轮, 再按库里最近的 due 挂下一次。 */

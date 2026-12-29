@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CODEREVIEW_PLUGIN, type CrRepo, type CrRound, type CrRun } from "@hx-aioa/protocol";
+import { CODEREVIEW_PLUGIN, gatewayRowsOf, type CrRepo, type CrRound, type CrRun } from "@hx-aioa/protocol";
 import manifest from "../../plugins/hengxin666.codereview/plugin.json";
 import { OWNER, hub, row } from "./sdk-fixture";
 import { fakeD1 } from "./d1-fake";
@@ -270,4 +270,53 @@ test("选人排除写这个 PR 的 Agent: PR 正文 作者会话 那把令牌绑
   await t.emit({ action: "opened" });
   await tick(t.svc, t.ctx, (await t.store.run(KEY))!.due);
   assert.deepEqual(t.s.picks[0]!.exclude, ["acc_dev"]);
+});
+
+test("仓库配置的选人范围与评审要点: pool 作 ctx.dispatch.agents 的 group; 要点原样进评审会话提示词, 没写不带那一段", async () => {
+  const t = setup();
+  await t.store.saveRepo(config({ pool: "g_rev", notes: "重点看并发与错误处理\n生成的文件不用审" }));
+  await t.emit({ action: "opened" });
+  await tick(t.svc, t.ctx, (await t.store.run(KEY))!.due);
+  assert.equal(t.s.picks[0]!.pool, "g_rev");
+  assert.match(String(t.s.sends[0]!.text), /本仓评审要点[^\n]*\n重点看并发与错误处理\n生成的文件不用审/);
+  const plain = setup();
+  await plain.store.saveRepo(config());
+  await plain.emit({ action: "opened" });
+  await tick(plain.svc, plain.ctx, (await plain.store.run(KEY))!.due);
+  assert.equal(plain.s.picks[0]!.pool, "");
+  assert.doesNotMatch(String(plain.s.sends[0]!.text), /本仓评审要点/);
+});
+
+test("pickCore 按分组选人: 网关分组过滤 (协议 gatewayRowsOf, 连同子分组) 下, 选中分组外的账号不会被选; 空为全部账号", async () => {
+  const t = setup();
+  const ws = { groups: [{ id: "g_rev", name: "评审" }, { id: "g_sub", name: "子", parentId: "g_rev" }, { id: "g_dev", name: "开发" }], agents: [{ id: "a1", name: "甲", groupId: "g_dev", accountId: "acc1" }, { id: "a2", name: "乙", groupId: "g_sub", accountId: "acc2" }], accounts: [] };
+  const groups: (string | undefined)[] = [];
+  const defs = {
+    [CR]: { ...codeReviewPlugin, create: () => t.svc },
+    [STUB]: {
+      id: STUB,
+      create: () => null,
+      aspects: {
+        "agent.grant.issue": async (_x: unknown, jp: { input: { req: Record<string, unknown> } }) => {
+          const grant = { id: `ctx_q${t.grants.size}`, uid: OWNER, perms: jp.input.req.perms };
+          t.grants.set(grant.id, grant);
+          return { grant, token: "hxc_q" };
+        },
+        "ctx.dispatch.agents": async (_x: unknown, jp: { input: { group?: string } }) => (groups.push(jp.input.group), { agents: gatewayRowsOf({ id: "gw", name: "g" }, ws as never, new Set(), jp.input.group).rows }),
+        "ctx.dispatch.pick": async (_x: unknown, jp: { input: { agents: unknown[] } }) => ({ pick: jp.input.agents, stats: {} }),
+        "agent.grant.revoke": async () => ({ revoked: true }),
+      },
+    },
+  };
+  const h = hub(defs, [row(CR, { name: manifest.name, contributes: manifest.contributes }), row(STUB)], { [OWNER]: [CR, STUB] });
+  h.core.ctx = t.core.ctx;
+  h.core.chats = { byKey: () => null, chat: () => ({}), patchChat: () => undefined };
+  const base = { uid: OWNER, repo: REPO, number: 7, n: "1" as const, mode: "diff" as const, exclude: [] };
+  const all = await pickCore(h.core as never)({ ...base, pool: "" });
+  assert.equal(all.grant?.target?.accountId, "acc1", "全部账号时排在前面的开发组账号可选");
+  const rev = await pickCore(h.core as never)({ ...base, pool: "g_rev" });
+  assert.equal(rev.grant?.target?.accountId, "acc2", "只在评审组 (含子分组) 里选");
+  const none = await pickCore(h.core as never)({ ...base, pool: "g_rev", exclude: ["acc2"] });
+  assert.deepEqual([none.grant, none.why], [undefined, C.CR_NO_AGENT], "组里的人都排除了也不退回组外");
+  assert.deepEqual(groups, [undefined, "g_rev", "g_rev"]);
 });

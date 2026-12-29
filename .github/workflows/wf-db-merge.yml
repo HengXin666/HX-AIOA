@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: check 只数行与比对主键, merge 合并后再核对
+        description: check 只数行与比对主键, merge 合并后再核对, inspect 列两库的库 id 与全部表的行数
         type: choice
-        options: [merge, check]
+        options: [merge, check, inspect]
         default: merge
 
 permissions:
@@ -60,7 +60,38 @@ jobs:
           mkdir -p "$WR_DIR"; WR="$PWD/node_modules/.bin/wrangler"
           (cd "$WR_DIR" && "$WR" d1 execute "$DST" --remote --yes --file /tmp/schema.sql)
 
+      # 核对读的是不是那个库: 打印库 id (与 server/wrangler.toml 里 TEMP_MAIL_DB 的 id 对照) 与每张表的行数
+      - name: 列两库的表与行数
+        if: inputs.mode == 'inspect'
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          CWD = os.environ["WR_DIR"]; WR = os.path.abspath("node_modules/.bin/wrangler"); os.makedirs(CWD, exist_ok=True)
+          def run(*a):
+              r = subprocess.run([WR, *a], capture_output=True, text=True, cwd=CWD)
+              return r.stdout + r.stderr
+          def rows(db, q):
+              out = run("d1", "execute", db, "--remote", "--json", "--command", q)
+              dec = json.JSONDecoder()
+              for m in re.finditer(r"\[", out):
+                  try:
+                      v, _ = dec.raw_decode(out[m.start():])
+                  except ValueError:
+                      continue
+                  if isinstance(v, list) and v and isinstance(v[0], dict) and "results" in v[0]:
+                      return v[0]["results"]
+              raise SystemExit(f"{db}: 读不出: {out[-800:]}")
+          for db in (os.environ["SRC"], os.environ["DST"]):
+              info = run("d1", "info", db, "--json")
+              print(f"== {db}", " ".join(re.findall(r'"(?:uuid|num_tables|database_size)":\s*"?[^",]+', info)))
+              tables = [r["name"] for r in rows(db, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+              for t in tables:
+                  n = rows(db, 'SELECT COUNT(*) AS n FROM "%s"' % t)[0]["n"]
+                  print(f"{db}.{t}: {n} 行")
+          PY
+
       - name: 合并并核对
+        if: inputs.mode != 'inspect'
         run: |
           python3 - <<'PY'
           import json, os, re, subprocess, sys
