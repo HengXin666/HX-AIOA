@@ -115,13 +115,13 @@ test("触发包戳 (#2172): 没写过没有戳; 写过后戳与生效版一致, 
   assert.doesNotMatch(renderCtxPacket({ trigger, chain: [], context: [], cursor: 5 }), /shared=/);
 });
 
-test("网关转发戳 (#2172 补网关): 写过共享上下文时转发正文带 shared= 行, 没写过为空", async () => {
+test("转发与派活的规章行 (#2172, #2350): 写过共享上下文时带版本与 shared= 指纹, 不带命令; 没写过为空", async () => {
   const t = room();
   const vars = { from: "成员", room: CH, text: "帮看下这个报错" };
   assert.equal(sharedForward(t.core, CH), "");
   assert.doesNotMatch(say(DEFAULT_BOOK, "agent-mention-forward", { ...vars, shared: sharedForward(t.core, CH) }), /shared=/);
   const v = (await req(t.core, ownerWho, "PUT", PATH, { level: "room", text: "## 能做\n- 读", reason: "首版" })).body.view as ContextView;
-  const line = `shared=v${v.rev}.${v.sha} 本群有共享上下文 (约束规章), 动手前装载: hxaioa ctx context ${CH}`;
+  const line = `(本群 id ${CH} 的规章 v${v.rev}, shared=v${v.rev}.${v.sha})`;
   assert.equal(sharedForward(t.core, CH), line);
   const text = say(DEFAULT_BOOK, "agent-mention-forward", { ...vars, shared: line });
   assert.equal(text.split("\n")[1], line);

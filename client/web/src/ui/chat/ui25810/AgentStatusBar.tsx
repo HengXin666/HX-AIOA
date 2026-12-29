@@ -1,4 +1,4 @@
-import { ctxWorkOf, CTX_WORK_LABEL, turnAgo, type CtxChatBot, type PresenceEntry } from "@hx-aioa/protocol";
+import { ctxWorkLabel, ctxWorkOf, turnAgo, type CtxChatBot, type PresenceEntry } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ChevronDown, MessageSquare, RefreshCw, TriangleAlert, UserRoundCog, X } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
@@ -22,16 +22,17 @@ export const errorsPanel = {
 };
 const useErrorsOpen = () => useSyncExternalStore((f) => (subs.add(f), () => subs.delete(f)), () => openNow);
 
-export type AgentFail = { id: string; name: string; state: "failed" | "timeout"; head: string; cause: string; next: string; at?: number; issuer?: { id: string; name: string } };
+export type AgentFail = { id: string; name: string; state: "failed" | "timeout"; label: string; head: string; cause: string; next: string; at?: number; issuer?: { id: string; name: string } };
 
 export function failsOf(typing: readonly PresenceEntry[], bots: readonly CtxChatBot[] | undefined, now = Date.now()): AgentFail[] {
   return typing.flatMap((t) => {
     if (!t.id.startsWith("ctx:")) return [];
     const w = ctxWorkOf(t, now);
     if (w.state !== "failed" && w.state !== "timeout") return [];
-    const r = splitReason(w.reason ?? CTX_WORK_LABEL[w.state]);
+    const label = ctxWorkLabel(w);
+    const r = splitReason(w.reason ?? label);
     const issuer = bots?.find((b) => b.id === t.id)?.issuer;
-    return [{ id: t.id, name: t.name, state: w.state, ...r, ...(t.work?.at ? { at: t.work.at } : {}), ...(issuer ? { issuer: { id: issuer.id, name: issuer.name } } : {}) }];
+    return [{ id: t.id, name: t.name, state: w.state, label, ...r, ...(t.work?.at ? { at: t.work.at } : {}), ...(issuer ? { issuer: { id: issuer.id, name: issuer.name } } : {}) }];
   });
 }
 
@@ -86,7 +87,7 @@ export function AgentStatusBar({ channel, items, fails, bots, people, jump }: { 
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
                       <span className="font-medium text-foreground">{f.name}</span>
-                      <span className="text-xs font-medium text-sem-danger">{CTX_WORK_LABEL[f.state]}</span>
+                      <span className="text-xs font-medium text-sem-danger">{f.label}</span>
                       {f.at && <span className="text-xs text-muted-foreground">{turnAgo(f.at, Date.now()) || "刚刚"}</span>}
                     </div>
                     <p className="text-sm font-medium break-words text-foreground">{f.head}</p>

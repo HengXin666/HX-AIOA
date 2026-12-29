@@ -1,4 +1,4 @@
-import { checkPluginView, checkSlotView, LINT_RULES, lintPluginView, lintRuleOf, MAX_VIEW_LIST, MAX_VIEW_TEXT, type LintRule, type PluginView, type SlotId } from "@hx-aioa/protocol";
+import { checkPluginView, checkSlotView, downgradeView, LINT_RULES, lintPluginView, lintRuleOf, MAX_VIEW_LIST, MAX_VIEW_TEXT, type LintRule, type PluginView, type SlotId } from "@hx-aioa/protocol";
 
 /** 确有理由的豁免: 按规则 id 精确匹配, 必须写理由 (审查时看)。 */
 export type LintWaiver = { rule: LintRule; why: string };
@@ -13,6 +13,8 @@ export function expectView(v: PluginView, opt: { slot?: SlotId; allow?: LintWaiv
   const errs = checkPluginView(v);
   if (!errs.length && opt.slot) errs.push(...checkSlotView(opt.slot, v));
   if (!errs.length) errs.push(...lintPluginView(v).filter((w) => !allowed.has(lintRuleOf(w))));
+  // 旧端拿到的是宿主降级后的界面 (#2351), 它也得合法 (如 hero 降级多一层 section, 放太深会超层数)
+  if (!errs.length) errs.push(...checkPluginView(downgradeView(v, new Set())).map((e) => `旧客户端降级后: ${e}`));
   if (errs.length) throw new Error(`插件界面不过关 (${errs.length} 处):\n- ${errs.join("\n- ")}\n组件目录与写法见 docs/api/plugin-ui.md`);
 }
 

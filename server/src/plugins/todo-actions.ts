@@ -9,6 +9,7 @@ import type { ActionFn } from "./sdk/types";
 import { dayOf, todosMarkdown } from "./todo-md";
 import { primeLedger, withLedgerRows } from "./todo-ledger";
 import type { TodoSvc } from "./todo-svc";
+import { actorOf, doneDeny } from "./todos";
 import { move, reviewInputOf, type ReviewMove } from "./todo-review";
 
 const REVIEW_AGENT_CALLS: ReviewMove[] = ["submit", "resubmit", "retract", "assign"];
@@ -51,7 +52,11 @@ function write(svc: TodoSvc, c: ReqCtx, a: Record<string, unknown>, fresh: boole
   const input = parseTodoInput({ ...rest, id });
   if (typeof input === "string") throw bad(input);
   if (fresh && svc.todos.list(channel).length >= MAX_TODOS) throw bad(`最多 ${MAX_TODOS} 条待办`);
-  if (!fresh && !svc.todos.get(channel, input.id)) throw bad(`没有待办 ${input.id}`);
+  const prev = fresh ? null : svc.todos.get(channel, input.id);
+  if (!fresh && !prev) throw bad(`没有待办 ${input.id}`);
+  // 落定不等于完成 (#2310): Agent 勾已完成过 todo.done.check
+  const deny = doneDeny(c.core, { uid: c.core.users.ownerId(), ...actorOf(c.who), from: prev?.state, to: input.state, who: input.who === undefined ? prev?.who : (input.who ?? undefined) });
+  if (deny) throw new ApiFail(403, CODE_FORBIDDEN, deny);
   const out = svc.todos.upsert(channel, [input]);
   if (typeof out === "string") throw bad(out);
   if (out.rev) syncTodos(c.core, channel, out.rev);

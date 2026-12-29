@@ -1,4 +1,4 @@
-import type { VcsPrFile, VcsPrMeta } from "@hx-aioa/protocol";
+import type { VcsPrFile, VcsPrMeta, VcsPrThread } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import type { Core } from "../core";
 
@@ -6,6 +6,7 @@ import type { Core } from "../core";
 export type VcsReadPoints = {
   "vcs.pr.read": { in: { uid: string; repo: string; number: number; base?: string; head: string }; out: { meta: VcsPrMeta | null; files: VcsPrFile[]; truncated: boolean } };
   "vcs.pr.file.read": { in: { uid: string; repo: string; ref: string; path: string }; out: { text?: string } };
+  "vcs.pr.threads.read": { in: { uid: string; repo: string; number: number }; out: { threads: VcsPrThread[] } };
 };
 type In<P extends keyof VcsReadPoints> = VcsReadPoints[P]["in"];
 
@@ -14,3 +15,6 @@ export const prRead = (core: Core, x: In<"vcs.pr.read">) => aop.run(core, "vcs.p
 
 /** 切点 vcs.pr.file.read: core 读不到, 不给 text。 */
 export const prFileRead = (core: Core, x: In<"vcs.pr.file.read">) => aop.run(core, "vcs.pr.file.read", x, async () => ({}));
+
+/** 切点 vcs.pr.threads.read: core 读不到, 没有讨论串。 */
+export const prThreads = (core: Core, x: In<"vcs.pr.threads.read">) => aop.run(core, "vcs.pr.threads.read", x, async () => ({ threads: [] as VcsPrThread[] }));

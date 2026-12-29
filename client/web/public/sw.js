@@ -58,11 +58,12 @@ async function onPush(event) {
   )
     return;
   // Agent GUI 审批 (#126) 直接带 url ("/#/agent/gui/<主机>/<会话>"); 同 tag 的旧通知被替换, 静默推送不出声
+  // 群消息定位到这条本身 (#34479): 只进群时议题里的, 翻出窗口的旧消息在群流里找不到
   const url =
     typeof p.url === "string" && p.url.startsWith(HOME)
       ? p.url
       : p.channel
-        ? CHAT_HASH + encodeURIComponent(p.channel)
+        ? CHAT_HASH + encodeURIComponent(p.channel) + (p.seq > 0 ? "/" + p.seq : "")
         : HOME;
   const silent = p.silent === true;
   await self.registration.showNotification(p.title || DEFAULT_TITLE, {

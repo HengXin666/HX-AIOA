@@ -213,14 +213,15 @@ export const AOP_POINTS_GRANT = {
     issue: "#811",
   },
   // 桥接调度 (#723): busy 是占着坑位的群, queue 是排队的群, slots 是坑位数; 不放行就排队
+  // nudge (#2350 P4): Agent 发的 @ 才有, 它在本群这一回合的状态 (turnStateOf); 结果 held 有值是拦下不转发, 值是当场回给发 @ 的 Agent 的状态行
   "agent.bridge.admit": {
     run: "server",
     sync: false,
     subject: "issuer",
     subjectAt: "grant.uid", reach: REACH_ROOM,
-    input: { grant: ctx("CtxGrant"), channel: ctx("string"), busy: ctx("string[]"), queue: ctx("string[]"), slots: ctx("number") },
-    output: { admit: scalar("boolean") },
-    core: "core:slots-fifo (server/src/ctx/grant-points.ts bridgeAdmit)",
+    input: { grant: ctx("CtxGrant"), channel: ctx("string"), busy: ctx("string[]"), queue: ctx("string[]"), slots: ctx("number"), nudge: ctx("NudgeFacts?") },
+    output: { admit: scalar("boolean"), held: scalar("string?") },
+    core: "core:slots-fifo (server/src/ctx/grant-points.ts bridgeAdmit, 协议 bridgeAdmitCore: Agent 催在忙的拦下)",
     issue: "#723",
   },
   // 注入 Agent 上下文的工作区 (#700): channel 定位群, token 是外接令牌明文, mint 时补发连接令牌

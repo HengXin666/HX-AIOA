@@ -28,7 +28,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -36,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.hxui.enter
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val LIST_PAD = 14.dp
@@ -61,7 +59,7 @@ fun GroupList(model: ChatModel) {
     val filter = ListFilter(tag?.let { tags[it]?.toSet() }, unreadOnly)
     val entries = remember(rows, filter, pinsOpen) { layoutList(rows, filter, pinsOpen) }
     // 每秒的时钟只在行里读 (#139): 读 State 的是调用 live 的那一行, 不再每秒整表重组
-    val clock = produceState(System.currentTimeMillis()) { while (true) { delay(TICK_MS); value = System.currentTimeMillis() } }
+    val clock = rememberTicking(TICK_MS) { System.currentTimeMillis() }
     val live: (String) -> String? = remember(g, model) { { key -> if (model.online && g.presence.has(key)) g.presence.line(key, clock.value) else null } }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {

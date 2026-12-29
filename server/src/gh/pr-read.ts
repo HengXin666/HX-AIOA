@@ -56,7 +56,7 @@ function decodeBase64(b64: string): string {
 const notFound = (e: unknown) => e instanceof ApiFail && e.status === NOT_FOUND;
 
 /** 这个账号授权了, 启用了插件且仓库在放行范围里才是我的; 否则交给下一层。 */
-async function mine(hub: GhHub, core: Core, uid: string, repo: string): Promise<GhService | null> {
+export async function mine(hub: GhHub, core: Core, uid: string, repo: string): Promise<GhService | null> {
   const svc = hub.of(uid);
   if (!svc.auth() || !ghOn(core, uid)) return null;
   return (await svc.ensureRepo(repo).then(() => true, () => false)) ? svc : null;

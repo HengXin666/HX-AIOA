@@ -1,4 +1,4 @@
-import { type PromptId, agentAdapterOf, type AgentAdapter, type DispatchFailKind, type CtxProvisionReq, type CtxProvisioned, type CtxWsGrantReq, type CtxWsGranted, type CtxWsCheck, type OverviewEvent, QUOTA_STATUSES, AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type CtxWsItem, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicRef, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicAgentRelease, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxAgentPlaced, type CtxAgentPatchReq, type CtxGatewayAgent, type CtxRegisterReq, type CtxScope, type CtxAgentGroup, type CtxHandoff, type CtxHandoffPatch, type HandoffCause, type CloudQuotaMeter, type QuotaCause, type QuotaCandidate, type KbHit, type KbSourceInfo, type KbRef, type ReactionUser, type MsgPin, type MsgPinAllowIn, type MsgPinAllowOut, type SourceInfo, type PushBotPayload, type PushBotSent, type CtxStreamFilter, type CtxStreamEvent, type ChatAgentMe, type CtxOpState, type CtxOpQuota, type CtxOpReason, type CloudRunFailReason, type AopReach, cloudRunFailOf, type CtxCfReport, type CfEndpoints, type CfEpDays, type CfEpHour, type DispatchStats, type CtxAskReply, type RoomDispatchStats, type AgentFeatured, type AgentKind, type AgentKindInfo, type AopOpPoint, type AopSyncPointId, type DeleteMode, type DeliveryChannel, type MailInput, type MailVia, type RuleAction, type SourceRef, type ReceiptStats, type CtxRelayHost, type DeployCaps, type DeployHas, type DeployTarget, type MentionCandidate } from "@hx-aioa/protocol";
+import { type PromptId, bridgeAdmitCore, type BridgeAdmitIn, type BridgeAdmitOut, type NudgeItem, agentAdapterOf, type AgentAdapter, type DispatchFailKind, type CtxProvisionReq, type CtxProvisioned, type CtxWsGrantReq, type CtxWsGranted, type CtxWsCheck, type OverviewEvent, QUOTA_STATUSES, AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type CtxWsItem, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type Envelope, type CtxTopicReach, type Topic, type TopicRef, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicAgentRelease, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxAgentPlaced, type CtxAgentPatchReq, type CtxGatewayAgent, type CtxRegisterReq, type CtxScope, type CtxAgentGroup, type CtxHandoff, type CtxHandoffPatch, type HandoffCause, type CloudQuotaMeter, type QuotaCause, type QuotaCandidate, type KbHit, type KbSourceInfo, type KbRef, type ReactionUser, type MsgPin, type MsgPinAllowIn, type MsgPinAllowOut, type SourceInfo, type PushBotPayload, type PushBotSent, type CtxStreamFilter, type CtxStreamEvent, type ChatAgentMe, type CtxOpState, type CtxOpQuota, type CtxOpReason, type CloudRunFailReason, type AopReach, cloudRunFailOf, type CtxCfReport, type CfEndpoints, type CfEpDays, type CfEpHour, type DispatchStats, type CtxAskReply, type RoomDispatchStats, type AgentFeatured, type AgentKind, type AgentKindInfo, type AopOpPoint, type AopSyncPointId, type DeleteMode, type DeliveryChannel, type MailInput, type MailVia, type RuleAction, type SourceRef, type ReceiptStats, type CtxRelayHost, type DeployCaps, type DeployHas, type DeployTarget, type MentionCandidate } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
@@ -9,7 +9,6 @@ import type { PluginContext } from "../plugins/sdk/types";
 import { agentBook, say, type PromptBook } from "../prompts/book";
 import type { GrantReq } from "./store";
 import { issuerSeesScope, readGuardCore } from "./access";
-import { reviewArchive } from "../workflow/points";
 import { aop } from "../aop/run";
 import type { AopJp, AspectMeta } from "../aop/types";
 import type { RunsIn, RunsOut } from "../cloud-agent/run-hub";
@@ -25,6 +24,7 @@ import type { TodoPoints } from "../plugins/todo-points";
 import type { TopicPoints } from "../topic/points";
 import type { GithubPoints } from "../github/vcs-points";
 import type { VcsReadPoints } from "../vcs/pr-read";
+import type { VcsWritePoints } from "../vcs/points";
 import type { CodeReviewPoints } from "../codereview/points";
 import type { ContextPoints } from "../context/points";
 import type { MailPoints } from "../mail/rules";
@@ -34,7 +34,7 @@ import { pushBots } from "./mention";
 // 服务端切点的入参与结果类型 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面; 契约 (subject / reach / 每字段种类) 在协议 AOP_POINTS, 链由切点运行时 aop.run 组 (server/src/aop/run.ts, #578 P1 #1168)
 export type GrantCause = "revoke" | "end" | "prune" | "workspace" | "topic" | "handover"; // handover (#1899): 换令牌时吊销旧的, 授权留给 agent.grant.handover 搬到新令牌
 export type PermAction = "room.see" | "ctx.see" | "agent.perms";
-export type GrantPoints = ReplacePoints & TurnPoints & EvPoints & NoticePoints & DispatchPoints & IdlePoints & TodoPoints & TopicPoints & VpsReachPoints & GithubPoints & ContextPoints & VcsReadPoints & CodeReviewPoints & MailPoints & {
+export type GrantPoints = ReplacePoints & TurnPoints & EvPoints & NoticePoints & DispatchPoints & IdlePoints & TodoPoints & TopicPoints & VpsReachPoints & GithubPoints & ContextPoints & VcsReadPoints & VcsWritePoints & CodeReviewPoints & MailPoints & {
   // workspace: 颁发请求要不要同时接入工作区; 结果的 workspace 是挂上的 hxoa 连接令牌 id
   // 颁发前收窄权限 (#635): 只在自己对话里接活的产品 (Hark) 只留读与发 (发只用来归档每轮回复), 不收群消息, 谁能 @ 只有我; 插件可放宽或再收紧
   // 按产品选 Agent 适配器 (#1167): 产品间不同的行为 (会话走法, 权限收紧, 指南, messageId 前缀...) 都在适配器里, 调用方不按产品写分支
@@ -121,13 +121,10 @@ export type GrantPoints = ReplacePoints & TurnPoints & EvPoints & NoticePoints &
   "agent.topic.write": { in: { grant: CtxGrant; room: string; op: TopicWriteOp; topic?: Topic; patch?: TopicPatch; mine: boolean }; out: { allow: boolean } };
   // 结议题时议题里的 Agent 删除或回到群里 (#881): issuer 是接入人在操作, owner 是群主; core 只放行这两者 (协议 topicReleaseCore)
   "agent.topic.release": { in: { grant: CtxGrant; by: string; topic: number; action: TopicAgentRelease; issuer: boolean; owner: boolean }; out: { allow: boolean; reason?: string } };
-  "agent.bridge.admit": { in: { grant: CtxGrant; channel: string; busy: string[]; queue: string[]; slots: number }; out: { admit: boolean } };
+  "agent.bridge.admit": { in: { grant: CtxGrant } & BridgeAdmitIn; out: BridgeAdmitOut };
+  // 落定后放行在忙时拦下的 Agent @ (#2350 P4): keep 是有新内容的, text 是合成的一条; core 协议 nudgeCore
+  "agent.mention.nudge": { in: { grant: CtxGrant; channel: string; seq: number; items: NudgeItem[] }; out: { keep: number[]; text: string } };
   "agent.reply.archive": { in: { uid: string; gateway: string; accountId: string; projectId: string; text: string; status: string }; out: { sent: number } };
-  // 独立评审节点 (#769): start 开评审会话并记运行; verdict 切段发评论再定去向; route 回滚作者会话或告警群; vcs.pr.comment 以 uid 的代码托管授权发 PR 评论
-  "agent.workflow.start": { in: { handoff: WfHandoff; now: number }; out: { run?: WfRun; duplicate?: boolean; error?: string } };
-  "agent.workflow.verdict": { in: { run: WfRun; text: string; status: string }; out: { verdict: WfVerdict | null; posted: number } };
-  "agent.workflow.route": { in: { run: WfRun; verdict: WfVerdict | null; review: string }; out: { route: WfRoute } };
-  "vcs.pr.comment": { in: { uid: string; repo: string; number: number; body: string }; out: { posted: boolean; url?: string } };
   // 用户工作流 (#819): run.start 开一次运行并推进到第一个要等的地方; step.dispatch 派一个 Agent 步骤 (core 以 "工作流 <名字>" 在群里 @ 它), 回 @ 那条的 seq; step.done 回合落定后取这一步的输出
   "workflow.run.start": { in: { flow: Flow; trigger: FlowTriggerInfo; now: number }; out: { run?: FlowRun; error?: string } };
   "workflow.step.dispatch": { in: { run: FlowRun; flow: Flow; node: string; agent: string; text: string; session: FlowSession }; out: { seq?: number; error?: string } };
@@ -387,12 +384,8 @@ export const dispatchMention = (core: Core, x: In<typeof WORK>) => aop.run(core,
 // core: 接入时选了网关账号 (#640) 就用它; 没选交给插件 (同名匹配)
 export const sessionTarget = (core: Core, x: In<typeof TARGET>) => aop.run(core, TARGET, x, async (y) => (y.grant.target ? { target: y.grant.target } : {}));
 
-/** 网关回复归档进群 (#641): core 不转群 (由管会话的插件 hxoa 找到授权后发); 是评审运行的对话就交给 agent.workflow.verdict (#769)。 */
-export const replyArchive = (core: Core, x: In<typeof ARCHIVE>) =>
-  aop.run(core, ARCHIVE, x, async (y) => {
-    await reviewArchive(core, y);
-    return { sent: 0 };
-  });
+/** 网关回复归档进群 (#641): core 不转群 (由管会话的插件 hxoa 找到授权后发)。 */
+export const replyArchive = (core: Core, x: In<typeof ARCHIVE>) => aop.run(core, ARCHIVE, x, async () => ({ sent: 0 }));
 
 /** @ 投递状态: id 带 agent: 的是定时巡群 (#752), core 按处理游标算 (api-agent-next pollStatus); 外接令牌 core 按令牌在不在, 接没接入, 收不收 @, 谁能 @ 与送达记录算 (CtxService.status); 插件可换说法或按自己的通道给状态。 */
 export const mentionStatus = (core: Core, x: In<typeof STATUS>) => aop.run(core, STATUS, x, async (y) => (y.id.startsWith(MENTION_AGENT_PREFIX) ? await pollStatus(core, y) : core.ctx.status(y)));
@@ -441,9 +434,8 @@ export const replyMention = (core: Core, x: In<typeof REPLY>) => aop.run(core, R
 /** 桥接工作状态 (#681): core 是协议 ctxBridgeWork (没超时的转发是工作中, 刚落定的失败或超时带原因), 插件可换状态或说法。 */
 export const workMention = (core: Core, x: In<typeof BUSY>) => aop.run(core, BUSY, x, async (y) => ctxBridgeWork(y.rows, y.now) ?? {});
 
-/** 桥接调度 (#723): core 同群在跑就放行 (话追加进正在跑的回合, 网关会并成一回合 #674); 坑满或前面有别的群排队就排队; 否则放行。 */
-export const bridgeAdmit = (core: Core, x: In<typeof ADMIT>) =>
-  aop.run(core, ADMIT, x, async (y) => ({ admit: y.busy.includes(y.channel) || (y.busy.length < y.slots && (!y.queue.length || y.queue[0] === y.channel)) }));
+/** 桥接调度 (#723): core 见协议 bridgeAdmitCore (Agent 催在忙的拦下 #2350; 同群在跑放行, 话追加进正在跑的回合 #674; 坑满或前面有别的群排队就排队; 否则放行)。 */
+export const bridgeAdmit = (core: Core, x: In<typeof ADMIT>) => aop.run(core, ADMIT, x, async (y) => bridgeAdmitCore(y));
 
 /** 跨群读 (#723): core 见 access.ts readGuardCore (单群令牌原样; 群主关了读本群的拦; 有任务群时要等于任务群, 或任务群的人都看得到它)。 */
 export const readGuard = (core: Core, x: In<typeof GUARD>) => aop.run(core, GUARD, x, async (y) => readGuardCore(core, y));

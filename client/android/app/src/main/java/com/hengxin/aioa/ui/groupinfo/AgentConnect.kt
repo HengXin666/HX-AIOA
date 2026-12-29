@@ -12,7 +12,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,7 +60,6 @@ import com.hengxin.aioa.ui.cloudagent.chip
 import com.hengxin.aioa.ui.ctx.CtxApi
 import com.hengxin.aioa.ui.ctx.CtxGrants
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 服务端说某个凭据第一次被用上了 (agent_joined 帧, #534): 接入页据此结束等待, 群资料据此重拉在读。 */
@@ -119,8 +117,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     var tpl by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
     // 接入进度 "已等多久" 每秒走一格
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { delay(TICK_MS); now = System.currentTimeMillis() } }
+    val now by com.hengxin.aioa.ui.rememberTicking(TICK_MS) { System.currentTimeMillis() }
     // 这页颁发过的名字 (自己那把不算重名) 与服务端回过重名的名字
     val issued = remember { mutableStateListOf<String>() }
     val rejected = remember { mutableStateListOf<String>() }

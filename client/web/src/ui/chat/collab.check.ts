@@ -54,12 +54,12 @@ ok(sentMentions("@小明 @小明的助手", picked).length === 2, "两个都在�
 
 // 处理中与在读
 ok(typingLine([{ id: "ctx:ctx_xm01", name: "小明的助手" }, { id: "user:u_xh", name: "小红" }]) === "小明的助手 工作中 · 小红 正在输入", "机器人写工作中, 人写正在输入");
-// #681: 桥接 Agent 由服务端带 work; 出错与超时单独一段带原因, 到 due 还在工作中自己翻成超时
+// #681: 桥接 Agent 由服务端带 work; 出错与掉线单独一段带原因, 到 due 还在工作中自己翻成掉线
 const hark = { id: "ctx:ctx_hk1", name: "Hark", work: { state: "working" as const, due: 1000 } };
 ok(typingLine([hark, { id: "ctx:ctx_xm01", name: "小明的助手" }], 999) === "Hark, 小明的助手 工作中", "桥接与读写模式同一种写法");
-ok(typingLine([hark], 1000) === `Hark 超时: ${MENTION_REASON.timeout}`, "到截止翻成超时");
+ok(typingLine([hark], 1000) === `Hark 掉线: ${MENTION_REASON.timeout}`, "到截止翻成掉线");
 ok(typingLine([{ id: "ctx:ctx_hk1", name: "Hark", work: { state: "failed", reason: "网关没送到" } }, { id: "user:u_xh", name: "小红" }], 0) === "Hark 出错: 网关没送到 · 小红 正在输入", "出错带原因");
-ok(typingLine([{ id: "ctx:ctx_xm01", name: "小明的助手" }, hark], 1000) === `Hark 超时: ${MENTION_REASON.timeout} · 小明的助手 工作中`, "出错与超时排在工作中前面");
+ok(typingLine([{ id: "ctx:ctx_xm01", name: "小明的助手" }, hark], 1000) === `Hark 掉线: ${MENTION_REASON.timeout} · 小明的助手 工作中`, "出错与掉线排在工作中前面");
 ok(typingLine([]) === "", "没人时为空");
 // 工作轨 (#712): 工作中的 Agent 进轨, 文字是服务端给的动态; 状态行只留出错, 超时与人
 const busy = { id: "ctx:ctx_hk1", name: "Hark", work: { state: "working" as const, live: "正在执行 web_search" } };

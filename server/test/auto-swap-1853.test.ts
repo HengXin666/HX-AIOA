@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AUTO_SWAP_MAX, BRIDGE_REASON, CTX_BRIDGE_JOIN_MS, SWAP_DECLINE_WHY, agentBridgeOf, bridgeGrantOf, dispatchFailCore, swapCandidates, type CtxDispatchBridgeReq, type CtxGatewayAgent, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
-import { AUTO_SWAP_RETRY_MS, AUTO_SWAP_WINDOW_MS, handName, handOver, noteBase, swapDue, swapLate, swapUnstarted } from "../src/ctx/auto-swap";
+import { AUTO_SWAP_MAX, BRIDGE_REASON, CTX_BRIDGE_JOIN_MS, SWAP_DECLINE_WHY, SWAP_WS_WHY, agentBridgeOf, bridgeGrantOf, dispatchFailCore, swapCandidates, type CtxDispatchBridgeReq, type CtxGatewayAgent, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
+import { AUTO_SWAP_RETRY_MS, AUTO_SWAP_WINDOW_MS, handName, handOver, noteBase, swapDeclined, swapDue, swapLate, swapUnstarted } from "../src/ctx/auto-swap";
 import { keepBase } from "../src/ctx/dispatch";
 import { CtxStore } from "../src/ctx/store";
 import { memSql } from "./sql";
@@ -174,4 +174,68 @@ test("服务地址记进库 (#1853 线上 DO 回收后对账拿不到内存里�
   keepBase(t.core, new URL("https://swap.example.org/api/v1/ctx/dispatch/bridge"));
   const rows = t.store.sql.exec<{ v: string }>("SELECT v FROM ctx_mark WHERE k = 'auto_swap_base'").toArray();
   assert.deepEqual(rows.map((r) => r.v), ["https://swap.example.org"]);
+});
+
+// #2352: 拒接 / 工作区未装的二次调度两步 (#2234 只测了判定): 先同一 Agent 规范初始化重接, 重接过再拒才换人
+const DECLINE = `它回复拒绝接活 ("不支持从外部看板接活"), 宿主不接外部派活, 请接入它的人检查后再用`;
+
+test("拒接落定先规范初始化重接同一 Agent, 群里写正在重接, 报到后原活带重接标注转给它; 重接过再拒才换人", async () => {
+  const t = setup();
+  noteBase(new URL("https://aioa.example.com/api/v1/ctx/me"));
+  const g = await t.issue("服务端开发-小降", "old", { joined: NOW - 3600_000 });
+  t.store.bridge({ gid: g.id, seq: 25783, room: ROOM, gateway: "gw", mid: "m1", state: "failed", reason: DECLINE, at: NOW - 600_000, done: NOW - 10 });
+  assert.equal(await swapDeclined(t.core, { gid: g.id, seq: 25783 }), "服务端开发-小降", "第一次不换人, 还是它");
+  assert.equal(t.decided.length, 0, "重接不过换人切点");
+  assert.deepEqual(t.asked, [{ gateway: "gw", agentId: "old", room: ROOM, name: "服务端开发-小降", workspace: true, reconnect: true }]);
+  assert.equal(t.store.grant(g.id), null, "旧令牌收回");
+  const again = t.store.grants(ISSUER).find((x) => x.name === "服务端开发-小降")! as G;
+  assert.deepEqual(again.handover, { seq: 25783, from: "服务端开发-小降", n: 1, reinit: true });
+  assert.equal(t.lines.length, 1);
+  assert.match(t.lines[0]!, /服务端开发-小降 回复拒接或工作区未装; 正在重接: 已给 服务端开发-小降 规范初始化新对话 \(带工作区\)/);
+  await handOver(t.core, again);
+  assert.match(t.forwarded[0]!.text, /\n\(这句话原本 @ 的是 服务端开发-小降, 上一个对话拒接或工作区未装, 已按接入说明规范初始化新对话重接, 原活转给你\)$/);
+
+  t.store.bridge({ gid: again.id, seq: 25783, room: ROOM, gateway: "gw", mid: "m2", state: "failed", reason: DECLINE, at: NOW - 60_000, done: NOW - 5 });
+  assert.equal(await swapDeclined(t.core, { gid: again.id, seq: 25783 }), "服务端开发-小寻", "重接过再拒换人");
+  assert.equal(t.decided.length, 1);
+  assert.equal(t.asked[1]!.agentId, "b2");
+  assert.equal(t.store.grant(again.id), null);
+  const next = t.store.grants(ISSUER).find((x) => x.name === "服务端开发-小寻")! as G;
+  assert.deepEqual(next.handover, { seq: 25783, from: "服务端开发-小降", n: 2 });
+  assert.match(t.lines[1]!, /回复拒接或工作区未装; 已自动换给 服务端开发-小寻/);
+});
+
+test("报到后工作区自检没过 (工作区不通) 也是二次调度: 对账先同一 Agent 带工作区规范初始化重接, 自检过的与过了时间窗的不动", async () => {
+  const t = setup();
+  noteBase(new URL("https://aioa.example.com/api/v1/ctx/me"));
+  const g = await t.issue("前端开发-信息流UI续3", "old", { joined: NOW - 3600_000, wsCheck: { ok: false, at: NOW - 600_000, why: "hx-aioa: 本机没装 hxoa" } });
+  t.store.bridge({ gid: g.id, seq: 32317, room: ROOM, gateway: "gw", mid: "m3", state: "replied", reason: "", at: NOW - 900_000, done: NOW - 800_000 });
+  const b = agentBridgeOf(bridgeGrantOf(g, t.store.bridgeOf(g.id, 32317)), NOW);
+  assert.equal(b.state, "error");
+  assert.deepEqual(swapDue(g, b, t.store.bridgeOf(g.id, 32317), NOW), { g, why: SWAP_WS_WHY, seq: 32317, decline: true });
+  assert.equal(swapDue({ ...g, wsCheck: { ok: true, at: NOW - 600_000 } }, agentBridgeOf(bridgeGrantOf({ ...g, wsCheck: { ok: true, at: NOW - 600_000 } }, null), NOW), null, NOW), null, "自检过了不换");
+  const old = { ...g, joined: NOW - AUTO_SWAP_WINDOW_MS - 2, used: NOW - AUTO_SWAP_WINDOW_MS - 1 };
+  assert.equal(swapDue(old, agentBridgeOf(bridgeGrantOf(old, null), NOW), null, NOW), null, "过了时间窗没动静的不换");
+  assert.equal(await swapLate(t.core, ISSUER, NOW), 1);
+  assert.deepEqual(t.asked, [{ gateway: "gw", agentId: "old", room: ROOM, name: "前端开发-信息流UI续3", workspace: true, reconnect: true }]);
+  const again = t.store.grants(ISSUER).find((x) => x.name === "前端开发-信息流UI续3")! as G;
+  assert.deepEqual(again.handover, { seq: 32317, from: "前端开发-信息流UI续3", n: 1, reinit: true });
+  assert.match(t.lines[0]!, /前端开发-信息流UI续3 报到后工作区自检没过; 正在重接: 已给 前端开发-信息流UI续3 规范初始化新对话/);
+});
+
+test("对账跳过也写原因 (#2352 线上没报到 141 分钟没换也没原因): 议题等主人点头的不换, 令牌与桥接状态写明没有自动换人与为什么, 群里只说一次", async () => {
+  const t = setup();
+  noteBase(new URL("https://aioa.example.com/api/v1/ctx/me"));
+  const late = await t.issue("产品调研-B站常驻续11", "old", { delivered: NOW - 141 * 60_000 });
+  assert.equal(await swapLate(t.core, ISSUER, NOW, () => true), 0);
+  assert.ok(t.store.grant(late.id), "等点头的不换, 不收回");
+  assert.equal(t.asked.length, 0);
+  const g = t.store.grant(late.id)! as G;
+  assert.equal(g.autoSwap?.why, "没有自动换人: 议题卡写明在等主人或本人动作, 点头前不换");
+  assert.match(agentBridgeOf(bridgeGrantOf(g, null), NOW).reason!, /^接入说明送达 141 分钟没报到.*; 没有自动换人: 议题卡写明在等主人或本人动作/);
+  assert.equal(t.lines.length, 1);
+  assert.match(t.lines[0]!, /产品调研-B站常驻续11 接入说明送达后没报到; 没有自动换人: 议题卡写明在等主人或本人动作/);
+  assert.equal(await swapLate(t.core, ISSUER, NOW + AUTO_SWAP_RETRY_MS + 1, () => true), 0);
+  assert.equal(t.lines.length, 1, "结果没变不再在群里说");
+  assert.equal(await swapLate(t.core, ISSUER, NOW + 2 * AUTO_SWAP_RETRY_MS + 2), 1, "点头后下一轮照换");
 });

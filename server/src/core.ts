@@ -30,7 +30,6 @@ import type { ProjectFeed } from "./projects/feed";
 import type { ProjectStore } from "./projects/store";
 import type { RoomStore } from "./rooms";
 import type { CtxService } from "./ctx/service";
-import type { WfStore } from "./workflow/store";
 import type { FlowStore } from "./workflow/flow-store";
 import type { EvStore } from "./store-ev";
 import type { WebPush } from "./webpush/service";
@@ -65,8 +64,6 @@ export type Core = {
   ctx: CtxService;
   // 自助线上测试群 (#1195); 单测里的假 Core 可以不给
   e2e?: E2eRooms;
-  // 独立评审节点的运行记录 (#769); 单测里的假 Core 可以不给
-  workflow?: WfStore;
   // 用户工作流与运行 (#819); 单测里的假 Core 可以不给
   flows?: FlowStore;
   // 浏览器订阅与 Web Push 发送 (W3)

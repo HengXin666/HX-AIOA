@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CODEREVIEW_PLUGIN, type CrRepo, type CrRound, type CrRun } from "@hx-aioa/protocol";
+import { CODEREVIEW_PLUGIN, gatewayRowsOf, type CrRepo, type CrRound, type CrRun } from "@hx-aioa/protocol";
 import manifest from "../../plugins/hengxin666.codereview/plugin.json";
 import { OWNER, hub, row } from "./sdk-fixture";
 import { fakeD1 } from "./d1-fake";
@@ -23,7 +23,7 @@ const config = (over: Partial<CrRepo> = {}): CrRepo => ({ uid: OWNER, repo: REPO
 const event = (over: Record<string, unknown> = {}) => ({ users: [OWNER], repo: REPO, action: "synced" as const, number: 7, url: "https://x/pull/7", title: "修重试", body: "", branch: "f", head: "h1", base: "b0", baseRef: "main", draft: false, author: "foo", at: T0, ...over });
 const runOf = (over: Partial<CrRun> = {}): CrRun => ({ ...blankRun(OWNER, event(), T0), ...over });
 
-type Stub = { picks: Record<string, unknown>[]; sends: Record<string, unknown>[]; revoked: string[]; pickOut: (n: number) => Record<string, unknown>; sendFail?: boolean; seenAtSend: (CrRound | null)[] };
+type Stub = { prBody?: string; picks: Record<string, unknown>[]; sends: Record<string, unknown>[]; revoked: string[]; pickOut: (n: number) => Record<string, unknown>; sendFail?: boolean; seenAtSend: (CrRound | null)[] };
 
 function setup(opts: { store?: boolean } = {}) {
   const d1 = fakeD1();
@@ -41,6 +41,7 @@ function setup(opts: { store?: boolean } = {}) {
         if (g) grants.set(g.id as string, g);
         return out;
       },
+      "vcs.pr.read": async (_x: unknown, _jp: unknown, next: () => Promise<unknown>) => (s.prBody === undefined ? next() : { meta: { title: "t", body: s.prBody, author: "foo", head: "h1", base: "b0", draft: false, url: "u" }, files: [], truncated: false }),
       "agent.session.send": async (_x: unknown, jp: { input: Record<string, unknown> }) => {
         s.sends.push(jp.input);
         const g = [...grants.keys()].at(-1)!;
@@ -259,4 +260,63 @@ test("pickCore: 铸只读令牌 (插件群范围, 只放行 submit), 跳过排�
   assert.ok(ws.why);
   workspace = true;
   assert.equal((await pickCore(h.core as never)({ ...base, mode: "workspace" })).mode, "workspace");
+});
+
+test("选人排除写这个 PR 的 Agent: PR 正文 作者会话 那把令牌绑的账号进 exclude", async () => {
+  const t = setup();
+  t.s.prBody = "Closes #1\n作者会话: ctx_author";
+  t.grants.set("ctx_author", { id: "ctx_author", uid: OWNER, target: { gateway: "gw", agentId: "dev", accountId: "acc_dev" } });
+  await t.store.saveRepo(config());
+  await t.emit({ action: "opened" });
+  await tick(t.svc, t.ctx, (await t.store.run(KEY))!.due);
+  assert.deepEqual(t.s.picks[0]!.exclude, ["acc_dev"]);
+});
+
+test("仓库配置的选人范围与评审要点: pool 作 ctx.dispatch.agents 的 group; 要点原样进评审会话提示词, 没写不带那一段", async () => {
+  const t = setup();
+  await t.store.saveRepo(config({ pool: "g_rev", notes: "重点看并发与错误处理\n生成的文件不用审" }));
+  await t.emit({ action: "opened" });
+  await tick(t.svc, t.ctx, (await t.store.run(KEY))!.due);
+  assert.equal(t.s.picks[0]!.pool, "g_rev");
+  assert.match(String(t.s.sends[0]!.text), /本仓评审要点[^\n]*\n重点看并发与错误处理\n生成的文件不用审/);
+  const plain = setup();
+  await plain.store.saveRepo(config());
+  await plain.emit({ action: "opened" });
+  await tick(plain.svc, plain.ctx, (await plain.store.run(KEY))!.due);
+  assert.equal(plain.s.picks[0]!.pool, "");
+  assert.doesNotMatch(String(plain.s.sends[0]!.text), /本仓评审要点/);
+});
+
+test("pickCore 按分组选人: 网关分组过滤 (协议 gatewayRowsOf, 连同子分组) 下, 选中分组外的账号不会被选; 空为全部账号", async () => {
+  const t = setup();
+  const ws = { groups: [{ id: "g_rev", name: "评审" }, { id: "g_sub", name: "子", parentId: "g_rev" }, { id: "g_dev", name: "开发" }], agents: [{ id: "a1", name: "甲", groupId: "g_dev", accountId: "acc1" }, { id: "a2", name: "乙", groupId: "g_sub", accountId: "acc2" }], accounts: [] };
+  const groups: (string | undefined)[] = [];
+  const defs = {
+    [CR]: { ...codeReviewPlugin, create: () => t.svc },
+    [STUB]: {
+      id: STUB,
+      create: () => null,
+      aspects: {
+        "agent.grant.issue": async (_x: unknown, jp: { input: { req: Record<string, unknown> } }) => {
+          const grant = { id: `ctx_q${t.grants.size}`, uid: OWNER, perms: jp.input.req.perms };
+          t.grants.set(grant.id, grant);
+          return { grant, token: "hxc_q" };
+        },
+        "ctx.dispatch.agents": async (_x: unknown, jp: { input: { group?: string } }) => (groups.push(jp.input.group), { agents: gatewayRowsOf({ id: "gw", name: "g" }, ws as never, new Set(), jp.input.group).rows }),
+        "ctx.dispatch.pick": async (_x: unknown, jp: { input: { agents: unknown[] } }) => ({ pick: jp.input.agents, stats: {} }),
+        "agent.grant.revoke": async () => ({ revoked: true }),
+      },
+    },
+  };
+  const h = hub(defs, [row(CR, { name: manifest.name, contributes: manifest.contributes }), row(STUB)], { [OWNER]: [CR, STUB] });
+  h.core.ctx = t.core.ctx;
+  h.core.chats = { byKey: () => null, chat: () => ({}), patchChat: () => undefined };
+  const base = { uid: OWNER, repo: REPO, number: 7, n: "1" as const, mode: "diff" as const, exclude: [] };
+  const all = await pickCore(h.core as never)({ ...base, pool: "" });
+  assert.equal(all.grant?.target?.accountId, "acc1", "全部账号时排在前面的开发组账号可选");
+  const rev = await pickCore(h.core as never)({ ...base, pool: "g_rev" });
+  assert.equal(rev.grant?.target?.accountId, "acc2", "只在评审组 (含子分组) 里选");
+  const none = await pickCore(h.core as never)({ ...base, pool: "g_rev", exclude: ["acc2"] });
+  assert.deepEqual([none.grant, none.why], [undefined, C.CR_NO_AGENT], "组里的人都排除了也不退回组外");
+  assert.deepEqual(groups, [undefined, "g_rev", "g_rev"]);
 });

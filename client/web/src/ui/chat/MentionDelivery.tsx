@@ -1,6 +1,6 @@
 import { ctxSourceId, TURN_CONV_STALE, TURN_CONV_TITLE, type MsgCardConv, MENTION_AGENT_PREFIX, MENTION_STATUS_FRAME, type MentionStatusFrame, pollChatNote, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotTag, PATH_CHAT_MENTION_STATUSES, MENTION_STATUS_SEQS_Q, type MentionDeliveriesAt, connectTargetPath, navHref, kindTitle, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDelivery, mentionName } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, LocateFixed, MessageCircle, Reply } from "lucide-react";
+import { Braces, ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, LocateFixed, MessageCircle, Reply } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useUser } from "../../app/hooks";
 import { api, fill } from "../../core/auth";
@@ -14,6 +14,7 @@ import { revealOnSame } from "./reveal";
 import { KitLoading, KitNotice, KitOverlay, KitQuiet } from "../kit";
 import { TargetChat } from "./connect/ConnectLive";
 import { pollNote } from "./Mentions";
+import { RawLog } from "../cloudagent/RawLog";
 
 const ICON: Record<MentionDelivery["state"], ReactNode> = {
   delivered: <CircleCheck className="size-3 text-sem-success" />,
@@ -94,6 +95,9 @@ export function AgentChat({ channel, bot, poll, name, status, quote, at, conv, t
   const note = poll?.taskTitle && !failed ? pollChatNote(poll.taskTitle, status?.state === "delivered" || status?.state === "replied") : agentChatNote(bot, failed);
   // 在群里查看 (#861, 侧栏议题树与右栏同一个去处): 进群定位到 at (议题树给它在这个议题的进度卡), 不给就是它在群里最新的一条, 收在桥接线程里的先展开
   const seq = at ?? lastFrom(channel, bot?.id);
+  // 原始记录 (#2120 三): 嵌的是哪段会话知道时 (看对话带了会话, 或接入目标指定了会话), 底部一排同云 Agent 页对话头的 {}
+  const rawAt = target?.projectId && target.accountId ? { gateway: target.gateway, accountId: target.accountId, projectId: target.projectId } : null;
+  const [raw, setRaw] = useState(false);
   return (
     <KitOverlay
       open
@@ -105,8 +109,14 @@ export function AgentChat({ channel, bot, poll, name, status, quote, at, conv, t
       bodyClass={target ? "h-[70vh] min-h-0 flex-1 gap-3" : "gap-3"}
       testId="agent-chat"
       footer={
-        (full || seq !== undefined) && (
+        (full || seq !== undefined || rawAt) && (
           <>
+            {rawAt && (
+              <Button variant="ghost" size="sm" onClick={() => setRaw(true)} data-agent-chat-raw="">
+                <Braces />
+                原始记录
+              </Button>
+            )}
             {seq !== undefined && (
               <Button asChild variant="ghost" size="sm">
                 <NavLink href={link("chat", channel, String(seq))} onClick={onClose} onNav={() => revealOnSame(link("chat", channel, String(seq)), { channel }, seq)} data-agent-chat-locate="">
@@ -151,6 +161,7 @@ export function AgentChat({ channel, bot, poll, name, status, quote, at, conv, t
       ) : (
         note && <KitQuiet icon={<MessageCircle />}>{note}</KitQuiet>
       )}
+      {rawAt && <RawLog open={raw} target={rawAt} onClose={() => setRaw(false)} />}
     </KitOverlay>
   );
 }

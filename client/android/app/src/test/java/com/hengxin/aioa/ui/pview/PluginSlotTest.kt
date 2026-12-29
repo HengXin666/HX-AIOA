@@ -57,6 +57,8 @@ class PluginSlotTest {
         assertEquals("a.price", d["plugin"])
         assertEquals("h1", JSONObject(d.getValue(Constants.QUERY_SLOT_CTX)).getString(SLOT_CTX_HOST))
         assertEquals("300", d[Constants.QUERY_CLIENT_BUILD])
+        // 新节点能力 (#2351): 插槽请求带 vf, 宿主据它降级
+        assertEquals(PvFeats.ALL.joinToString(","), d[PvFeats.QUERY])
         // 不同的 plugin / only 各自缓存一份
         assertTrue(PluginSlots.key(SLOT_OVERVIEW_CARD, only = listOf("a")) != PluginSlots.key(SLOT_OVERVIEW_CARD, only = listOf("b")))
         assertTrue(PluginSlots.key(SLOT_PLUGIN_DETAIL, plugin = "a") != PluginSlots.key(SLOT_PLUGIN_DETAIL))

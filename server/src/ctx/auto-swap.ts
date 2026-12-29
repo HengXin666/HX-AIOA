@@ -1,4 +1,4 @@
-import { AGENT_KIND_CAPS, AUTO_SWAP_MAX, BRIDGE_REASON, CTX_AGENT_NAME_RE, DISPATCH_DECLINE_RE, SWAP_ATTEMPT, SWAP_DECLINE_WHY, SWAP_NONE, swapReinitNote, swapReinitTail, bridgeJoinLate, dispatchFailCore, swapCandidates, swapDoneTail, swapHandedNote, swapNoneTail, swapPassTail, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, AUTO_SWAP_MAX, BRIDGE_REASON, CTX_AGENT_NAME_RE, SWAP_ATTEMPT, SWAP_DECLINE_WHY, SWAP_NONE, SWAP_WS_WHY, swapReinitNote, swapReinitTail, bridgeJoinLate, dispatchFailCore, swapCandidates, swapDoneTail, swapHandedNote, swapNoneTail, swapPassTail, swapReinitFirst, swapReinitWs, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import { senderUid } from "../bots";
 import type { Core } from "../core";
@@ -48,12 +48,16 @@ function baseOf(core: Core): URL | null {
 const swapping = new Set<string>();
 const idOf = (a: { gateway: string; agentId: string }) => `${a.gateway}/${a.agentId}`;
 
-/** 一把桥接令牌该不该自动换: 没报到超时或没开工 / 没动静的异常, 还在时间窗里, 上次没换成已过重试间隔。 */
+/** 一把桥接令牌该不该自动换: 没报到超时, 没开工 / 没动静, 拒接, 报到后工作区自检没过的异常, 还在时间窗里, 上次没换成已过重试间隔。 */
 export function swapDue(g: G, b: CtxAgentBridge, last: Bridge | null, now: number): SwapDue | null {
   if (g.autoSwap && now - g.autoSwap.at < AUTO_SWAP_RETRY_MS) return null;
   if (bridgeJoinLate(b)) return now - (g.delivered ?? 0) < AUTO_SWAP_WINDOW_MS ? { g, why: JOIN_WHY, ...(last ? { seq: last.seq } : {}) } : null;
   const fresh = !!last && now - (last.done || last.at) < AUTO_SWAP_WINDOW_MS;
-  if (b.state === "error" && DISPATCH_DECLINE_RE.test(b.reason ?? "")) return fresh ? { g, why: SWAP_DECLINE_WHY, seq: last!.seq, decline: true } : null;
+  // 拒接 / 报到后工作区自检没过 (#2234, #2352, 判据 swapReinitFirst 与 CLI ctx swap 同一份): 先规范初始化重接; 自检没过的时间窗按最近活动算
+  if (swapReinitFirst(b)) {
+    const ws = swapReinitWs(b);
+    return (ws ? now - b.lastActive < AUTO_SWAP_WINDOW_MS : fresh) ? { g, why: ws ? SWAP_WS_WHY : SWAP_DECLINE_WHY, ...(last ? { seq: last.seq } : {}), decline: true } : null;
+  }
   const why = b.state === "error" ? UNSTARTED.find((r) => b.reason?.startsWith(r)) : undefined;
   return why && fresh ? { g, why, seq: last!.seq } : null;
 }
@@ -188,12 +192,15 @@ export async function swapUnstarted(core: Core, b: Pick<Bridge, "gid" | "seq">, 
   return autoSwap(core, { g, why, seq: b.seq });
 }
 
-/** 半小时对账时: 颁发人名下该换的桥接 (送达后没报到超时, 没开工的异常) 逐个换; hold 为真的议题 (等主人评审 / 本人动作, #27783) 不换; 返回换成了几个。 */
+/** 半小时对账时: 颁发人名下该换的桥接 (送达后没报到超时, 没开工, 拒接, 工作区不通的异常) 逐个换; hold 为真的议题 (等主人评审 / 本人动作, #27783) 不换但写明原因; 返回换成了几个。 */
 export async function swapLate(core: Core, uid: string, now = Date.now(), hold: (topic?: number) => boolean = () => false): Promise<number> {
   let n = 0;
   for (const x of liveBridges(core, uid, now)) {
     const d = swapDue(x.g as G, x.b, x.last, now);
-    if (d && !hold(x.b.topic) && (await autoSwap(core, d, now))) n++;
+    if (!d) continue;
+    // #2352: 跳过也写原因 (桥接状态与人员池看得到为什么没换), 结果没变不再在群里说
+    if (hold(x.b.topic)) await note(core, d, swapNoneTail(SWAP_NONE.hold), false, now);
+    else if (await autoSwap(core, d, now)) n++;
   }
   return n;
 }

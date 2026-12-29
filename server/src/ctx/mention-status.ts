@@ -1,4 +1,4 @@
-import { MENTION_AGENT_PREFIX, MENTION_REASON, MENTION_STATUS_FRAME, ctxScopeTopic, mentionTopicReason, type CtxGrant, ctxBridgeTurnOpen, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, type MentionDelivery, type MentionDeliveryState, type MentionStatusFrame } from "@hx-aioa/protocol";
+import { MENTION_AGENT_PREFIX, NUDGE_HELD_REASON, MENTION_REASON, MENTION_STATUS_FRAME, ctxScopeTopic, mentionTopicReason, type CtxGrant, ctxBridgeTurnOpen, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, type MentionDelivery, type MentionDeliveryState, type MentionStatusFrame } from "@hx-aioa/protocol";
 import { senderUid } from "../bots";
 import { triggerFires } from "./trigger-fire";
 import type { Core } from "../core";
@@ -8,6 +8,7 @@ import { adapterFor, grantMode, mentionStatus } from "./grant-points";
 import { botName, mentionAllowed } from "./mention";
 import { BRIDGE_KEEP_MS, type CtxStore } from "./store";
 import { reachHas, topicReach } from "./topic-scope";
+import { nudgeHeld } from "./nudge";
 import { CtxReader } from "./view";
 
 /** 切点 agent.mention.status 的 core (#661): 令牌没了, 没接入, 不收 @ (只读或只接主人对话), 不收这人的 @, 没触发 (看不到或被过滤) 是失败; 送达记录到了这条是已送达, 否则等它来取。 */
@@ -33,6 +34,7 @@ export async function ctxStatus(core: Core, store: CtxStore, x: { id: string; ch
     if (!b && ev.ts < Date.now() - BRIDGE_KEEP_MS) return out("delivered");
     if (b?.state === "forwarded" && !ctxBridgeTurnOpen(b, Date.now())) return out("failed", MENTION_REASON.timeout);
     if (b?.state === "queued") return out("forwarded", b.live ? `${b.live}, ${MENTION_REASON.queued}` : MENTION_REASON.queued);
+    if (!b && ev && (await nudgeHeld(core, g, x.channel, ev))) return out("delivered", NUDGE_HELD_REASON); // 在忙时拦下的催促 (#2350)
     // 盯梢中首段已发回, 就是已回复
     const st = b?.state === "watching" ? "replied" : b?.state;
     return !st ? out("forwarded", MENTION_REASON.forwarding) : st === "failed" ? out("failed", b!.reason) : out(st, st === "forwarded" && b!.done ? MENTION_REASON.still : MENTION_REASON[st]);

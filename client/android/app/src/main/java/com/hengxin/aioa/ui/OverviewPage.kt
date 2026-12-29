@@ -11,9 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.hengxin.hxui.Chip
@@ -112,13 +110,8 @@ private fun findEvent(feed: FeedState, id: String): Envelope? = feed.layers.valu
 internal fun Layer(chat: ChatModel, title: String, hint: String, priority: String, state: CardState, empty: String, limit: Int, show: (String) -> Unit) {
     val context = LocalContext.current
     // 验证码剩余时间 (#146): 有验证码时每半分钟刷新一次
-    val now by produceState(System.currentTimeMillis(), chat.feed.layers[priority]) {
-        if (chat.feed.layers[priority].orEmpty().none { it.ev.mail != null }) return@produceState
-        while (true) {
-            delay(CODE_TICK_MS)
-            value = System.currentTimeMillis()
-        }
-    }
+    val hasCode = chat.feed.layers[priority].orEmpty().any { it.ev.mail != null }
+    val now by rememberTicking(CODE_TICK_MS, hasCode) { System.currentTimeMillis() }
     val list = items(chat.feed, priority, now).filter { !chat.seen.has(it.id) }
     // 总览里看过的同一条, 群里也算已读
     val seqs = chat.feed.layers[priority].orEmpty().associate { it.ev.id to it.ev.seq }

@@ -31,6 +31,13 @@ export function clampInt(raw: string | null, fallback: number, max: number): num
 const HEADER_ETAG = "ETag";
 const HEADER_IF_NONE_MATCH = "If-None-Match";
 
+/** 回包内容的短指纹 (FNV-1a), 做 ETag 用。 */
+export const bodyHash = (s: string): string => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+};
+
 /** 带弱 ETag 的响应: 没变时 304, 不必算 body。 */
 export function etagged(req: Request, tag: string, body: () => unknown): Response {
   const etag = `W/"${tag}"`;

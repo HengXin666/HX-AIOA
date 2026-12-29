@@ -6,6 +6,7 @@ import { ctxBridgeState, type CtxBridgeInfo, type CtxBridges } from "./ctx-bridg
 import type { CtxGrantSwap } from "./agent-swap";
 import type { CtxAgentRefused } from "./dispatch-fail";
 import { wsBlockOf } from "./ws-ready";
+import { ctxTurnOf } from "./ctx-turn";
 import { cloudAgentBusy, isLocalLockedAgent } from "./cloud-agent-shape";
 import { CLOUD_AGENT_ROOT_GROUPS, type CloudAgentWorkspace, type CloudQuotaAccount } from "./plugin-cloud-agent";
 import { cloudQuotaLeft } from "./plugin-cloud-agent-account";
@@ -93,7 +94,7 @@ export function ctxBridgesOf(list: readonly AgentsBridgeGrant[], now: number): C
     const l = g.last as (CtxBridgeRow & { seq?: number }) | null;
     const { state, reason } = ctxBridgeState(g, l, now);
     const lastActive = Math.max(g.used ?? 0, g.joined ?? 0, g.delivered ?? 0, l?.at ?? 0, l?.done ?? 0);
-    return { id: g.id, name: g.name, gateway: g.gateway, agentId: g.agentId, room: g.room, ...(g.topic ? { topic: g.topic } : {}), state, ...(reason ? { reason } : {}), ...(l ? { task: { seq: l.seq ?? 0, at: l.at } } : {}), lastActive, expires: g.expires, ...(g.wsBlock ? { wsBlock: g.wsBlock } : {}) };
+    return { id: g.id, name: g.name, gateway: g.gateway, agentId: g.agentId, room: g.room, ...(g.topic ? { topic: g.topic } : {}), state, ...(reason ? { reason } : {}), ...(l ? { task: { seq: l.seq ?? 0, at: l.at }, turn: ctxTurnOf(l, {}, now) } : {}), lastActive, expires: g.expires, ...(g.wsBlock ? { wsBlock: g.wsBlock } : {}) };
   });
   bridges.sort((a, b) => b.lastActive - a.lastActive);
   return { bridges, now };

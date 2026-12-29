@@ -1,5 +1,5 @@
 import { BOARD_CALL, ITEM_CALL, REVIEW_VIEW_CALL, TODO_LIST_CALL, TODO_BOARD_VIEW, TODO_CHIPS_VIEW, TODO_EXT_VIEW, TODO_FLOW_VIEW, TODO_FOCUS_VIEW, TODO_LIST_VIEW, TODO_PLUGIN, TODO_SHARED_VIEW, TODO_SHARE_AREA, checkTodoBody, todoAreaOf, type TodoBody } from "@hx-aioa/protocol";
-import { CODE_BAD_REQUEST } from "../constants";
+import { CODE_BAD_REQUEST, CODE_FORBIDDEN } from "../constants";
 import { ApiFail } from "../http";
 import manifest from "../../../plugins/hengxin666.todo/plugin.json";
 import { TODO_ROUTES, legacyTodoSync } from "./api-todos";
@@ -7,7 +7,7 @@ import { EXT_ROUTES } from "./ext";
 import { defineServerPlugin } from "./sdk/types";
 import { newRemind } from "./todo-notice";
 import { TIMER_TODO, TODO_AT } from "./todo-remind";
-import { TodoStore, normTodo, todoGuard, todosIn } from "./todos";
+import { TodoStore, actorOf, doneDeny, normTodo, todoGuard, todosIn } from "./todos";
 import { todoShareWrite } from "./todo-share";
 import { CALL as FLOW_CALL, actFlow, renderFlow } from "./todo-flow";
 import { EXT_CALL, actExt, renderExt } from "./todo-ext-view";
@@ -67,6 +67,9 @@ export const todoPlugin = defineServerPlugin({
       const out = normTodo(old, body as TodoBody);
       const err = checkTodoBody(id, out) ?? todoGuard(() => todosIn(at.core.pdata, at.acct, out.channel), id.slice(out.channel.length + 1), old, out);
       if (err) throw new ApiFail(400, CODE_BAD_REQUEST, err);
+      // 落定不等于完成 (#2310): Agent 勾已完成过 todo.done.check
+      const deny = at.who ? doneDeny(at.core, { uid: at.acct, ...actorOf(at.who), from: old?.state, to: out.state, who: out.who }) : undefined;
+      if (deny) throw new ApiFail(403, CODE_FORBIDDEN, deny);
       return out;
     },
     touched: (core, channels) => channels.forEach((ch) => legacyTodoSync(core, ch)),

@@ -1,4 +1,4 @@
-import { API_MESSAGES_PATH, API_SEND_PATH, API_V1, PATH_AGENT_GUI, PATH_CLOUD_AGENT_HOOK, PATH_CHAT, PATH_GITHUB_TRACKED, PATH_HOOKS, PATH_HXOA_PUSH, PATH_WORKFLOW_REVIEW, QUERY_LIMIT, QUERY_SINCE, isBody, type Scope, type SendRequest } from "@hx-aioa/protocol";
+import { API_MESSAGES_PATH, API_SEND_PATH, API_V1, PATH_AGENT_GUI, PATH_CLOUD_AGENT_HOOK, PATH_CHAT, PATH_GITHUB_TRACKED, PATH_HOOKS, PATH_HXOA_PUSH, QUERY_LIMIT, QUERY_SINCE, isBody, type Scope, type SendRequest } from "@hx-aioa/protocol";
 import { routeKey } from "./sql-meter-day";
 import { whoOfPrincipal } from "./sql-meter-who";
 import { AGENT_ROUTES } from "./api-agent";
@@ -87,7 +87,6 @@ import { handleCloudAgentHook } from "./cloud-agent/webhook";
 import { hookRoute } from "./cloud-agent/hook-kind";
 import { handleHxoaPush } from "./hxoa/push";
 import { handleHxoaTracked } from "./hxoa/tracked";
-import { handleWorkflowHook } from "./workflow/hook";
 import { FLOW_ROUTES } from "./workflow/flow-api";
 import { ApiFail, clampInt, fail, json, readJson } from "./http";
 
@@ -121,8 +120,6 @@ export const PUBLIC_ROUTES: readonly PublicRoute[] = [
   pub(PATH_CLOUD_AGENT_HOOK, (core, req, _url, p) => hookRoute(core, req, p[0] ?? "", (r) => handleCloudAgentHook(core, r, p[0] ?? ""))),
   // hxoad 推送: hxoa 插件按接入验签 (X-Hxoa-Signature)
   pub(PATH_HXOA_PUSH, (core, req, _url, p) => handleHxoaPush(core, req, decodeURIComponent(p[0] ?? ""))),
-  // 评审节点 (#769): 按 WORKFLOW_HOOK_SECRET 验签
-  pub(PATH_WORKFLOW_REVIEW, (core, req) => handleWorkflowHook(core, req)),
   // hxoad 读关注清单 (#1376): 按推送登记验签 (X-Hxoa-Timestamp + X-Hxoa-Signature), 只读
   pub(PATH_GITHUB_TRACKED, (core, req) => handleHxoaTracked(core, req), GET),
 ];

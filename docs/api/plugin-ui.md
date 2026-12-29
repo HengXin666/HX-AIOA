@@ -50,6 +50,9 @@
 | `KitAttention` | `attention` | 需要你看 (#612): 一条一行, 谁 · 什么事 (语义色圆点), 原文, 多久; 点一行去处理; 没有就整块不画 | 用 banner 一条条堆; 没事时也占一块写 暂无 |
 | `KitDigest` | `digest` | 自上次查看以来 (#612): 一条横排, 几个计数 (有数才着色), 来自谁, 右侧 "全部标为已看"; 没有变化时一句话 | 拿 stats 一排大数字表达增量; 每张卡各放一个已看按钮 |
 | `KitPoster` | `posters` | 媒体海报墙 (#909): 番剧, 书籍, 游戏, 搜索结果通用; 一张是 2:3 封面 (取不到画占位, 不塌版), 左上角标 (今日更新, 已完结), 标题两行截断, 次行 (评分, 放送日), 底部 "看到 i/n" + 细进度条, 点整张执行动作; quick 给了在卡片最下面常显一个全宽快捷按钮 (如看完下一集, #1069); 多张排成网格, 列数随宽度自适应, 窄屏至少 3 列 | 用 image + list 拼海报; 封面里叠文字代替标题; 每张卡放一排按钮 (只许一个 quick); 写死某种媒体的字段 |
+| `KitHero` | `hero` (待实现 #2351 u1 (Web) / u2 (安卓)) | 条目头 (#2351, Animeko 条目页): 封面压在模糊背景上, 标题, 次行 (年月), 至多 4 行元信息 ("连载至 37 · 预定全 24 话"), 标签, 评分 (同 KitRating) 与至多 3 个按钮 (收藏状态 menu); 只放在界面最前 | 用 image + text + kv 拼页头; 一个界面放多个; 放在列表或弹层里 |
+| `KitRating` | `rating` (待实现 #2351 u1 (Web) / u2 (安卓)) | 只读评分 (#2351): 大号分数 + 星级 (按 max 折成 5 颗), 评分人数, 排名, 我的评分; 点了执行 action (如打开打分弹层 form.sheet) | 用 text 写 "★ 7.7"; 拿它收用户打分 (用 stars 字段) |
+| `KitSheet` | `sheet` (待实现 #2351 u1 (Web) / u2 (安卓)) | 底部弹层 (#2351): 页上一个按钮 (label, icon), 点开安卓从底部弹出, Web 居中弹窗 (KitOverlay), 里面任意节点 (选集的集数格); 关掉回到原滚动位置 | 弹层里再开弹层; 只放一两句话 (直接放出来); 拿它做页面导航 (用 tabs 或 app.page 子页) |
 | `KitCellGrid` | `grid` | 格子 (#942): 集数, 章节, 签到日; 一格一个短标签 (最多 4 字), 看过高亮 (主色填满), 待写回右上角色点, 未放送变淡, 点一格执行动作; 格子等宽按宽度排满, 手机一排约 6 到 7 格 | 用 actions 一排按钮代替; 用 chips 只显示不能点; 格子里放长文字或图标 |
 | `KitBars` | `bars` | 柱状图 (#1259): 每天 / 每周的次数; 一个系列时高亮一格 (默认最后一格, 如今天) 别的变淡, 可带均值虚线; 多个系列 (至多 4 个) 堆叠带图例; 图上一行标题与合计, 图下一行说明; 横轴只标头, 中, 尾 | 用 stats 一排数字或 table 冒充走势; 页面自己拼 svg / recharts / Canvas 画柱; 用柱状图画比例 (用 progress) |
 | `KitHeat` | `heat` | 热力格 (#1196): 每天的次数 (提交, 签到, 打卡); 一天一格, 一周一列周一在上, 按当段最大值分 4 档着色, 高亮一格 (默认最后一格, 如今天); 上方一行标题与合计, 下方一行说明与 少 ▢▢▢▢ 多 图例; 一整年时横向滚到最近 | 用 grid 格子或 table 冒充日历; 页面自己拼 svg / Canvas 画格子; 用热力格画比例或排名 (用 progress / bars) |
@@ -113,6 +116,8 @@ export default defineServerPlugin({
 | `toggle` | 开关 `{ on, action }`, 点开后显示 |
 | `actions` | 操作按钮, 点开后显示, 不超过 5 个 |
 | `detail` | 点开后的一串节点 |
+| `cover` | #2351: 行首缩略图 `{ url, shape? }`, shape `round` 圆形头像 (评价, 人) / `thumb` 方角 (默认, 时间表) / `poster` 2:3 小封面 |
+| `stars` | #2351: 只读星级 `{ value, max? }` (评价列表), value 是 0 到 max (默认 10) 的数 |
 | `pin` | 1.3 (#612): actions 常显 (Web 行尾, 安卓行下), 1 到 3 个, 中性小按钮, 危险的先 KitConfirm; pin 行不就地展开 (没有 ⌄), 不能再带 detail / links / toggle |
 
 ## 取值
@@ -132,6 +137,17 @@ export default defineServerPlugin({
 - 给会变的节点定 key (节点帮手的 `{ key }` 选项, 整个界面里唯一), 动作回 `{ patch: [ui.patch(key, 新节点 或 null)], toast }`: 两端按 key 原地换上 (null 删除), 不整页重画, 滚动, 折叠, 页签都留着; 端上找不到 key 就退回重取整页。
 - 宿主只把 patch 交给动作请求带 `?patch=1` 的客户端 (Web, 安卓 #2283 之后的构建); 旧端由宿主重画整份界面再回, 插件不用分端。
 - 海报 `menu` (至多 8 项): 安卓长按, Web 右键或卡角 ⋯ 打开, 执行时 args 加上 `poster: <海报 id>`; 动作 `pending` (至多 20 字): 点下到回包前按钮上显示的文案。
+
+## 富节点, 乐观补丁与旧端降级 (#2351)
+
+- `posters` 的 `layout`: `wall` 海报墙 (默认), `rail` 一行横滑 (继续观看), `rows` 左封面右文字的横卡; 海报 `aux` 是次按钮 (如 选集), rows 里与主色 `quick` 并排。`ui.posters(items, empty, { layout: "rows" })`。
+- `hero` 条目头: `ui.hero(title, { cover, backdrop?, sub, facts, badges, rating, actions })`, 只放界面最前 (lint `hero-top`); `rating` 只读评分: `ui.rating(7.7, { count: 1796, rank: 617, mine: 8, action })`, score 不超过 max (默认 10)。
+- `sheet` 底部弹层: `ui.sheet("选集", [ui.grid(cells)], { icon, title })`, 页上一个按钮, 点开安卓底部弹出, Web 居中弹窗; 弹层里不能再有 sheet 或 `form.sheet`。
+- `chips` 项可为 `{ text, count?, action?, on? }`: 带数可点的筛选标签 ("悬疑 518"); 行可带 `cover` 与 `stars`; `actions` 写 `block: true` 时按钮占满一行。
+- 动作 `optimistic`: 1 到 8 个补丁 `[ui.patch(key, 换上去的节点 或 null)]`, key 必须是本界面里的节点; 两端点下先套补丁再发请求, 回包 (新界面或 patch) 覆盖, 失败退回原样并 toast (切点 `ui.pview.optimistic`)。有它就不写 `pending` (lint `optimistic-pending`)。
+- 界面 `cache: false`: 宿主不在本机存这份界面 (含敏感数据的页); 默认两端按 (账号, 插件, 界面, 插槽 ctx) 存上一份 (`viewCacheKey`), 进页先画缓存, 再带 ETag 校对 (没变 304), 没缓存时画骨架 (KitLoading), 安卓下拉 / Web 页头刷新键重取 (切点 `ui.pview.cache`)。骨架与刷新是宿主行为, 不需要插件写字段。
+- 旧端降级 (写死, 插件不用管): 客户端在界面, 动作与插槽请求上带 `?vf=` 列出画得了的能力 (`hero` `rating` `sheet` `rail` `rows` `aux` `chip` `cover` `stars` `block` `optimistic`); 没列的由宿主降级再下发: hero 退成单张海报加小事实与按钮的 section, rating 退成 kv (有 action 时加一排按钮), sheet 退成收起的 section, rail / rows 退成海报墙, aux 并进海报菜单, 带数标签退成 "悬疑 518" 文字, 行 stars 退成一格小事实, cover / block / optimistic 去掉; key 保留。`expectView` 同时核对降级后的界面合法 (hero 降级多一层 section, 别放太深)。
+- 样例 `protocol/fixtures/plugin-view/media.json`: `view` 是插件给的, `legacy` 是旧端拿到的。
 
 ## 写法示例
 
@@ -237,6 +253,9 @@ await ctx.notify(uid, { title: "车上 · 还有 3 站", text: "...", key: `trip
 | `text-list` | 连续多段 text 当列表, 用 list |
 | `fake-nav` | 一排导航按钮, 页内导航用 tabs |
 | `icon` | 图标不在 UI_ICONS 里, 两端可能画不出来 |
+| `hero-top` | hero 是页头, 只放在界面顶层最前 (前面只许有 banner) |
+| `thin-sheet` | sheet 里只有一两段文字, 直接放出来或用 fold 的 section |
+| `optimistic-pending` | 动作有 optimistic 就会立刻变, 不用再写 pending |
 
 ## 图标
 

@@ -1,4 +1,4 @@
-import { CTX_WORK_LABEL, agentAccess, type ChatAgent, type CtxWork } from "@hx-aioa/protocol";
+import { agentAccess, ctxWorkLabel, type ChatAgent, type CtxWork } from "@hx-aioa/protocol";
 import { shortTime } from "../ChatList";
 
 // 云 Agent 的状态 (对照安卓 agents/AgentStatus.kt): 以它实际在不在干活为准。
@@ -29,7 +29,7 @@ export function agentStatus(a: ChatAgent, listening: boolean, now = Date.now(), 
   const seen = Math.max(a.active ?? 0, a.joined ?? 0);
   const note = a.pending && seen ? "指令有更新, 它下次拉取时自动换上" : undefined;
   const where = a.client ? ` · ${a.client}` : "";
-  if (work?.state === "working") return { key: "working", label: CTX_WORK_LABEL.working, dot: "success", line: work.live || `正在干活${where}`, ...(note ? { note } : {}) };
+  if (work?.state === "working") return { key: "working", label: ctxWorkLabel(work), dot: "success", line: work.live || `正在干活${where}`, ...(note ? { note } : {}) };
   if (listening) return { key: "listening", label: "在听", dot: "success", line: `正在监听${where}`, ...(note ? { note } : {}) };
   if (!seen) return { key: "new", label: "未报到", dot: "warning", line: "还没报到, 把接入语发给它" };
   if (now - seen < ACTIVE_MS) return { key: "active", label: "活跃", dot: "info", line: `${ago(seen, now)}活跃${where}`, ...(note ? { note } : {}) };

@@ -27,15 +27,51 @@ export const AOP_POINTS_CODEREVIEW = {
     issue: "#2273",
   },
   // 闸门: Agent 交的一份结果过了形状校验后, 整份通过才进台账 (ops) 并把本轮记为已交; 有拒收就整份退回, 每条带一句理由, 占重交次数
-  // core: 现在只放行并不写台账 (锚点, 证据, 预算与结论齐全的核对在后续切片); 插件可加复核, 收紧或改理由
+  // gate 带本轮行号表 (index), 台账, 预算, 不审的路径, 待核对的跟踪号与新发现能落的锚点 (scope); core: 协议 gateSubmission (设计第 8.1 节 7 条); 插件可加复核, 收紧或改理由
   "codereview.finding.gate": {
     run: "server",
     sync: false,
     subject: "resource-owner",
     subjectAt: "round.uid", reach: REACH_DEPLOY,
-    input: { round: ctx("CrRound"), submission: scalar("CrSubmission"), ledger: list("CrFinding[]") },
+    input: { round: ctx("CrRound"), gate: scalar("CrGateIn") },
     output: { rejected: list("CrGateReject[]"), ops: list("CrLedgerOp[]") },
-    core: "core:gate-pass (server/src/codereview/points.ts gateCore)",
+    core: "core:gate (protocol codereview-gate.ts gateSubmission)",
+    issue: "#2273",
+  },
+  // 结论与去向: 一轮发布时按台账定通过 / 需改, route 是 done (照常) / rollback (需改且 PR 正文有作者会话, 要点发回它) / final (到轮次上限, 不再开轮)
+  // core: 协议 crVerdictOf (有待核对的必须改为需改); 插件可改结论或去向 (如需改时告警群)
+  "codereview.verdict": {
+    run: "server",
+    sync: false,
+    subject: "resource-owner",
+    subjectAt: "run.uid", reach: REACH_DEPLOY,
+    input: { run: ctx("CrRun"), round: ctx("CrRound"), ledger: list("CrFinding[]"), final: ctx("boolean"), author: ctx("string?") },
+    output: { verdict: scalar("pass | changes"), route: scalar("done | rollback | final") },
+    core: "core:ledger-verdict (server/src/codereview/points.ts verdict)",
+    issue: "#2273",
+  },
+  // 发到 PR 上的文字: kind line 是一条新行评, summary 是每轮原地更新的总评; markdown 是正文 (跟踪号与隐藏标记由 core 带上, 换版式时要留着)
+  // core: 协议 crLineComment / crSummaryText; 插件可换版式
+  "codereview.comment.render": {
+    run: "server",
+    sync: false,
+    subject: "deploy",
+    reach: REACH_DEPLOY,
+    input: { kind: ctx("line | summary"), finding: scalar("CrFinding?"), seq: ctx("number?"), summary: scalar("CrSummaryIn?") },
+    output: { markdown: scalar("string") },
+    core: "core:markdown (protocol codereview-text.ts)",
+    issue: "#2273",
+  },
+  // 选人范围的候选: 插件页仓库配置的 "派给哪个云 Agent 分组" 下拉, 值存进 cr_repo.pool, 开轮时作 ctx.dispatch.agents 的 group (分组 id 只命中它所在的网关, 连同子分组)
+  // core: 账号每个网关的全部分组, 名字带网关与上级路径; 读不到的网关记进 errors; 插件可增删或改名 (如只留评审用的分组)
+  "codereview.pool.options": {
+    run: "server",
+    sync: false,
+    subject: "resource-owner",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string") },
+    output: { options: list("{ value: string; label: string }[]"), errors: list("string[]?") },
+    core: "core:gateway-groups (server/src/codereview/pool.ts poolOptionsCore)",
     issue: "#2273",
   },
 } as const satisfies Record<string, AopPointDef>;

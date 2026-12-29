@@ -4,7 +4,6 @@ import { columnsOf } from "../src/schema";
 import { WorkflowD1 } from "../src/workflow/d1";
 import { FlowStore } from "../src/workflow/flow-store";
 import { WF_FAIL_KEY, migrateHubWorkflow } from "../src/workflow/migrate";
-import { WfStore } from "../src/workflow/store";
 import { fakeD1 } from "./d1-fake";
 import { meteredSql } from "./metered";
 import { memSql } from "./sql";
@@ -13,7 +12,7 @@ import { memSql } from "./sql";
 const NOW = 1_800_000_000_000;
 const HOUR = 3_600_000;
 const BIG = 60_000;
-// 旧版 FlowStore / WfStore 建表语句原样
+// 旧版 FlowStore 与已删的评审运行记录 (wf_run) 建表语句原样
 const OLD_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS flow (id TEXT PRIMARY KEY, owner TEXT NOT NULL, channel TEXT NOT NULL, enabled INTEGER NOT NULL, keyword TEXT NOT NULL, updated INTEGER NOT NULL, body TEXT NOT NULL) WITHOUT ROWID",
   "CREATE INDEX IF NOT EXISTS flow_channel ON flow (channel)",
@@ -50,11 +49,10 @@ test("迁移: 三张表的行原样进 D1 (60 KB 正文也行), Hub 表删掉; �
   const f = fakeD1();
   const d = new WorkflowD1(f.d1, hub);
   const flows = new FlowStore(d);
-  const wf = new WfStore(d);
-  // 两个存储同时用, 迁移只跑一次
-  const [flow, started] = await Promise.all([flows.flow("fl_1"), wf.started("gw", "acc", "p2")]);
+  // 并发读两次, 迁移只跑一次
+  const [flow, again] = await Promise.all([flows.flow("fl_1"), flows.flow("fl_1")]);
   assert.equal(flow?.name, "日报");
-  assert.equal((started as { n?: number } | null)?.n, 2);
+  assert.equal(again?.name, "日报");
   assert.equal((await flows.waiting(42))?.steps[0]?.output?.length, BIG);
   assert.deepEqual(d.migrated, { hubRead: 4, flows: 1, runs: 1, wfRuns: 2, d1Statements: 4 });
   for (const t of TABLES) {
@@ -82,8 +80,8 @@ test("D1 出错: Hub 旧表留着, 记失败标记, 6 小时内不重试, 过了
   const batch = (s: D1PreparedStatement[]) => (moving(s) && (tries++, broken) ? Promise.reject(new Error("D1 挂了")) : real(s));
   const d1 = { prepare: f.d1.prepare.bind(f.d1), batch } as unknown as D1Database;
   const d = new WorkflowD1(d1, hub);
-  const wf = new WfStore(d);
-  assert.equal(await wf.get("o/r#7@1"), null, "迁移失败不拦读, 从 D1 读 (还是空的)");
+  const flows = new FlowStore(d);
+  assert.equal(await flows.flow("fl_1"), null, "迁移失败不拦读, 从 D1 读 (还是空的)");
   assert.equal(d.migrated, null);
   for (const t of TABLES) assert.ok(columnsOf(hub, t).size > 0, `${t} 留着`);
   const mark = () => hub.exec("SELECT v FROM ev_meta WHERE k = ?", WF_FAIL_KEY).toArray()[0]?.v;
@@ -96,5 +94,5 @@ test("D1 出错: Hub 旧表留着, 记失败标记, 6 小时内不重试, 过了
   assert.deepEqual(rep && [rep.flows, rep.runs, rep.wfRuns], [1, 1, 2]);
   assert.equal(mark(), undefined, "成功后清掉标记");
   for (const t of TABLES) assert.equal(columnsOf(hub, t).size, 0);
-  assert.equal((await wf.get("o/r#7@1"))?.key, "o/r#7@1");
+  assert.equal((await flows.flow("fl_1"))?.name, "日报");
 });

@@ -239,3 +239,18 @@ test("兜底: 未配置 VAPID 或没有订阅时不发 Web Push", async () => {
   await send(env, empty.web);
   assert.equal(sent.length, 1);
 });
+
+// #34479: 推送有, App 里找不到同一条: 没带跳转目标的消息推送只给了群, 议题里的消息在群流里不显示; 推送要定位到这条本身 (群 + seq)
+test("消息兜底推送点开定位到这条本身: 议题里的消息也带群 + seq", async () => {
+  const { miPayload } = await import("../src/notify");
+  const m = ev({ channel: "100008", topic: 34479 } as Partial<Envelope>);
+  const note = messageNote(m, { title: "x", body: "结论", count: 1, urgent: false });
+  assert.deepEqual(note.open, { to: "chat", channel: "100008", seq: m.seq });
+  assert.deepEqual(JSON.parse(miPayload(note.open, note.text)), { text: "结论", open: note.open, url: `/#/c/100008/${m.seq}` });
+  // Web Push 正文里带同一个 seq, Service Worker 按它拼 /#/c/<群>/<seq>
+  assert.equal(note.web.seq, m.seq);
+  assert.equal(note.web.channel, "100008");
+  // 消息自带跳转目标时仍去那里
+  const open = { to: "plugin" as const, plugin: "todo" };
+  assert.deepEqual(messageNote(ev({ channel: "g", data: { open } }), { title: "x", body: "x", count: 1, urgent: false }).open, open);
+});

@@ -121,7 +121,7 @@ HX-Email → 设置 → 通知 → Webhook:
 - 这一段在 Hub 之前, 没有 `core:`, 插件切不到; Hub 侧 `mail.forward` 对邮箱目标回 `ok` 为假
 - 先解析再转: `postal-mime` 读完 `message.raw` 之后 `forward()` 照样能用 (CF 文档 "Test email routing locally" 的示例就是先 `PostalMime.parse(message.raw)` 再 `forward`; mailda 2026-10-02 实测读完整个流后转发成功)
 - 快照同步: `PUT rules`, 主人启用插件时重写, 停用 / 撤销放行时删掉, 有变化才写
-- 目标地址: `GET /api/v1/mail/dests` `{ dests: [{ email, verified }], error? }` 经 CF API 列出 (缓存在 D1 设置的 `dests` 键), `POST {email}` 添加 (CF 给对方发验证信)。要 secret `CF_MAIL_TOKEN` (权限 Email Routing Addresses: Edit) 与 `CF_ACCOUNT_ID`; 没配时回 `error: "没配 CF_MAIL_TOKEN, 在 CF 后台验证转发地址后填进来"`, 两端规则编辑器改为手填地址
+- 目标地址: `GET /api/v1/mail/dests` `{ dests: [{ email, verified }], error? }` 经 CF API 列出 (缓存在 D1 设置的 `dests` 键), `POST {email}` 添加 (CF 给对方发验证信)。要 Worker 密钥 `CF_MAIL_TOKEN` (权限 Email Routing Addresses: Edit; 部署时取仓库 secret `CF_MAIL_TOKEN`, 没配用部署令牌 `CLOUDFLARE_API_TOKEN`, #2334) 与 `CF_ACCOUNT_ID`; 没配时回 `error: "没配 CF_MAIL_TOKEN, 在 CF 后台验证转发地址后填进来"`, 两端规则编辑器改为手填地址
 - 新建规则 (#2284 m5): Web 邮件设置 自动转发 右上 "新建转发" (`client/web/src/ui/chat/mail/MailRuleNew.tsx`), 安卓邮件设置 自动转发 下 "新建转发" (`MailRuleNew.kt`): 先选目标 (已验证邮箱 / 手填 / 添加新地址, 或群), 条件都可空, 或打开 "全部邮件"; 旧安卓读到 `all` 会忽略, 那条显示成空条件, 保存时服务端回 400, 升级即可
 - 手动转到邮箱: `POST /api/v1/mail/{id}/forward` `{ email }` (切点 `mail.forward` 的邮箱目标) 经 Worker 的 `send_email` 绑定 `MAIL_OUT` 发一封纯文本信: 主题 `Fwd: 原主题`, 正文先写原信的发件人, 收件, 时间, 主题, 再是纯文本正文 (不超过 10 万字), 附件不随信转出 (两端界面写明), 带 `X-AIOA-Fwd` 防环头。发信地址是 CF 投给 Worker 的那个地址 (`mail.rcpt`, 没有时 `mail.to`), 所以只有 CF 入口收的信能转; 目标在同一个域名上的拒绝, 缓存的目标地址里记着没验证的拒绝, CF 拒收回 502 带原因。回 `{ email }`
 - 规则命中的邮箱目标只在 Worker 收信时转 (原信含附件), Hub 侧按规则转发时跳过邮箱目标, 不会再发一封

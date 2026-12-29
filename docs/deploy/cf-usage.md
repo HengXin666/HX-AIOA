@@ -54,9 +54,10 @@ Web 额度页 "按时段" 之后的 "按接口" 区块 (`client/web/src/ui/resou
 
 ## 配置
 
-1. CF 控制台 → 我的个人资料 → API 令牌 → 创建自定义令牌, 权限只给 `账户 · Account Analytics · 读取`。
-2. `gh secret set CF_ANALYTICS_TOKEN`
-3. `gh workflow run deploy.yml`: 部署时同步为 Worker 密钥 `CF_API_TOKEN`, 账号 id 从已有的 `CLOUDFLARE_ACCOUNT_ID` 同步为 `CF_ACCOUNT_ID`。
+1. 给部署令牌 `CLOUDFLARE_API_TOKEN` 加权限 `账户 · Account Analytics · 读取` (编辑已有令牌即可, 见 [cloudflare.md](cloudflare.md))。
+2. `gh workflow run deploy.yml`: 部署时同步为 Worker 密钥 `CF_API_TOKEN`, 账号 id 从已有的 `CLOUDFLARE_ACCOUNT_ID` 同步为 `CF_ACCOUNT_ID`。
+
+想把额度页的权限拆开时, 另建只给 `账户 · Account Analytics · 读取` 的令牌, `gh secret set CF_ANALYTICS_TOKEN`, 配了优先用它 (#2334)。
 
 ## 提醒
 

@@ -1,17 +1,24 @@
 import { applyViewPatch, isInAppHref, pluginViewFetchedPath, pluginViewPath, QUERY_SLOT, QUERY_SLOT_CTX, QUERY_VIEW_NET, QUERY_VIEW_PATCH, VIEW_NET_ON, VIEW_PATCH_ON, type PluginView, type SlotId, type ViewAction, type ViewReply } from "@hx-aioa/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { kitCopy, kitToast } from "../ui/kit/feedback";
-import { api } from "./auth";
+import { api, apiRaw, currentUser } from "./auth";
+import { cacheGet, cachePut } from "./cache";
 import { link } from "./link";
 import { freshFetches, pullOne } from "./pview-net";
+import { optimisticStart, optimisticUndo, pviewKey, pviewMerge, pviewOpen, type PvCached, type PvStore } from "./pview-cache";
 import { SECOND, type FormValues } from "./pview-fmt";
 
 // 数据变化后等一下再重取: 采集一轮会连着写好几个集合
 const DATA_DEBOUNCE_MS = 600;
+const TXT_UNDONE = "没写上, 已退回";
 const errOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export type ViewState = { view: PluginView | null; error: string | null; loading: boolean };
-export type ViewApi = ViewState & { act: (a: ViewAction, form?: FormValues) => Promise<boolean>; reload: () => void };
+export type ViewApi = ViewState & { act: (a: ViewAction, form?: FormValues) => Promise<boolean>; reload: () => Promise<void> };
+
+const HEADER_IF_NONE_MATCH = "If-None-Match";
+// 上一份界面存 IndexedDB (#2351 u3), 退出登录随整库清掉
+const idb: PvStore = { get: (k) => cacheGet<PvCached>(k), put: (k, v) => cachePut(k, v) };
 
 /**
  * 一个插件界面 (#209): 取插件服务端拼好的界面; 界面写了 refresh.data 就在本插件数据变化 (pdata_sync) 后重取, everySec 定时重取;
@@ -54,32 +61,51 @@ function useVisible(): boolean {
 
 export function usePluginView(plugin: string, view: string, opts: ViewOpts = {}): ViewApi {
   const path = pathOf(plugin, view, opts);
+  const uid = currentUser()?.id ?? "";
+  const key = uid ? pviewKey(uid, plugin, view, opts.slot, opts.ctx) : "";
   const [st, set] = useState<ViewState>(() => (opts.initial ? { view: opts.initial, error: null, loading: false } : { view: null, error: null, loading: true }));
   const visible = useVisible();
   const first = useRef(!!opts.initial);
   const cur = useRef(st.view);
   cur.current = st.view;
-  const reload = useCallback(() => {
-    api<PluginView>(path)
-      .then((v) => set({ view: v, error: null, loading: false }))
-      .catch((e: unknown) => set((s) => ({ ...s, error: errOf(e), loading: false })));
-  }, [path]);
+  // 网络来的界面才存; 乐观那份不存, 等回包
+  const keep = useCallback((v: PluginView) => void (key && idb.put(key, { view: v, etag: null, at: Date.now() })), [key]);
+  const reload = useCallback(
+    () =>
+      pviewOpen(
+        key ? idb : null,
+        key,
+        async (etag) => {
+          const r = await apiRaw<PluginView>(path, etag ? { headers: { [HEADER_IF_NONE_MATCH]: etag } } : {});
+          return { status: r.status, view: r.data, etag: r.etag };
+        },
+        (f) => set((s) => pviewMerge(s, f)),
+      ),
+    [path, key],
+  );
   // 回包换界面: view 整份换上 (同一棵组件树, 不卸载, 滚动与折叠照旧); 只有 patch 时按 key 原地换节点, 找不到 key 才重取
   const take = useCallback(
     (r: ViewReply) => {
-      if (r.view) return set({ view: r.view, error: null, loading: false });
+      if (r.view) {
+        cur.current = r.view;
+        keep(r.view);
+        return set({ view: r.view, error: null, loading: false });
+      }
       if (!r.patch?.length) return;
       const next = cur.current && applyViewPatch(cur.current, r.patch);
-      if (!next) return reload();
+      if (!next) return void reload();
       cur.current = next;
+      keep(next);
       set({ view: next, error: null, loading: false });
     },
-    [reload],
+    [reload, keep],
   );
   useEffect(() => {
     // 插槽批量接口已经给了界面的, 第一次不再取
-    if (first.current) first.current = false;
-    else reload();
+    if (first.current) {
+      first.current = false;
+      if (opts.initial) keep(opts.initial);
+    } else void reload();
   }, [reload]);
   const onData = !!st.view?.refresh?.data;
   useEffect(() => {
@@ -89,7 +115,7 @@ export function usePluginView(plugin: string, view: string, opts: ViewOpts = {})
       // 带 owner 的是别人共享给我的那份变了 (#204): 共享来的界面 (如共享给我的待办, #1362) 同样要重取
       if (f.t !== "pdata_sync" || f.plugin !== plugin) return;
       clearTimeout(t);
-      t = setTimeout(reload, DATA_DEBOUNCE_MS);
+      t = setTimeout(() => void reload(), DATA_DEBOUNCE_MS);
     });
     return () => {
       off();
@@ -117,24 +143,40 @@ export function usePluginView(plugin: string, view: string, opts: ViewOpts = {})
   const every = st.view?.refresh?.everySec;
   useEffect(() => {
     if (!every || !visible) return;
-    const id = setInterval(reload, every * SECOND);
+    const id = setInterval(() => void reload(), every * SECOND);
     return () => clearInterval(id);
   }, [every, reload, visible]);
   const act = useCallback(
     async (a: ViewAction, form?: FormValues) => {
+      // 点下先套 optimistic 补丁 (ui.pview.optimistic 的 core:), 回包覆盖, 失败退回并给重试
+      const o = optimisticStart(cur.current, a);
+      if (o) {
+        cur.current = o.shown;
+        set((s) => ({ ...s, view: o.shown }));
+      }
       try {
         const r = await api<ViewReply>(path, { method: "POST", body: JSON.stringify({ call: a.call, ...(a.args ? { args: a.args } : {}), ...(form ? { form } : {}) }) });
         take(r);
+        if (o && !r.view && !r.patch?.length && cur.current) keep(cur.current);
         if (r.copy) await kitCopy(r.copy);
         if (r.toast) kitToast.success(r.toast);
         if (r.go) goTo(r.go);
         return true;
       } catch (e) {
-        kitToast.error(errOf(e));
+        if (o) {
+          const back = optimisticUndo(cur.current, o);
+          if (back) {
+            cur.current = back;
+            set((s) => ({ ...s, view: back }));
+          } else void reload();
+        }
+        kitToast.error(o ? `${TXT_UNDONE}: ${errOf(e)}` : errOf(e), o ? { retry: () => void actRef.current?.(a, form) } : undefined);
         return false;
       }
     },
-    [path, take],
+    [path, take, keep, reload],
   );
+  const actRef = useRef<typeof act | null>(null);
+  actRef.current = act;
   return { ...st, act, reload };
 }

@@ -194,3 +194,21 @@ test("WS 监听连接发来的帧 (如 ctx_ack) 一律忽略, 不回错误帧", 
   assert.equal(isCtxSocket(ws({ device: "ctx", ctx: "ctx_ab" })), true);
   assert.equal(isCtxSocket(ws({ device: "d1" })), false);
 });
+
+test("ctx thread / bundle 按换过号的旧 seq 也取到当前版, 引用链按 id 补上换了号的那条 (#29530)", async () => {
+  const t = setup();
+  const g = await t.grant("u_in", { kind: "project", id: "j:a" });
+  const root = await t.say(G1, "u_in", "原消息");
+  const reply = await t.say(G1, "u_in", "回它", { reply: { seq: root.seq, id: root.id, src: "u_in", text: "原消息" } } as never);
+  const moved = t.store.put({ ...root, seq: 0, data: { title: "原消息 (改过状态)", severity: "normal" } } as Envelope);
+  assert.ok(moved.seq > root.seq);
+  const old = await g.get(`/thread/${root.seq}?format=json`);
+  assert.equal(old.status, 200, "旧号不再 404");
+  assert.equal(old.body.root.seq, moved.seq);
+  const th = await g.get(`/thread/${reply.seq}?format=json`);
+  assert.deepEqual((th.body.chain as { seq: number }[]).map((m) => m.seq), [moved.seq], "引用链按 id 找到换号后的原消息");
+  const card = await t.say(G1, "u_in", "[聊天记录] 后端", { data: { title: "[聊天记录] 后端", severity: "normal", bundle: { from: "后端", count: 1, refs: [reply.seq], head: [] } } } as never);
+  const cardNow = t.store.put({ ...card, seq: 0 } as Envelope);
+  assert.equal((await g.get(`/bundle/${card.seq}?format=json`)).status, 200);
+  assert.equal((await g.get(`/bundle/${cardNow.seq}?format=json`)).status, 200);
+});
