@@ -188,10 +188,8 @@ const findKanban = (v: unknown): unknown => {
 };
 const KB_VIEW = { v: 1, nodes: [findKanban(KIT_GALLERY)] } as unknown as View;
 
-// &pvsrc=<地址>: 插件作者预览自己的界面 JSON (插件单测里 JSON.stringify(view) 存成文件, vite 下放 public/ 或任意可跨域地址)
-// &pvsrc=media.json: 协议里的富节点样例 (#2351 hero / rating / sheet / rail / rows ...), 与安卓, 服务端单测同一份; 动作只回空
-const SRC = new URLSearchParams(location.search).get("pvsrc");
-const MEDIA = SRC === "media.json";
+// &pvsrc=<地址>: 插件作者预览自己的界面 JSON (插件单测里 JSON.stringify(view) 存成文件, vite 下放 public/ 或任意可跨域地址); media.json 是协议富节点样例 (#2351, 与安卓, 服务端单测同一份), 动作只回空
+const SRC = new URLSearchParams(location.search).get("pvsrc"), MEDIA = SRC === "media.json";
 const real = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
