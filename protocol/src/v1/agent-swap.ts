@@ -3,6 +3,7 @@ import { pickTier, quotaAmple, type PickRow } from "./agent-pick";
 import { quotaErrorLike, quotaPick, type QuotaCandidate } from "./agent-quota";
 import type { CtxQuotaMeter } from "./ctx";
 import type { CtxBridgeState } from "./ctx-bridges";
+import { DISPATCH_DECLINE_RE } from "./dispatch-fail";
 
 // 失败原因: 无额度, 不可派 (#2024: 选人闸门 409 与工作区没接上 422, 以前混进无额度), 仅本地使用 (403), 网络, 502, 未确认 (超时未回复, 没开工, 送达后没报到)
 export type DispatchFailCause = "quota" | "blocked" | "local" | "network" | "502" | "unconfirmed";
@@ -30,6 +31,10 @@ export function swapCause(b: SwapBridge): DispatchFailCause | undefined {
   if (b.state !== "error") return undefined;
   return b.quotaLeft === 0 || quotaErrorLike(b.reason ?? "") ? "quota" : "502";
 }
+
+/** 先重接再换人的那类 (#2234, #2352): 回复拒接 / 工作区没开, 或报到后工作区自检没过 (桥接原因以 wsBlock 开头); 服务端自动换与 CLI ctx swap 同一判据, 先同一 Agent 规范初始化新对话, 重接过还不行才换人。 */
+export const swapReinitWs = (b: { state: CtxBridgeState; reason?: string; wsBlock?: string }): boolean => b.state === "error" && !!b.wsBlock && !!b.reason?.startsWith(b.wsBlock);
+export const swapReinitFirst = (b: { state: CtxBridgeState; reason?: string; wsBlock?: string }): boolean => (b.state === "error" && DISPATCH_DECLINE_RE.test(b.reason ?? "")) || swapReinitWs(b);
 
 /** 候选: 不是它, 不在别的桥接里, 且按派活同一套规则可派 (pickTier: 不忙, 额度够, 不是仅本地使用, 没拒接过, #1853 线上曾选中仅本地使用的账号); 额度充足的排前 (#1589), 同平台次之。 */
 export function swapCandidates(agents: readonly SwapAgent[], origin: { gateway: string; agentId: string }, bridged: ReadonlySet<string>): QuotaCandidate[] {

@@ -1,4 +1,4 @@
-import { AGENT_KIND_CAPS, AUTO_SWAP_MAX, BRIDGE_REASON, CTX_AGENT_NAME_RE, DISPATCH_DECLINE_RE, SWAP_ATTEMPT, SWAP_DECLINE_WHY, SWAP_NONE, SWAP_WS_WHY, swapReinitNote, swapReinitTail, bridgeJoinLate, dispatchFailCore, swapCandidates, swapDoneTail, swapHandedNote, swapNoneTail, swapPassTail, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, AUTO_SWAP_MAX, BRIDGE_REASON, CTX_AGENT_NAME_RE, SWAP_ATTEMPT, SWAP_DECLINE_WHY, SWAP_NONE, SWAP_WS_WHY, swapReinitNote, swapReinitTail, bridgeJoinLate, dispatchFailCore, swapCandidates, swapDoneTail, swapHandedNote, swapNoneTail, swapPassTail, swapReinitFirst, swapReinitWs, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import { senderUid } from "../bots";
 import type { Core } from "../core";
@@ -53,9 +53,11 @@ export function swapDue(g: G, b: CtxAgentBridge, last: Bridge | null, now: numbe
   if (g.autoSwap && now - g.autoSwap.at < AUTO_SWAP_RETRY_MS) return null;
   if (bridgeJoinLate(b)) return now - (g.delivered ?? 0) < AUTO_SWAP_WINDOW_MS ? { g, why: JOIN_WHY, ...(last ? { seq: last.seq } : {}) } : null;
   const fresh = !!last && now - (last.done || last.at) < AUTO_SWAP_WINDOW_MS;
-  if (b.state === "error" && DISPATCH_DECLINE_RE.test(b.reason ?? "")) return fresh ? { g, why: SWAP_DECLINE_WHY, seq: last!.seq, decline: true } : null;
-  // #2352: 报到后自检没过 (ctxBridgeState 给工作区不通的异常, 判据仍只有 wsBlockOf) 同拒接: 先规范初始化重接, 时间窗按最近活动算
-  if (b.state === "error" && b.wsBlock && b.reason?.startsWith(b.wsBlock)) return now - b.lastActive < AUTO_SWAP_WINDOW_MS ? { g, why: SWAP_WS_WHY, ...(last ? { seq: last.seq } : {}), decline: true } : null;
+  // 拒接 / 报到后工作区自检没过 (#2234, #2352, 判据 swapReinitFirst 与 CLI ctx swap 同一份): 先规范初始化重接; 自检没过的时间窗按最近活动算
+  if (swapReinitFirst(b)) {
+    const ws = swapReinitWs(b);
+    return (ws ? now - b.lastActive < AUTO_SWAP_WINDOW_MS : fresh) ? { g, why: ws ? SWAP_WS_WHY : SWAP_DECLINE_WHY, ...(last ? { seq: last.seq } : {}), decline: true } : null;
+  }
   const why = b.state === "error" ? UNSTARTED.find((r) => b.reason?.startsWith(r)) : undefined;
   return why && fresh ? { g, why, seq: last!.seq } : null;
 }
