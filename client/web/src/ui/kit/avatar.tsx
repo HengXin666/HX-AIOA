@@ -1,4 +1,4 @@
-import { FACE_GLYPH, ICON_IMG_PREFIX, ICON_MONO_PREFIX, PLACE_GLYPH, POINT_AVATAR_FALLBACK, animeAvatarIndex, fnv32, isGroupId, senderLook, type PlaceKind, type SenderLook } from "@hx-aioa/protocol";
+import { FACE_GLYPH, ICON_IMG_PREFIX, ICON_MONO_PREFIX, PLACE_GLYPH, POINT_AVATAR_FALLBACK, animeAvatarIndex, builtinAsset, fnv32, isGroupId, senderLook, type AvatarShown, type PlaceKind, type SenderLook } from "@hx-aioa/protocol";
 import { Building2, Hash, Layers, MessagesSquare, User, type LucideIcon } from "lucide-react";
 import { DynamicIcon, type IconName } from "lucide-react/dynamic";
 import { useEffect, useState } from "react";
@@ -99,6 +99,20 @@ export function mascotIndex(seed: string): number {
 }
 export const mascotOf = (seed: string): string => MASCOTS[mascotIndex(seed)]!;
 
+/** 内置包的一张 (协议 builtinAsset 的文件名 anime/07, mascot/03) 换成本端资源地址; 认不出给 null。 */
+export function builtinSrc(item: string): string | null {
+  const a = builtinAsset(item);
+  return a ? ((a.dir === "anime" ? ANIME_AVATARS : MASCOTS)[a.index] ?? null) : null;
+}
+
+/** 服务端下发的 shown (#2123, 协议 AvatarShown) 拆成图 id 与内置图地址; 空的 ({}) 两个都没有, 交回原有兜底。 */
+function shownParts(shown: AvatarShown | undefined): { id?: string; builtin?: string } {
+  if (!shown) return {};
+  if ("img" in shown && shown.img) return { id: shown.img };
+  if ("builtin" in shown && shown.builtin) return { builtin: builtinSrc(shown.builtin) ?? undefined };
+  return {};
+}
+
 export const KIT_AVATAR_PX = { xs: 20, sm: 24, default: 32, lg: 40, xl: 56 } as const;
 export type KitAvatarSize = keyof typeof KIT_AVATAR_PX | number;
 const BRAND_RATIO = 0.56;
@@ -116,22 +130,23 @@ const GLASS = "grid size-full place-items-center rounded-full bg-sem-text/[0.07]
 export type Face =
   /** 本站账号的人: photo 是账号头像 id, 没设画人形 */
   | { kind: "person"; photo: string | undefined }
-  /** Agent / 外接机器人: 有图画图, 认得品牌画品牌, 否则按 seed (生成的种子或来源 id, 没给按名字) 画内置二次元头像; brand 为 false 时不认品牌 (归进 其他 的产品, 同安卓 Face.Agent(null)) */
-  | { kind: "agent"; brand: ClientLike | string | boolean; photo?: string | null; seed?: string }
+  /** Agent / 外接机器人: 服务端下发的 shown 优先 (#2123), 其次有图画图, 认得品牌画品牌, 否则按 seed (生成的种子或来源 id, 没给按名字) 画内置二次元头像; brand 为 false 时不认品牌 (归进 其他 的产品, 同安卓 Face.Agent(null)) */
+  | { kind: "agent"; brand: ClientLike | string | boolean; photo?: string | null; seed?: string; shown?: AvatarShown }
   /** 工作区 / 项目 / 域 / 群: 有图画图 (icon 是自选图标引用, 协议 isIconRef), 没设画该类图形 */
   | { kind: "place"; place: PlaceKind; photo?: string | null; icon?: string | null }
   /** 会话: 数字群号按群, 其余 (单聊是服务端填的对方头像, 来源会话) 用会话资料上的头像, 没有画人形 */
   | { kind: "chat"; channel: string; photo: string | null | undefined }
   /** 系统发送者与系统会话 (#859): 主人设的图 photo > 认得的品牌 brand (名字提示, 如发件人) > 来源图形 glyph (协议 senderLook 给的图标名), 画在琉璃圆里 */
-  | { kind: "system"; glyph: string; photo?: string | null; brand?: string }
-  /** 不是本站账号: 外站图片 src (GitHub 头像, 网站图标) 或主人给系统发送者设的图 photo; brand 是按名字认品牌 (邮件发件方); 都没有画人形, 不套二次元头像 */
-  | { kind: "other"; photo?: string | null; src?: string | null; brand?: string };
+  | { kind: "system"; glyph: string; photo?: string | null; brand?: string; shown?: AvatarShown }
+  /** 不是本站账号: 外站图片 src (GitHub 头像, 网站图标) 或主人给系统发送者设的图 photo; brand 是按名字认品牌 (邮件发件方); 都没有画人形, 不套二次元头像; shown 是服务端下发的 (头像包里的一张, #2123), 有就先画它 */
+  | { kind: "other"; photo?: string | null; src?: string | null; brand?: string; shown?: AvatarShown };
 
-/** 切点 ui.sender.face 的结果 (协议 senderLook) 转成 Face: 来源图形画琉璃圆, 品牌画品牌, 认不出品牌的 Agent 按 seed 画二次元兜底 (#757), 认不出的来源画人形; 不在组件里按来源分支。hint 是认品牌用的名字 (发件人)。 */
-export function lookFace(look: SenderLook, hint?: string): Face {
-  if (look.kind === "agent") return { kind: "agent", brand: look.brand ?? false, photo: look.image, ...(look.seed ? { seed: look.seed } : {}) };
-  if (look.kind === "system" && look.glyph) return { kind: "system", glyph: look.glyph, photo: look.image, ...(hint ? { brand: hint } : {}) };
-  return { kind: "other", photo: look.image };
+/** 切点 ui.sender.face 的结果 (协议 senderLook) 转成 Face (shown 是服务端下发的那张, #2123, 有就先画): 来源图形画琉璃圆, 品牌画品牌, 认不出品牌的 Agent 按 seed 画二次元兜底 (#757), 认不出的来源画人形; 不在组件里按来源分支。hint 是认品牌用的名字 (发件人)。 */
+export function lookFace(look: SenderLook, hint?: string, shown?: AvatarShown): Face {
+  const s = shown ? { shown } : {};
+  if (look.kind === "agent") return { kind: "agent", brand: look.brand ?? false, photo: look.image, ...(look.seed ? { seed: look.seed } : {}), ...s };
+  if (look.kind === "system" && look.glyph) return { kind: "system", glyph: look.glyph, photo: look.image, ...(hint ? { brand: hint } : {}), ...s };
+  return { kind: "other", photo: look.image, ...s };
 }
 
 type Props = {
@@ -156,11 +171,14 @@ function partsOf(icon?: string | null): IconParts {
   return { glyph: icon };
 }
 
-/** 头像现在画的那张图 (看大图用): 自选图或账号头像的地址, 外站图; 只有图形兜底时给 null。 */
+const shownOf = (who: Face) => shownParts("shown" in who ? who.shown : undefined);
+
+/** 头像现在画的那张图 (看大图用): 下发的 shown, 自选图或账号头像的地址, 外站图; 只有图形兜底时给 null。 */
 export function useFaceSrc(who: Face): string | null {
   const parts = partsOf(who.kind === "place" ? who.icon : null);
-  const id = ("photo" in who ? who.photo : null) || parts.id || undefined;
-  return useAvatar(id) ?? (who.kind === "other" ? (who.src ?? null) : null);
+  const shown = shownOf(who);
+  const id = shown.id || (shown.builtin ? undefined : ("photo" in who ? who.photo : null) || parts.id) || undefined;
+  return useAvatar(id) ?? shown.builtin ?? (who.kind === "other" ? (who.src ?? null) : null);
 }
 
 function brandFor(agent: ClientLike | string | boolean, name: string): BrandId | null {
@@ -247,9 +265,11 @@ function MonoFace({ url, px }: { url: string; px: number }) {
 export function KitAvatar({ face: who, name, size = "default", online, play = false, className = "" }: Props) {
   const px = typeof size === "number" ? size : KIT_AVATAR_PX[size];
   const parts = partsOf(who.kind === "place" ? who.icon : null);
-  const id = ("photo" in who ? who.photo : null) || parts.id || undefined;
+  // 服务端下发的 shown 先画 (#2123: 两端只画不算); 是内置图就不再取资料上的旧图
+  const shown = shownOf(who);
+  const id = shown.id || (shown.builtin ? undefined : ("photo" in who ? who.photo : null) || parts.id) || undefined;
   const fetched = useAvatarImage(id);
-  const real = fetched?.src ?? (who.kind === "other" ? who.src : null) ?? null;
+  const real = fetched?.src ?? shown.builtin ?? (who.kind === "other" ? who.src : null) ?? null;
   const place = placeOf(who);
   const sys = place ? undefined : systemOf(who);
   const [broken, setBroken] = useState<string | null>(null);

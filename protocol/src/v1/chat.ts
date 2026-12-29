@@ -1,5 +1,6 @@
 import { API_V1 } from "./constants";
 import type { AgentPlanState } from "./agent-plan";
+import type { AvatarShown, CHAT_SYNC_AVATARS } from "./avatar";
 import type { AgentTrigger, SkillReport } from "./agent-skill";
 import type { CloudProduct, CtxGrantTarget } from "./ctx";
 import type { Envelope } from "./event";
@@ -134,13 +135,14 @@ export const CHAT_SYNC_FACES = "faces";
 // roster: 群成员增量 (@ 名单本地缓存, #1295): put 新增或改了的成员, del 移出的账号 id; 端上按它增删改本地完整名单, 不带时照旧
 export type RosterDelta = { put?: RoomMember[]; del?: string[] };
 // bots: 在读名单变了但群资料没变 (如外接 Agent 改名换头像), 端上重读 GET ctx
-export type ChatSyncFrame = { t: "chat_sync"; topic: "chats" | "favorites" | "todos" | "senders" | typeof CHAT_SYNC_FACES; channel?: string; chat?: ChatMeta; faces?: Record<string, string>; roster?: RosterDelta; bots?: true };
+export type ChatSyncFrame = { t: "chat_sync"; topic: "chats" | "favorites" | "todos" | "senders" | typeof CHAT_SYNC_FACES | typeof CHAT_SYNC_AVATARS; channel?: string; chat?: ChatMeta; faces?: Record<string, string>; roster?: RosterDelta; bots?: true };
 /**
  * 系统发送者登记 (#123 #128): 服务端自己发消息用的来源 (system, system:*, 终端) 第一次发言时自动登记。
  * name 是发送时的默认名, alias 是主人改的名 (新消息按它发, 客户端旧消息也按它显示), avatar 是主人设的头像 id。
  */
 // agent: 现有云 Agent 的来源; gone: 已移出的 Agent (行留着保住头像, 旧消息照样显示, 设置页不再列出) (#139)
-export type SenderMeta = { sid: string; name: string; icon?: string; alias?: string; avatar?: string; first: number; last: number; updated: number; agent?: boolean; gone?: boolean };
+// shown (#2123): 服务端经 avatar.resolve 算好的头像, 新版两端只画它; avatar 是老字段照旧下发
+export type SenderMeta = { sid: string; name: string; icon?: string; alias?: string; avatar?: string; first: number; last: number; updated: number; agent?: boolean; gone?: boolean; shown?: AvatarShown };
 export type SenderPatch = { alias?: string | null; avatar?: string | null };
 export const PATH_SENDERS = `${API_V1}/senders`;
 export const PATH_SENDER = `${API_V1}/senders/{sid}`;

@@ -148,17 +148,17 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, featured: com.he
         onWorkspaces = if (g != null && hxoaOn && bot.kind?.bridged == true) { { wsOpen = true } } else null,
         // #711: 接入人换头像, 先上传拿 id 再改令牌; 全群 @ 候选, 消息, 成员栏同一张
         face = com.hengxin.aioa.ui.chat.rememberAgentFace(bot.face),
+        // 头像统一 (#2123): 写 avatar-state 的 grant:<令牌 id> 那行 (服务端过渡期回写 ctx_grant.avatar), 与设置 → 头像同一条
         onAvatar = { img ->
-            val aid = com.hengxin.aioa.ui.chat.Avatars.upload(context, img.bytes).getOrThrow()
-            com.hengxin.aioa.ui.chat.Avatars.put(context, aid, img.bytes)
-            api.patchAvatar(id, aid).getOrThrow()
+            val aid = com.hengxin.aioa.ui.settings.AvatarStore.upload(context, img.bytes).getOrThrow()
+            com.hengxin.aioa.ui.settings.AvatarStore.putRef(context, com.hengxin.aioa.proto.AvatarModel.grant(id), com.hengxin.aioa.proto.AvatarRef.Photo(aid))?.let { throw IllegalStateException(it) }
             onChanged()
         },
-        onUnface = bot.face.avatar?.let {
+        onUnface = (bot.face.avatar ?: (bot.face.shown as? com.hengxin.aioa.proto.AvatarShown.Img)?.id)?.let {
             {
                 busy = true
                 scope.launch {
-                    api.patchAvatar(id, null).onSuccess { onChanged() }.onFailure { err = it.message ?: "没存上" }
+                    com.hengxin.aioa.ui.settings.resetAvatar(context, com.hengxin.aioa.proto.AvatarModel.grant(id))?.let { err = it } ?: onChanged()
                     busy = false
                 }
             }

@@ -1,3 +1,4 @@
+import type { AvatarShown } from "./avatar";
 import type { CloudAgentGroup, CloudQuotaAccount, CloudQuotaMeter } from "./plugin-cloud-agent";
 import { PATH_CLOUD_AGENT_GATEWAY, PATH_CLOUD_AGENT_PROJECTS } from "./plugin-cloud-agent";
 
@@ -56,6 +57,8 @@ export type CloudAccount = {
   avatarColor?: string;
   // 网关给的平台 (如 hark), 原样透传 (#906)
   platform?: string;
+  // 服务端经 avatar.resolve 算好的头像 (#2123, holder acct:<网关>/<id>), 新版两端只画它
+  face?: AvatarShown;
 };
 export type CloudAccountList = { groups: CloudAgentGroup[]; accounts: CloudAccount[] };
 

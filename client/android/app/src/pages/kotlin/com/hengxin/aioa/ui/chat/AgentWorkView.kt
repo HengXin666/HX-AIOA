@@ -27,6 +27,7 @@ import com.hengxin.aioa.proto.AgentWork
 import com.hengxin.aioa.proto.AgentWorks
 import com.hengxin.aioa.proto.FaceTag
 import com.hengxin.aioa.ui.groupinfo.agentKitFace
+import com.hengxin.aioa.ui.groupinfo.agentPhotoId
 import com.hengxin.aioa.ui.groupinfo.agentSeed
 import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.HxButton
@@ -74,7 +75,7 @@ fun workPillLabel(rows: List<WorkPillRow>): String = if (rows.size == 1) "${rows
 /** 一个 Agent 的头像: 种子与画法同消息里 (agentKitFace / agentSeed, #1147)。 */
 @Composable
 private fun WorkFace(r: WorkPillRow, size: Dp, photo: @Composable (String?) -> ImageBitmap?) =
-    KitAvatar(agentSeed(r.face, r.id), size, agentKitFace(r.face, photo(r.face.avatar)))
+    KitAvatar(agentSeed(r.face, r.id), size, agentKitFace(r.face, photo(agentPhotoId(r.face))))
 
 /**
  * 输入框上方的工作中胶囊 (切点 ui.chat.work.pill 的入口, 同 Web ChatAgentRail): 头像各自套光环, 点开是 WorkPillView 弹层。
@@ -82,7 +83,7 @@ private fun WorkFace(r: WorkPillRow, size: Dp, photo: @Composable (String?) -> I
  */
 @Composable
 fun WorkPill(rows: List<WorkPillRow>, onClick: () -> Unit, photo: @Composable (String?) -> ImageBitmap? = { null }, label: String? = null) {
-    val faces = rows.map { r -> ChatPillFace(agentSeed(r.face, r.id), agentKitFace(r.face, photo(r.face.avatar)), r.running) }
+    val faces = rows.map { r -> ChatPillFace(agentSeed(r.face, r.id), agentKitFace(r.face, photo(agentPhotoId(r.face))), r.running) }
     ChatWorkPill(faces, label ?: workPillLabel(rows), onClick)
 }
 

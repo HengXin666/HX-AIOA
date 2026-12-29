@@ -4,6 +4,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@hx/ui/ui/hover-c
 import { ChevronDown, ChevronRight, FolderInput, FolderPlus, MoreHorizontal, Pencil, Pin, Search, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AccountAvatar } from "./Avatar";
+import { faceShown } from "../../core/avatar-state-model";
 import { BAND_BAR, quotaState } from "./Quota";
 import { type KitMenuItem, useKitMenu } from "../kit/KitMenu";
 import { GROUP_DEPTH_MAX, groupChain, groupKids, groupPathName, groupSubtree, isGroupTree, isRootGroup, moveTargets, UNUSED_ROOT } from "../../core/cloud-agent";
@@ -68,7 +69,7 @@ function Row({
               onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), act.open(a))}
               className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <AccountAvatar accountId={a.id} mood={mood} size={40} />
+              <AccountAvatar accountId={a.id} shown={faceShown(a)} mood={mood} size={40} />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex items-center justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-foreground">

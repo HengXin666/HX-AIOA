@@ -18,7 +18,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.Aioa
-import com.hengxin.aioa.kit.Face
 import com.hengxin.hxui.HxButton
 import com.hengxin.hxui.HxButtonSize
 import com.hengxin.hxui.HxButtonVariant
@@ -172,7 +171,7 @@ fun RailAgentsView(rows: List<RailAgent>, onOpen: (RailAgent) -> Unit, modifier:
         val sub = listOf(r.sub, more, r.why.orEmpty()).filter { it.isNotEmpty() }.joinToString(com.hengxin.aioa.proto.AgentLine.SEP)
         KitRow(
             r.name, if (w == null) keepWords(sub) else AgentWorks.sub(w), subLines = 2, tags = tags, facts = r.quota.take(com.hengxin.aioa.proto.AgentLine.QUOTA_LINES), dim = r.state == RailState.NOT_JOINED, below = bar,
-            lead = { KitAvatar(r.id, FACE, Face.Agent(com.hengxin.aioa.ui.groupinfo.faceBrand(r.face), photo(r.face.avatar))) },
+            lead = { KitAvatar(com.hengxin.aioa.ui.groupinfo.agentSeed(r.face, r.id), FACE, com.hengxin.aioa.ui.groupinfo.agentKitFace(r.face, photo(com.hengxin.aioa.ui.groupinfo.agentPhotoId(r.face)))) },
             end = { Icon("chevron-right", Aioa.colors.textSecondary, CHIP_ICON) },
             onClick = { onOpen(r) },
         )

@@ -11,16 +11,19 @@ import { MOCK_USERS } from "../../core/projects-mock";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
 import { adminRoute } from "../project/admin-mock";
 import { Shell } from "../Shell";
+import { KitImagePicker } from "../kit";
 import { newVersion } from "../../core/version";
 import { checkNotes, primeNotes } from "../../core/release-notes";
 import { mockNotes } from "../../core/release-notes-mock";
 import { promptsRoute } from "./prompts-mock";
 import { sendersRoute } from "../chat/senders-mock";
 import { flowsRoute } from "../workflow/flows-mock";
+import { avatarMock } from "../../core/avatar-state-mock";
 
 // ?mock=settings: 整个外壳 (应用侧栏 + 栏), 主人账号, 默认 #/me/prompts (#393 验收截图)。
 // &update=auto|manual 顶部新版本条 (#760), &feed 灌一份总览快照 (需要我 / 进行中有数, #736), &side=icon 侧栏收起;
 // &notes=popup|entry|page 更新说明弹窗, 侧栏入口的版本号与更新页 (#787, page 配 &hash=%23/updates); &hash=<地址> 看别的页 (如 %23/chat/_ws/w:hxoa; %23/res/gh 与 %23/overview 带 GitHub, 设备, CF 假数据; %23/res/gh 加 &ghsync=stale|partial 看走势的落后 / 部分失败, #2074), &open=switch 打开项目切换, &menu=<工作区 id> 再开该工作区头的菜单, &cards 勾上示例插件卡片;
+// &hash=%23/me/avatars 看头像页 (#2123, 假服务端 core/avatar-state-mock.ts: 猫猫组, 像素风, Hark 主号等; &migrate=before 看迁移前, 默认迁移后; 其余参数见 Avatars.tsx 头注);
 // &hash=%23/me/deploy 看部署页 (#1480), &target=cf|docker 换部署目标 (默认 docker; 绑定照 compose: FILES, WORKFLOW_DB, TEMP_MAIL_DB)
 const params = new URLSearchParams(location.search);
 const ENTER = "j:product";
@@ -28,7 +31,11 @@ const OPEN_DELAY_MS = 700;
 const AVATAR_BASE = PATH_AVATAR.replace("{id}", "");
 const RUNNING = { id: "t2", title: "整理本周 issue", agent: "Claude Code", state: "running", updated: Date.now() - 60_000, progress: 0.4 } as unknown as TaskSnapshot;
 
+const AVATARS = avatarMock();
+
 mockApi(MOCK_USERS[0]!, (path, init, url) => {
+  const av = AVATARS.route(path, init);
+  if (av !== undefined) return av;
   if (path.startsWith(AVATAR_BASE)) return mockAvatar(decodeURIComponent(path.slice(AVATAR_BASE.length)));
   if (path === PATH_SETTINGS) return { settings: {} };
   if (path === PATH_DEPLOY_CAPS) return deployCapsCore(deployTargetOf(params.get("target") ?? "docker"), { FILES: true, WORKFLOW_DB: true, TEMP_MAIL_DB: true });
@@ -98,7 +105,9 @@ export default function SettingsHarness() {
   }, [ready]);
   return ready ? (
     <div className="h-screen w-full bg-background">
-      <Shell />
+      <KitImagePicker>
+        <Shell />
+      </KitImagePicker>
     </div>
   ) : null;
 }

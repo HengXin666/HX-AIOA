@@ -49,7 +49,7 @@ fun rememberConnectTargets(need: Boolean, key: Any? = null): Map<String, Connect
             gws.map { g ->
                 ConnectGateway(g.id, g.name, ca.workspaceAgents(g.id).getOrElse { emptyList() }.map { a ->
                     val quota = a.accountId?.let { id -> runCatching { ca.quota(g.id, id) }.getOrNull() }
-                    ConnectAgent(a.id, a.name, a.accountId, a.status, quota.quotaLabel(), a.accountName, a.accountEmail)
+                    ConnectAgent(a.id, a.name, a.accountId, a.status, quota.quotaLabel(), a.accountName, a.accountEmail, face = a.face)
                 })
             },
         ).associateBy { it.value }

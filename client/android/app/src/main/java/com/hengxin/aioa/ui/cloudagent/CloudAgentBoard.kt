@@ -274,6 +274,9 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
 
     BackHandler(enabled = account != null) { pick(null) }
     LaunchedEffect(account == null) { onRoot(account == null) }
+    // 头像统一 (#2123): 账号头像按 acct:<网关>/<账号> 读下发的那张; 主人设备首次把本机留着的看板娘序号报上去, 成员直接删
+    LaunchedEffect(gw, list != null) { list?.let { l -> CaLocalFaces.migrate(context, gw, l.accounts.map { it.id }) } }
+    androidx.compose.runtime.CompositionLocalProvider(LocalCaGateway provides gw) {
     if (account != null) {
         key(gw, account.id) {
             val host = ChatHost(
@@ -327,6 +330,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
     }
     sheet?.let { s -> BoardSheets(s, list, acts) { sheet = null } }
     if (stats) DispatchStatsSheet(presence, visible) { stats = false }

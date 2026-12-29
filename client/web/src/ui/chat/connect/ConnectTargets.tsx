@@ -2,7 +2,7 @@ import { type CloudAgentGroup, CONNECT_TARGET_GATEWAY, CONNECT_TARGET_UNGROUPED,
 import { Button } from "@hx/ui/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
 import { Input } from "@hx/ui/ui/input";
-import { ChevronRight, CircleCheck, Cloud, Folder, FolderOpen, FolderPlus, ImageOff, ImagePlus, Search } from "lucide-react";
+import { ChevronRight, CircleCheck, Cloud, Folder, FolderOpen, FolderPlus, ImagePlus, Search } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { NavLink } from "../../../app/nav-link";
 import { currentUser } from "../../../core/auth";
@@ -11,9 +11,8 @@ import { caRegistry } from "../../../core/ca-registry";
 import { accountEditItems } from "../../cloudagent/AccountMenu";
 import { CA_LABEL_MAX, STORAGE_CA_TARGET_SHUT, TXT_CA_NEW_GROUP } from "../../cloudagent/constants";
 import { useKitMenu, type KitMenuItem } from "../../kit/KitMenu";
-import { useKitImagePicker } from "../../kit/image-picker";
-import { putAvatar } from "../../../core/account";
-import { setCaFace, useCaFaces } from "../../cloudagent/Avatar";
+import { acctHolder, type AvatarHolder } from "@hx-aioa/protocol";
+import { AvatarPickDialog } from "../../people/AvatarPickDialog";
 import { kitToast } from "../../kit/feedback";
 import { useAccountQuotas, type QuotaKey } from "../../cloudagent/quotaQueue";
 import { KitInlineEdit, KitLoading, KitNameDialog, KitNotice, KitQuiet, KitRow, KitRowGroup } from "../../kit";
@@ -128,8 +127,8 @@ const TARGET_FRAME = "rounded-lg border border-border bg-card";
 
 /** 接哪个账号 (#640 #653): 一列账号行 (头像, 名称, 邮箱 · 状态, 额度徽标), 分组标题一行小字, 选中行高亮打勾; 账号多时顶部搜索; reveal 变成非空 (接入失败) 时把选中行滚回可见; 给了 edit 时右键账号行可改名, 移组, 新建分组 (#741)。 */
 export function TargetPick({ list, value, disabled, loading, reveal, edit, fill = false, goHref, onChange }: { list: ConnectTarget[]; value: string; disabled: boolean; loading: boolean; reveal?: string; edit?: TargetEdit; fill?: boolean; goHref: (t?: ConnectTarget) => string; onChange: (v: string) => void }) {
-  const picker = useKitImagePicker();
-  const faces = useCaFaces();
+  // 换头像窗口开着的账号 (#2123): 与群资料, 设置 → 头像 同一个窗口
+  const [facing, setFacing] = useState<{ holder: AvatarHolder; name: string } | null>(null);
   // 空白处右键新建分组 (#745): 记下建在哪个网关
   const [askGw, setAskGw] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -169,12 +168,8 @@ export function TargetPick({ list, value, disabled, loading, reveal, edit, fill 
   const menuOf = (t: ConnectTarget) => {
     const acc = t.target.accountId;
     if (!edit || !acc || disabled) return undefined;
-    // 切点 ui.agent.face (#745): 编辑项后面接 更换头像 / 恢复默认头像, 头像存账号设置 caFaces, 各端同步
-    const face = async () => {
-      const [img] = await picker.pick({ crop: "avatar" }).catch((e: Error) => (kitToast.error(`没换成: ${e.message}`), []));
-      if (img) await putAvatar(img.blob).then((id) => setCaFace(acc, id)).catch((e: Error) => kitToast.error(`没换成: ${e.message}`));
-    };
-    const faceItems: KitMenuItem[] = ["sep", { label: "更换头像", icon: ImagePlus, onSelect: () => void face() }, { label: "恢复默认头像", icon: ImageOff, hidden: !faces[acc], onSelect: () => void setCaFace(acc, null).catch((e: Error) => kitToast.error(e.message)) }];
+    // 切点 ui.agent.face (#745 #2123): 编辑项后面接 更换头像, 开换头像窗口 (恢复默认也在窗口里), 写 avatar-state 的 acct:<网关>/<账号>, 群里接这个账号的 Agent 一起换
+    const faceItems: KitMenuItem[] = ["sep", { label: "更换头像", icon: ImagePlus, onSelect: () => setFacing({ holder: acctHolder(t.gateway, acc), name: t.accountName || t.label }) }];
     const items = () => [...accountEditItems(edit.groupOf.get(`${t.gateway}/${acc}`), edit.groups[t.gateway] ?? [], { rename: () => setRenaming(t.value), move: (groupId) => void save(caPatchAccount(t.gateway, acc, { groupId })), addGroup: () => setAsking(t) }), ...faceItems];
     return menu.open(items);
   };
@@ -252,7 +247,7 @@ export function TargetPick({ list, value, disabled, loading, reveal, edit, fill 
                           active={on}
                           dim={disabled && !on}
                           arrow={false}
-                          media={<StatusAvatar accountId={t.target.accountId ?? t.value} status={t.status} />}
+                          media={<StatusAvatar accountId={t.target.accountId ?? t.value} gateway={t.gateway} status={t.status} />}
                           actions={<CircleCheck aria-hidden className={`size-4 ${on ? "text-primary" : "invisible"}`} />}
                           onOpen={() => !disabled && onChange(t.value)}
                           onMenu={menuOf(t)}
@@ -276,6 +271,7 @@ export function TargetPick({ list, value, disabled, loading, reveal, edit, fill 
         </div>
       )}
       {menu.node}
+      <AvatarPickDialog holder={facing?.holder ?? null} name={facing?.name} onClose={() => setFacing(null)} />
       <KitNameDialog open={!!askGw} title={TXT_CA_NEW_GROUP} maxLength={CA_LABEL_MAX} onSubmit={(v) => askGw && caAddGroupWith(askGw, v).then(edit?.reload)} onClose={() => setAskGw(null)} />
       <KitNameDialog open={!!asking} title={TXT_CA_NEW_GROUP} description={asking ? `建好后把 ${asking.label} 移进去` : undefined} maxLength={CA_LABEL_MAX} onSubmit={(v) => asking && caAddGroupWith(asking.gateway, v, asking.target.accountId).then(edit?.reload)} onClose={() => setAsking(null)} />
     </section>

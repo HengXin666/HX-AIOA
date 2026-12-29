@@ -3,6 +3,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Braces, Info } from "lucide-react";
 import { PageHeader } from "../kit/Panes";
 import { AccountAvatar } from "./Avatar";
+import { faceShown } from "../../core/avatar-state-model";
 import { NotifyToggle } from "./NotifyToggle";
 import { QuotaBadge } from "./Quota";
 import { SessionPicker } from "./SessionPicker";
@@ -47,7 +48,7 @@ export function ConvoHeader({
       back={back}
       title={
         <span className="flex min-w-0 items-center gap-2">
-          <AccountAvatar accountId={account.id} mood={busy ? "working" : "idle"} size={28} />
+          <AccountAvatar accountId={account.id} shown={faceShown(account)} mood={busy ? "working" : "idle"} size={28} />
           <span className="truncate">{account.name || account.email}</span>
         </span>
       }

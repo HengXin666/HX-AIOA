@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_PLUGIN, CTX_GRANT_FRAME, CTX_ID_PREFIX, type AgentJoinedFrame, type CtxGrantFrame, CONNECT_LIVE_OPEN, CONNECT_PROGRESS_TITLE, CONNECT_STEP_STATE_TEXT, cloudQuotaChip, connectProgress, connectProgressLine, connectProgressStatus, connectTargetPath, connectTargetStatus, navHref, type CloudAccount, type CloudAccountQuota, type CloudQuotaChip, type CloudRun, type ConnectStep, type ConnectTarget, type CtxGrant } from "@hx-aioa/protocol";
+import { type AvatarShown, CLOUD_AGENT_PLUGIN, CTX_GRANT_FRAME, CTX_ID_PREFIX, type AgentJoinedFrame, type CtxGrantFrame, CONNECT_LIVE_OPEN, CONNECT_PROGRESS_TITLE, CONNECT_STEP_STATE_TEXT, cloudQuotaChip, connectProgress, connectProgressLine, connectProgressStatus, connectTargetPath, connectTargetStatus, navHref, type CloudAccount, type CloudAccountQuota, type CloudQuotaChip, type CloudRun, type ConnectStep, type ConnectTarget, type CtxGrant } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
 import { Circle, CircleAlert, CircleCheck, ExternalLink, Undo2 } from "lucide-react";
@@ -31,11 +31,11 @@ export function connectQuota(key: QuotaKey | undefined, quotas: Record<string, C
 }
 
 /** 账号头像右下的状态点: 工作中蓝, 有未读黄, 空闲不画。 */
-export function StatusAvatar({ accountId, status, size = 32 }: { accountId: string; status?: string; size?: number }) {
+export function StatusAvatar({ accountId, gateway, shown, status, size = 32 }: { accountId: string; gateway?: string; shown?: AvatarShown; status?: string; size?: number }) {
   const dot = BUSY.has(status ?? "") ? "bg-sem-info" : status === "unread" ? "bg-sem-warning" : "";
   return (
     <span className="relative inline-flex shrink-0">
-      <AccountAvatar accountId={accountId} size={size} />
+      <AccountAvatar accountId={accountId} gateway={gateway} shown={shown} size={size} />
       {dot && <span aria-label={connectTargetStatus(status)} className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-background ${dot}`} />}
     </span>
   );
@@ -175,7 +175,7 @@ export function ConnectLive({ grant, reload, pick, joinedAt }: { grant: LiveGran
           value={quota.value}
           badges={quota.badge ? [quota.badge] : undefined}
           arrow={false}
-          media={<StatusAvatar accountId={target.accountId ?? target.agentId} status={status} />}
+          media={<StatusAvatar accountId={target.accountId ?? target.agentId} gateway={target.gateway} status={status} />}
           actions={
             <Button asChild variant="ghost" size="sm" className="text-xs text-muted-foreground">
               <NavLink href={navHref({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, path: connectTargetPath({ ...target, ...(session ? { projectId: session } : {}) }) })} newTab data-connect-live-open="">

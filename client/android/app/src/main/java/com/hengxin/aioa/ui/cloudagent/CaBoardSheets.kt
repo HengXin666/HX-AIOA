@@ -68,6 +68,8 @@ internal fun BoardSheets(s: BoardSheet, list: CaAccountList?, act: BoardActions,
             ActionSheet(a.label, buildList {
                 add(SheetAction("pencil", "改名", a.name) { close(); act.editName(accountKey(a)) })
                 add(SheetAction("folder", "移到分组", groupPath(groups, a.groupId)) { act.open(BoardSheet.Move(a)) })
+                // 头像统一 (#2123): 与设置 → 头像, 接哪个账号 长按同一个换头像弹层
+                add(SheetAction("image", "更换头像") { close(); com.hengxin.aioa.ui.settings.AvatarPick.open(com.hengxin.aioa.proto.AvatarModel.acct(act.gw, a.id), a.label) })
                 add(SheetAction("pin", if (a.pinned) "取消置顶" else "置顶") { close(); act.fire { act.api.patchAccount(act.gw, a.id, pinned = !a.pinned) } })
                 if (a.email.isNotEmpty()) add(SheetAction("copy", "复制邮箱", a.email) { close(); copyTo(act.context, a.email, "邮箱") })
                 add(SheetAction("refresh-cw", "刷新额度") { close(); act.refreshQuota(a) })

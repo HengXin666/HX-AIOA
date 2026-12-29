@@ -54,6 +54,7 @@ import {
   QUERY_CLOUD_AGENT_RAW,
 } from "@hx-aioa/protocol";
 import { withBridged } from "./bridge-runs";
+import { accountFaces, agentFaces } from "../avatar/gateway";
 import { baseOf } from "../api-chats";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NOT_FOUND, GET, PATCH, POST } from "../constants";
 import { type Handler, type ReqCtx, ROOM, type Route, route } from "../core";
@@ -211,7 +212,7 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
     if (notify && fresh.length) await runningCards(c, svc, id, fresh);
     return json({ ok: true, registered: fresh.length });
   }),
-  r(GET, PATH_CLOUD_AGENT_ACCOUNTS, async (c) => json(await listAccounts(svcOf(c), gw(c)))),
+  r(GET, PATH_CLOUD_AGENT_ACCOUNTS, async (c) => json(await accountFaces(c.core, gw(c), await listAccounts(svcOf(c), gw(c))))),
   r(PATCH, PATH_CLOUD_AGENT_ACCOUNT, async (c) => {
     const id = gw(c);
     const accountId = ref(c, 1, "accountId");
@@ -293,7 +294,7 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
     if (!accountId || !ref) throw bad("要给 accountId 与 ref (消息附件里的地址)");
     return proxyMedia(svcOf(c), id, accountId, ref);
   }),
-  r(GET, PATH_CLOUD_AGENT_WORKSPACE, async (c) => json(await svcOf(c).workspace(gw(c)))),
+  r(GET, PATH_CLOUD_AGENT_WORKSPACE, async (c) => json(await agentFaces(c.core, gw(c), await svcOf(c).workspace(gw(c))))),
   r(PATCH, PATH_CLOUD_AGENT_WORKSPACE, async (c) => {
     const id = gw(c);
     return json(await svcOf(c).updateWorkspace(id, await body(c, parseCloudAgentWorkspacePatch)));
@@ -305,7 +306,7 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
     void quotaSeen(c.core, svc.uid, gw(c), report.accounts).catch(() => undefined);
     return json(report);
   }),
-  r(GET, PATH_CLOUD_AGENT_AGENTS, async (c) => json({ agents: (await svcOf(c).workspace(gw(c))).agents })),
+  r(GET, PATH_CLOUD_AGENT_AGENTS, async (c) => json({ agents: (await agentFaces(c.core, gw(c), await svcOf(c).workspace(gw(c)))).agents })),
   r(GET, PATH_CLOUD_AGENT_AGENT, async (c) => {
     const id = gw(c);
     return json(await svcOf(c).agent(id, ref(c, 1, "agentId")));

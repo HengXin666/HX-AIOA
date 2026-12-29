@@ -1,4 +1,5 @@
 import type { SqlMeter } from "./sql-meter";
+import type { AvatarStore } from "./avatar/store";
 import type { Migrator } from "./files/migrate";
 import type { TranslateStore } from "./translate/store";
 import type { FileStore } from "./files/store";
@@ -95,6 +96,8 @@ export type Core = {
   dbSize: () => number;
   // SQL 计量 (#169), 单元测试里的假 Core 可以不给
   meter?: SqlMeter;
+  // 头像统一 (#2123): 谁的头像指向哪里与用户包; 单测里的假 Core 可以不给 (不下发 shown)
+  avatars?: AvatarStore;
 };
 
 // seen: 账号设备会话最近的活动时间 (#130), 没有账号目录时不给

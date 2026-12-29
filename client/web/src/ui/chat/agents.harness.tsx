@@ -14,6 +14,7 @@ import { AgentReplace } from "./AgentReplace";
 import { AgentPage } from "./AgentPage";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
 import { AGENT_CHAT_SESSION, agentChatMock } from "./agent-chat-mock";
+import { avatarMock, avatarMockMode, MOCK_HARK_GRANT } from "../../core/avatar-state-mock";
 import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
 import RAW_FX from "../../../../../protocol/fixtures/feed/raw-off.json";
 
@@ -58,6 +59,11 @@ const BOTS: CtxChatBot[] = [
   { id: "ctx:ctx_xm01", name: "小明的 Claude Code", label: "Claude Code", kind: "local", face: { product: "claude" }, product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true },
   { id: "ctx:ctx_xy01", name: "小雨的 Gemini", label: "Gemini", kind: "local", face: {}, product: "gemini", issuer: { id: "u_xy", name: "小雨" }, canMention: false, joined: true },
 ];
+// migrate=before|after (#2123 迁移前后对照): 恒心的 Hark 是 Hark 主号 (接网关账号 hark-01) 的接入 Agent, 在读 face 带接入时生成的种子;
+// before 不带 shown (按种子画二次元, 老逻辑), after 带服务端迁移后算好的 shown (种子提到网关账号上, 同一张); 头像 state 走假服务端 core/avatar-state-mock.ts
+const MIGRATE = avatarMockMode(q);
+const AVATARS = MIGRATE ? avatarMock(MIGRATE) : null;
+if (AVATARS) BOTS[0] = { ...BOTS[0]!, face: AVATARS.botFace(MOCK_HARK_GRANT, "hark") };
 // group=1 (#877): 自助接入的分组, 两个 Hark 一组, Claude Code 一组, Gemini 没分组排在后面; 组头点一下折叠
 if (q.get("group") === "1") {
   const g = { "ctx:ctx_hk1": { project: "HX-AIOA", purpose: "写代码", account: "主账号" }, "ctx:ctx_hk2": { project: "HX-AIOA", purpose: "写代码", account: "主账号" }, "ctx:ctx_xm01": { project: "HX-OA", purpose: "评审", account: "未注明" } } as const;
@@ -165,6 +171,8 @@ if (RAW) {
 }
 
 mockApi(ME, (path, init, url) => {
+  const av = AVATARS?.route(path, init);
+  if (av !== undefined) return av;
   if (path === PATH_CHATS) return { chats: CHATS };
   if (path === PATH_PROJECTS) return MOCK_PROJECTS;
   if (path === PATH_SETTINGS) return { settings: {} };

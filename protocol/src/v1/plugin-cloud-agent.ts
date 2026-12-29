@@ -1,3 +1,4 @@
+import type { AvatarShown } from "./avatar";
 import { ipRefusedText } from "./agent-adapters";
 import { API_V1, MAX_ID_LENGTH } from "./constants";
 import type { CtxOpQuota, CtxOpReason } from "./ctx-stream";
@@ -168,6 +169,8 @@ export type CloudAgent = {
   // 云端给这一项选的头像形状与颜色 (原样引用, 客户端认不出就按 id 生成)
   avatarShape?: string;
   avatarColor?: string;
+  // 服务端经 avatar.resolve 算好的账号头像 (#2123, holder acct:<网关>/<accountId>), 新版两端只画它
+  face?: AvatarShown;
 };
 
 // status 是云端给的实时状态 (working 工作中 / unread 有未读 ...), 没有就是空闲

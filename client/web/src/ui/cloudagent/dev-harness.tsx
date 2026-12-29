@@ -8,6 +8,7 @@ import { STORAGE_CA_ACCOUNT } from "./constants";
 import { CloudAgentSpace } from "./CloudAgentSpace";
 import { KitImagePicker } from "../kit/image-picker";
 import { FAILS_MOCK } from "./fails-mock";
+import { avatarMock, avatarMockMode, MOCK_HARK_ACCT, MOCK_HARK_NAME } from "../../core/avatar-state-mock";
 
 // 只在 vite dev 且地址带 ?camock 时由 main.tsx 加载: 不登录, 用内存假数据看云 Agent 整页 (截图自检用), 生产包里剔除
 const NOW = Date.now();
@@ -31,6 +32,14 @@ const ACCOUNTS = [
   { id: "acc_3", email: "lab@example.com", name: "lab@example.com", status: "offline", groupId: "g_zero" },
   { id: "acc_4", email: "spare@example.com", name: "备用号", status: "online", groupId: "g_full", platform: "hark" },
 ];
+// &migrate=before|after (#2123 迁移前后对照): 列表最上面加 Hark 主号 (网关账号 hark-01, 群里 恒心的 Hark 接的就是它), 头像 state 走假服务端 core/avatar-state-mock.ts;
+// before 列表项不带 face.shown, 账号按 id 落到看板娘 (老逻辑); after 列表项带迁移后的 shown, 与群里那个 Agent 同一张
+const MIGRATE = avatarMockMode();
+const AVATARS = MIGRATE ? avatarMock(MIGRATE, GW) : null;
+if (AVATARS) {
+  const hark = AVATARS.state().holders.find((h) => h.holder.endsWith(`/${MOCK_HARK_ACCT}`));
+  ACCOUNTS.unshift({ id: MOCK_HARK_ACCT, email: "hark-main@example.com", name: MOCK_HARK_NAME, status: "online", groupId: "g_dispatch", pinned: true, lastActivityAt: NOW - MIN, botId: "bot0", sessionTitle: "头像统一", ...(MIGRATE === "after" && hark ? { face: { shown: hark.shown } } : {}) } as (typeof ACCOUNTS)[number]);
+}
 const QUOTA: Record<string, unknown> = {
   acc_1: {
     accountId: "acc_1",
@@ -146,6 +155,8 @@ function many<T extends object>(rows: T[], key: keyof T): T[] {
 }
 
 function route(path: string, method: string, body?: unknown, search = ""): unknown {
+  const av = AVATARS?.route(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  if (av !== undefined) return av;
   if (path.endsWith("/plugin-contrib/mounts")) return { point: "mounts", card: "multiple", items: CA_MOUNTS };
   if (path.includes("/hxoa/agent-ws/")) return agentWs(method, body);
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } };
@@ -197,7 +208,8 @@ window.fetch = async (input, init) => {
   if (!url.includes("/api/")) return real(input, init);
   try {
     const u = new URL(url, location.href);
-    return Response.json(route(u.pathname, init?.method ?? "GET", typeof init?.body === "string" ? JSON.parse(init.body) : undefined, u.search));
+    const r = await route(u.pathname, init?.method ?? "GET", typeof init?.body === "string" ? JSON.parse(init.body) : undefined, u.search);
+    return r instanceof Response ? r : Response.json(r);
   } catch (e) {
     const status = (e as { status?: number }).status;
     if (status) return Response.json({ error: (e as Error).message, code: "cloud_agent" }, { status });

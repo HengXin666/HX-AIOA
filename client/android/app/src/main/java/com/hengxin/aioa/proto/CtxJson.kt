@@ -141,7 +141,7 @@ object CtxJson {
     }
 
     /** 服务端解析好的头像 (#711, 协议 AgentFace); seed 是它第一次接入时生成的头像种子 (#757); 旧服务端没有时为空, 画兜底。 */
-    fun face(o: JSONObject): AgentFace = o.optJSONObject("face").let { f -> AgentFace(f?.str("avatar"), f?.str(K_PRODUCT), f?.str("seed")) }
+    fun face(o: JSONObject): AgentFace = o.optJSONObject("face").let { f -> AgentFace(f?.str("avatar"), f?.str(K_PRODUCT), f?.str("seed"), AvatarModel.shownIn(f, "shown")) }
 
     /** 定时巡群名单 (#601): 没名字的跳过, 旧服务端没有这个字段时为空。 */
     fun polls(body: JSONObject?): List<CtxPollAgent> = objects(body?.optJSONArray("polls")).mapNotNull { o ->
