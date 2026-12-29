@@ -246,7 +246,7 @@ export async function deliver(c: Site, g: CtxGrant, prompt: string): Promise<Ctx
     // 交给 Worker 投了 (#1681): 投完再记送达, 送不到也由那一拍收回
     if (gwJobQueued()) return { ...g, target: { ...g.target!, ...at } };
     // 接入说明送到的对话收过初始化 (#2061)
-    const { stale: _s, ...rest } = g, anchor = at.projectId ?? CURRENT_SESSION; // #2107 接入说明送到的对话是 anchor, 群范围桥接的活只进它
+    const { stale: _s, told: _t, ...rest } = g, anchor = at.projectId ?? CURRENT_SESSION; // #2107 接入说明送到的对话是 anchor, 群范围桥接的活只进它
     const next: CtxGrant = { ...rest, target: { ...g.target!, ...at }, delivered: Date.now(), inits: [anchor], anchor };
     c.core.ctx.store.update(next);
     return next;
@@ -278,7 +278,7 @@ async function resetCore(c: ReqCtx, g: CtxGrant, now: number): Promise<{ grant: 
     throw deliverFail(e);
   }
   // 重置后旧对话不再收活 (#811), 收过初始化的只有新对话 (#2061)
-  const { stale: _s, ...rest } = g, anchor = at.projectId ?? CURRENT_SESSION;
+  const { stale: _s, told: _t, ...rest } = g, anchor = at.projectId ?? CURRENT_SESSION;
   const next: CtxGrant = { ...rest, target: { ...target, ...at }, delivered: now, inits: [anchor], anchor };
   c.core.ctx.store.rekey(next, minted.hash);
   // 重置换了令牌: 交接包 VPS 那份标死, 旧令牌 Worker 当场不认, 新令牌第一次照原路进 Hub 再写 (#23241)

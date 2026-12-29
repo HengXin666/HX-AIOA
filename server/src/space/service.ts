@@ -5,7 +5,7 @@ import {
   FILE_COUNT_MAX,
   FILE_HISTORY_MAX,
   FILE_TEXT_MAX,
-  ctxFilesLine,
+  filesFact,
   fileKindOf,
   fileScope,
   filesCompose,
@@ -78,6 +78,9 @@ function entriesOf(core: Core, slots: readonly FileSlot[], sized = false): FileE
 
 export const treeSha = (core: Core, room: string): string => filesSha(filesCompose(entriesOf(core, slotsOf(core, room))));
 
+/** 规章 (context/SKILL.md) 以外的作用域文件指纹 (#2350): 转发按它判文件变没变, 规章另有一行; 没有为空。 */
+export const ownFilesSha = (core: Core, room: string): string => (room ? filesSha(filesCompose(entriesOf(core, slotsOf(core, room)).filter((e) => e.kind !== "context"))) : "");
+
 /** 作用域文件戳 (触发包与简报带它): 只读索引行与共享上下文表头, 同一次唤醒里都留内存; 群里没有文件为 null。 */
 export function filesStamp(core: Core, room: string): CtxFilesStamp | null {
   const sha = room ? treeSha(core, room) : "";
@@ -89,10 +92,9 @@ export function filesPart(core: Core, room: string): { files?: CtxFilesStamp } {
   return files ? { files } : {};
 }
 
-/** 桥接转发与派活正文里的戳: 共享上下文一行, 有作用域文件再一行 (与触发包首部同样的行), 都没有为空。 */
+/** 派活正文里的事实行 (#2350): 规章一行, 有作用域文件再一行, 只给版本与指纹不带命令; 都没有为空。 */
 export function stampsForward(core: Core, room: string): string {
-  const files = filesStamp(core, room);
-  return [sharedForward(core, room), files ? ctxFilesLine(room, files) : ""].filter(Boolean).join("\n");
+  return [sharedForward(core, room), filesFact(room, undefined, ownFilesSha(core, room) || undefined)].filter(Boolean).join("\n");
 }
 
 export async function treeOf(core: Core, room: string, actor: SpaceActor, have: string | null): Promise<FilesTree> {

@@ -44,3 +44,12 @@ TurnView  = { state: TurnState; beat; start; seg?; reason?; verify?: true }
 ## 状态条
 
 `CtxWork.turn` 带九态, 两端按 `ctxWorkLabel` (安卓 `CtxWork.label`) 写字; 老服务端没给时按 `state` (工作中, 出错, 超时)。客户端到 `due` 还是工作中一类自己翻成掉线。
+
+## 在忙时拦下 Agent 催促 (P4)
+
+- 实现: `protocol/src/v1/turn-nudge.ts` (切点 core 与事实行), `server/src/ctx/nudge.ts` (取状态, 拦下, 放行), 测试 `server/test/turn-nudge-2350.test.ts`
+- 只看令牌来源 (Agent, 巡检) 发的新 @: 它在本群开着的最新一回合按 `turnStateOf` 判, 心跳旧了 (`verify`) 先问一次网关 (`TURN_PROBE_TTL_MS` 内复用)。人发的 @, 排过队重走的, 完成门退回的, 都不走这条
+- `agent.bridge.admit` 入参多 `nudge` (发 @ 的 Agent, 回合状态, 被 @ 的名字), core `bridgeAdmitCore` 在 `TURN_BUSY` 时给 `held`: 不转发, 不登记转发, 不占坑; 拦下的话以 `insert` 插进那一回合卡时间线 (正文 `催促, 未转发: 原话`, 落库), 再以调度提醒身份静音 @ 发 @ 的 Agent 一行事实 (`nudgeHeldLine`, 它是这一回合回执收件人时才写 "回合落定时回执会 @ 你"); 投递状态写 `NUDGE_HELD_REASON`
+- 疑似掉线, 掉线, 出错, 已完成, 等人时照常转发 (与 #723 同群追加一致)
+- 回合落定 (`turnSettled` 最后) 读那一回合卡上标了催促的几条, 经切点 `agent.mention.nudge` (core `nudgeCore`: 去掉 @, 常见催促词 `NUDGE_WORDS` 与标点后为空算纯催) 留下有新内容的合成一条 (`期间收到 N 条:` 每条 `- 谁: 原话`), 以留下的最后一条的 seq 转给它, 开新一回合; 纯催丢弃。留下的有了转发记录就算放过, 重复落定不再放
+- 拦下的那几条不算并进回合 (`insOf` 跳过), 新回合不会接回已落定的旧卡

@@ -9,8 +9,8 @@ import {
   contextScope,
   contextSections,
   contextSha,
-  ctxSharedLine,
   ctxSourceId,
+  sharedFact,
   INHERIT_LEVEL_LABEL,
   inheritLockedFor,
   type ContextAck,
@@ -85,10 +85,9 @@ export function stampPart(core: Core, room: string): { shared?: CtxSharedStamp }
   return shared ? { shared } : {};
 }
 
-/** 桥接转发 (网关) 里的共享上下文戳 (#2172 补网关): 与触发包首部同一行 "shared=v<版本>.<指纹> ... 动手前装载", 群里没写过为空; 网关 Agent 见版本变了就重载。 */
+/** 派活与桥接全量转发里的规章一行 (#2172, #2350): 只给版本与 shared= 指纹, 不带命令 (怎么装载在 agent-init 说); 群里没写过为空。 */
 export function sharedForward(core: Core, room: string): string {
-  const st = stampPart(core, room).shared;
-  return st ? ctxSharedLine(room, st) : "";
+  return sharedFact(room, undefined, stampPart(core, room).shared);
 }
 
 /** 生效版正文与每节出处。 */

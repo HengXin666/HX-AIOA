@@ -1,4 +1,4 @@
-import { VIEW_CARD_STATE, confirmParts, type ViewAction, type ViewAttnRow, type ViewCard, type ViewLine, type ViewNode, type ViewRailItem, type ViewTime } from "@hx-aioa/protocol";
+import { VIEW_CARD_STATE, chipText, confirmParts, type ViewAction, type ViewAttnRow, type ViewCard, type ViewLine, type ViewNode, type ViewRailItem, type ViewTime } from "@hx-aioa/protocol";
 import { useContext, useState, useSyncExternalStore } from "react";
 import { DynamicIcon, type IconName } from "lucide-react/dynamic";
 import { KitAgentCard, KitAgentCards, KitAttention, KitChipList, KitConfirm, KitDigest, KitGroup, KitRail, type KitLine } from "../kit";
@@ -68,7 +68,7 @@ const railOf = (x: ViewRailItem) => ({ id: x.id, when: <TimeText t={x.time} />, 
 
 export const ViewRail = ({ n }: { n: Node<"rail"> }) => <KitRail items={n.items.map(railOf)} peek={n.peek} empty={n.empty} />;
 
-export const ViewChips = ({ n }: { n: Node<"chips"> }) => <KitChipList items={n.items} title={n.title} path={n.path} peek={n.peek} />;
+export const ViewChips = ({ n }: { n: Node<"chips"> }) => <KitChipList items={n.items.map(chipText)} title={n.title} path={n.path} peek={n.peek} />;
 
 const FLASH_MS = 1600;
 const FLASH = "ring-2 ring-sem-primary";

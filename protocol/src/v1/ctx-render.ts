@@ -2,6 +2,7 @@ import { CTX_BUDGET_CHARS, CTX_DEFAULT_MAX_CHARS, CTX_FULL_CHARS, CTX_QUOTE_CHAR
 import type { CtxFilesStamp } from "./scoped-files";
 import type { CtxSharedStamp } from "./shared-context";
 import { renderTopicCard } from "./topic";
+import { ctxTurnFacts, ctxTurnTag } from "./ctx-turn";
 
 export const CTX_ELLIPSIS = "…";
 export const CTX_BOT_MARK = "[bot]";
@@ -66,15 +67,16 @@ function body(m: CtxMsg, maxChars: number): string {
   return parts.join(" ");
 }
 
-/** 单条: "#seq HH:MM 名字 [bot] ↩#q「摘要」: 正文"; 名字须已去重。 */
-export function ctxLine(m: CtxMsg, opts: { maxChars?: number; tzOffsetMin?: number } = {}): string {
-  const { hm } = local(m.ts, opts.tzOffsetMin ?? CTX_TZ_OFFSET_MIN);
-  const bot = m.bot ? ` ${CTX_BOT_MARK}` : "";
+/** 单条: "#seq HH:MM 名字 [bot] [回合状态] ↩#q「摘要」: 正文"; 名字须已去重, 回合状态只回合卡有 (#2350)。 */
+export function ctxLine(m: CtxMsg, opts: { maxChars?: number; tzOffsetMin?: number; now?: number } = {}): string {
+  const offset = opts.tzOffsetMin ?? CTX_TZ_OFFSET_MIN;
+  const { hm } = local(m.ts, offset);
+  const bot = `${m.bot ? ` ${CTX_BOT_MARK}` : ""}${m.turn ? ` ${ctxTurnTag(m.turn, opts.now ?? Date.now(), offset)}` : ""}`;
   const quote = m.quote ? ` ↩#${m.quote.seq}「${ctxClip(oneLine(m.quote.text), CTX_QUOTE_CHARS)}」` : "";
   return `#${m.seq} ${hm} ${m.name}${bot}${quote}: ${body(m, opts.maxChars ?? CTX_DEFAULT_MAX_CHARS)}`;
 }
 
-export type CtxRenderOpts = { maxChars?: number; budget?: number; tzOffsetMin?: number; names?: CtxNames };
+export type CtxRenderOpts = { maxChars?: number; budget?: number; tzOffsetMin?: number; names?: CtxNames; now?: number };
 export type CtxRendered = { text: string; cursor?: number; omitted: number; shown: CtxMsg[] };
 
 // 同群的消息排在一起 (群按首次出现), 群内按 seq
@@ -127,10 +129,10 @@ export function ctxFilesLine(room: string, s: CtxFilesStamp): string {
   return `files=${s.sha} 本群有作用域文件 (skill, 记忆, 文档, 规章), 动手前同步: hxaioa ctx space ${room}`;
 }
 
-/** 触发包: 头部 (群关联的 Git 项目, 议题卡), 触发消息, 引用链, 前文 (在议题里是议题内的消息), 显示名在整包内一致。触发消息就是派的活, 总是全文 (#872); 引用链与前文按 maxChars。 */
+/** 触发包: 头部 (群关联的 Git 项目, 议题卡), 触发消息, 引用链, 前文 (在议题里是议题内的消息), 末尾是点到的别的 Agent 的状态事实行 (#2350), 显示名在整包内一致。触发消息就是派的活, 总是全文 (#872); 引用链与前文按 maxChars。 */
 export function renderCtxPacket(p: CtxTriggerPacket, opts: CtxRenderOpts = {}): string {
   const names = opts.names ?? new CtxNames();
   const part = (title: string, list: CtxMsg[], o: CtxRenderOpts = opts) => (list.length ? [`## ${title}`, renderCtx(list, { ...o, names }).text] : []);
   const head = [`cursor=${p.cursor}${p.gap ? " gap" : ""}${p.topic ? ` topic=${p.topic.id}` : ""}`, ...(p.repo ? [`repo=${p.repo}`] : []), ...(p.shared ? [ctxSharedLine(p.trigger.room, p.shared)] : []), ...(p.files ? [ctxFilesLine(p.trigger.room, p.files)] : []), ...(p.topic ? [renderTopicCard(p.topic)] : [])];
-  return [...head, ...part("触发", [p.trigger], { ...opts, maxChars: CTX_FULL_CHARS }), ...part("引用链", p.chain), ...part(p.topic ? "议题前文" : "前文", p.context)].join("\n");
+  return [...head, ...part("触发", [p.trigger], { ...opts, maxChars: CTX_FULL_CHARS }), ...part("引用链", p.chain), ...part(p.topic ? "议题前文" : "前文", p.context), ...(p.peers?.length ? [ctxTurnFacts(p.peers, opts.now ?? Date.now(), opts.tzOffsetMin)] : [])].join("\n");
 }

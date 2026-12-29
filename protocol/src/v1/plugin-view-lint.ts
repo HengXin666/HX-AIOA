@@ -15,6 +15,9 @@ export const LINT_RULES = {
   "text-list": "连续多段 text 当列表, 用 list",
   "fake-nav": "一排导航按钮, 页内导航用 tabs",
   icon: "图标不在 UI_ICONS 里, 两端可能画不出来",
+  "hero-top": "hero 是页头, 只放在界面顶层最前 (前面只许有 banner)",
+  "thin-sheet": "sheet 里只有一两段文字, 直接放出来或用 fold 的 section",
+  "optimistic-pending": "动作有 optimistic 就会立刻变, 不用再写 pending",
 } as const;
 export type LintRule = keyof typeof LINT_RULES;
 
@@ -34,6 +37,7 @@ const warn = (c: Ctx, rule: LintRule, at: string, extra = "") => void c.out.push
 
 function icon(c: Ctx, at: string, a: ViewAction | undefined): void {
   if (a?.icon !== undefined && !isUiIcon(a.icon)) warn(c, "icon", at, ` (${a.icon})`);
+  if (a?.optimistic && a.pending) warn(c, "optimistic-pending", at);
 }
 
 function row(c: Ctx, at: string, r: ViewRow): void {
@@ -53,11 +57,12 @@ function tree(c: Ctx, at: string, gs: readonly ViewTreeNode[]): void {
 }
 
 /** loud: 这一层的带色 text 算不算 "当提示用" (顶层, section, tabs 里算; 行的详情里不算)。 */
-function nodes(c: Ctx, at: string, list: readonly ViewNode[], loud: boolean): void {
+function nodes(c: Ctx, at: string, list: readonly ViewNode[], loud: boolean, top = false): void {
   let texts = 0;
   let stats = 0;
   list.forEach((n, i) => {
     const here = `${at}[${i}]`;
+    if (n.t === "hero" && (!top || list.slice(0, i).some((x) => x.t !== "banner"))) warn(c, "hero-top", here);
     texts = n.t === "text" ? texts + 1 : 0;
     if (texts === MAX_TEXT_RUN) warn(c, "text-list", here);
     switch (n.t) {
@@ -94,7 +99,17 @@ function nodes(c: Ctx, at: string, list: readonly ViewNode[], loud: boolean): vo
       case "cards":
         return n.items.forEach((x, j) => x.detail && nodes(c, `${here}.items[${j}].detail`, x.detail, false));
       case "posters":
-        return n.items.forEach((x, j) => (icon(c, `${here}.items[${j}]`, x.action), icon(c, `${here}.items[${j}].quick`, x.quick), x.menu?.forEach((m, k) => icon(c, `${here}.items[${j}].menu[${k}]`, m))));
+        return n.items.forEach((x, j) => (icon(c, `${here}.items[${j}]`, x.action), icon(c, `${here}.items[${j}].quick`, x.quick), icon(c, `${here}.items[${j}].aux`, x.aux), x.menu?.forEach((m, k) => icon(c, `${here}.items[${j}].menu[${k}]`, m))));
+      case "hero":
+        return (n.actions ?? []).concat(n.rating?.action ?? []).forEach((a, j) => icon(c, `${here}.actions[${j}]`, a));
+      case "rating":
+        return icon(c, here, n.action);
+      case "chips":
+        return n.items.forEach((x, j) => typeof x !== "string" && icon(c, `${here}.items[${j}]`, x.action));
+      case "sheet":
+        if (n.icon !== undefined && !isUiIcon(n.icon)) warn(c, "icon", here, ` (${n.icon})`);
+        if (n.nodes.length <= 2 && n.nodes.every((x) => x.t === "text")) warn(c, "thin-sheet", here);
+        return nodes(c, `${here}.nodes`, n.nodes, loud);
       case "grid":
         return n.items.forEach((x, j) => icon(c, `${here}.items[${j}]`, x.action));
       case "flow":
@@ -108,7 +123,7 @@ function nodes(c: Ctx, at: string, list: readonly ViewNode[], loud: boolean): vo
 /** 手搓写法的告警; 空数组就是干净的。不改界面, 不挡下发。 */
 export function lintPluginView(v: PluginView): string[] {
   const c: Ctx = { out: [] };
-  nodes(c, "nodes", v.nodes, true);
+  nodes(c, "nodes", v.nodes, true, true);
   return c.out;
 }
 

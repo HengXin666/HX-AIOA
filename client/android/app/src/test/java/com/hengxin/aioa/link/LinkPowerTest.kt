@@ -2,6 +2,7 @@ package com.hengxin.aioa.link
 
 import com.hengxin.aioa.Constants
 import org.junit.Test
+import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -98,6 +99,28 @@ class LinkPowerTest {
         all.filter { !it.fallbackReady }.forEach { assertTrue(LinkPower.policy(it).watchdogMs <= Constants.WATCHDOG_SAVER_MS, it.toString()) }
         all.filter { LinkPower.tier(it) in setOf(PowerTier.NORMAL, PowerTier.CHARGING) }
             .forEach { assertEquals(Constants.WATCHDOG_INTERVAL_MS, LinkPower.policy(it).watchdogMs, it.toString()) }
+    }
+
+    // 只有落到这台手机 AIOA 的通道算兜底: 微信与浏览器收到不等于这里收到, 看门狗不能因此拉长
+    @Test fun onlyChannelsLandingHereCountAsFallback() {
+        val subsets = FallbackChannel.entries.fold(listOf(emptySet<FallbackChannel>())) { acc, c -> acc + acc.map { it + c } }
+        assertEquals(1 shl FallbackChannel.entries.size, subsets.size)
+        subsets.forEach { assertEquals(FallbackChannel.MIPUSH in it, LinkPower.fallbackReady(it), it.toString()) }
+    }
+
+    @Test fun deepSleepStretchFollowsFallbackInput() {
+        val idle = PowerState(PowerMode.AUTO, screenOn = false, dozing = true)
+        val bound = setOf(FallbackChannel.WXPUSHER, FallbackChannel.WEBPUSH)
+        assertEquals(Constants.WATCHDOG_INTERVAL_MS, LinkPower.policy(idle.copy(fallbackReady = LinkPower.fallbackReady(emptySet()))).watchdogMs)
+        assertEquals(Constants.WATCHDOG_INTERVAL_MS, LinkPower.policy(idle.copy(fallbackReady = LinkPower.fallbackReady(bound))).watchdogMs)
+        assertEquals(Constants.WATCHDOG_IDLE_FALLBACK_MS, LinkPower.policy(idle.copy(fallbackReady = LinkPower.fallbackReady(setOf(FallbackChannel.MIPUSH)))).watchdogMs)
+    }
+
+    // 表里是协议 DELIVERY_CHANNELS 去掉长连接 ws 与下次打开 next_open 后的全部通道, 以后服务端下发已就绪通道时按 key 对上
+    @Test fun fallbackTableCoversProtocolChannels() {
+        val line = File("../../../protocol/src/v1/constants.ts").readLines().first { it.contains("export const DELIVERY_CHANNELS") }
+        val channels = Regex("\"([a-z_]+)\"").findAll(line).map { it.groupValues[1] }.toList()
+        assertEquals(channels - setOf("ws", "next_open"), FallbackChannel.entries.map { it.key })
     }
 
     // 界面绑着时那条连接是界面在用的, 任何档位都要保活

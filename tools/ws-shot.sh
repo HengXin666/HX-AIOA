@@ -2,6 +2,7 @@
 # 安卓连接实测 (#1381): 用法 ws-shot.sh <apk> <输出目录> <服务端 http://127.0.0.1:端口> <账号> <密码> <主人令牌> <群 channel>
 # 装包后经 debug 广播 (WsShotReceiver) 登录, 再测两幕: 冷启动直接进群 (/#/c/<群>), 按 HOME 放后台 30 秒再切回来;
 # 每幕前 5 秒反复读界面, 记群页头有没有出过 未连接 (或首页离线条), 再由主人从服务端发一条消息, 看几毫秒后出现在群里 (证明是实时连接, 不是缓存);
+# 用时按 logcat: 本脚本打 WsShot 发消息, App 群页排进这条时打 AioaStart 群页显示, 两点相减; 界面轮询只证明画出来了 (一次 dump 1 到 3 秒, 还要点弹层, 不拿来计时)
 # 截图 first-open.png resume.png, 结果写 result.md, 有一幕不通过就退出码 1
 set -u
 APK=$1; OUT=$2; SERVER=$3; NAME=$4; PASS=$5; TOKEN=$6; CH=$7
@@ -34,34 +35,53 @@ watch_offline() {
   done
   [ -n "$seen" ] && set -- $seen && echo "出现过 $# 次, 第一次在 $1"
 }
-# 主人发一条消息, 打印它出现在群里用的毫秒数, 超过 GIVE_UP_MS 打印空
+# logcat 里 WsShot 发消息 <文字> 到 AioaStart 群页显示 <seq> <文字前 24 字> 的毫秒数, 找不到打印空
+app_ms() {
+  adb logcat -d -s WsShot:I AioaStart:I | python3 -c 'import re,sys
+from datetime import datetime
+text=sys.argv[1]; sent=shown=None
+for l in sys.stdin:
+    m=re.match(r"(\d\d-\d\d \d\d:\d\d:\d\d\.\d{3})",l)
+    if not m: continue
+    t=datetime.strptime(m.group(1),"%m-%d %H:%M:%S.%f")
+    if sent is None and l.rstrip().endswith("发消息 "+text): sent=t
+    elif sent and shown is None and re.search(r"群页显示 \d+ "+re.escape(text[:24])+"$",l.rstrip()): shown=t
+if sent and shown: print(round((shown-sent).total_seconds()*1000))' "$1"
+}
+# 主人发一条消息; 界面读到后打印 "应用内毫秒 界面读到毫秒", 应用内没有打点时第一个为空; GIVE_UP_MS 内没读到打印空
 live() {
-  local text="$1" t0
+  local text="$1" t0 seen
   t0=$(now)
   adb shell log -t WsShot "发消息 $text"
   curl -sf -X POST "$SERVER/api/v1/messages" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
     -d "{\"text\":\"$text\",\"channel\":\"$CH\"}" >/dev/null || { echo "发消息失败" >&2; return; }
   while [ $(($(now) - t0)) -lt $GIVE_UP_MS ]; do
-    if ui | grep -qF "$text"; then echo $(($(now) - t0)); return; fi
+    if ui | grep -qF "$text"; then seen=$(($(now) - t0)); echo "$(app_ms "$text") $seen"; return; fi
     echo "  $(($(now) - t0))ms 读界面, 还没出现" >&2
   done
 }
 
-declare -A OFF MS OK
+declare -A OFF MS UIMS OK
 scene() {
-  local id=$1 label=$2 t0 off ms
+  local id=$1 label=$2 t0 off got app seen ms
   shift 2
   t0=$(now)
   adb shell log -t WsShot "打开 $label"
   adb shell am start -W -n $MAIN "$@" >/dev/null 2>&1
   echo "$label: 打开用了 $(($(now) - t0))ms"
   off=$(watch_offline "$t0")
-  ms=$(live "实时消息 $label $(date +%H:%M:%S)")
+  got=$(live "实时消息 $label $(date +%H:%M:%S)")
   adb exec-out screencap -p > "$OUT/$id.png"
   ui > "$OUT/$id.xml"
-  OFF[$id]=${off:-没有}; MS[$id]=${ms:+${ms}ms}; MS[$id]=${MS[$id]:-超过 ${GIVE_UP_MS}ms 没出现}
+  read -r app seen <<< "$got"
+  # 只有一个数说明没有应用内打点 (StartTrace 行数用完等), 退回界面轮询的用时
+  [ -z "$seen" ] && seen=$app && app=""
+  ms=${app:-$seen}
+  OFF[$id]=${off:-没有}
+  if [ -n "$app" ]; then MS[$id]="${app}ms"; elif [ -n "$seen" ]; then MS[$id]="${seen}ms (没有打点, 按界面轮询)"; else MS[$id]="超过 ${GIVE_UP_MS}ms 没出现"; fi
+  UIMS[$id]=${seen:+${seen}ms}; UIMS[$id]=${UIMS[$id]:--}
   if [ -z "$off" ] && [ -n "$ms" ] && [ "$ms" -le $LIVE_MS ]; then OK[$id]=通过; else OK[$id]=不通过; fi
-  echo "$label: 离线条 ${OFF[$id]}, 实时消息 ${MS[$id]}, ${OK[$id]}"
+  echo "$label: 离线条 ${OFF[$id]}, 实时消息 ${MS[$id]}, 界面读到 ${UIMS[$id]}, ${OK[$id]}"
 }
 
 # 等系统界面稳下来再装包, 少碰开机后的无响应弹窗
@@ -92,12 +112,12 @@ grep -E ' (AioaStart|WsShot) *:' "$OUT/logcat.txt" > "$OUT/timeline.txt"
 {
   echo "## 安卓连接实测 (#1381)"
   echo
-  echo "模拟器 API 33, 本地 wrangler 服务端; 打开后 ${WATCH_MS}ms 内反复读界面找 \`未连接\` (群页头) 或 \`离线 · \` (首页离线条), 再由主人发一条消息, ${LIVE_MS}ms 内出现在群里算实时连接; 首次打开带跳转冷启动进群, 切回前台不带参数; 用时含一次读界面的耗时 (约 1 秒)"
+  echo "模拟器 API 33, 本地 wrangler 服务端; 打开后 ${WATCH_MS}ms 内反复读界面找 \`未连接\` (群页头) 或 \`离线 · \` (首页离线条), 再由主人发一条消息, ${LIVE_MS}ms 内出现在群里算实时连接; 首次打开带跳转冷启动进群, 切回前台不带参数; 实时消息用时 = logcat 里 App 群页排进这条 (\`AioaStart 群页显示\`) 减脚本发消息 (\`WsShot 发消息\`), 同一台模拟器的时钟; 界面读到用时含每次 uiautomator dump 与点掉弹层, 只作对照"
   echo
-  echo "| 场景 | 离线条出现过? | 实时消息出现用时 | 结论 |"
-  echo "| --- | --- | --- | --- |"
-  echo "| 首次打开 (冷启动) | ${OFF[first-open]} | ${MS[first-open]} | ${OK[first-open]} |"
-  echo "| 切回前台 (后台 ${AWAY_S} 秒) | ${OFF[resume]} | ${MS[resume]} | ${OK[resume]} |"
+  echo "| 场景 | 离线条出现过? | 实时消息出现用时 | 界面读到用时 | 结论 |"
+  echo "| --- | --- | --- | --- | --- |"
+  echo "| 首次打开 (冷启动) | ${OFF[first-open]} | ${MS[first-open]} | ${UIMS[first-open]} | ${OK[first-open]} |"
+  echo "| 切回前台 (后台 ${AWAY_S} 秒) | ${OFF[resume]} | ${MS[resume]} | ${UIMS[resume]} | ${OK[resume]} |"
 } > "$R"
 cat "$R"
 [ "${OK[first-open]}" = 通过 ] && [ "${OK[resume]}" = 通过 ]

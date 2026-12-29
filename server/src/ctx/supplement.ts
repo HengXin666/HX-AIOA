@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, ctxBridgeTurnOpen, ctxHearsMention, ctxMention, ctxSourceId, type CtxGrant, type Envelope, type FileRef, type MsgCard, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, isNudgeNote, ctxBridgeTurnOpen, ctxHearsMention, ctxMention, ctxSourceId, type CtxGrant, type Envelope, type FileRef, type MsgCard, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
 import { fileOf } from "../files/store";
 import { hopOf, senderUid } from "../bots";
 import type { Core } from "../core";
@@ -73,8 +73,8 @@ const CARD_SLOTS = 5;
 // 新 @ 并进上一回合 (#827): 上一回合自己又是并进去的, 往前最多追这么多回合
 const MERGE_HOPS = 20;
 
-/** 卡的时间线上插过的那几条 (补充与并进来的 @) 的 seq。 */
-const insOf = (cards: MsgCard[]): number[] => cards.flatMap((c) => c.parts.flatMap((p) => (p.type === "note" && p.ins ? [p.ins] : [])));
+/** 卡的时间线上插过的那几条 (补充与并进来的 @) 的 seq; 在忙时拦下没转的催促 (#2350) 不算并进来。 */
+const insOf = (cards: MsgCard[]): number[] => cards.flatMap((c) => c.parts.flatMap((p) => (p.type === "note" && p.ins && !isNudgeNote(p) ? [p.ins] : [])));
 
 /** 一回合还在的卡: key, key#2 ... (经切点 agent.turn.load, 进行中的可能在插件后端)。 */
 async function turnCards(core: Core, g: CtxGrant, room: string, sid: string, key: string): Promise<MsgCard[]> {

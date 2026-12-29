@@ -374,6 +374,7 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 
 - 登记在 `protocol/src/v1/ui-kit.ts` 旁边的 `UI_POINTS`, id 形如 `ui.<界面>.<部位>` (`ui.chat.message`, `ui.chat.composer`, `ui.group.header`, `ui.theme`); 一组操作用列表型切点 (第 3.6 节)
 - 两端每个 Kit 件与页面的关键部位用同一个 id 包一层: Web `withPoint("ui.chat.message", Bubble)`, 安卓 `Point("ui.chat.message") { Bubble(..) }`; 不包的部位就是写死, 按第 7 节查
+- 插件界面节点的件 (#2351 计划登记): `ui.pview.hero` `ui.pview.rating` `ui.pview.sheet` `ui.pview.posters.rail` `ui.pview.posters.rows` (入参: 节点 JSON 与外框, 结果: 画出的件, `core:` 是两端 Kit 实现); 宿主行为 `ui.pview.cache` (入参: 账号, 插件, 界面, ctx, 结果: 先画哪份界面, `core:` 本机缓存 + ETag 校对, 界面 `cache: false` 短路) 与 `ui.pview.optimistic` (入参: 动作与它的 `optimistic` 补丁, 结果: 点下先显示的界面, `core:` 按 key 套补丁, 回包覆盖, 失败退回); 旧端降级由宿主按 `?vf=` 做 (`protocol/src/v1/plugin-view-compat.ts`), 不是切点
 - 现有插槽 `mounts` 是 "往空位放内容", 皮是 "包住已有的东西", 两者并存
 
 ### 5.2 一层皮能做什么

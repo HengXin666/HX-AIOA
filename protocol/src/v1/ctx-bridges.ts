@@ -18,8 +18,8 @@ const joinLate = (min: number) => `${JOIN_LATE_HEAD} ${min} 分钟没报到, 不
 /** 超时未回复里是送达后没报到的那种 (按原因认, 人员池与对账据此说 "没报到" 而不是 "上一回合超时")。 */
 export const bridgeJoinLate = (b: { state: CtxBridgeState; reason?: string }): boolean => b.state === "timeout" && !!b.reason?.startsWith(JOIN_LATE_HEAD);
 // task: 当前 (或最近一次) 派给它的那条 @ 的 seq 与转发时间; lastActive: 令牌最近一次使用, 报到, 转发或落定里最晚的
-// wsBlock (#2024): 工作区不通的原因 (wsBlockOf); hxaioa ctx reconnect <id> 或 --stale 取消重开
-export type CtxBridgeInfo = { id: string; name: string; gateway: string; agentId: string; room: string; topic?: number; state: CtxBridgeState; reason?: string; task?: { seq: number; at: number }; lastActive: number; expires: number; wsBlock?: string };
+// wsBlock (#2024): 工作区不通的原因 (wsBlockOf); hxaioa ctx reconnect <id> 或 --stale 取消重开; turn (#2350): 最近一回合的回合状态, 与 ctx read 回合卡行同一字段
+export type CtxBridgeInfo = { id: string; name: string; gateway: string; agentId: string; room: string; topic?: number; state: CtxBridgeState; reason?: string; task?: { seq: number; at: number }; lastActive: number; expires: number; wsBlock?: string; turn?: import("./ctx-turn").CtxMsgTurn };
 export type CtxBridges = { bridges: CtxBridgeInfo[]; now: number };
 
 /** 一个桥接 Agent 的状态 (回合部分只按 turnStateOf): 没报到是待确认, 送达过了报到时限且回合没开着是超时未回复; 否则排队与回合开着是进行中, 出错是异常, 掉线是超时, 已完成或没活是空闲。 */

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseFeed, CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, MENTION_REASON, agentWorkParts, bridgeFailReason, ctxBridgeWork, ctxMention, ctxWorkOf, type CtxChatBots, type CtxGrantTarget, type CloudMessage, type CtxPerm, type EventInput, type MentionDeliveries, type Project, type CloudAgentSendMedia, type FileRef, type MsgCard, type MsgCardPart, type TurnRecord, TURN_RECORD_NONE } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, parseFeed, CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, MENTION_REASON, agentWorkParts, bridgeFailReason, ctxBridgeWork, ctxMention, ctxWorkOf, type CtxChatBots, type CtxGrantTarget, type CloudMessage, type CtxPerm, type EventInput, type MentionDeliveries, type Project, type CloudAgentSendMedia, type FileRef, type MsgCard, type MsgCardPart, type TurnRecord, TURN_RECORD_NONE } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import { BRIDGE_POLL_MS, BRIDGE_PUSH_POLL_MS, TIMER_BRIDGE, bridgeSeed, fireBridge, nudgeBridge, preHeard, preWatchBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { WatchStore } from "../src/cloud-agent/watch";
@@ -51,7 +51,7 @@ function setup(fail = false) {
   const grant = async (name: string, perms: CtxPerm[], target?: CtxGrantTarget) => {
     const r = await ctx.store.issue(ISSUER, { kind: "cloud-user", name, product: "hark", scope: { kind: "room", channel: G1 }, perms, mention: { mode: "all" }, ttlMs: 86_400_000 });
     const g = ctx.store.grant(r.grant.id)!;
-    if (target) ctx.store.update({ ...g, target, delivered: 1 }); // 接入说明直送到接入目标的对话 (#645), 收过初始化 (#2061)
+    if (target) ctx.store.update({ ...g, target, delivered: 1, told: { [target.projectId ?? "@current"]: { v: AGENT_INIT_VERSION } } }); // 接入说明直送到接入目标的对话 (#645), 收过最新版初始化 (#2061 #2350)
     ctx.store.join(ctx.store.grant(g.id)!);
     return g.id;
   };
@@ -367,7 +367,7 @@ test("桥接转发 @ 文本: 只 @ 它自己删掉 @名字; 还 @ 了别人原�
   await t.say(PEER, [hark], "@Hark 2 看下 Hark 2 的日志");
   assert.equal(body(0), "看下 Hark 2 的日志", "只 @ 它: 删掉它的 @, 正文里的同名文字不动");
   await t.say(PEER, [hark, pm], "@Hark 2 @产品经理 一起看");
-  assert.deepEqual([body(1), body(2)], ["@Hark 2 @产品经理 一起看", "@Hark 2 @产品经理 一起看"], "@ 了多个对象: 各自收到原文");
+  assert.deepEqual([body(1), body(2)].map((b) => b.split("\n")[0]), ["@Hark 2 @产品经理 一起看", "@Hark 2 @产品经理 一起看"], "@ 了多个对象: 各自收到原文"), assert.match(body(2), /\n\(Hark 2 此刻: /, "#2350 点到的别的 Agent 有回合时另起一行状态事实");
   const seq = await t.say(PEER, [plain], "@读报 早");
   assert.equal(t.sent.length, 3, "非桥接 (没接网关) 的不经转发");
   assert.equal(eventText(t.store.bySeq(seq)!), "@读报 早", "它读到的仍是原文");

@@ -1,4 +1,4 @@
-import { MOUNTS_POINT, PATH_PLUGIN_VIEW, PATH_PLUGIN_VIEW_FETCHED, QUERY_SLOT, QUERY_VIEW_NET, QUERY_VIEW_PATCH, VIEW_NET_ON, VIEW_PATCH_ON, parseViewFetched, QUERY_SLOT_CTX, VIEWS_POINT, checkPluginView, checkSlotView, checkViewAct, checkViewPatch, isSlotId, lintPluginView, slotCtx, type PluginView, type ViewActBody, type ViewReply } from "@hx-aioa/protocol";
+import { MOUNTS_POINT, PATH_PLUGIN_VIEW, PATH_PLUGIN_VIEW_FETCHED, QUERY_SLOT, QUERY_VIEW_FEATS, QUERY_VIEW_NET, QUERY_VIEW_PATCH, VIEW_NET_ON, VIEW_PATCH_ON, downgradeReply, downgradeView, parseViewFeats, parseViewFetched, QUERY_SLOT_CTX, VIEWS_POINT, checkPluginView, checkSlotView, checkViewAct, checkViewPatch, isSlotId, lintPluginView, slotCtx, type PluginView, type ViewActBody, type ViewReply } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_NOT_FOUND, GET, POST } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { baseOf } from "../api-chats";
@@ -58,10 +58,13 @@ function replied(t: { uid: string; id: string; view: string; at?: ViewAt }, r: V
 // ?patch=1 (#2283): 客户端认得回包的 patch, 不带就回整份界面
 const clientOf = (c: ReqCtx): ViewClient => ({ net: c.url.searchParams.get(QUERY_VIEW_NET) === VIEW_NET_ON, patch: c.url.searchParams.get(QUERY_VIEW_PATCH) === VIEW_PATCH_ON, base: baseOf(c.url) });
 
+// ?vf= (#2351): 客户端画得了的新节点; 没列的由宿主降级成老节点再下发
+const featsOf = (c: ReqCtx) => parseViewFeats(c.url.searchParams.get(QUERY_VIEW_FEATS));
+
 // 带 ETag (#2351 u3): 客户端先画本机缓存再校对, 没变回 304 省回包; 界面仍要现算 (插件数据没有统一版本号)
 async function getView(c: ReqCtx): Promise<Response> {
   const t = target(c);
-  const v = checked(t, await c.core.l2a.view(t.id, t.view, t.uid, t.at, clientOf(c)));
+  const v = downgradeView(checked(t, await c.core.l2a.view(t.id, t.view, t.uid, t.at, clientOf(c))), featsOf(c));
   return etagged(c.req, bodyHash(JSON.stringify(v)), () => v);
 }
 
@@ -71,7 +74,7 @@ async function fetched(c: ReqCtx): Promise<Response> {
   const got = parseViewFetched(await readJson(c.req).catch(() => null));
   if (!got) throw new ApiFail(400, CODE_BAD_REQUEST, "要有 key, ok, status, body");
   const r = await c.core.l2a.fetched(t.id, t.view, t.uid, got, clientOf(c));
-  return json({ ...r, ...(r.view ? { view: checked(t, r.view) } : {}) } satisfies ViewReply);
+  return json(downgradeReply({ ...r, ...(r.view ? { view: checked(t, r.view) } : {}) } satisfies ViewReply, featsOf(c)));
 }
 
 async function act(c: ReqCtx): Promise<Response> {
@@ -80,7 +83,7 @@ async function act(c: ReqCtx): Promise<Response> {
   const err = checkViewAct(body);
   if (err) throw new ApiFail(400, CODE_BAD_REQUEST, err);
   const r = await c.core.l2a.act(t.id, t.view, t.uid, body!.call, { ...(body!.form ?? {}), ...(body!.args ?? {}) }, t.at, clientOf(c));
-  return json(replied(t, r));
+  return json(downgradeReply(replied(t, r), featsOf(c)));
 }
 
 export const VIEW_ROUTES: Route[] = [route(GET, PATH_PLUGIN_VIEW, ROOM, getView), route(POST, PATH_PLUGIN_VIEW, ROOM, act), route(POST, PATH_PLUGIN_VIEW_FETCHED, ROOM, fetched)];
