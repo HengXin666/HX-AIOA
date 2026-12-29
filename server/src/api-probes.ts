@@ -2,6 +2,7 @@ import { AG_SCOPE, PATH_PROBE, PATH_PROBE_AUTO, PATH_PROBE_SCOPE, PATH_PROBE_UPD
 import { CODE_FORBIDDEN, DELETE, POST } from "./constants";
 import { type Attachment, attOf, sendFrame } from "./sockets";
 import { OWNER, type ReqCtx, type Route, route } from "./core";
+import { hostForget } from "./host-alerts";
 import { fail, json, readJson } from "./http";
 
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
@@ -129,6 +130,7 @@ async function deleteProbe(c: ReqCtx): Promise<Response> {
     } catch {}
   }
   c.core.metrics.forget(subject);
+  await hostForget(c.core, subject);
   c.core.metrics.rebalance();
   c.core.metrics.broadcastHosts();
   return json({ ok: true, keys: keys.length });

@@ -14,8 +14,10 @@ import com.hengxin.aioa.proto.UpdRun
 import com.hengxin.aioa.proto.UpdOffer
 import com.hengxin.aioa.proto.UpdState
 import com.hengxin.aioa.proto.hostLabel
+import com.hengxin.aioa.ui.res.HostBuffer
 
-private const val KEEP_POINTS = 120
+// 与 Web METRIC_KEEP 同值: 探针 watch 时一次推来最近 1440 个一分钟点 (history), 主机详情的 1h / 6h / 24h 走势都切这一份, 不另取
+private const val KEEP_POINTS = 1_440
 
 /** 探针上报阶段时的一句提示: 下载中不打扰, 换好重启与失败各说一句; 完成看主机卡片的版本号; label 是主机卡上的写法 */
 fun probeUpdateNote(s: ProbeStatus, label: String): String? = when (s.stage) {
@@ -131,6 +133,13 @@ class MetricsState(private val sendWatch: (List<String>) -> Boolean) {
             last.ts == point.ts -> cur.dropLast(1) + last.copy(values = last.values + point.values)
             else -> return
         }
+    }
+
+    /** 主机详情走势用的缓冲 (#167): 时刻从旧到新, 每个字段一列, 那一刻没报的字段是 null */
+    fun buffer(subject: String): HostBuffer {
+        val pts = samples[subject].orEmpty()
+        val keys = pts.flatMap { it.values.keys }.toSet()
+        return HostBuffer(pts.map { it.ts }, keys.associateWith { k -> pts.map { it.values[k] } })
     }
 
     fun series(subject: String, key: String): List<Pair<Long, Float>> =

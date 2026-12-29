@@ -39,6 +39,22 @@ class NavTargetTest {
     }
 
     @Test
+    fun 资源页目标() {
+        // 铃铛的主机离线 / 磁盘提醒 (协议 nav.ts 的 res): #/res/hosts/<探针名>[/disk]
+        assertEquals(NavTarget.Res(listOf("hosts", "nas-home")), NavCodec.parseHref("/#/res/hosts/nas-home"))
+        assertEquals(NavTarget.Res(listOf("hosts", "db main", "disk")), NavCodec.parseHref("#/res/hosts/db%20main/disk"))
+        assertEquals(NavTarget.Res(listOf("hosts", "x")), NavCodec.parse("""{"to":"res","path":["hosts","x"]}"""))
+        assertNull(NavCodec.parseHref("/#/res"))
+        assertNull(NavCodec.parse("""{"to":"res","path":[]}"""))
+        assertNull(NavCodec.parse("""{"to":"res","path":["a","b","c","d","e","f","g","h","i"]}"""))
+        assertNull(NavCodec.parse("""{"to":"res"}"""))
+        val t = NavTarget.Res(listOf("hosts", "a/b", "disk"))
+        assertEquals(t, NavCodec.parse(NavCodec.toJson(t)))
+        assertEquals(t, NavCodec.parseHref(NavCodec.toHref(t)))
+        assertEquals("/#/res/hosts/a%2Fb/disk", NavCodec.toHref(t))
+    }
+
+    @Test
     fun 写出再读回一致() {
         val all = listOf(NavTarget.Chat("a:b", 3), NavTarget.Plugin("p.q", listOf("x y", "中文", "a/b")), NavTarget.AgentGui("h", "s 1"), NavTarget.Url("https://a.b/?q=1"))
         all.forEach { t ->
