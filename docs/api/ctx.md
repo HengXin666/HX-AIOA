@@ -286,7 +286,7 @@ CLI `hxaioa ctx vote create|cast|show`。还没做: 账号 (Web / 安卓) 侧的
 ### 任务看板 `/api/v1/ctx/board` (#1062)
 
 - `GET /api/v1/ctx/board[?mine=1][&all=1]` (需 `read` 权限): 读颁发人看板上各派活方的活, `mine=1` 只看自己那组。默认只列顶层: 父项也在列表里的子项不列; `all=1` 全列, 每条带 `parent` 与 `after` (都写成活 id, 与写入时一样)。
-- `POST /api/v1/ctx/board {items}` (需 `send` 权限): 一次 1 到 20 条, 只写自己那组, 按 id 新建或更新, 没给的字段不动, 没有删除。字段: `id` `title` `state` `note` `repo` `issue` `who` `link` `after` `parent` `topic`。
+- `POST /api/v1/ctx/board {items}` (需 `send` 权限): 一次 1 到 20 条, 只写自己那组, 按 id 新建或更新, 没给的字段不动, 没有删除。字段: `id` `title` `state` `note` `repo` `issue` `who` `link` `after` `parent` `topic`。 落定不等于完成 (#2310, 调研 D25): 把一条改成 `done` 时 `who` 里有写入者自己 (负责人勾自己的活) 回 403 带原因, 只能验收人 (派活方或主人) 勾; 负责人报完成可先改 `hold` 并在 `note` 写待验收。同一规则也拦群里 Agent 经通用 pdata (`hxaioa todo done`), 插件动作与旧待办接口的写入, 判据走同步切点 `todo.done.check`。
 - `parent`: 父项的活 id, 只能挂到自己那组已有的活 (或同一批写的活) 上, `null` 挂回顶层; 只给 `{id, parent}` 不动标题, 状态, 前置与说明。拒绝 (400): `父项 <id> 不在你这组的看板上` (不存在或属于别组), `不能挂到自己下面`, `父项成环: a -> b -> a`。
 - 存储: `parent` 与 `after` 落库为全行 id (`b.<令牌 id>.<活 id>`, 并进别条的用那条的行 id), 点子待办的树形与关系图按它连线; 旧数据里存成活 id 的 `after` 在这一条下次写入时顺手换成全行 id, 同一行一起写。每条仍只写 1 行, 不另扫整组。
 - `topic` (#2149): 关联的议题 id, `null` 清掉。议题结单 (done) 时关联的未完成活自动改已完成, 放弃 (dropped) 时改放弃; 主人点头同议题的评审件时, 待进行与挂起的改进行中; 说明前面加一行原因 (切点 `todo.topic.follow`, 由内核切点 `topic.settled` 与评审件点头触发)。没写 `topic` 的存量活认标题里的 `议题#N`。
