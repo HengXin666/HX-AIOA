@@ -130,9 +130,11 @@ fun slotQuery(slot: String, ctx: Map<String, String> = emptyMap()): Map<String, 
     if (ctx.isNotEmpty()) put(Constants.QUERY_SLOT_CTX, JSONObject(ctx).toString())
 }
 
-/** 批量接口的查询参数: 端与构建号 + ctx + plugin (只要这个插件的) + only (只要这几项挂载)。 */
+/** 批量接口的查询参数: 端与构建号 + vf + ctx + plugin (只要这个插件的) + only (只要这几项挂载)。 */
 fun slotBatchQuery(base: Map<String, String>, ctx: Map<String, String> = emptyMap(), plugin: String? = null, only: List<String>? = null): Map<String, String> = buildMap {
     putAll(base)
+    // 本端画得了的新节点 (#2351), 宿主据它降级
+    put(PvFeats.QUERY, PvFeats.query.second)
     if (ctx.isNotEmpty()) put(Constants.QUERY_SLOT_CTX, JSONObject(ctx).toString())
     plugin?.let { put(Q_PLUGIN, it) }
     only?.let { put(Q_ONLY, it.joinToString(",")) }
