@@ -157,6 +157,18 @@ export const AOP_POINTS_MENTION = {
     core: "core:turn-receipt (server/src/ctx/receipt.ts)",
     issue: "#1209",
   },
+  // 派活回合完成门 (#2310, research D20): Agent 派的活落定为完成前问一次; reply 是回合最后一段回复, tries 是这一回合已退回几次, on 是实例设置 turnGate (为假时不取回合正文, reply 给空)
+  // core: 没开或起回合的不是 Agent 时放行; 回复有 工作区 + 分支 或 PR / issue 链接之一放行; 都没有且 tries 小于 2 时退回 (ask 送回同一回合), 退满放行并给 mark 进回执; 插件可改判据, 改话或短路放行
+  "agent.turn.gate": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_ROOM,
+    input: { grant: ctx("CtxGrant"), channel: ctx("string"), seq: ctx("number"), from: ctx("TurnReceiptFrom | null"), reply: scalar("string"), tries: ctx("number"), on: ctx("boolean") },
+    output: { pass: scalar("boolean"), ask: scalar("string?"), mark: scalar("string?") },
+    core: "core:turn-gate (server/src/ctx/receipt.ts coreGate, 协议 turnGateMissing)",
+    issue: "#2310",
+  },
   // 回合落定 (#1358): 桥接回合完成或出错后, 插件跟着自己的状态走 (如待办插件改挂起任务面板上的活); board 是回执里看板一行要列的标题
   // core: 什么也不做, 回空; 插件在 next 之后做自己的事, 把改了的标题并进 board, 多个插件各自追加能共存
   "agent.turn.settled": {

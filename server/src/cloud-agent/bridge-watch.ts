@@ -54,8 +54,8 @@ export type BridgeLate = (w: BridgeWatch) => Promise<boolean>;
 export type BridgeOrigin = Pick<BridgeWatch, "uid" | "agentId" | "accountId" | "projectId" | "push">;
 export type BridgePreInput = Pick<BridgeWatch, "uid" | "gateway" | "mid" | "agentId" | "accountId" | "projectId"> & { runEvents?: boolean };
 // workspace (#25885): 截止核对网关侧栏忙闲; 测试替身可以不给
-type Svc = Pick<CloudAgentService, "messages" | "direct" | "fetch" | "hookSecrets"> & Partial<Pick<CloudAgentService, "workspace">>;
-const wsOf = (svc: Svc): Partial<Pick<Svc, "workspace">> => (svc.workspace ? { workspace: (id) => svc.workspace!(id) } : {});
+type Svc = Pick<CloudAgentService, "messages" | "direct" | "fetch" | "hookSecrets"> & Partial<Pick<CloudAgentService, "workspace" | "projects">>;
+const wsOf = (svc: Svc): Partial<Pick<Svc, "workspace" | "projects">> => ({ ...(svc.workspace ? { workspace: (id: string) => svc.workspace!(id) } : {}), ...(svc.projects ? { projects: (id: string, acc: string) => svc.projects!(id, acc) } : {}) });
 // 这次已拿到的会话 (#1427 hxoad 回调带来的): 本回合这一步取会话都用它, 不出网; 其余照原样
 const withList = (svc: Svc, list: CloudMessage[]): Svc => ({ messages: async () => list, direct: (id) => svc.direct(id), fetch: (...a) => svc.fetch(...a), hookSecrets: (id, now) => svc.hookSecrets(id, now), ...wsOf(svc) });
 
@@ -162,6 +162,13 @@ export async function upstreamNow(svc: Svc, w: Pick<BridgeWatch, "gateway" | "ag
   const a = await svc.workspace?.(w.gateway).then((ws) => ws.agents.find((x) => x.id === w.agentId), () => undefined);
   if (!a || !cloudAgentBusy(a)) return { live: "", queued: false };
   return { live: a.activity ? `${BRIDGE_REASON.queued} (网关: ${a.activity})` : BRIDGE_REASON.queued, queued: true };
+}
+
+/** 网关说这一回合的会话还在跑 (#2314): 消息里没有进行中的块不等于上游停了 (Hark 等测试, 跑子任务时会话仍是 working, BotArk 也按它才投 final); 不知道会话或取不到为 false。 */
+async function gatewayWorking(svc: Svc, w: Pick<BridgeWatch, "gateway" | "accountId" | "projectId">): Promise<boolean> {
+  if (!svc.projects || !w.accountId || !w.projectId) return false;
+  const list = await svc.projects(w.gateway, w.accountId).catch(() => []);
+  return list.some((p) => p.id === w.projectId && p.status === "working");
 }
 
 /** 桥接转发发出后登记: 回调是推来的, 这里不轮询, 只在等回调的时限前醒一次问网关会话 (还在跑就续等, 否则到时限把回合卡写出错); 不是桥接的发送到点就丢掉。 */
@@ -348,8 +355,10 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
       }
       // 逐条回调的网关不按 30 分钟静默停: 它还在跑就会再回调, 停了会把隔很久的回复丢掉 (#776); 不在跑时 final 丢了也不干等, 安静 2 分钟就落定
       const live = liveOf(list, cur.cur);
-      const idle = !!w.push && !live;
-      if (r.user || r.lost || w.final || (idle && now - cur.seen >= CTX_BRIDGE_IDLE_MS) || now - cur.seen >= (w.push ? CTX_BRIDGE_PUSH_QUIET_MS : CTX_BRIDGE_QUIET_MS)) done = true;
+      const quiet = now - cur.seen >= CTX_BRIDGE_IDLE_MS;
+      // 安静满 2 分钟准备按 "不在跑" 落定前问一次网关: 会话还是 working 就不算停 (#2314), 照 5 分钟兜底等 final
+      const idle = !!w.push && !live && !(quiet && !r.user && !r.lost && !w.final && (await gatewayWorking(svc, w)));
+      if (r.user || r.lost || w.final || (idle && quiet) || now - cur.seen >= (w.push ? CTX_BRIDGE_PUSH_QUIET_MS : CTX_BRIDGE_QUIET_MS)) done = true;
       else doing ||= live;
       if (idle) idleAt = cur.seen + CTX_BRIDGE_IDLE_MS;
       tries = r.replies.length ? 0 : w.tries + 1;

@@ -1,6 +1,7 @@
 import { navHref, type DeliveryChannel, type Envelope, type NavTarget, type WebPushPayload } from "@hx-aioa/protocol";
 import { MIPUSH_ENDPOINT, WXPUSHER_ENDPOINT } from "./constants";
 import type { Env } from "./env";
+import { groupOf } from "./store";
 import { payloadOf, type WebPush } from "./webpush/service";
 
 /** 一次推送要的内容, 由送达切点的入参生成: 厂商通道用 title / text, Web Push 用 web, 小米带跳转目标 open。 */
@@ -31,9 +32,13 @@ export function hasFallback(env: Env): boolean {
   return Boolean(env.MIPUSH_APP_SECRET || env.WXPUSHER_APP_TOKEN);
 }
 
-/** 消息兜底推送的内容: 多条时正文带条数, Web Push 按最后一条 (发送者, 群, seq)。 */
+/**
+ * 消息兜底推送的内容: 多条时正文带条数, Web Push 按最后一条 (发送者, 群, seq)。
+ * 点开去哪 (#34479): 消息自带跳转目标就去那里, 否则定位到这条本身 (群 + seq); 只给群时议题里的消息, 已翻出窗口的旧消息在群流里找不到。
+ */
 export function messageNote(last: Envelope, x: { title: string; body: string; count: number; urgent: boolean }): PushNote {
-  const open = last.kind === "event" ? last.data.open : undefined;
+  const channel = groupOf(last);
+  const open = (last.kind === "event" ? last.data.open : undefined) ?? (channel ? { to: "chat" as const, channel, seq: last.seq } : undefined);
   return { title: x.title, text: x.count > 1 ? `${x.count} 条新消息: ${x.body}` : x.body, urgent: x.urgent, open, web: payloadOf(last, x.count) };
 }
 

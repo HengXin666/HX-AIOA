@@ -4,6 +4,7 @@ import type { Core } from "../core";
 import { ApiFail, json, readJson } from "../http";
 import { syncTodos } from "../plugins/api-todos";
 import { todoSvc } from "../plugins/todo-svc";
+import { doneDeny } from "../plugins/todos";
 import { errCtxPermMissing } from "./constants";
 import { aop } from "../aop/run";
 import { bad } from "./read";
@@ -81,6 +82,12 @@ export async function boardWrite(c: CtxReq): Promise<Response> {
   const rows = todos.list(BOARD_GROUP, c.grant.uid);
   const linked = boardLinks(rows, c.grant, out.inputs.map((i) => merged(rows, c.grant, i)));
   if (typeof linked === "string") throw new ApiFail(400, CODE_BAD_REQUEST, linked);
+  // 落定不等于完成 (#2310): 勾已完成过 todo.done.check, 负责人不能勾自己的活
+  for (const l of linked) {
+    const prev = rows.find((t) => t.id === l.id);
+    const deny = doneDeny(c.core, { uid: c.grant.uid, by: c.grant.name, agent: true, from: prev?.state, to: l.state, who: l.who === undefined ? prev?.who : (l.who ?? undefined) });
+    if (deny) throw new ApiFail(403, CODE_FORBIDDEN, deny);
+  }
   const w = todos.upsert(BOARD_GROUP, linked, Date.now(), c.grant.uid, rows);
   if (typeof w === "string") throw new ApiFail(400, CODE_BAD_REQUEST, w);
   if (w.rev) syncTodos(c.core, BOARD_GROUP, w.rev, c.grant.uid);
