@@ -5,12 +5,13 @@ import { ApiFail } from "../http";
 import { BgmClient, BgmError, bgmReq, type OAuthApp } from "./client";
 import { BgmPending, failed, landed, type Lazy, type Need } from "./lazy";
 import { calendarOf, collectionsOf, searchOf } from "./model";
-import { OAUTH_AUTHORIZE, REFRESH_AHEAD, STATE_TTL, TTL, VIA_OAUTH, VIA_PAT } from "./constants";
+import { OAUTH_AUTHORIZE, REFRESH_AHEAD, STATE_TTL, TTL, VIA_OAUTH, VIA_PAT, WRITE_TIMEOUT_MS } from "./constants";
 import type { BgmEpisodes } from "./episodes";
 import type { BgmEp } from "./model";
 import type { BgmRemind } from "./remind";
 import { filterBody, filterKey, NO_FILTER, type SearchFilter } from "./filter";
 import type { BgmStore, Link } from "./store";
+import type { WbKind, WriteBack } from "./writeback";
 
 export type BgmEnv = { secret: string; app: OAuthApp | null; now: () => number };
 
@@ -26,10 +27,8 @@ const SWEEP_MS = 60 * 60_000;
 const DETAIL_KEEP = 30 * 24 * 60 * 60_000;
 const DETAIL_KEYS = ["d:", "r:", "rel:", "per:", "perw:"] as const;
 const swept = new WeakMap<object, number>();
-// 后台写回 bgm 没写上 (网络或 5xx) 时再试的间隔; 再不行留待写, 界面给重试写回
-const RETRY_MS = [1_500, 4_000] as const;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const epsKey = (u: string, subject: number) => `e:${u}:${subject}`;
+export const epsKey = (u: string, subject: number) => `e:${u}:${subject}`;
+export const detailKey = (id: number) => `d:${id}`;
 const mineKey = (u: string, subject: number) => `m:${u}:${subject}`;
 // 密钥派生与 gh 插件分开命名空间, 同一个服务端 secret 派生不同的钥匙
 const keyOf = (secret: string) => `bgm:${secret}`;
@@ -66,33 +65,45 @@ export class BgmService {
   later?: (job: Promise<unknown>) => void;
   /** 后台写回落定 (写上或留待写) 后推一次重取。 */
   settled: (u: string) => void = () => undefined;
-  retryMs: readonly number[] = RETRY_MS;
+  /** 写回状态 (待写回 / 写回失败 / 需重新授权 / 已同步, 次数与下次时间): 插件创建时挂上; 单测不挂时只有待写表。 */
+  wb?: WriteBack;
+  /** 在 at 时刻叫醒一次重写到期的待写 (插件接软闹钟, 单测可记下)。 */
+  arm?: (at: number) => void;
   // 同账号同一部番的写回按发起顺序串行, 每次写本地最新的那份 (连点几次只多一次空跑)
   private readonly lanes = new Map<string, Promise<unknown>>();
 
-  /** 排进这部番的写回队: 有 later 放后台并立即回 queued (本地已记, 界面按待写叠上), 没有就地等完。 */
-  queue<T extends { synced: boolean }>(u: string, subject: number, job: () => Promise<T>, queued: T): Promise<T> {
+  /** 排进这部番的串行队, 等它跑完。 */
+  lane<T>(u: string, subject: number, job: () => Promise<T>): Promise<T> {
     const key = `${u}\n${subject}`;
-    const run = (this.lanes.get(key) ?? Promise.resolve()).catch(() => undefined).then(() => (this.later ? this.retried(job) : job()));
+    const run = (this.lanes.get(key) ?? Promise.resolve()).catch(() => undefined).then(job);
     this.lanes.set(key, run);
-    const done = run.then(
-      () => undefined,
-      (e: unknown) => void (this.later && console.error("bgm 后台写回失败:", e)),
+    void run.then(
+      () => this.lanes.get(key) === run && this.lanes.delete(key),
+      () => this.lanes.get(key) === run && this.lanes.delete(key),
     );
-    void done.then(() => this.lanes.get(key) === run && this.lanes.delete(key));
+    return run;
+  }
+
+  /** 排进写回队: 有 later 放后台并立即回 queued (本地已记, 界面按待写叠上), 没写上的由写回状态排重试; 没有 later 就地等完。 */
+  queue<T extends { synced: boolean }>(u: string, subject: number, job: () => Promise<T>, queued: T): Promise<T> {
+    const run = this.lane(u, subject, job);
     if (!this.later) return run;
-    this.later(done.then(() => this.settled(u)));
+    this.later(run.then(
+      () => this.settled(u),
+      (e: unknown) => (console.error("bgm 后台写回失败:", e), this.settled(u)),
+    ));
     return Promise.resolve(queued);
   }
 
-  private async retried<T extends { synced: boolean }>(job: () => Promise<T>): Promise<T> {
-    let r = await job();
-    for (const ms of this.retryMs) {
-      if (r.synced) break;
-      await sleep(ms);
-      r = await job();
-    }
-    return r;
+  /** 这条写上了。 */
+  synced(u: string, kind: WbKind, id: number, subject: number): void {
+    this.wb?.ok(u, kind, id, subject);
+  }
+
+  /** 这条没写上: 记次数与原因, 还要重试的按下次时间排闹钟。 */
+  missed(u: string, kind: WbKind, id: number, subject: number, e: BgmError): void {
+    const r = this.wb?.failed(u, kind, id, subject, e);
+    if (r?.state === "wait") this.arm?.(r.next);
   }
 
   /** 我的章节收藏, 按账号与条目缓存 (与在看同 5 分钟); 本地待写的 "看到第 n 集" 叠上去, 写回后不必重取。 */
@@ -155,6 +166,7 @@ export class BgmService {
     const g = await this.bgm.grant(app, { code, state }, this.env.now()).catch((e) => this.fail(e, BGM_CODE_BAD_TOKEN));
     const user = await this.bgm.me(g.access).catch((e) => this.fail(e, BGM_CODE_BAD_TOKEN));
     await this.save(u, { via: VIA_OAUTH, token: g.access, refresh: g.refresh, exp: g.exp, user });
+    this.relinked(u);
     return this.status(u);
   }
 
@@ -162,7 +174,13 @@ export class BgmService {
   async putPat(u: string, token: string): Promise<BgmStatus> {
     const user = await this.bgm.me(token).catch((e) => this.fail(e, BGM_CODE_BAD_TOKEN));
     await this.save(u, { via: VIA_PAT, token, refresh: "", exp: 0, user });
+    this.relinked(u);
     return this.status(u);
+  }
+
+  /** 重新连接后: 等授权的待写马上续写。 */
+  private relinked(u: string): void {
+    if (this.wb?.revive(u)) this.arm?.(this.env.now());
   }
 
   unlink(u: string): void {
@@ -294,6 +312,7 @@ export class BgmService {
     const target = ep ?? have?.ep;
     if (!target) throw new ApiFail(400, CODE_BAD_REQUEST, "这部番没有待写回的进度");
     this.store.putPending(u, { subject, ep: target, at: this.env.now(), error: have?.error ?? "" });
+    this.wb?.queued(u, "p", subject, subject);
     return this.queue(
       u,
       subject,
@@ -312,30 +331,34 @@ export class BgmService {
     return out;
   }
 
-  private async flush(u: string, subject: number, ep: number): Promise<BgmProgress> {
+  /** 把这部番的进度写到第 ep 集 (写回队列重写时也用)。 */
+  async flush(u: string, subject: number, ep: number): Promise<BgmProgress> {
     try {
       const t = await this.token(u);
-      const eps = await this.bgm.episodes(t.token, subject);
+      const eps = await this.bgm.episodes(t.token, subject, WRITE_TIMEOUT_MS);
       if (eps.length < ep) {
         this.store.dropPending(u, subject, ep);
+        this.wb?.drop(u, "p", subject);
         throw new ApiFail(400, CODE_BAD_REQUEST, `bgm.tv 上这部番只有 ${eps.length} 集正片`);
       }
       const todo = eps.slice(0, ep).filter((e) => !e.done).map((e) => e.id);
       if (todo.length) await this.bgm.markWatched(t.token, subject, todo);
       this.store.dropPending(u, subject, ep);
       this.landEps(u, subject, eps.map((e, i) => (i < ep ? { ...e, done: true } : e)));
+      if (!this.store.pending(u).some((p) => p.subject === subject)) this.synced(u, "p", subject, subject);
       return { subject, ep, synced: true };
     } catch (e) {
       if (!(e instanceof BgmError)) throw e;
       const cur = this.store.pending(u).find((p) => p.subject === subject);
       if (!cur || cur.ep <= ep) this.store.putPending(u, { subject, ep, at: cur?.at ?? this.env.now(), error: e.message });
+      this.missed(u, "p", subject, subject, e);
       if (e.status === 401) throw new ApiFail(400, BGM_CODE_BAD_TOKEN, "Bangumi 授权失效了, 进度先记在本地, 重新连接后再写回");
       return { subject, ep, synced: false, error: e.message };
     }
   }
   /** 条目详情 (#939): 公开, 按条目缓存 1 天。 */
   detail(id: number) {
-    return this.cached(`d:${id}`, "", TTL.detail, () => this.bgm.subject(id));
+    return this.cached(detailKey(id), "", TTL.detail, () => this.bgm.subject(id));
   }
 
   /** 角色与声优 (#960): 公开, 按条目缓存 1 天 (与详情同)。 */
@@ -359,13 +382,14 @@ export class BgmService {
   async collect(u: string, subject: number, type: number): Promise<{ synced: boolean; error?: string }> {
     if (!this.store.link(u)) throw new ApiFail(400, BGM_CODE_UNLINKED, "还没连接 bgm.tv");
     this.store.putWant(u, { subject, type, at: this.env.now(), error: "" });
+    this.wb?.queued(u, "w", subject, subject);
     return this.queue(u, subject, () => this.flushWant(u, subject), { synced: true });
   }
 
   /** 把这部本地待写的收藏状态写回 (没有就当写上了); 写上改我的状态缓存, 收藏列表作废 (分页签变了)。 */
   async flushWant(u: string, subject: number): Promise<{ synced: boolean; error?: string }> {
     const w = this.store.wants(u).find((x) => x.subject === subject);
-    if (!w) return { synced: true };
+    if (!w) return (this.synced(u, "w", subject, subject), { synced: true });
     const type = w.type as BgmCollectionType;
     try {
       const t = await this.token(u);
@@ -373,10 +397,12 @@ export class BgmService {
       this.store.dropWant(u, subject, type);
       this.store.moveCollection(u, subject, type);
       this.store.patchCache<BgmMine>(mineKey(u, subject), (m) => (m ? { ...m, type } : undefined));
+      if (!this.store.wants(u).some((x) => x.subject === subject)) this.synced(u, "w", subject, subject);
       return { synced: true };
     } catch (e) {
       if (!(e instanceof BgmError)) throw e;
       this.store.putWant(u, { ...w, error: e.message });
+      this.missed(u, "w", subject, subject, e);
       if (e.status === 401) throw new ApiFail(400, BGM_CODE_BAD_TOKEN, "Bangumi 授权失效了, 收藏状态先记在本地, 重新连接后再写回");
       return { synced: false, error: e.message };
     }
@@ -388,6 +414,7 @@ export class BgmService {
   async review(u: string, subject: number, r: BgmReview): Promise<{ synced: boolean; error?: string }> {
     if (!this.store.link(u)) throw new ApiFail(400, BGM_CODE_UNLINKED, "还没连接 bgm.tv");
     this.store.putReview(u, { subject, rate: r.rate, comment: r.comment, tags: r.tags, at: this.env.now(), error: "" });
+    this.wb?.queued(u, "r", subject, subject);
     const at = this.env.now();
     return this.queue(u, subject, () => this.flushReview(u, subject, { r, at }), { synced: true });
   }
@@ -395,21 +422,24 @@ export class BgmService {
   /** 把这部本地待写的评价写回 (没有就当写上了; mine 是这次点的, 带着仅自己可见); 写上改我的状态缓存。 */
   async flushReview(u: string, subject: number, mine?: { r: BgmReview; at: number }): Promise<{ synced: boolean; error?: string }> {
     const d = this.store.review(u, subject);
-    if (!d) return { synced: true };
+    if (!d) return (this.synced(u, "r", subject, subject), { synced: true });
     const r: BgmReview = mine?.r ?? { rate: d.rate, comment: d.comment, tags: d.tags };
     try {
       const t = await this.token(u);
       await this.bgm.review(t.token, subject, r);
       this.store.dropReview(u, subject, mine?.at ?? d.at);
+      if (!this.store.review(u, subject)) this.synced(u, "r", subject, subject);
       this.store.patchCache<BgmMine>(mineKey(u, subject), (m) => (m ? { ...m, rate: r.rate, comment: r.comment, tags: r.tags, ...(r.private === undefined ? {} : { private: r.private }) } : undefined));
       return { synced: true };
     } catch (e) {
       if (!(e instanceof BgmError)) throw e;
       if (e.status === 404) {
         this.store.dropReview(u, subject);
+        this.wb?.drop(u, "r", subject);
         throw new ApiFail(400, CODE_BAD_REQUEST, "这部番还没收藏, 先加入想看或在看再评价");
       }
       this.store.putReview(u, { ...d, error: e.message });
+      this.missed(u, "r", subject, subject, e);
       if (e.status === 401) throw new ApiFail(400, BGM_CODE_BAD_TOKEN, "Bangumi 授权失效了, 评价先记在本地, 重新连接后再写回");
       return { synced: false, error: e.message };
     }
