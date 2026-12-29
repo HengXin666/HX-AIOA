@@ -35,6 +35,17 @@ export const AOP_POINTS_MENTION = {
     core: "core:human-ref-only (server/src/ctx/grant-points.ts supplementMention)",
     issue: "#778",
   },
+  // 落定后放行在忙时拦下的话 (#2350 P4): seq 是那一回合, items 是期间拦下的 Agent @; keep 是有新内容要转的, text 是合成的一条, keep 空就都丢弃
+  "agent.mention.nudge": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_ROOM,
+    input: { grant: ctx("CtxGrant"), channel: ctx("string"), seq: ctx("number"), items: ctx("NudgeItem[]") },
+    output: { keep: list("number[]"), text: scalar("string") },
+    core: "core:nudge-news (server/src/ctx/nudge.ts releaseNudges, 协议 nudgeCore: 去掉 @ 与催促词为空即纯催)",
+    issue: "#2350",
+  },
   // 新 @ 并进上一回合 (#827): running 是它还在跑, reset 是之间重置过接入
   "agent.turn.merge": {
     run: "server",

@@ -22,7 +22,7 @@
 
 ### 切点
 
-- `agent.bridge.admit` (`server/src/ctx/grant-points.ts`): 入参 `{ grant, channel, busy, queue, slots }`, 结果 `{ admit }`。core: 同群在跑放行; 坑满或排头不是本群不放行; 否则放行。插件可改坑位, 插队或换掉规则, 不放行即排队, 坑位空出来再问。
+- `agent.bridge.admit` (`server/src/ctx/grant-points.ts`): 入参 `{ grant, channel, busy, queue, slots, nudge? }`, 结果 `{ admit, held? }`。core (协议 `bridgeAdmitCore`): Agent 发的 @ (带 `nudge`) 遇它在本群的回合在忙给 `held` 拦下 (#2350, 见 `docs/design/bridge-turn-protocol.md` P4); 同群在跑放行; 坑满或排头不是本群不放行; 否则放行。插件可改坑位, 插队或换掉规则, 不放行即排队, 坑位空出来再问。
 - `agent.mention.forward`: 每群对话与排队都在它的 core (`CtxService.forward`) 里, 插件包在外面仍能整段替换转发。
 - `agent.turn.record`: 入参带 `session` (这个群的上游对话), 云 Agent 插件按它取执行记录。
 

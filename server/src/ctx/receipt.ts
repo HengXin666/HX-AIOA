@@ -178,7 +178,7 @@ async function turnGate(core: Core, g: CtxGrant, b: Bridge, now: number): Promis
   return { bounced: true };
 }
 
-/** 回合落定 (五条路径都走这里): 拒绝接活的改记失败, 出错的记进派活没接成 (#1294), 推进工作流 (#819), 经切点 agent.turn.settled 让插件跟着变 (任务面板), 再经切点 agent.turn.receipt 给派活的 Agent 发回执; 发不发按 receiptTo 与 receiptWanted。 */
+/** 回合落定 (五条路径都走这里, 最后放在忙时拦下的催促 #2350): 拒绝接活的改记失败, 出错的记进派活没接成 (#1294), 推进工作流 (#819), 经切点 agent.turn.settled 让插件跟着变 (任务面板), 再经切点 agent.turn.receipt 给派活的 Agent 发回执; 发不发按 receiptTo 与 receiptWanted。 */
 export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, now = Date.now()): Promise<void> {
   const decline = settled === "done" ? await refused(core, b, now) : null;
   const refuse = decline?.why ?? "";
@@ -209,6 +209,8 @@ export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, 
     if (out.to && out.text) await sendReceipt(core, g, ref, room, state, out.to, out.text);
   } catch (e) {
     console.warn("回合回执没发出去:", e);
+  } finally { // 在忙时拦下的催促 (#2350): 回执之后放有新内容的那条; 动态引入避开 nudge → receipt 的环
+    await import("./nudge").then((m) => m.releaseNudges(core, b, now)).catch((e: unknown) => console.warn("拦下的催促没放出去:", e));
   }
 }
 

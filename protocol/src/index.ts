@@ -155,6 +155,7 @@ export * from "./v1/agent-gui";
 export * from "./v1/ctx";
 export * from "./v1/turn-state";
 export * from "./v1/turn-work";
+export * from "./v1/turn-nudge";
 export * from "./v1/gateway-hop";
 export * from "./v1/ctx-renew";
 export * from "./v1/mention-batch";
