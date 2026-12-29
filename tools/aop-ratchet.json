@@ -303,6 +303,10 @@
   },
   "registered": {
     "protocol/src/v1/aop-points-avatar.ts": "avatar.resolve",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/Avatar.kt": "avatar.resolve",
+    "client/web/src/core/avatar-state-model.ts": "avatar.resolve",
+    "client/web/src/core/avatar-state.ts": "avatar.set",
+    "client/web/src/core/zip-read.ts": "写死: #2123 导入头像包时在浏览器里解 zip 的纯工具 (只取图片), 不是给插件改的行为",
     "server/src/avatar/api.ts": "avatar.set",
     "server/src/avatar/constants.ts": "avatar.default",
     "server/src/avatar/gateway.ts": "avatar.resolve",
