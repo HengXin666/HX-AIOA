@@ -18,15 +18,20 @@
 
 ### CLOUDFLARE_API_TOKEN 怎么建
 
-Cloudflare 后台 → My Profile → API Tokens → Create Token → Custom token, 权限:
+只要这一个令牌: 部署, 官网发布, CF 额度页, 邮件插件都用它 (#2334)。Cloudflare 后台 → My Profile → API Tokens → Create Token → Custom token, 权限:
 
-- **Account** · Workers Scripts · **Edit**
-- **Account** · Workers KV Storage · **Edit** (若以后用到 KV)
-- **Zone** · Workers Routes · **Edit**
+- **Account** · Workers Scripts · **Edit** (部署 Worker, 同步 Worker 密钥)
+- **Zone** · Workers Routes · **Edit** (绑定自定义域名)
 - **Account** · Account Settings · **Read**
 - **Account** · D1 · **Edit** (部署自动建 `hx-aioa-review` 代码评审库与 `hx-aioa-workflow` 工作流库; 没有它代码评审插件报 "评审存储不可用", 工作流退回 `temp-email-db`)
+- **Account** · Account Analytics · **Read** (CF 额度页, 见 [cf-usage.md](cf-usage.md); 没有它额度页读不到数据)
+- **Account** · Cloudflare Pages · **Edit** (仅仓库变量 `SITE_CF_PAGES=1` 发布官网时要)
+- **Account** · Email Routing Addresses · **Edit** (可选, 邮件插件列出与添加转发目标邮箱; 没有它规则编辑器改为手填地址, 部署不受影响)
+- **Account** · Workers KV Storage · **Edit** (可选, 若以后用到 KV)
 
-已有 token 补权限: API Tokens → 该 token 右侧 ⋯ → Edit → Add more → Account · D1 · Edit → Continue to summary → Update Token, 不用换 GitHub secret, 再跑一次 deploy 即建库并绑定。
+`CF_ANALYTICS_TOKEN` / `CF_MAIL_TOKEN` 不用配: 部署时没配就把这个令牌同步成 Worker 密钥 `CF_API_TOKEN` / `CF_MAIL_TOKEN`。只有想把权限拆开 (比如额度页用一个只读令牌) 时才单独配, 配了优先用。
+
+已有 token 补权限: API Tokens → 该 token 右侧 ⋯ → Edit → Add more → 选上面缺的那项 (如 Account · D1 · Edit, Account · Account Analytics · Read) → Continue to summary → Update Token, 不用换 GitHub secret, 再跑一次 deploy 即生效。
 
 Account Resources 选 `Heng_Xin`; Zone Resources 选 `woa.qzz.io` (自定义域名在该 zone 下)。
 
