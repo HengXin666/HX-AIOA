@@ -2,8 +2,8 @@ package com.hengxin.aioa.ui.bus
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import com.hengxin.aioa.ui.rememberTicking
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.produceState
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.data.groupKey
 import com.hengxin.aioa.kit.FeedItem
@@ -19,7 +19,6 @@ import com.hengxin.aioa.ui.GroupRowData
 import com.hengxin.aioa.ui.ago
 import com.hengxin.aioa.ui.chat.plainPreview
 import com.hengxin.aioa.ui.toFeed
-import kotlinx.coroutines.delay
 
 // 稍后到期要重新出现: 每分钟看一次就够
 private const val SNOOZE_TICK_MS = 60_000L
@@ -74,7 +73,7 @@ object TraySnooze {
 /** 当前需要我的全部, 按 任务 (要拍板) → 事件 → @我 排; 稍后的先藏起来。 */
 @Composable
 fun rememberNeeds(chat: ChatModel): List<Need> {
-    val now by produceState(System.currentTimeMillis()) { while (true) { delay(SNOOZE_TICK_MS); value = System.currentTimeMillis() } }
+    val now by rememberTicking(SNOOZE_TICK_MS) { System.currentTimeMillis() }
     val feed = chat.feed
     val tasks = feed.tasks.values.filter { it.state == Constants.TASK_WAITING }.sortedByDescending { it.updated }.map { Need.Task(it, feed.taskChannel[it.id]) }
     val events = feed.layers[Constants.PRIORITY_NEED_ME].orEmpty()

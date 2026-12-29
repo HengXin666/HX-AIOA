@@ -2,12 +2,10 @@ package com.hengxin.aioa.ui.overview
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import com.hengxin.aioa.ui.rememberTicking
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -15,7 +13,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.hengxin.aioa.kit.BotBoardView
 import com.hengxin.aioa.kit.DirectState
-import kotlinx.coroutines.delay
 
 // Agent 看板 (#1115 P6, 同 Web ui/overview/BotBoard.tsx): 画法在组件库 kit/BotBoardKit.kt (桌面画廊用同一份截图对照),
 // 这里只接数据源: 前台连, 退后台断; 时钟每秒本地走, 不请求。
@@ -41,7 +38,6 @@ fun BotBoard(modifier: Modifier = Modifier) {
         onDispose { owner.lifecycle.removeObserver(obs); src.stop() }
     }
     val s by src.status.collectAsState()
-    var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { delay(TICK_MS); tick = System.currentTimeMillis() } }
+    val tick by rememberTicking(TICK_MS) { System.currentTimeMillis() }
     BotBoardView(s, if (s.state == DirectState.LIVE) tick else s.at.takeIf { it > 0 } ?: tick, modifier)
 }
