@@ -1,9 +1,12 @@
-import { ApiFail, CODEREVIEW_PLUGIN, CR_STORE_MISSING, type VcsPrFile, type VcsPrMeta } from "@hx-aioa/protocol";
+import { ApiFail, CODEREVIEW_PLUGIN, CR_STORE_MISSING, type CrRepo, type VcsPrFile, type VcsPrMeta } from "@hx-aioa/protocol";
 import manifest from "../../../plugins/hengxin666.codereview/plugin.json";
 import { defineServerPlugin } from "../plugins/sdk/types";
 import { CR_ACTIONS } from "./actions";
-import { CR_PR_CACHE_MAX } from "./constants";
+import { CR_DUE_TIMER, CR_PR_CACHE_MAX, CR_REPO_TTL_MS } from "./constants";
 import { D1ReviewStore } from "./d1-store";
+import { sweep, tick } from "./dispatch";
+import { SCHEDULE_ASPECTS } from "./schedule";
+import { WS_CHECK_ASPECTS } from "./ws-check";
 import type { ReviewStore } from "./store";
 
 // 本轮的 PR: 标题正文与按 base...head 的文件补丁
@@ -16,6 +19,8 @@ export class CodeReviewService {
   readonly store: D1ReviewStore | null;
   // 本轮 PR 的内存缓存 (键含 base 与 head), 只留最近几轮; 读失败的不留
   readonly prs = new Map<string, Promise<CrPr>>();
+  // 账号的仓库配置 (只留启用的), 内存里放一会儿: 无关仓库的 PR 事件不读库
+  private readonly repoCache = new Map<string, { at: number; list: Map<string, CrRepo> }>();
 
   constructor(db: D1Database | undefined) {
     this.store = db ? new D1ReviewStore(db) : null;
@@ -25,6 +30,22 @@ export class CodeReviewService {
   storeForRound(): ReviewStore {
     if (!this.store) throw new ApiFail(503, CR_STORE_MISSING, CR_STORE_MISSING_TEXT);
     return this.store;
+  }
+
+  /** 账号对某仓库的启用配置; 过了有效期才整份重读一次。 */
+  async repoOf(uid: string, repo: string, now = Date.now()): Promise<CrRepo | null> {
+    if (!this.store) return null;
+    let hit = this.repoCache.get(uid);
+    if (!hit || now - hit.at > CR_REPO_TTL_MS) {
+      hit = { at: now, list: new Map((await this.store.repos(uid)).filter((r) => r.enabled).map((r) => [r.repo, r])) };
+      this.repoCache.set(uid, hit);
+    }
+    return hit.list.get(repo) ?? null;
+  }
+
+  /** 配置改了 (界面保存) 时作废这个账号的缓存。 */
+  forgetRepos(uid: string): void {
+    this.repoCache.delete(uid);
   }
 
   remember(key: string, p: Promise<CrPr>): void {
@@ -41,5 +62,11 @@ export const codeReviewPlugin = defineServerPlugin({
   // 评审 Agent 只经通用动作口 (hxaioa plugin run codereview <动作>) 拿输入与交结果, 写动作 submit 只有本轮令牌放行
   actions: CR_ACTIONS,
   // D1 建表在 Hub init 里发起一次; 没绑库或建表失败只记日志, 存储方法会再试
+  // vcs.pr.event 上排程; 工作区自检没过的轮降级只看 diff
+  aspects: { ...SCHEDULE_ASPECTS, ...WS_CHECK_ASPECTS },
+  // 防抖到点开轮: 软闹钟只记内存, 回收后闹钟到点探一次, 由库里的 due 推导
+  timer: { names: [CR_DUE_TIMER], soft: [CR_DUE_TIMER], fire: async (svc, _name, ctx) => void (await tick(svc, ctx)) },
+  // 每 30 分钟: 派出太久没交的轮记超时并换人, 顺带兜住丢了的闹钟
+  cron: { halfHourly: (svc, ctx) => sweep(svc, ctx) },
   schema: (_ctx, svc) => void svc().store?.ready().catch((e: unknown) => console.error(`${CR_STORE_MISSING_TEXT}; 建表失败:`, e)),
 });

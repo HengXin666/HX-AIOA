@@ -114,6 +114,16 @@ export function reviewStoreContract(name: string, make: () => Promise<ReviewStor
     assert.deepEqual((await s.openRounds()).map((r) => r.n), ["2"]);
   });
 
+  test(`${name}: round 按 (run, n) 取一轮, 别的 run 与轮号不串`, async () => {
+    const s = await make();
+    await s.claimRound(roundOf());
+    await s.claimRound(roundOf({ uid: B, grant: "gb" }));
+    assert.deepEqual(await s.round(RUN, "1"), roundOf());
+    assert.equal((await s.round({ ...RUN, uid: B }, "1"))?.grant, "gb");
+    assert.equal(await s.round(RUN, "2"), null);
+    assert.equal(await s.round({ ...RUN, number: RUN.number + 1 }, "1"), null);
+  });
+
   test(`${name}: 台账一个事务, 中途坏一步整批不留痕`, async () => {
     const s = await make();
     await s.applyLedger(RUN, [{ kind: "add", finding: findingOf("f1") }]);

@@ -337,6 +337,8 @@ export const PROMPT_DEFS = [
     reader: "PR 打开或推了新提交时 (#769), 服务端在评审 Agent 的网关账号下新开对话发这一条, 它只按这里的交接物评审; 回复按段名切开发成 PR 评论",
     vars: [...WF_PR_VARS, v("author", "PR 作者", "HengXin666"), v("body", "PR 正文", "Closes #769"), v("files", "改动文件, 每行一个", "server/src/workflow/points.ts", true), v("issues", "关联 issue 的正文与功能阐述", "#769 独立评审节点\n...", true), v("shots", "PR 里的截图链接, 每行一个, 没有为空", "https://github.com/user-attachments/assets/a.png"), v("diff", "PR diff (截断到 60 KB)", "diff --git a/x b/x", true), v("truncated", "diff 截断了为 1, 否则为空", ""), v("ui", "改了两端界面为 1, 否则为空", ""), v("billing", "碰了 CF 计费面为 1, 否则为空", "1"), v("newFiles", "新增的行为文件, 每行一个, 没有为空", "server/src/workflow/points.ts")],
   },
+  { id: "codereview-session", title: "代码评审: 评审会话", group: BOT, reader: "代码评审插件 (#2273) 防抖到点开轮时, 服务端在选中的网关账号下新开对话发这一条; Agent 用本轮令牌经 hxaioa plugin run codereview 取任务卡, diff 并交结构化结果", vars: [v("repo", "仓库 owner/name", "HengXin666/HX-AIOA", true), v("number", "PR 号", "770", true), v("round", "轮号", "1", true), v("kind", "本轮种类: 首轮全量 / 跟进 / 只答线程", "首轮全量"), v("mode", "本轮实际模式: 工作区 / 只看 diff", "只看 diff"), v("head", "本轮看的 head 提交", "0123456789abcdef"), BASE, v("token", "本轮令牌明文 (只读, 只放行 submit, 轮末吊销)", "hxc_xxx", true), INSTALL, v("ttl", "令牌有效期分钟数", "90"), v("workspace", "带工作区登录时为 1, 否则为空", ""), v("workspaces", "工作区登录段 (切点 agent.grant.login 给的), 不带工作区时为空", "HXOA_PROFILE=... hxoa --base ... --login ...")] },
+
   {
     id: "workflow-rollback",
     title: "独立评审节点: 需改发回作者与告警",
