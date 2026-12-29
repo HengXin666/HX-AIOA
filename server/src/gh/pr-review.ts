@@ -1,9 +1,10 @@
-import { CR_THREAD_MARK_RE } from "@hx-aioa/protocol";
+import { CR_THREAD_MARK_RE, type VcsPrThread } from "@hx-aioa/protocol";
 import { POST } from "../constants";
 import type { Core } from "../core";
 import type { GrantAdvices } from "../ctx/grant-points";
 import { ApiFail } from "../http";
 import type { VcsReviewThread, VcsWritePoints } from "../vcs/points";
+import type { VcsReadPoints } from "../vcs/pr-read";
 import { GH_CODE } from "./client";
 import type { GhHub } from "./hub";
 import { mine } from "./pr-read";
@@ -29,6 +30,23 @@ const STATE_Q = `query($owner:String!,$name:String!,$number:Int!){repository(own
 const ADD_M = `mutation($pr:ID!,$commit:GitObjectID!,$body:String!,$threads:[DraftPullRequestReviewThread]){addPullRequestReview(input:{pullRequestId:$pr,commitOID:$commit,body:$body,threads:$threads}){pullRequestReview{id}}}`;
 const DROP_M = `mutation($id:ID!){deletePullRequestReview(input:{pullRequestReviewId:$id}){clientMutationId}}`;
 const THREADS_Q = `query($pr:ID!){node(id:$pr){... on PullRequest{reviewThreads(last:100){nodes{id comments(first:1){nodes{databaseId body url}}}}}}}`;
+
+const READ_Q = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(last:100){nodes{id isResolved isOutdated path line originalLine root:comments(first:1){nodes{databaseId}} recent:comments(last:30){nodes{databaseId body createdAt author{login}}}}}}}}`;
+
+/** PR 上的行评讨论串 (每串最近 30 条评论, 含第一条时也在里面)。 */
+export async function readThreads(svc: GhService, x: VcsReadPoints["vcs.pr.threads.read"]["in"]): Promise<VcsPrThread[]> {
+  const [owner, name] = x.repo.split("/");
+  const d = await gql(svc, READ_Q, { owner, name, number: x.number });
+  return arr(obj(obj(obj(d.repository).pullRequest).reviewThreads).nodes).map((t) => ({
+    id: str(t.id),
+    root: Number(arr(obj(t.root).nodes)[0]?.databaseId) || 0,
+    path: str(t.path),
+    line: Number(t.line ?? t.originalLine) || 0,
+    outdated: t.isOutdated === true,
+    resolved: t.isResolved === true,
+    comments: arr(obj(t.recent).nodes).map((c) => ({ id: Number(c.databaseId) || 0, author: str(obj(c.author).login), body: str(c.body), at: Date.parse(str(c.createdAt)) || 0 })),
+  }));
+}
 
 /** 回复与提交放在一份 mutation 里, 按书写顺序执行: 先进 pending review 的回复, 最后提交。 */
 function submitDoc(n: number): string {
@@ -90,5 +108,9 @@ export const GH_PR_REVIEW_ASPECTS: GrantAdvices<GhHub> = {
   "vcs.pr.review": async (hub, jp, next, ctx) => {
     const svc = await mine(hub, ctx.core() as Core, jp.input.uid, jp.input.repo);
     return svc ? postReview(svc, jp.input) : next();
+  },
+  "vcs.pr.threads.read": async (hub, jp, next, ctx) => {
+    const svc = await mine(hub, ctx.core() as Core, jp.input.uid, jp.input.repo);
+    return svc ? { threads: await readThreads(svc, jp.input) } : next();
   },
 };

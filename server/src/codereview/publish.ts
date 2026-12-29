@@ -1,4 +1,4 @@
-import { ApiFail, crAuthorSession, crReplyText, crReviewMark, type CrFinding, type CrLedgerOp, type CrRound, type CrRun, type CrVerdictItem } from "@hx-aioa/protocol";
+import { ApiFail, crAuthorSession, crPatchHashes, crReplyText, crReviewMark, crVerdictOf, type CrFinding, type CrLedgerOp, type CrRound, type CrRun, type CrVerdictItem } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { revokeGrant, sendSession } from "../ctx/grant-points";
 import type { PluginContext } from "../plugins/sdk/types";
@@ -38,13 +38,15 @@ async function plan(core: Core, round: CrRound, seq: number, ledger: CrFinding[]
   return { comments, replies, resolve, unresolve, closing: new Set([...resolve, ...unresolve]) };
 }
 
-/** 新串记回台账, 关与重开过的串记下时刻 (认 webhook 是不是自己触发的)。 */
-function threadOps(ledger: CrFinding[], threads: Record<string, { id: string; root: number; url: string }>, closing: Set<string>, now: number): CrLedgerOp[] {
+/** 新串记回台账, 关与重开过的串记下时刻 (认 webhook 是不是自己触发的), 本轮看过的回复记进 seen (下次只认更新的回复)。 */
+function threadOps(ledger: CrFinding[], threads: Record<string, { id: string; root: number; url: string }>, closing: Set<string>, seen: Record<string, number>, now: number): CrLedgerOp[] {
   return ledger.flatMap((f): CrLedgerOp[] => {
     const t = threads[f.track];
     const mapped = t && !f.thread ? { thread: t.id, root: t.root, url: t.url } : {};
     const ours = f.thread && closing.has(f.thread) ? { ours: now } : {};
-    return Object.keys(mapped).length || Object.keys(ours).length ? [{ kind: "set", from: f.status, finding: { ...f, ...mapped, ...ours } }] : [];
+    const read = (seen[f.track] ?? 0) > f.seen ? { seen: seen[f.track]! } : {};
+    const patch = { ...mapped, ...ours, ...read };
+    return Object.keys(patch).length ? [{ kind: "set", from: f.status, finding: { ...f, ...patch } }] : [];
   });
 }
 
@@ -98,7 +100,7 @@ export async function publish(svc: CodeReviewService, ctx: PluginContext, round:
   const p = await plan(core, round, seq, ledger);
   const out = await prReview(core, { uid: round.uid, repo: round.repo, number: round.number, commit: round.head, body: round.meta?.submission?.summary ?? "", marker: crReviewMark(round.number, round.n), ...p });
   if (!out.posted && !out.reviewId) throw new Error(crVcsNoPost(round.repo));
-  await store.applyLedger(round, threadOps(ledger, out.threads, p.closing, now));
+  await store.applyLedger(round, threadOps(ledger, out.threads, p.closing, round.meta?.seen ?? {}, now));
   const after = await store.ledger(round);
   const rounds = config?.rounds ?? CR_ROUNDS_DEFAULT;
   const final = round.kind !== "reply" && seq >= rounds;
@@ -109,10 +111,21 @@ export async function publish(svc: CodeReviewService, ctx: PluginContext, round:
   const ms = now - round.at;
   const summary = (await render(core, { kind: "summary", summary: { repo: round.repo, number: round.number, seq, rounds, verdict: v.verdict, ledger: after, mode: round.mode, base: round.base, head: round.head, ms, final: v.route === "final", ...(round.meta?.agent ? { agent: round.meta.agent } : {}), ...(round.meta?.wsBlock ? { note: `本轮按只看 diff 跑: ${round.meta.wsBlock}` } : {}) } })).markdown;
   const summaryId = await postSummary(core, cur, summary);
-  if (!(await store.moveRound({ ...round, state: CR_ROUND.published, review: out.reviewId ?? "", done: now, meta: { ...(round.meta ?? {}), ms } }, round))) return false;
+  const files = pr ? { files: crPatchHashes(pr.files) } : {};
+  if (!(await store.moveRound({ ...round, state: CR_ROUND.published, review: out.reviewId ?? "", done: now, meta: { ...(round.meta ?? {}), ms, ...files } }, round))) return false;
   const g = round.grant ? core.ctx.store.grant(round.grant) : null;
   if (g) await revokeGrant(core, g, "end").catch((e: unknown) => console.warn(`收回评审令牌 ${round.grant} 失败:`, e));
   if (v.route === "rollback" && author && pr) await rollback(core, cur, round, author, summary, pr.meta.url, pr.meta.title);
   await settleRun(svc, ctx, round, seq, { verdict: v.verdict, summary: summaryId }, v.route, now);
   return true;
+}
+
+/** 连续没审完停开时更新总评写明原因 (没发过总评就新发一条), run 记下总评 id。 */
+export async function noteStopped(core: Core, store: NonNullable<CodeReviewService["store"]>, run: CrRun, round: CrRound, note: string): Promise<void> {
+  const [config, ledger] = await Promise.all([store.repo(run.uid, run.repo), store.ledger(run)]);
+  const summary = { repo: run.repo, number: run.number, seq: run.round, rounds: config?.rounds ?? CR_ROUNDS_DEFAULT, verdict: run.verdict || crVerdictOf(ledger), ledger, mode: round.mode, base: round.base, head: round.head, note };
+  const id = await postSummary(core, run, (await render(core, { kind: "summary", summary })).markdown);
+  if (id === run.summary) return;
+  const cur = await store.run(run);
+  if (cur) await store.putRun({ ...cur, summary: id }, cur.state);
 }

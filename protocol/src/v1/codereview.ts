@@ -61,7 +61,8 @@ export type CrRun = CrRunKey & {
 
 // files: 文件补丁哈希 (基线丢失时用); ms: 耗时; rejected: 闸门拒了几条; submission: 过了闸门的那份结果, 发布时据它发行评与线程回复
 // wsBlock: 工作区不通降级成只看 diff 的原因; why: 本轮没开成, 超时或被新提交顶掉的原因; agent: 选中的评审 Agent 名
-export type CrRoundMeta = { files?: Record<string, string>; ms?: number; rejected?: number; submission?: import("./codereview-submit").CrSubmission; wsBlock?: string; why?: string; agent?: string };
+// seen: 开轮时每个跟踪号的线程里最后一条评论 id (发布后记回台账); talk: 有新回复的跟踪号 (答复轮只核对它们)
+export type CrRoundMeta = { files?: Record<string, string>; ms?: number; rejected?: number; submission?: import("./codereview-submit").CrSubmission; wsBlock?: string; why?: string; agent?: string; seen?: Record<string, number>; talk?: string[] };
 
 export type CrRound = CrRunKey & {
   n: CrRoundNo;
@@ -82,7 +83,8 @@ export type CrRound = CrRunKey & {
   done: number;
 };
 
-export type CrFindingBody = { why: string; suggestion: string; evidence: string };
+// prior: PR 关掉进 closed 前的状态, 重开时据它恢复 (放在 JSON 列里, 线上表不加列)
+export type CrFindingBody = { why: string; suggestion: string; evidence: string; prior?: CrFindingStatus };
 
 // 发现台账, 线程映射并在这一行 (还没发布时 thread / url 为空, root / seen / ours 为 0)
 export type CrFinding = CrRunKey & {

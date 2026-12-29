@@ -2,7 +2,8 @@
 import type { CrFinding, CrFindingStatus, CrLedgerOp, CrRunKey, CrSide } from "./codereview";
 import { crAnchorKey, type CrAnchor } from "./codereview-diff";
 import { crFp, crTrack, crTrivial, crWindow } from "./codereview-fp";
-import { CR_SEVERITY_LABEL, type CrAnchorRef, type CrBudget, type CrGateReject, type CrNewFinding, type CrSubmission, type CrVerdictItem, type CrVerdictKind } from "./codereview-submit";
+import { findingStep, crVerdictsFor } from "./codereview-step";
+import { CR_SEVERITY_LABEL, type CrAnchorRef, type CrBudget, type CrGateReject, type CrNewFinding, type CrSubmission, type CrVerdictItem } from "./codereview-submit";
 
 // 没有触发条件的条目 (切面可换词表)
 export const CR_VAGUE = ["请作者确认", "请确认一下", "建议补测试", "建议补充测试", "建议增加测试", "是否考虑"] as const;
@@ -12,8 +13,6 @@ export const CR_REOPEN_MAX = 1;
 export const CR_PENDING: readonly CrFindingStatus[] = ["open", "lost"];
 // 新条目落进这些状态的跟踪号所在块就拒收
 const BLOCKING: readonly CrFindingStatus[] = ["open", "lost", "wontfix"];
-// 每种状态能给的结论
-const ALLOWED: Partial<Record<CrFindingStatus, readonly CrVerdictKind[]>> = { open: ["still", "resolved", "wontfix"], lost: ["reanchor", "resolved"], resolved: ["reopen"] };
 
 export type CrGateIn = {
   key: CrRunKey;
@@ -146,29 +145,30 @@ function checkFindings(x: CrGateIn, c: Ctx, rejected: CrGateReject[]): CrFinding
 
 const reasonOf = (seq: number, note: string) => `评审 · 第 ${seq} 轮 · ${note}`;
 
-/** 一条结论换成台账写法; 不合规回理由。 */
+/** 一条结论换成台账写法 (状态只经 findingStep); 不合规回理由。 */
 function verdictOp(x: CrGateIn, c: Ctx, v: CrVerdictItem, f: CrFinding, pending: Set<string>): CrLedgerOp | string {
-  const allowed = ALLOWED[f.status] ?? [];
   if (!pending.has(f.track) && v.verdict !== "reopen") return crGateText.notPending;
-  if (!allowed.includes(v.verdict)) return crGateText.badVerdict(f.status, allowed);
-  const base = { ...f, last: x.seq, hint: "" as const };
+  const stepped = findingStep(f, v.verdict);
+  if (!stepped) return crGateText.badVerdict(f.status, crVerdictsFor(f.status));
   const cite = v.anchor ? anchorWhy(c, v.anchor) : null;
   if (cite?.why) return cite.why;
   const moved = cite?.a ? place(c, cite.a, v.anchor!.side) : null;
+  const at = moved ? { path: moved.path, side: moved.side, line: moved.line, window: moved.window } : {};
+  const base: CrFinding = { ...stepped, last: x.seq, hint: "" };
   const set = (finding: CrFinding): CrLedgerOp => ({ kind: "set", from: f.status, finding });
   switch (v.verdict) {
     case "still":
       return set(base);
     case "wontfix":
-      return set({ ...base, status: "wontfix", reason: reasonOf(x.seq, v.note) });
+      return set({ ...base, reason: reasonOf(x.seq, v.note) });
     case "resolved":
       if (f.status === "open" && !moved) return crGateText.needCite;
-      return set({ ...base, status: "resolved", reason: reasonOf(x.seq, v.note) });
+      return set({ ...base, reason: reasonOf(x.seq, v.note) });
     case "reanchor":
-      return set({ ...base, status: "open", path: moved!.path, side: moved!.side, line: moved!.line, window: moved!.window });
+      return set({ ...base, ...at });
     case "reopen":
       if (f.reopened >= CR_REOPEN_MAX) return crGateText.reopenMax;
-      return set({ ...base, status: "open", reopened: f.reopened + 1, reason: "", ...(moved ? { path: moved.path, side: moved.side, line: moved.line, window: moved.window } : {}) });
+      return set({ ...base, reopened: f.reopened + 1, reason: "", ...at });
   }
 }
 

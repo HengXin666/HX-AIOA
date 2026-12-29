@@ -64,3 +64,13 @@ export const crSendFail = (e: unknown) => `评审会话没发出去: ${e instanc
 // run 与轮的状态值 (多处比较与写入用同一份)
 export const CR_RUN = { idle: "idle", queued: "queued", running: "running", final: "final", closed: "closed", stopped: "stopped" } as const satisfies Record<CrRunState, CrRunState>;
 export const CR_ROUND = { dispatched: "dispatched", submitted: "submitted", published: "published", expired: "expired", failed: "failed" } as const satisfies Record<CrRoundState, CrRoundState>;
+
+// 逐轮收敛 (#2273 S6): 答复轮在最后一条回复后多久开, 每个 PR 最多几次; GitHub 上的已解决多久内算我们自己触发的
+export const CR_REPLY_DELAY_MS = 10 * 60_000;
+export const CR_REPLY_MAX = 3;
+export const CR_OURS_WINDOW_MS = 60_000;
+export const CR_BASE_LOST = "上轮看的提交读不到了 (强推过), 下面按补丁变了的文件给全量行号 diff, 新发现只限这些文件里的增删行";
+// 主人在同一提交上点了再审一轮 (审过的提交已清掉)
+export const CR_RERUN_SAME = "主人点了再审一轮: 下面只给相对上轮补丁变了的文件 (提交没变时为空), 逐条核对待核对的条目";
+export const CR_PR_CLOSED = "PR 关掉";
+export const crStopNote = (misses: number, why: string) => `连续 ${misses} 轮没审完, 已停开新轮 (最后一次: ${why}); 主人可在评审界面点 "再审一轮"。`;

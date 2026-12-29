@@ -1,6 +1,6 @@
-import { ApiFail, CODEREVIEW_PLUGIN, CR_STORE_MISSING, type CrRepo, type CrRound, type VcsPrFile, type VcsPrMeta } from "@hx-aioa/protocol";
+import { ApiFail, CODEREVIEW_PLUGIN, CR_STORE_MISSING, type CrRepo, type CrRound, type VcsPrFile, type VcsPrMeta, type VcsPrThread } from "@hx-aioa/protocol";
 import type { Core } from "../core";
-import { prRead } from "../vcs/pr-read";
+import { prRead, prThreads } from "../vcs/pr-read";
 import manifest from "../../../plugins/hengxin666.codereview/plugin.json";
 import { defineServerPlugin } from "../plugins/sdk/types";
 import { CR_ACTIONS } from "./actions";
@@ -8,6 +8,7 @@ import { CODE_PR_UNREADABLE, CR_DUE_TIMER, CR_PR_CACHE_MAX, CR_REPO_TTL_MS, CR_V
 import { D1ReviewStore } from "./d1-store";
 import { sweep, tick } from "./dispatch";
 import { SCHEDULE_ASPECTS } from "./schedule";
+import { THREAD_ASPECTS } from "./threads";
 import { actCodeReview, renderCodeReview } from "./view";
 import { WS_CHECK_ASPECTS } from "./ws-check";
 import type { ReviewStore } from "./store";
@@ -23,6 +24,8 @@ export class CodeReviewService {
   readonly store: D1ReviewStore | null;
   // 本轮 PR 的内存缓存 (键含 base 与 head), 只留最近几轮; 读失败的不留
   readonly prs = new Map<string, Promise<CrPr>>();
+  // 本轮的讨论串 (键含轮号), 只留最近几轮; 读失败当没有
+  readonly threads = new Map<string, Promise<VcsPrThread[]>>();
   // 账号的仓库配置 (只留启用的), 内存里放一会儿: 无关仓库的 PR 事件不读库
   private readonly repoCache = new Map<string, { at: number; list: Map<string, CrRepo> }>();
 
@@ -41,6 +44,18 @@ export class CodeReviewService {
     });
     this.remember(key, p);
     return p;
+  }
+
+  /** 一轮看的讨论串 (按轮缓存); 托管方读不到时当没有讨论。 */
+  threadsFor(core: Core, r: Pick<CrRound, "uid" | "repo" | "number" | "n" | "head">): Promise<VcsPrThread[]> {
+    const key = `${r.uid}|${r.repo}|${r.number}|${r.n}|${r.head}`;
+    const hit = this.threads.get(key);
+    if (hit) return hit;
+    const p = prThreads(core, { uid: r.uid, repo: r.repo, number: r.number }).then((x) => x.threads);
+    this.threads.set(key, p);
+    for (const k of this.threads.keys()) if (this.threads.size > CR_PR_CACHE_MAX) this.threads.delete(k);
+    p.catch(() => this.threads.get(key) === p && this.threads.delete(key));
+    return p.catch(() => []);
   }
 
   /** 开新轮前取存储; 没绑 REVIEW_DB 时抛 503, 调用方据此停开新轮。 */
@@ -82,7 +97,8 @@ export const codeReviewPlugin = defineServerPlugin({
   views: { [CR_VIEW]: { render: (svc, uid) => renderCodeReview(svc, uid), act: (svc, uid, call, args, ctx, _at, client) => actCodeReview(svc, uid, call, args, ctx, client), calls: Object.values(CR_VIEW_CALL) } },
   // D1 建表在 Hub init 里发起一次; 没绑库或建表失败只记日志, 存储方法会再试
   // vcs.pr.event 上排程; 工作区自检没过的轮降级只看 diff
-  aspects: { ...SCHEDULE_ASPECTS, ...WS_CHECK_ASPECTS },
+  // vcs.pr.thread 上认自己的线程: 作者回复排答复轮, GitHub 上被标已解决只记 gh-resolved
+  aspects: { ...SCHEDULE_ASPECTS, ...WS_CHECK_ASPECTS, ...THREAD_ASPECTS },
   // 防抖到点开轮: 软闹钟只记内存, 回收后闹钟到点探一次, 由库里的 due 推导
   timer: { names: [CR_DUE_TIMER], soft: [CR_DUE_TIMER], fire: async (svc, _name, ctx) => void (await tick(svc, ctx)) },
   // 每 30 分钟: 派出太久没交的轮记超时并换人, 顺带兜住丢了的闹钟

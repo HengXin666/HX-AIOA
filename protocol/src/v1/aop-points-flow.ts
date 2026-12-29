@@ -196,6 +196,17 @@ export const AOP_POINTS_FLOW = {
     core: "core:no-read (server/src/vcs/pr-read.ts prFileRead)",
     issue: "#2273",
   },
+  // 以 uid 的代码托管授权读 PR 上的行评讨论串 (#2273): 代码评审的跟进轮与答复轮据它给讨论与认新回复; core 读不到, 回空
+  "vcs.pr.threads.read": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), repo: ctx("string"), number: ctx("number") },
+    output: { threads: list("VcsPrThread[]") },
+    core: "core:no-read (server/src/vcs/pr-read.ts prThreads)",
+    issue: "#2273",
+  },
   // 代码托管的 PR 打开 / 推了新提交 (synced, #2273) / 重开 / 合入 / 关掉: users 是收这个仓库事件的账号; head / base 是提交 sha, baseRef 是目标分支, author 是 PR 作者; cards 是改了几张卡
   "vcs.pr.event": {
     run: "server",
