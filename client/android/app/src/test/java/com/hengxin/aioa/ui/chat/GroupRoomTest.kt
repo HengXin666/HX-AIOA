@@ -33,4 +33,23 @@ class GroupRoomTest {
         assertNull(seqOf("cabc"))
         assertNull(seqOf("local-1"))
     }
+
+    // #34479 截图 "4 人 · 0 个云 Agent": 子号的群资料没有 agents (服务端 memberView 去掉), 外接令牌接入的 Agent 也不在里面; 页头要按在读名单数
+    @Test
+    fun headerCountsAgentsInRoom() {
+        val member = ChatMeta("100008", "需求开发总群", null, false, 0, null, emptyList(), 0, role = "member", members = 4)
+        val by = com.hengxin.aioa.proto.CtxIssuer("u1", "Heng_Xin")
+        val room = com.hengxin.aioa.proto.CtxRoomBots(
+            listOf(
+                com.hengxin.aioa.proto.CtxChatBot("ctx:a", "NekoPM总监", by, true, com.hengxin.aioa.proto.AgentKind.CLOUD_USER, mode = "bridge"),
+                com.hengxin.aioa.proto.CtxChatBot("ctx:b", "小明的 Codex", by, true, com.hengxin.aioa.proto.AgentKind.LOCAL),
+                com.hengxin.aioa.proto.CtxChatBot("ctx:c", "还没接入", by, false, com.hengxin.aioa.proto.AgentKind.LOCAL, joined = false),
+            ),
+            com.hengxin.aioa.proto.AgentFeatured.DEFAULT,
+            polls = listOf(com.hengxin.aioa.proto.CtxPollAgent("4B-Muse之王", "agent:p1")),
+        )
+        assertEquals("4 人 · 3 个 Agent", roomSub(member, true, null, roomAgentCount(room, member)))
+        // 在读名单还没取到: 退回群资料, 子号是 0
+        assertEquals("4 人 · 0 个 Agent", roomSub(member, true, null, roomAgentCount(null, member)))
+    }
 }
