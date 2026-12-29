@@ -953,7 +953,9 @@
     "server/src/codereview/threads.ts": "vcs.pr.thread",
     "server/src/codereview/pool.ts": "codereview.pool.options",
     "server/src/codereview/view-repo.ts": "hengxin666.codereview.view",
-    "client/web/src/core/pview-cache.ts": "ui.pview.cache"
+    "client/web/src/core/pview-cache.ts": "ui.pview.cache",
+    "protocol/src/v1/forward-told.ts": "agent.mention.forward",
+    "server/src/ctx/forward-told.ts": "agent.mention.forward"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",

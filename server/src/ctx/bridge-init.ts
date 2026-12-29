@@ -1,11 +1,13 @@
-import type { CtxGrant, PromptId } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, type CtxGrant, type PromptId } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { agentBook, say } from "../prompts/book";
 import { scopeText } from "./access";
+import { toldVersion } from "./forward-told";
 import { adapterFor, workspacesFor } from "./grant-points";
 
 // #2061 (议题 #28376 P0 派活初始化恢复): 经网关送到上游对话的每一句活, 那个对话没收过初始化说明 (agent-init) 就先带上原文, 不转述, 不省略
 const INIT: PromptId = "agent-init";
+const DELTA: PromptId = "agent-init-delta";
 const HARK_GUIDE: PromptId = "agent-hark-guide";
 const KB_GUIDE: PromptId = "agent-kb-guide";
 const READ = "read";
@@ -22,13 +24,25 @@ export const initOrigin = { base: "" };
  * workspaces 是工作区一段 (会话派活铸绑定, 送活只列不铸 #854), 不含任何令牌。
  */
 export async function agentInitText(core: Core, g: CtxGrant, base: string, workspaces: string): Promise<string> {
-  const adapter = await adapterFor(core, g.product);
+  const { adapter, book, kbGuide, harkGuide } = await guides(core, g);
   const manual = adapter.manualSession(g.target);
   const send = g.perms.includes(SEND);
+  return say(book, INIT, { name: g.name, base, scope: scopeText(core, g.scope), workspaces, send: send && !manual ? SEND : "", archive: send && manual ? "1" : "", kbGuide, harkGuide });
+}
+
+async function guides(core: Core, g: CtxGrant) {
+  const adapter = await adapterFor(core, g.product);
   const book = agentBook(core.prompts, g); // 按厂商取 (#2049)
   const kbGuide = g.perms.includes(READ) ? say(book, KB_GUIDE) : "";
-  const harkGuide = await adapter.guide(() => say(book, HARK_GUIDE));
-  return say(book, INIT, { name: g.name, base, scope: scopeText(core, g.scope), workspaces, send: send && !manual ? SEND : "", archive: send && manual ? "1" : "", kbGuide, harkGuide });
+  return { adapter, book, kbGuide, harkGuide: await adapter.guide(() => say(book, HARK_GUIDE)) };
+}
+
+/** 收过旧版初始化的上游对话补一次增量 (agent-init-delta, #2350); 新开的, 没收过的 (送原文) 与已是最新版的给空。 */
+export async function deltaLead(core: Core, g: CtxGrant, key: string): Promise<string> {
+  const from = toldVersion(g, key);
+  if (!key || !inited(g, key) || from >= AGENT_INIT_VERSION) return "";
+  const { book, kbGuide, harkGuide } = await guides(core, g);
+  return say(book, DELTA, { name: g.name, from: String(from), to: String(AGENT_INIT_VERSION), kbGuide, harkGuide });
 }
 
 /** 经网关送活前补的初始化说明: 服务地址取最近一次 /ctx/* 或接入请求的地址。 */
@@ -49,7 +63,9 @@ export function markInited(core: Core, gid: string, key: string): void {
 
 type To = { accountId?: string; projectId?: string };
 /** 上游对话的键: 有对话用它, 只给账号是新开 (空), 都没有是 Agent 当前对话。 */
-const keyOf = (to: To): string => to.projectId ?? (to.accountId ? "" : CURRENT_SESSION);
+export const keyOf = (to: To): string => to.projectId ?? (to.accountId ? "" : CURRENT_SESSION);
+/** 发出去之后送到的对话的键: 网关回了对话就用它。 */
+export const sentKey = (projectId: string | undefined, accountId?: string): string => projectId ?? (accountId ? "" : CURRENT_SESSION);
 
 /** 送活前要不要先带初始化说明: 新开的对话, 或这个对话没收过; 要就给原文, 不要给空。 */
 export const initLead = async (core: Core, g: CtxGrant, to: To, channel?: string): Promise<string> => {
@@ -62,6 +78,6 @@ export const withInit = (lead: string, text: string): string => (lead ? `${lead}
 
 /** 带过初始化说明发出去之后, 记下送到的对话。 */
 export function noteInited(core: Core, gid: string, lead: string, projectId: string | undefined, accountId?: string): void {
-  const key = projectId ?? (accountId ? "" : CURRENT_SESSION);
+  const key = sentKey(projectId, accountId);
   if (lead && key) markInited(core, gid, key);
 }

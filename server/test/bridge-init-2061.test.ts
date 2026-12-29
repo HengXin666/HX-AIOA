@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ctxMention, type CtxGrant, type CtxGrantTarget, type EventInput } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, ctxMention, type CtxGrant, type CtxGrantTarget, type EventInput } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import { CtxService } from "../src/ctx/service";
 import { agentInitText, inited, initOrigin, CURRENT_SESSION } from "../src/ctx/bridge-init";
@@ -47,7 +47,7 @@ const LINE = /^u_two 在群「[^」]+」说: /;
 
 test("接入说明直送过的对话: 只转一行, 不重复注入", async () => {
   const t = setup();
-  const id = await t.grant("已接", { target: TARGET, delivered: 1, inits: ["p1"] });
+  const id = await t.grant("已接", { target: TARGET, delivered: 1, inits: ["p1"], told: { p1: { v: AGENT_INIT_VERSION } } }); // 已是最新版初始化 (#2350), 不补增量
   await t.say(id, "@已接 一");
   assert.match(t.sent[0]!.text, /^u_two 在群「[^」]+」说: 一$/);
 });
@@ -81,7 +81,7 @@ test("#2107 直送过接入说明的桥接要新开对话 (改了网关账号 #6
 test("#2107 旧接入换了范围 (议题回到群里 / 跟回): 活仍进接入说明送到的对话, 只转一行", async () => {
   const t = setup();
   const { moveBridge } = await import("../src/ctx/pool");
-  const id = await t.grant("旧接入", { target: TARGET, delivered: 1, inits: ["p1"], anchor: "p1" });
+  const id = await t.grant("旧接入", { target: TARGET, delivered: 1, inits: ["p1"], anchor: "p1", told: { p1: { v: AGENT_INIT_VERSION } } });
   moveBridge(t.core, { ...t.ctx.store.grant(id)!, scope: { kind: "room", channel: G1, topic: 7 } }, G1);
   await t.say(id, "@旧接入 六");
   assert.equal(t.sent[0]!.projectId, "p1");
