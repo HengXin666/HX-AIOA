@@ -188,7 +188,7 @@ function wsOf(g: CtxGrant): { ws?: string } {
   return block ? { ws: wsBlockLine(block) } : {};
 }
 
-/** 这个人看到的本群在读 (GET chats/{群}/ctx 与 ctx_bots 帧同一份, #1913)。 */
+/** 这个人看到的本群在读 (GET chats/{群}/ctx 与 ctx_bots 帧同一份, #1913); 网关目标 target 只给能管它的人 (切点 agent.grant.profile), 别人只拿 bridged (#34845)。 */
 export async function botsView(core: Core, channel: string, uid: string): Promise<CtxChatBots> {
   const c = { core };
   const bots: CtxChatBot[] = [];
@@ -208,7 +208,7 @@ export async function botsView(core: Core, channel: string, uid: string): Promis
     const face = await grantFace(c.core, g, { kinds, featured });
     const { editable } = await grantProfile(c.core, { grant: g, by: uid });
     const { card, progress } = joined ? await workCard(c.core, { grant: g, channel }) : {};
-    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, face, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), ...(g.feed === false ? { feed: false } : {}), ...(reach.get(g.id) ? { reach: reach.get(g.id) } : {}), ...wsOf(g), ...(g.group ? { group: g.group } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, ...(editable ? { canEdit: true } : {}), joined, ...(g.scope.kind === "room" && g.scope.topic ? { topic: g.scope.topic } : {}), ...(card ? { card } : progress ? { progress } : {}) });
+    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, face, ...(g.product ? { product: g.product } : {}), ...(g.target ? { bridged: true, ...(editable ? { target: g.target } : {}) } : {}), ...(g.archive === false ? { archive: false } : {}), ...(g.feed === false ? { feed: false } : {}), ...(reach.get(g.id) ? { reach: reach.get(g.id) } : {}), ...wsOf(g), ...(g.group ? { group: g.group } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, ...(editable ? { canEdit: true } : {}), joined, ...(g.scope.kind === "room" && g.scope.topic ? { topic: g.scope.topic } : {}), ...(card ? { card } : progress ? { progress } : {}) });
   }
   // 定时巡群的图是群主在 Agent 设置里换的发送者头像 (#711)
   const senders = c.core.pipeline.senders;

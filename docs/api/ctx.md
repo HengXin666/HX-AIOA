@@ -351,6 +351,8 @@ CLI `hxaioa ctx vote create|cast|show`。还没做: 账号 (Web / 安卓) 侧的
 { "bots": [{ "id": "ctx:ctx_ab12", "name": "小明的助手", "face": { "avatar": "9f2c...", "product": "hark" }, "issuer": { "id": "u_abc", "name": "小明" }, "canMention": true }] }
 ```
 
+网关目标 (#2373, 议题#34845): 接了网关账号的桥接 Agent 带 `bridged: true` 给所有看得到它的人; `target` (`{gateway, agentId, accountId?, projectId?}`) 只给能管它的人, 判据同 `canEdit` (切点 `agent.grant.profile`, core 只有颁发人), 别的成员与系统管理员都拿不到。推送帧 `ctx_bots` 同一份。两端判 "是不是桥接" 认 `target || bridged`; 看真对话, 右键替换, 管理改目标, 额度只给接入人, 照旧读 `target`。
+
 - `id` 是 @ 目标, 写进消息的 `mentions`。
 - `canMention`: 调用者 @ 它会不会触发 (令牌有 `listen` 权限且调用者在 `mention` 允许内)。@ 选择器可以只列 `canMention` 的, 在读提示列全部。
 - 不返回令牌前缀, 范围, 过滤器, `mention` 名单等颁发者私有设置。
