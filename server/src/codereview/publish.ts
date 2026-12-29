@@ -1,4 +1,4 @@
-import { crAuthorSession, crReplyText, crReviewMark, type CrFinding, type CrLedgerOp, type CrRound, type CrRun, type CrVerdictItem } from "@hx-aioa/protocol";
+import { ApiFail, crAuthorSession, crReplyText, crReviewMark, type CrFinding, type CrLedgerOp, type CrRound, type CrRun, type CrVerdictItem } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { revokeGrant, sendSession } from "../ctx/grant-points";
 import type { PluginContext } from "../plugins/sdk/types";
@@ -7,6 +7,8 @@ import { prComment, prReview, type VcsReviewComment } from "../vcs/points";
 import { CR_DEBOUNCE_MS, CR_DUE_TIMER, CR_ROUND, CR_ROUNDS_DEFAULT, CR_RUN, CR_ROLLBACK_PROMPT, crSessionTitle, crVcsNoPost } from "./constants";
 import type { CodeReviewService } from "./plugin";
 import { render, verdict, type CrRoute } from "./points";
+
+const NOT_FOUND = 404;
 
 // 发布 (#2273 设计第 5 节第 6, 7 步): 已交的一轮一次发出行评与线程回复, 原地更新总评, 定结论与去向, 收令牌, run 记下审过的提交; 每一步重跑都收敛
 const REPLY_ON = new Set<CrVerdictItem["verdict"]>(["resolved", "wontfix", "reopen", "reanchor"]);
@@ -58,7 +60,12 @@ async function rollback(core: Core, run: CrRun, round: CrRound, author: string, 
 async function postSummary(core: Core, run: CrRun, body: string): Promise<string> {
   const edit = Number(run.summary) || undefined;
   const base = { uid: run.uid, repo: run.repo, number: run.number, body };
-  const out = edit ? await prComment(core, { ...base, edit }).catch(() => ({ posted: false as const, id: undefined })) : { posted: false as const, id: undefined };
+  // 只有那条真不在了 (404) 才新发; 别的错抛出, 轮留在 submitted 等补发, 免得每次抖动多一条总评
+  const gone = (e: unknown) => {
+    if (e instanceof ApiFail && e.status === NOT_FOUND) return { posted: false as const, id: undefined };
+    throw e;
+  };
+  const out = edit ? await prComment(core, { ...base, edit }).catch(gone) : { posted: false as const, id: undefined };
   if (out.posted) return String(out.id ?? edit);
   const fresh = await prComment(core, base);
   return fresh.id ? String(fresh.id) : run.summary;

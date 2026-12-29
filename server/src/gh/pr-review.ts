@@ -69,7 +69,9 @@ export async function postReview(svc: GhService, x: ReviewIn): Promise<VcsWriteP
     if (draft && !str(draft.body).includes(x.marker)) throw new ApiFail(409, GH_CODE, GH_DRAFT_BLOCK);
     if (draft) await gql(svc, DROP_M, { id: str(draft.id) });
     const threads = x.comments.map((c) => ({ path: c.path, line: c.line, side: c.side, body: c.body }));
-    const add = await gql(svc, ADD_M, { pr: prId, commit: x.commit, body: x.body, threads });
+    // marker 必须进 review 正文: 重跑靠它认出已提交的 review 与我们自己留下的 pending 草稿
+    const body = x.body.includes(x.marker) ? x.body : [x.body, x.marker].filter(Boolean).join("\n\n");
+    const add = await gql(svc, ADD_M, { pr: prId, commit: x.commit, body, threads });
     reviewId = str(obj(obj(add.addPullRequestReview).pullRequestReview).id);
     const vars: Obj = { id: reviewId };
     x.replies.forEach((r, i) => ((vars[`t${i}`] = r.thread), (vars[`b${i}`] = r.body)));

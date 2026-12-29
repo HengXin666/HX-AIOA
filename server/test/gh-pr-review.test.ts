@@ -32,7 +32,7 @@ function fakeGh(reviews: Review[] = []) {
   return { svc: svc as never, calls, reviews };
 }
 
-const input = (over: Record<string, unknown> = {}) => ({ uid: "u", repo: "o/r", number: 7, commit: "h1", body: `总评 ${MARK}`, marker: MARK, comments: [{ track: "a3f9", path: "a.ts", line: 2, side: "RIGHT" as const, body: "问题\n<!-- cr:a3f9 -->" }], replies: [{ thread: "T_old", body: "看到改了" }], resolve: ["T_old"], unresolve: [], ...over });
+const input = (over: Record<string, unknown> = {}) => ({ uid: "u", repo: "o/r", number: 7, commit: "h1", body: "总评", marker: MARK, comments: [{ track: "a3f9", path: "a.ts", line: 2, side: "RIGHT" as const, body: "问题\n<!-- cr:a3f9 -->" }], replies: [{ thread: "T_old", body: "看到改了" }], resolve: ["T_old"], unresolve: [], ...over });
 
 test("一次发出: 建 pending review 带全部行评, 回复与提交同一份 mutation (回复在前), 再关串; 线程按标记映射回跟踪号", async () => {
   const gh = fakeGh();
@@ -42,6 +42,7 @@ test("一次发出: 建 pending review 带全部行评, 回复与提交同一份
   assert.deepEqual(out.threads, { a3f9: { id: "T_0", root: 200, url: "https://x/pull/7#discussion_r200" } });
   const add = gh.calls.find((c) => c.query.includes("addPullRequestReview("))!;
   assert.doesNotMatch(add.query, /event:/, "先建成 pending");
+  assert.equal(add.variables.body, `总评\n\n${MARK}`, "marker 进 review 正文, 重跑才认得出");
   assert.deepEqual(add.variables.threads, [{ path: "a.ts", line: 2, side: "RIGHT", body: "问题\n<!-- cr:a3f9 -->" }]);
   const sub = gh.calls.find((c) => c.query.includes("submitPullRequestReview"))!;
   assert.ok(sub.query.indexOf("addPullRequestReviewThreadReply") < sub.query.indexOf("submitPullRequestReview"), "回复在提交前");
