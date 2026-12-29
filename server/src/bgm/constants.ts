@@ -32,3 +32,16 @@ export const BGM_SHARE_SHELF = "shelf";
 export const BGM_SHARE_TITLE = "片单";
 // 番剧记录的主色 (#2204, Heng_Xin 2026-12-28 "主色先按图例的博客粉做"): 只换这个插件界面里的强调色
 export const BGM_ACCENT = "#ff88ff";
+
+// 写回队列: 写请求在后台跑, 超时放宽 (实测 bgm 写接口处理 0.7 到 17 秒); 失败按 15 秒起翻倍退避, 最长 6 小时, 试满 12 次标失败
+export const WRITE_TIMEOUT_MS = 25_000;
+export const WB_BASE_MS = 15_000;
+export const WB_MAX_MS = 6 * 60 * MIN;
+export const WB_MAX_TRIES = 12;
+// 刚点下的那次在后台写, 这么久还没落定 (实例被回收) 才由闹钟或 cron 接手
+export const WB_INFLIGHT_MS = MIN;
+// 已同步的在待写回列表里留这么久, 之后清掉
+export const WB_SHOW_MS = 10 * MIN;
+// 一次闹钟或 cron 最多重写几条, 剩下的下一次
+export const WB_BATCH = 20;
+export const WB_TIMER = "bgm.wb";

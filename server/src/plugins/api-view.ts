@@ -1,8 +1,8 @@
-import { MOUNTS_POINT, PATH_PLUGIN_VIEW, PATH_PLUGIN_VIEW_FETCHED, QUERY_SLOT, QUERY_VIEW_FEATS, QUERY_VIEW_NET, QUERY_VIEW_PATCH, VIEW_NET_ON, VIEW_PATCH_ON, downgradeReply, downgradeView, parseViewFeats, parseViewFetched, QUERY_SLOT_CTX, VIEWS_POINT, checkPluginView, checkSlotView, checkViewAct, checkViewPatch, isSlotId, lintPluginView, slotCtx, viewEtag, type PluginView, type ViewActBody, type ViewReply } from "@hx-aioa/protocol";
+import { MOUNTS_POINT, PATH_PLUGIN_VIEW, PATH_PLUGIN_VIEW_FETCHED, QUERY_SLOT, QUERY_VIEW_FEATS, QUERY_VIEW_NET, QUERY_VIEW_PATCH, VIEW_NET_ON, VIEW_PATCH_ON, downgradeReply, downgradeView, parseViewFeats, parseViewFetched, QUERY_SLOT_CTX, VIEWS_POINT, checkPluginView, checkSlotView, checkViewAct, checkViewPatch, isSlotId, lintPluginView, slotCtx, type PluginView, type ViewActBody, type ViewReply } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_NOT_FOUND, GET, POST } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { baseOf } from "../api-chats";
-import { ApiFail, etagged, json, pathParam, readJson } from "../http";
+import { ApiFail, bodyHash, etagged, json, pathParam, readJson } from "../http";
 import { acct, effective, pluginParam } from "./allow-common";
 import type { ViewAt, ViewClient } from "./sdk/types";
 import { noteView } from "./view-diag";
@@ -61,11 +61,11 @@ const clientOf = (c: ReqCtx): ViewClient => ({ net: c.url.searchParams.get(QUERY
 // ?vf= (#2351): 客户端画得了的新节点; 没列的由宿主降级成老节点再下发
 const featsOf = (c: ReqCtx) => parseViewFeats(c.url.searchParams.get(QUERY_VIEW_FEATS));
 
+// 带 ETag (#2351 u3): 客户端先画本机缓存再校对, 没变回 304 省回包; 界面仍要现算 (插件数据没有统一版本号)
 async function getView(c: ReqCtx): Promise<Response> {
   const t = target(c);
   const v = downgradeView(checked(t, await c.core.l2a.view(t.id, t.view, t.uid, t.at, clientOf(c))), featsOf(c));
-  // 带 ETag: 客户端先画缓存再校对 (#2351 ui.pview.cache), 没变回 304
-  return etagged(c.req, viewEtag(JSON.stringify(v)), () => v);
+  return etagged(c.req, bodyHash(JSON.stringify(v)), () => v);
 }
 
 /** 客户端交回 fetch 的回包, 插件入库后回重画的界面。 */

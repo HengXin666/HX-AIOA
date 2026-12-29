@@ -1,6 +1,7 @@
 // 右栏 Agent 在线与额度失效自测 (#861): node --import tsx client/web/src/ui/chat/rail.check.ts (不进应用包)
-import { CLOUD_QUOTA_SETTLE_MS, CLOUD_QUOTA_STALE_MS, CLOUD_QUOTA_WATCH_MS, cloudQuotaDue, cloudQuotaSettleDelay, cloudQuotaStopped, ctxOnlineOf, type CtxChatBot, type CtxOnline, type CtxReach, type CtxWork } from "@hx-aioa/protocol";
+import { CLOUD_QUOTA_SETTLE_MS, CLOUD_QUOTA_STALE_MS, CLOUD_QUOTA_WATCH_MS, cloudQuotaDue, cloudQuotaSettleDelay, cloudQuotaStopped, ctxOnlineOf, turnStateOf, type CtxChatBot, type CtxOnline, type CtxReach, type CtxWork } from "@hx-aioa/protocol";
 import CASES from "../../../../../protocol/fixtures/gateway-online/cases.json";
+import TURN from "../../../../../protocol/fixtures/turn-state/cases.json";
 import { invalidateQuota, onQuotaStale, readCache, saveEntry } from "../cloudagent/quotaBus";
 import { botOnline, onlineBadge, onlineNote, touchRailQuota, workingIds } from "./rail-model";
 
@@ -15,6 +16,9 @@ Object.assign(globalThis, { sessionStorage: { getItem: (k: string) => store.get(
 type Case = { name: string; in: { typing?: { work?: CtxWork }; listening?: boolean; reach?: CtxReach; ws?: string }; out: CtxOnline };
 const FX = CASES as unknown as { now: number; cases: Case[] };
 for (const c of FX.cases) ok(JSON.stringify(ctxOnlineOf(c.in, FX.now)) === JSON.stringify(c.out), `共用用例: ${c.name}`);
+// #2350 回合九态: 与服务端, 安卓读同一份
+const TX = TURN as unknown as { now: number; cases: { name: string; row: Parameters<typeof turnStateOf>[0]; facts: Parameters<typeof turnStateOf>[1]; out: unknown }[] };
+for (const c of TX.cases) ok(JSON.stringify(turnStateOf(c.row, c.facts, TX.now)) === JSON.stringify(c.out), `回合九态: ${c.name}`);
 
 const now = FX.now;
 const bot = (id: string, more: Partial<CtxChatBot> = {}): CtxChatBot => ({ id, name: id, label: id, kind: "cloud-user", face: {}, issuer: { id: "me", name: "我" }, canMention: true, joined: true, mode: "bridge", target: { gateway: "gw", agentId: "a", accountId: `acc-${id}` }, ...more });

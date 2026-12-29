@@ -136,7 +136,7 @@ test("bgm 进度写入: bgm 写失败不丢本地动作, 卡上先显示待写�
   assert.match(v, /"call":"sync","label":"重试写回"/);
   assert.match(await detail(svc), /✓ 看完第 7 话.*看到第 6 \/ 12 话 \(待写回\)/);
   bgm.st.mode = "ok";
-  assert.deepEqual(await actPage(svc, U, "sync", {}), { toast: "已写回 1 部" });
+  assert.deepEqual(await actPage(svc, U, "sync", {}), { toast: "已写回 1 项" });
   assert.deepEqual(bgm.st.patches, [[epId(5), epId(6)]]);
   assert.deepEqual(store.pending(U), []);
   const done = await wall(svc);
@@ -167,7 +167,7 @@ test("bgm 进度写入: 授权失效提示重新连接, 待写留着, 断开重�
   bgm.st.mode = "ok";
   await actPage(svc, U, "pat", { token: PAT });
   assert.match(await wall(svc), /待写回/);
-  assert.deepEqual(await actPage(svc, U, "sync", {}), { toast: "已写回 1 部" });
+  assert.deepEqual(await actPage(svc, U, "sync", {}), { toast: "已写回 1 项" });
   await svc.progress(U, SID, 99).catch((e: Error) => assert.match(e.message, /只有 12 集正片/));
   assert.deepEqual(store.pending(U), [], "超出总集数的直接丢掉, 不留永远写不上的待写");
   store.putPending(U, { subject: SID, ep: 8, at: NOW, error: "" });

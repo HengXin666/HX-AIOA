@@ -11,7 +11,6 @@ import {
   checkPluginView,
   downgradeView,
   parseViewFeats,
-  viewEtag,
   checkSlotView,
   isSlotId,
   lintPluginView,
@@ -23,7 +22,7 @@ import {
 } from "@hx-aioa/protocol";
 import { CODE_NOT_FOUND, GET } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
-import { ApiFail, etagged, pathParam } from "../http";
+import { ApiFail, bodyHash as hash, etagged, pathParam } from "../http";
 import { acct, effective } from "./allow-common";
 import { clientOfUrl } from "./client";
 import { noteView, viewDiag } from "./view-diag";
@@ -87,7 +86,7 @@ async function getSlot(c: ReqCtx): Promise<Response> {
   const items = await Promise.all(uniqueMounts(mounts).map((m) => one(c, uid, slot, m, ctx)));
   const out: SlotReply = { slot, items };
   const body = JSON.stringify(out);
-  return etagged(c.req, viewEtag(body), () => out);
+  return etagged(c.req, hash(body), () => out);
 }
 
 export const SLOT_ROUTES: Route[] = [route(GET, PATH_PLUGIN_SLOT, ROOM, getSlot), route(GET, PATH_PLUGIN_VIEW_DIAG, ROOM, viewDiag)];

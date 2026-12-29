@@ -565,6 +565,9 @@
     "client/web/src/ui/chat/quote-chain.ts": "ui.chat.composer.mention",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/MsgConv.kt": "ui.chat.message.fold-into-card",
     "protocol/src/v1/gateway-online.ts": "agent.gateway.online",
+    "protocol/src/v1/turn-state.ts": "agent.mention.work",
+    "protocol/src/v1/turn-work.ts": "agent.mention.work",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/TurnState.kt": "agent.mention.work",
     "server/src/cloud-agent/reach.ts": "agent.gateway.online",
     "client/web/src/ui/chat/rail-model.ts": "ui.chat.rail.agents",
     "client/web/src/ui/chat/rail-online.ts": "ui.chat.rail.agents",
@@ -598,6 +601,7 @@
     "server/src/github/pick-view.ts": "hengxin666.github.view",
     "server/src/github/today-view.ts": "hengxin666.github.view",
     "server/src/bgm/episodes.ts": "hengxin666.bgm.episodes",
+    "server/src/bgm/writeback.ts": "hengxin666.bgm.writeback",
     "server/src/bgm/browse.ts": "hengxin666.bgm.view",
     "server/src/bgm/filter.ts": "写死: 搜索筛选的解析与拼请求体的纯函数, 无行为",
     "server/src/bgm/outbox.ts": "hengxin666.bgm.view",
@@ -950,7 +954,8 @@
     "server/src/codereview/follow.ts": "codereview.finding.gate",
     "server/src/codereview/threads.ts": "vcs.pr.thread",
     "server/src/codereview/pool.ts": "codereview.pool.options",
-    "server/src/codereview/view-repo.ts": "hengxin666.codereview.view"
+    "server/src/codereview/view-repo.ts": "hengxin666.codereview.view",
+    "client/web/src/core/pview-cache.ts": "ui.pview.cache"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",

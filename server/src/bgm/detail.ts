@@ -8,6 +8,7 @@ import { clipSummary } from "./model";
 import { relatedNodes } from "./related";
 import { reviewNodes } from "./review";
 import type { BgmService } from "./service";
+import { wbNote } from "./outbox";
 
 // 详情与加入想看 / 在看 (#939); 搜索与放送的海报点开到这里, 在看卡点按仍是看完下一集 (#927)
 export const DETAIL_CALL = { detail: "detail", collect: "collect", home: "home", oauth: "oauth", status: "status", uncollect: "uncollect" } as const;
@@ -49,7 +50,7 @@ function mineNodes(svc: BgmService, uid: string, st: BgmStatus, d: BgmSubjectDet
   const ep = Math.max(mine?.ep ?? 0, pend?.ep ?? 0);
   const progress = mine || pend ? [ui.text(`看到第 ${ep}${d.eps ? ` / ${d.eps}` : ""} 话${pend ? " (待写回)" : ""}`, { key: DETAIL_KEY.progress })] : [];
   const next = cur === WATCHING && (!d.eps || ep < d.eps) ? [ui.action("next", `✓ 看完第 ${ep + 1} 话`, { args: { subject: d.id, ep: ep + 1, from: DETAIL_CALL.detail } })] : [];
-  const head = want ? [ui.banner("warning", `"${BGM_COLLECTION_LABEL[want.type as BgmCollectionType] ?? "收藏"}" 先记在本地, 还没写回 bgm.tv。${want.error}`, { title: "待写回", action: ui.action(DETAIL_CALL.collect, "重试写回", { args: { subject: d.id, type: want.type } }) })] : [];
+  const head = want ? [ui.banner("warning", `"${BGM_COLLECTION_LABEL[want.type as BgmCollectionType] ?? "收藏"}" 先记在本地, 还没写回 bgm.tv。${wbNote(svc, uid, "w", d.id, want.error)}`, { title: "待写回", action: ui.action(DETAIL_CALL.collect, "重试写回", { args: { subject: d.id, type: want.type } }) })] : [];
   return ui.section("我的", [...head, { ...ui.actions([statusMenu(d, cur, d.eps ? d.eps - ep : 0), ...next]), key: DETAIL_KEY.status }, ...progress], { key: DETAIL_KEY.track });
 }
 

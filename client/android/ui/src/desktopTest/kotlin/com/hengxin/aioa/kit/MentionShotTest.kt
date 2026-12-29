@@ -330,7 +330,7 @@ class MentionShotTest {
 
     @Test fun 桥接出错() = shot(true, "09-bridge-failed", { onNodeWithText("Hark 出错: $FAIL_REASON", substring = true).assertExists(); onNodeWithText("${MentionState.FAILED.label}: $FAIL_REASON", substring = true).assertExists() }) { DeliveryRoom(BRIDGE_FAILED, hark7(FAIL_REASON)) }
 
-    @Test fun 桥接超时() = shot(false, "09-bridge-timeout", { onNodeWithText("Hark 超时: ${CtxWork.TIMEOUT_REASON}", substring = true).assertExists() }) { DeliveryRoom(BRIDGE_TIMEOUT, hark7(CtxWork.TIMEOUT_REASON)) }
+    @Test fun 桥接超时() = shot(false, "09-bridge-timeout", { onNodeWithText("Hark 掉线: ${CtxWork.TIMEOUT_REASON}", substring = true).assertExists() }) { DeliveryRoom(BRIDGE_TIMEOUT, hark7(CtxWork.TIMEOUT_REASON)) }
 
     @Test fun 临时对话() = shot(true, "09-agent-chat", { onNodeWithText(MentionDeliveries.OPEN_FULL).assertExists(); onNodeWithText("网关账号 $ACCOUNT", substring = true).assertExists(); onNodeWithContentDescription("关闭").assertExists(); onNodeWithText(MentionDeliveries.echo(ASK_GROK), substring = true).assertExists(); assertTrue(onAllNodesWithText(MentionState.REPLIED.label, substring = true).fetchSemanticsNodes().size >= 2); assertTrue(onAllNodesWithText(ACCOUNT).fetchSemanticsNodes().isNotEmpty()) }) { DeliveryRoom(); AgentSheet(DELIVERED, true, ASK_GROK) }
 
