@@ -263,8 +263,8 @@ export type TurnRecord = { agent: string; owner: string; items: TurnRecordItem[]
 export type CtxWorkState = "working" | "failed" | "timeout";
 // due: 到这个时间 (ms) 还是工作中就当超时, 客户端不等推送自己翻; at (#1490): 这一回合最近一次动静的时间 (ms), 全局 Agent 状态写最后活动
 // live (#712): 工作中时上游此刻在做什么 (思考 / 正在执行 X), 服务端盯梢时取来; 没有时两端写 "工作中"
-// turn (#2350): 九态回合状态 (turnStateOf), 两端状态条按它写字; 没有时按 state
-export type CtxWork = { state: CtxWorkState; reason?: string; due?: number; live?: string; at?: number; turn?: TurnState };
+// turn (#2350): 九态回合状态 (turnStateOf), 两端状态条按它写字; 没有时按 state. unsure (#2403): 盯梢问网关忙闲问不清, 正退避再问 (最迟 TURN_UNSURE_CAP_MS 兜底落定), 仍是工作中一类, 状态条写 "确认中"
+export type CtxWork = { state: CtxWorkState; reason?: string; due?: number; live?: string; at?: number; turn?: TurnState; unsure?: true };
 export const CTX_WORK_LABEL: Record<CtxWorkState, string> = { working: "工作中", failed: "出错", timeout: "超时" };
 // 网关自己 30 分钟回调 interrupted (带它的原因), 多等 1 分钟让它优先; 回调根本不来才由这里判超时
 export const CTX_BRIDGE_TIMEOUT_MS = TURN_OFFLINE_MS;

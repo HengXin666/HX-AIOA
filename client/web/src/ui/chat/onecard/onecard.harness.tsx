@@ -15,6 +15,7 @@ import RAW from "./sample.json";
 
 // ?mock=onecard (#2340 一件事一张卡): 真 Shell + 真 Conversation 打开群 100008 线上片段 (sample.json, 真实消息原文, 见其 说明):
 // &flow=before 改前 (现状, 逐条) | after 改后 (默认, 一件事一张卡); &sys=open 展开第一张卡的 系统 N 条; &ctl 右下角开 改前 / 改后 切换; &theme=light 浅色
+// &unsure=1 (#2403): 4B 的在线状态带 unsure (服务端问网关忙闲问不清, 退避再问), 头行写 确认中
 // 时间按整天平移到今天 (几点几分不变); 我 = 主人 (样例里的 Heng_Xin 换成假账号); 在线状态: 4B 与 探针样式 工作中, B站续9 出错
 const params = new URLSearchParams(location.search);
 const CH = "1001";
@@ -62,7 +63,8 @@ async function boot(): Promise<void> {
   location.hash = `#/chat/${CH}`;
   presence.attach();
   const now = Date.now();
-  link.frames.emit({ t: "presence", channel: CH, listening: [], typing: FX.presence.map((p) => ({ ...p, until: now + 30 * 60_000, work: { ...p.work, at: now - 40_000, due: now + 30 * 60_000 } })) });
+  const unsure = (i: number) => (params.has("unsure") && i === 0 ? { turn: "replying", unsure: true } : {});
+  link.frames.emit({ t: "presence", channel: CH, listening: [], typing: FX.presence.map((p, i) => ({ ...p, until: now + 30 * 60_000, work: { ...p.work, ...unsure(i), at: now - 40_000, due: now + 30 * 60_000 } })) });
 }
 
 function Switch() {

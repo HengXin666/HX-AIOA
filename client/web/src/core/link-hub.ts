@@ -1,6 +1,6 @@
 import { evCursor, CLOSE_KICKED, CLOSE_REVOKED, PING_TEXT, PONG_TEXT, QUERY_CLIENT, QUERY_CLIENT_BUILD, QUERY_DEVICE, QUERY_SINCE, QUERY_TOKEN, STREAM_PATH } from "@hx-aioa/protocol";
 import { HALF_DEAD_CLOSE, HEARTBEAT_MS, PROBE_MS, RECONNECT_HIDDEN_MAX_MS, RECONNECT_MAX_MS, RECONNECT_MIN_MS, REFRESH_EARLY_MS, TOKEN_WAIT_MS } from "./constants";
-import { pongLate, withJitter } from "./reconnect";
+import { pongLate, slept, withJitter } from "./reconnect";
 import type { Frame, FromHub, LinkState, Token, ToHub } from "./link-proto";
 
 type Client = { id: string; post: (m: FromHub) => void; visible: boolean; watch: string[] };
@@ -20,6 +20,8 @@ export class LinkHub {
   private heardAt = 0;
   // 上次发 ping 的时间; 判半死看 "发了 ping 多久没任何回音", 不看墙钟 (#1166: 隐藏标签定时器被节流时墙钟会误判)
   private pingAt = 0;
+  // 上一次心跳定时器走到的时间; 两次之间隔太久是睡过一觉 (slept), 当场探活
+  private tickAt = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private beat: ReturnType<typeof setInterval> | undefined;
   private probe: ReturnType<typeof setTimeout> | undefined;
@@ -190,12 +192,17 @@ export class LinkHub {
       clearInterval(this.beat);
       this.heardAt = Date.now();
       this.pingAt = 0;
+      this.tickAt = Date.now();
       // 心跳: 发了 ping 之后一个周期还没收到任何东西 (含 pong) 就当半死的连接, 主动关掉走重连 (#126 终端断线)
       this.beat = setInterval(() => {
         if (ws.readyState !== WebSocket.OPEN) return;
-        if (pongLate(this.pingAt, this.heardAt, Date.now())) {
+        const now = Date.now(), woke = slept(this.tickAt, now);
+        this.tickAt = now;
+        if (pongLate(this.pingAt, this.heardAt, now)) {
           return this.drop(ws);
         }
+        // 睡醒 (#2403): 不等下一个周期, 3 秒探活, 死了马上重建补拉, 卡上状态不停在睡前
+        if (woke) return this.recheck();
         ws.send(PING_TEXT);
         if (this.pingAt <= this.heardAt) this.pingAt = Date.now();
       }, HEARTBEAT_MS);

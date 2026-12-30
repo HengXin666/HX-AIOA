@@ -30,7 +30,8 @@ export type TurnRow = Pick<CtxBridgeRow, "state" | "at" | "done" | "reason">;
 // 问网关的结论: ok 是问到了, running 是网关说这一回合还在跑
 export type TurnProbe = { at: number; ok: boolean; running?: boolean };
 // 服务端看到的事实: beat 是最近一次心跳 (网关运行事件, 盯梢或 hxoad 取到在跑, 新段到达), seg 是已到的段数, ask 是 Agent 明确声明等人的时间 (ctx ask, 需要我卡)
-export type TurnFacts = { beat?: number; seg?: number; ask?: number; probe?: TurnProbe };
+// unsure (#2403): 盯梢最近一次问网关忙闲问不清 (三态 unknown) 的时间, 问清了 (working / idle) 或接上新回复就清掉; 不改九态, 只给状态条写 "确认中"
+export type TurnFacts = { beat?: number; seg?: number; ask?: number; probe?: TurnProbe; unsure?: number };
 // verify: 心跳超过 TURN_VERIFY_MS 又没有新鲜的核实, 要据状态做决定的调用方先问一次网关再调
 export type TurnView = { state: TurnState; beat: number; start: number; seg?: number; reason?: string; verify?: true };
 
@@ -58,6 +59,8 @@ export const turnBusy = (s: TurnState): boolean => TURN_BUSY.has(s);
 export type GatewayRun = "working" | "idle" | "unknown";
 // unknown 一直问不清时的兜底 (#2403): 与掉线同一时限, 过了它卡上本来也会显示掉线, 这时才按安静落定
 export const TURN_UNSURE_CAP_MS = TURN_OFFLINE_MS;
+// 问不清忙闲退避重查时两端状态条的字 (#2403): 回合还开着, 不写成已完成也不写成掉线
+export const TURN_UNSURE_LABEL = "确认中";
 
 /** 网关会话列表里这一会话的忙闲; list 为 null 是没问到。 */
 export function gatewayRunOf(list: readonly { id: string; status?: string }[] | null, projectId: string | undefined): GatewayRun {

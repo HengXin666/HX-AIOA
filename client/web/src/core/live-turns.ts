@@ -3,27 +3,33 @@ import { api, fill } from "./auth";
 import { Emitter } from "./emitter";
 import { link } from "./link";
 import { liveFrame } from "./live-turns-model";
+import { ResyncGrace } from "./reconnect";
 
 // 进行中的回合卡 (#22166): 只在内存, 不进聊天缓存与游标; 长连接的临时帧随时改, 打开群 (刷新) 时取一次整份, 新连接时服务端再补整份
 class LiveTurnStore {
   readonly changed = new Emitter<void>();
   private map = new Map<string, LiveTurn[]>();
 
+  // 新连接: 服务端紧接着补此刻有进行中卡的群 (同在线状态), 其余群视为没有; 补帧宽限 (#2403) 到点还没补到的才清, 不在补帧前闪一下
+  private readonly grace = new ResyncGrace((chs) => {
+    const next = new Map(this.map);
+    for (const ch of chs) next.delete(ch);
+    this.map = next;
+    this.changed.emit();
+  });
+
   attach(): () => void {
     const off = link.frames.on((f) => {
-      // 新连接: 服务端紧接着补此刻有进行中卡的群 (同在线状态), 其余群视为没有
-      if (f.t === "welcome") {
-        if (!this.map.size) return;
-        this.map = new Map();
-        return this.changed.emit();
-      }
+      if (f.t === "welcome") return this.grace.start(this.map.keys());
       const next = liveFrame(this.map, f as Record<string, unknown>);
       if (!next) return;
+      if (typeof f.channel === "string") this.grace.heard(f.channel);
       this.map = next;
       this.changed.emit();
     });
     return () => {
       off();
+      this.grace.stop();
       this.map = new Map();
     };
   }

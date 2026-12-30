@@ -366,7 +366,7 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
       const ask = !!w.push && !live && quiet && !r.user && !r.lost && !fin;
       const gw = ask ? await gatewayRun(svc, w) : undefined;
       const unsureCap = gw === "unknown" && now - cur.seen >= TURN_UNSURE_CAP_MS;
-      watchHeard(core, w, live || gw === "working" ? true : gw === "idle" ? false : undefined, now);
+      await watchHeard(core, w, live || gw === "working" ? true : gw === "idle" ? false : undefined, now, gw === "unknown");
       if (unsureCap) cur = { ...cur, stop: BRIDGE_REASON.unsure };
       if (r.user || r.lost || fin || gw === "idle" || unsureCap || now - cur.seen >= (w.push ? CTX_BRIDGE_PUSH_QUIET_MS : CTX_BRIDGE_QUIET_MS)) done = true;
       else doing ||= live;

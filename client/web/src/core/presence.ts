@@ -1,6 +1,7 @@
 import { agentTyping, ctxWorkOf, type AgentBoardEntry, type AgentBoardRoom, type PresenceEntry } from "@hx-aioa/protocol";
 import { Emitter } from "./emitter";
 import { link } from "./link";
+import { duePassed, ResyncGrace } from "./reconnect";
 
 export type Presence = { listening: PresenceEntry[]; typing: PresenceEntry[] };
 const EMPTY: Presence = { listening: [], typing: [] };
@@ -13,16 +14,21 @@ class PresenceStore {
   private version = 0;
   // 每条状态第一次收到的时间 (#1490): 条目没带 work.at 时当最后活动; 键含状态与动态, 变了重记
   private seen = new Map<string, number>();
+  // 上次重算的时刻: 到点翻超时 (work.due) 的群换新对象, 读本群的界面 (卡头行, 胶囊) 才会重画 (#2403)
+  private bumpAt = 0;
+  // 新连接 (#17754): 服务端紧接着补此刻有人的群, 其余群视为没人; 不清的话断线期间停下的 Agent 一直挂着进行中, 要刷新才消失。
+  // 补帧宽限 (#2403): 不当场清, 补到的换新, 宽限到点还没补到的才清, 免得补帧前那一下卡上读成 已回复
+  private readonly grace = new ResyncGrace((chs) => {
+    for (const ch of chs) this.map.delete(ch);
+    for (const k of this.seen.keys()) if (chs.some((ch) => k.startsWith(`${ch}\n`))) this.seen.delete(k);
+    this.bump();
+  });
 
   attach(): () => void {
     const off = link.frames.on((f) => {
-      // 新连接 (#17754): 服务端紧接着补此刻有人的群, 其余群视为没人; 不清的话断线期间停下的 Agent 一直挂着进行中, 要刷新才消失
-      if (f.t === "welcome") {
-        if (!this.map.size) return;
-        this.map.clear();
-        return this.bump();
-      }
+      if (f.t === "welcome") return this.grace.start(this.map.keys());
       if (f.t !== "presence" || typeof f.channel !== "string") return;
+      this.grace.heard(f.channel);
       this.map.set(f.channel, { listening: list(f.listening), typing: list(f.typing) });
       this.stampSeen(f.channel);
       this.bump();
@@ -30,6 +36,7 @@ class PresenceStore {
     return () => {
       off();
       clearTimeout(this.timer);
+      this.grace.stop();
       this.map.clear();
       this.seen.clear();
     };
@@ -86,11 +93,12 @@ class PresenceStore {
     for (const [ch, p] of this.map) {
       const alive = (e: PresenceEntry) => e.until === undefined || e.until > now;
       const q = { listening: p.listening.filter(alive), typing: p.typing.filter(alive) };
-      if (q.listening.length !== p.listening.length || q.typing.length !== p.typing.length) this.map.set(ch, q);
+      if (q.listening.length !== p.listening.length || q.typing.length !== p.typing.length || duePassed(q.typing, this.bumpAt, now)) this.map.set(ch, q);
       for (const e of [...q.listening, ...q.typing]) if (e.until !== undefined && e.until < next) next = e.until;
       // 桥接 Agent 到截止还在工作中就翻成超时 (#681), 到点也要重画
       for (const e of q.typing) if (e.work?.due !== undefined && e.work.due > now && e.work.due < next) next = e.work.due;
     }
+    this.bumpAt = now;
     this.version++;
     this.changed.emit();
     clearTimeout(this.timer);
