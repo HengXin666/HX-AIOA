@@ -130,3 +130,19 @@ export function taskDoneVerifyOnly(x: TaskDoneGuardIn): TaskDoneGuardOut {
   if (x.item.board) return { allow: false, why: TASK_DONE_ASK_VERIFY };
   return boardWhoIs(x.item.who, x.writer.name ?? x.writer.id) ? { allow: false, why: TODO_DONE_SELF } : { allow: true };
 }
+
+// 验收落定 (#2422, 切点 task.verify.settle): 评审节点给了结论或 CI 跑完后, 这个 PR 在 sha 上的验收结果; closes 是 PR 正文 Closes #N 的 issue 号
+export type TaskVerifyIn = { uid: string; repo: string; pr: number; sha: string; review: TaskDoneEvidence["review"]; checks: TaskDoneEvidence["checks"]; closes: number[]; now: number };
+// 代码托管读一个提交上 check 的汇总 (切点 vcs.checks.read): unknown 是读不到 (没授权, 出错), 按没跑完算
+export const VCS_CHECKS = ["green", "red", "pending", "unknown"] as const;
+export type VcsChecks = (typeof VCS_CHECKS)[number];
+export const taskChecksOf = (c: VcsChecks): TaskDoneEvidence["checks"] => (c === "unknown" ? "pending" : c);
+/** 看板行是这个 PR 的活: link 就是这个 PR, 或同仓库且 issue 在 PR 的 Closes 里。 */
+export function taskRowOfPr(t: Pick<TodoItem, "link" | "repo" | "issue">, repo: string, pr: number, closes: readonly number[]): boolean {
+  const url = `github.com/${repo}/pull/${pr}`.toLowerCase();
+  const l = t.link?.toLowerCase() ?? "";
+  const at = l.indexOf(url);
+  if (at >= 0 && !/\d/.test(l.charAt(at + url.length))) return true;
+  return !!t.repo && t.repo.toLowerCase() === repo.toLowerCase() && t.issue !== undefined && closes.includes(t.issue);
+}
+export const taskVerifyNote = (e: Pick<TaskDoneEvidence, "repo" | "pr" | "sha">, now: number): string => `[${hhmm(now)}] 验收通过: ${taskEvidenceText(e)} (评审通过, CI 全绿)`;

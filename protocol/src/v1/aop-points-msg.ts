@@ -248,6 +248,18 @@ export const AOP_POINTS_MSG = {
     core: "core:verify-only (protocol/src/v1/todo-board.ts taskDoneVerifyOnly)",
     issue: "#2422",
   },
+  // 验收落定 (#2422): 评审节点给了结论或 CI 跑完时, 这个 PR 在 sha 上的验收结果 (TaskVerifyIn); done 是改成已完成的看板行标题
+  // core: board-done, 评审通过且 check 全绿时把这个 PR 的看板行 (link 是它, 或同仓库 issue 在 Closes 里; 待验收或进行中) 以服务端角色经 task.done.guard 写 done, 说明带 repo#pr@sha; 证据不齐不动; 插件可改匹配或改写结果
+  "task.verify.settle": {
+    run: "server",
+    sync: false,
+    subject: "resource-owner",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), repo: ctx("string"), pr: ctx("number"), sha: ctx("string"), review: scalar("'pass' | 'fix'"), checks: scalar("'green' | 'red' | 'pending'"), closes: list("number[]"), now: scalar("number") },
+    output: { done: list("string[]") },
+    core: "core:board-done (server/src/ctx/board.ts boardDone)",
+    issue: "#2422",
+  },
   // 看板跟着回合 (#1266): 桥接回合落定时, 颁发人看板上 who 是它且进行中的活; core: 停下的改待验收 (#2422), 出错的改挂起, 说明前面写原因 (失败原因或已停下待验收), 插件可改写或给空不动
   "todo.board.follow": {
     run: "server",

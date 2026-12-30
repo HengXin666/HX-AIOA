@@ -5,6 +5,7 @@ import type { PluginContext } from "../plugins/sdk/types";
 import { CR_DEBOUNCE_MS, CR_DUE_TIMER, CR_HALT_TEXT, CR_RUN, CR_SKIP } from "./constants";
 import type { CodeReviewService } from "./plugin";
 import { schedule, type CrScheduleIn, type CrScheduleOut, type VcsPrEvent } from "./points";
+import { verifyPr } from "./publish";
 
 // 排程 (#2273 S4): vcs.pr.event 进来对每个启用了这个仓库的账号定下一步; 连推只把 due 往后挪, 到点只审最后一个 head
 const HALT = new Set<CrRunState>([CR_RUN.closed, CR_RUN.final, CR_RUN.stopped]);
@@ -73,5 +74,22 @@ export const SCHEDULE_ASPECTS: GrantAdvices<CodeReviewService> = {
     const now = Date.now();
     for (const uid of new Set(jp.input.users)) await scheduleFor(svc, core, ctx, uid, jp.input, now).catch((e: unknown) => console.error(`代码评审排程失败 ${jp.input.repo}#${jp.input.number}:`, e));
     return out;
+  },
+  // CI 跑完 (#2422): 这个 PR 评审通过且审的就是这个提交时验收一次, 别的 (没开评审, 需改, 审的是旧提交) 不读不写
+  "vcs.checks.event": async (svc, jp, next, ctx) => {
+    const out = await next();
+    if (!svc.store) return out;
+    const core = ctx.core();
+    const x = jp.input;
+    let handled = out.handled;
+    for (const uid of new Set(x.users))
+      for (const number of x.prs) {
+        const run = await svc.store.run({ uid, repo: x.repo, number }).catch(() => null);
+        if (run?.verdict !== "pass" || run.reviewed !== x.sha) continue;
+        handled = true;
+        const pr = await svc.prFor(core, { uid, repo: x.repo, number, base: run.base, head: run.head }).catch(() => null);
+        await verifyPr(core, { uid, repo: x.repo, number, sha: x.sha, body: pr?.meta.body ?? "" }).catch((e: unknown) => console.warn(`验收落定失败 ${x.repo}#${number}:`, e));
+      }
+    return { handled };
   },
 };

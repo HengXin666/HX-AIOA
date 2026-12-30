@@ -1,10 +1,10 @@
-import { BOARD_ALL_Q, BOARD_GROUP, BOARD_MINE_Q, BOARD_ROW_PREFIX, MAX_BOARD_BATCH, TODO_PLUGIN, boardItemOf, boardTodoId, boardTopLevel, parseBoardInput, type BoardList, type BoardWrite, type CtxGrant, type TodoInput } from "@hx-aioa/protocol";
+import { BOARD_ALL_Q, BOARD_GROUP, BOARD_MINE_Q, BOARD_ROW_PREFIX, MAX_BOARD_BATCH, MAX_TODO_NOTE, TODO_PLUGIN, boardItemOf, boardTodoId, boardTopLevel, parseBoardInput, taskEvidencePass, taskRowOfPr, taskVerifyNote, type BoardList, type BoardWrite, type CtxGrant, type TaskDoneEvidence, type TaskVerifyIn, type TodoInput, type TodoState } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, json, readJson } from "../http";
 import { syncTodos } from "../plugins/api-todos";
 import { todoSvc } from "../plugins/todo-svc";
-import { doneDeny } from "../plugins/todos";
+import { doneDeny, taskDoneGuard } from "../plugins/todos";
 import { errCtxPermMissing } from "./constants";
 import { aop } from "../aop/run";
 import { bad } from "./read";
@@ -95,3 +95,26 @@ export async function boardWrite(c: CtxReq): Promise<Response> {
   for (const t of w.todos) byId.set(t.id, t);
   return json({ items: w.todos.flatMap((t) => boardItemOf(t, c.grant.id, byId) ?? []) } satisfies BoardList);
 }
+
+// 验收落定时跟着改的看板行状态 (#2422): 待验收, 进行中, 挂起; 已完成与待进行不动
+const VERIFY_FROM: ReadonlySet<TodoState> = new Set<TodoState>(["needs_verify", "doing", "hold"]);
+const BOARD_DONE_WRITER = { kind: "server", id: "core:board-done" } as const;
+
+/** 切点 task.verify.settle 的 core:board-done (#2422): 评审通过且 check 全绿时, 这个 PR 的看板行以服务端角色经 task.done.guard 写 done, 说明前面写 repo#pr@sha; 证据不齐不动。 */
+export async function boardDone(core: Core, x: TaskVerifyIn): Promise<{ done: string[] }> {
+  const evidence: TaskDoneEvidence = { repo: x.repo, pr: x.pr, sha: x.sha, review: x.review, checks: x.checks };
+  if (!taskEvidencePass(evidence) || !core.kernel.isEnabled(x.uid, TODO_PLUGIN)) return { done: [] };
+  const todos = todoSvc(core).todos;
+  const rows = todos.list(BOARD_GROUP, x.uid);
+  const hit = rows.filter((t) => VERIFY_FROM.has(t.state) && taskRowOfPr(t, x.repo, x.pr, x.closes));
+  const ok = hit.filter((t) => taskDoneGuard(core, { uid: x.uid, writer: BOARD_DONE_WRITER, item: { id: t.id, from: t.state, board: true, ...(t.who ? { who: t.who } : {}) }, evidence }).allow);
+  if (!ok.length) return { done: [] };
+  const inputs: TodoInput[] = ok.map((t) => ({ id: t.id, state: "done", note: [taskVerifyNote(evidence, x.now), t.note ?? ""].filter(Boolean).join("\n").slice(0, MAX_TODO_NOTE) }));
+  const w = todos.upsert(BOARD_GROUP, inputs, x.now, x.uid, rows);
+  if (typeof w === "string") return (console.warn("验收落定没写进看板:", w), { done: [] });
+  if (w.rev) syncTodos(core, BOARD_GROUP, w.rev, x.uid);
+  return { done: w.todos.map((t) => t.title) };
+}
+
+/** 验收落定 (#2422): 评审节点给了结论或 CI 跑完时调, 经切点 task.verify.settle。 */
+export const verifySettle = (core: Core, x: TaskVerifyIn) => aop.run(core, "task.verify.settle", x, (y) => boardDone(core, y));
