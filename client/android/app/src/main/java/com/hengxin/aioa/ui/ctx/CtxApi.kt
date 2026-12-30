@@ -113,6 +113,10 @@ class CtxApi(private val context: Context) {
         call("POST", listOf(Ctx.SEG_GRANTS, id, "reconnect"), org.json.JSONObject()).toResult { b -> (b.optJSONObject("grant")?.let(CtxJson::grant) ?: error(BAD_REPLY)) to b.optBoolean("workspace") }
 
     /** 结议题时议题里的 Agent (#881): action 是 room (回到群里) 或 revoke (一起删除)。 */
+    /** 一键重接 (#2415, 同协议 PATH_CTX_GRANT_RELINK): 服务端按重置接入的路重接, 成了自动重投这条 @。 */
+    suspend fun relink(id: String, channel: String, seq: Long): Result<Unit> =
+        call("POST", listOf(Ctx.SEG_GRANTS, id, "relink"), org.json.JSONObject().put("channel", channel).put("seq", seq)).toResult { }
+
     suspend fun release(id: String, action: String): Result<Unit> =
         call("POST", listOf(Ctx.SEG_GRANTS, id, "release"), org.json.JSONObject().put("action", action)).toResult { }
 

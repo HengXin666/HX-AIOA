@@ -9,7 +9,7 @@ import { composeBus } from "../../../core/compose-bus";
 import { shortTime } from "../../ChatList";
 import { MessageSlot } from "../../pview/MessageSlot";
 import { AgentFace } from "../AgentFace";
-import { TurnConvChat, useMentionDeliveries } from "../MentionDelivery";
+import { RelinkButton, TurnConvChat, useMentionDeliveries } from "../MentionDelivery";
 import { TopicRefText } from "../TopicRefText";
 import { topicHref, topicWhen } from "../topic/parts";
 import { KitLinkRef } from "../ui25810/RefChip";
@@ -76,7 +76,7 @@ function SystemList({ list, seq, mine }: { list: SysEntry[]; seq: number; mine: 
   );
 }
 
-function Head({ v, channel }: { v: CardView; channel: string }) {
+function Head({ v, channel, seq }: { v: CardView; channel: string; seq: number }) {
   return (
     <>
       {v.lines.map((l) => (
@@ -95,9 +95,13 @@ function Head({ v, channel }: { v: CardView; channel: string }) {
           <span className="min-w-0 truncate" title={`${v.error.who}: ${v.error.text}`}>
             {v.error.who === v.lines[0]?.name || v.lines.length === 1 ? v.error.text : `${v.error.who}: ${v.error.text}`}
           </span>
-          <Button size="xs" variant="link" className="h-auto shrink-0 px-0 text-xs" onClick={() => composeBus.emit({ channel, name: v.error!.who, id: v.error!.id })} data-card-retry="">
-            再 @ 一次
-          </Button>
+          {v.error.relink ? (
+            <RelinkButton channel={channel} seq={seq} d={v.error.relink} />
+          ) : (
+            <Button size="xs" variant="link" className="h-auto shrink-0 px-0 text-xs" onClick={() => composeBus.emit({ channel, name: v.error!.who, id: v.error!.id })} data-card-retry="">
+              再 @ 一次
+            </Button>
+          )}
         </p>
       )}
     </>
@@ -114,7 +118,7 @@ export function OneCard({ g, channel, mine, typing, latest }: { g: OneCardGroup;
   return (
     <Card className="mt-1.5 w-[min(36rem,100%)] gap-0 rounded-2xl py-0 text-left shadow-none" data-one-card={g.anchor.seq} data-card-open={open ? "" : undefined}>
       <CardContent className="flex flex-col gap-2 px-3.5 py-3">
-        <Head v={v} channel={channel} />
+        <Head v={v} channel={channel} seq={g.anchor.seq} />
         <Chips text={v.refs} />
         {open && v.convo.length > 0 && (
           <div className="mt-0.5 border-t border-sem-border/60 pt-2.5">

@@ -2,6 +2,7 @@ import { AGENT_INIT_VERSION, CTX_BRIDGE_SLOTS, bridgeLastAt, ctxQueueText, CLOUD
 import { deltaLead, initLead, keyOf, noteInited, sentKey, withInit } from "./bridge-init";
 import { markTold, toldFacts } from "./forward-told";
 import { assertAnchored, offAnchorReason } from "./bridge-anchor";
+import { relinkLost } from "./relink";
 import { hopOf, senderUid } from "../bots";
 import { eventText } from "../event-text";
 import type { Core } from "../core";
@@ -39,8 +40,7 @@ import { ReadLog } from "./read-log";
 
 const MINUTE_MS = 60_000;
 const FORWARD_PROMPT = "agent-mention-forward";
-// 范围令牌每群一个对话 (#723), 标题 "<名称> · <群名>"
-const SESSION_TITLE_SEP = " · ";
+const SESSION_TITLE_SEP = " · "; // 范围令牌每群一个对话 (#723), 标题 "<名称> · <群名>"
 
 /** 切点 agent.trigger.fire 的 core (调用方经 trigger-fire.ts triggerFires): 结构化 @ 了它, 不是它自己 (同一颁发者的机器人之间可以显式 @ 交接), 机器人接力没超深度, 发送者在 mention 允许内, 群可见且没被过滤掉。 */
 export function firesCore(rd: CtxReader, ev: Envelope): boolean {
@@ -165,9 +165,9 @@ export class CtxService {
     const said = dropSelfMention(x.text, name, others);
     const body = [said, ...marks.filter((m) => !said.includes(m)), ...(await turnPeerLines(core, { seq: x.seq, room: x.channel, mentions: ms }, g.id))].join("\n"); // 点到的别的 Agent 此刻状态一行事实 (#2350 P3)
     // 范围令牌接了账号: 每群一个对话, 第一次在同一账号下新开 (标题带群名); 否则进接入时的对话。工作区与范围两段只在新开对话 (初始化) 时带, 不铸绑定 (#854): 之后 Agent 随时 hxaioa workspaces 查
-    const s = own ? this.store.session(g.id, x.channel) : null;
-    // fresh (#819 工作流 "新开对话"): 接了账号时只给账号, 网关新开一个对话做这一回合, 不记成接入的对话
-    const to = own ? { accountId: t.accountId!, ...(s ? { projectId: s.projectId } : {}) } : x.fresh && t.accountId ? { accountId: t.accountId } : { ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}) };
+    const s = own ? this.store.session(g.id, x.channel) : null, re = own || x.fresh ? g : await relinkLost(core, g).catch((e: unknown) => e as Error); // #2415 接入失效先自动重接 (同一令牌换新对话), 没成下面按送达失败落定
+    const tt = re instanceof Error ? t : re.target!; // fresh (#819 工作流 "新开对话"): 接了账号时只给账号, 网关新开一个对话做这一回合, 不记成接入的对话
+    const to = own ? { accountId: t.accountId!, ...(s ? { projectId: s.projectId } : {}) } : x.fresh && t.accountId ? { accountId: t.accountId } : { ...(tt.accountId ? { accountId: tt.accountId } : {}), ...(tt.projectId ? { projectId: tt.projectId } : {}) };
     const init = !!to.accountId && !to.projectId;
     const cur = this.store.grant(g.id) ?? g, keep = !x.fresh || own, told = await toldFacts(core, cur, keyOf(to), x.channel, x.seq); // #2350 按对话只交代一次: 议题, 规章, 文件只带变了的
     const lead = (await initLead(core, cur, to, x.channel)) || (await deltaLead(core, cur, keyOf(to))); // #2061 新开或没收过初始化的对话先带 agent-init 原文; 收过旧版的补增量
@@ -177,13 +177,13 @@ export class CtxService {
     const text = withInit(lead, say(agentBook(core.prompts, g), FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope, scene, topic: told.topic, shared: told.shared }));
     const off = this.sending.add({ g, b: row, gateway: t.gateway, ...(to.accountId ? { accountId: to.accountId } : {}) });
     try {
+      if (re instanceof Error) throw re;
       assertAnchored(core, g, to); // #2107 直送过接入说明的群范围桥接只进那个对话, 别的对话 (新开的, 换过议题的) 不发, 标需重接
       const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...to, title: own ? `${g.name}${SESSION_TITLE_SEP}${room}` : g.name, text, ...(media.length ? { media } : {}), bridge: true });
       if (init && out.projectId && (!x.fresh || own)) this.store.opened(g, own ? x.channel : null, { accountId: out.accountId ?? to.accountId!, projectId: out.projectId });
       this.store.bridge({ ...row, mid: out.messageId ?? "" }); noteInited(core, g.id, lead, out.projectId ?? to.projectId, to.accountId); if (keep) markTold(core, g.id, sentKey(out.projectId ?? to.projectId, to.accountId), { ...told.next, ...(lead ? { v: AGENT_INIT_VERSION } : {}) });
       this.stream.op(opOf(g, row, "forwarded"));
-      // 排过队的: 回合卡上的 "排队中" 换回工作中
-      if (was === "queued") await replyMention(core, { grant: g, channel: x.channel, seq: x.seq, ok: true, step: { op: "live", text: "" } }).catch(() => undefined);
+      if (was === "queued") await replyMention(core, { grant: g, channel: x.channel, seq: x.seq, ok: true, step: { op: "live", text: "" } }).catch(() => undefined); // 排过队的: 回合卡上的 "排队中" 换回工作中
       return { handled: true, ...(out.messageId ? { messageId: out.messageId } : {}) };
     } catch (e) {
       const fail = opFail(e), msg = e instanceof Error ? e.message : String(e); // 日志带网关一跳类别 (#2305); 原话像额度才记额度用完, 409 没网关仍是网关没送到
