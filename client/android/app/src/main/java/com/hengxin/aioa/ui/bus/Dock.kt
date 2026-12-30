@@ -71,7 +71,8 @@ internal fun HomeDock(
     Sheet(close, rise = islandOffset(island)) {
         CompositionLocalProvider(LocalLiuli provides true) {
             when (island) {
-                Island.Start -> NewSheet(quickItems(view.creatable().isNotEmpty(), view.manageHere(project) != null)) { q ->
+                // 首页不再给 "新建域" (#2426 域并入项目, 导航不画域); 域的管理留在项目设置里, 同 Web
+                Island.Start -> NewSheet(quickItems(view.creatable().isNotEmpty())) { q ->
                     close()
                     dialog(q.dialog)
                 }

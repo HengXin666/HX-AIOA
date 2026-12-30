@@ -113,7 +113,7 @@ fun AgentsStation(chat: ChatModel, onBack: () -> Unit) = StationFrame(TASKS_TITL
 
 /** 看板 (资源里推入): 现有总览的看板渲染, 进来时把当前看板切到这一个。 */
 @Composable
-fun BoardStation(chat: ChatModel, board: String, openGithub: () -> Unit, go: (com.hengxin.aioa.ui.Tab) -> Unit, onBack: () -> Unit) {
+fun BoardStation(chat: ChatModel, board: String, openGithub: () -> Unit, go: (com.hengxin.aioa.ui.Tab) -> Unit, openNeedMe: () -> Unit, onBack: () -> Unit) {
     LaunchedEffect(board) { if (chat.spaces.board != board) chat.spaces.board = board }
-    StationFrame(boardTitle(board, chat.spaces.spaces, com.hengxin.aioa.ui.rememberDriveOn()), onBack) { com.hengxin.aioa.ui.OverviewPage(chat, openGithub, go) }
+    StationFrame(boardTitle(board, chat.spaces.spaces, com.hengxin.aioa.ui.rememberDriveOn()), onBack) { com.hengxin.aioa.ui.OverviewPage(chat, openGithub, openNeedMe, go) }
 }

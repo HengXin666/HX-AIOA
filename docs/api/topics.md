@@ -37,6 +37,23 @@ type TopicEdit = { id: number; topic: number; by: string; name: string; at: numb
 - 群资料 `ChatMeta.repoInherit?: RepoRef` 与项目 `Project.repoInherit` (#845, 只读, PATCH 不收): 群 / 域 / 项目映射的 hxoa 工作区的 GitHub 远端 (`{ url, from: "hxoa", ws, level }`, 切点 `repo.inherit`, 映射建删与挪群时服务端重算并推帧)。生效仓库一律用协议 `chatRepo(meta)`: 本群 `repo` 优先, 否则 `repoInherit`。
 - 群流里每个议题只占一张议题卡: `kind: "event"`, `data.topic` 是整份 `Topic`, 去重键 `topic:<id>`; 改卡, 改状态都同 id 原地重发 (新 seq, 旧 seq 消失), 不新增消息; 两端群流把卡画在它最新的 seq 处 (#904 主流严格按时间, 不钉根 seq)。结议题时另发一条结论消息: `data.topic` 同样是议题 (带读时现算的条数与参与者, #1086), 去重键 `topic:<id>:end`, 引用议题卡。两者用协议 `topicMsgKind(ev)` 区分 (`card` / `end`)。已结的议题群流只画一张卡 (#1086, 切点 `ui.chat.topic.stream` 的 core, Web `topicStream` 与安卓 `Topics.arrange` 同一条): 卡在本地且状态不是进行中时, 结论消息不单出一行; 卡结单时已换到结单那一刻的 seq, 写结论, 参与者, 条数与 "看过程", 所以结单时刻仍在群流里看得到; 只看状态, 历史已结的同样只剩一张; 卡不在本地时结论消息照常画; 改回进行中后上次的结论消息照常画。结论消息仍是通知与给 Agent 的群流读里的那一条。
 
+### 1.1 子项与关卡 (#2426)
+
+议题是 "做到哪了" 的唯一真源, 两个可选字段 (类型 `protocol/src/v1/topic-tree.ts`; 旧端读不到就仍看卡上 "现在"):
+
+```ts
+type TopicChild = { id: string; title: string; state: TodoState; after?: string[]; who?: string; issue?: number }; // 开发类待办与看板行并到这里, 最多 200 项
+type TopicGate = { kind: "review"; state: "pending" | "approved" | "changes"; by?: string; at?: number };   // 评审件并到这里
+```
+
+- 写子项走切点 `topic.child.write` (`core:` 按 id 合并, `after` 只许指向本议题的子项且不成环, 违者 deny); 改关卡走 `topic.gate.set` (`core:` 只有主人能点头或要改, 只有待评审能走到点头 / 要改)。
+- 回合 (回合卡, 进度卡, 任务卡, 工作流运行) 挂议题走 `turn.attach`: 带了用带的, 没带挂本群 "未归类" 议题, 没有就新开。
+- 本期只登记切点与 `core:`; `hxaioa ctx board` 写入改写子项, 评审件流转迁到 `topic.gate.set`, 派活强制挂议题在后续 PR 接线。
+
+### 1.2 需要我 (#2426)
+
+`GET /api/v1/need-me` (仅主人): 回 `{ items: NeedMeItem[], total }`, `NeedMeItem = { id, kind: "gate" | "task" | "event" | "ask" | "mention", title, at, channel?, topic? }`, 经切点 `need_me.collect` (同 id 留最新, 去掉分诊藏起的, 按 关卡 → 任务 → 提问 → 事件 → @我 排)。分诊存账号设置 `needMeTriage` (`PATCH /api/v1/settings`, `{ [id]: { act: "done" | "later", at, until? } }`, 最多 300 项), 经 settings 帧推给各端; `done` 藏到这条有新动静, `later` 藏到 `until`。类型 `protocol/src/v1/need-me.ts`。
+
 ## 2. 可见性与权限
 
 - 看得到群就看得到本群全部议题 (群成员, 经项目 / 域看得到本群的人, 主人), 不设议题级成员与访客。看不到群: 人 403, 外接令牌 403 (列表) / 404 (单个议题, 不区分不存在)。

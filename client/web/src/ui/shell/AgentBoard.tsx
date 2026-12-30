@@ -149,7 +149,7 @@ function FoldGroup({ board, g, done, menu }: { board: AgentBoard; g: AgentBoardG
   );
 }
 
-/** 按 工作中 / 异常 / 待命 / 空闲 分段列出; 侧栏弹层与 Agent 看板整页共用。 */
+/** 按 工作中 / 异常 / 待命 / 空闲 分段列出; 侧栏弹层与 任务看板整页共用。 */
 export function AgentBoardList({ board, done, menu }: { board: AgentBoard; done?: () => void; menu: BoardMenu }) {
   useChats();
   useTopics();
@@ -183,7 +183,7 @@ function useGrantsWhen(on: boolean): void {
   }, [on, grants]);
 }
 
-/** Agent 看板整页上的 "群里的 Agent" (#1490): 经网关桥接与读写模式的 Agent 也在这里, 不再空白。 */
+/** 任务看板整页上的 "群里的 Agent" (#1490): 经网关桥接与读写模式的 Agent 也在这里, 不再空白。 */
 export function AgentBoardBlock() {
   const board = useAgentBoard();
   const menu = useBoardMenu(() => undefined);

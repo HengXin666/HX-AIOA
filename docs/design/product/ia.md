@@ -2,6 +2,18 @@
 
 > 上游是 [positioning.md](positioning.md): 统一消息总线是唯一亮点, 收件箱是核心入口, Agent 是会话参与者, 插件分 看 / 输出 / 自动化 三类, 只有一套深灰科技配色。本文先盘点现有导航, 再给目标架构, 页面去留, 关键流程与协议缺口。视觉参考应用待定 (见 §7 D5)。
 
+## 0. 概念收敛 (#2426)
+
+一件事 "做到哪了" 只看一处, 同名概念只留一个意思:
+
+- **三层**: **项目** (一组群和它们的议题) → **议题** (群下一级线程, 唯一回答进度的地方: 子项 `children[]`, 关卡 `gate`, 交付证据) → **回合** (Agent 一次干活; 回合卡, 进度卡, 任务卡, 工作流运行都算回合, 要挂议题)。协议 `protocol/src/v1/topic-tree.ts` `converge.ts`。
+- **域**: 并入项目 (迁成项目或项目内标签, 由主人在 #2426 选), 迁移前只出只读清单 `GET /api/v1/converge/inventory`; 导航不再画域。
+- **工作区**: 只指权限与成员边界 (`Workspace`)。hxoa 管的电脑上的代码目录叫 **代码位置** (协议别名 `HxoaCodeSite`, 存储键不变)。
+- **看板**: 只指 **任务看板** (议题与子项的看板视图, 原 "Agent 看板" #2215 与看板行 #1062)。总览的 日常 / 服务器 / 网盘 是 "总览" 的分页; 插件空间叫 "插件页面"。
+- **需要我**: 每端只有一个入口 (Web 侧栏顶部, 安卓底栏铃铛), 其他地方只给计数并跳过去; 列表由服务端 `GET /api/v1/need-me` (切点 `need_me.collect`) 合并, 分诊存账号设置 `needMeTriage`, 两端同一份 (G5)。
+
+下文 §1 是收敛前的盘点, 保留作对照。
+
 文中安卓路径省略前缀 `client/android/app/src/main/java/com/hengxin/aioa/`, 记作 `aioa/...`; Web 路径省略 `client/web/src/`, 记作 `web/...`。
 
 ## 1. 现状盘点
@@ -12,10 +24,10 @@
 
 | Tab | 名字 | 页面 | 内容 |
 | --- | --- | --- | --- |
-| `OVERVIEW` | 总览 | `aioa/ui/OverviewPage.kt` | 按 `chat.spaces.board` 切看板: `#daily` 日常 (`OverviewV2.kt`: 概况, 今日脉搏, 需要我, Agent, 重点待办, 正在发生, 资源, 值得一看, 插件卡片), `#servers` 服务器, `#drive` 网盘 (`ui/drive/DrivePage.kt`), 插件空间 (`SpacesSection.kt`; 待办空间整页 `ui/todo/TodoBoardSlot.kt` (待办插件的插件界面, #1309); 云 Agent 空间整页 `ui/cloudagent/CloudAgentBoard.kt`) |
+| `OVERVIEW` | 总览 | `aioa/ui/OverviewPage.kt` | 按 `chat.spaces.board` 切看板: `#daily` 日常 (`OverviewV2.kt`: 概况, 今日脉搏, 需要我入口行 (#2426 起跳底栏铃铛), Agent, 重点待办, 正在发生, 资源, 值得一看, 插件卡片), `#servers` 服务器, `#drive` 网盘 (`ui/drive/DrivePage.kt`), 插件空间 (`SpacesSection.kt`; 待办空间整页 `ui/todo/TodoBoardSlot.kt` (待办插件的插件界面, #1309); 云 Agent 空间整页 `ui/cloudagent/CloudAgentBoard.kt`) |
 | `CHAT` | 消息 | `aioa/ui/ChatScreen.kt` | 会话列表 `ChatGroupList.kt` (置顶折叠, 域一行 `ChatDomain.kt`, 标签筛选), 收藏 `FavoritesPage.kt`, 会话 `ChatThread.kt`, 群设置 `GroupSettingsPage.kt`; 邮件群与推送群用专属展示 (`ui/chat/Mail*.kt`, `ui/feed/`) |
 | `AGENT` | Agent | `aioa/ui/AgentPage.kt` | agent harness: 接入电脑上的交互式 CLI (Codex, Claude Code 这类) 的任务卡, 等待确认 / 运行中 / 已结束, 卡上批准 / 拒绝; 顶部一排接入的 Agent (在线 / 离线) |
-| `RESOURCES` | 资源 | `aioa/ui/MetricsPage.kt` | CF 额度卡, 主机行与详情, 终端标签 (`ui/term/`), Docker 页 (`ui/docker/`), hxoa 工作区 (`ui/hxoa/`); GitHub 与网盘从侧栏 "资源" 子项进 |
+| `RESOURCES` | 资源 | `aioa/ui/MetricsPage.kt` | CF 额度卡, 主机行与详情, 终端标签 (`ui/term/`), Docker 页 (`ui/docker/`), hxoa 代码位置 (`ui/hxoa/`, #2426 前叫 "hxoa 工作区"); GitHub 与网盘从侧栏 "资源" 子项进 |
 | `ME` | 我的 | `aioa/ui/settings/MeHost.kt`, `MeRoot.kt` | 账号, 通知, 外观 (壁纸与样式), 数据源, 接入, 插件, 共享, 工作台与组件, 存储, 服务器, 代理, 网站登录 (内置浏览器, `aioa/browser/`), 调试模式, 成员, CF 额度, 系统发送者, 系统, 更新, 关于 |
 
 不属于任何 Tab 的叠层: GitHub 页 (`GithubPage.kt`, `GithubRepoPage.kt`, 叠在当前栏上), 全局搜索 (`HomeSearch.kt`), 消息横幅 (`MessageBanner.kt`), 共享面板 (`ui/share/`), 总览条目详情 (`EventSheet.kt`), 周报 (`ui/report/`, 从总览打开), 内置浏览器 (`aioa/browser/`), 跳转分派 (`NavDispatch.kt`)。返回路径由 `TabNav.kt` 记录 (最多 8 层, 回不去就回总览)。
@@ -49,7 +61,7 @@
 | 插件 `plugins` | 插件空间 (运行时填入), 独立页面 `#/plugins/_page/<挂载>` (`web/ui/space/PluginRoute.tsx`) | 无 |
 | 我的 `me` | 账号, GitHub 绑定, 通知, 外观 (含浅色 / 深色, `web/ui/me/Look.tsx`), 数据源与接入, 插件, 共享, 存储, 外接令牌, 成员与邀请, 提示词, 快捷键, 关于 (`web/ui/me/index.tsx`); 只放账号与整个应用的设置, 项目设置与工作区设置从侧栏项目树的 ⋯ / 右键打开 (侧栏收起时从切换器), 画在消息栏详情区 (#393) | 无 |
 
-手机宽度的 Web 直接换成下载页 (`web/ui/AppGate.tsx`), 所以 Web 只需要电脑布局。问题与安卓相同: 六个平级栏, "需要我" 在总览和 Agent 各算一份红点。
+手机宽度的 Web 直接换成下载页 (`web/ui/AppGate.tsx`), 所以 Web 只需要电脑布局。问题与安卓相同: 六个平级栏, "需要我" 在总览和 Agent 各算一份红点 (#2426 已收成侧栏顶部一处, 总览与任务看板只给计数并打开它)。
 
 ### 1.3 现有规范文档
 
@@ -274,7 +286,7 @@
 | G2 | 没有 "替代" | 只有撤回 / 删除墓碑 (同 id 换新 seq) | 消息加 `supersedes: [seq]`, 被替代的下发标记 (复用 "同 id 新 seq" 机制写 `replacedBy`); 不做编辑 | 4.4 重组 |
 | G3 | 没有上下文操作请求 | 只有合并转发 `bundle` (最多 100 条) 与 `via` 读取 | 一个 "上下文操作" 请求: `{ op: summarize / condense / restructure / delegate, channel, seqs 或 from..to, agent }`, 投递给指定 Agent (可走 `act` 或 `next` 的新字段); 结果消息带 `refs` 与 `op` | 4.4 |
 | G4 | 浓缩后原消息折叠 | 事件组 `groupKey` / `root` 只用于提醒 | 结果消息声明 `folds: [seq]`, 客户端据此折叠; 或复用 `groupKey` 加 "已浓缩" 状态 | 4.4 |
-| G5 | 分诊状态不跨设备 | "需要我" 已看 / 已处理多在客户端 (Web `seen`, 安卓 `SeenStore.kt`); 服务端只有 `resolved` | 每人每条的分诊状态 `{ done, snoozeUntil }`, 存服务端并推帧同步; `overview` 帧按此过滤 | 4.1 |
+| G5 | 分诊状态不跨设备 | "需要我" 已看 / 已处理多在客户端 (Web `seen`, 安卓 `SeenStore.kt`); 服务端只有 `resolved` | 每人每条的分诊状态 `{ done, snoozeUntil }`, 存服务端并推帧同步; `overview` 帧按此过滤 (#2426 已落: 账号设置 `needMeTriage`, `{ act: done / later, at, until? }`, 经 settings 帧同步) | 4.1 |
 | G6 | 线程 | 只有 `reply` 快照, 没有线程根与线程列表 (`root` 是事件组根因, 不是线程) | 提议改为 "议题" (群下一级, Agent 上下文按议题给, 待拍板, 见 [topic.md](topic.md) #829); 原定: 暂不做, 靠引用 + G1 的 `cause` 链 + 上下文操作; AI 对 AI 链路多到会话难读时, 再加 `thread` (根 seq), 会话内按线程折叠, 接口按线程取 | 4.2, 4.3 |
 | G7 | 群里 Agent 的执行状态 | `typing` 与 `presence.listening`; `agent_active` 只推主人; 步骤只有 `task` 快照有 | `presence` 加 `working: [{ id, name, step?, until }]`, 群里的 Agent 可上报 "第 n 步: ..." | 4.2 |
 | G8 | Agent 已读 | Agent 处理游标 `handled` 只在服务端 | `done` / `covers` 推进游标时推帧 `{ t: "agent_read", channel, keyId, handled }` 给群成员, 会话显示 "Agent 已看到"; 人与人的已读见 D4 | 4.2 |

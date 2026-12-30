@@ -267,7 +267,7 @@ export function useInbox(): Mail[] {
 }
 
 /** 工作台第一行: 收件箱 (角标 = 提醒数), 点开右侧弹层, 每行可单独标为已读。 */
-/** 工作台第二项 (#17938): Agent 看板整页入口, 一眼看得到, 不再藏在总览与铃铛里。 */
+/** 工作台第二项 (#17938): 任务看板整页入口, 一眼看得到, 不再藏在总览与铃铛里。 */
 export function BotBoardItem({ active }: { active: boolean }) {
   return (
     <SidebarMenuItem>
