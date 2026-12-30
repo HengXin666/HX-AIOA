@@ -31,6 +31,7 @@ import { ago } from "./format.mjs";
 import { ApiError, call, enc, longPollTimeout } from "./http.mjs";
 import { CTX_FULL_CHARS, PATH_CTX_FILES, PATH_CTX_FILE_COMMIT, TOPIC_FIELD_TEXT, TOPIC_STATUS_TEXT } from "./proto.mjs";
 import { autoSelfcheck, workspaces } from "./workspaces.mjs";
+import { TRACK_USAGE, trackPatch } from "./ctx-topic-track.mjs";
 import { PATH_CTX_RELAY, profileRelay } from "./relay.mjs";
 
 const FORMAT_TEXT = "text";
@@ -105,6 +106,7 @@ ${LEGACY_USAGE}\n${IDLE_USAGE}
   hxaioa ctx topic <id> [--before seq] [--limit n]   议题卡 + 议题里最近 30 条, 末尾列关联待办
   hxaioa ctx topic <id> [--set-now 文字|-] [--set-story 文字|-] [--set-goal 文字|-] [--set-tag 分类|-] [--link url] [--close 结论]   改卡, 写 - 清掉该项
   hxaioa ctx topic <id> --edits | --revert <记录 id>   改卡记录 / 回退一项
+${TRACK_USAGE}
   调度网关 Agent (令牌要有 dispatch 权限, 只能调颁发人自己网关里的):
   hxaioa ctx pool [--json]             人员池一处看清 (#1251): 在干活 (议题, 在做什么), 可复用 (已接入空闲, 派活直接改议题不接新人), 未接入可派, 额度用完或卡住; 每行 名字 | 议题 | 状态 | 额度, 末行下一个派活会选谁
   hxaioa ctx swap [--apply] [--json]   换人 (#998): 超时未回复或额度 / 投递异常的桥接 Agent 经切点 agent.dispatch.fail 选接手人, 给出收回原令牌与改派命令; --apply 收回原令牌
@@ -252,8 +254,8 @@ function linkOf(url) {
 }
 
 /** 改卡参数 -> TopicPatch; --link 要先读现有关联再追加 (PATCH 的 links 是整份替换)。 */
-async function topicPatch(p, v, path) {
-  const patch = {};
+async function topicPatch(p, v, path, rest = []) {
+  const patch = await trackPatch(v, rest, async () => (await get(p, { ...v, json: true }, path, { limit: 1 })).body.topic);
   for (const [flag, field] of [["set-now", "now"], ["set-story", "story"], ["set-goal", "goal"]]) if (v[flag] !== undefined) patch[field] = stdinOr(v[flag]);
   if (v["set-tag"] !== undefined) patch.tag = v["set-tag"] === "-" ? null : v["set-tag"];
   if (v.link !== undefined) {
@@ -310,7 +312,7 @@ async function topic(p, v, [raw, ...rest]) {
     if (v.json) return json(r);
     return out(r.edits?.length ? r.edits.map(editRow).join("\n") : `议题 #${id} 还没有改卡记录`);
   }
-  const patch = await topicPatch(p, v, path);
+  const patch = await topicPatch(p, v, path, rest);
   if (!Object.keys(patch).length && v.close === undefined) {
     const r = await get(p, v, path, { before: num(v.before), limit: num(v.limit) });
     show(r, v);

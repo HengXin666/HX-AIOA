@@ -108,4 +108,27 @@ class TopicModelTest {
         assertEquals("已结", Topics.valueText(TopicField.Status, "done"))
         assertEquals("5 条已收进议题, 展开", Topics.foldText(5, false))
     }
+
+    // #2423 结构化字段: 解码与证据链照协议 topicChain (server/test/topic-track-2423.test.ts 同一组例子)
+    @Test fun 结构化字段与证据链() {
+        val now = 1_800_000_000_000L
+        val o = JSONObject("""{"id":9,"room":"g","title":"导出账单","status":"open","card":{"goal":"x","now":"【待评审】"},"state":"doing",
+            "owner":{"id":"ctx:a","name":"甲","lease":${now - 12 * 60_000}},
+            "acceptance":[{"id":"a","text":"验收a","passes":"yes"},{"id":"b","text":"验收b","passes":"unknown"},{"id":"c","text":"验收c","passes":"no"}]}""")
+        val t = Topics.parse(o)!!
+        assertEquals(TopicState.Doing, t.track.state, "\"现在\" 写【待评审】不影响 state")
+        assertEquals(
+            listOf("原话" to "没挂原话", "验收" to "验收 1/3 通过", "负责人" to "负责人租约已过期 12 分钟", "交付" to "无 PR", "实测" to "未实测"),
+            TopicTrack.chain(t.track, now).map { it.label to it.text },
+        )
+        assertTrue(TopicTrack.chain(t.track, now).none { it.ok })
+        val full = TopicTrackData(
+            owner = TopicOwner("ctx:a", "甲", 0), acceptance = listOf(TopicAccept("a", "x", "yes")), source = listOf(TopicSource("g", 3, "做个导出", "u")),
+            delivery = listOf(TopicDelivery("pr", "#7", "merged", 1), TopicDelivery("test", "线上", "passed", 2)),
+        )
+        assertTrue(TopicTrack.chain(full, now).all { it.ok })
+        assertEquals("PR 1", TopicTrack.chain(full, now)[3].text)
+        assertEquals("等主人", Topics.valueText(TopicField.State, "wait_owner"))
+        assertNull(Topics.parse(JSONObject("""{"id":1,"status":"open","card":{"goal":"x"}}"""))!!.track.state, "老议题没有 state")
+    }
 }

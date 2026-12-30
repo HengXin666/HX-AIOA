@@ -20,6 +20,14 @@ type Topic = {
   people?: { id: string; name: string; agent?: boolean }[]; // 参与者, 读时现算, 见下
   peopleMore?: number;   // 超过 12 个时没列出的参与者个数
   mine?: true;           // 只在外接令牌读时给: 议题里有消息 @ 了这个令牌 (派给你)
+  // 结构化字段 (#2423, 协议 protocol/src/v1/topic-fields.ts TopicTrack), 都可选; 老议题没有时两端显示 "未填"
+  state?: "doing" | "wait_owner" | "wait_external" | "verify" | "closed"; // 在做 / 等主人 / 等外部 / 待验收 / 已结; 与 status 并存
+  owner?: { id: string; name: string; lease: number; parent?: string; at?: number }; // 负责人租约: lease 到期时刻 (0 没设), at 指派或续租时刻, parent 过期后交回给谁
+  acceptance?: { id: string; text: string; passes: "yes" | "no" | "unknown"; by?: string; at?: number; evidence?: string }[];
+  delivery?: { kind: "pr" | "commit" | "deploy" | "test"; url?: string; ref: string; state: string; at: number }[]; // state 原样字眼, 系统只认 merged (PR 合入) 与 failed (实测没过)
+  source?: { room: string; seq: number; quote: string; by: string }[]; // 原话: 群 + 消息号 + 节选 (最多 200 字)
+  lastProgressAt?: number; // 最近一次真进展, 只由服务端写 (见下)
+  budget?: { turns?: number; tokens?: number; until?: number; used?: { turns: number; tokens: number } }; // 只记录与展示, 不拦
 };
 type TopicEdit = { id: number; topic: number; by: string; name: string; at: number; field: TopicField; before: TopicValue; after: TopicValue; reverted?: number };
 ```
@@ -32,6 +40,8 @@ type TopicEdit = { id: number; topic: number; by: string; name: string; at: numb
 - 关联 `links` 最多 `TOPIC_LINKS_MAX` = 200 项 (#1558, 原 20), 按 `url` 去重, 超了 400; Web, 安卓, CLI 都不设本地上限, 以协议为准。关联的改卡记录只记增删项 (`before` 是去掉的, `after` 是新增的), 回退按增删反向套 (去掉那行新增的, 补回那行去掉的); #1558 前的整份前后列表记录在没再改过时回退结果相同。
 - 改卡记录存法 (#1583): 并进议题行的 `edits` 列, 一次改卡 (含回退, 结议题) 只写议题这一行 (状态真变了才动 `topic_room` 索引); 记录 `id` 在议题内递增, 不再全局唯一, 回退与查询都按 (议题, id); 本段超过 256 KB 整段移进 `topic_log` 一行; 老库逐条的 `topic_edit` 行只读, 新 id 接在其后。
 - 群流里的议题卡 (#1622): 改卡与撤回改卡不再删插卡那条消息, 卡留在开议题的位置; 卡的当前内容记在议题行 `card` 列 (与议题, 改卡记录同一条 UPDATE), 读时盖上, 在线的端收同 id 同 seq 的实时帧, 重连补发带上; 结议题照旧换到结单那一刻的 seq。
+- 结构化字段 (#2423): 存在议题行的 JSON 正文里, 不加列, 老行读出来没有就是没有。改卡 `TopicPatch` 可带 `state` `owner` `acceptance` `delivery` `source` `budget` (校验 `parseTrackPatch`: 验收最多 50 条, 交付与原话各最多 100 项, 文本 2000 字, 节选 200 字; 数组整份替换并按 id / kind+ref / room+seq 去重; `owner` `budget` 给 `null` 清掉) 和 `heartbeat: true` (负责人续租, 按上次指派的时长往后推; 没负责人 400)。每个真变了的字段照旧记一行 `TopicEdit`, 可回退, 回退也过同一道闸。闸 (服务端 `server/src/topic/track.ts`): 一条验收的 `passes` 变了要过切点 `topic.acceptance.judge` (core 只认评审, CI, 服务端与主人, 外接令牌与群成员只能写 `evidence`, 否则 403); `state` 改成 `closed` 要过 `topic.state.transition` (全部验收 `yes` 且写的人是验收路径, 否则 403 "验收 1/3 通过, 全部通过才能进已结")。写的人 (`TopicWriter`) 沿用 L1 (#2422) `task.done.guard` 的 `TaskWriterKind` (agent / review / ci / server / owner) 加 `member`: 人用接口主人记 owner, 其他人记 member; 外接令牌记 agent。只读令牌改 @ 过它的议题时不能改 `status` 与 `state`。`lastProgressAt` 只在切点 `topic.progress.mark` 判真进展时盖上 (core: `state`, 验收结果, 交付变了才算; 发消息, 改 "现在" 不算), 不进改卡记录。`source` 只给 `room` 与 `seq` 时服务端从那条消息补节选与发送者。`state` 进 `wait_owner` 时经 `notice.emit` 给主人的需要我一条 (键议题 id), 离开时撤掉。"现在" 一栏保留为人话备注, 系统不再解析。
+- 证据链 (#2423, 切点 `ui.topic.card.chain`, core 协议 `topicChain`, 安卓 `TopicTrack.kt` `TopicTrack.chain` 同名实现): 议题卡顶部 原话 → 验收 → 负责人 → 交付 → 实测 五环, 缺环标红并写缺什么 ("没挂原话", "验收 1/3 通过", "负责人租约已过期 12 分钟", "无 PR", "未实测"); 文本卡 (`renderTopicCard`) 在 "现在" 下面逐行写有的字段。
 - 删群时本群议题与改卡记录一并删掉; 清空聊天记录 (`before`) 删掉清空点之前开的议题 (议题 id < `before`) 与它们的改卡记录。
 - 群资料 `ChatMeta.repo?: string`: 群关联的 Git 项目 (http(s) 链接), 群主与管理员经 `PATCH /api/v1/chats/{channel}` 改, `null` 或空串去掉。群里所有议题共用, 触发包头部带上。
 - 群资料 `ChatMeta.repoInherit?: RepoRef` 与项目 `Project.repoInherit` (#845, 只读, PATCH 不收): 群 / 域 / 项目映射的 hxoa 工作区的 GitHub 远端 (`{ url, from: "hxoa", ws, level }`, 切点 `repo.inherit`, 映射建删与挪群时服务端重算并推帧)。生效仓库一律用协议 `chatRepo(meta)`: 本群 `repo` 优先, 否则 `repoInherit`。
@@ -53,7 +63,7 @@ type TopicEdit = { id: number; topic: number; by: string; name: string; at: numb
 | GET | `/api/v1/chats/{channel}/topics[?all=1]` | `TopicList { topics, hidden }`: 进行中在前按最近动静从新到旧 (切点 `topic.list.order`); 默认不列已结与放弃, `hidden` 是没列的个数 |
 | POST | `/api/v1/chats/{channel}/topics` | 开议题, 正文 `TopicCreate { title, goal?, links?, anchor?, quote?, seqs? }`; 给了 `anchor` / `quote` / `seqs` 任一就从群流收消息 (切点 `topic.anchor.collect`), 回 `TopicSaved { topic }` |
 | GET | `/api/v1/chats/{channel}/topics/{id}[?before=<seq>&limit=N]` | 议题 + 议题里 `before` 之前最近 `limit` 条 (默认 30, 最多 200), `{ topic, messages: Envelope[], head }` |
-| PATCH | `/api/v1/chats/{channel}/topics/{id}` | 改卡 `TopicPatch { title?, goal?, now?, story?, conclusion?, refs?, links?, status? }` (`status` 只能 `open` 重开或 `dropped` 放弃); 每个真变了的字段记一行 `TopicEdit`, 回 `{ topic, edits }` |
+| PATCH | `/api/v1/chats/{channel}/topics/{id}` | 改卡 `TopicPatch { title?, goal?, now?, story?, conclusion?, refs?, links?, status?, state?, owner?, acceptance?, delivery?, source?, budget?, heartbeat? }` (`status` 只能 `open` 重开或 `dropped` 放弃; 结构化字段见第 1 节, 闸不过 403 带原因); 每个真变了的字段记一行 `TopicEdit`, 回 `{ topic, edits }` |
 | POST | `/api/v1/chats/{channel}/topics/{id}/close` | 结议题 `TopicClose { conclusion, status?: "done" \| "dropped" }`: 状态与结论进卡并留痕, 结论消息发回群流 (切点 `topic.conclusion.card`), 回 `{ topic, edits, conclusion: <结论消息 seq> }`; 不是进行中 409 |
 | GET | `/api/v1/chats/{channel}/topics/{id}/edits` | `TopicEdits { edits }`, 按先后 |
 | POST | `/api/v1/chats/{channel}/topics/{id}/edits/{edit}/revert` | 把那一项改回 `before`, 另记一行 (`reverted` 指向它) |
@@ -69,7 +79,7 @@ type TopicEdit = { id: number; topic: number; by: string; name: string; at: numb
 | GET | `/api/v1/ctx/topics?room=<群>[&all=1]` | 同上; text 每行 `#id [状态] 标题  N 条  最近 <ISO 时间>`, 末行 `已结 N 个, 加 all=1 列出` |
 | POST | `/api/v1/ctx/topics` | 正文同上, 多一个必填 `room` |
 | GET | `/api/v1/ctx/topics/{id}[?before=&limit=]` | text: 议题卡 (`renderTopicCard`) 在前, 消息同 `ctx read`; json: `CtxPage` 加 `topic` |
-| PATCH | `/api/v1/ctx/topics/{id}` | 改卡 |
+| PATCH | `/api/v1/ctx/topics/{id}` | 改卡, 正文同上; 外接令牌记 agent, 不能改验收结果也不能进 `closed` (#2423) |
 | POST | `/api/v1/ctx/topics/{id}/close` | 结议题 |
 | GET | `/api/v1/ctx/topics/{id}/edits` | 改卡记录 |
 | POST | `/api/v1/ctx/topics/{id}/edits/{edit}/revert` | 回退 |
@@ -88,7 +98,7 @@ type TopicEdit = { id: number; topic: number; by: string; name: string; at: numb
 - 触发在群流: `context` 仍是群流前 30 条, 议题里的消息不算群流。
 - 群有生效仓库 (`chatRepo`: 本群 `repo` > 映射继承的 `repoInherit`) 时两种都带 `repo`。
 - text 格式: 首行 `cursor=<seq> topic=<id>`, 接着 `repo=<链接>` 与 `## 议题 #id [状态] 标题` 卡, 前文段名为 `## 议题前文`。
-- 桥接 Agent (不走 listen, #862, #875): 议题里 @ 它时, 转发正文 (提示词 `agent-mention-forward` 的 `topic`) 只多一行事实 `(这句话在议题 #N「标题」里)` (协议 `topicForwardLine`), 不带议题卡, 仓库与用法; 群流里 @ 不带。议题怎么用 (`hxaioa ctx topic <id>` 读卡, `--set-now / --link / --set-story` 更新, 回帖 `--topic`) 只在初始化提示 `agent-init` 里说一次 (已初始化的会话经 `AGENT_INIT_VERSION` 2 补增量 `agent-init-delta`), 核心 skill `references/ctx.md` 也写。桥接转发只传信息, 见根 `AGENTS.md` 4.9。
+- 桥接 Agent (不走 listen, #862, #875): 议题里 @ 它时, 转发正文 (提示词 `agent-mention-forward` 的 `topic`) 只多一行事实 `(这句话在议题 #N「标题」里)` (协议 `topicForwardLine`), 不带议题卡, 仓库与用法; 群流里 @ 不带。议题怎么用 (`hxaioa ctx topic <id>` 读卡, `--set-now / --link / --set-story` 更新, #2423 起 `--state --owner --accept --deliver --source --heartbeat` 写结构化字段, 回帖 `--topic`) 只在初始化提示 `agent-init` 里说一次 (已初始化的会话经 `AGENT_INIT_VERSION` 2 补增量 `agent-init-delta`), 核心 skill `references/ctx.md` 也写。桥接转发只传信息, 见根 `AGENTS.md` 4.9。
 - 结议题时议题里的 Agent (#881, 切点 `agent.topic.release`): 结 / 放弃议题的确认框列出接在这个议题的 Agent (只列我接入的, 群主看全部), 每个选 "回到群里" (默认) 或 "一起删除"; 结完逐个调 `POST /api/v1/ctx-grants/{id}/release {"action": "room" | "revoke"}` (协议 `PATH_CTX_GRANT_RELEASE`)。回到群里: 同一令牌 (同一 `ctx:<id>`, 网关账号, 坑位), `scope` 去掉 `topic` 成群级 (能读群流与本群议题, 权限位不变), 记 `released {by, at, topic}`, 清掉 `target.projectId` 与每群对话; 不在后台发任何东西, 下一次群里 @ 它时在同一网关账号下新开对话, 转发多一行 `(你现在接在群「X」(群 id N) 里, 之前所在的议题 #T 已结束; 群里 @ 你时接活)` (提示词 `agent-mention-forward` 的 `scene`, 只在新开对话那次)。一起删除走吊销 (原因 `topic`)。两种都在议题里发一条系统消息。议题还在进行中 409, 不是议题范围 409, 不是接入人也不是群主 403。群资料里 Agent 管理弹层 (接入人) 对接在议题里的也给这两个操作。连带删除: 删群或清空删掉议题后, 范围指着已不在的议题的令牌一并吊销 (`dropTopicGrants`)。
 
 ## 5. 增量推送
@@ -106,4 +116,10 @@ type TopicEdit = { id: number; topic: number; by: string; name: string; at: numb
 | `topic.conclusion.card` | (议题, 结论, 谁) → (标题, 正文, refs) | 协议 `topicConclusion` |
 | `topic.list.order` | (群, 看的人, all, 议题们) → 议题们 | 协议 `topicOrder` |
 | `agent.topic.write` | (令牌, 群, 操作, 议题?, 改动?, mine) → allow | 协议 `ctxTopicWriteCore` (#862) |
+| `topic.state.transition` | (议题, 原 state, 新 state, 谁, writer, 验收) → (allow, why?) | 协议 `stateTransitionCore`: 进 `closed` 要验收全过且是验收路径 (#2423) |
+| `topic.acceptance.judge` | (议题, 一条验收, 原来的, 谁, writer) → (allow, why?) | 协议 `acceptanceJudgeCore`: passes 只认评审 / CI / 服务端 / 主人 |
+| `topic.progress.mark` | (改前, 改后, 谁) → progress | 协议 `progressMarkCore`: state, 验收结果, 交付变了才算 |
+| `topic.owner.lease` | (议题, now) → (expired, over, to?, apply) | 协议 `leaseCheck`, 影子模式 apply 恒 false, 只进对账送达簿 `shadow` |
+| `topic.wait.of` | 议题 → 等主人类别 (review \| external \| null) | 协议 `topicWaitCore`: 读 `state`, 对账, 自动换人共用 |
+| `ui.topic.card.chain` | (议题, now) → 证据链各环 | 协议 `topicChain`, Web `TopicChain.tsx` 与安卓 `TopicChainViews.kt` 照它画 |
 | `agent.topic.release` | (令牌, 谁, 议题, revoke \| room, issuer, owner) → (allow, reason?) | 协议 `topicReleaseCore`: 只有接入人与群主 (#881) |

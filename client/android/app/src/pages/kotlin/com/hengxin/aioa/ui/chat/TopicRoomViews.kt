@@ -79,6 +79,8 @@ fun TopicPanelView(
                 if (!open) Text("${if (t.open) "现在" else "结论"}: ${Topics.line(t)}", c.textSecondary, 13)
                 else {
                     PanelTag(t, canEdit) { onSave(TopicField.Tag, it) }
+                    PanelRow("状态") { TopicStateChips(t, canEdit, onSave) }
+                    PanelRow("证据链") { TopicChainView(t, now, onRef) { u -> onLink(TopicLink(Topics.KIND_URL, u)) } }
                     PanelEdit("目标", t.card.goal, canEdit, false) { onSave(TopicField.Goal, it) }
                     PanelEdit("现在", t.card.now.orEmpty(), canEdit && t.open, true) { onSave(TopicField.Now, it) }
                     PanelEdit("来龙去脉", t.card.story.orEmpty(), canEdit, true) { onSave(TopicField.Story, it) }

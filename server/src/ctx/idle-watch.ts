@@ -1,10 +1,11 @@
-import { bridgeJoinLate, CTX_MENTION_PREFIX, DISPATCH_FAIL_LABEL, IDLE_AFTER_MS, IDLE_ALL_TEXT, IDLE_DORMANT_MS, IDLE_FAIL_RECENT_MS, IDLE_REPEAT_MS, IDLE_SOURCE, IDLE_WAIT_LABEL, ctxHearsMention, ctxMention, ctxMentionAllows, idleWaitHead, type BoardItem, type CtxAgentBridge, type CtxGrant, type CtxIdleItem, type CtxIdleScan, type CtxIdleStale, type CtxIdleWait, type DispatchFailRow, type TopicLink } from "@hx-aioa/protocol";
+import { bridgeJoinLate, CTX_MENTION_PREFIX, DISPATCH_FAIL_LABEL, IDLE_AFTER_MS, IDLE_ALL_TEXT, IDLE_DORMANT_MS, IDLE_FAIL_RECENT_MS, IDLE_REPEAT_MS, IDLE_SOURCE, IDLE_WAIT_LABEL, ctxHearsMention, ctxMention, ctxMentionAllows, idleWaitHead, leaseCheck, topicWaitCore, type BoardItem, type CtxAgentBridge, type CtxGrant, type CtxIdleItem, type CtxIdleScan, type CtxIdleStale, type CtxIdleWait, type DispatchFailRow, type TopicDelivery, type TopicLink, type TopicOwner, type TopicState } from "@hx-aioa/protocol";
 import type { Core } from "../core";
+import { topicWait } from "../topic/track";
 
 // 无人干活与假状态的判定 (#1783, 切点 ctx.idle.scan 的 core 用它): 只读事实, 不碰网关与库, 单测直接喂
-// now: 议题卡 "现在" (#27783, 认等主人评审 / 本人动作的明确标记)
-export type IdleTopic = { id: number; room: string; title: string; by: string; last: number; links: TopicLink[]; now?: string };
-export type IdleBoard = Pick<BoardItem, "id" | "title" | "state" | "who" | "updated" | "leadId">;
+// state / owner / delivery (#2423): 等主人只读 state, 要 @ 的负责人先看 owner (租约过期看 parent), 等主人时的链接取关联与交付; 不再解析 "现在"
+export type IdleTopic = { id: number; room: string; title: string; by: string; last: number; links: TopicLink[]; state?: TopicState; owner?: TopicOwner; delivery?: TopicDelivery[] };
+export type IdleBoard = Pick<BoardItem, "id" | "title" | "state" | "who" | "updated" | "leadId" | "topic">;
 // dispatchers: 群 -> 有调度权限的令牌 id; leadRoom: 看板派活方令牌 id -> 它所在的群; closed: 已关闭或已合入的 GitHub issue / PR (owner/repo#n, 小写)
 // leads (#1918): 真派活的人, 桥接最近一回合那条 @ 的发送者 (ctx:<令牌 id>), 键 "群#议题" 与 "群#" (群里所有议题合起来)
 export type IdlePoints = {
@@ -12,7 +13,8 @@ export type IdlePoints = {
   "ctx.idle.alert": { in: { uid: string; room: string; to: string[]; items: CtxIdleItem[]; text: string }; out: { sent: boolean; seq?: number } };
 };
 // stale (#28936): 失效的调度方 ctx:<令牌 id> -> 换成谁 / 为什么 (staleOf 给); 不在里面的照常 @
-export type IdleFacts = { now: number; topics: IdleTopic[]; bridges: CtxAgentBridge[]; fails: DispatchFailRow[]; board: IdleBoard[]; closed: ReadonlySet<string>; dispatchers: ReadonlyMap<string, string[]>; leadRoom: ReadonlyMap<string, string>; leads?: ReadonlyMap<string, string[]>; owner?: string; stale?: ReadonlyMap<string, CtxIdleStale> };
+// waitOf (#2423): 议题 id -> 等主人类别, 服务端经切点 topic.wait.of 给; 不给时按 topics 里的 state 判 (看板行所属议题不在其中的不算等)
+export type IdleFacts = { now: number; topics: IdleTopic[]; bridges: CtxAgentBridge[]; fails: DispatchFailRow[]; board: IdleBoard[]; closed: ReadonlySet<string>; dispatchers: ReadonlyMap<string, string[]>; leadRoom: ReadonlyMap<string, string>; leads?: ReadonlyMap<string, string[]>; owner?: string; stale?: ReadonlyMap<string, CtxIdleStale>; waitOf?: (topic: number) => CtxIdleWait | null };
 
 const GH_RE = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/(\d+)(?:[/?#].*)?$/i;
 const MINUTE = 60_000;
@@ -23,14 +25,7 @@ export const IDLE_SPARE_MAX = 5;
 const SPARE_KEY = ":可点名";
 const OWNER = "主人";
 const WAIT_LINKS = 3;
-// #27783 等主人的明确标记, 只认议题卡 "现在": 【...】 里写着待评审 / 等决策 / 待点头一类, 或写着等主人 (本人) / 外部动作;
-// 不带括号时认点名等主人的一句 "等 <主人名|主人> ...", 以及 (#28936) 不点名的 待评审 / 等看图点头 / 待验收 一类。【评审件·待出图】 这类还要干活的不算
-const REVIEW_WORD = "(?:评审|决策|点头|拍板|验收|审阅|过目|看图|review)";
-// "不用等评审" "无需评审" 一类是说不等, 不算
-const NOT = "(?<!不用|无需|无须|不必|不|别)";
-const BRACKET_RE = /【([^】]{1,40})】/g;
-const URL_RE = /https?:\/\/[^\s)\]】>，。]+/g;
-const esc = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const URL_RE = /^https?:\/\//;
 
 /** leads 的键: 群加议题, 不给议题是全群。 */
 export const leadKey = (room: string, topic?: number): string => `${room}#${topic ?? ""}`;
@@ -41,34 +36,14 @@ export function ghKey(url: string): string | null {
   return m ? `${m[1]!.toLowerCase()}#${m[2]}` : null;
 }
 
-/** 议题卡 "现在" 写明在等主人: review 评审 / 决策 / 点头, external 主人本人的外部动作; 没写明给 null (照常判)。 */
-export function idleWaitOf(now: string | undefined, owner = OWNER): CtxIdleWait | null {
-  if (!now?.trim()) return null;
-  const who = `(?:${[...new Set([owner, OWNER])].map(esc).join("|")})`;
-  // 待评审 / 等 Heng_Xin 点头 / 等主人本人拍板 都算评审 (主人名可夹在中间)
-  const review = new RegExp(`${NOT}(?:待|等)\\s*(?:${who}\\s*)?(?:本人\\s*)?${REVIEW_WORD}`, "i");
-  const ownerWait = new RegExp(`(?:等|待)\\s*${who}`);
-  for (const [, mark] of now.matchAll(BRACKET_RE)) {
-    if (review.test(mark!)) return "review";
-    if (ownerWait.test(mark!) || /本人|外部动作/.test(mark!)) return "external";
-  }
-  if (review.test(now)) return "review";
-  const plain = new RegExp(`(?:等|待)\\s*${who}\\s*(?:本人)?\\s*(\\S{0,8})`).exec(now);
-  if (!plain) return null;
-  return /^(?:评审|决策|点头|拍板|确认|定)/.test(plain[1] ?? "") ? "review" : "external";
-}
-
 /** 主人的显示名, 提醒里写 "等 <它> 评审"。 */
 export function ownerNameOf(core: Core): string {
   const u = core.users.get(core.users.ownerId());
   return u ? u.display || u.name : OWNER;
 }
 
-/** 议题 (进行中) 卡上写明在等主人就给类别; 自动换人与对账共用 (#27783: 点头前不占人)。 */
-export function topicWaitOf(core: Core, topic?: number, owner?: string): CtxIdleWait | null {
-  const t = topic ? core.chats.topics.get(topic) : undefined;
-  return t?.status === "open" && t.card.now ? idleWaitOf(t.card.now, owner ?? ownerNameOf(core)) : null;
-}
+/** 议题 (进行中) 的 state 是等主人就给类别 (切点 topic.wait.of); 自动换人与对账共用 (#27783: 点头前不占人)。 */
+export const topicWaitOf = (core: Core, topic?: number): CtxIdleWait | null => (topic ? topicWait(core, core.chats.topics.get(topic)) : null);
 
 type StaleGrant = Pick<CtxGrant, "id" | "uid" | "created" | "expires" | "used" | "joined" | "target" | "perms" | "triggers" | "mention">;
 
@@ -96,9 +71,13 @@ export function staleOf(grants: readonly StaleGrant[], ids: Iterable<string>, ow
   return out;
 }
 
-const waitLinks = (t: IdleTopic): string[] => {
-  const own = t.links.map((l) => l.url);
-  return [...new Set(own.length ? own : [...(t.now ?? "").matchAll(URL_RE)].map((m) => m[0]))].slice(0, WAIT_LINKS);
+const waitLinks = (t: IdleTopic): string[] => [...new Set([...t.links.map((l) => l.url), ...(t.delivery ?? []).flatMap((d) => (d.url && URL_RE.test(d.url) ? [d.url] : []))])].slice(0, WAIT_LINKS);
+
+/** 卡上的负责人 (#2423): 租约过期时看 parent (只读, 不改卡); 没有负责人给空。 */
+const ownerTo = (t: IdleTopic, now: number): string[] => {
+  if (!t.owner) return [];
+  const l = leaseCheck(t.owner, now);
+  return l.expired ? (l.to ? [l.to] : []) : [t.owner.id];
 };
 
 const ago = (now: number, at: number) => `${Math.max(1, Math.round((now - at) / MINUTE))} 分钟`;
@@ -141,12 +120,15 @@ export function idleJudge(f: IdleFacts): CtxIdleScan {
   };
   const roomDispatch = (room: string) => (f.dispatchers.get(room) ?? []).map(ctxMention);
   // 这个议题里最近真派活的人 > 议题开启人 (调度令牌) > 本群调度令牌 > 本群里派过活的人 (#1918 派活方多是桥接进来的云 Agent; #28936 最近派活的才是当前负责人, 排到开启人前)
-  const toOf = (room: string, by: string, topic: number): string[] => first(f.leads?.get(leadKey(room, topic)) ?? [], by.startsWith(CTX_MENTION_PREFIX) ? [by] : [], roomDispatch(room), f.leads?.get(leadKey(room)) ?? []);
+  // #2423 卡上写了负责人就 @ 它 (租约过期 @ parent); 没写负责人的老议题照旧按上面的顺序找
+  const toOf = (t: IdleTopic): string[] => first(ownerTo(t, f.now), f.leads?.get(leadKey(t.room, t.id)) ?? [], t.by.startsWith(CTX_MENTION_PREFIX) ? [t.by] : [], roomDispatch(t.room), f.leads?.get(leadKey(t.room)) ?? []);
+  const byId = new Map(f.topics.map((t) => [t.id, t]));
+  const waitOf = f.waitOf ?? ((id: number) => topicWaitCore(byId.has(id) ? { status: "open", state: byId.get(id)!.state } : null));
   for (const t of f.topics) {
-    const at = { room: t.room, topic: t.id, to: toOf(t.room, t.by, t.id) };
+    const at = { room: t.room, topic: t.id, to: toOf(t) };
     const head = `议题 #${t.id}「${t.title}」`;
-    // #27783 卡上写明等主人评审 / 本人动作: 单列, 不报停滞, 不列可点名, 不提示结单, 不 @ 人
-    const wait = idleWaitOf(t.now, owner);
+    // #27783 state 是等主人评审 / 本人动作 (#2423 只读字段): 单列, 不报停滞, 不列可点名, 不提示结单, 不 @ 人
+    const wait = waitOf(t.id);
     if (wait) {
       const links = waitLinks(t);
       items.push({ key: `wait:${t.id}:${wait}`, kind: "wait", room: t.room, topic: t.id, to: [], text: `${head} 等 ${owner} ${IDLE_WAIT_LABEL[wait]}: ${links.length ? links.join(" ") : `议题 #${t.id}`}` });
@@ -172,7 +154,7 @@ export function idleJudge(f: IdleFacts): CtxIdleScan {
   }
   for (const r of f.board) {
     const room = r.leadId ? f.leadRoom.get(r.leadId) : undefined;
-    if (r.state !== "doing" || !r.who || !room || idleWaitOf(r.title, owner)) continue;
+    if (r.state !== "doing" || !r.who || !room || (r.topic && waitOf(r.topic))) continue;
     const bs = f.bridges.filter((b) => b.name === r.who);
     if (!bs.length || bs.some((b) => b.state === "working")) continue;
     const last = Math.max(r.updated ?? 0, ...bs.map((b) => b.lastActive));

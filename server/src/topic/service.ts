@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, ctxScopeTopic, ctxSourceId, TOPIC_COLLECT_MAX, TOPIC_PEOPLE_MAX, defaultPriority, topicApply, topicCardKey, topicCardText, topicEndKey, topicRevert, type Envelope, type EventData, type SourceRef, type Topic, type TopicAnchor, type TopicCandidate, type TopicClose, type TopicCreate, type TopicEdit, type TopicList, type TopicPatch, type TopicPerson, type TopicSaved, type CtxGrant } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, ctxScopeTopic, ctxSourceId, TOPIC_COLLECT_MAX, TOPIC_PEOPLE_MAX, defaultPriority, topicApply, topicCardKey, topicCardText, topicEndKey, topicRevert, type Envelope, type EventData, type SourceRef, type Topic, type TopicAnchor, type TopicCandidate, type TopicClose, type TopicCreate, type TopicEdit, type TopicList, type TopicPatch, type TopicPerson, type TopicSaved, type TopicWriter, type CtxGrant } from "@hx-aioa/protocol";
 import { isBotSource } from "../bots";
 import { refOf } from "../chat";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_NOT_FOUND } from "../constants";
@@ -10,9 +10,12 @@ import { effectiveRepoUrl } from "../repo/points";
 import { stampPart } from "../context/service";
 import { filesPart } from "../space/service";
 import { collectAnchor, composeContext, conclusionCard, orderTopics, topicRows, topicSettled } from "./points";
+import { fillSources, markProgress, trackGate, waitNotice } from "./track";
 
 // 议题的读写 (#830, 设计 docs/design/product/topic.md): 人与外接令牌共用, 权限由两边的入口先判
-export type TopicWho = { by: string; name: string };
+// writer (#2423): 谁在写, 验收结果与进已结只认验收路径; 人的门给 owner / member, 外接令牌给 agent
+export type TopicWho = { by: string; name: string; writer?: TopicWriter };
+const trackWho = (who: TopicWho) => ({ by: who.by, writer: who.writer ?? "agent" });
 const SOURCE: SourceRef = { id: "system:topic", name: "议题", icon: "messages-square" };
 const OPEN: readonly Topic["status"][] = ["open"];
 const ERR_GONE = "议题不存在";
@@ -160,13 +163,29 @@ async function save(core: Core, was: Topic, r: { topic: Topic; edits: Omit<Topic
   return { topic: fresh(core, t), edits };
 }
 
-export const patchTopic = (core: Core, t: Topic, patch: TopicPatch, who: TopicWho, now = Date.now()) => save(core, t, topicApply(t, patch, who, now));
+/** 改卡: 结构化字段先过闸 (#2423), 改完算真进展才盖 lastProgressAt。 */
+export async function patchTopic(core: Core, t: Topic, patch: TopicPatch, who: TopicWho, now = Date.now()): Promise<TopicSaved> {
+  const source = await fillSources(core, patch.source);
+  const r = topicApply(t, trackGate(core, t, source ? { ...patch, source } : patch, trackWho(who), now), who, now);
+  return saveTracked(core, t, { ...r, topic: markProgress(core, t, r.topic, who.by, now) });
+}
 
+async function saveTracked(core: Core, t: Topic, r: { topic: Topic; edits: Omit<TopicEdit, "id">[] }, move = false): Promise<TopicSaved> {
+  const saved = await save(core, t, r, move);
+  await waitNotice(core, t, saved.topic);
+  return saved;
+}
+
+/** 回退也过同一道闸: 回退一行 state 或验收结果, 等于重新写一次。 */
 export async function revertEdit(core: Core, t: Topic, edit: number, who: TopicWho, now = Date.now()): Promise<TopicSaved> {
   const e = core.chats.topics.edit(t.id, edit);
   if (!e) throw new ApiFail(404, CODE_NOT_FOUND, ERR_EDIT);
-  return save(core, t, topicRevert(t, e, who, now));
+  const r = topicRevert(t, e, who, now);
+  trackGate(core, t, { [e.field]: valueAfter(r.topic, e.field) } as TopicPatch, trackWho(who), now);
+  return saveTracked(core, t, { ...r, topic: markProgress(core, t, r.topic, who.by, now) });
 }
+
+const valueAfter = (t: Topic, f: string): unknown => (f in t ? (t as Record<string, unknown>)[f] : f === "acceptance" || f === "delivery" || f === "source" ? [] : null);
 
 /** 结议题: 状态与结论进卡 (留痕), 结论消息作为新消息发回群流 (切点 topic.conclusion.card), 卡原地变成结论卡。 */
 export async function closeTopic(core: Core, t: Topic, req: TopicClose, who: TopicWho, now = Date.now()): Promise<TopicSaved> {
@@ -178,7 +197,7 @@ export async function closeTopic(core: Core, t: Topic, req: TopicClose, who: Top
   const card = await core.store.byDedupe(`${SOURCE.id}|${topicCardKey(t.id)}`);
   const draft = { id: "", seq: 0, ts: now, kind: "event", source: SOURCE, channel: t.room, priority: defaultPriority("event", data), data, dedupeKey: topicEndKey(t.id), ...(card ? { reply: refOf(card) } : {}) } as Envelope;
   const end = await core.pipeline.ingest(draft, null);
-  const saved = await save(core, t, { topic: { ...applied.topic, ...(end.seq ? { closedBy: end.seq } : {}) }, edits: applied.edits }, true);
+  const saved = await saveTracked(core, t, { topic: { ...applied.topic, ...(end.seq ? { closedBy: end.seq } : {}) }, edits: applied.edits }, true);
   if (saved.topic.status !== "open") await topicSettled(core, { topic: saved.topic, status: saved.topic.status, by: who.by, now });
   return { ...saved, ...(end.seq ? { conclusion: end.seq } : {}) };
 }

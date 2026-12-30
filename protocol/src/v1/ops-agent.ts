@@ -80,7 +80,7 @@ export const AGENT_OPS: readonly OpDef[] = [
   topic("list", "列本群议题, 进行中在前", READ, { cli: "hxaioa ctx topics <群> [--all]", http: "GET /api/v1/ctx/topics", web: true }),
   topic("create", "开议题, 可带目标, 链接与引用的消息", SEND, { cli: "hxaioa ctx topic create <群> <标题> [--goal 文字] [--anchor seq]", http: "POST /api/v1/ctx/topics", web: true }),
   topic("read", "读议题卡与议题里最近的消息", READ, { cli: "hxaioa ctx topic <id> [--limit n]", http: "GET /api/v1/ctx/topics/{id}", web: true }),
-  topic("update", "改议题卡: 现状, 来龙去脉, 目标, 链接", SEND, { cli: "hxaioa ctx topic <id> [--set-now 文字] [--set-story 文字] [--set-goal 文字]", http: "PATCH /api/v1/ctx/topics/{id}", web: true }),
+  topic("update", "改议题卡: 现状, 来龙去脉, 目标, 链接; 结构化字段 状态, 负责人 (租约与续租), 验收, 交付, 原话 (#2423)", SEND, { cli: "hxaioa ctx topic <id> [--set-now 文字] [--set-story 文字] [--set-goal 文字] [--state 状态] [--owner id] [--accept 一条] [--deliver pr <url>] [--source 群:seq] [--heartbeat]", http: "PATCH /api/v1/ctx/topics/{id}", web: true }),
   topic("close", "结议题并写结论", SEND, { cli: "hxaioa ctx topic <id> --close <结论>", http: "POST /api/v1/ctx/topics/{id}/close", web: true }),
   topic("revert", "看改卡记录, 回退其中一项", SEND, { cli: "hxaioa ctx topic <id> --edits | --revert <记录 id>", http: "POST /api/v1/ctx/topics/{id}/edits/{edit}/revert", web: true }),
 

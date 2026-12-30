@@ -35,6 +35,7 @@ export * from "./v1/text-mentions";
 export * from "./v1/msg-conv";
 export * from "./v1/turn-layout";
 export * from "./v1/topic";
+export * from "./v1/topic-fields";
 export * from "./v1/binding";
 export * from "./v1/binding-ledger";
 export * from "./v1/topic-ref";

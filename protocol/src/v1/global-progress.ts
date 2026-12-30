@@ -1,5 +1,6 @@
 import type { AgentBoardRow } from "./agent-board";
 import type { Topic, TopicLink } from "./topic";
+import { TOPIC_PR_MERGED, TOPIC_TEST_FAILED, topicWaitCore } from "./topic-fields";
 
 // 全局进展 (#2216, 议题 #31327): 一个群全部进行中议题一处看, 谁在干, 干到哪, 卡在哪, 效果怎么验; 图例 A (按状态分道) 主人 2026-12-28 定
 // 切点 ui.overview.progress: 入参 GlobalProgressIn, 结果 GlobalProgress; core: globalProgress
@@ -16,16 +17,6 @@ export const PROGRESS_STAGES = ["派活", "开工", "PR", "合入", "部署", "�
 export type StageCell = 0 | 1 | 2;
 export type ProgressEffect = "measured" | "pending" | "none";
 export const PROGRESS_EFFECT_LABEL: Record<ProgressEffect, string> = { measured: "有数字", pending: "待实测", none: "未验" };
-
-// 议题卡 "现在" 一栏的字眼 (core 的推断, 插件可整个换掉)
-const HOLD = /暂停|等口径|拒接|搁置/;
-const WAIT_ME = /等\s*(你|主人|Heng_?Xin)|点头|确认前|待确认|放行/i;
-const BLOCK = /卡在|卡住|阻塞|unauthorized|失败|等/i;
-const MERGED = /已合|合入|squash|merged/i;
-const DEPLOYED = /部署|上线|发版|发布|android-\d|cli-v\d/i;
-const TESTED = /实测(通过|过了|已)|已实测|已验|回填/;
-const NUMBER = /\d+\s*(→|->|次|行|%|GB)/;
-const VERIFY = /待实测|差.{0,8}实测|待结单|实测后结单/;
 
 export type ProgressWho = { id: string; name: string; working: boolean; text?: string; at?: number };
 export type ProgressRow = {
@@ -52,39 +43,40 @@ function whoOf(t: Topic, board: readonly AgentBoardRow[]): ProgressWho | undefin
   return last ? { id: last.id, name: last.name, working: false } : undefined;
 }
 
-function stageOf(t: Topic, who: ProgressWho | undefined, text: string, blocked: boolean): StageCell[] {
-  const has = (k: string) => t.links.some((l) => l.kind === k);
-  const got = [!!who || (t.people ?? []).some((p) => p.agent), !!who?.working || has("issue") || has("pr"), has("pr"), MERGED.test(text), DEPLOYED.test(text), TESTED.test(text)];
+const delivered = (t: Topic, kind: string, ok: (state: string) => boolean = () => true) => (t.delivery ?? []).some((d) => d.kind === kind && ok(d.state));
+
+/** 六格进度只读结构化字段 (#2423): 派活看负责人或 Agent 参与, PR / 合入 / 部署 / 实测读 delivery; 等主人或外部时卡在下一格。 */
+function stageOf(t: Topic, who: ProgressWho | undefined, blocked: boolean): StageCell[] {
+  const pr = t.links.some((l) => l.kind === "pr") || delivered(t, "pr");
+  const merged = delivered(t, "pr", (s) => s === TOPIC_PR_MERGED) || delivered(t, "commit");
+  const got = [!!t.owner || !!who || (t.people ?? []).some((p) => p.agent), !!who?.working || t.state === "doing" || t.links.some((l) => l.kind === "issue") || pr, pr, merged, delivered(t, "deploy"), delivered(t, "test", (s) => s !== TOPIC_TEST_FAILED)];
   const reach = got.lastIndexOf(true);
   const cells: StageCell[] = got.map((_, i) => (i <= reach ? 1 : 0));
   if (blocked && reach + 1 < cells.length) cells[reach + 1] = 2;
   return cells;
 }
 
-/** 进行中议题逐件一行, 按状态分道; 状态与阶段从桥接在干活, 议题卡 "现在" 与关联链接推出, 都是切点 core, 可被插件换掉。 */
+/** 进行中议题逐件一行, 按状态分道; 分道读 state (等主人 / 等外部进暂停, 待验收与已结进待实测), 阶段读 delivery, 都是切点 core, 可被插件换掉; 不解析 "现在"。 */
 export function globalProgress(x: GlobalProgressIn): GlobalProgress {
   const rows = x.topics
     .filter((t) => t.status === "open")
     .map((t): ProgressRow => {
       const now = (t.card.now ?? "").trim();
-      const text = [now, t.card.conclusion ?? ""].join(" ");
       const who = whoOf(t, x.board);
-      const hold = HOLD.test(now);
-      const tested = TESTED.test(text);
-      const verify = !hold && !who?.working && VERIFY.test(now) && !tested;
-      const lane: ProgressLane = hold ? "hold" : who?.working ? "run" : verify ? "verify" : "idle";
-      const blocked = BLOCK.test(now) || WAIT_ME.test(now);
-      const effect: ProgressEffect = NUMBER.test(text) && tested ? "measured" : MERGED.test(text) ? "pending" : "none";
+      const wait = topicWaitCore(t);
+      const lane: ProgressLane = wait ? "hold" : t.state === "verify" || t.state === "closed" ? "verify" : who?.working ? "run" : "idle";
+      const tested = delivered(t, "test", (s) => s !== TOPIC_TEST_FAILED);
+      const effect: ProgressEffect = tested ? "measured" : delivered(t, "pr", (s) => s === TOPIC_PR_MERGED) || delivered(t, "commit") ? "pending" : "none";
       return {
         topic: t,
         lane,
         ...(who ? { who } : {}),
         issues: t.links.filter((l) => l.kind === "issue"),
         prs: t.links.filter((l) => l.kind === "pr"),
-        stage: stageOf(t, who, text, blocked),
+        stage: stageOf(t, who, !!wait),
         now,
-        ...(blocked ? { block: now } : {}),
-        waitMe: WAIT_ME.test(now),
+        ...(wait && now ? { block: now } : {}),
+        waitMe: wait === "review",
         effect,
       };
     });

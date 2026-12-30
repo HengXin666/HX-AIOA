@@ -265,26 +265,22 @@ object OneCards {
         return out
     }
 
-    // ---- 议题的一个词 (同 Web topicState; 进行中的按全局进展的分道推断, 照协议 global-progress.ts 只取用得到的几条) ----
+    // ---- 议题的一个词 (同 Web topicState; 进行中的按全局进展的分道, #2423 起只读 state, 不解析 "现在") ----
 
-    private val HOLD = Regex("暂停|等口径|拒接|搁置")
-    private val GP_WAIT_ME = Regex("""等\s*(你|主人|Heng_?Xin)|点头|确认前|待确认|放行""", RegexOption.IGNORE_CASE)
-    private val VERIFY = Regex("待实测|差.{0,8}实测|待结单|实测后结单")
-    private val TESTED = Regex("实测(通过|过了|已)|已实测|已验|回填")
     // 协议 PROGRESS_LANE_LABEL.idle 的 " · " 前半
     private const val IDLE_WORD = "空闲"
 
-    /** 已结 / 已放弃; 进行中: working 里的写 在干, 暂停, 卡在你写 等你确认, 待实测, 其余 空闲 (没有看板, 不算真在干)。 */
+    /** 已结 / 已放弃; 进行中: working 里的写 在干, 等主人写 等你确认, 等外部照 state 字, 待验收与已结写 待实测, 其余 空闲 (没有看板, 不算真在干)。 */
     fun topicState(t: Topic, working: Set<Long> = emptySet()): String {
         if (t.status == TopicStatus.Done) return "已结"
         if (t.status == TopicStatus.Dropped) return "已放弃"
         if (t.id in working) return "在干"
-        val now = (t.card.now ?: "").trim()
-        val text = listOf(now, t.card.conclusion ?: "").joinToString(" ")
-        if (HOLD.containsMatchIn(now)) return "暂停"
-        if (GP_WAIT_ME.containsMatchIn(now)) return "等你确认"
-        if (VERIFY.containsMatchIn(now) && !TESTED.containsMatchIn(text)) return "待实测"
-        return IDLE_WORD
+        return when (t.track.state) {
+            TopicState.WaitOwner -> "等你确认"
+            TopicState.WaitExternal -> TopicState.WaitExternal.text
+            TopicState.Verify, TopicState.Closed -> "待实测"
+            else -> IDLE_WORD
+        }
     }
 
     // ---- 卡上的状态 (单一来源) ----

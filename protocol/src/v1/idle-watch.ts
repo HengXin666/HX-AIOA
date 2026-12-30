@@ -1,5 +1,5 @@
 // 无人干活与假状态对账 (#1783): 半小时 cron 扫进行中议题, 桥接与看板, 卡点只静音 @ 调度方 (切点 ctx.idle.scan / ctx.idle.alert)
-// wait (#27783): 议题卡 "现在" 明写在等主人评审 / 决策 / 本人外部动作, 单列, 不算卡点, 不 @ 人, 不列可点名
+// wait (#27783, #2423 起只读议题 state): wait_owner / wait_external 的议题单列, 不算卡点, 不 @ 人, 不列可点名
 export const IDLE_KINDS = ["idle", "pending", "board", "close", "wait"] as const;
 export type CtxIdleKind = (typeof IDLE_KINDS)[number];
 // key: 去重键 (同一卡点同一原因); to: 要 @ 的调度方 (ctx:<令牌 id>), 空的不送
@@ -18,7 +18,9 @@ export type CtxIdleSent = { room: string; seq: number; to: string[]; keys: strin
 export type CtxIdleSkip = { key: string; room: string; topic?: number; why: "dedupe" | "no_dispatcher" | "failed"; err?: string };
 // by: cron 或手动触发的令牌名; force: 手动触发跳过去重
 // stale (#28936): 这一轮因失效没 @ 的身份 (名字), 换成了谁
-export type CtxIdleRound = { at: number; by: string; force: boolean; items: number; sent: CtxIdleSent[]; skipped: CtxIdleSkip[]; stale?: CtxIdleStale[] };
+// shadow (#2423 影子模式, 阈值等 L0 #2420 报告): lease 是负责人租约本该到期交回的议题; progress 是每个议题距上次真进展多久 (毫秒), 只记不判
+export type CtxIdleShadow = { lease: { topic: number; owner: string; to?: string; over: number }[]; progress: { topic: number; age: number }[] };
+export type CtxIdleRound = { at: number; by: string; force: boolean; items: number; sent: CtxIdleSent[]; skipped: CtxIdleSkip[]; stale?: CtxIdleStale[]; shadow?: CtxIdleShadow };
 /** 送达簿留最近这么多轮 (半小时一轮, 约一天)。 */
 export const IDLE_LOG_MAX = 48;
 export const PATH_CTX_IDLE = "/api/v1/ctx/idle";

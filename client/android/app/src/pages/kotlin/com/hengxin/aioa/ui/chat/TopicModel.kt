@@ -44,6 +44,8 @@ data class Topic(
     val peopleMore: Int = 0,
     // 主分类 (#1838): 议题自己打的; 没打为 null, 显示时按标题推断 (kit TopicTags)
     val tag: String? = null,
+    // 结构化字段 (#2423): 状态, 负责人, 验收, 交付, 原话; 老服务端没有时都是空, 两端显示 "未填"
+    val track: TopicTrackData = TopicTrackData(),
 ) {
     val open: Boolean get() = status == TopicStatus.Open
     /** 参与人数: 列出的加没列出的。 */
@@ -52,7 +54,8 @@ data class Topic(
 
 enum class TopicField(val wire: String, val text: String) {
     Title("title", "标题"), Tag("tag", "分类"), Goal("goal", "目标"), Now("now", "现在"), Story("story", "来龙去脉"),
-    Conclusion("conclusion", "结论"), Refs("refs", "引用"), Links("links", "关联"), Status("status", "状态");
+    Conclusion("conclusion", "结论"), Refs("refs", "引用"), Links("links", "关联"), Status("status", "状态"),
+    State("state", "进行状态"), Owner("owner", "负责人"), Acceptance("acceptance", "验收"), Delivery("delivery", "交付"), Source("source", "原话"), Budget("budget", "预算");
 
     companion object { fun of(s: String?): TopicField? = entries.firstOrNull { it.wire == s } }
 }
@@ -114,6 +117,7 @@ object Topics {
             people = people(o.optJSONArray("people")),
             peopleMore = o.optInt("peopleMore"),
             tag = str(o, "tag"),
+            track = TopicTrack.parse(o),
         )
     }
 
@@ -136,7 +140,7 @@ object Topics {
         f == TopicField.Status -> TopicStatus.of(v.toString()).text
         f == TopicField.Refs -> seqs(v as? JSONArray).joinToString(" ") { "#$it" }.ifEmpty { EMPTY }
         f == TopicField.Links -> links(v as? JSONArray).joinToString(", ") { it.label }.ifEmpty { EMPTY }
-        else -> v.toString().ifBlank { EMPTY }
+        else -> (TopicTrack.valueText(f, v) ?: v.toString()).ifBlank { EMPTY }
     }
 
     /** 群流里带议题的消息是哪种: 去重键 topic:<id>:end 是结论卡, 其余是议题卡 (同协议 topicMsgKind)。 */
