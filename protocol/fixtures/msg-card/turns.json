@@ -200,8 +200,8 @@
       "face": {
         "title": "调研群晖 DSM, 飞牛 fnOS, Unraid 三家 NAS 的首页布局, 每家一张图, 再画一张对比图并写 300 字结论",
         "state": {
-          "label": "已完成",
-          "tone": "success"
+          "label": "已停下 · 网关说已结束",
+          "tone": "default"
         },
         "series": 1,
         "at": 1797342337613,

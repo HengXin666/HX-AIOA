@@ -137,8 +137,8 @@ object OneCards {
         )
     }
 
-    // 回执段: "@派活的 它的名字 已完成 · 用时 2 分" 起到结尾 (回合卡把回执贴在 summary 尾巴上, 气泡里不重复)
-    private val RCPT_TAIL = Regex("(^|\\n)@\\S+\\s+\\S+\\s+(已完成|完成|出错|超时)\\s*·\\s*用时[\\s\\S]*$")
+    // 回执段: "@派活的 它的名字 已停下 (安静 2 分钟) · 用时 2 分" 起到结尾 (回合卡把回执贴在 summary 尾巴上, 气泡里不重复; 落定写已停下带原因, #2422)
+    private val RCPT_TAIL = Regex("(^|\\n)@\\S+\\s+\\S+\\s+(已完成|已停下|完成|出错|超时)(\\s*\\([^)]*\\))?\\s*·\\s*用时[\\s\\S]*$")
     fun bodyOf(s: String): String = s.trim().replace(RCPT_TAIL, "").trim()
 
     private val MENTION_HEAD = Regex("^(?:@\\S+\\s+)+")
@@ -317,7 +317,7 @@ object OneCards {
     }
 
     // 纯回执 (首行 "@谁 它 已完成 · 用时", 后面没有正文): 系统
-    private val RCPT_HEAD = Regex("""^@\S+\s+\S+\s+(已完成|完成|超时)\s*·\s*用时""")
+    private val RCPT_HEAD = Regex("""^@\S+\s+\S+\s+(已完成|已停下|完成|超时)(\s*\([^)]*\))?\s*·\s*用时""")
 
     /**
      * 一张卡的显示模型 (#2340 二版): 卡头每个 Agent 一个名字 + 状态胶囊 (等你确认 / 出错 只在这里), 出错时卡头下一行人话;

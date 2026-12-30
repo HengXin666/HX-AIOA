@@ -44,7 +44,7 @@ object TurnState {
     const val STALE = "stale"
     const val OFFLINE = "offline"
     const val FAILED = "failed"
-    val LABEL = linkedMapOf(QUEUED to "排队中", DELIVERED to "收到", WORKING to "工作中", REPLYING to "回复中", DONE to "已完成", BLOCKED to "等人", STALE to "疑似掉线", OFFLINE to "掉线", FAILED to "出错")
+    val LABEL = linkedMapOf(QUEUED to "排队中", DELIVERED to "收到", WORKING to "工作中", REPLYING to "回复中", DONE to "已停下", BLOCKED to "等人", STALE to "疑似掉线", OFFLINE to "掉线", FAILED to "出错")
     private const val MINUTE_MS = 60_000L
     // 同协议 TURN_VERIFY_MS / TURN_PROBE_TTL_MS / TURN_OFFLINE_MS
     const val VERIFY_MS = 2 * MINUTE_MS
