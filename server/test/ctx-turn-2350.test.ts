@@ -104,7 +104,7 @@ test("回执带段数: 回了 3 次, 回执写 共 3 段", async () => {
   }
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
-  assert.match(eventText(await t.card(hark, seq)), /Hark 已完成 · 用时 1 分 · 共 3 段/);
+  assert.match(eventText(await t.card(hark, seq)), /Hark 已停下 · 用时 1 分 · 共 3 段/);
 });
 
 test("段数: 卡上有段号 (srcs) 读段号, 老卡按追加次数 (#2350 g5)", () => {

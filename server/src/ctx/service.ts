@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, CTX_BRIDGE_SLOTS, bridgeLastAt, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, gatewayHopOf, quotaErrorLike, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, CTX_BRIDGE_SLOTS, bridgeLastAt, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, gatewayHopOf, quotaErrorLike, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, type TurnSettleCause, topicReleasedScene } from "@hx-aioa/protocol";
 import { deltaLead, initLead, keyOf, noteInited, sentKey, withInit } from "./bridge-init";
 import { markTold, toldFacts } from "./forward-told";
 import { assertAnchored, offAnchorReason } from "./bridge-anchor";
@@ -362,19 +362,19 @@ export class CtxService {
 
   /** 盯梢停了 (下一条用户消息, 30 分钟没新回复, 取不到): 回合卡定稿 (state), 回合落定, 状态行里它消失。 */
   /** why (#1266): 出错的原因, 等回调中的那行写成 failed 带它, 人员池据此标异常不再复用, 回执带上它。 */
-  async bridgeEnd(gateway: string, mid: string, state: "done" | "error" = "done", fail?: OpExtra, why = ""): Promise<void> {
+  async bridgeEnd(gateway: string, mid: string, state: "done" | "error" = "done", fail?: OpExtra, why = "", cause?: TurnSettleCause): Promise<void> {
     const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     if (!b) return;
     if (state === "error" && b.state === "forwarded") this.store.bridgeDone(b, "failed", why || MENTION_REASON.timeout);
     await this.core().store.settleBatch(async () => { // 定稿到回执一段 (#1861): 回执并进卡换新 seq 时, 定稿那次原地 UPDATE 不再进库
-      if (g) await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state } }).catch((e: unknown) => console.warn("回合卡定稿失败:", e)); // 定稿只改已有的卡, 令牌结束了也改, 免得卡一直写着工作中
+      if (g) await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state, ...(cause ? { cause } : {}) } }).catch((e: unknown) => console.warn("回合卡定稿失败:", e)); // 定稿只改已有的卡, 令牌结束了也改, 免得卡一直写着工作中
       // 只在回合还开着时推落定, 重复的 bridgeEnd 不再推; 回调前就出错是超时没等到回调
       if (g && (b.state === "forwarded" || b.state === "watching")) this.stream.op(opOf(g, b, state === "done" ? "done" : "failed", state === "done" ? {} : (fail ?? { reason: b.state === "forwarded" ? "timeout" : "network" })));
       this.store.bridgeEnd(b), await syncBridge(this.core(), this.store);
       this.told(b);
       await this.rework(b.room);
       void this.pump(b.gid);
-      await turnSettled(this.core(), state === "error" && why ? { ...b, reason: why } : b, state); // 盯梢中途出错 (#2403) 原因也进回执
+      await turnSettled(this.core(), state === "error" && why ? { ...b, reason: why } : b, state, Date.now(), cause); // 盯梢中途出错 (#2403) 原因也进回执
     });
   }
 

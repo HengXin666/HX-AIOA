@@ -175,9 +175,9 @@ export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: C
     // 回合失败像额度用完 (#894): 交接包存好, 同组有备用就交给它
     if (hit && !ok) await quotaFailed(core, row, str(body.error) || status).catch((e: unknown) => console.warn("额度切换失败:", e));
     if (!hit || !ok || !core.ctx.bridgeLive(gateway, mid)) return hit;
-    if (watch && final && !first.media.length) await core.ctx.bridgeEnd(gateway, mid);
+    if (watch && final && !first.media.length) await core.ctx.bridgeEnd(gateway, mid, "done", undefined, "", "final");
     else if (watch) await watchBridge(hub.bridges!, hub.ctx!, { uid: svc.uid, gid: row.gid, gateway, mid, agentId: str(body.botId) || sent.agentId, ...(at.accountId && at.projectId ? { accountId: at.accountId, projectId: at.projectId } : {}), cur: first.cur, seen: Date.now(), ...(first.media.length ? { media: first.media } : {}), ...(push ? { push } : {}), ...(final ? { done: true } : {}) }, Date.now(), svc);
-    else await core.ctx.bridgeEnd(gateway, mid);
+    else await core.ctx.bridgeEnd(gateway, mid, "done", undefined, "", "final");
     return true;
   } catch (e) {
     // 首段或登记出错: 不留没人盯的 watching

@@ -15,7 +15,7 @@ export type TurnWrite = { key: string; card: MsgCard; prev?: Envelope };
 type StoreIn = { grant: CtxGrant; room: string; key: string; source: SourceRef; writes: TurnWrite[]; ref: number | null; durable: boolean; settle: boolean };
 /** agent.turn.* 切点的入参与结果 (并进 grant-points.ts 的 GrantPoints); 回执与落定 (#1209) 的 core 在 receipt.ts, 存储与回放 (#22166) 的 core 在本文件。 */
 export type TurnPoints = {
-  "agent.turn.receipt": { in: { grant: CtxGrant; channel: string; seq: number; state: "done" | "error"; from: TurnReceiptFrom | null; reason: string; reply: string; ms: number; board: string[]; segs: number }; out: { to?: string; text: string } };
+  "agent.turn.receipt": { in: { grant: CtxGrant; channel: string; seq: number; state: "done" | "error"; from: TurnReceiptFrom | null; reason: string; reply: string; ms: number; board: string[]; segs: number; cause?: TurnSettleCause; delivery: string[] }; out: { to?: string; text: string } };
   "agent.turn.gate": { in: { grant: CtxGrant; channel: string; seq: number; from: TurnReceiptFrom | null; reply: string; tries: number; on: boolean }; out: { pass: boolean; ask?: string; mark?: string } };
   "agent.turn.settled": { in: { grant: CtxGrant; state: "done" | "error"; reason: string; now: number; cause?: TurnSettleCause }; out: { board: string[] } };
   // core 是 ev; 云 Agent 插件把进行中的卡放插件后端, 首段插一行 ev 定位置, 落定原地写它

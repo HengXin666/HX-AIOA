@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, SETTING_TURN_GATE, TURN_GATE_BY, TURN_GATE_MAX, ctxAgentMode, ctxSourceId, declineOf, turnGateAsk, turnGateMark, turnGateMissing, withTail, type CtxGrant, type DispatchFailKind, type Envelope, type TurnReceiptFrom } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, SETTING_TURN_GATE, TURN_GATE_BY, TURN_GATE_MAX, ctxAgentMode, ctxSourceId, declineOf, turnGateAsk, turnGateMark, turnGateMissing, turnDelivery, withTail, TURN_NO_DELIVERY, TURN_SETTLE_CAUSE_LABEL, type TurnSettleCause, type CtxGrant, type DispatchFailKind, type Envelope, type TurnReceiptFrom } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { eventText } from "../event-text";
 import { hopOf, isBotSource, senderUid } from "../bots";
@@ -26,8 +26,9 @@ export const RECEIPT_KEY = "rcpt:";
 const POINT = "agent.turn.receipt";
 const REPLY_MAX = 300;
 const MINUTE_MS = 60_000;
-const STATE_TEXT = { done: "已完成", error: "出错" } as const;
-const BOARD_LINE = "看板已由进行中改挂起";
+// 落定不等于完成 (#2422): 回执写已停下与落定原因; 看板上进行中的活由待办插件改待验收 (出错改挂起), 完成只由验收路径写
+const STATE_TEXT = { done: "已停下", error: "出错" } as const;
+const BOARD_LINE = { done: "看板已由进行中改待验收", error: "看板已由进行中改挂起" } as const;
 
 export const RECEIPT_STATES = ["done", "error"] as const;
 export type ReceiptState = (typeof RECEIPT_STATES)[number];
@@ -72,13 +73,14 @@ export const answerHop = (ev: Envelope | null | undefined): number => (ev && isR
 const clip = (s: string) => (s.length > REPLY_MAX ? `${s.slice(0, REPLY_MAX)}…` : s);
 
 /** 切点 agent.turn.receipt 的 core:turn-receipt: 派活的 Agent (读写 / 桥接 / 只读) 收一条 @, 人与自己不收; 读写 Agent 走 ctx listen, 桥接 Agent 转进它的对话, 只读的在 ctx watch --mention-only 里看得到。 */
-function coreReceipt(x: { grant: CtxGrant; state: ReceiptState; from: TurnReceiptFrom | null; reason: string; reply: string; ms: number; board: string[]; segs: number }): { to?: string; text: string } {
+function coreReceipt(x: { grant: CtxGrant; state: ReceiptState; from: TurnReceiptFrom | null; reason: string; reply: string; ms: number; board: string[]; segs: number; cause?: TurnSettleCause; delivery: string[] }): { to?: string; text: string } {
   const f = x.from;
   if (!receiptWanted(f) || f.id === `${CTX_MENTION_PREFIX}${x.grant.id}`) return { text: "" };
-  const head = `@${f.name} ${x.grant.name} ${STATE_TEXT[x.state]} · 用时 ${Math.max(1, Math.round(x.ms / MINUTE_MS))} 分${x.segs ? ` · 共 ${x.segs} 段` : ""}`;
+  const head = `@${f.name} ${x.grant.name} ${STATE_TEXT[x.state]}${x.cause ? ` (${TURN_SETTLE_CAUSE_LABEL[x.cause]})` : ""} · 用时 ${Math.max(1, Math.round(x.ms / MINUTE_MS))} 分${x.segs ? ` · 共 ${x.segs} 段` : ""}`;
   const tail = x.state === "error" ? (x.reason ? `\n原因: ${x.reason}` : "") : x.reply ? `\n> ${clip(x.reply).replace(/\n/g, "\n> ")}` : "";
-  const board = x.board.length ? `\n${BOARD_LINE}: ${x.board.map((t) => `「${t}」`).join("")}` : "";
-  return { to: f.id, text: `${head}${tail}${board}` };
+  const give = x.state === "done" ? `\n交付: ${x.delivery.length ? x.delivery.join(" ") : TURN_NO_DELIVERY}` : "";
+  const board = x.board.length ? `\n${BOARD_LINE[x.state]}: ${x.board.map((t) => `「${t}」`).join("")}` : "";
+  return { to: f.id, text: `${head}${give}${tail}${board}` };
 }
 
 /**
@@ -180,7 +182,7 @@ async function turnGate(core: Core, g: CtxGrant, b: Bridge, now: number): Promis
 }
 
 /** 回合落定 (五条路径都走这里, 最后放在忙时拦下的催促 #2350): 拒绝接活的改记失败, 出错的记进派活没接成 (#1294), 推进工作流 (#819), 经切点 agent.turn.settled 让插件跟着变 (任务面板), 再经切点 agent.turn.receipt 给派活的 Agent 发回执; 发不发按 receiptTo 与 receiptWanted。 */
-export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, now = Date.now()): Promise<void> {
+export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, now = Date.now(), cause?: TurnSettleCause): Promise<void> {
   const decline = settled === "done" ? await refused(core, b, now) : null;
   const refuse = decline?.why ?? "";
   const state: ReceiptState = refuse ? "error" : settled;
@@ -195,7 +197,7 @@ export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, 
     // #2234: 拒接 / 工作区未装不当终态, 马上规范初始化重接 (重接过的换人); 动态引入避开 auto-swap → dispatch 的环
     if (g && decline) await import("./auto-swap").then((m) => m.swapDeclined(core, b)).catch((e: unknown) => console.warn("拒接二次调度没成:", e));
     // 插件跟着回合落定走 (#1358, 如待办插件改挂起任务面板上的活); 内核这层什么也不做, board 是要进回执的标题
-    const board = g ? (await aop.run(core, "agent.turn.settled", { grant: g, state, reason: failWhy, now }, async () => ({ board: [] as string[] })).catch((e: unknown) => (console.warn("回合落定切点失败:", e), { board: [] as string[] }))).board : [];
+    const board = g ? (await aop.run(core, "agent.turn.settled", { grant: g, state, reason: failWhy, now, ...(cause ? { cause } : {}) }, async () => ({ board: [] as string[] })).catch((e: unknown) => (console.warn("回合落定切点失败:", e), { board: [] as string[] }))).board : [];
     const ref = await core.store.bySeq(b.seq);
     const from = g && receiptTo(core, g, ref, now);
     const room = ref && groupOf(ref);
@@ -204,7 +206,8 @@ export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, 
     const reason = failWhy;
     const said = state === "done" ? (await turnOutput(core, b, TURN_KEY, receiptProse)) || (await turnOutput(core, b, TURN_KEY)) : "";
     const reply = gate.mark ? `${gate.mark}\n${said}`.trim() : said;
-    const x = { grant: g, channel: room, seq: b.seq, state, from, reason, reply, ms: now - b.at, board, segs: await turnSegs(core, g, b) };
+    const delivery = state === "done" ? turnDelivery(turnDelivery(said).length ? said : await turnOutput(core, b, TURN_KEY, (t) => turnDelivery(t).length > 0)) : [];
+    const x = { grant: g, channel: room, seq: b.seq, state, from, reason, reply, ms: now - b.at, board, segs: await turnSegs(core, g, b), ...(cause ? { cause } : {}), delivery };
     const out = await aop.run(core, POINT, x, async (y) => ((await subscribed(core, y.from, y.grant.id, y.channel)) ? { text: "" } : coreReceipt(y)));
     await noteReceiptDue(core, b.gid, b.seq, !!(out.to && out.text), now);
     if (out.to && out.text) await sendReceipt(core, g, ref, room, state, out.to, out.text);
