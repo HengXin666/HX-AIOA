@@ -74,6 +74,20 @@
 | `KitCopy` | 宿主外框 | 唯一复制按钮: 图标 + 可选文字, 点了图标变对勾, 文字变 "已复制" 1.5 秒, 不另弹 toast, 复制失败才 toast 原因; field 是只读等宽框 + 右侧复制 (命令, 链接, 邀请码), 复制成功时 KitGlow 流光扫过一次, 不变边色; 菜单项里的复制用同文件的 kitCopy, 没有按钮可变, 那里才 toast (#549 #572 #577) | 页面直接调 navigator.clipboard / ClipboardManager; 复制了没反馈或各写各的文案与图标 |
 | `KitGlow` | 宿主外框 | 流光着色 (#577): 一道柔和的渐变光扫过一块内容, 浅色主题深色内容, 深色主题浅色内容染上令牌色, 底色不变; 常驻 / 悬停 (安卓按住) / 一次性 (play 变大扫一次); 混合着色 (blend) 或文字高光 (ink, 只染字, 放在任何底上, 如 Agent 的 思考中); 系统减弱动效时不出光 (docs/design/ui-spec/patterns/glow.md) | 页面或别的件直接写混合模式 / 自造扫光 (渐变字加动画, keyframes 动 background-position, 动画渐变画笔写字) / 用 HX-UI 的 WorkingIndicator 与 shimmer; 为某一处单独调颜色或速度; 一屏多于一处装饰性常驻 |
 | `KitWorkingRing` | 宿主外框 (待实现 Web 已有 (kit/working-ring.tsx), 安卓同名件下一片 (#581)) | Agent 工作中: 包住圆形头像, 外圈一道令牌色 (info / chart-4 / chart-3) 渐变环 2.6 秒转一圈 (presence.md R.spin 头像环), 36px 及以上右上角三个跳点; 系统减弱动效时环静止, 点不跳 (#581) | 页面里写 conic-gradient / sweepGradient 加旋转动画, 写死十六进制环色; 人物上下晃 (bob); 为某一处单独调环色或速度 |
+| `KitMetric` | `metric` (待实现 1.13 契约已定 (P3), Web W4 / 安卓 A2 实现; 之前旧端拿降级后的老节点) | 指标卡: 标签, 大号值 + 单位, 变化徽章, 小走势, 一行说明; 一个数字一张 | 一排多个小数字 (用 stats); 值里拼单位与涨跌 |
+| `KitMeter` | `meter` (待实现 1.13 契约已定 (P3), Web W4 / 安卓 A2 实现; 之前旧端拿降级后的老节点) | 计量条: 0 到 max 的占用 (额度, 磁盘, 进度百分比), 可分几段各带语气 | 第 i / n 项的进度 (用 progress); 文字写百分比 |
+| `KitBadge` | `status` `badges` (待实现 1.13 契约已定 (P3), Web W4 / 安卓 A2 实现; 之前旧端拿降级后的老节点) | 状态与一组标签: 语气圆点 + 字 (live 跳动), 可带一句说明; 胶囊同 KitRow 标签 | 带色 text 当状态; 标签拼进标题 |
+| `KitSegmentView` | `segmented` (待实现 1.13 契约已定 (P3), Web W4 / 安卓 A2 实现; 之前旧端拿降级后的老节点) | 插件界面里的分段: 2 到 6 个互斥选项, 选了就提交 (同 auto 表单), 可带图标与计数; 宿主件 KitSegment 的节点入口 | 一排按钮换颜色假装分段; 页内导航 (用 tabs) |
+| `KitKbd` | `kbd` (待实现 1.13 契约已定 (P3), Web W4 / 安卓 A2 实现; 之前旧端拿降级后的老节点) | 快捷键: 一组键帽 (⌘ K), 可带说明 | 用 text 写 Ctrl+K |
+| `KitCode` | `code` (待实现 1.13 契约已定 (P3), Web W4 / 安卓 A2 实现; 之前旧端拿降级后的老节点) | 代码块: 等宽, 语言标, 标题, 超过 maxLines 折叠, 右上复制 (同 KitCopy) | 代码拼进 text; 自己画复制按钮 |
+| `KitCopyView` | `copy` (待实现 1.13 契约已定 (P3), Web W4 / 安卓 A2 实现; 之前旧端拿降级后的老节点) | 一个可复制的值: 标签 + 只读等宽框 + 复制, mask 时打码 (令牌, 地址); 宿主件 KitCopy 的节点入口 | 把密钥明文写进 kv; 自己画复制按钮 |
+| `KitTimeline` | `timeline` (待实现 1.13 契约已定 (P3), Web W4 / 安卓 A2 实现; 之前旧端拿降级后的老节点) | 通用时间线: 时刻, 图标或语气点, 标题, 说明, 谁; 默认露前几条 | Agent 动态日志 (用 rail); 用 list 假装时间线 |
+| `KitStepList` | `steps` (待实现 1.13 契约已定 (P3), Web W4 / 安卓 A2 实现; 之前旧端拿降级后的老节点) | 步骤清单: 完成 / 进行中 / 待办 / 出错四态, 一步一行带说明 | 用 list 加标签拼步骤; 只写 i / n (用 progress) |
+| `KitAvatars` | `avatars` (待实现 1.13 契约已定 (P3), Web W4 / 安卓 A2 实现; 之前旧端拿降级后的老节点) | 头像组: 按账号 uid 取真头像 (取不到画兜底), 叠排, 超出 +n, 可带一句说明 | 收任意图片地址当头像; 名字拼成一句 |
+| `KitChart` | `chart` (待实现 1.13 契约已定 (P3), Web W4 / 安卓 A2 实现; 之前旧端拿降级后的老节点) | 折线 / 面积 / 柱 / 饼 / 环图: 标签, 至多 6 个系列 (series 取系列色), 单位; 与消息里的 chart 围栏同一份 spec | 每天的次数 (用 bars); 表格里的大量数字画成图 |
+| `KitMarkdown` | `md` (待实现 1.13 契约已定 (P3), Web W4 / 安卓 A2 实现; 之前旧端拿降级后的老节点) | 一段 Markdown 正文 (至多 8000 字): 关掉原生 HTML, 链接走 KitLink 规则 | 标题与列表拼成多段 text; 塞 HTML |
+| `KitToolbar` | `toolbar` (待实现 1.13 契约已定 (P3), Web W4 / 安卓 A2 实现; 之前旧端拿降级后的老节点) | 工具条: 搜索框, 一个分段, 至多 6 个动作, 一行排在内容上方 | 每个区块各放一排按钮; 页内导航 (用 tabs) |
+| `KitColumns` | `columns` (待实现 1.13 契约已定 (P3), Web W4 / 安卓 A2 实现; 之前旧端拿降级后的老节点) | 桌面并排 2 或 3 列, 窄屏与安卓竖排 | 用 table 排版; 列里再套列 |
 | `KitNameDialog` | 宿主外框 | 新建时取名 (还没有名字可点): 一个输入框一个主键, 与 KitInlineEdit 同一套提交规则 | 拿它改已有的名字 (用 KitInlineEdit) |
 
 ## 服务端插件里怎么写
@@ -146,8 +160,9 @@ export default defineServerPlugin({
 - `chips` 项可为 `{ text, count?, action?, on? }`: 带数可点的筛选标签 ("悬疑 518"); 行可带 `cover` 与 `stars`; `actions` 写 `block: true` 时按钮占满一行。
 - 动作 `optimistic`: 1 到 8 个补丁 `[ui.patch(key, 换上去的节点 或 null)]`, key 必须是本界面里的节点; 两端点下先套补丁再发请求, 回包 (新界面或 patch) 覆盖, 失败退回原样并 toast (切点 `ui.pview.optimistic`)。有它就不写 `pending` (lint `optimistic-pending`)。
 - 界面 `cache: false`: 宿主不在本机存这份界面 (含敏感数据的页); 默认两端按 (账号, 插件, 界面, 插槽 ctx) 存上一份, 进页先画缓存, 再带 ETag 校对 (没变 304), 没缓存时画骨架 (KitLoading), 安卓下拉 / Web 页头刷新键重取 (切点 `ui.pview.cache`)。骨架与刷新是宿主行为, 不需要插件写字段。
-- 旧端降级 (写死, 插件不用管): 客户端在界面, 动作与插槽请求上带 `?vf=` 列出画得了的能力 (`hero` `rating` `sheet` `rail` `rows` `aux` `chip` `cover` `stars` `block` `optimistic`); 没列的由宿主降级再下发: hero 退成单张海报加小事实与按钮的 section, rating 退成 kv (有 action 时加一排按钮), sheet 退成收起的 section, rail / rows 退成海报墙, aux 并进海报菜单, 带数标签退成 "悬疑 518" 文字, 行 stars 退成一格小事实, cover / block / optimistic 去掉; key 保留。`expectView` 同时核对降级后的界面合法 (hero 降级多一层 section, 别放太深)。
+- 旧端降级 (写死, 插件不用管): 客户端在界面, 动作与插槽请求上带 `?vf=` 列出画得了的能力 (`hero` `rating` `sheet` `rail` `rows` `aux` `chip` `cover` `stars` `block` `optimistic` `metric` `meter` `status` `badges` `segmented` `kbd` `code` `copy` `timeline` `steps` `avatars` `chart` `md` `toolbar` `columns` `head` `lead` `tabx` `emptyx` `facts` `pop` `ask` `toastx`); 没列的由宿主降级再下发: hero 退成单张海报加小事实与按钮的 section, rating 退成 kv (有 action 时加一排按钮), sheet 退成收起的 section, rail / rows 退成海报墙, aux 并进海报菜单, 带数标签退成 "悬疑 518" 文字, 行 stars 退成一格小事实, cover / block / optimistic 去掉; key 保留。`expectView` 同时核对降级后的界面合法 (hero 降级多一层 section, 别放太深)。
 - 样例 `protocol/fixtures/plugin-view/media.json`: `view` 是插件给的, `legacy` 是旧端拿到的。
+- 1.13 (`VIEW_SCHEMA`, 大版本仍是 1, 形状见 `plugin-view-v113.ts`): 新节点 `metric` `meter` `status` `badges` `segmented` `kbd` `code` `copy` `timeline` `steps` `avatars` `chart` `md` `toolbar` `columns`; section 加 `icon badge count actions (≤3) menu`, 行加 `lead ({icon} / {avatar: {uid?, name}} / {dot}) meta kbd`, 页签加 `icon count`, empty 加 `title icon action`, kv 加 `layout` 与格子 `copy`, 动作加 `ask` (确认框对象形, 与 confirm 二选一) 与 `pop` (只读弹出内容), 回包加 `tone undo`。旧端降级: metric 退成 stats 一格, meter 退成 progress, status 退成 text, badges / avatars 退成 chips, segmented 退成自动提交的下拉表单 (同一个字段名), kbd / code / md 退成 text, copy 退成 kv (mask 打码), timeline 退成 rail, steps 退成 list, chart 退成 table, toolbar / columns 退成 section; section 头部动作挪到段尾一排按钮, ask 退成问句 confirm, lead / pop / layout 去掉。样例 `protocol/fixtures/plugin-view/v113.json` (坏样例 `v113-bad.json`)。
 
 ## 写法示例
 
