@@ -36,9 +36,29 @@ const fact = (core: Core, w: Pick<BridgeWatch, "gateway" | "mid">, f: Parameters
   if (b) store!.bm.fact(b, f);
 };
 
-/** 取到了会话: 记心跳 (上游在跑时) 与这次问到了 (清掉疑似掉线); running 不知道 (没有进行中的块, 网关忙闲没问或问不清, #2403) 时不写, 免得把过渡消息后的回合读成已完成。 */
-export const watchHeard = (core: Core, w: Pick<BridgeWatch, "gateway" | "mid">, running: boolean | undefined, now: number): void =>
-  fact(core, w, { probe: { at: now, ok: true, ...(running === undefined ? {} : { running }) }, ...(running ? { beat: now } : {}) });
+// 盯梢见网关仍在跑时隔多久推一帧在线状态续上心跳 (#2403): 两端在心跳后 31 + 2 分钟自己隐藏, 10 分钟一帧续得上;
+// 只在盯梢本来就醒着的那一轮里推 (不多醒, 不多一次请求), 每个在跑回合每小时最多 6 帧
+export const BEAT_PUSH_MS = 10 * 60_000;
+
+/**
+ * 取到了会话: 记心跳 (上游在跑时) 与这次问到了 (清掉疑似掉线); running 不知道 (没有进行中的块, 网关忙闲没问或问不清, #2403) 时不写, 免得把过渡消息后的回合读成已完成。
+ * unsure 是这一轮问网关忙闲问不清 (#2403 三态 unknown), 问清了或没问 (刚接上新回复) 就清掉。
+ * 进出问不清, 或网关说在跑而上次推帧已过 BEAT_PUSH_MS, 重算本群在线状态推一帧: 两端 "确认中" 与长任务的 "工作中" 跟着推送即时变, 不靠轮询。
+ */
+export async function watchHeard(core: Core, w: Pick<BridgeWatch, "gateway" | "mid">, running: boolean | undefined, now: number, unsure = false): Promise<void> {
+  const store = core.ctx.store as Core["ctx"]["store"] | undefined;
+  const b = store?.bridgeByMid(w.gateway, w.mid);
+  if (!b) return;
+  const was = store!.bm.factsOf(b);
+  const push = !!was.unsure !== unsure || (!!running && now - Math.max(was.pushed ?? 0, b.done, b.at) >= BEAT_PUSH_MS);
+  store!.bm.fact(b, { probe: { at: now, ok: true, ...(running === undefined ? {} : { running }) }, ...(running ? { beat: now } : {}), unsure: unsure ? (was.unsure ?? now) : undefined, ...(push ? { pushed: now } : {}) });
+  if (!push) return;
+  try {
+    await core.ctx.refreshWork(b.room, now);
+  } catch (e) {
+    console.warn("桥接工作状态推帧失败:", e); // 状态显示出错不影响盯梢
+  }
+}
 
 /**
  * 取不到: "done" 是网关已报 final 只差取最后几条, 照旧落定 (卡上已有的就是全部能拿到的); "end" 是过了回合时限要写出错;

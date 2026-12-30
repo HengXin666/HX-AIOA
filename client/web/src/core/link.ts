@@ -38,6 +38,8 @@ class Link {
     document.addEventListener("visibilitychange", this.onVisible);
     document.addEventListener("resume", this.onResume);
     window.addEventListener("online", this.onRecheck);
+    // 换网 (Wi-Fi 换有线, 换热点, #2403): 浏览器不一定报 offline / online, 连接可能已半死; 网络信息变了就探活一次
+    netInfo()?.addEventListener("change", this.onRecheck);
     window.addEventListener("pagehide", this.onHide);
     if ((document as { wasDiscarded?: boolean }).wasDiscarded) this.markFrozen();
     void this.holdTab().then(() => this.running && this.open());
@@ -49,6 +51,7 @@ class Link {
     document.removeEventListener("visibilitychange", this.onVisible);
     document.removeEventListener("resume", this.onResume);
     window.removeEventListener("online", this.onRecheck);
+    netInfo()?.removeEventListener("change", this.onRecheck);
     window.removeEventListener("pagehide", this.onHide);
     this.post({ op: "bye" });
     const { port, bc, hub } = this;
@@ -224,5 +227,7 @@ class Link {
 }
 
 const visible = () => document.visibilityState === "visible";
+// Network Information API (Chromium 有, Safari / Firefox 没有就不挂)
+const netInfo = (): EventTarget | undefined => (navigator as { connection?: EventTarget }).connection;
 
 export const link = new Link();

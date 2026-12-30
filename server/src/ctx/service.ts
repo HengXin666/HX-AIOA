@@ -16,6 +16,7 @@ import { overviewForward, bridgeAdmit, dispatchMention, forwardMention, pruneGra
 import { postAsGrant, postTurn } from "./send";
 import { CtxStore, type Bridge } from "./store";
 import { bridgeUnsure, syncBridge } from "./bridge-sync";
+import { workFacts, workRows } from "./bridge-mem";
 import { agentBook, say } from "../prompts/book";
 import { packetContext, turnTopic } from "../topic/service";
 import { CtxReader, packetPeers, turnPeerLines } from "./view";
@@ -400,13 +401,12 @@ export class CtxService {
     const gen = (this.workGen.get(room) ?? 0) + 1;
     this.workGen.set(room, gen);
     const core = this.core();
-    const by = new Map<string, Bridge[]>();
-    for (const r of this.store.bridgeRoom(room, now - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS, now - CTX_WORK_SHOW_MS)) by.set(r.gid, [...(by.get(r.gid) ?? []), r]);
+    const lo = now - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS, by = workRows(this.store.bridgeRoom(room, lo, now - CTX_WORK_SHOW_MS), this.store.openTurns(), this.store.bm, room, lo); // 久没新回复但网关说在跑的回合由内存心跳补上 (#2403)
     const out: PresenceEntry[] = [];
     for (const [gid, rows] of by) {
       const g = this.store.grant(gid);
       if (!g || g.expires <= now) continue;
-      const w = await workMention(core, { grant: g, channel: room, rows, now });
+      const w = await workMention(core, { grant: g, channel: room, rows, now, facts: workFacts(this.store.bm, rows) });
       if (w.work) out.push({ id: ctxSourceId(gid), name: await botName(core, g, room), ...(w.until ? { until: w.until } : {}), work: { at: bridgeLastAt(rows), ...w.work }, ...await turnTopic(core, rows) });
     }
     if (this.workGen.get(room) !== gen) return;

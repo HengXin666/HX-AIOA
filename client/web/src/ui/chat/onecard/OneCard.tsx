@@ -21,7 +21,8 @@ import { AGENT_VIA_TEXT, CARD_STATE_TEXT, cardView, type CardState, type CardVie
 // 头行每个 Agent 一行 "谁 接了 · 状态 pill · 多久前" (等你确认 / 出错 就是这个 pill, 不再画大块卡点); 出错时头行下一行人话 + 再 @;
 // 产出胶囊 (PR, issue, 议题); 对话按时间直接画出来 (Convo, 全文不截); 系统噪音收在 系统 N 条; 看完整对话 打开回合卡同一个会话嵌窗。
 // 能收起的只有整张卡与系统一栏 (主人定的规矩), 聊天内容不折。
-const BADGE: Record<CardState, "info" | "success" | "destructive" | "warning"> = { run: "info", done: "success", error: "destructive", wait: "warning" };
+// 确认中 (#2403) 仍在跑 (点在动), 用提醒色与 进行中 分开
+const BADGE: Record<CardState, "info" | "success" | "destructive" | "warning"> = { run: "info", check: "warning", done: "success", error: "destructive", wait: "warning" };
 const SYS_TEXT: Record<SysEntry["kind"], string> = { delivery: "送达", error: "出错", receipt: "回执", echo: "转发", note: "提示", steps: "操作" };
 const SYS_DOT: Record<NonNullable<SysEntry["tone"]> | "none", StateDotState> = { danger: "error", success: "done", muted: "idle", none: "idle" };
 const TOPIC_NO = /议题\s*#\s*(\d{4,})/g;
@@ -30,7 +31,7 @@ const FOOT_BTN = "h-6 px-1.5 text-xs font-normal text-sem-text-muted first:-ml-1
 
 export function StateBadge({ state, label, title }: { state: CardState; label?: string; title?: string | undefined }) {
   return (
-    <Badge variant="outline" dot={BADGE[state]} live={state === "run"} className="shrink-0" title={title} data-card-state={state}>
+    <Badge variant="outline" dot={BADGE[state]} live={state === "run" || state === "check"} className="shrink-0" title={title} data-card-state={state}>
       {label ?? CARD_STATE_TEXT[state]}
     </Badge>
   );

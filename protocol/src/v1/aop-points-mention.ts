@@ -80,12 +80,13 @@ export const AOP_POINTS_MENTION = {
     issue: "#687",
   },
   // 桥接 Agent 在群里的工作状态 (#681, #2350): rows 是它在这个群最近的转发记录, work.turn 是九态 (turnStateOf); until 是客户端留到什么时候
+  // facts (#2403): 最新一回合盯梢记的心跳与问不清 (只在内存), 没有新回复但网关说在跑的长任务据它续上, 问不清时 work.unsure
   "agent.mention.work": {
     run: "server",
     sync: false,
     subject: "issuer",
     subjectAt: "grant.uid", reach: REACH_ROOM,
-    input: { grant: ctx("CtxGrant"), channel: ctx("string"), rows: ctx("CtxBridgeRow[]"), now: ctx("number") },
+    input: { grant: ctx("CtxGrant"), channel: ctx("string"), rows: ctx("CtxBridgeRow[]"), now: ctx("number"), facts: ctx("TurnFacts") },
     output: { work: scalar("CtxWork?"), until: scalar("number?") },
     core: "core:bridge-work (server/src/ctx/grant-points.ts workMention, 协议 ctxBridgeWork 调 turnStateOf)",
     issue: "#681",

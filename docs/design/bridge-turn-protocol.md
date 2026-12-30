@@ -50,6 +50,11 @@ TurnView  = { state: TurnState; beat; start; seg?; reason?; verify?: true }
 
 `CtxWork.turn` 带九态, 两端按 `ctxWorkLabel` (安卓 `CtxWork.label`) 写字; 老服务端没给时按 `state` (工作中, 出错, 超时)。客户端到 `due` 还是工作中一类自己翻成掉线。
 
+- 只靠推送 (#2403 Web 实时): 状态条, 一件事一张卡的头行胶囊, "N 个 Agent 工作中" 都只读在线状态帧 (`presence` 的 `typing[].work`), 端上不轮询。服务端在转发, 回调, 接上新段, 落定时重算并推帧; 两端按帧里的 `until` 自己隐藏, 到 `due` 自己翻超时 (Web 到点换新对象重画)
+- 盯梢心跳进帧 (#2403): `agent.mention.work` 入参多 `facts` (最新一回合开着时 `BridgeMem` 里的 `beat` 与 `unsure`)。网关说还在跑却久没新回复 (过渡一句后跑测试) 的回合不再在最后回复 31 分钟后从帧里消失; 盯梢见在跑而上次推帧已过 `BEAT_PUSH_MS` (10 分钟) 时推一帧续上, 只在盯梢本来醒着的那一轮推, 不多醒
+- 问不清忙闲 (#2403 三态 unknown): 盯梢退避重查期间 `CtxWork.unsure`, `ctxWorkLabel` 写 `TURN_UNSURE_LABEL` (确认中), 仍是工作中一类 (不算已完成, 不算掉线); 进出问不清各推一帧。安卓暂按九态写 (回复中)
+- 断线重连: Web 一条共享 WebSocket (`client/web/src/core/link-hub.ts`), 25 秒 ping (服务端自动回 pong, 不叫醒 DO), 一个周期没回音重建并带 `since` 补发; 回到前台, `online`, 换网 (`navigator.connection` change), 睡眠唤醒 (心跳定时器隔两个周期以上) 都当场探活。新连接 `welcome` 后服务端补此刻有状态的群, 端上宽限 3 秒 (`ResyncGrace`) 才清没补到的, 补帧前不闪 已回复
+
 ## 在忙时拦下 Agent 催促 (P4)
 
 - 实现: `protocol/src/v1/turn-nudge.ts` (切点 core 与事实行), `server/src/ctx/nudge.ts` (取状态, 拦下, 放行), 测试 `server/test/turn-nudge-2350.test.ts`
