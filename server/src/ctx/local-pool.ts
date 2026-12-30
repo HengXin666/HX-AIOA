@@ -7,9 +7,9 @@ import { localOnline, localState } from "./local-status";
 const SHADOW_MAX = 50;
 const SHADOWS = new WeakMap<object, LocalSwapShadow[]>();
 
-/** 颁发人名下活着的本地令牌: 本地种类, 报到过, 没过期, 不是替换中的影子行, 没接网关。 */
+/** 颁发人名下活着的本地令牌: 本地种类, 报到过, 没过期, 不是替换中的影子行, 没接网关; 没有令牌库 (读副本, 精简 core) 时为空。 */
 export function liveLocals(core: Core, uid: string, now = Date.now()): CtxGrant[] {
-  return core.ctx.store.grants(uid).filter((g) => g.kind === "local" && !!g.joined && g.expires > now && !g.shadowOf && !g.target);
+  return (core.ctx?.store.grants(uid) ?? []).filter((g) => g.kind === "local" && !!g.joined && g.expires > now && !g.shadowOf && !g.target);
 }
 
 /** 切点 agent.local.pool 的 core: 每把令牌一行, 状态句同两端 (localLine), 可派判据同选人 (localPickBlock)。 */
@@ -54,6 +54,6 @@ export function noteShadow(core: Core, s: LocalSwapShadow): void {
 
 /** 颁发人名下本地令牌的影子换人记录 (ctx agents 的 localShadow)。 */
 export const shadowsOf = (core: Core, uid: string): LocalSwapShadow[] => {
-  const mine = new Set(core.ctx.store.grants(uid).map((g) => g.id));
+  const mine = new Set((core.ctx?.store.grants(uid) ?? []).map((g) => g.id));
   return (SHADOWS.get(core.ctx) ?? []).filter((s) => mine.has(s.gid));
 };

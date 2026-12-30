@@ -3,6 +3,7 @@ import { PATH_AGENTS, quotaText, sizeTag } from "./ctx-dispatch.mjs";
 import { quotaAmple } from "./proto.mjs";
 import { call, quotaOpts } from "./http.mjs";
 import { ago, settledBusy } from "./ctx-bridges.mjs";
+export { LOCAL_SUB, LOCAL_USAGE } from "./ctx-local.mjs"; // 本地 Agent 进人员池 (#2419): 上报与 ctl 子命令经这里挂进 hxaioa ctx
 
 // 来源 protocol/src/v1/ctx-bridges.ts CTX_BRIDGE_STATE_LABEL 与 agent-pool.ts POOL_WORKING
 const LABEL = { pending: "待报到", working: "进行中", idle: "空闲", timeout: "超时未回复", error: "异常" };

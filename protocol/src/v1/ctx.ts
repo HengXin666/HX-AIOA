@@ -121,8 +121,7 @@ export type CtxGrant = {
   // 自助接入 (#877): 分组 (切点 agent.register.group) 与接它进来的父令牌 id
   group?: CtxAgentGroup;
   parent?: string; actions?: string[]; // actions (#2273): 这把令牌另可执行的插件写动作全名; 只有服务端颁发时按发起插件自己清单里的写动作填 (server/src/ctx/grant-actions.ts), 请求体与 CLI 填不进
-  local?: import("./agent-local").CtxGrantLocal; // #2419: 本地 Agent 上报的能力与阻塞 (变了才写) 和没 ack 的 ctl 指令信箱
-  root?: boolean; // #1488: 全给, 读出时按种类允许集展开 (agentRootPerms), 以后新增的权限自动包含; 没存按否
+  local?: import("./agent-local").CtxGrantLocal; root?: boolean; // local (#2419): 本地 Agent 上报的能力与阻塞 (变了才写) 和没 ack 的 ctl 指令信箱; root (#1488): 全给, 读出时按种类允许集展开 (agentRootPerms), 以后新增的权限自动包含; 没存按否
   permsLog?: CtxPermsChange[]; replace?: import("./agent-replace").CtxReplace; shadowOf?: string; // permsLog: 颁发人在线改权限的审计 (#882), 新的在后, 只留最近 CTX_PERMS_LOG_MAX 条; replace / shadowOf: 无损替换 (#2153) 原授权记进度与换前换后, 影子行 (先拿新令牌, 切换后拿旧令牌) 记它替的是谁, 不进名单不收 @
 };
 // by: 改的人 uid; from / to: 改前改后的 perms
@@ -211,8 +210,7 @@ export type CtxAgentPatchReq = { name?: string; group?: string; create?: boolean
 // errors: 取不到工作区 (或额度) 的网关与原因, 其余网关照常列出; groups: 各网关的分组 (过滤与移组用)
 // attached (#1158): 在 AIOA使用中 下 (已接入); pick / stats: ?pick=1 时给, 见 agent-pick.ts; refused / fails (#1294): 拒接标记 (不进可派) 与四类累计次数, 见 dispatch-fail.ts
 // quotaOut / quotaResetAt (#1158 P3): 读数剩 0 或派活收到过 402 就是额度用完, 恢复时刻毫秒 (402 没带时先按 CTX_QUOTA_OUT_HOLD_MS 算); 见 server/src/ctx/quota-out.ts
-// locals / localShadow (#2419): 颁发人名下的本地 Agent 行 (状态, 能力, 额度, 可派与否) 与影子换人记录, 见 agent-local.ts
-export type CtxAgents = { agents: CtxGatewayAgent[]; quotaFill?: CtxQuotaFill[]; pick?: CtxGatewayAgent[]; stats?: DispatchStats; groups?: Array<{ gateway: string; id: string; name: string; parentId?: string; count: number }>; errors?: Array<{ gateway: string; error: string }>; fails?: Record<import("./dispatch-fail").DispatchFailKind, number>; locals?: import("./agent-local").CtxLocalAgent[]; localShadow?: import("./agent-local").LocalSwapShadow[] };
+export type CtxAgents = { agents: CtxGatewayAgent[]; quotaFill?: CtxQuotaFill[]; pick?: CtxGatewayAgent[]; stats?: DispatchStats; groups?: Array<{ gateway: string; id: string; name: string; parentId?: string; count: number }>; errors?: Array<{ gateway: string; error: string }>; fails?: Record<import("./dispatch-fail").DispatchFailKind, number>; locals?: import("./agent-local").CtxLocalAgent[]; localShadow?: import("./agent-local").LocalSwapShadow[] }; // locals / localShadow (#2419): 颁发人名下的本地 Agent 行 (状态, 能力, 额度, 可派与否) 与影子换人记录, 见 agent-local.ts
 // 发活: 默认发到 Agent 当前对话; projectId 发到那个对话; fresh 在它的账号下新开对话 (title 是对话标题); cid 是去重键 (#880), 同一令牌同一 cid 10 分钟内只发一次
 // workspace (#1636) 默认带, 只读看看要 workspace: false 加 readonly: true; name 必填 (#906): 调度接入强制改名 "业务职位-小名", 如 网关开发-白泽 (复用已有令牌时不改, #1251); cid (#998): 去重键, 同一令牌同一 cid 10 分钟内只接一次, 重复回原结果带 dup; auto (#1929): 系统自己挑的人 (dispatch auto, 自动换人), 接前按 pickBlock 核额度, 可转给议题里已有的人; 不带是点名, 只认这一个人
 export type CtxDispatchBridgeReq = { gateway: string; agentId: string; room: string; topic?: number; name: string; workspace?: boolean; readonly?: true; cid?: string; reconnect?: true; auto?: true; scope?: CtxScope }; // scope 服务端内部: 取消重开按旧令牌原范围重颁 (#2209), 不从请求体解析

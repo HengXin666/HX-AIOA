@@ -15,7 +15,7 @@ import { link } from "../../core/link";
 import { presence } from "../../core/presence";
 import { liveTurns } from "../../core/live-turns";
 import { projects } from "../../core/projects";
-import { MOCK_BOTS, MOCK_PROJECTS } from "../../core/projects-mock";
+import { LOCAL_TYPING, MOCK_BOTS, MOCK_PROJECTS } from "../../core/projects-mock";
 import { Conversation } from "../Conversation";
 import { InspectorPane } from "../Inspector";
 import InfoPage from "../chat/info/InfoPage";
@@ -211,11 +211,6 @@ const HXOA_PROGRESS: Record<string, CtxChatBot["progress"]> = {
 // 议题里接的 Agent (#844, &topic 时): 只在它的议题里进 @ 候选, 议题卡 参与 一行有它
 const TOPIC_BOT: CtxChatBot[] = TOPICS ? [{ id: TOPIC_AGENT.id, name: TOPIC_AGENT.name, label: TOPIC_AGENT.name, kind: "local", face: { product: "codex" }, product: "codex", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "readwrite", topic: TOPICS.open }] : [];
 // &global (#1064): 左边画侧栏左下角的全局 "N 个 Agent 工作中" 入口, 在线状态里的 Agent 带工作状态, 对照输入框左上胶囊
-// &local (#2419): 本地 Agent 经 /ctx/status 上报后在线状态里的两行 (协议 localWork / localLine 的形状), 一个在干活, 一个没登录阻塞
-const LOCAL_TYPING = () => [
-  { id: "ctx:ctx_local_a", name: "本地 Claude Code", until: Date.now() + 120_000, work: { state: "working" as const, turn: "working" as const, live: "工作中 · 写测试 · #123 · 3/5" } },
-  { id: "ctx:ctx_local_b", name: "本地 Codex", until: Date.now() + 120_000, work: { state: "working" as const, turn: "blocked" as const, live: "阻塞 · 没登录 · token 过期" } },
-];
 const GLOBAL = Q.has("global");
 const BOTS = [...(MENTION || Q.has("mine") ? [...CLOUD_BOTS, MOCK_BOTS[0]!, { id: "ctx:ctx_neko", name: "NeKo-PM", label: "NeKo-PM", kind: "local", face: {}, issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "readwrite" }] : Q.has("work") ? MOCK_BOTS.map((b) => ({ ...b, card: WORK_CARDS[b.id] })) : Q.has("hxoa") ? MOCK_BOTS.map((b) => ({ ...b, progress: HXOA_PROGRESS[b.id] })) : MOCK_BOTS), ...TOPIC_BOT];
 if (MENTION) {
