@@ -27,12 +27,13 @@ internal fun OneCardBelow(channel: String, g: OneCardGroup, latest: Map<String, 
     // 对话里的人用成员头像, Agent 用它解析过的 face
     val face: OneCardFace = { id, name, size ->
         if (com.hengxin.aioa.proto.Ctx.isCtxSource(id) || id.startsWith(com.hengxin.aioa.proto.Mentions.AGENT_PREFIX)) AgentFaceAvatar(id, faceOf(id), size)
-        else PersonFace(id, name, size)
+        // 人的来源是 user:<uid>, SenderFace 去前缀交给 PersonFace (PersonFace 只收 uid); 系统 / Webhook 来源照它们的图形
+        else SenderFace(id, name, size)
     }
     OneCardView(
         v, now, face, onRetry, Modifier.widthIn(max = CARD_MAX).padding(top = 4.dp),
         // 没投递记录的 (Agent 派 Agent 那几位) 按已回复开窗口: 窗口只用 id 找它的会话, 状态行写已回复
-        onOpenConv = { l -> onOpenConv(deliveries?.firstOrNull { it.id == l.id } ?: MentionDelivery(l.id, l.name, MentionState.REPLIED)) },
+        onOpenConv = { l -> onOpenConv(deliveries.firstOrNull { it.id == l.id } ?: MentionDelivery(l.id, l.name, MentionState.REPLIED)) },
         msgOf = msgOf,
     )
 }
