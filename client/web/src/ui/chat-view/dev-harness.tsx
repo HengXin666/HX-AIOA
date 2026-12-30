@@ -211,6 +211,11 @@ const HXOA_PROGRESS: Record<string, CtxChatBot["progress"]> = {
 // 议题里接的 Agent (#844, &topic 时): 只在它的议题里进 @ 候选, 议题卡 参与 一行有它
 const TOPIC_BOT: CtxChatBot[] = TOPICS ? [{ id: TOPIC_AGENT.id, name: TOPIC_AGENT.name, label: TOPIC_AGENT.name, kind: "local", face: { product: "codex" }, product: "codex", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "readwrite", topic: TOPICS.open }] : [];
 // &global (#1064): 左边画侧栏左下角的全局 "N 个 Agent 工作中" 入口, 在线状态里的 Agent 带工作状态, 对照输入框左上胶囊
+// &local (#2419): 本地 Agent 经 /ctx/status 上报后在线状态里的两行 (协议 localWork / localLine 的形状), 一个在干活, 一个没登录阻塞
+const LOCAL_TYPING = () => [
+  { id: "ctx:ctx_local_a", name: "本地 Claude Code", until: Date.now() + 120_000, work: { state: "working" as const, turn: "working" as const, live: "工作中 · 写测试 · #123 · 3/5" } },
+  { id: "ctx:ctx_local_b", name: "本地 Codex", until: Date.now() + 120_000, work: { state: "working" as const, turn: "blocked" as const, live: "阻塞 · 没登录 · token 过期" } },
+];
 const GLOBAL = Q.has("global");
 const BOTS = [...(MENTION || Q.has("mine") ? [...CLOUD_BOTS, MOCK_BOTS[0]!, { id: "ctx:ctx_neko", name: "NeKo-PM", label: "NeKo-PM", kind: "local", face: {}, issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "readwrite" }] : Q.has("work") ? MOCK_BOTS.map((b) => ({ ...b, card: WORK_CARDS[b.id] })) : Q.has("hxoa") ? MOCK_BOTS.map((b) => ({ ...b, progress: HXOA_PROGRESS[b.id] })) : MOCK_BOTS), ...TOPIC_BOT];
 if (MENTION) {
@@ -459,7 +464,7 @@ export default function ChatHarness() {
           setTimeout(() => link.frames.emit({ t: "reaction", channel: CH, seq: m.seq, reactions: [{ emoji: "👍", users: [{ id: "u2", name: "林" }] }] }), 2000);
         }
         // 云 Agent 在听, 小明的助手被 @ 后处理中 (服务端 /ctx/working 走 typing, 120 秒后自己消失)
-        link.frames.emit({ t: "presence", channel: CH, listening: [{ id: "agent:k1", name: "构建机器人" }, ...(MENTION ? [{ id: "ctx:ctx_grok", name: "Grok" }, { id: "ctx:ctx_codex", name: "Codex" }] : [])], typing: [{ id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, until: Date.now() + 120_000, ...(GLOBAL ? { work: { state: "working" as const, live: "正在执行 pnpm typecheck" } } : {}) }, ...(GLOBAL && TOPICS ? [{ id: TOPIC_AGENT.id, name: TOPIC_AGENT.name, until: Date.now() + 120_000, work: { state: "working" as const, live: "正在读议题卡" } }] : []), ...(Q.has("turn") ? [{ id: "ctx:ctx_hark", name: "Hark", until: Date.now() + 120_000, work: { state: "working" as const, live: "正在执行 generate_image" } }] : [])] });
+        link.frames.emit({ t: "presence", channel: CH, listening: [{ id: "agent:k1", name: "构建机器人" }, ...(MENTION ? [{ id: "ctx:ctx_grok", name: "Grok" }, { id: "ctx:ctx_codex", name: "Codex" }] : [])], typing: [{ id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, until: Date.now() + 120_000, ...(GLOBAL ? { work: { state: "working" as const, live: "正在执行 pnpm typecheck" } } : {}) }, ...(GLOBAL && TOPICS ? [{ id: TOPIC_AGENT.id, name: TOPIC_AGENT.name, until: Date.now() + 120_000, work: { state: "working" as const, live: "正在读议题卡" } }] : []), ...(Q.has("turn") ? [{ id: "ctx:ctx_hark", name: "Hark", until: Date.now() + 120_000, work: { state: "working" as const, live: "正在执行 generate_image" } }] : []), ...(Q.has("local") ? LOCAL_TYPING() : [])] });
         mockTasks();
         setReady(true);
         if (INCOMING) setTimeout(incoming, 800);
