@@ -16,6 +16,7 @@ const THREAD = "vcs.pr.thread";
 // vcs.pr.thread (#2273): PR 行评的新建 / 改与讨论串的已解决 / 重开; root 是讨论串第一条评论的 id, thread 是串的 GraphQL id (只有串事件带), comment / replyTo / body / author 只有评论事件带
 export type GithubPoints = {
   "github.trend.sync": { in: { uid: string; syncedAt?: number; errors?: GithubTrendError[]; now: number; tz: string }; out: GithubTrendSync & { label: string } };
+  "vcs.checks.event": { in: { users: string[]; repo: string; sha: string; prs: number[]; conclusion: string; at: number }; out: { handled: boolean } };
   "vcs.pr.thread": { in: { users: string[]; repo: string; number: number; action: PrThreadAction; thread?: string; root: number; comment?: number; replyTo?: number; path: string; line?: number; side?: PrSide; body?: string; author?: string; resolved?: boolean; sender: string; prAuthor: string; at: number }; out: { handled: boolean } };
 };
 type PrThreadAction = "created" | "edited" | "resolved" | "unresolved";
@@ -166,3 +167,14 @@ export const GITHUB_ASPECTS: GrantAdvices<GithubService> = {
     return { known: true, issues: want(jp.input.issues, issues), prs: want(jp.input.prs, prs) };
   },
 };
+
+/** GitHub 的 workflow_run completed (#2422): 挂着 PR 的提交跑完一个工作流就过切点 vcs.checks.event, 谁据它判验收 (代码评审插件) GitHub 插件不知道; core: 没人接。 */
+export async function emitChecks(core: Core, kind: string, body: unknown, users: string[], now = Date.now()): Promise<void> {
+  if (kind !== "workflow_run") return;
+  const b = obj(body);
+  const run = obj(b.workflow_run);
+  const prs = (Array.isArray(run.pull_requests) ? run.pull_requests : []).flatMap((p) => num(obj(p).number) ?? []);
+  if (s(b.action) !== "completed" || !prs.length || !s(run.head_sha)) return;
+  const x = { users, repo: s(obj(b.repository).full_name), sha: s(run.head_sha), prs, conclusion: s(run.conclusion), at: now };
+  await aop.run(core, "vcs.checks.event", x, async () => ({ handled: false }));
+}

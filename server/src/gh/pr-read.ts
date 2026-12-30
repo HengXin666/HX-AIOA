@@ -1,4 +1,4 @@
-import type { VcsFileStatus, VcsPrFile, VcsPrMeta } from "@hx-aioa/protocol";
+import type { VcsChecks, VcsFileStatus, VcsPrFile, VcsPrMeta } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import type { GrantAdvices } from "../ctx/grant-points";
 import { ApiFail } from "../http";
@@ -55,6 +55,15 @@ function decodeBase64(b64: string): string {
 
 const notFound = (e: unknown) => e instanceof ApiFail && e.status === NOT_FOUND;
 
+// 跑完且算过的结论 (#2422): 成功, 跳过, 中性都算过
+const CHECK_OK = new Set(["success", "skipped", "neutral"]);
+const COMPLETED = "completed";
+/** 一个提交上 check-runs 的汇总: 有跑完没过的为 red, 全跑完都过为 green, 否则 (含一个都还没有) pending。 */
+export function checksOf(runs: readonly Obj[]): VcsChecks {
+  if (runs.some((r) => str(r.status) === COMPLETED && !CHECK_OK.has(str(r.conclusion)))) return "red";
+  return runs.length && runs.every((r) => str(r.status) === COMPLETED) ? "green" : "pending";
+}
+
 /** 这个账号授权了, 启用了插件且仓库在放行范围里才是我的; 否则交给下一层。 */
 export async function mine(hub: GhHub, core: Core, uid: string, repo: string): Promise<GhService | null> {
   const svc = hub.of(uid);
@@ -64,6 +73,14 @@ export async function mine(hub: GhHub, core: Core, uid: string, repo: string): P
 
 /** 切点 vcs.pr.read 与 vcs.pr.file.read 上 GitHub 授权插件的一层 (#2273): 以 uid 的令牌读 PR 与文件, 代码评审的 show / diff / file 动作用。 */
 export const GH_PR_READ_ASPECTS: GrantAdvices<GhHub> = {
+  // vcs.checks.read (#2422): 以 uid 的令牌读这个提交的 check-runs, 一页 100 个够一个 PR 的必需检查
+  "vcs.checks.read": async (hub, jp, next, ctx) => {
+    const x = jp.input;
+    const svc = await mine(hub, ctx.core() as Core, x.uid, x.repo);
+    if (!svc) return next();
+    const body = obj((await svc.call(`/repos/${x.repo}/commits/${encodeURIComponent(x.sha)}/check-runs?per_page=${PER_PAGE}`)).body);
+    return { checks: checksOf((Array.isArray(body.check_runs) ? body.check_runs : []).map(obj)) };
+  },
   "vcs.pr.read": async (hub, jp, next, ctx) => {
     const x = jp.input;
     const svc = await mine(hub, ctx.core() as Core, x.uid, x.repo);

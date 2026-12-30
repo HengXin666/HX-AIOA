@@ -1,4 +1,4 @@
-import type { BoardItem, CtxGrant, TodoDoneCheck, LedgerLinked, LedgerSource, ReviewCall, ReviewLevel, ReviewQuote, TodoInput, TodoItem, TodoReview } from "@hx-aioa/protocol";
+import type { BoardItem, CtxGrant, TaskDoneGuardIn, TaskDoneGuardOut, TaskVerifyIn, TodoDoneCheck, LedgerLinked, LedgerSource, ReviewCall, ReviewLevel, ReviewQuote, TodoInput, TodoItem, TodoReview } from "@hx-aioa/protocol";
 import type { TodoTopicCause, TodoTopicRef, TodoTopicWrite } from "./todo-topic";
 import type { TodoLinked } from "./todos";
 
@@ -7,6 +7,8 @@ export type TodoPoints = {
   "todo.board.read": { in: { grant: CtxGrant; items: BoardItem[] }; out: { items: BoardItem[] } };
   "todo.board.write": { in: { grant: CtxGrant; inputs: TodoInput[] }; out: { inputs: TodoInput[]; deny?: string } };
   "todo.done.check": { in: TodoDoneCheck; out: { deny?: string } };
+  "task.done.guard": { in: TaskDoneGuardIn; out: TaskDoneGuardOut };
+  "task.verify.settle": { in: TaskVerifyIn; out: { done: string[] } };
   "todo.board.follow": { in: { grant: CtxGrant; state: "done" | "error"; reason: string; items: TodoItem[]; now: number }; out: { inputs: TodoInput[] } };
   "todo.topic.follow": { in: { uid: string; topic: TodoTopicRef; cause: TodoTopicCause; by: string; items: TodoLinked[]; now: number }; out: { inputs: TodoTopicWrite[] } };
   "todo.ledger.rows": { in: { uid: string; sources: LedgerSource[] }; out: { items: LedgerLinked[] } };

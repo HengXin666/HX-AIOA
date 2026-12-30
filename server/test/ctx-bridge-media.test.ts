@@ -111,12 +111,12 @@ test("回合卡顺序 (#687): 正文与图片按网关原始顺序排在同一�
   assert.deepEqual(k.face(), { state: "工作中", facts: ["文字 2 段", "图片 2 张"] });
 });
 
-test("回合卡定稿 (#687): 盯梢停了卡改成已完成, 带用时", async () => {
+test("回合卡定稿 (#687): 盯梢停了卡改成已停下 (#2422 不写已完成), 带用时", async () => {
   const k = await setup({});
   await k.ctx.bridgeEnd("gw", "m1");
   const c = k.card();
   assert.equal(c.state, "done");
-  assert.equal(c.face?.state.label, "已完成");
+  assert.match(c.face?.state.label ?? "", /^已停下/);
   assert.equal(c.face?.live, undefined, "定稿后没有进行中一行");
   assert.ok(c.face?.facts.some((x) => x.label === "用时"), "定稿写用时");
 });

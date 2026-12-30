@@ -94,7 +94,7 @@ test("读写 Agent 派的活 (#1784): 回执 @ ctx:<它> 并进回合卡尾部, 
   assert.equal(c.hop, 1);
   assert.ok(c.seq > opened && c.seq === (await t.core.store.head()), "卡换新 seq, 在群里最新");
   assert.ok(ctxTriggered(c, pm), "PM 的 ctx listen 收得到");
-  assert.match(eventText(c), /A 完成[\s\S]*Hark 已完成 · 用时 1 分/);
+  assert.match(eventText(c), /A 完成[\s\S]*Hark 已停下 · 用时 1 分/);
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
   assert.equal((await t.card(hark, seq))!.seq, c.seq, "同状态不重并");

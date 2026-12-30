@@ -36,13 +36,13 @@ async function setup(withTodo: boolean) {
   return { t, w, todos, settle };
 }
 
-test("回合落定: 跟随 1 条 + 对账 1 条一批写, 每条 2 行 (pdata 行 + rev 索引), 回执只列跟随的标题; 已挂起的再落定 0 行", async () => {
+test("回合落定: 跟随 1 条 + 对账 1 条一批写, 每条 2 行 (pdata 行 + rev 索引), 回执只列跟随的标题; 已改待验收 (#2422) 的再落定 0 行", async () => {
   const x = await setup(true);
   const out = await x.settle();
   assert.deepEqual(out.board, ["跟随"]);
   assert.equal(x.w.n.w, 2 * PER_ITEM, JSON.stringify([...x.w.n.byTable]));
   assert.deepEqual([...x.w.n.byTable.keys()], ["pdata"]);
-  for (const id of ["f", "s"]) assert.equal(x.todos.get(BOARD_GROUP, id, OWNER_UID)!.state, "hold");
+  for (const id of ["f", "s"]) assert.equal(x.todos.get(BOARD_GROUP, id, OWNER_UID)!.state, "needs_verify");
   x.w.n.w = 0;
   assert.deepEqual((await x.settle()).board, []);
   assert.equal(x.w.n.w, 0, "状态没变不写");

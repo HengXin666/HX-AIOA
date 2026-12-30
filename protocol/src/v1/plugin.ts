@@ -104,8 +104,8 @@ export type PluginDetail = { manifest: PluginManifest; readme: string; readmeTyp
 export type PluginInstalled = { install: PluginInstall; prompt: string; key: string };
 
 // 待办: 挂在群下, 群里的 Agent 写, 主人在 App 里勾选
-// open 待进行, hold 挂起, doing 进行中, done 已完成; dropped 是旧数据的放弃, 界面按已完成划掉
-export const TODO_STATES = ["open", "hold", "doing", "done", "dropped"] as const;
+// open 待进行, hold 挂起, doing 进行中, needs_verify 待验收 (负责人已停下, 等评审加 CI 或主人勾, #2422), done 已完成; dropped 是旧数据的放弃, 界面按已完成划掉
+export const TODO_STATES = ["open", "hold", "doing", "needs_verify", "done", "dropped"] as const;
 export type TodoState = (typeof TODO_STATES)[number];
 export const TODO_PRIORITIES = [1, 2, 3] as const;
 export type TodoPriority = (typeof TODO_PRIORITIES)[number];

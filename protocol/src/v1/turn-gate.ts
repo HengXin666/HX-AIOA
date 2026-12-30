@@ -21,6 +21,13 @@ export function turnEvidence(text: string): { branch: boolean; link: boolean } {
   return { branch: BRANCH.test(text), link: LINK.test(text) };
 }
 
+// 交付线索 (#2422): 回执里列回合卡出现的 PR / commit 链接, 最多这么多条
+export const TURN_DELIVERY_MAX = 3;
+export const TURN_NO_DELIVERY = "无交付物";
+const DELIVERY = /https?:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull\/\d+|commit\/[0-9a-f]{7,40})/gi;
+/** 正文里的 PR / commit 链接 (去重, 按出现顺序, 最多 TURN_DELIVERY_MAX 条)。 */
+export const turnDelivery = (text: string): string[] => [...new Set(text.match(DELIVERY) ?? [])].slice(0, TURN_DELIVERY_MAX);
+
 /** 回复缺的交付物形态: 有分支或有链接之一就算带了证据 (空数组); 都没有时两项都缺。 */
 export function turnGateMissing(text: string): TurnGateMiss[] {
   const e = turnEvidence(text);
