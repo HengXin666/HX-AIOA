@@ -276,9 +276,9 @@ object OneCards {
         if (t.status == TopicStatus.Dropped) return "已放弃"
         if (t.id in working) return "在干"
         return when (t.track.state) {
-            TopicState.WaitOwner -> "等你确认"
-            TopicState.WaitExternal -> TopicState.WaitExternal.text
-            TopicState.Verify, TopicState.Closed -> "待实测"
+            TopicStage.WaitOwner -> "等你确认"
+            TopicStage.WaitExternal -> TopicStage.WaitExternal.text
+            TopicStage.Verify, TopicStage.Closed -> "待实测"
             else -> IDLE_WORD
         }
     }

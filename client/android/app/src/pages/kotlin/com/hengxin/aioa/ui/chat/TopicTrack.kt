@@ -5,10 +5,10 @@ import org.json.JSONObject
 
 // 议题卡结构化字段 (#2423, 同协议 protocol/src/v1/topic-fields.ts): 状态, 负责人租约, 验收, 交付, 原话; 系统只读这些, 不解析 "现在"
 
-enum class TopicState(val wire: String, val text: String) {
+enum class TopicStage(val wire: String, val text: String) {
     Doing("doing", "在做"), WaitOwner("wait_owner", "等主人"), WaitExternal("wait_external", "等外部"), Verify("verify", "待验收"), Closed("closed", "已结");
 
-    companion object { fun of(s: String?): TopicState? = entries.firstOrNull { it.wire == s } }
+    companion object { fun of(s: String?): TopicStage? = entries.firstOrNull { it.wire == s } }
 }
 
 /** lease 是租约到期时刻 (0 没设租约); parent 是过期后交回给谁。 */
@@ -28,7 +28,7 @@ data class TopicSource(val room: String, val seq: Long, val quote: String, val b
 data class TopicChainLink(val key: String, val label: String, val ok: Boolean, val text: String)
 
 data class TopicTrackData(
-    val state: TopicState? = null,
+    val state: TopicStage? = null,
     val owner: TopicOwner? = null,
     val acceptance: List<TopicAccept> = emptyList(),
     val delivery: List<TopicDelivery> = emptyList(),
@@ -48,7 +48,7 @@ object TopicTrack {
     private const val MINUTE = 60_000L
 
     fun parse(o: JSONObject): TopicTrackData = TopicTrackData(
-        state = TopicState.of(o.optString("state")),
+        state = TopicStage.of(o.optString("state")),
         owner = o.optJSONObject("owner")?.let { w -> w.optString("id").ifEmpty { null }?.let { TopicOwner(it, w.optString("name").ifEmpty { it }, w.optLong("lease"), w.optString("parent").ifEmpty { null }) } },
         acceptance = objs(o.optJSONArray("acceptance")) { a -> a.optString("id").ifEmpty { null }?.let { TopicAccept(it, a.optString("text"), a.optString("passes", "unknown"), a.optString("by").ifEmpty { null }, a.optString("evidence").ifEmpty { null }) } },
         delivery = objs(o.optJSONArray("delivery")) { d -> d.optString("ref").ifEmpty { null }?.let { TopicDelivery(d.optString("kind"), it, d.optString("state"), d.optLong("at"), d.optString("url").ifEmpty { null }) } },
@@ -76,7 +76,7 @@ object TopicTrack {
 
     /** 改卡记录里结构化字段的值 (同协议 trackValueText)。 */
     fun valueText(f: TopicField, v: Any?): String? = when (f) {
-        TopicField.State -> TopicState.of(v?.toString())?.text ?: v?.toString()
+        TopicField.State -> TopicStage.of(v?.toString())?.text ?: v?.toString()
         TopicField.Owner -> (v as? JSONObject)?.optString("name")
         TopicField.Acceptance -> (v as? JSONArray)?.let { a -> val l = objs(a) { it.optString("passes") }; "${l.size} 条, ${l.count { it == PASS_YES }} 条通过" }
         TopicField.Delivery -> (v as? JSONArray)?.let { a -> objs(a) { "${DELIVERY_TEXT[it.optString("kind")] ?: it.optString("kind")} ${it.optString("ref")} [${it.optString("state")}]" }.joinToString(", ") }

@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
 fun TopicStateChips(t: Topic, enabled: Boolean, onSave: suspend (TopicField, String) -> Unit) {
     val scope = rememberCoroutineScope()
     KitChips(
-        TopicState.entries, { it == t.track.state }, { it.text },
+        TopicStage.entries, { it == t.track.state }, { it.text },
         { s -> if (enabled && s != t.track.state) scope.launch { runCatching { onSave(TopicField.State, s.wire) }.onFailure { kitToast("${it.message}", error = true) } } },
         wrap = true,
     )

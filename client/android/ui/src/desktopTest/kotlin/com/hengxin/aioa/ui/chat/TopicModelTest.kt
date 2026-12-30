@@ -116,7 +116,7 @@ class TopicModelTest {
             "owner":{"id":"ctx:a","name":"甲","lease":${now - 12 * 60_000}},
             "acceptance":[{"id":"a","text":"验收a","passes":"yes"},{"id":"b","text":"验收b","passes":"unknown"},{"id":"c","text":"验收c","passes":"no"}]}""")
         val t = Topics.parse(o)!!
-        assertEquals(TopicState.Doing, t.track.state, "\"现在\" 写【待评审】不影响 state")
+        assertEquals(TopicStage.Doing, t.track.state, "\"现在\" 写【待评审】不影响 state")
         assertEquals(
             listOf("原话" to "没挂原话", "验收" to "验收 1/3 通过", "负责人" to "负责人租约已过期 12 分钟", "交付" to "无 PR", "实测" to "未实测"),
             TopicTrack.chain(t.track, now).map { it.label to it.text },
