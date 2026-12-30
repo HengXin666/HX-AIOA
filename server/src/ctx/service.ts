@@ -20,7 +20,7 @@ import { workFacts, workRows } from "./bridge-mem";
 import { agentBook, say } from "../prompts/book";
 import { packetContext, turnTopic } from "../topic/service";
 import { CtxReader, packetPeers, turnPeerLines } from "./view";
-import { triggerFires } from "./trigger-fire";
+import { heard } from "./trigger-fire";
 import { TURN_KEY, attachedFiles, dropSelfMention, flowMark, ownSessions, postInTurn, titleOf, routeSupplements, supplementText } from "./supplement";
 export { attachedFiles, dropSelfMention, ownSessions } from "./supplement";
 import { answerHop, isReceipt, turnSettled } from "./receipt";
@@ -119,8 +119,8 @@ export class CtxService {
 
   /** 一把令牌听这条消息: 派活只认人说的 (机器人接力 hop > 0 的不算), 免得 Agent 之间互相派活; 否则触发了就送。 */
   private hear(rd: CtxReader, ev: Envelope, cmd: ReturnType<typeof parseDispatch>): void {
-    const hit = triggerFires(rd, ev);
-    if (cmd && !hopOf(ev) && ctxTriggered(ev, rd.grant.id) && rd.sees(groupOf(ev) ?? undefined)) void this.dispatchOr(rd, ev, cmd, hit);
+    const { hit, dispatch } = heard(rd, ev, !!cmd);
+    if (dispatch && cmd) void this.dispatchOr(rd, ev, cmd, hit);
     else if (hit) void this.route(rd, ev);
   }
 

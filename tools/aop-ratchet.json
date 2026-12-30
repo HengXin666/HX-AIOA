@@ -996,7 +996,10 @@
     "server/src/cloud-agent/bridge-seg.ts": "cloud-agent.bridge.watch",
     "server/src/ctx/turn-seg.ts": "ctx.stream.match",
     "protocol/src/v1/forward-told.ts": "agent.mention.forward",
-    "server/src/ctx/forward-told.ts": "agent.mention.forward"
+    "server/src/ctx/forward-told.ts": "agent.mention.forward",
+    "protocol/src/v1/handoff-quant.ts": "handoff.quant.read",
+    "server/src/ctx/handoff-quant.ts": "handoff.observe",
+    "server/src/ctx/handoff-day.ts": "handoff.quant.read"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",
@@ -1093,6 +1096,12 @@
       "server/src/notice/emit.ts": {
         "to": 1,
         "理由": "#1743 切点 notice.emit 的 core: 只在 emitNotice 里交给 aop.run 当最里层, 别处一律经 emitNotice"
+      }
+    },
+    "CTX_HOP_MAX": {
+      "server/src/ctx/handoff-quant.ts": {
+        "to": 1,
+        "理由": "交接观测 (#2420) 只读不拦: 断链行按 core:firesCore 同一条深度线标 cut, 好让 14 天报告复核 CTX_HOP_MAX; 不改触发判定, 触发仍只经切点 agent.trigger.fire"
       }
     }
   }

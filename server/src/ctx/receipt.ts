@@ -20,6 +20,7 @@ import { turnSegs } from "./turn-view";
 import { noteFail } from "./dispatch-fail";
 import { syncBridge } from "./bridge-sync";
 import type { BridgeVps } from "./bridge-vps";
+import { handoffSettled } from "./handoff-quant";
 
 // 回合回执 (#1209): 桥接回合落定时以桥接 Agent 身份 @ 派活的 Agent 一次 (人起的回合不发, #1784), 并进回合卡尾部; 同状态重复落定不重发, 判出错后迟到成功 (#790) 再补一次已完成
 export const RECEIPT_KEY = "rcpt:";
@@ -191,6 +192,7 @@ export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, 
   try {
     const g = core.ctx.store.grant(b.gid);
     const failWhy = refuse || (state === "error" ? (core.ctx.store.bridgeOf(b.gid, b.seq)?.reason || b.reason) : "");
+    await handoffSettled(core, b, state, failWhy, now).catch((e: unknown) => console.warn("交接观测落定没记上:", e)); // #2420 只记不拦
     if (g && state === "error") await noteTurnFail(core, g, b, decline, failWhy, now).catch((e: unknown) => console.warn("派活没接成没记上:", e));
     // #2234: 拒接 / 工作区未装不当终态, 马上规范初始化重接 (重接过的换人); 动态引入避开 auto-swap → dispatch 的环
     if (g && decline) await import("./auto-swap").then((m) => m.swapDeclined(core, b)).catch((e: unknown) => console.warn("拒接二次调度没成:", e));

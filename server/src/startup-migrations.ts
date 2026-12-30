@@ -7,6 +7,7 @@ import { GRP_IDS_DONE_KEY, migrateGroupIds } from "./chat-ids-migrate";
 import type { Core } from "./core";
 import { dispatchFailSchema } from "./ctx/dispatch-fail";
 import { quantDaySchema } from "./ctx/quant-day";
+import { handoffObsSchema } from "./ctx/handoff-quant";
 import { READ_DONE_KEY } from "./feed-signals";
 import { FILE_REBUILT_KEY, rebuildFileTable } from "./files/store";
 import { dropSeenLegacy } from "./hxoa/seen-store";
@@ -67,6 +68,7 @@ export async function initSchema(core: Core, sql: SqlStorage, tx: Tx): Promise<v
   await step("作用域文件", () => spaceSchema(sql));
   await step("派发失败", () => dispatchFailSchema(core));
   await step("每日汇总", () => quantDaySchema(core.ctx.store.sql));
+  await step("交接观测", () => handoffObsSchema(core.ctx.store.sql));
   await step("测试群", () => core.e2e?.table());
   await step("登录 IP", () => new TrustedIps(sql).table());
   await step("登录会话", () => sessionSchema(sql));
