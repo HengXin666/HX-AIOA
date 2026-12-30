@@ -1,5 +1,5 @@
 {
-  "说明": "#1100 先后依赖与「接下来」: protocol 单测 (server/test/todo-next.test.ts) 与安卓单测读同一份; items 是输入, flow 是 todoFlow 的期望, next 是 nextOrder 的 id 顺序, afterError 是写前置时的整群校验 (error 为 null 表示通过)",
+  "说明": "#1100 先后依赖与「接下来」: protocol 单测 (server/test/todo-next.test.ts) 与安卓单测读同一份; items 是输入, flow 是 todoFlow 的期望, next 是 nextOrder 的 id 顺序, afterError 是写前置时的整群校验 (error 为 null 表示通过); v 是待验收 (#2422): 不进接下来, 后续 w 仍等它",
   "items": [
     {
       "id": "a",
@@ -142,6 +142,25 @@
       "prio": 2,
       "created": 0,
       "updated": 0
+    },
+    {
+      "id": "v",
+      "title": "待办 v (待验收)",
+      "state": "needs_verify",
+      "prio": 1,
+      "created": 15,
+      "updated": 15
+    },
+    {
+      "id": "w",
+      "title": "待办 w (等 v 验收)",
+      "state": "open",
+      "prio": 2,
+      "created": 16,
+      "updated": 16,
+      "after": [
+        "v"
+      ]
     }
   ],
   "flow": {
@@ -228,6 +247,20 @@
     "o": {
       "status": "next",
       "waiting": [],
+      "unlocks": []
+    },
+    "v": {
+      "status": "verify",
+      "waiting": [],
+      "unlocks": [
+        "w"
+      ]
+    },
+    "w": {
+      "status": "blocked",
+      "waiting": [
+        "v"
+      ],
       "unlocks": []
     }
   },

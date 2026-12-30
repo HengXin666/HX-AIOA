@@ -37,7 +37,7 @@ ok(order(tailed, ['data-slot="turn-meta"', "已告诉 派活助手: 已完成"])
 ok(order(going, ["收到, 开始做", 'data-kit="album"', "群晖 DSM 7 桌面", "飞牛 fnOS 桌面"]), "首段在前, 两张带说明的图聚成一组宫格");
 ok(going.includes("正在取"), "还在取的图是宫格里转圈的一格");
 const done = html("done");
-ok(done.includes("已完成") && !done.includes("正在执行"), "完成后没有进行中一行");
+ok(done.includes("已停下") && !done.includes("正在执行"), "落定后写已停下 (不写已完成, #2422), 没有进行中一行");
 ok(!done.includes("展开全文") && says(done) === mdN("done"), "长结论也直接摊在气泡里, 不用点开 (#15364)");
 ok(done.includes("2 分") && done.includes("3 步操作"), "小事实用时在下方一行, 操作收成一行");
 ok(order(done, ["做完了", "群晖 DSM 7 桌面", "飞牛 fnOS 桌面", "Unraid 7 首页", "三家布局对比", "NAS 首页调研.pdf"]), "完成卡顺序同样例");
@@ -49,7 +49,7 @@ ok(!error.includes('data-kit="album"') && error.includes("群晖 DSM 7 桌面"),
 const six = { state: "done", parts: [{ type: "media", media: Array.from({ length: 6 }, (_, i) => ({ kind: "image", name: `p${i}.png`, id: `p${i}` })) }], face: FX[1]!.card.face } as MsgCard;
 const more = renderToStaticMarkup(<MsgCardView card={six} />);
 ok((more.match(/<figure/g) ?? []).length === 4 && more.includes("+2"), "六张图只画 4 格, 第 4 格 +2");
-ok(order(done, ['data-slot="turn-say"', 'data-slot="turn-meta"', "已完成"]), "说的话在上, 状态一行在下");
+ok(order(done, ['data-slot="turn-say"', 'data-slot="turn-meta"', "已停下"]), "说的话在上, 状态一行在下");
 const old = renderToStaticMarkup(<MsgCardView card={{ state: "done", parts: [{ type: "markdown", text: "好" }] }} />);
 ok(!old.includes('data-slot="turn-card"') && old.includes("好"), "旧卡 (#685) 没有 face 照旧画");
 ok(!html("done").includes("inset-y-0 left-0 w-1"), "QQ 排法回合卡没有侧色条 (#808)");

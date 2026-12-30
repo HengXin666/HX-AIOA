@@ -32,7 +32,7 @@ function scenarios(): { name: string; who: string; quote: string; card: MsgCard 
     append(md("做完了: 三家各一张实际界面图, 加一张布局对比图。一句话结论: 群晖和飞牛把网页做成一台电脑的桌面, Unraid 是传统的后台管理页。"), md(CONCLUSION)),
     append(md("群晖 DSM 7 桌面"), img("a1", "nas3-dsm.jpg", P1), md("飞牛 fnOS 桌面"), img("a2", "nas3-fnos.jpg", P2), md("Unraid 7 首页"), img("a3", "nas3-unraid.jpg", P3)),
     append(md("三家布局对比"), img("a4", "nas3-compare.png", P4), { type: "media", media: [{ kind: "file", name: "NAS 首页调研.pdf", id: "a5", file: file("p9", "NAS 首页调研.pdf", "application/pdf", 1_204_224), mime: "application/pdf", size: 1_204_224 }] }),
-    { op: "settle", state: "done" },
+    { op: "settle", state: "done", cause: "final" },
   ]);
   const error = run([first, append(md("群晖 DSM 7 桌面"), img("a1", "nas3-dsm.jpg")), { op: "settle", state: "error", note: "网关断开, 后面的内容没取到" }]);
   const who = "产品经理";

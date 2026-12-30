@@ -185,7 +185,8 @@ export type CardView = { lines: AgentLine[]; error?: CardError; convo: ConvEntry
 
 const ERR_RCPT = /出错\s*·\s*用时/;
 // 回执一行 (只有状态, 没有话): "@谁 某某 已回复 · 用时 2 分" 之类
-const RCPT_LINE = /^(@\S+\s+)?\S+\s+(已回复|已完成|已转发|收到补充|已送达)\s*·\s*用时/;
+// 落定写已停下 (#2422), 后面可带 (落定原因)
+const RCPT_LINE = /^(@\S+\s+)?\S+\s+(已回复|已完成|已停下|已转发|收到补充|已送达)(\s*\([^)]*\))?\s*·\s*用时/;
 // 要人出手的一句: 等你..., 请你 / 麻烦你..., 你来定 / 确认 / 点头, 或对人发问 (句末问号, 句里有 你 / 主人)
 const WAIT_ME = /等\s*(你|主人|Heng_?Xin)|请你|麻烦你|你(来)?(定|确认|拍板|点头)|[？?]$/i;
 const firstLine = (s: string): string => s.replace(/^@\S+\s*/, "").split(/\n/)[0]!.trim();
