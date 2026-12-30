@@ -48,6 +48,8 @@ test("#2424 可派集合: 前置都 done 的待开工行才进, 前置没完成�
   const plan = advanceReady({ now: NOW, rows, roomOf: () => "r1", topicOf: () => undefined, over: new Set() });
   assert.deepEqual(plan.ready.map((r) => [r.id, r.room, r.after]), [["B", "r1", ["活A"]]]);
   assert.deepEqual(plan.held, [{ id: "C", why: "after" }]);
+  const verify = advanceReady({ now: NOW, rows: [row("A", "needs_verify"), row("B", "open", ["A"])], roomOf: () => "r1", topicOf: () => undefined, over: new Set() });
+  assert.deepEqual([verify.ready, verify.held], [[], [{ id: "B", why: "after" }]], "前置只是待验收 (#2422) 不派");
 });
 
 test("#2424 可派集合: 议题有有效负责人租约, 在等主人, 预算熔断的都挂着", () => {

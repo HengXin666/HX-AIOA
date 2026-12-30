@@ -1,4 +1,4 @@
-import { ADVANCE_SOURCE, BOARD_GROUP, SETTING_ADVANCE_MODE, TODO_PLUGIN, advanceModeOf, advanceSentText, ctxMention, rankDispatch, type CtxAdvanced, type CtxAdvanceMode, type CtxAdvancePlan, type CtxAdvanceReady, type CtxGatewayAgent, type CtxGrant, type TodoItem } from "@hx-aioa/protocol";
+import { ADVANCE_SOURCE, BOARD_GROUP, SETTING_ADVANCE_MODE, TODO_PLUGIN, advanceModeOf, advanceSentText, ctxMention, rankDispatch, type CtxAdvanced, type CtxAdvanceMode, type CtxAdvancePlan, type CtxAdvanceReady, type CtxGatewayAgent, type CtxGrant, type TaskItemState, type TodoItem } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { aop } from "../aop/run";
 import type { Core } from "../core";
@@ -14,6 +14,9 @@ import { ownerNameOf, topicWaitOf } from "./idle-watch";
 // 只认带前置 (after) 的派活方看板行: 没前置的活还是派活的人自己点名; 生活类与周期待办 (没有 leadId) 不进
 const ROUTE = hintRoute("room", ADVANCE_SOURCE.name);
 const WAIT_STATES = ["wait_owner", "wait_external"];
+// 前置只认验收路径写的 done (#2422 task.done.guard), 待验收 needs_verify 不算
+const DONE: TaskItemState = "done";
+const OPEN: TaskItemState = "open";
 
 // 议题卡上推进器要读的字段 (#2423 定名): state 议题内状态, owner 负责人租约 (lease 到期时刻)
 export type AdvanceTopic = { id: number; state?: string; owner?: { id: string; lease: number }; wait: boolean };
@@ -24,9 +27,9 @@ export function advanceReady(f: AdvanceFacts): CtxAdvancePlan {
   const byId = new Map(f.rows.map((t) => [t.id, t]));
   const out: CtxAdvancePlan = { ready: [], held: [] };
   for (const t of f.rows) {
-    if (!t.leadId || t.state !== "open" || !t.after?.length) continue;
+    if (!t.leadId || t.state !== OPEN || !t.after?.length) continue;
     const hold = (why: CtxAdvancePlan["held"][number]["why"]) => void out.held.push({ id: t.id, why });
-    if (!t.after.every((a) => byId.get(a)?.state === "done")) {
+    if (!t.after.every((a) => byId.get(a)?.state === DONE)) {
       hold("after");
       continue;
     }
