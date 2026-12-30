@@ -10,11 +10,15 @@ import { useState, type MouseEvent, type ReactNode } from "react";
 /** 展开箭头: 行, 分组头, 折叠段共用。 */
 export const KitChevron = ({ open }: { open: boolean }) => <ChevronDown aria-hidden className={`size-3.5 shrink-0 text-sem-text-muted transition-transform ${open ? "rotate-180" : ""}`} />;
 
-/** 一块区域: 标题行 (线条图标跟随文字灰, 标题, 计数) + 一行说明, 右上角动作; danger 只给需要表态的计数。 */
+// 计数: 数字只在大于 0 时出, 插件给的文字计数 (1.13 section.count) 非空就出
+const shown = (c?: number | string) => (typeof c === "number" ? c > 0 : !!c);
+
+/** 一块区域: 标题行 (线条图标跟随文字灰, 标题, 计数, 一个标签) + 一行说明, 右上角动作; danger 只给需要表态的计数。 */
 export function KitBlock({
   title,
   icon,
   count,
+  badge,
   danger,
   hint,
   action,
@@ -23,7 +27,8 @@ export function KitBlock({
 }: {
   title: ReactNode;
   icon?: ReactNode;
-  count?: number;
+  count?: number | string;
+  badge?: ReactNode;
   danger?: boolean;
   hint?: ReactNode;
   action?: ReactNode;
@@ -40,7 +45,8 @@ export function KitBlock({
             </span>
           )}
           {title}
-          {count !== undefined && count > 0 && <span className={`text-xs font-normal tabular-nums ${danger ? "text-sem-danger" : "text-sem-text-muted"}`}>{count}</span>}
+          {shown(count) && <span className={`text-xs font-normal tabular-nums ${danger ? "text-sem-danger" : "text-sem-text-muted"}`}>{count}</span>}
+          {badge}
         </CardTitle>
         {hint && <CardDescription className="truncate text-xs">{hint}</CardDescription>}
         {action && <CardAction>{action}</CardAction>}
@@ -78,11 +84,25 @@ export function KitFold({ title, summary, defaultOpen = false, boxed, children }
   return boxed ? <Card className="min-w-0 gap-0 px-5 py-2">{fold}</Card> : fold;
 }
 
-/** 不折叠的小节: 小标题 + 一行说明 + 内容 (区块里再分段用, 不再套卡片)。 */
-export function KitSection({ title, summary, children }: { title?: ReactNode; summary?: ReactNode; children: ReactNode }) {
+/** 不折叠的小节: 小标题 (可带图标, 计数, 标签与右侧动作) + 一行说明 + 内容 (区块里再分段用, 不再套卡片)。 */
+export function KitSection({ title, summary, icon, count, badge, action, children }: { title?: ReactNode; summary?: ReactNode; icon?: ReactNode; count?: number | string; badge?: ReactNode; action?: ReactNode; children: ReactNode }) {
+  const head = icon || shown(count) || badge || action;
   return (
     <section className="flex min-w-0 flex-col gap-2.5">
-      {title && <h4 className="text-sm font-medium">{title}</h4>}
+      {title && !head && <h4 className="text-sm font-medium">{title}</h4>}
+      {title && head && (
+        <div className="flex min-h-8 items-center gap-2">
+          {icon && (
+            <span aria-hidden className="grid size-4 place-items-center text-sem-text-muted [&>svg]:size-4">
+              {icon}
+            </span>
+          )}
+          <h4 className="text-sm font-medium">{title}</h4>
+          {shown(count) && <span className="text-xs text-sem-text-muted tabular-nums">{count}</span>}
+          {badge}
+          {action && <span className="ml-auto flex items-center gap-1">{action}</span>}
+        </div>
+      )}
       {summary && <p className="text-xs text-sem-text-muted">{summary}</p>}
       {children}
     </section>
