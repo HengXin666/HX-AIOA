@@ -47,7 +47,7 @@ export function useMentionDeliveries(channel: string, seq: number, on: boolean):
 export const agentMentions = (mentions: readonly string[] | undefined): string[] => (mentions ?? []).filter((m) => m.startsWith(CTX_MENTION_PREFIX) || m.startsWith(MENTION_AGENT_PREFIX));
 
 /** 重接 (#2415): 接入失效且自动重接没成的那一行, 点了服务端重接并重投这条 @; 新状态随 mention_status 帧回来, 这里只管转圈与没成的原话。 */
-function RelinkButton({ channel, seq, d }: { channel: string; seq: number; d: MentionDelivery }) {
+export function RelinkButton({ channel, seq, d }: { channel: string; seq: number; d: MentionDelivery }) {
   const [busy, setBusy] = useState(false);
   const run = () => {
     setBusy(true);

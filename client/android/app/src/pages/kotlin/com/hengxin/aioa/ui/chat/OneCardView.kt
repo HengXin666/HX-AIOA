@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
 import androidx.compose.foundation.border
+import com.hengxin.aioa.proto.MentionDelivery
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -191,7 +192,7 @@ private fun ProcRow(p: ProcEntry) {
 
 /**
  * 锚消息下面的那张卡 (切点 OneCards.POINT, 预览期; core 是 OneCards.rows / view): v 由调用方按锚的投递状态与本群 presence 算好;
- * onRetry 把那位 Agent 放进输入框再 @ 一次; onOpenConv 打开那位 Agent 的完整对话 (App 走临时对话窗口 AgentChatSheet, 给 null 不出入口);
+ * onRetry 把那位 Agent 放进输入框再 @ 一次; onRelink 是接入失效那条的 重接 (#2415, 给 null 仍是 再 @); onOpenConv 打开那位 Agent 的完整对话 (App 走临时对话窗口 AgentChatSheet, 给 null 不出入口);
  * systemExtra 是插件挂在锚下面的东西 (自动分类的评审件这类), 收在系统里; systemOpen / open 只给截图 (系统展开, 整卡收起)。
  */
 @Composable
@@ -208,6 +209,7 @@ fun OneCardView(
     systemExtra: (@Composable () -> Unit)? = null,
     // 对话里每条在群里的消息 (按 seq), 给了气泡才能长按出菜单 (#2394)
     msgOf: (Long) -> ChatMsg? = { null },
+    onRelink: ((MentionDelivery) -> Unit)? = null,
 ) = Point(OneCards.POINT) {
     val c = Aioa.colors
     var shown by remember { mutableStateOf(open) }
@@ -225,7 +227,9 @@ fun OneCardView(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon("alert-triangle", c.danger, 12.dp)
                     Text(e.text, c.danger, SMALL_SP, Modifier.weight(1f), maxLines = 1)
-                    Text("再 @", c.accent, SMALL_SP, Modifier.pointerTap { onRetry(e.retry) }.padding(horizontal = 4.dp, vertical = 2.dp), weight = FontWeight.Medium)
+                    val relink = e.relink
+                    if (relink != null && onRelink != null) Text(MentionDelivery.RELINK_ACTION, c.accent, SMALL_SP, Modifier.pointerTap { onRelink(relink) }.padding(horizontal = 4.dp, vertical = 2.dp), weight = FontWeight.Medium)
+                    else Text("再 @", c.accent, SMALL_SP, Modifier.pointerTap { onRetry(e.retry) }.padding(horizontal = 4.dp, vertical = 2.dp), weight = FontWeight.Medium)
                 }
             }
             if (shown) {

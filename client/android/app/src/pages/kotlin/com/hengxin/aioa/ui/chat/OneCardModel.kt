@@ -64,8 +64,8 @@ data class CardLine(val id: String, val name: String, val asked: Boolean, val st
 data class CardRetry(val id: String, val name: String)
 /** 等你确认: 哪位问的, 问的那一句 (卡上只画胶囊, 这句给无障碍与单测)。 */
 data class CardWait(val id: String, val who: String, val ask: String)
-/** 出错: 卡头下面一行 (人话, 一行, 带 再 @)。 */
-data class CardErr(val id: String, val name: String, val text: String, val retry: CardRetry)
+/** 出错: 卡头下面一行 (人话, 一行, 带 再 @); relink 是接入失效且自动重接没成的那条投递, 有它就给 重接 不给 再 @ (#2415, 同 Web onecard CardError.relink)。 */
+data class CardErr(val id: String, val name: String, val text: String, val retry: CardRetry, val relink: MentionDelivery? = null)
 // 对话 (#2340 二版, 默认展开, 正文不折不截): Agent 的回复, Agent 在这一回合里 @ 别的 Agent 派活, 人的补充; 按时间穿插
 enum class ConvKind(val text: String) { Reply("回复"), Dispatch("派活"), Add("补充") }
 data class ConvEntry(val key: String, val seq: Long, val at: Long, val id: String, val who: String, val human: Boolean, val kind: ConvKind, val to: List<String>, val text: String)
@@ -296,6 +296,8 @@ object OneCards {
     private fun sentences(s: String): List<String> = s.split(Regex("(?<=[。！？?!\\n])")).map { it.trim() }.filter { it.isNotEmpty() }
     private fun reasonOf(m: OneMsg): String? = REASON.find(m.text)?.groupValues?.get(1)
 
+    // #2415: 接入失效且自动重接没成 (协议 relinkFailText), 写清是重接没成, 后面跟原因的人话
+    private val RELINK_FAIL = Regex("自动重接没成[:：]\\s*(.*)$")
     private val MID_REPLY = Regex("mid-reply|did not recover|stream (closed|ended)", RegexOption.IGNORE_CASE)
     private val NO_GATEWAY = Regex("502|bad gateway|网关没送到|ECONN|fetch failed", RegexOption.IGNORE_CASE)
     private val TIMEOUT = Regex("timeout|timed out|超时|没开工", RegexOption.IGNORE_CASE)
@@ -305,6 +307,7 @@ object OneCards {
     /** 上游原样英文 / 带路径的报错写成人话 (#2340): mid-reply 断开 -> "回到一半断了"; 括号里的接口路径与账号去掉。 */
     fun plainError(reason: String?): String {
         val r = (reason ?: "").trim()
+        RELINK_FAIL.find(r)?.let { m -> val why = m.groupValues[1]; return "接入失效, 自动重接没成" + if (why.isNotEmpty()) ": ${plainError(why)}" else "" }
         if (MID_REPLY.containsMatchIn(r)) return "回到一半断了"
         if (NO_GATEWAY.containsMatchIn(r)) return "网关没送到"
         if (TIMEOUT.containsMatchIn(r)) return "一直没开工, 超时了"
@@ -327,7 +330,7 @@ object OneCards {
         for (d in deliveries.orEmpty()) {
             val back = g.folded.any { it.srcId == d.id && !ERR_RCPT.containsMatchIn(it.text) }
             system += if (d.state == MentionState.FAILED) {
-                ProcEntry("d:${d.id}", g.anchor.ts, d.name, ProcKind.Delivery, plainError(d.reason) + if (back) ", 已自动重试, 后来回复了" else ", 可再 @ 一次", tone = if (back) ProcTone.Muted else ProcTone.Danger)
+                ProcEntry("d:${d.id}", g.anchor.ts, d.name, ProcKind.Delivery, plainError(d.reason) + if (back) ", 已自动重试, 后来回复了" else if (d.relinkable) ", 可点重接" else ", 可再 @ 一次", tone = if (back) ProcTone.Muted else ProcTone.Danger)
             } else {
                 val text = when (d.state) {
                     MentionState.FORWARDED -> "已转发给它"
@@ -382,7 +385,8 @@ object OneCards {
             }
         }
         val err = lines.firstOrNull { it.state == CardState.Error }
-        val error = err?.let { CardErr(it.id, it.name, "${it.summary}${if ("网关" in it.summary) ", 请接入它的人看下网关" else ""}", CardRetry(it.id, it.name)) }
+        val relink = err?.let { e -> deliveries?.firstOrNull { it.id == e.id && it.relinkable } }
+        val error = err?.let { CardErr(it.id, it.name, "${it.summary}${if (relink == null && "网关" in it.summary) ", 请接入它的人看下网关" else ""}", CardRetry(it.id, it.name), relink) }
         // 产出只看 Agent 回过来的 (锚里提到的号是人在问, 不算产出)
         val refs = g.folded.filter { !isHuman(it) }.joinToString("\n") { it.text }
         return CardView(lines, conv.sortedWith(compareBy({ it.at }, { it.seq })), system.sortedBy { it.at ?: 0L }, waitNow?.let { CardWait(it.first.srcId, it.first.srcName, it.second) }, error, refs)
