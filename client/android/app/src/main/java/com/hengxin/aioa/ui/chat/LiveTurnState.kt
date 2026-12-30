@@ -38,7 +38,7 @@ class LiveTurnState(private val context: Context, private val scope: CoroutineSc
     fun of(channel: String): List<LiveCard<Envelope>>? = map[channel]
 
     private val main = Handler(Looper.getMainLooper())
-    private val grace = ResyncGrace({ chs -> map = map - chs.toSet() }, { ms, fn -> Runnable(fn).also { main.postDelayed(it, ms) } }, { main.removeCallbacks(it as Runnable) })
+    private val grace = ResyncGrace({ chs -> map = map - chs.toSet() }, { ms, fn -> Runnable { fn() }.also { main.postDelayed(it, ms) } }, { main.removeCallbacks(it as Runnable) })
 
     /** 新连接: 其余群视为没有 (服务端补的 full 帧随后到); 不当场清, 宽限内没补到的到点清 (#2403 重连不闪 已回复)。 */
     fun resync() = grace.start(map.keys.toList())

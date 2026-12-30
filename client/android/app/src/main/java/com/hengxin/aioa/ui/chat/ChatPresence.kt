@@ -23,7 +23,7 @@ class ChatPresence {
     // 新连接的补帧宽限 (#2403, 同 Web presence): welcome 后不当场清, 补到的换新, 3 秒到点还没补到的群才清;
     // 不清的话断线期间停下的 Agent 一直挂着进行中, 当场清的话补帧前那一下一件事一张卡的头行读成 已回复
     private val main = Handler(Looper.getMainLooper())
-    private val grace = ResyncGrace({ chs -> chs.forEach(frames::remove) }, { ms, fn -> Runnable(fn).also { main.postDelayed(it, ms) } }, { main.removeCallbacks(it as Runnable) })
+    private val grace = ResyncGrace({ chs -> chs.forEach { frames.remove(it) } }, { ms, fn -> Runnable { fn() }.also { main.postDelayed(it, ms) } }, { main.removeCallbacks(it as Runnable) })
 
     fun apply(f: ServerFrame.Presence) {
         grace.heard(f.channel)
