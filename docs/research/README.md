@@ -32,6 +32,7 @@
 | [entries/2026-12-board-teams-inbox.md](entries/2026-12-board-teams-inbox.md) | 看板状态机, Agent 团队, 待我收件箱: 依赖自动放行, 卡点分因, 派活去重 | K16-K19, P10, D20-D24, O7 | BV1Vm556BERU, BV154Z5B5EYJ, BV1zn8A6nEVR, BV1fykHY6EAF, BV1PRrwBUERz, BV15Yp262Ezc |
 | [entries/2026-12-cf-do-cost.md](entries/2026-12-cf-do-cost.md) | CF 额度: Durable Objects 何时计费, 何时起不来, 怎么少醒 | O10-O15, D34 | DO 定价 / 生命周期 / WebSocket / 代码更新 官方文档, BV1ompf69E9K, Billflare D1 行读复盘 |
 | [entries/2026-12-agent-memory.md](entries/2026-12-agent-memory.md) | Agent 记忆与知识沉淀: 写什么, 何时过期, 怎么检索与引用 | D35-D40, P13, O16 | Anthropic《The components of agent memory》, Claude Code 记忆文档, BV1M7UMzCEX7, BV12UYY6sEmb |
+| [entries/2026-12-ci-merge-pipeline.md](entries/2026-12-ci-merge-pipeline.md) | CI 与合入流水线: 偶发失败, 被取消的检查, 合并队列, 部署后核验 | O17-O19, D41-D42 | Gradle 偶发测试博客, GitHub Actions 并发文档, GitHub 合并队列文档, BV1cSJy6jEPS |
 
 ## 批次记录
 
@@ -42,3 +43,4 @@
 | 3 | 2026-12-29 | K16-K19, P10, D20-D24, O7 | K16 部分 (`todo --after`) | 第 2 批在 PR #2303; 本批新开 #2310, 其余挂 #2215 #2273 #2297-#2302 #2305; 6 个视频简介 + 5 份文档 / README |
 | 6 | 2026-12-30 | O10-O15, D34 | 无 (都挂 #1868 #1909 #1405) | 4 份 Cloudflare 官方 DO 文档 + 1 个视频简介 + 1 份 D1 复盘; 只补仓库 CF 设计文档没写到的层 |
 | 7 | 2026-12-30 | D35-D40, P13, O16 | 无 (挂 #2263 #877 #1834 #1691 #970 #972) | 1 篇 Anthropic 研究 + 1 份 Claude Code 文档 + 2 个视频简介; 只补作用域文件, 知识库, 交接包没写到的口径 |
+| 8 | 2026-12-30 | O17-O19, D41-D42 | 无 (挂 #2258 #2171) | 1 篇 Gradle 博客 + 2 份 GitHub 文档 + 1 个视频简介; 先读 deploy / server-test / ixd-gate 工作流现状再写 |
