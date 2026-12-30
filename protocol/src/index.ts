@@ -31,6 +31,9 @@ export * from "./v1/gif-decode";
 export * from "./v1/gif-encode";
 export * from "./v1/gif-crop";
 export * from "./v1/chat-ext";
+export * from "./v1/msg-card-run";
+export * from "./v1/turn-verbs";
+export * from "./v1/turn-run";
 export * from "./v1/text-mentions";
 export * from "./v1/msg-conv";
 export * from "./v1/turn-layout";
@@ -401,6 +404,7 @@ export function previewOf(body: Body): string {
 export * from "./v1/notice";
 export * from "./v1/api-fail";
 export * from "./v1/cloud-agent-msg";
+export * from "./v1/cloud-agent-tool";
 export * from "./v1/cloud-agent-meta";
 export * from "./v1/cloud-agent-direct";
 export * from "./v1/cloud-agent-runs";
