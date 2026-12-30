@@ -75,9 +75,9 @@ private fun tint(s: MentionState): Color = when (s) {
     MentionState.FAILED -> Aioa.colors.danger
 }
 
-/** 切点 ui.chat.mention.status (#661): 自己发的 @ 消息下面一行, 每个 @ 的 Agent 一颗 "@名字 · 已送达 / 等它来取 / 送达失败: 原因"; 点了开临时对话。 */
+/** 切点 ui.chat.mention.status (#661): 自己发的 @ 消息下面一行, 每个 @ 的 Agent 一颗 "@名字 · 已送达 / 等它来取 / 送达失败: 原因"; 点了开临时对话; 接入失效且自动重接没成的另给 "重接" 按钮 (#2415)。 */
 @Composable
-fun MentionDeliveryLine(items: List<MentionDelivery>, onOpen: (MentionDelivery) -> Unit, modifier: Modifier = Modifier) {
+fun MentionDeliveryLine(items: List<MentionDelivery>, onOpen: (MentionDelivery) -> Unit, modifier: Modifier = Modifier, onRelink: ((MentionDelivery) -> Unit)? = null) {
     if (items.isEmpty()) return
     val c = Aioa.colors
     // 两种排法都靠右 (同 Web MentionDelivery.tsx items-end), 每个 Agent 一行; 失败原因在限宽内换行, 不截掉下一步
@@ -89,6 +89,7 @@ fun MentionDeliveryLine(items: List<MentionDelivery>, onOpen: (MentionDelivery) 
                 Text(d.line, if (d.state == MentionState.FAILED) c.danger else c.textSecondary, CHIP_SP, Modifier.widthIn(max = LINE_MAX), maxLines = 2)
                 Icon("chevron-right", c.textSecondary, CHIP_ICON)
             }
+            if (onRelink != null && d.relinkable) HxButton(MentionDelivery.RELINK_ACTION, { onRelink(d) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "refresh-cw")
         }
     }
 }
@@ -140,6 +141,7 @@ fun railQuotaFacts(lines: List<QuotaLine>?): List<KitFact> =
 fun railStateTag(s: RailState): KitTag = when (s) {
     RailState.BUSY -> KitTag(s.label, KitTone.Primary, live = true)
     RailState.ONLINE -> KitTag(s.label, KitTone.Success)
+    RailState.RELINK -> KitTag(s.label, KitTone.Warning)
     RailState.OFFLINE, RailState.NOT_JOINED -> KitTag(s.label)
 }
 

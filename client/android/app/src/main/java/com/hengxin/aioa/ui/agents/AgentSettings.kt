@@ -199,7 +199,7 @@ private fun AgentLayers(model: ChatModel, group: String, a: ChatAgent, layer: La
         is Layer.Auto -> KitConfirm(
             open = true,
             title = if (layer.on) "开启大更新自动执行?" else "关闭大更新自动执行?",
-            description = "开着时 Agent 遇到大版本也自己运行 hxaioa update (只装 GitHub 官方 release 并校验 sha256); 关着时它会等你在群里回 \"同意更新\"。拨开关马上生效, 不用重发接入语。",
+            description = "开着时 Agent 遇到大版本也自己更新 (只装 GitHub 官方发布并校验); 关着时它会等你在群里回 \"同意更新\"。拨开关马上生效, 不用重发接入语。",
             action = if (layer.on) "开启" else "关闭",
             onConfirm = { scope.launch { dir.setAutoMajor(group, a.keyId, layer.on)?.let { dir.error = it } }; onAuto() },
             onDismiss = close,

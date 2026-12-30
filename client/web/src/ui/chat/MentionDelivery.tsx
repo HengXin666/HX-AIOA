@@ -1,6 +1,6 @@
-import { ctxSourceId, TURN_CONV_STALE, TURN_CONV_TITLE, type MsgCardConv, MENTION_AGENT_PREFIX, MENTION_STATUS_FRAME, type MentionStatusFrame, pollChatNote, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotTag, PATH_CHAT_MENTION_STATUSES, MENTION_STATUS_SEQS_Q, type MentionDeliveriesAt, connectTargetPath, navHref, kindTitle, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDelivery, mentionName } from "@hx-aioa/protocol";
+import { PATH_CTX_GRANT_RELINK, RELINK_ACTION, type CtxGrantRelinked, ctxSourceId, TURN_CONV_STALE, TURN_CONV_TITLE, type MsgCardConv, MENTION_AGENT_PREFIX, MENTION_STATUS_FRAME, type MentionStatusFrame, pollChatNote, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotTag, PATH_CHAT_MENTION_STATUSES, MENTION_STATUS_SEQS_Q, type MentionDeliveriesAt, connectTargetPath, navHref, kindTitle, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDelivery, mentionName } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Braces, ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, LocateFixed, MessageCircle, Reply } from "lucide-react";
+import { Braces, ChevronRight, RefreshCw, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, LocateFixed, MessageCircle, Reply } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useUser } from "../../app/hooks";
 import { api, fill } from "../../core/auth";
@@ -11,7 +11,7 @@ import { chats } from "../../core/chats";
 import { onPush } from "../../core/push-sync";
 import { mentionStore } from "../../core/mention-deliveries";
 import { revealOnSame } from "./reveal";
-import { KitLoading, KitNotice, KitOverlay, KitQuiet } from "../kit";
+import { KitLoading, KitNotice, KitOverlay, KitQuiet, kitToast } from "../kit";
 import { TargetChat } from "./connect/ConnectLive";
 import { pollNote } from "./Mentions";
 import { RawLog } from "../cloudagent/RawLog";
@@ -46,7 +46,25 @@ export function useMentionDeliveries(channel: string, seq: number, on: boolean):
 /** 消息上 @ 了哪些外接 Agent (ctx:<id>) 与定时巡群 (agent:<keyId>, #752), 自己发的才查投递状态。 */
 export const agentMentions = (mentions: readonly string[] | undefined): string[] => (mentions ?? []).filter((m) => m.startsWith(CTX_MENTION_PREFIX) || m.startsWith(MENTION_AGENT_PREFIX));
 
-/** 切点 ui.chat.mention.status (#661): 自己发的 @ 消息下面, 每个 @ 的 Agent 一行 "@名字 · 已送达 / 等它来取 / 送达失败: 原因", 贴气泡右对齐, 过长在气泡宽度内换行 (原因整句不截); 点开临时对话, 顶上回显这条消息 (text)。 */
+/** 重接 (#2415): 接入失效且自动重接没成的那一行, 点了服务端重接并重投这条 @; 新状态随 mention_status 帧回来, 这里只管转圈与没成的原话。 */
+function RelinkButton({ channel, seq, d }: { channel: string; seq: number; d: MentionDelivery }) {
+  const [busy, setBusy] = useState(false);
+  const run = () => {
+    setBusy(true);
+    void api<CtxGrantRelinked>(fill(PATH_CTX_GRANT_RELINK, d.id.slice(CTX_MENTION_PREFIX.length)), { method: "POST", body: JSON.stringify({ channel, seq }) })
+      .then((r) => (r.ok ? kitToast.success(`${mentionName(d)} 已重接, 这条已重新发给它`) : kitToast.error(r.reason ?? "")))
+      .catch((e: Error) => kitToast.error(e.message))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Button type="button" size="xs" variant="outline" className="h-auto gap-1 px-2 py-0.5 text-[11px]" disabled={busy} onClick={run} data-mention-relink="">
+      <RefreshCw className={busy ? "size-3 animate-spin" : "size-3"} />
+      {RELINK_ACTION}
+    </Button>
+  );
+}
+
+/** 切点 ui.chat.mention.status (#661): 自己发的 @ 消息下面, 每个 @ 的 Agent 一行 "@名字 · 已送达 / 等它来取 / 送达失败: 原因", 贴气泡右对齐, 过长在气泡宽度内换行 (原因整句不截); 点开临时对话, 顶上回显这条消息 (text); 接入失效的另给 "重接" 按钮 (#2415)。 */
 export function MentionDeliveryLine({ channel, seq, text }: { channel: string; seq: number; text: string }) {
   const items = useMentionDeliveries(channel, seq, true);
   const bots = useChatBots(channel);
@@ -59,13 +77,16 @@ export function MentionDeliveryLine({ channel, seq, text }: { channel: string; s
   return (
     <div className="mt-1 flex flex-col items-end gap-0.5" data-mention-delivery="">
       {items.map((d) => (
-        <Button key={d.id} type="button" size="xs" variant="ghost" className="h-auto max-w-full gap-1 rounded-md bg-muted/50 px-2 py-0.5 text-[11px] font-normal text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => setOpen(d)} data-mention-state={d.state} title={mentionStatusLine(d)}>
+        <div key={d.id} className="flex max-w-full items-center justify-end gap-1">
+        <Button type="button" size="xs" variant="ghost" className="h-auto max-w-full gap-1 rounded-md bg-muted/50 px-2 py-0.5 text-[11px] font-normal text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => setOpen(d)} data-mention-state={d.state} title={mentionStatusLine(d)}>
           {ICON[d.state]}
           <span className="max-w-80 whitespace-normal text-right">
             @{mentionName(d)} · <span className={d.state === "failed" ? "text-sem-danger" : ""}>{mentionStatusLine(d)}</span>
           </span>
           <ChevronRight className="size-4 shrink-0 text-foreground/70" aria-hidden />
         </Button>
+        {d.state === "failed" && d.retry === "relink" && <RelinkButton channel={channel} seq={seq} d={d} />}
+        </div>
       ))}
       {open && <AgentChat channel={channel} bot={bot} poll={poll} name={mentionName(open)} status={open} quote={text} onClose={() => setOpen(null)} />}
     </div>
