@@ -106,3 +106,41 @@ test("ctx await WS 连不上退回长轮询 (wait 封顶 55 秒, 不按秒轮询
     await srv.close();
   }
 });
+
+// #2403: 桥接 Agent 先回一句过渡话 ("好的, 我先看看") 时回合卡还在工作中, 不算回完; 等它落定 (回执并进卡换新序号) 才打印退出
+test("ctx await 进行中的回合卡不算回完, 等落定那条; 行上带回合状态", async () => {
+  const going = { state: "working", at: 1, beat: Date.now(), seg: 1 };
+  const done = { state: "done", at: 1_800_000_000_000 };
+  const { srv, dir } = await logged(undefined, () => {
+    setTimeout(() => {
+      srv.push(hello(5001));
+      srv.push(batch([evt(5003, "白泽", "好的, 我先看看工作区", "ctx:ctx_bz", { bot: true, turnState: going })]));
+    }, 50);
+    setTimeout(() => srv.push(batch([evt(5009, "白泽", "做完了, PR #12", "ctx:ctx_bz", { bot: true, turnState: done })])), 1500);
+  });
+  try {
+    const r = await run(dir, srv.base, ["ctx", "await", "g1", "--after", "5001", "--timeout", "20"]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stdout, /^#5009 白泽 \[已完成 · \d\d:\d\d 落定\]: 做完了, PR #12\n$/);
+    assert.doesNotMatch(r.stdout, /过渡|先看看/);
+    assert.match(r.stderr, /白泽 还在\[工作中/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("ctx await 回合掉线 / 出错照常返回, 不干等", async () => {
+  const { srv, dir } = await logged(undefined, () =>
+    setTimeout(() => {
+      srv.push(hello(5001));
+      srv.push(batch([evt(5003, "白泽", "好的", "ctx:ctx_bz", { bot: true, turnState: { state: "offline", at: 1, beat: 1 } })]));
+    }, 50),
+  );
+  try {
+    const r = await run(dir, srv.base, ["ctx", "await", "g1", "--after", "5001", "--timeout", "20", "--json"]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(JSON.parse(r.stdout).turn.state, "offline");
+  } finally {
+    await srv.close();
+  }
+});

@@ -373,7 +373,7 @@ export class CtxService {
       this.told(b);
       await this.rework(b.room);
       void this.pump(b.gid);
-      await turnSettled(this.core(), b, state);
+      await turnSettled(this.core(), state === "error" && why ? { ...b, reason: why } : b, state); // 盯梢中途出错 (#2403) 原因也进回执
     });
   }
 

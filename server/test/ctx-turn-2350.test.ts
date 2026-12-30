@@ -5,6 +5,7 @@ import { CTX_SOURCE_TYPE, ctxMention, ctxTurnFact, ctxTurnTag, renderCtx, render
 import { messageInput } from "../src/api-events";
 import { CtxService, packetOf } from "../src/ctx/service";
 import { CtxReader } from "../src/ctx/view";
+import { eventOf } from "../src/ctx/stream";
 import { cardSegs } from "../src/ctx/turn-view";
 import { eventText } from "../src/event-text";
 import { OWNER_UID, chatCore } from "./chat-core";
@@ -110,4 +111,20 @@ test("段数: 卡上有段号 (srcs) 读段号, 老卡按追加次数 (#2350 g5)
   const md = (at: number) => ({ type: "markdown" as const, text: "x", at });
   assert.equal(cardSegs({ state: "going", parts: [md(1), md(1), md(2)] }), 2, "老卡: 同一时间的部件算一段");
   assert.equal(cardSegs({ state: "going", parts: [md(1)], srcs: ["m1", "m2", "m3"] }), 3, "有段号读段号");
+});
+
+test("#2403 全局流事件带回合状态: 进行中的回合卡标工作中一类 (等回复的一方据它不把过渡话当回完), 落定后标已完成", async () => {
+  const t = setup();
+  const hark = await t.issue("Hark", ["read"], target("a1", "p1"));
+  const pm = await t.issue("PM", ["read", "send", "listen"]);
+  const seq = await t.say([hark], "@Hark 做 A", pm);
+  const sub = { grant: t.ctx.store.grant(pm)!, rd: new CtxReader(t.core, t.ctx.store.grant(pm)!), filter: {} };
+  await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "好的, 我现在看看" }], true);
+  const going = await eventOf(t.core, sub as never, await t.card(hark, seq));
+  assert.ok(going?.turnState && ["working", "replying", "delivered"].includes(going.turnState.state), JSON.stringify(going?.turnState));
+  await t.ctx.bridgeEnd("gw", "m1");
+  await tick();
+  assert.equal((await eventOf(t.core, sub as never, await t.card(hark, seq)))?.turnState?.state, "done");
+  const plain = await eventOf(t.core, sub as never, (await t.core.store.bySeq(seq))!);
+  assert.equal(plain?.turnState, undefined, "普通消息不带");
 });

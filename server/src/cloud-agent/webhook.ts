@@ -1,4 +1,4 @@
-import { CA_REPLY_FRAME, CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_HOOK_STALE_MS, CLOUD_AGENT_MAX_MESSAGE_LIMIT, type CaReplyFrame, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RUN_FAILED, CLOUD_AGENT_RUN_STARTED, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
+import { BRIDGE_REASON, CA_REPLY_FRAME, CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_HOOK_STALE_MS, CLOUD_AGENT_MAX_MESSAGE_LIMIT, type CaReplyFrame, CLOUD_AGENT_PLUGIN, CLOUD_AGENT_RUN_FAILED, CLOUD_AGENT_RUN_STARTED, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
 import { hmac, safeEqual } from "../auth";
 import type { Core } from "../core";
 import { whoOfUid } from "../sql-meter-who";
@@ -23,6 +23,7 @@ const DELIVERY_HEADER = "X-Webhook-Delivery";
 const SIG_PREFIX = "sha256=";
 const MAX_SKEW_MS = 300_000;
 const PREVIEW_MAX = 300;
+const STOP_ERR_MAX = 200;
 const NO_TEXT = "(没有内容)";
 
 type HookBody = {
@@ -149,7 +150,9 @@ export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: C
   const reopened = row.state === "failed" && ok && (await core.ctx.bridgeAlive(gateway, mid, ""));
   // 这一回合已开张 (同一 replyTo 又来回调, 逐条回调的网关 #756): 不在回调里取, 叫醒盯梢马上取并接上卡, 也不归档
   if (row.state !== "forwarded" && !reopened) {
-    if (hub.bridges && hub.ctx) await nudgeBridge(hub.bridges, hub.ctx, gateway, mid, body.final === true, Date.now(), { svc, via: str(body.via), lost: body.watch === "lost", ...(await carriedOf(svc, gateway, body, sent)) });
+    // 盯梢中上游以 interrupted / error 收尾 (#2403, BotArk #111 游标丢失, 连续取不到; 带 final 才算收尾, 没带的同 #1266 当网关等不及): 记下原因, 取完剩下的按中断落定
+    const stop = !ok && body.final === true ? `${BRIDGE_REASON.interrupted}${str(body.error) ? ` (上游: ${str(body.error).slice(0, STOP_ERR_MAX)})` : ""}` : undefined;
+    if (hub.bridges && hub.ctx) await nudgeBridge(hub.bridges, hub.ctx, gateway, mid, body.final === true, Date.now(), { svc, via: str(body.via), lost: body.watch === "lost", ...(stop ? { stop } : {}), ...(await carriedOf(svc, gateway, body, sent)) });
     return true;
   }
   const at: SentInput = { messageId: mid, agentId: sent.agentId, accountId: sent.accountId, projectId: sent.projectId, text: sent.text };

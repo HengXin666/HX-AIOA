@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CTX_SOURCE_TYPE, ctxMention, ctxTriggered, type CtxGrantTarget, type Envelope, type EventInput, type Project, type ReceiptStats } from "@hx-aioa/protocol";
+import { BRIDGE_REASON, CTX_SOURCE_TYPE, ctxMention, ctxTriggered, type CtxGrantTarget, type Envelope, type EventInput, type Project, type ReceiptStats } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import { CtxService } from "../src/ctx/service";
 import { eventText } from "../src/event-text";
@@ -279,4 +279,19 @@ test("#1736 二期: 判定记录上线前落定, 没记该不该回执的回合�
   const a = s.agents.find((x) => x.agent === hark)!;
   assert.deepEqual([a.turns, a.receipts, a.missed], [1, 1, []]);
   assert.deepEqual((s as { unjudgedRooms?: Record<string, number> }).unjudgedRooms, { [G1]: 1 });
+});
+
+test("#2403 盯梢中途断了 (上游 interrupted, 31 分钟问不清): 回执落成出错并带原因, 不是已完成", async () => {
+  const t = setup();
+  const hark = await t.issue("Hark", ["read"], TARGET);
+  const pm = await t.issue("PM", ["read", "send", "listen"]);
+  const seq = await t.say([hark], "@Hark 做 B", pm);
+  await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "好的, 我先看看工作区" }], true);
+  await t.ctx.bridgeEnd("gw", "m1", "error", { detail: BRIDGE_REASON.unsure }, BRIDGE_REASON.unsure);
+  await tick();
+  const c = (await t.card(hark, seq))!;
+  assert.equal(c.data.card?.state, "error");
+  assert.deepEqual(c.data.rcpt, { seq, to: ctxMention(pm), state: "error" });
+  assert.match(eventText(c), /Hark 出错[\s\S]*原因: 31 分钟问不清网关忙闲/);
+  assert.doesNotMatch(eventText(c), /已完成/);
 });
