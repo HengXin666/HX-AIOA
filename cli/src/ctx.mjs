@@ -10,6 +10,7 @@ import { BRIDGES_SUB } from "./ctx-bridges.mjs";
 import { IDLE_SUB, IDLE_USAGE, RECEIPTS_SUB } from "./ctx-receipts.mjs";
 import { SWAP_SUB } from "./ctx-swap.mjs";
 import { POOL_SUB } from "./ctx-pool.mjs";
+import { LOCAL_SUB } from "./ctx-local.mjs";
 import { LEGACY_SUB, LEGACY_USAGE } from "./ctx-legacy.mjs";
 import { handoffSub } from "./ctx-handoff.mjs";
 import { kbSub } from "./ctx-kb.mjs";
@@ -84,6 +85,12 @@ const USAGE = `用法:
                                    与 ctx listen 的区别: listen 只等 @ 我的一条触发包就退出; 与 hxaioa watch 的区别: 那个是群密钥, 只看本群
                                    最小监听脚本: hxaioa ctx watch --mention-only --exec 'jq -r "\\(.roomTitle) #\\(.seq) \\(.fromName): \\(.text)"'
   hxaioa ctx working --room <群> [--off]
+  hxaioa ctx status [--phase 阶段 [--task 文字] [--progress 3/5] | --idle] [--blocked auth|quota|need_human|dep [--detail 文字] [--until HH:MM|时间] | --unblock]
+                    [--product 产品 [--models a,b] [--run-tests] [--write-repo]] [--quota-left n|unknown [--quota-reset 时间]] [--ack 指令id,...]
+                                   本地 Agent 上报状态 (#2419): 在做哪一步, 卡在哪 (没登录, 没额度, 要人, 等依赖), 能做什么, 额度; 人员池与两端成员栏按它显示, 阻塞的不派活
+  hxaioa ctx ctl <令牌 id|名字> cancel [--thread id] | resume <会话> [--checkpoint seq]
+                                   给同一接入人的本地 Agent 发取消 / 续跑 (#2419, 要 dispatch 权限): 在线的 ctx listen 马上收到, 离线的上线补投;
+                                   它在 Agent GUI 的 ACP 会话里时 listen 转 session/cancel 或 回到检查点 + session/resume, 否则把指令当触发包交给它, 处理完 ctx status --ack 回执
   hxaioa ctx await <群> --after seq [--topic id] [--from 名字] [--timeout 秒]
                                    派活后挂起等回复 (#998): seq 之后别人一回就打印并退出 (0 有回复, 2 到点没人回, 1 令牌失效或看不到); 只连一条全局流 WS 等推送, 不按秒轮询 (#1044), 断线自动重连
   hxaioa ctx sub <Agent 名|令牌 id[,...]|all> [--room 群] [--seq n] [--follow] [--exec 命令] [--timeout 秒] [--json]
@@ -422,7 +429,7 @@ const SUB = {
   cf: (p, v, args) => cf(call, ready(p), v, args),
   // 取群里的图片与文件 (#1047)
   file: (p, v, args) => file(call, ready(p), v, args),
-  ...Object.fromEntries(Object.entries({ ...DISPATCH_SUB, ...BRIDGES_SUB, ...RECEIPTS_SUB, ...IDLE_SUB, ...SWAP_SUB, ...POOL_SUB, ...LEGACY_SUB, ...SPACE_SUB }).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
+  ...Object.fromEntries(Object.entries({ ...DISPATCH_SUB, ...BRIDGES_SUB, ...RECEIPTS_SUB, ...IDLE_SUB, ...SWAP_SUB, ...POOL_SUB, ...LOCAL_SUB, ...LEGACY_SUB, ...SPACE_SUB }).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
   mcp: (p) => mcp(ready(p)),
   await: (p, v, args) => awaitReply(ready(p), v, args),
   sub: (p, v, args) => subscribe(ready(p), v, args),

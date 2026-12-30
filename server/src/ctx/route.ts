@@ -1,4 +1,4 @@
-import { PATH_CTX_LEDGER, PATH_CTX, PATH_CTX_AGENT, PATH_CTX_AGENTS, PATH_CTX_AGENTS_STALE, PATH_CTX_AGENTS_RENEWED, PATH_CTX_BRIDGES, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_DISPATCH_BRIDGE, PATH_CTX_GRANT_RELEASE_BY_CTX, PATH_CTX_GRANT_RECONNECT_BY_CTX, PATH_CTX_WORKSPACES, PATH_CTX_WORKSPACES_GRANT, PATH_CTX_WS_CHECK, PATH_CTX_BUNDLE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_TURN, PATH_CTX_WORKING, type CtxGrant, PATH_CTX_HANDOFF, PATH_CTX_REGISTER, PATH_CTX_CHILDREN, PATH_CTX_CHILD, PATH_CTX_KB, PATH_CTX_STREAM, PATH_CTX_BOARD, PATH_CTX_TODOS, PATH_CTX_CF, PATH_CTX_OVERVIEW_TOKEN, PATH_CTX_DISPATCH_STATS, PATH_CTX_PLUGIN_ACTION, PATH_CTX_PLUGIN_ACTIONS, PATH_CTX_RECEIPT_STATS, PATH_CTX_LEGACY_USE, PATH_CTX_E2E_ROOMS, PATH_CTX_E2E_ROOM, PATH_CTX_E2E_SAY, PATH_CTX_E2E_KEYS, PATH_CTX_E2E_KEY, PATH_CTX_E2E_MEMBERS, PATH_CTX_E2E_SESSION, PATH_CTX_RELAY, PATH_CTX_IDLE } from "@hx-aioa/protocol";
+import { PATH_CTX_LEDGER, PATH_CTX, PATH_CTX_AGENT, PATH_CTX_AGENTS, PATH_CTX_AGENTS_STALE, PATH_CTX_AGENTS_RENEWED, PATH_CTX_BRIDGES, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_DISPATCH_BRIDGE, PATH_CTX_GRANT_RELEASE_BY_CTX, PATH_CTX_GRANT_RECONNECT_BY_CTX, PATH_CTX_WORKSPACES, PATH_CTX_WORKSPACES_GRANT, PATH_CTX_WS_CHECK, PATH_CTX_BUNDLE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_TURN, PATH_CTX_WORKING, PATH_CTX_STATUS, PATH_CTX_CTL, type CtxGrant, PATH_CTX_HANDOFF, PATH_CTX_REGISTER, PATH_CTX_CHILDREN, PATH_CTX_CHILD, PATH_CTX_KB, PATH_CTX_STREAM, PATH_CTX_BOARD, PATH_CTX_TODOS, PATH_CTX_CF, PATH_CTX_OVERVIEW_TOKEN, PATH_CTX_DISPATCH_STATS, PATH_CTX_PLUGIN_ACTION, PATH_CTX_PLUGIN_ACTIONS, PATH_CTX_RECEIPT_STATS, PATH_CTX_LEGACY_USE, PATH_CTX_E2E_ROOMS, PATH_CTX_E2E_ROOM, PATH_CTX_E2E_SAY, PATH_CTX_E2E_KEYS, PATH_CTX_E2E_KEY, PATH_CTX_E2E_MEMBERS, PATH_CTX_E2E_SESSION, PATH_CTX_RELAY, PATH_CTX_IDLE } from "@hx-aioa/protocol";
 import { baseOf } from "../api-chats";
 import { initOrigin } from "./bridge-init";
 import { bearerOf, credentialOf } from "../auth";
@@ -13,7 +13,9 @@ import { ERR_CTX_TOKEN, HEADER_UPGRADE, UPGRADE_WS } from "./constants";
 import { shadowGate } from "./replace";
 import { dispatch, dispatchReply, patchAgent } from "./dispatch";
 import { dispatchBridge } from "./bridge-worker";
-import { agentsFill, agentsRoute } from "./agents-route";
+import { agentsFill, agentsRoute, localsRoute } from "./agents-route";
+import { status } from "./local-status";
+import { ctlRoute } from "./local-ctl";
 import { renewedRoute, staleList, staleSweep } from "./stale-route";
 import { bridges } from "./bridges";
 import { idleLog, idleRun } from "./idle-route";
@@ -79,6 +81,7 @@ const ROUTES: CtxRoute[] = [
   { ...r(GET, PATH_CTX_STREAM, "listen.stream", streamRoute), ws: true },
   r(POST, PATH_CTX_SEND, "msg.send", send),
   r(POST, PATH_CTX_WORKING, "msg.working", working),
+  r(POST, PATH_CTX_STATUS, "msg.status", status),
   r(GET, PATH_CTX_WORKSPACES, "read.workspaces", workspacesRoute),
   r(POST, PATH_CTX_WORKSPACES_FILL, "read.workspaces", workspacesFill),
   r(POST, PATH_CTX_WORKSPACES, "workspace.provision", provision),
@@ -96,6 +99,8 @@ const ROUTES: CtxRoute[] = [
   r(GET, PATH_CTX_RELAY, "read.relay", relay),
   ...CTX_TOPIC_ROUTES.map((x) => r(x.method, x.path, x.op, x.run)),
   r(GET, PATH_CTX_AGENTS, "gateway.agents", agentsRoute),
+  r(GET, PATH_CTX_STATUS, "gateway.agents", localsRoute),
+  r(POST, PATH_CTX_CTL, "gateway.ctl", ctlRoute),
   r(GET, PATH_CTX_AGENTS_STALE, "gateway.agents", staleList),
   r(POST, PATH_CTX_AGENTS_STALE, "gateway.dispatch", staleSweep),
   r(GET, PATH_CTX_AGENTS_RENEWED, "gateway.agents", renewedRoute),
