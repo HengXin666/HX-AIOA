@@ -5,7 +5,7 @@ import { handleCtx } from "../src/ctx/route";
 import { ctxSource } from "../src/ctx/mention";
 import { ctxParts } from "../src/ctx/wire";
 import { HANDOFF_QUANT_ROUTES, handoffDaysFill } from "../src/ctx/handoff-day";
-import { handoffObsSchema, handoffRows } from "../src/ctx/handoff-quant";
+import { handoffObsSchema, obsRange } from "../src/ctx/handoff-store";
 import { turnSettled } from "../src/ctx/receipt";
 import { dayStartOf, putQuantDay, quantDays } from "../src/ctx/quant-day";
 import type { VpsStoreReq } from "../src/feed-store";
@@ -100,7 +100,7 @@ test("派一次活, 被派的 Agent @ 另一个接力: 这件事转手 1 次, �
   const first = await t.say(BOSS, { mentions: [a.at] });
   await a.send({ mentions: [b.at], text: "交给你" });
   await tick();
-  const rows = handoffRows(t.sql, 0, Date.now() + 1);
+  const rows = await obsRange(t.core, 0, Date.now() + 1);
   assert.deepEqual(rows.map((r) => [r.from, r.to, r.hop, r.topic]), [
     [`user:${BOSS}`, a.at, 1, `m:${G1}:${first.seq}`],
     [a.at, b.at, 2, `m:${G1}:${first.seq}`],
@@ -118,7 +118,7 @@ test("hop 超过 CTX_HOP_MAX 的机器人 @: 多一行断链 (接活方为空), 
   const b = await t.bot(WORKER, "干活");
   const before = b.ws.frames.length;
   await t.deep(a, b.at);
-  const rows = handoffRows(t.sql, 0, Date.now() + 1);
+  const rows = await obsRange(t.core, 0, Date.now() + 1);
   assert.equal(rows.length, 1, JSON.stringify(rows));
   assert.deepEqual([rows[0]!.cut, rows[0]!.to, rows[0]!.hop > CTX_HOP_MAX], [true, "", true]);
   assert.equal(b.ws.frames.length, before, "断链照旧不触发, Agent 什么也没收到");
@@ -131,7 +131,7 @@ test("落定为完成后主人引用回合卡追问: 次日汇总计入假完成
   await turnSettled(t.core, { gid: a.grant.id, seq: ask.seq, room: G1, gateway: "gw", mid: "m1", state: "replied", reason: "", at: Date.now() - MIN, done: Date.now() }, "done");
   const card = await t.core.pipeline.fromInput({ kind: "event", channel: G1, dedupeKey: `ctx:${a.grant.id}|bridge:${ask.seq}`, data: { title: "回合卡", severity: "normal" } } as never, { source: { id: a.at, name: "巡检", type: "ctx" } } as never, ROUTE_ROOM);
   await t.say(OWNER_UID, { reply: { seq: (card as Envelope).seq, id: (card as Envelope).id, src: "巡检", text: "回合卡" }, data: { title: "真的做完了?", severity: "normal" } });
-  const [row] = handoffRows(t.sql, 0, Date.now() + 1);
+  const [row] = await obsRange(t.core, 0, Date.now() + 1);
   assert.deepEqual([row!.end, row!.chased], ["done", true]);
   const now = Date.now();
   const out = await handoffDaysFill(t.core, now + 3 * DAY);
@@ -142,22 +142,37 @@ test("落定为完成后主人引用回合卡追问: 次日汇总计入假完成
   assert.deepEqual(q.fake.num >= 1 && q.fake.den >= 1, true);
 });
 
-test("VPS 在: 每日汇总交 VPS 不写 quant_day, 读时取回", async () => {
-  const kv = new Map<string, unknown>();
+test("VPS 在: 观测行与每日汇总都交 VPS, Hub 表与 quant_day 不写; 落定与追问照样回填, 读时取回", async () => {
+  const kv = new Map<string, { value: unknown; rev: number }>();
+  let rev = 0;
   const vps = { plugin: "hxoa", run: async (input: { req: VpsStoreReq }) => {
     const r = input.req;
-    if (r.op === "put") return (r.records.forEach((x) => kv.set(x.key, x.value)), { n: r.records.length });
-    if (r.op === "list") return { records: [...kv].filter(([k]) => k.startsWith(r.seg)).map(([key, value]) => ({ key, value, rev: 1 })) };
-    if (r.op === "delete") return { n: kv.delete(r.seg) ? 1 : 0 };
-    return { records: [] };
+    if (r.op === "put") return (r.records.forEach((x) => kv.set(x.key, { value: x.value, rev: ++rev })), { n: r.records.length });
+    if (r.op === "get") return { records: r.keys.filter((k) => kv.has(k)).map((key) => ({ key, ...kv.get(key)! })) };
+    if (r.op === "list") return { records: [...kv].filter(([k, v]) => k.startsWith(r.seg) && v.rev > r.since).map(([key, v]) => ({ key, ...v })) };
+    let n = 0;
+    for (const k of [...kv.keys()]) if (k.startsWith(r.seg)) (kv.delete(k), n++);
+    return { n };
   } };
   const t = setup({ "store.vps.call": [vps] });
   const a = await t.bot(BOSS, "巡检");
-  await t.say(BOSS, { mentions: [a.at] });
+  const b = await t.bot(WORKER, "干活");
+  const ask = await t.say(OWNER_UID, { mentions: [a.at] });
+  await a.send({ mentions: [b.at], text: "交给你" });
+  await turnSettled(t.core, { gid: a.grant.id, seq: ask.seq, room: G1, gateway: "gw", mid: "m1", state: "replied", reason: "", at: Date.now(), done: Date.now() }, "done");
+  await t.say(OWNER_UID, { reply: { seq: ask.seq, id: ask.id, src: OWNER_UID, text: "开工" }, data: { title: "真的做完了?", severity: "normal" } });
+  assert.equal(t.sql.exec<{ n: number }>("SELECT count(*) AS n FROM handoff_obs").one().n, 0, "VPS 在时不写 Hub 表");
+  const rows = await obsRange(t.core, 0, Date.now() + 1);
+  assert.deepEqual(rows.map((r) => [r.to, r.hop, r.end ?? "", !!r.chased]).sort(), [[a.at, 1, "done", true], [b.at, 2, "", false]].sort());
+  assert.equal((await t.quant(1)).switches.max, 1);
   const now = Date.now();
   assert.deepEqual(await handoffDaysFill(t.core, now + 3 * DAY), { vps: 1, local: 0 });
   assert.equal(quantDays(t.sql, "handoff", dayStartOf(now), dayStartOf(now) + 1).days.length, 0);
   assert.deepEqual(await handoffDaysFill(t.core, now + 3 * DAY), { vps: 0, local: 0 }, "已归档的天不再写");
+  const q = (await call(t.core, HANDOFF_QUANT_ROUTES, ownerWho, "GET", "/api/v1/dispatch/handoff-quant?days=5")).body as unknown as HandoffQuant;
+  assert.deepEqual([q.fake, q.hops.max], [{ num: 1, den: 1 }, 2]);
+  await handoffDaysFill(t.core, now + 9 * DAY);
+  assert.equal([...kv.keys()].filter((k) => k.startsWith("o")).length, 0, "7 天前的观测行从 VPS 删掉");
 });
 
 test("影子检测器与观测切面不改派活: 同一组事件, 切面开关前后送到 Agent 的触发与群消息相同", async () => {
@@ -170,7 +185,7 @@ test("影子检测器与观测切面不改派活: 同一组事件, 切面开关�
     await t.deep(a, b.at);
     await handoffDaysFill(t.core, Date.now() + 4 * DAY);
     const shape = (f: unknown) => JSON.stringify(f).replace(/"(ts|at|id|expires|token|since|now)":("[^"]*"|\d+)/g, "").replace(/ctx_[0-9a-f]+/g, "ctx_");
-    const seen = { rows: handoffRows(t.sql, 0, Date.now() + 1).length, hits: hits.length };
+    const seen = { rows: (await obsRange(t.core, 0, Date.now() + 1)).length, hits: hits.length };
     return [{ a: a.ws.frames.map(shape), b: b.ws.frames.map(shape), msgs: t.sql.exec<{ n: number }>("SELECT count(*) AS n FROM ev").one().n }, seen] as const;
   };
   const hits: unknown[] = [];

@@ -4,7 +4,7 @@
 
 ## 记什么
 
-每次派活或交接记一行观测 `HandoffObs` (协议 `protocol/src/v1/handoff-quant.ts`), 存 Hub 表 `handoff_obs`, 主键 (群, 触发 seq, 接活方), 跟转发行一样 7 天删:
+每次派活或交接记一行观测 `HandoffObs` (协议 `protocol/src/v1/handoff-quant.ts`), 一行一个 (群, 触发 seq, 接活方), 跟转发行一样 7 天删。先存主人 VPS 的 pstore (`store.vps.call` 命名空间 `aioa.handoff_obs`, 0 行 CF 写), VPS 不在或存不进时退化写 Hub 表 `handoff_obs` (Hub init 建表, VPS 在时它一直是空的), 读时两边合起来; 本实例内存留最近的行, 同一回合的落定与追问多半不用再查 (`server/src/ctx/handoff-store.ts`):
 
 - `at` 派出时刻, `room` 群, `seq` 触发消息, `from` 派活方 (人是 `user:<账号>`, 机器人是来源 id, 外接令牌为 `ctx:<令牌>`), `to` 接活方 `ctx:<令牌>`
 - `topic` 这件事的键: 议题里的是 `t:<议题 id>`; 不在议题里, 引用了某一回合 (触发消息, 回合卡, 回执) 的接着它的键; 机器人接力的接着上一手交给它的那件事; 都没有时 `m:<群>:<seq>`
@@ -53,4 +53,4 @@
 
 ## 花多少 (CF)
 
-每条派活或交接: `handoff_obs` 插一行 (加议题索引共 2 行写), 落定再更新 1 行 (主键点查 1 行读); 机器人接力找上一手按主键前缀倒读, 读到上一次交给它的那行为止。主人每条议题内或引用的消息多一次索引查; 每天 cron 读 3 天的观测行, 汇总 1 条交 VPS (VPS 不在时 1 行写 `quant_day`)。评审见 PR 的 `## CF 额度评审`。
+VPS 在时: 每条派活或交接 0 行 CF 写, 0 行读 (空表的主键点查), 只多一次 VPS 写 (DO 里等一次 hxoad 往返); 落定与主人追问各多一次 VPS 写, 内存没有时多一次 VPS 列。VPS 不在时退化: `handoff_obs` 插一行 (加议题索引 2 行写), 落定 1 行写。每天 cron 列 VPS 3 天的观测行, 汇总 1 条交 VPS (VPS 不在时 1 行写 `quant_day`)。评审见 PR 的 `## CF 额度评审`。

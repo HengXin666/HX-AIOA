@@ -5,13 +5,13 @@ import { SEP, vpsStore } from "../feed-store";
 import { ApiFail, json } from "../http";
 import { aop } from "../aop/run";
 import { errCtxPermMissing } from "./constants";
-import { HANDOFF_OBS_KEEP_MS, handoffFrom, handoffRows, pruneHandoffObs } from "./handoff-quant";
+import { HANDOFF_OBS_KEEP_MS, obsPrune, obsRange } from "./handoff-store";
 import { dayStartOf, hasQuantDay, putQuantDay, quantDays } from "./quant-day";
 import { guardedReader } from "./read";
 import type { CtxReq } from "./route";
 
 // 交接每日汇总 (#2420): 过完 3 天 (落定后 24 小时的再派与追问已定) 的那天按件汇成样本, 先存主人 VPS (pstore, 留 30 天), 存不进写 Hub 的 quant_day (kind handoff, 也留 30 天)
-// 读: 归档了的取归档 (VPS 与 quant_day 合起来), 还没归档的从观测行现算; 起记前的天与 VPS 不在时取不到的天写进 missing
+// 读: 归档了的取归档 (VPS 与 quant_day 合起来), 还没归档的从观测行现算; 没有样本的天 (起记前, 这天没有交接, VPS 不在取不到) 写进 missing, 不当 0
 export const NS_HANDOFF_DAY = "aioa.handoff_day";
 const KEY_DAY = "d";
 const SETTLE_DAYS = 3;
@@ -23,7 +23,7 @@ const dayKey = (day: string) => [KEY_DAY, day].join(SEP);
 /** 一天的样本: 这天起两天内的观测行按件算, 每件过检测器 handoff.detect (影子模式, 命中只记进样本)。 */
 export async function handoffDayOf(core: Core, dayStart: number, now = Date.now()): Promise<HandoffDayBody> {
   const day = quantDayOf(dayStart);
-  const rows = handoffRows(core.ctx.store.sql, dayStart, Math.min(now + 1, dayStart + SETTLE_DAYS * QUANT_DAY_MS));
+  const rows = await obsRange(core, dayStart, Math.min(now + 1, dayStart + SETTLE_DAYS * QUANT_DAY_MS));
   const body = handoffDayBody(rows, dayStart, QUANT_DAY_MS);
   for (const t of body.topics) {
     const mine = rows.filter((r) => r.topic === t.topic && r.at >= dayStart && r.at < dayStart + QUANT_DAY_MS);
@@ -38,23 +38,23 @@ async function vpsDays(core: Core): Promise<Map<string, HandoffDayBody>> {
   return new Map((r.records ?? []).map((x) => [x.key.split(SEP)[1] ?? "", x.value as HandoffDayBody]));
 }
 
-/** 每天的 cron: 补记过完 3 天还没归档的天 (观测行还在的 6 天内), 先交 VPS, 交不进写 quant_day; 再删 7 天前的观测行与 VPS 里 30 天前的天。 */
+/** 每天的 cron: 补记过完 3 天还没归档且有样本的天 (观测行还在的 6 天内), 先交 VPS, 交不进写 quant_day; 再删 7 天前的观测行与 VPS 里 30 天前的天。 */
 export async function handoffDaysFill(core: Core, now = Date.now()): Promise<{ vps: number; local: number }> {
   const sql = core.ctx.store.sql;
   const today = dayStartOf(now);
   const vps = await vpsDays(core).catch(() => null);
   const out = { vps: 0, local: 0 };
-  const from = handoffFrom(sql);
-  for (let i = BACK_DAYS; i >= SETTLE_DAYS && from !== undefined; i--) {
+  for (let i = BACK_DAYS; i >= SETTLE_DAYS; i--) {
     const d = today - i * QUANT_DAY_MS;
     const day = quantDayOf(d);
-    if (d < dayStartOf(from) || vps?.has(day) || hasQuantDay(sql, "handoff", d)) continue;
+    if (vps?.has(day) || hasQuantDay(sql, "handoff", d)) continue;
     const body = await handoffDayOf(core, d, now);
+    if (!body.topics.length) continue;
     const put = vps ? await vpsStore(core, NS_HANDOFF_DAY, { op: "put", records: [{ key: dayKey(day), value: body }] }).then(() => true, () => false) : false;
     if (put) out.vps++;
     else (putQuantDay(sql, "handoff", d, body), out.local++);
   }
-  pruneHandoffObs(sql, now);
+  await obsPrune(core, now);
   if (vps) for (let i = 0; i < PRUNE_BACK; i++) await vpsStore(core, NS_HANDOFF_DAY, { op: "delete", seg: dayKey(quantDayOf(today - (HANDOFF_KEEP_DAYS + i) * QUANT_DAY_MS)) }).catch(() => undefined);
   return out;
 }
@@ -69,11 +69,10 @@ async function load(core: Core, x: { uid: string; days: number; now: number }): 
   const vps = since <= settled ? await vpsDays(core).catch(() => new Map<string, HandoffDayBody>()) : new Map<string, HandoffDayBody>();
   const days: HandoffDay[] = [];
   const missing: string[] = [];
-  const from = dayStartOf(handoffFrom(sql) ?? x.now + QUANT_DAY_MS);
   for (let d = since; d <= today; d += QUANT_DAY_MS) {
     const day = quantDayOf(d);
-    const body = local.get(day) ?? vps.get(day) ?? (d >= from && d > x.now - HANDOFF_OBS_KEEP_MS ? await handoffDayOf(core, d, x.now) : undefined);
-    if (body) days.push({ day, body });
+    const body = local.get(day) ?? vps.get(day) ?? (d > x.now - HANDOFF_OBS_KEEP_MS ? await handoffDayOf(core, d, x.now) : undefined);
+    if (body?.topics.length) days.push({ day, body });
     else missing.push(day);
   }
   return { since, now: x.now, days, missing };

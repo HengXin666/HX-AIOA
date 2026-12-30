@@ -1000,7 +1000,8 @@
     "server/src/ctx/forward-told.ts": "agent.mention.forward",
     "protocol/src/v1/handoff-quant.ts": "handoff.quant.read",
     "server/src/ctx/handoff-quant.ts": "handoff.observe",
-    "server/src/ctx/handoff-day.ts": "handoff.quant.read"
+    "server/src/ctx/handoff-day.ts": "handoff.quant.read",
+    "server/src/ctx/handoff-store.ts": "handoff.observe"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",

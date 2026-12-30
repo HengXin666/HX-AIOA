@@ -7,7 +7,7 @@ import { GRP_IDS_DONE_KEY, migrateGroupIds } from "./chat-ids-migrate";
 import type { Core } from "./core";
 import { dispatchFailSchema } from "./ctx/dispatch-fail";
 import { quantDaySchema } from "./ctx/quant-day";
-import { handoffObsSchema } from "./ctx/handoff-quant";
+import { handoffObsSchema } from "./ctx/handoff-store";
 import { READ_DONE_KEY } from "./feed-signals";
 import { FILE_REBUILT_KEY, rebuildFileTable } from "./files/store";
 import { dropSeenLegacy } from "./hxoa/seen-store";
