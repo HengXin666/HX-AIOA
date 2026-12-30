@@ -114,7 +114,7 @@ private fun RefChip(r: OneCards.RefChip, onTopic: (Long) -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RefChips(refs: List<OneCards.RefChip>, onTopic: (Long) -> Unit) {
+internal fun RefChips(refs: List<OneCards.RefChip>, onTopic: (Long) -> Unit) {
     if (refs.isEmpty()) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { refs.forEach { RefChip(it, onTopic) } }
 }

@@ -153,6 +153,33 @@ object Topics {
     /** 卡与列表行的次行: 进行中写 "现在", 没有写目标; 已结写结论 (同协议 topicCardText)。 */
     fun line(t: Topic): String = if (t.open) t.card.now ?: t.card.goal else t.card.conclusion ?: t.card.goal
 
+    // #25810 同 Web ui25810/refs.ts headlineOf: 去掉 "已完成:" 这类前缀, 取第一个分句 (去掉括号旁注), 太长按逗号截到 18 字以上
+    private val DONE_PREFIX = Regex("""^\s*(已完成|已结|完成|结论)\s*[:：]\s*""")
+    private val ASIDE = Regex("""[（(][^）)]*([）)]|$)""")
+    private const val HEAD_MAX = 46
+    private const val HEAD_MIN = 18
+
+    fun headline(text: String): String {
+        val body = text.replace(DONE_PREFIX, "")
+        var head = (body.split(Regex("[;；。\n]")).firstOrNull() ?: body).replace(ASIDE, "").trim()
+        if (head.length > HEAD_MAX) {
+            var acc = ""
+            for (p in head.split(Regex("[，,]"))) {
+                acc = if (acc.isEmpty()) p else "$acc，$p"
+                if (acc.length >= HEAD_MIN) break
+            }
+            head = acc
+        }
+        return head.trim().ifEmpty { body.trim() }
+    }
+
+    /** 收起行与已结行的那一句: 进行中写现在 (没有写目标), 已结写结论重点。 */
+    fun headOf(t: Topic): String = if (t.open) t.card.now ?: t.card.goal else headline(t.card.conclusion ?: t.card.goal)
+
+    /** 已结议题的 PR / issue / 议题 胶囊: 关联链接加结论里提到的号 (同 Web topicDoneHead 的 refs + nos); 进行中不画。 */
+    fun doneChips(t: Topic): List<OneCards.RefChip> =
+        if (t.open) emptyList() else OneCards.refChips((t.links.map { it.url } + listOf(t.card.conclusion.orEmpty())).joinToString("\n"), t.id)
+
     /** "3 人参与 · 14 条 · 2 分钟前"; 旧服务端没给参与者时不写人数。 */
     fun facts(t: Topic, now: Long): String =
         listOfNotNull(t.peopleCount.takeIf { it > 0 }?.let { "$it 人参与" }, "${t.count} 条", t.last.takeIf { it > 0 }?.let { ago(it, now) }).joinToString(" · ")

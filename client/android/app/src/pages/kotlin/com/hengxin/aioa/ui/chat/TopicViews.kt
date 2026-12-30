@@ -145,8 +145,15 @@ fun TopicListView(topics: List<Topic>?, error: String?, filter: TopicFilter, onF
 
 /** 议题列表的一行; below 常驻在文字下面 (进行中议题的 "N 个在干活")。 */
 @Composable
-fun TopicRow(t: Topic, now: Long, below: (@Composable ColumnScope.() -> Unit)? = null, onClick: () -> Unit) =
-    KitRow(t.title, Topics.line(t), tags = listOf(KitTag(t.status.text, if (t.open) KitTone.Primary else if (t.status == TopicStatus.Done) KitTone.Success else KitTone.Muted)), status = Topics.facts(t, now), dim = !t.open, subLines = 2, onClick = onClick, below = below)
+fun TopicRow(t: Topic, now: Long, below: (@Composable ColumnScope.() -> Unit)? = null, onTopic: (Long) -> Unit = {}, onClick: () -> Unit) {
+    val tags = listOf(KitTag(t.status.text, if (t.open) KitTone.Primary else if (t.status == TopicStatus.Done) KitTone.Success else KitTone.Muted))
+    if (t.open) return KitRow(t.title, Topics.line(t), tags = tags, status = Topics.facts(t, now), dim = false, subLines = 2, onClick = onClick, below = below)
+    // #25810 S6: 已结行不写 "已完成: …" 截两行, 写结论重点整句换行 + PR / issue 胶囊 (同 Web 右栏); 标题照 kit KitRow 单行 (kit 还没有标题行数参数)
+    KitRow(t.title, Topics.headOf(t), tags = tags, status = Topics.facts(t, now), dim = true, subLines = Int.MAX_VALUE, onClick = onClick, below = {
+        RefChips(Topics.doneChips(t), onTopic)
+        below?.invoke(this)
+    })
+}
 
 /** 议题列表里 "N 个在干活" 的数据与开合 (切点 ui.chat.topic.rail): workers 给一个进行中议题里在干活的, open 是它展开了没有, toggle 开合, face 画头像。 */
 class TopicRail(val workers: (Topic) -> List<RailWorker>, val open: (Topic) -> Boolean, val toggle: (Topic) -> Unit, val face: TopicFace)

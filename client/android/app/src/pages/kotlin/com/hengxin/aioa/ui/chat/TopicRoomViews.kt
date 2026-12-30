@@ -66,18 +66,26 @@ fun TopicPanelView(
     now: Long,
     onRevert: suspend (TopicEdit) -> Unit,
     people: String = "",
+    onTopic: (Long) -> Unit = {},
 ) = Point(Topics.POINT_PANEL) {
     val c = Aioa.colors
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Card(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth().pointerTap(onToggle), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("议题卡", c.text, 15, weight = FontWeight.SemiBold)
-                    Text(Topics.PANEL_NOTE, c.textSecondary, 11, Modifier.weight(1f))
-                    Icon(if (open) "chevron-up" else "chevron-down", c.textSecondary, 16.dp)
-                }
-                if (!open) Text("${if (t.open) "现在" else "结论"}: ${Topics.line(t)}", c.textSecondary, 13)
-                else {
+                if (!open) {
+                    // #25810 S1: 收起行不写 "议题卡 / 现在: / 结论:", 整句换行不截断; 已结写结论重点, 下面单独一行 PR / issue 胶囊 (不放进可点的行里)
+                    Row(Modifier.fillMaxWidth().pointerTap(onToggle), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon("topic", c.textSecondary, 16.dp, Modifier.padding(top = 2.dp))
+                        Text(Topics.headOf(t), c.text, 14, Modifier.weight(1f), weight = if (t.open) FontWeight.Normal else FontWeight.Medium, maxLines = Int.MAX_VALUE)
+                        Icon("chevron-down", c.textSecondary, 16.dp, Modifier.padding(top = 2.dp))
+                    }
+                    Row(Modifier.padding(start = 24.dp)) { RefChips(Topics.doneChips(t), onTopic) }
+                } else {
+                    Row(Modifier.fillMaxWidth().pointerTap(onToggle), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("议题卡", c.text, 15, weight = FontWeight.SemiBold)
+                        Text(Topics.PANEL_NOTE, c.textSecondary, 11, Modifier.weight(1f), maxLines = 2)
+                        Icon("chevron-up", c.textSecondary, 16.dp)
+                    }
                     PanelTag(t, canEdit) { onSave(TopicField.Tag, it) }
                     PanelEdit("目标", t.card.goal, canEdit, false) { onSave(TopicField.Goal, it) }
                     PanelEdit("现在", t.card.now.orEmpty(), canEdit && t.open, true) { onSave(TopicField.Now, it) }
@@ -89,13 +97,18 @@ fun TopicPanelView(
                         }
                     }
                     if (t.links.isNotEmpty()) PanelRow("关联") {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { t.links.forEach { l -> Text(l.label, c.accent, 13, Modifier.pointerTap { onLink(l) }) } }
+                        // #25810 S3: PR / issue 画成与群流卡同一套链接胶囊, 其余链接照旧
+                        val gh = t.links.filter { Topics.NUM.containsMatchIn(it.url) && it.url.contains("github.com") }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            RefChips(OneCards.refChips(gh.joinToString("\n") { it.url }), onTopic)
+                            (t.links - gh.toSet()).forEach { l -> Text(l.label, c.accent, 13, Modifier.pointerTap { onLink(l) }, maxLines = 2) }
+                        }
                     }
                     val names = if (t.people.isNotEmpty()) Topics.peopleText(t) else people
                     if (names.isNotEmpty()) PanelRow("参与") {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TopicFaces(t, face)
-                            Text(names, c.textSecondary, 13, Modifier.weight(1f), maxLines = 2)
+                            Text(names, c.textSecondary, 13, Modifier.weight(1f), maxLines = Int.MAX_VALUE)
                         }
                     }
                 }
@@ -153,6 +166,22 @@ fun TopicEditsView(edits: List<TopicEdit>, now: Long, canEdit: Boolean, onRevert
                     }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Xs, icon = "undo-2", loading = busy == e.id)
                 }),
             )
+        }
+    }
+}
+
+/** 议题里出错 / 超时的 Agent 一位 (#25810 S4): 名字, 状态字, 原因。 */
+data class TopicFail(val name: String, val label: String, val reason: String)
+
+/** #25810 S4 (同 Web AgentStatusBar 出错胶囊): 输入框上方 "N 个出错" 胶囊, 每位一行名字与原因; 没有出错不画。 */
+@Composable
+fun TopicFailsView(fails: List<TopicFail>) {
+    if (fails.isEmpty()) return
+    val c = Aioa.colors
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        KitTagChip(KitTag("${fails.size} 个出错", KitTone.Danger), c.danger)
+        fails.forEach { f ->
+            Text("${f.name} ${f.label}${if (f.reason.isNotEmpty()) ": ${f.reason}" else ""}", c.textSecondary, 12, maxLines = 3)
         }
     }
 }

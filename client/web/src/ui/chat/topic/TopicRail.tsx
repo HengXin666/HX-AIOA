@@ -76,6 +76,7 @@ export function TopicRail({ channel, current }: { channel: string; current?: num
                 dim={t.status !== "open"}
                 active={t.id === current}
                 lines={1}
+                wrap={!!head}
                 sub={line}
                 below={
                   <>

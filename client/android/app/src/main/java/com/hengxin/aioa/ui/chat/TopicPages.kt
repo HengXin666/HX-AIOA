@@ -216,6 +216,11 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
     val t = topic
     val now = rememberNow()
     val atQuery = MentionOps.query(room.draft, candidates.map { it.label })
+    // #25810 S4: 议题底部也写议题里出错 / 超时的 Agent (同 Web AgentStatusBar 的出错胶囊), 只算议题参与者与范围在这个议题的
+    val inTopic = t?.people.orEmpty().map { it.id }.toSet() + ctxBots.filter { it.topic == id }.map { it.id }
+    val fails = (if (model.online) g.presence.typingIn(group, now) else emptyList())
+        .filter { it.id.startsWith(com.hengxin.aioa.proto.CtxKeys.MENTION_PREFIX) && it.id in inTopic }
+        .mapNotNull { e -> com.hengxin.aioa.proto.CtxWork.of(e.work, now).takeIf { it.state != com.hengxin.aioa.proto.CtxWork.WORKING }?.let { TopicFail(e.name, it.label, it.reason.orEmpty()) } }
     androidx.compose.runtime.SideEffect {
         room.hint = Topics.ROOM_HINT
         room.subtitle = t?.let { Topics.roomSub(meta?.title ?: group, it) } ?: (meta?.title ?: group)
@@ -230,6 +235,7 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
                     ::toGroup, { l -> runCatching { uri.openUri(l.url) } }, topicFace, edits, now,
                     { e -> tps.revert(group, id, e.id).onSuccess { topic = it; tps.edits(group, id).onSuccess { x -> edits = x } }.getOrThrow() },
                     people = loaded.map { Names.of(it) }.distinct().joinToString(", "),
+                    onTopic = { n -> tps.show(group, n) },
                 )
                 error != null -> KitError(error.orEmpty(), Modifier.padding(horizontal = 16.dp), title = "议题没取到", onRetry = { scope.launch { reload() } })
                 else -> KitLoading(Modifier.padding(horizontal = 16.dp), rows = 2)
@@ -241,7 +247,10 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
                 room.draft = room.draft.dropLast(q.length + 1) + "@${c.label} "
                 if (composer.picked.none { it.token == c.token }) composer.picked.add(c)
             }
-            else if (t != null) TopicSendLabel(t.title)
+            else if (t != null) androidx.compose.foundation.layout.Column {
+                TopicFailsView(fails)
+                TopicSendLabel(t.title)
+            }
         },
         actions = {
             if (t?.open == true) HxButton("结议题", { closing = true }, Modifier.padding(end = 4.dp), variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "topic-done")
