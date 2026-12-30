@@ -20,8 +20,11 @@ TurnView  = { state: TurnState; beat; start; seg?; reason?; verify?: true }
 - 心跳只认服务端看到的事实: 网关说会话在跑 (`row.done`), 盯梢或 hxoad 取到在跑与新段到达 (`facts.beat`), 问网关说还在跑 (`probe.running`)。Agent 文字写 "正在做" 不算
 - 不加定时心跳。心跳超过 `TURN_VERIFY_MS` (2 分钟) 时结果带 `verify`, 要据状态做决定的调用方问一次网关, 结论管 `TURN_PROBE_TTL_MS` (60 秒); 问不到是疑似掉线
 - 问网关会话忙闲是三态 (#2403, `gatewayRunOf`): working, idle, unknown。请求出错, 超时, 缺 `accountId` / `projectId` 都是问不到 (`probe.ok=false`); 问到了但列表里缺这一会话或没给状态是 unknown, 只记问到, 不写 `running=false`; 只有明确给了非 working 的状态才算已不在跑
-- 盯梢 (`bridge-watch.ts`) 取到会话时没有进行中的块不等于停了 (过渡纯文本, 等测试): 不写 `running=false`; 安静满 `CTX_BRIDGE_IDLE_MS` (2 分钟, 从最近一条接上的回复起算) 问一次网关, 只有 idle 落定, working 按 5 分钟兜底等 final, unknown 退避 1, 2, 5 分钟重查, 安静满 `TURN_UNSURE_CAP_MS` (= 31 分钟) 才兜底落定
+- 盯梢 (`bridge-watch.ts`) 取到会话时没有进行中的块不等于停了 (过渡纯文本, 等测试): 不写 `running=false`; 安静满 `CTX_BRIDGE_IDLE_MS` (2 分钟, 从最近一条接上的回复起算) 问一次网关, 只有 idle 落定, working 按 5 分钟兜底等 final, unknown 退避 1, 2, 5 分钟重查, 安静满 `TURN_UNSURE_CAP_MS` (= 31 分钟) 才兜底落定, 落成出错 (`BRIDGE_REASON.unsure`, 卡上写一行原因, 回执写 `出错` 带原因), 不说已完成
 - `TURN_OFFLINE_MS` (31 分钟) 没有心跳是掉线; `CTX_BRIDGE_TIMEOUT_MS` 就是它
+- 中途断了不算完成 (#2403): 盯梢中网关回调 `interrupted` / `error` 且带 `final: true` (BotArk #111: 游标丢失, 轮询持续出错) 记下原因, 取完剩下的回复按出错落定 (`BRIDGE_REASON.interrupted` 加上游原话); 会话里其实还在生成就撤掉标记接着盯 (同 #790)。不带 `final` 的照 #1266 当网关等不及。盯梢取不到超过 `CTX_BRIDGE_TIMEOUT_MS` 落成出错 (`BRIDGE_REASON.unreach`)。这三类不自动换人 (`swapUnstarted` 只管没开工, 开工后没动静)
+- 盯梢中 `run.failed` 不是 #1266 的等不及 (额度, 鉴权, 连不上) 落成出错, 原因进回执; 像额度用完的照首条前失败一样走 `quotaFailed` (#877: 移出可派, 交接包, 同组接手或群里一行卡点)
+- 全局流事件 (`CtxStreamEvent.turnState`) 带回合卡的回合状态, `hxaioa ctx await` 据它不把进行中卡上的过渡话当回完
 - 已完成只看上游回合结束; 等人只认 Agent 明确声明 (ctx ask, 需要我卡)
 
 ## 判据表 (按顺序, 先中先得)

@@ -2,6 +2,7 @@
 import { PATH_CTX } from "./ctx-listen.mjs";
 import { streamWait } from "./ctx-watch.mjs";
 import { ApiError, call } from "./http.mjs";
+import { turnTag } from "./turn-tag.mjs";
 
 const EXIT_TIMEOUT = 2;
 const EXIT_DENIED = 1;
@@ -23,13 +24,18 @@ export function isReply(m, cursor, me, from) {
   return !from || m.name === from || m.from === from;
 }
 
-// 流事件换成 ctx read 的消息形状, 输出与 --json 照旧
-const msgOf = (e) => ({ seq: e.seq, ts: e.ts, room: e.room, ...(e.topicId ? { topicId: e.topicId } : {}), from: e.from, name: e.fromName, kind: e.kind, text: e.text, ...(e.bot ? { bot: true } : {}) });
-const line = (m) => `#${m.seq} ${m.name}: ${m.text}`;
+// 回合还开着 (#2403, 来源 protocol/src/v1/turn-state.ts TURN_BUSY 加疑似掉线): 卡上的过渡话 ("好的, 我先看看") 不算回完, 接着等它落定 (回执并进卡换新序号再推一次); 掉线, 出错, 等人, 已完成照常返回
+const TURN_GOING = ["queued", "delivered", "working", "replying", "stale"];
+const turnOf = (e) => e.turnState ?? e.msg?.turn;
+export const turnGoing = (e) => TURN_GOING.includes(turnOf(e)?.state);
+
+// 流事件换成 ctx read 的消息形状, 输出与 --json 照旧; 回合卡带回合状态
+const msgOf = (e) => ({ seq: e.seq, ts: e.ts, room: e.room, ...(e.topicId ? { topicId: e.topicId } : {}), from: e.from, name: e.fromName, kind: e.kind, text: e.text, ...(e.bot ? { bot: true } : {}), ...(turnOf(e) ? { turn: turnOf(e) } : {}) });
+const line = (m, now = Date.now()) => `#${m.seq} ${m.name}${m.turn ? ` ${turnTag(m.turn, now)}` : ""}: ${m.text}`;
 
 /**
  * hxaioa ctx await <群> --after seq [--topic id] [--from 名字] [--timeout 秒] [--json]
- * 退出码: 0 有回复 (打印这一批里的全部回复), 2 --timeout 到了没人回, 1 令牌失效或看不到; 断网 / 5xx 退避重连不退出。
+ * 退出码: 0 有回复 (打印这一批里的全部回复; 进行中的回合卡不算, 等它落定), 2 --timeout 到了没人回, 1 令牌失效或看不到; 断网 / 5xx 退避重连不退出。
  */
 export async function awaitReply(p, v, [room], io = { call, wait: streamWait, out: (s) => process.stdout.write(s), note: (s) => process.stderr.write(`${s}\n`) }) {
   if (!room) throw new ApiError(0, "用法: hxaioa ctx await <群> --after seq [--topic id] [--from 名字] [--timeout 秒] [--json]");
@@ -42,7 +48,14 @@ export async function awaitReply(p, v, [room], io = { call, wait: streamWait, ou
   const filters = { room, ...(topic ? { topic: String(topic) } : {}) };
   let r;
   try {
-    r = await io.wait(p, { cursor: after, filters, deadline, pick: (e) => isReply(msgOf(e), after, me, v.from), caller: "await" });
+    let told = false;
+    const pick = (e) => {
+      if (!isReply(msgOf(e), after, me, v.from)) return false;
+      if (!turnGoing(e)) return true;
+      if (!told) (told = true), io.note(`${e.fromName} 还在${turnTag(turnOf(e), Date.now())}, 卡上的过渡话不算回完, 等它落定`);
+      return false;
+    };
+    r = await io.wait(p, { cursor: after, filters, deadline, pick, caller: "await" });
   } catch (e) {
     if (!FATAL.has(e.status)) throw e;
     io.note(`等不了: ${e.message}`);

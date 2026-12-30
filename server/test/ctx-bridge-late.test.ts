@@ -285,7 +285,9 @@ test("过渡纯文本 + 安静 2 分钟 + /projects 报错: 不落定, 群里仍
     at = t.alarms[TIMER_BRIDGE] ?? at;
   }
   assert.equal(t.wstore.list().length, 0, "安静满兜底时限: 落定");
-  assert.equal(cardOf(t, hark).state, "done");
+  assert.equal(cardOf(t, hark).state, "error", "问不清到兜底按中断落定, 不说已完成 (#2403)");
+  assert.match(JSON.stringify(cardOf(t, hark).parts), /问不清网关忙闲/, "卡上写原因");
+  assert.equal((await t.status(seq))[0]!.state, "replied", "回复已发回本群 (投递状态), 回合本身按出错落定");
 });
 
 test("网关列表瞬时缺这个会话 (状态缺 key): 不落定; 下一次问到 idle 才落定, 问到 working 照兜底等", async () => {
@@ -306,5 +308,43 @@ test("网关列表瞬时缺这个会话 (状态缺 key): 不落定; 下一次问
   t.gw.status = "idle";
   await t.fire(t.alarms[TIMER_BRIDGE]!);
   assert.equal(t.wstore.list().length, 0, "idle: 落定");
+  assert.equal(cardOf(t, hark).state, "done");
+});
+
+// #2403 BotArk #111: 盯梢中上游以 interrupted + final 收尾 (游标丢失, 连续取不到), 不再当已完成
+test("盯梢中回调 interrupted + final: 取完剩下的按中断落定, 卡写原因, 不是已完成", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  await t.say(hark, "@Hark 看看工作区");
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", "好的, 我现在看看工作区");
+  assert.equal(await t.hook({ status: "done", messageId: "r1", final: false }), true);
+  t.add("r2", "assistant", "看到两个问题");
+  assert.equal(await t.hook({ status: "interrupted", error: "后续回复游标丢失, 无法确认回合是否结束", final: true }), true);
+  await t.fire(t.alarms[TIMER_BRIDGE]!);
+  assert.equal(t.wstore.list().length, 0, "落定");
+  const c = cardOf(t, hark);
+  assert.equal(c.state, "error");
+  assert.match(JSON.stringify(c.parts), /看到两个问题/, "剩下的回复照样接上");
+  assert.match(JSON.stringify(c.parts), /中断了[\s\S]*游标丢失/, "卡上写中断原因");
+});
+
+test("盯梢中回调 interrupted + final 但会话里还在生成: 不落定, 接着盯, 之后正常 final 落定成已完成", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  await t.say(hark, "@Hark 看看");
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", "好的");
+  assert.equal(await t.hook({ status: "done", messageId: "r1", final: false }), true);
+  t.add("r2", "assistant", "", true);
+  assert.equal(await t.hook({ status: "interrupted", error: "轮询持续出错", final: true }), true);
+  await t.fire(t.alarms[TIMER_BRIDGE]!);
+  assert.equal(t.wstore.list().length, 1, "还在生成: 不落定");
+  assert.equal(cardOf(t, hark).state, "going");
+  t.msgs.pop();
+  t.add("r2", "assistant", "做完了");
+  assert.equal(await t.hook({ status: "done", messageId: "r2", final: true }), true);
+  await t.fire(t.alarms[TIMER_BRIDGE]!);
+  assert.equal(t.wstore.list().length, 0);
   assert.equal(cardOf(t, hark).state, "done");
 });

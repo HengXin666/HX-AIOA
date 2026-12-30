@@ -8,6 +8,7 @@ import { CloudAgentService } from "../src/cloud-agent/service";
 import { WatchStore } from "../src/cloud-agent/watch";
 import { bridge as bridgeHook } from "../src/cloud-agent/webhook";
 import { CtxService } from "../src/ctx/service";
+import { quotaOutUntil } from "../src/ctx/quota-out";
 import { CTX_STREAM_TAG } from "../src/ctx/stream";
 import { OWNER_UID, chatCore } from "./chat-core";
 import { memSql } from "./sql";
@@ -258,4 +259,15 @@ test("已回过的回合, 网关 30 分钟 interrupted 迟到 (#1266): 按已回
   assert.ok(!texts.some((x) => x.includes("Hark 出错")), "不发出错回执");
   await t.ev({ type: "run.failed", reason: "quota_limit", error: "daily cap" });
   assert.equal(t.ctx.store.bridgeOf(hark, seq)!.state, "replied", "已落定的再来失败也不动");
+});
+
+test("#2403 盯梢中途额度用完 (run.failed quota_limit): 回合落定出错不当已完成, 按额度用完处理 (#877 移出可派并交接)", async () => {
+  const t = setup();
+  const hark = await t.issue("Hark", ["read"], { ...TARGET, agentId: "a2403" });
+  const seq = await t.say(hark, "@Hark 做到一半");
+  t.ctx.store.bridgeDone(t.ctx.store.bridgeOf(hark, seq)!, "watching", "");
+  assert.equal(quotaOutUntil(ISSUER, "gw", "a2403"), undefined);
+  await t.ev({ type: "run.failed", reason: "quota_limit", error: "daily cap" });
+  assert.equal(t.mine(hark).at(-1)!.data.card!.state, "error", "不当已完成");
+  assert.ok(quotaOutUntil(ISSUER, "gw", "a2403"), "记成额度用完, 人员池与派活不再选它, 交接走 quotaFailed");
 });
