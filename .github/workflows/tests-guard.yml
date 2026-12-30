@@ -1,0 +1,31 @@
+name: tests-guard
+
+# #2424 测试保护: PR 删用例, 删断言, 新加 skip / only / todo 标红, 打 "需评审" 标签交主人评审 (测试目录归 CODEOWNERS 里的主人)
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  # 合并队列: 只核 PR 自己的改动, 入队前已过; 组合上跳过 (跳过算通过)
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  tests-guard:
+    name: tests-guard
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node tools/tests-guard.mjs --self-test
+      - name: 对照 base 分支
+        env:
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: node tools/tests-guard.mjs --base "origin/${{ github.base_ref }}" --label "$LABELS"

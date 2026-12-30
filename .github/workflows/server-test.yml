@@ -3,6 +3,8 @@ name: 服务端全量单测
 # #1656: server/test 全量单测此前不进 CI, main 上积了 31 条失败没人发现; 不按路径过滤, 部分用例读 client/ 与 tools/ 下的文件
 on:
   pull_request:
+  # #2424 合并队列: 在含前面入队 PR 的组合上重跑
+  merge_group:
   push:
     branches: [main]
 
