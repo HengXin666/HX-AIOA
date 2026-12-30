@@ -2,7 +2,7 @@
 // 样例 sample.json 是群 100008 线上 2026-12-29 的真实片段 (说明见文件头)
 import { topicStream } from "../../../core/topic-model";
 import type { Message } from "../../../core/chats";
-import type { MentionDelivery, PresenceEntry, Topic } from "@hx-aioa/protocol";
+import { relinkFailText, RELINK_WHY, type MentionDelivery, type PresenceEntry, type Topic } from "@hx-aioa/protocol";
 import FX from "./sample.json";
 import { CARD_STATE_TEXT, cardView, latestCards, oneCardRows, plainError, topicState, type OneRow } from "./model";
 
@@ -123,4 +123,17 @@ ok(plainError("Muse gateway did not recover mid-reply") === "回到一半断了"
 ok(plainError("网关没送到 (云端 POST /accounts/x/projects/y), 请接入它的人看下网关后再 @") === "网关没送到", "带接口路径的原因去掉路径");
 ok(plainError("它只读群消息, 不收 @") === "它只读群消息, 不收 @", "中文原因原样");
 ok(plainError("ECONNRESET socket hang up") === "网关没送到" && plainError("weird upstream thing") === "上游出错", "纯英文不认识的给一句中文");
+// #2415: 接入失效且自动重接没成, 出错一行写清是重接没成并带上那条投递 (卡上给 重接 按钮, 不是 再 @)
+ok(plainError(relinkFailText("小享", "网关没送到 [建对话] (502 upstream timeout)")) === "接入失效, 自动重接没成: 网关没送到", "重接没成写人话");
+ok(plainError(relinkFailText("小享", RELINK_WHY.account)) === `接入失效, 自动重接没成: ${RELINK_WHY.account}`, "重接没成的中文原因原样");
+{
+  const anchor = out.flatMap((r) => (r.kind === "card" ? [r.g.anchor] : []))[0]!;
+  const a = { id: "ctx:ctx_xx", name: "服务端开发-小享", via: "ask" as const };
+  const g = { anchor, agents: [a], folded: [] };
+  const rl: MentionDelivery = { id: a.id, name: a.name, state: "failed", reason: relinkFailText(a.name, "网关没送到 (502)"), retry: "relink" };
+  const v = cardView(g, [rl], [], () => false, now);
+  ok(v.error?.relink?.retry === "relink" && v.error.text.startsWith("接入失效, 自动重接没成"), `重接没成的卡给 重接: ${JSON.stringify(v.error)}`);
+  ok(!cardView(g, [{ ...rl, retry: undefined }], [], () => false, now).error?.relink, "普通送达失败仍是 再 @");
+  ok(v.system.some((e) => e.text.endsWith("可点重接")), "系统一栏写可点重接");
+}
 console.log(`onecard model.check 通过 ${n} 项 (群流 ${rows.length} 行 -> ${out.length} 行)`);

@@ -284,7 +284,7 @@ export const ctxQueueText = (n: number): string => `排队中 第${n}`;
 // 桥接失败的两半: 出了什么事, 下一步; 网关给的错误插在中间 (#681)
 const BRIDGE_FAIL = { sendFail: ["网关没送到", "请接入它的人看下网关后再 @"], replyFail: ["它回复出错", "可以稍后再 @ 一次"] } as const;
 export type MentionDeliveryState = "delivered" | "waiting" | "forwarded" | "replied" | "failed";
-export type MentionDelivery = { id: string; name: string; state: MentionDeliveryState; reason?: string };
+export type MentionDelivery = { id: string; name: string; state: MentionDeliveryState; reason?: string; retry?: "relink" }; // retry (#2415): "relink" 是接入失效且自动重接没成, 两端在这一行给 "重接" 按钮
 export type MentionDeliveries = { items: MentionDelivery[] };
 // 令牌结束后找不到名字时状态行显示的字 (#671): 服务端给空, 或老服务端给回令牌 id (id 是 ctx:<令牌 id>) 时都换成它
 export const MENTION_ENDED_NAME = "已结束的 Agent";
@@ -566,7 +566,7 @@ export type CtxFilters = { filters: CtxFilter[] };
 // product: 主人点的产品 (#586), 头像按它画品牌, 名字比较时按 label (不带颁发者前缀的令牌名)
 // topic: 议题范围 (#844) 的议题 id, 只在这个议题里能 @; joined: 令牌已被 Agent 用上 (#661), 没接入的只给颁发人列, 不占名, 不能 @; face: 服务端解析好的头像 (#711), 两端只画它; canEdit: 调用者能不能改它的名字与头像 (切点 agent.grant.profile, core 只有创建者); card: 它在本群最新一张未完成的进度卡 (切点 agent.work.card, #779); progress: 没有卡时它在 hxoa 里此刻的进度 (同一切点, #807)
 // reach: 桥接 Agent 的网关连通 (#861, 切点 agent.gateway.online), 只在内存, 判定看 ctxOnlineOf; target: 它接的网关账号 (网关, Agent, 账号, 会话 id), 只给能管它的人 (同 canEdit, 切点 agent.grant.profile, core 只有创建者); bridged: 接了网关 (有 target) 时给所有看得到它的人, 别人只凭它判桥接 (#34845)
-export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; canEdit?: boolean; joined: boolean; topic?: number; mode?: CtxAgentMode; target?: CtxGrantTarget; bridged?: boolean; archive?: boolean; feed?: boolean; card?: ProgressCard; progress?: AgentProgress; reach?: CtxReach; group?: CtxAgentGroup; ws?: string };
+export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; canEdit?: boolean; joined: boolean; topic?: number; mode?: CtxAgentMode; target?: CtxGrantTarget; bridged?: boolean; archive?: boolean; feed?: boolean; card?: ProgressCard; progress?: AgentProgress; reach?: CtxReach; group?: CtxAgentGroup; ws?: string; relink?: string };
 // 本群定时巡群的云 Agent 只读名单 (#601): 成员拿不到 ChatMeta.agents, 这里只给展示要的字段, 不给 keyId, 可读群, 任务, 触发器, 活跃时间
 // taskTitle (#754): 只在接了网关账号 (@ 马上转进它的任务对话) 时给任务标题, 两端据此写 即时收 @ 与临时窗口说明; 不给 target
 export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "plugin"> & { face: AgentFace; taskTitle?: string };
