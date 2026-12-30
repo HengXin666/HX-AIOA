@@ -1,4 +1,4 @@
-import { CLIENT_ANY, CLIENT_CAPS, CLIENT_KINDS, type ClientKind } from "./client-caps";
+import { CLIENT_ANY, CLIENT_CAPS, CLIENT_KINDS, type ClientCaps, type ClientKind } from "./client-caps";
 import { parseManifest, type PluginManifest } from "./plugin";
 import { buildFloor, clientsOf, kindsOf, missingCaps, needLabel, uiNeeds } from "./plugin-clients";
 import { L2A_TENANCY, isL2a } from "./plugin-l2a";
@@ -62,8 +62,12 @@ export function checkManifest(raw: unknown, opts: ManifestCheckOptions = {}): Ma
       errors.push(`engines.${k} 要写下界, 如 ">=${CLIENT_CAPS[k].known}"`);
       continue;
     }
+    // 这端还没接上的扩展点 (能力表没登记, 如两端渲染前的 themes) 没有可写的下界: 只提示, 市场按缺能力显示; 端登记后照常拦
     const miss = missingCaps(m, k, floor);
-    if (miss.length) errors.push(`${k} 构建号 ${floor} 不支持: ${miss.map(needLabel).join(", ")}`);
+    const unshipped = miss.filter((n) => n.kind === "point" && CLIENT_CAPS[k].points[n.name as keyof ClientCaps["points"]] === undefined && CLIENT_CAPS[k].native[m.id] === undefined);
+    const lacking = miss.filter((n) => !unshipped.includes(n));
+    if (lacking.length) errors.push(`${k} 构建号 ${floor} 不支持: ${lacking.map(needLabel).join(", ")}`);
+    if (unshipped.length) warns.push(`${k} 还没接上: ${unshipped.map(needLabel).join(", ")} (市场按缺能力显示; 端在能力表登记构建号后, engines.${k} 要升到它)`);
     const built = m.builtWith?.[k];
     if (built !== undefined && built < floor) warns.push(`builtWith.${k} = ${built} 低于最低构建号 ${floor}`);
     if (built === undefined && strict) warns.push(`建议写 builtWith.${k} (开发验证时用的构建号)`);
