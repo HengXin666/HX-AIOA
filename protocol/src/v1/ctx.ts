@@ -282,8 +282,7 @@ export const ctxQueueText = (n: number): string => `排队中 第${n}`;
 // 桥接失败的两半: 出了什么事, 下一步; 网关给的错误插在中间 (#681)
 const BRIDGE_FAIL = { sendFail: ["网关没送到", "请接入它的人看下网关后再 @"], replyFail: ["它回复出错", "可以稍后再 @ 一次"] } as const;
 export type MentionDeliveryState = "delivered" | "waiting" | "forwarded" | "replied" | "failed";
-// retry (#2415): "relink" 是接入失效且自动重接没成, 两端在这一行给 "重接" 按钮
-export type MentionDelivery = { id: string; name: string; state: MentionDeliveryState; reason?: string; retry?: "relink" };
+export type MentionDelivery = { id: string; name: string; state: MentionDeliveryState; reason?: string; retry?: "relink" }; // retry (#2415): "relink" 是接入失效且自动重接没成, 两端在这一行给 "重接" 按钮
 export type MentionDeliveries = { items: MentionDelivery[] };
 // 令牌结束后找不到名字时状态行显示的字 (#671): 服务端给空, 或老服务端给回令牌 id (id 是 ctx:<令牌 id>) 时都换成它
 export const MENTION_ENDED_NAME = "已结束的 Agent";

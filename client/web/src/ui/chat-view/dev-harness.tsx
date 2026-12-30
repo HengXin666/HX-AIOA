@@ -189,10 +189,7 @@ if (CONV !== null) {
 }
 // &mention (#661 #672, 同安卓 MentionShotTest; #1295 排第 7 的 NeKo-PM 以前要输前缀才露出来): 我接入的 Grok 与 Hark 接了网关账号, 是桥接 (#861: Grok 网关连通是待命, Hark 网关被拦是离线并写原因) (进候选, @ 经网关转给它, 回复发回群); Claude Code (小明, 离线) 与 Codex (小红) 收 @; 我接入还没接入成功的 Gemini;
 // 我 @ 它们的消息下面有投递状态 (Grok 已送达, Codex 读不到这条, Claude Code 等它来取), 点开是临时对话
-const MENTION = Q.has("mention"), MENTION_TOPIC = Q.get("mention") === "topic", FIXED = Q.get("fix") !== "0";
-// &mention=relink (#2415): 接入失效的 服务端开发-小享, 改后右栏 需重接, 自动重接没成时投递状态人话 + 重接按钮; &fix=0 看改前红字 (让人跑命令)
-const MENTION_RELINK = Q.get("mention") === "relink", XX = "服务端开发-小享";
-const RELINK_OLD = "这把接入不能用: 接入说明送到的对话已不在 (老接入换过议题或回过群); 那个对话没收过接入说明, Agent 会当外部派单拒接。这次没有发出去, 已标成需重接: 调度方重新 hxaioa ctx dispatch 它 (自动收回旧接入, 新开会话直送接入说明), 或接入人在管理里重置接入"; // &mention=topic (#2075): 议题里 @ 被调去别的议题的 Agent, &fix=0 看修前
+const MENTION = Q.has("mention"), MENTION_TOPIC = Q.get("mention") === "topic", FIXED = Q.get("fix") !== "0", MENTION_RELINK = Q.get("mention") === "relink", XX = "服务端开发-小享"; // &mention=topic (#2075): 议题里 @ 被调去别的议题的 Agent, &fix=0 看修前; &mention=relink (#2415): 接入失效的 小享, 改后右栏 需重接, 自动重接没成时投递状态人话 + 重接按钮; &fix=0 看改前红字 (让人跑命令)
 const GROK_TARGET = { gateway: "abcd1234", agentId: "a_grok", accountId: "acc_g", projectId: "p_g" };
 const CLOUD_BOTS: typeof MOCK_BOTS = [
   { id: "ctx:ctx_grok", name: "Grok", label: "Grok", kind: "cloud-user", face: { product: "grok" }, product: "grok", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "bridge", target: GROK_TARGET, reach: { ok: true, at: NOW } },
@@ -200,8 +197,7 @@ const CLOUD_BOTS: typeof MOCK_BOTS = [
   { id: "ctx:ctx_claude", name: "Claude Code", label: "Claude Code", kind: "local", face: { product: "claude" }, product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true, mode: "readwrite" },
   { id: "ctx:ctx_codex", name: "Codex", label: "Codex", kind: "local", face: { product: "codex" }, product: "codex", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true, mode: "readwrite" },
   { id: "ctx:ctx_gemini", name: "Gemini", label: "Gemini", kind: "local", face: {}, product: "gemini", issuer: { id: "u1", name: "HX" }, canMention: false, joined: false },
-];
-if (MENTION_RELINK) CLOUD_BOTS.unshift({ id: "ctx:ctx_xx", name: XX, label: XX, kind: "cloud-user", face: { product: "hark" }, product: "hark", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "bridge", target: { ...GROK_TARGET, agentId: "a_xx" }, reach: { ok: true, at: NOW }, ...(FIXED ? { relink: RELINK_PENDING } : {}) });
+]; if (MENTION_RELINK) CLOUD_BOTS.unshift({ id: "ctx:ctx_xx", name: XX, label: XX, kind: "cloud-user", face: { product: "hark" }, product: "hark", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "bridge", target: { ...GROK_TARGET, agentId: "a_xx" }, reach: { ok: true, at: NOW }, ...(FIXED ? { relink: RELINK_PENDING } : {}) });
 // &work (#779): 两个外接 Agent 带服务端给的进度卡: 小明的助手在做 (在线状态里也在干活, 有 PR), 小红的 Codex 卡住等你看 (不在在线状态里, 靠卡进胶囊)
 const WORK_CARDS: Record<string, CtxChatBot["card"]> = {
   [MOCK_BOTS[0]!.id]: { issue: 779, title: "胶囊与右栏显示 Agent 在做的活", url: "https://github.com/HengXin666/HX-AIOA/issues/779", agent: MOCK_BOTS[0]!.name, state: "working", origin: "group", step: { done: 3, total: 5, title: "两端渲染" }, ckpt: { phase: "impl", text: "胶囊弹层接上进度条", at: NOW - 2 * MIN }, pr: { number: 780, url: "https://github.com/HengXin666/HX-AIOA/pull/780" }, at: NOW - 2 * MIN },
@@ -234,8 +230,7 @@ const DELIVERY: Record<string, { id: string; name: string; state: string; reason
     { id: "ctx:ctx_codex", name: "Codex", state: "failed", reason: MENTION_REASON.missed },
   ],
   "e-wait": [{ id: "ctx:ctx_claude", name: "Claude Code", state: "waiting", reason: MENTION_REASON.waiting }],
-  "e-hark": [{ id: "ctx:ctx_hark", name: "Hark", state: "replied", reason: MENTION_REASON.replied }],
-  "e-xx": [FIXED ? { id: "ctx:ctx_xx", name: XX, state: "failed", reason: relinkFailText(XX, "网关没送到 [建对话] (502 upstream timeout)"), retry: "relink" } : { id: "ctx:ctx_xx", name: XX, state: "failed", reason: RELINK_OLD }],
+  "e-hark": [{ id: "ctx:ctx_hark", name: "Hark", state: "replied", reason: MENTION_REASON.replied }], "e-xx": [FIXED ? { id: "ctx:ctx_xx", name: XX, state: "failed", reason: relinkFailText(XX, "网关没送到 [建对话] (502 upstream timeout)"), retry: "relink" } : { id: "ctx:ctx_xx", name: XX, state: "failed", reason: "这把接入不能用: 接入说明送到的对话已不在 (老接入换过议题或回过群); 那个对话没收过接入说明, Agent 会当外部派单拒接。这次没有发出去, 已标成需重接: 调度方重新 hxaioa ctx dispatch 它 (自动收回旧接入, 新开会话直送接入说明), 或接入人在管理里重置接入" }],
   "e-patrol": [{ id: "agent:k1", name: "构建机器人", state: "delivered" }], "e-topic": [FIXED ? { id: "ctx:ctx_xt", name: "安卓开发-小推", state: "forwarded", reason: MENTION_REASON.forwarded } : { id: "ctx:ctx_xt", name: "安卓开发-小推", state: "failed", reason: MENTION_REASON.topic }], "e-topic2": [{ id: "ctx:ctx_codex", name: "Codex", state: "failed", reason: FIXED ? mentionTopicReason({ id: 28649, title: "推送头像" }) : MENTION_REASON.topic }],
   // &conv: 根下挂着谁的回复, 谁就是已回复 (没有 "送达失败" 底下却有回复的自相矛盾)
   "e-conv": [
