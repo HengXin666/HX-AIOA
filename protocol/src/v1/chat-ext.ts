@@ -246,6 +246,9 @@ export const TURN_SETTLE_CAUSES = ["final", "user", "idle2m", "quiet30m", "quiet
 export type TurnSettleCause = (typeof TURN_SETTLE_CAUSES)[number];
 export const TURN_SETTLE_CAUSE_LABEL: Record<TurnSettleCause, string> = { final: "网关说已结束", user: "来了下一条消息", idle2m: "安静 2 分钟", quiet30m: "安静 30 分钟", quiet6h: "安静 6 小时", lost: "网关会话丢了" };
 export const isTurnSettleCause = (v: unknown): v is TurnSettleCause => typeof v === "string" && (TURN_SETTLE_CAUSES as readonly string[]).includes(v);
+/** 盯梢这一轮能不能落定, 能就给落定原因: 判据与先后是下一条用户消息, 会话丢了, final, 不报状态安静到时, 安静到顶 (quiet 由调用方按时长给)。 */
+export const turnSettleCause = (r: { user?: boolean; lost?: boolean }, fin: boolean, idle: boolean, quiet: TurnSettleCause | undefined): TurnSettleCause | undefined =>
+  r.user ? "user" : r.lost ? "lost" : fin ? "final" : idle ? "idle2m" : quiet;
 // 兜底收口 (#2403): 一直写着工作中却没人再落定的卡 (回合早已结束或盯梢丢了), 安静过掉线时限后按掉线落成 error 并带这句, 卡头写掉线不写出错, 也不写已完成
 export const TURN_OFFLINE_LABEL = "掉线";
 export const TURN_OFFLINE_NOTE = `${TURN_OFFLINE_LABEL}: 超过 31 分钟没有动静, 这一回合没等到结束, 按掉线收口 (不算完成)`;

@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_MESSAGE_LIMIT, CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_OP_UNACKED_MS, BRIDGE_REASON, TURN_UNSURE_CAP_MS, cloudAgentBusy, gatewayRunAt, type GatewayRun, type CloudMedia, type CloudMessage, type MsgCardPart, type TurnSettleCause } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_MESSAGE_LIMIT, CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_OP_UNACKED_MS, BRIDGE_REASON, TURN_UNSURE_CAP_MS, cloudAgentBusy, gatewayRunAt, type GatewayRun, type CloudMedia, type CloudMessage, type MsgCardPart, type TurnSettleCause, turnSettleCause } from "@hx-aioa/protocol";
 import type { Bridge } from "../ctx/store";
 import { claimFiles } from "../files/store";
 import { bridgeWatch, replyMention } from "../ctx/grant-points";
@@ -247,18 +247,12 @@ function sharedList(svc: Svc): Svc {
 /** 一行盯梢走一步 (闹钟到点, 或 hxoad 盯着的回合被回调叫醒); 不重设闹钟。存下的附件建行时预记引用, 接上卡时认领 (#1884)。 */
 const stepBridge = (svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w: BridgeWatch, now: number, late?: BridgeLate): Promise<void> => claimFiles(core.files, () => stepTurn(svc, store, core, w, now, late));
 
-/** 这一轮能不能落定, 能就给落定原因 (#2422): 判据与先后同原来的五条, 只把是哪一条记下来; 问不清安静到顶不在这里 (按出错落定, 卡上写原因)。 */
-function settleCause(r: { user?: boolean; lost?: boolean }, fin: boolean, idle: boolean, quiet: TurnSettleCause | undefined): TurnSettleCause | undefined {
-  return r.user ? "user" : r.lost ? "lost" : fin ? "final" : idle ? "idle2m" : quiet;
-}
-
 async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w: BridgeWatch, now: number, late?: BridgeLate): Promise<void> {
   // 计量 (#1639): 一次闹钟逐条走, 这一条的读写归它的令牌; 还没对上令牌 (等回调的 pre 行) 归接入所属账号
   if (w.gid) meterAsGrant(core, w.gid);
   else core.meter?.as(whoOfUid(w.uid, core.users.ownerId()));
   const scope = w.accountId && w.projectId ? { accountId: w.accountId, projectId: w.projectId } : {};
   // why.reason 没给 (#2403 中断类) 时派活状态写原因原文, 也不自动换人 (中途断了换不换人待主人定)
-  // cause (#2422): 落定原因, 一路带到回合卡卡头与回执
   const end = async (state: "done" | "error" = "done", why?: { reason?: "timeout" | "unstarted"; text: string }, cause?: TurnSettleCause) => {
     store.remove(w.id);
     if (state === "done") await rebuildLost(svc, core, w, scope).catch((e: unknown) => console.warn("回合卡重建失败:", e));
@@ -373,7 +367,7 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
       const unsureCap = gw === "unknown" && now - cur.seen >= TURN_UNSURE_CAP_MS;
       await watchHeard(core, w, live || gw === "working" ? true : idle ? false : undefined, now, gw === "unknown");
       if (unsureCap) cur = { ...cur, stop: BRIDGE_REASON.unsure };
-      const why = settleCause(r, fin, idle, now - cur.seen >= (w.push ? CTX_BRIDGE_PUSH_QUIET_MS : CTX_BRIDGE_QUIET_MS) ? (w.push ? "quiet6h" : "quiet30m") : undefined);
+      const why = turnSettleCause(r, fin, idle, now - cur.seen >= (w.push ? CTX_BRIDGE_PUSH_QUIET_MS : CTX_BRIDGE_QUIET_MS) ? (w.push ? "quiet6h" : "quiet30m") : undefined);
       if (why || unsureCap) [done, cause] = [true, why];
       else doing ||= live;
       unsure = gw === "unknown" ? unsure + 1 : 0;
