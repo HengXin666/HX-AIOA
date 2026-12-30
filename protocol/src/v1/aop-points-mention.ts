@@ -181,14 +181,15 @@ export const AOP_POINTS_MENTION = {
     core: "core:turn-gate (server/src/ctx/receipt.ts coreGate, 协议 turnGateMissing)",
     issue: "#2310",
   },
-  // 回合落定 (#1358): 桥接回合完成或出错后, 插件跟着自己的状态走 (如待办插件改挂起任务面板上的活); board 是回执里看板一行要列的标题
+  // 回合落定 (#1358): 桥接回合停下 (state done, 不是任务完成, #2422) 或出错后, 插件跟着自己的状态走 (如待办插件把看板上的活改待验收或挂起); board 是回执里看板一行要列的标题
+  // cause (#2422) 是落定原因 (TURN_SETTLE_CAUSES: 网关说完了还是安静多久猜的), 盯梢以外的落定 (人停, 出错收口) 不带
   // core: 什么也不做, 回空; 插件在 next 之后做自己的事, 把改了的标题并进 board, 多个插件各自追加能共存
   "agent.turn.settled": {
     run: "server",
     sync: false,
     subject: "issuer",
     subjectAt: "grant.uid", reach: REACH_DEPLOY,
-    input: { grant: ctx("CtxGrant"), state: scalar("'done' | 'error'"), reason: scalar("string"), now: scalar("number") },
+    input: { grant: ctx("CtxGrant"), state: scalar("'done' | 'error'"), reason: scalar("string"), now: scalar("number"), cause: scalar("TurnSettleCause?") },
     output: { board: list("string[]") },
     core: "core:turn-settled (server/src/ctx/receipt.ts, 空)",
     issue: "#1358",

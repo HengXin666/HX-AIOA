@@ -10,7 +10,7 @@ import type { TodoSvc } from "./todo-svc";
 // 每个 (所有者, 分区) 一组, 可编辑的行能勾完成 / 重新打开, 只读的只能看; 读写前都按 ctx.access 判, 写走所有者那份的同一套规则
 export const SHARED_CALL = { toggle: "toggle" } as const;
 const ROLE_TEXT = { read: "只读", write: "可编辑" } as const;
-const STATE_TEXT: Record<TodoState, string> = { open: "待办", hold: "搁置", doing: "在做", done: "已完成", dropped: "已放弃" };
+const STATE_TEXT: Record<TodoState, string> = { open: "待办", hold: "搁置", doing: "在做", needs_verify: "待验收", done: "已完成", dropped: "已放弃" };
 
 const bad = (msg: string) => new ApiFail(400, CODE_BAD_REQUEST, msg);
 const str = (v: unknown) => (typeof v === "string" ? v : "");

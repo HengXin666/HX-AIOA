@@ -87,6 +87,7 @@ export const AGENT_ACTIVE_FLUSH_MS = 30 * 60_000;
 
 // 聚合卡片 (#685): 一张卡片按顺序装多段内容 (正文, 折叠的操作, 图片与文件, 提示), 同一个去重键原地更新;
 // 只由服务端填写 (插件经 ctx.notify 的 card 给, 宿主用 parseMsgCard 校验), 通知与列表仍用 text 摘要
+// done 是落定 (#2422): 这一回合不会再有回复, 不等于任务完成; 任务完成只看看板与议题的 done (切点 task.done.guard)
 export const MSG_CARD_STATES = ["going", "done", "error"] as const;
 export type MsgCardState = (typeof MSG_CARD_STATES)[number];
 export const MSG_CARD_STEP_STATUSES = ["running", "done", "error"] as const;
@@ -116,7 +117,8 @@ export type MsgCardWho = { id?: string; name: string };
 export type MsgCardSeg = { id: string; role: (typeof MSG_CARD_ROLES)[number]; who?: MsgCardWho; at?: number; parts: MsgCardPart[] };
 // tail (#1835): 卡尾小字, 原来单发的通知 (已回复 / 出错 / 收到补充) 续在这里
 // srcs (#2350): 回合卡已接上的上游消息 id, 按到达顺序 (下标 + 1 是段号), 接回同一条不再接; 一回合的下一张卡接着上一张的
-export type MsgCard = { state: MsgCardState; parts: MsgCardPart[]; face?: MsgCardFace; segs?: MsgCardSeg[]; tail?: MsgCardTail[]; srcs?: string[] };
+// cause (#2422): 落定原因, 只在落定 (done / error) 的卡上
+export type MsgCard = { state: MsgCardState; parts: MsgCardPart[]; face?: MsgCardFace; segs?: MsgCardSeg[]; tail?: MsgCardTail[]; srcs?: string[]; cause?: TurnSettleCause };
 export const MAX_CARD_PARTS = 40;
 export const MAX_CARD_SEGS = 40;
 export const MAX_CARD_ITEMS = 50;
@@ -225,7 +227,8 @@ export function parseMsgCard(v: unknown): MsgCard | string {
   const segs = Array.isArray(c.segs) ? c.segs.slice(0, MAX_CARD_SEGS).map(cardSeg).filter((x): x is MsgCardSeg => x !== null) : undefined;
   const tail = parseCardTail(c.tail);
   const srcs = Array.isArray(c.srcs) ? c.srcs.flatMap((x) => short(x) ?? []).slice(-MAX_CARD_SRCS) : [];
-  const card: MsgCard = { state: c.state, parts: cardParts(c.parts), ...(face ? { face } : {}), ...(segs?.length ? { segs } : {}), ...(tail ? { tail } : {}), ...(srcs.length ? { srcs } : {}) };
+  const cause = isTurnSettleCause(c.cause) && c.state !== "going" ? c.cause : undefined;
+  const card: MsgCard = { state: c.state, parts: cardParts(c.parts), ...(face ? { face } : {}), ...(segs?.length ? { segs } : {}), ...(tail ? { tail } : {}), ...(srcs.length ? { srcs } : {}), ...(cause ? { cause } : {}) };
   return JSON.stringify(card).length > MAX_CARD_BYTES ? "card 过大 (上限 64KB)" : card;
 }
 
@@ -235,7 +238,14 @@ export const TURN_FOLD_CHARS = 400;
 // 图前一行不超过这么长的正文算这张图的说明, 连着的 "说明 + 图" 聚成一组宫格
 export const TURN_CAPTION_CHARS = 40;
 export const TURN_LIVE = "还在继续, 新内容会接在下面";
-export const TURN_STATE_LABEL: Record<MsgCardState, string> = { going: "工作中", done: "已完成", error: "出错" };
+// 落定写 "已停下" 不写 "已完成" (#2422): 回合停了只说明 Agent 不再说话, 活干没干完看看板 / 议题的待验收与已完成
+export const TURN_STATE_LABEL: Record<MsgCardState, string> = { going: "工作中", done: "已停下", error: "出错" };
+// 落定原因 (#2422): 盯梢据哪条判定这一回合不会再有回复; final 网关说完了, user 来了下一条用户消息, idle2m 不报状态的网关安静 CTX_BRIDGE_IDLE_MS,
+// quiet30m 安静 CTX_BRIDGE_QUIET_MS, quiet6h 逐条回调的网关安静 CTX_BRIDGE_PUSH_QUIET_MS, lost 网关会话丢了; 后四种是猜的, 卡头与回执都写出来
+export const TURN_SETTLE_CAUSES = ["final", "user", "idle2m", "quiet30m", "quiet6h", "lost"] as const;
+export type TurnSettleCause = (typeof TURN_SETTLE_CAUSES)[number];
+export const TURN_SETTLE_CAUSE_LABEL: Record<TurnSettleCause, string> = { final: "网关说已结束", user: "来了下一条消息", idle2m: "安静 2 分钟", quiet30m: "安静 30 分钟", quiet6h: "安静 6 小时", lost: "网关会话丢了" };
+export const isTurnSettleCause = (v: unknown): v is TurnSettleCause => typeof v === "string" && (TURN_SETTLE_CAUSES as readonly string[]).includes(v);
 // 兜底收口 (#2403): 一直写着工作中却没人再落定的卡 (回合早已结束或盯梢丢了), 安静过掉线时限后按掉线落成 error 并带这句, 卡头写掉线不写出错, 也不写已完成
 export const TURN_OFFLINE_LABEL = "掉线";
 export const TURN_OFFLINE_NOTE = `${TURN_OFFLINE_LABEL}: 超过 31 分钟没有动静, 这一回合没等到结束, 按掉线收口 (不算完成)`;
@@ -244,12 +254,15 @@ export const turnOffline = (card: Pick<MsgCard, "state" | "parts">): boolean => 
   const last = card.parts.at(-1);
   return card.state === "error" && last?.type === "note" && last.text.startsWith(`${TURN_OFFLINE_LABEL}: `);
 };
-const TURN_STATE_TONE: Record<MsgCardState, ViewTone> = { going: "primary", done: "success", error: "danger" };
+const TURN_STATE_TONE: Record<MsgCardState, ViewTone> = { going: "primary", done: "default", error: "danger" };
+/** 卡头状态字: 掉线写掉线, 落定带原因写 "已停下 · 安静 2 分钟"。 */
+export const turnStateText = (card: Pick<MsgCard, "state" | "parts" | "cause">): string =>
+  turnOffline(card) ? TURN_OFFLINE_LABEL : `${TURN_STATE_LABEL[card.state]}${card.cause && card.state !== "going" ? ` · ${TURN_SETTLE_CAUSE_LABEL[card.cause]}` : ""}`;
 
 // 上游此刻在做什么 (#712) 最多这么长; 落定后不再显示
 export const TURN_LIVE_MAX = 120;
 /** 改卡的一步: append 按来源顺序接部件 (附件按 id 去重; ids 是这些部件来自的上游消息, 都接过的整步不接, #2350), media 把占位换成存好的文件 (没 file 表示取不到), live 写上游此刻在做什么 (空串回到默认一句), settle 落定。 */
-export type TurnStep = { op: "append"; parts: MsgCardPart[]; ids?: string[] } | { op: "insert"; seq: number; by: string; uid?: string; text: string; at: number; hold?: boolean } | { op: "media"; id: string; file?: FileRef } | { op: "live"; text: string } | { op: "settle"; state: MsgCardState; note?: string };
+export type TurnStep = { op: "append"; parts: MsgCardPart[]; ids?: string[] } | { op: "insert"; seq: number; by: string; uid?: string; text: string; at: number; hold?: boolean } | { op: "media"; id: string; file?: FileRef } | { op: "live"; text: string } | { op: "settle"; state: MsgCardState; note?: string; cause?: TurnSettleCause };
 /** 卡头: 标题 (这回合回的是哪句), 谁 (色条按它), 开始时间; src 是发起这回合的那条 @ 的 seq (#712, 两端按它取完整执行记录)。 */
 export type TurnHead = { title: string; who: string; at: number; src?: number; conv?: MsgCardConv };
 
@@ -341,7 +354,7 @@ export function turnFace(card: MsgCard, head: TurnHead, end?: number, t: TurnLiv
     ...(step ? [{ label: "操作", value: `${step} 步` }] : []),
     ...(end !== undefined ? [{ label: "用时", value: turnTook(end - head.at) }] : []),
   ];
-  return { title: head.title.slice(0, MAX_CARD_SHORT), state: { label: turnOffline(card) ? TURN_OFFLINE_LABEL : TURN_STATE_LABEL[card.state], tone: TURN_STATE_TONE[card.state] }, series: viewSeriesOf(head.who), at: head.at, ...(end !== undefined ? { end } : {}), ...(t.upd ? { upd: t.upd } : {}), ...(card.state === "going" ? { live: t.live || TURN_LIVE, ...(t.live && t.liveAt ? { liveAt: t.liveAt } : {}) } : {}), ...(head.src ? { src: head.src } : {}), ...(head.conv ? { conv: head.conv } : {}), facts };
+  return { title: head.title.slice(0, MAX_CARD_SHORT), state: { label: turnStateText(card), tone: TURN_STATE_TONE[card.state] }, series: viewSeriesOf(head.who), at: head.at, ...(end !== undefined ? { end } : {}), ...(t.upd ? { upd: t.upd } : {}), ...(card.state === "going" ? { live: t.live || TURN_LIVE, ...(t.live && t.liveAt ? { liveAt: t.liveAt } : {}) } : {}), ...(head.src ? { src: head.src } : {}), ...(head.conv ? { conv: head.conv } : {}), facts };
 }
 
 /** 这一步接的上游消息都已在卡上 (#2350 按上游消息 id 去重): 调用方不写库也不推帧。 */
@@ -362,6 +375,7 @@ export function turnApply(prev: MsgCard | null, step: TurnStep, head: TurnHead, 
   // 内容变了才记 upd (#712); live 只改 live 与 liveAt
   const live: TurnLive = { ...(prev?.face?.upd ? { upd: prev.face.upd } : {}), ...(prev?.face?.live && prev.face.live !== TURN_LIVE ? { live: prev.face.live, ...(prev.face.liveAt ? { liveAt: prev.face.liveAt } : {}) } : {}) };
   let srcs = prev?.srcs;
+  let cause = prev?.cause;
   if (turnDup(prev, step)) return { ...prev!, parts };
   if (step.op === "append") {
     if (step.ids?.length) srcs = [...(srcs ?? []), ...step.ids.filter((id) => !srcs?.includes(id))].slice(-MAX_CARD_SRCS);
@@ -405,12 +419,13 @@ export function turnApply(prev: MsgCard | null, step: TurnStep, head: TurnHead, 
     }
   } else {
     state = step.state;
+    cause = step.cause;
     end = now;
     for (const p of parts) if (p.type === "media") p.media = p.media.map(noWait);
     if (step.note) parts.push({ type: "note", tone: step.state === "error" ? "danger" : "info", text: step.note.slice(0, MAX_CARD_SHORT), at: now });
     live.upd = now;
   }
-  const card: MsgCard = { state, parts };
+  const card: MsgCard = { state, parts, ...(cause && state !== "going" ? { cause } : {}) };
   return { ...card, face: turnFace(card, { ...head, at }, end, live), ...(srcs?.length ? { srcs } : {}) };
 }
 

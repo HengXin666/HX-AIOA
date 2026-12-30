@@ -8,7 +8,7 @@ export const BOARD_GROUP = "plugin-todo";
 export const BOARD_ROW_PREFIX = "b.";
 export const MAX_BOARD_ID = 24;
 export const MAX_BOARD_BATCH = 20;
-// Agent 能写的状态: 待进行, 进行中, 挂起, 已完成; 清除只归主人
+// Agent 能写的状态: 待进行, 进行中, 挂起, 待验收, 已完成 (已完成要过 task.done.guard, Agent 默认不放行, #2422); 清除只归主人
 export const BOARD_STATES: readonly TodoState[] = TODO_STATES.filter((s) => s !== "dropped");
 export const BOARD_MINE_Q = "mine";
 // 默认只列顶层, all 连挂在父项下的一起列 (各带 parent / after)
@@ -95,4 +95,38 @@ export const TODO_DONE_SELF = "落定不等于完成: 你是这件事的负责�
 /** todo.done.check 的 core: 人照常, 派活方照常; Agent 把没完成的改成已完成而负责人 (who) 里有它自己就拦下给原因。 */
 export function todoDoneDeny(x: TodoDoneCheck): { deny?: string } {
   return x.agent && x.to === "done" && x.from !== "done" && boardWhoIs(x.who, x.by) ? { deny: TODO_DONE_SELF } : {};
+}
+
+// 任务状态 (#2422, issue 里叫 TaskState, 协议里这个名字已归 Agent 任务 constants.ts, 这里叫 TaskItemState): 回合落定 (Agent 停下) 与任务完成拆开; 绑了看板行或议题的开发任务停下后是 needs_verify, done 只有验收路径能写, 判据走同步切点 task.done.guard
+// 纯问答回合没有看板行或议题, 不进待验收 (否则永远挂着), 回合卡只写已停下与落定原因
+export type TaskItemState = TodoState;
+export const TASK_ITEM_STATES: readonly TaskItemState[] = TODO_STATES;
+// 写入人的种类: agent 外接令牌或群里的 Agent, review 评审节点, ci CI 结果, server 服务端角色 (系统迁移, 评审加 CI 的后续 core:board-done), owner 人在 App 里手动改 (主人或子号)
+export const TASK_WRITER_KINDS = ["agent", "review", "ci", "server", "owner"] as const;
+export type TaskWriterKind = (typeof TASK_WRITER_KINDS)[number];
+export type TaskWriter = { kind: TaskWriterKind; id: string; name?: string };
+// 哪些路径能写 done (core:verify-only 的口径, 也是给人看的说明)
+export const TASK_DONE_WRITERS: Record<TaskWriterKind, string> = {
+  agent: "不能写, 停下后写 needs_verify 并在 link 附 PR 链接",
+  review: "评审节点通过且这个 PR 的 CI 全绿, 带证据 repo#pr@sha",
+  ci: "评审节点通过且这个 PR 的 CI 全绿, 带证据 repo#pr@sha",
+  server: "服务端角色: 系统迁移, 评审加 CI 的后续",
+  owner: "人在 App 里手动改",
+};
+// 验收证据: review 是评审节点结论, checks 是这个 sha 上 GitHub check 的汇总
+export type TaskDoneEvidence = { repo: string; pr: number; sha: string; review: "pass" | "fix"; checks: "green" | "red" | "pending" };
+// 要改的那一条: board 是看板行 (派活方分组), 非看板的生活待办只沿用 "负责人不能勾自己的活"
+export type TaskDoneItem = { id: string; from?: TaskItemState; who?: string; board: boolean; repo?: string; issue?: number; topic?: number };
+export type TaskDoneGuardIn = { uid: string; writer: TaskWriter; item: TaskDoneItem; evidence?: TaskDoneEvidence };
+export type TaskDoneGuardOut = { allow: boolean; why?: string };
+export const TASK_DONE_ASK_VERIFY = "完成要由验收路径写, 请写 needs_verify 并附 PR 链接";
+export const TASK_DONE_NO_EVIDENCE = "评审通过且 CI 全绿才能记完成, 证据不全";
+export const taskEvidenceText = (e: Pick<TaskDoneEvidence, "repo" | "pr" | "sha">): string => `${e.repo}#${e.pr}@${e.sha.slice(0, 7)}`;
+export const taskEvidencePass = (e: TaskDoneEvidence | undefined): boolean => !!e && e.review === "pass" && e.checks === "green";
+/** task.done.guard 的 core:verify-only: 本来就是 done 或人 / 服务端写照常; 评审与 CI 要证据齐; Agent 写看板行一律不放行, 写生活待办只拦负责人勾自己的活。 */
+export function taskDoneVerifyOnly(x: TaskDoneGuardIn): TaskDoneGuardOut {
+  if (x.item.from === "done" || x.writer.kind === "owner" || x.writer.kind === "server") return { allow: true };
+  if (x.writer.kind !== "agent") return taskEvidencePass(x.evidence) ? { allow: true } : { allow: false, why: TASK_DONE_NO_EVIDENCE };
+  if (x.item.board) return { allow: false, why: TASK_DONE_ASK_VERIFY };
+  return boardWhoIs(x.item.who, x.writer.name ?? x.writer.id) ? { allow: false, why: TODO_DONE_SELF } : { allow: true };
 }

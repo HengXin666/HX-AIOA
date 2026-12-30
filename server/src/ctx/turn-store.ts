@@ -2,7 +2,7 @@ import { TURN_FRAME, type Envelope, type LiveTurn, type MsgCard, type SourceRef,
 import { aop } from "../aop/run";
 import type { Core } from "../core";
 import { sendFrame } from "../sockets";
-import type { CtxGrant } from "@hx-aioa/protocol";
+import type { CtxGrant, TurnSettleCause } from "@hx-aioa/protocol";
 import { turnSlots, writeTurn } from "./send";
 
 // 回合存储与回放的切点 (#22166): 回合卡从哪读 (agent.turn.load), 写到哪 (agent.turn.store), 刷新与连上时补哪些进行中的卡 (agent.turn.replay)。
@@ -17,7 +17,7 @@ type StoreIn = { grant: CtxGrant; room: string; key: string; source: SourceRef; 
 export type TurnPoints = {
   "agent.turn.receipt": { in: { grant: CtxGrant; channel: string; seq: number; state: "done" | "error"; from: TurnReceiptFrom | null; reason: string; reply: string; ms: number; board: string[]; segs: number }; out: { to?: string; text: string } };
   "agent.turn.gate": { in: { grant: CtxGrant; channel: string; seq: number; from: TurnReceiptFrom | null; reply: string; tries: number; on: boolean }; out: { pass: boolean; ask?: string; mark?: string } };
-  "agent.turn.settled": { in: { grant: CtxGrant; state: "done" | "error"; reason: string; now: number }; out: { board: string[] } };
+  "agent.turn.settled": { in: { grant: CtxGrant; state: "done" | "error"; reason: string; now: number; cause?: TurnSettleCause }; out: { board: string[] } };
   // core 是 ev; 云 Agent 插件把进行中的卡放插件后端, 首段插一行 ev 定位置, 落定原地写它
   "agent.turn.load": { in: { grant: CtxGrant; room: string; sid: string; key: string }; out: { cards: TurnSlot[] } };
   "agent.turn.store": { in: StoreIn; out: { stored: number } };

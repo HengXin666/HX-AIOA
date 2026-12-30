@@ -236,6 +236,18 @@ export const AOP_POINTS_MSG = {
     core: "core:todo-done-deny (protocol/src/v1/todo-board.ts todoDoneDeny)",
     issue: "#2310",
   },
+  // 任务完成守卫 (#2422): 看板行 / 议题 / 待办改成 done 前问一次; writer 是谁在写 (TASK_WRITER_KINDS), item 是那一条, evidence 是验收证据 (repo#pr@sha 加评审结论与 check 汇总)
+  // core: verify-only, 本来就是 done 或人 / 服务端写放行; 评审与 CI 要评审通过且 check 全绿; Agent 写看板行一律不放行 (提示写 needs_verify 附 PR 链接), 写生活待办只拦负责人勾自己的活; 插件可按分组短路放行或收紧
+  "task.done.guard": {
+    run: "server",
+    sync: true,
+    subject: "resource-owner",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), writer: ctx("TaskWriter"), item: ctx("TaskDoneItem"), evidence: scalar("TaskDoneEvidence?") },
+    output: { allow: scalar("boolean"), why: scalar("string?") },
+    core: "core:verify-only (protocol/src/v1/todo-board.ts taskDoneVerifyOnly)",
+    issue: "#2422",
+  },
   // 看板跟着回合 (#1266): 桥接回合落定时, 颁发人看板上 who 是它且进行中的活; core: 改挂起, 说明前面写原因 (失败原因或回合已结束), 插件可改写或给空不动
   "todo.board.follow": {
     run: "server",
