@@ -166,6 +166,8 @@ export * from "./v1/msg-reveal";
 export * from "./v1/agent-board";
 export * from "./v1/global-progress";
 export * from "./v1/agent-handoff";
+export * from "./v1/thread";
+export * from "./v1/thread-flow";
 export * from "./v1/agent-replace";
 export * from "./v1/kb";
 export * from "./v1/agent-quota";

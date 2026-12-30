@@ -1,0 +1,98 @@
+import type { Thread, ThreadEntry, ThreadEscalateWhy, ThreadEscalation } from "@hx-aioa/protocol";
+
+// 协作线程 (#2425) 的存储在 Hub 的库里: 线程一行 (整条 JSON), 每条消息一行 (按线程 seq), 各接收方的送达游标, 升级账本
+// 只在开线程, 发消息, 取信箱推进游标与升级时写; 信箱与时间线都按主键或索引读
+export function threadSchema(sql: SqlStorage): void {
+  sql.exec("CREATE TABLE IF NOT EXISTS ctx_thread (id TEXT PRIMARY KEY, topic INTEGER NOT NULL, body TEXT NOT NULL)");
+  sql.exec("CREATE INDEX IF NOT EXISTS ctx_thread_topic ON ctx_thread (topic)");
+  sql.exec("CREATE TABLE IF NOT EXISTS ctx_thread_msg (thread TEXT NOT NULL, seq INTEGER NOT NULL, sender TEXT NOT NULL, rcpt TEXT NOT NULL, cid TEXT, body TEXT NOT NULL, PRIMARY KEY (thread, seq)) WITHOUT ROWID");
+  sql.exec("CREATE INDEX IF NOT EXISTS ctx_thread_rcpt ON ctx_thread_msg (rcpt, thread, seq)");
+  sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS ctx_thread_cid ON ctx_thread_msg (thread, sender, cid) WHERE cid IS NOT NULL");
+  sql.exec("CREATE TABLE IF NOT EXISTS ctx_thread_seen (rcpt TEXT NOT NULL, thread TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (rcpt, thread)) WITHOUT ROWID");
+  // k 是去重键: 接力超深按触发那条群消息 (hop:<seq>), 线程里的升级按线程与 seq
+  sql.exec("CREATE TABLE IF NOT EXISTS ctx_thread_esc (id INTEGER PRIMARY KEY AUTOINCREMENT, k TEXT NOT NULL UNIQUE, why TEXT NOT NULL, at INTEGER NOT NULL, room TEXT NOT NULL, topic INTEGER NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL)");
+  sql.exec("CREATE INDEX IF NOT EXISTS ctx_thread_esc_topic ON ctx_thread_esc (topic)");
+}
+
+type Row = Record<string, SqlStorageValue>;
+const rows = (c: SqlStorageCursor<Row>) => c.toArray();
+const entryOf = (r: Row): ThreadEntry => JSON.parse(String(r.body)) as ThreadEntry;
+
+export class ThreadStore {
+  constructor(private readonly sql: SqlStorage) {}
+
+  get(id: string): Thread | null {
+    const r = rows(this.sql.exec("SELECT body FROM ctx_thread WHERE id = ?", id))[0];
+    return r ? (JSON.parse(String(r.body)) as Thread) : null;
+  }
+
+  ofTopic(topic: number, limit: number): Thread[] {
+    return rows(this.sql.exec("SELECT body FROM ctx_thread WHERE topic = ? ORDER BY rowid DESC LIMIT ?", topic, limit)).map((r) => JSON.parse(String(r.body)) as Thread);
+  }
+
+  put(t: Thread): void {
+    this.sql.exec("INSERT INTO ctx_thread (id, topic, body) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body", t.id, t.topic, JSON.stringify(t));
+  }
+
+  /** 同一发送方同一 cid 已落过的那条 (幂等重发)。 */
+  byCid(thread: string, sender: string, cid: string): ThreadEntry | null {
+    const r = rows(this.sql.exec("SELECT body FROM ctx_thread_msg WHERE thread = ? AND sender = ? AND cid = ?", thread, sender, cid))[0];
+    return r ? entryOf(r) : null;
+  }
+
+  add(e: ThreadEntry, rcpt: string): void {
+    this.sql.exec("INSERT INTO ctx_thread_msg (thread, seq, sender, rcpt, cid, body) VALUES (?, ?, ?, ?, ?, ?)", e.thread, e.seq, e.from, rcpt, e.cid ?? null, JSON.stringify(e));
+  }
+
+  /** 落成群消息后补上 ev。 */
+  setEv(e: ThreadEntry, ev: number): void {
+    this.sql.exec("UPDATE ctx_thread_msg SET body = ? WHERE thread = ? AND seq = ?", JSON.stringify({ ...e, ev }), e.thread, e.seq);
+  }
+
+  entries(thread: string, after: number, limit: number): ThreadEntry[] {
+    return rows(this.sql.exec("SELECT body FROM ctx_thread_msg WHERE thread = ? AND seq > ? ORDER BY seq LIMIT ?", thread, after, limit)).map(entryOf);
+  }
+
+  last(thread: string): ThreadEntry | null {
+    const r = rows(this.sql.exec("SELECT body FROM ctx_thread_msg WHERE thread = ? ORDER BY seq DESC LIMIT 1", thread))[0];
+    return r ? entryOf(r) : null;
+  }
+
+  kindAt(thread: string, seq: number): ThreadEntry["kind"] | undefined {
+    const r = rows(this.sql.exec("SELECT body FROM ctx_thread_msg WHERE thread = ? AND seq = ?", thread, seq))[0];
+    return r ? entryOf(r).kind : undefined;
+  }
+
+  /** 发给 rcpt 且过了它送达游标的, 按线程与 seq 排; 多取一条判 more。 */
+  pending(rcpt: string, limit: number): ThreadEntry[] {
+    const q = "SELECT m.body FROM ctx_thread_msg m LEFT JOIN ctx_thread_seen s ON s.rcpt = m.rcpt AND s.thread = m.thread WHERE m.rcpt = ? AND m.seq > COALESCE(s.seq, 0) ORDER BY m.thread, m.seq LIMIT ?";
+    return rows(this.sql.exec(q, rcpt, limit)).map(entryOf);
+  }
+
+  /** 送达游标只往前走。 */
+  seen(rcpt: string, thread: string, seq: number): void {
+    this.sql.exec("INSERT INTO ctx_thread_seen (rcpt, thread, seq) VALUES (?, ?, ?) ON CONFLICT (rcpt, thread) DO UPDATE SET seq = MAX(seq, excluded.seq)", rcpt, thread, seq);
+  }
+
+  /** 升级账本: 同一原因同一条消息只记一次; 返回新记的那条, 记过的给 null。 */
+  escalate(k: string, x: Omit<ThreadEscalation, "id">): ThreadEscalation | null {
+    const body = JSON.stringify({ hop: x.hop, shadow: x.shadow, ...(x.thread ? { thread: x.thread } : {}), ...(x.to ? { to: x.to } : {}) });
+    const r = rows(this.sql.exec("INSERT INTO ctx_thread_esc (k, why, at, room, topic, seq, body) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (k) DO NOTHING RETURNING id", k, x.why, x.at, x.room, x.topic, x.seq, body))[0];
+    return r ? { id: Number(r.id), ...x } : null;
+  }
+
+  escalations(topic: number, limit: number): ThreadEscalation[] {
+    return rows(this.sql.exec("SELECT id, why, at, room, topic, seq, body FROM ctx_thread_esc WHERE topic = ? ORDER BY id DESC LIMIT ?", topic, limit)).map((r) => {
+      const b = JSON.parse(String(r.body)) as { hop: number; shadow: boolean; thread?: string; to?: string };
+      return { id: Number(r.id), why: String(r.why) as ThreadEscalateWhy, at: Number(r.at), room: String(r.room), topic: Number(r.topic), seq: Number(r.seq), ...b };
+    });
+  }
+}
+
+const stores = new WeakMap<SqlStorage, ThreadStore>();
+/** 每个库一份 (Hub 只有一个); 表在 Hub 唤醒的 init 里建 (startup-migrations.ts initSchema)。 */
+export const threadStore = (sql: SqlStorage): ThreadStore => {
+  let s = stores.get(sql);
+  if (!s) stores.set(sql, (s = new ThreadStore(sql)));
+  return s;
+};

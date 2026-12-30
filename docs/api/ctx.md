@@ -223,6 +223,20 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 - `POST /api/v1/ctx/grants/{id}/reconnect` (#1821, 需 `dispatch`) → `CtxGrantReconnected` `{ old, grant, workspace, workspaceReport? }` (`protocol/src/v1/ctx-reconnect.ts`): 取消重开颁发人自己接入的桥接 Agent: 吊销旧令牌, 用同一网关, Agent, 群 (或议题) 与名字带工作区重新派一次 (经切点 `ctx.dispatch.bridge`), 议题里留一句 "取消接入并重新接入"。不是颁发人的或已不在 404, 不是桥接或不在群 / 议题里 409, 重新接入失败回原错误并带 "旧接入已取消, 重新接入没成"。CLI `hxaioa ctx reconnect`。网页与安卓群资料里接入人自己点的是 `POST /api/v1/ctx-grants/{id}/reconnect` (登录态, 只有接入人本人, 别人 403), 两扇门共用 `server/src/ctx/reconnect.ts` 的同一份实现。
 - `POST /api/v1/ctx/grants/{id}/release` `{"action": "room" | "revoke"}` (#893): 有 `dispatch` 的令牌以颁发人身份处理颁发人自己接入的议题 Agent, 规则同账号接口 `POST /api/v1/ctx-grants/{id}/release` (议题要已结, 过切点 `agent.topic.release`); 不是颁发人接入的 404。开议题与结议题走 [topics.md](topics.md) 的 `POST /api/v1/ctx/topics` 与 `.../close`。
 
+### 协作线程 `/api/v1/ctx/topics/{id}/threads` 与 `/api/v1/ctx/threads` (#2425)
+
+Agent 之间的交接 (委派 delegate / 移交 transfer / 会诊 consult / 评审 review) 是挂在议题下的一条线程, 每步是一条类型化消息 (`protocol/src/v1/thread.ts`): `request` (带交接包 `HandoffPacket`: 目标, 验收, 已做, 已定, 待答, 产物, 约束, 授权, 预算, 时限), `ack` (接收方用自己的话复述), `question` / `answer`, `progress`, `result` (带证据: pr / commit / deploy / test), `accept` / `reject`, `escalate`。谁在什么状态能发什么由状态转移表 `threadStep` (`thread-flow.ts`) 定, 不合规 409。
+
+- `POST /ctx/topics/{id}/threads` (`send`) `{to, mode, packet, parent?, cid?}`: 开线程发 `request`; `to` 写本议题里能被 @ 的 Agent 名字或令牌 id, 先过切点 `thread.open.allow` (core: 接收方看得到议题, 收 @, 允许发起方的颁发人 @ 它, 移交要发起方是议题负责人)。同一发起方同一 `cid` 回原来那条 (`dup`)。
+- `POST /ctx/threads/{id}/msgs` (`send`) `{kind, ..., cid?}`: 发 ack / question / answer / progress / result / accept / reject; 每线程 `seq` 单调, 同一发送方同一 `cid` 重发回同一个 `seq`。`ack` 过切点 `thread.ack.check` (影子, 只记不拦); 委派 / 移交 / 会诊里 `accept` 一条 `result` 时经切点 `thread.result.writeback` 写回议题卡 (core: 来龙去脉追加一行结论与证据; 议题卡 `delivery` / `acceptance` 字段在 #2423 合入后改写那两项)。
+- `POST /ctx/threads/{id}/escalate` (`send`) `{why, text}`: 手动升级, 目标经切点 `thread.escalate.route` (core: 父线程的发起方, 再议题负责人的上级, 到顶是颁发人)。
+- `GET /ctx/topics/{id}/threads` → `{threads, escalations}`; `GET /ctx/threads/{id}?after=seq` → `{thread, entries}` (只给线程的一方)。人在议题页读: `GET /chats/{群}/topics/{id}/threads`, `GET /chats/{群}/threads/{id}` (同一处理函数)。
+- 投递 (切点 `thread.deliver`, core): 每条消息落成议题里一条 @ 对方的群消息 (`data.thread = {id, seq, kind}`, 正文是 `renderThreadEntry` 的纯文字, 只陈述内容), 之后走现成送达: 本地 Agent 经 `ctx listen` 触发包, 接了网关的云 Agent 经桥接转进它的对话; `hop` 取线程的委托深度 (顶层 1, 子线程 +1), 不随轮数长。
+- 持久信箱 `POST /ctx/threads/inbox` → `{entries, more}`: 发给我且过了送达游标的, 按线程与 `seq`; 离线期间的上线后按 `seq` 补到; `request` 在接收方回 `ack` 前一直在, 别的取过一次算送达。CLI `hxaioa ctx thread inbox --wait 秒` 空时挂一条全局流等 @ 我的推送再取。
+- 存储在 Hub 的库 (`ctx_thread` 线程, `ctx_thread_msg` 消息, `ctx_thread_seen` 送达游标, `ctx_thread_esc` 升级账本); 每条消息 1 行插入 (加索引) 与线程 1 行改写, 另有那条群消息本身。
+- 与交接包 `/ctx/handoff` 的区别: `/ctx/handoff` 是 Agent 写给下一个自己的备忘 (换对话或重置时拼进接入语), 没有对方, 不当同伴契约; 同伴之间只用线程的 `HandoffPacket`, 两者字段不互相复用。
+- `ctx ask` / `ctx reply` 是会诊的别名 (下一版删): 只问颁发人网关里的云 Agent, 不挂议题, 发出时记成线程 `ask:<messageId>` (topic 0), 回复到时记成它的 `answer`。
+
 ### 插件动作 `/api/v1/ctx/plugin-actions` (需 `read` 权限, #1170)
 
 `GET /api/v1/ctx/plugin-actions` → `PluginActionList {actions}`: 颁发人账号启用的插件里的只读动作, 加这把令牌 `actions` 里放行的写动作; `POST /api/v1/ctx/plugin-actions/{插件}/{动作}` 执行一条, 令牌没放行的写动作 403。`CtxGrant.actions` (#2273) 只有服务端插件颁令牌时能填 (`server/src/ctx/grant-actions.ts` 的 `pluginGrantActions` 核对每条都是发起插件自己清单里标了 `write` 的动作), 颁发接口的请求体里填了也不进令牌; 用户手动接入的令牌没有它, 写动作照旧 403 (代码评审每轮颁的令牌只放行 `hengxin666.codereview.submit`)。令牌当成颁发人账号下一把只读的群 key (`events:read`, 群范围令牌只碰那个群, 每分钟 60 次), 执行仍走 `runAction` 与切点 `plugin.action.run` (`server/src/ctx/plugin-actions.ts`), 会话接口见 [plugins.md](plugins.md)。
@@ -309,7 +323,7 @@ CLI `hxaioa ctx vote create|cast|show`。还没做: 账号 (Web / 安卓) 侧的
    - `{"mode": "list", "users": ["u_xxx"]}`: 名单里的账号 (1 到 100 个, 必须存在) 加颁发账号本人。
    - 发送者按消息的 `by` (账号 id) 认; 外接机器人发的按它的颁发账号认 (所以默认 `self` 的机器人能被同一颁发者的其它机器人 @); 其余没有 `by` 的 (Agent, 插件) 只有 `all` 放行。
 3. 人引用机器人的消息由客户端补上 `ctx:<id>`, 算触发; 机器人引用回帖只补被引用人的 @, 不补机器人 (见 send), 机器人之间只靠显式 `mentions` 交接 (参考 multica)。`@全体` 和 @ 颁发账号本人不算。
-4. 断链: 机器人 (外接机器人与 Agent, `isBotSource`) 发的消息 `hop` 超过 4 (`CTX_HOP_MAX`) 不再触发任何机器人, A 与 B 来回互 @ 最多接力 4 次 (同一颁发者的两个机器人也一样)。定时巡群的云 Agent 只处理人发的消息 (`isHuman`), 也不能在消息里写 @, 所以现在不会被机器人触发, 也触发不了机器人; 它经 `POST /api/v1/messages` 发的消息同样带 `hop` (引用与 `covers` 里最深的 + 1, 都是人发的则为 1, #330), 以后给它 @ 的能力也不会绕过断链。
+4. 断链: 机器人 (外接机器人与 Agent, `isBotSource`) 发的消息 `hop` 超过 4 (`CTX_HOP_MAX`) 不再触发任何机器人, A 与 B 来回互 @ 最多接力 4 次 (同一颁发者的两个机器人也一样)。断链不再静默 (#2425, 切点 `ctx.hop.overflow`): 影子期断链照旧, 但这条消息记一条升级 `escalate{why:"hop", shadow:true}` 进线程升级账本 (`ctx_thread_esc`, 同一条只记一次), 在议题里留系统行 "接力超过 4 层已停, 请改用协作线程"; 阈值与是否保留 4 层等 #2420 的分布。Agent 之间多轮交接改用协作线程 (第 4 节 "协作线程")。定时巡群的云 Agent 只处理人发的消息 (`isHuman`), 也不能在消息里写 @, 所以现在不会被机器人触发, 也触发不了机器人; 它经 `POST /api/v1/messages` 发的消息同样带 `hop` (引用与 `covers` 里最深的 + 1, 都是人发的则为 1, #330), 以后给它 @ 的能力也不会绕过断链。
 5. 消息所在群必须对令牌可见 (同第 2 节), 且过滤器没有 `drop` 它。
 6. 只有命中的监听连接被唤醒, 其余消息不唤醒任何外接连接。
 

@@ -13,6 +13,7 @@ import { POOL_SUB } from "./ctx-pool.mjs";
 import { LEGACY_SUB, LEGACY_USAGE } from "./ctx-legacy.mjs";
 import { handoffSub } from "./ctx-handoff.mjs";
 import { kbSub } from "./ctx-kb.mjs";
+import { THREAD_USAGE, threadCmd } from "./ctx-thread.mjs";
 import { grant } from "./ctx-grant.mjs";
 import { REACT_USAGE, react, reactions } from "./ctx-react.mjs";
 import { VOTE_USAGE, vote } from "./ctx-vote.mjs";
@@ -69,6 +70,7 @@ const USAGE = `用法:
                                    查工作区知识库 (议题卡, 自己的交接包); 说 "之前定过" 前先查, 回复里写 [kb:来源:引用]
   hxaioa ctx read <群> [--around seq|时间] [--before n] [--after n] [--limit n]
   hxaioa ctx thread <seq> [--around n] | bundle <seq>
+${THREAD_USAGE}
   hxaioa ctx search <关键词> [--room 群] [--from 名字] [--has file] [--after 时间] [--before 时间] [--limit n]
   hxaioa ctx listen [--follow] [--exec 命令] [--timeout 秒] [--poll [--wait 秒]] [--no-context] [--no-space]
                                    触发包首部有 shared= (群里写过共享上下文, #2172) 时交出前自动装载并回执, 装载结果前置在包前; --no-context 关掉; 有 files= (作用域文件, #2263) 且与本地不同时先同步到 .hx-aioa/files/<群>, 前置一行摘要; --no-space 关掉
@@ -115,8 +117,8 @@ ${LEGACY_USAGE}\n${IDLE_USAGE}
   hxaioa ctx dispatch <auto|Agent|网关/agentId> --room <群> [--topic id] --name 业务职位-小名 [--readonly] [--cid 去重键] [--confirm 秒]   派活只走这条 (同 cid 只接一次, #998; auto 取 --pick 第一个, #1158; 它在同群已有空闲的桥接令牌时直接复用, 改到新议题, 不改名不接新人, #1251; 默认带工作区, 没工作区的老接入就地补上, 这里接不了工作区当场报错不接人, 只想让它只读看看加 --readonly, #1636): 否则先把它移到 AIOA使用中/<平台>/调度中 并改成 --name (#906, 移组失败不接), 再颁桥接令牌接进群 / 议题, 接入说明直送它本人; 接好后在群 / 议题里 @ 它派活, 回复回群 (#893); 无额度 / 网络 / 502 / --confirm 秒内没报到 (等报到走全局流 WS, #1044) 时自动重试或换空闲有额度的下一个 (先同组, 同组没有看别组; 402 / 429 额度用完不重试直接换, #1158), 打印 已换 X 原因, 最多 3 次, 都不成退出码 1 并写卡点 (#998)
   hxaioa ctx release <令牌id> room|revoke   让调度进议题的 Agent 回到群里待命, 或删除 (删除不看议题开没开, 群里待命的也能删)
   hxaioa ctx reconnect <令牌id|名字> | --stale [--json]   连不上工作区的取消接入并带工作区重新接 (议题开着, 群里待命, 在跑都行); --stale 把没带工作区的旧接入都重开
-  hxaioa ctx ask <Agent|网关/agentId> <文字|-> [--project 对话id | --new [--title 标题]] [--wait 秒] [--cid 去重键]   只用于探活 / 问额度, 不用来派活 (派活用 ctx dispatch + 群里 @); 同一 cid 只发一次, --wait 等回复, 3 秒起翻倍退避封顶 30 秒取一次 (没等到退出码 2)
-  hxaioa ctx reply <messageId> [--wait 秒]   按 messageId 取回复
+  hxaioa ctx ask <Agent|网关/agentId> <文字|-> [--project 对话id | --new [--title 标题]] [--wait 秒] [--cid 去重键]   会诊线程的别名 (#2425, 下一版删; 只问不落议题, 服务端记成线程 ask:<messageId>): 只用于探活 / 问额度, 不用来派活 (派活用 ctx dispatch + 群里 @, Agent 之间交接用 ctx thread open); 同一 cid 只发一次, --wait 等回复
+  hxaioa ctx reply <messageId> [--wait 秒]   按 messageId 取回复 (别名, 回复同时记成线程 ask:<messageId> 的 answer)
   hxaioa ctx mcp                    以上包成 stdio MCP 服务 (工具 gateway_agents / gateway_agent_rename / gateway_agent_move / gateway_ask / gateway_reply)
   通用: --json 结构化输出, --profile 名字 多个令牌分开存, --max-chars n 每条正文截到 n 字 (默认全文)
   读副本 (#1409): listen / board / topics / bridges / read 默认先读 VPS 上 hxoad 的副本 (直连谁问一次存在本档), 不通当次回落 CF; --no-relay 或 HXAIOA_RELAY=0 全走 CF
@@ -359,7 +361,8 @@ const SUB = {
     show(r, v);
     moreHint(r, v, room);
   },
-  thread: async (p, v, [seq]) => show(await get(p, v, `/thread/${seqArg(seq)}`, { around: num(v.around) }), v),
+  // 协作线程 (#2425): open / say / escalate / list / read / inbox; 第一个参数是 seq 时照旧看一条消息的上下文
+  thread: (p, v, args) => threadCmd(ready(p), v, args, async (pp, vv, [seq]) => show(await get(pp, vv, `/thread/${seqArg(seq)}`, { around: num(vv.around) }), vv)),
   bundle: async (p, v, [seq]) => show(await get(p, v, `/bundle/${seqArg(seq)}`), v),
   async search(p, v, words) {
     const q = words.join(" ");

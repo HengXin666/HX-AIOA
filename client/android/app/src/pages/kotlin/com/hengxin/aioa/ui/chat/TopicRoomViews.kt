@@ -66,6 +66,8 @@ fun TopicPanelView(
     now: Long,
     onRevert: suspend (TopicEdit) -> Unit,
     people: String = "",
+    threads: TopicThreadList? = null,
+    loadThread: (suspend (String) -> List<ThreadEntryRow>)? = null,
 ) = Point(Topics.POINT_PANEL) {
     val c = Aioa.colors
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -101,6 +103,7 @@ fun TopicPanelView(
                 }
             }
         }
+        if (open && threads != null && !threads.empty && loadThread != null) TopicThreadsView(threads, now, loadThread)
         if (open && !edits.isNullOrEmpty()) TopicEditsView(edits, now, canEdit, onRevert)
     }
 }

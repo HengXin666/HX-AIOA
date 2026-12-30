@@ -996,7 +996,15 @@
     "server/src/cloud-agent/bridge-seg.ts": "cloud-agent.bridge.watch",
     "server/src/ctx/turn-seg.ts": "ctx.stream.match",
     "protocol/src/v1/forward-told.ts": "agent.mention.forward",
-    "server/src/ctx/forward-told.ts": "agent.mention.forward"
+    "server/src/ctx/forward-told.ts": "agent.mention.forward",
+    "protocol/src/v1/thread.ts": "写死: #2425 协作线程的类型, 路径与入参校验 (纯数据); 放不放行, 投递, 升级给谁, 写回议题卡都在 thread.* 切点",
+    "protocol/src/v1/thread-flow.ts": "写死: #2425 线程状态转移表与纯文字渲染, 两端与服务端共用的纯函数; 放不放行与投递经 thread.open.allow / thread.deliver",
+    "protocol/src/v1/aop-points-thread.ts": "thread.deliver",
+    "server/src/ctx/thread-store.ts": "写死: #2425 线程, 消息, 送达游标与升级账本的读写表, 不含行为",
+    "server/src/ctx/thread-points.ts": "thread.deliver",
+    "server/src/ctx/thread.ts": "thread.open.allow",
+    "server/src/ctx/thread-api.ts": "thread.open.allow",
+    "cli/src/ctx-thread.mjs": "写死: #2425 CLI 只拼请求与打印, 规则在服务端 thread.* 切点"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",

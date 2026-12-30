@@ -42,13 +42,17 @@ const FORWARD_PROMPT = "agent-mention-forward";
 // 范围令牌每群一个对话 (#723), 标题 "<名称> · <群名>"
 const SESSION_TITLE_SEP = " · ";
 
+/** 这条消息的接力深度与上限 (#321): firesCore 用它断链, 接力超深时 trigger-fire.ts 拿它交给切点 ctx.hop.overflow (#2425), 两处同一个上限。 */
+export const hopLimit = (ev: Envelope): { hop: number; max: number } => ({ hop: hopOf(ev), max: CTX_HOP_MAX });
+
 /** 切点 agent.trigger.fire 的 core (调用方经 trigger-fire.ts triggerFires): 结构化 @ 了它, 不是它自己 (同一颁发者的机器人之间可以显式 @ 交接), 机器人接力没超深度, 发送者在 mention 允许内, 群可见且没被过滤掉。 */
 export function firesCore(rd: CtxReader, ev: Envelope): boolean {
   const g = rd.grant;
   if (ev.deleted || !ctxHearsMention(g)) return false;
   if (!ctxTriggered(ev, g.id)) return false;
   const core = rd.core;
-  if (hopOf(ev) > CTX_HOP_MAX) return false;
+  const h = hopLimit(ev);
+  if (h.hop > h.max) return false;
   if (!mentionAllowed(core, g, ev)) return false;
   return rd.sees(groupOf(ev) ?? undefined) && rd.shows(ev);
 }

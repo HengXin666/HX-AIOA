@@ -2,7 +2,7 @@
 export type OpMode = "call" | "wait" | "stream";
 // 等待走推 (WS, 等多久都不多花请求) 还是拉 (退避轮询, 等得越久请求越多)
 export type OpWait = "push" | "poll";
-export type OpGroupId = "read" | "listen" | "msg" | "topic" | "gateway" | "workspace" | "grant" | "admin" | "plugin" | "system" | "patrol" | "local";
+export type OpGroupId = "read" | "listen" | "msg" | "topic" | "gateway" | "workspace" | "grant" | "admin" | "plugin" | "system" | "patrol" | "local" | "thread";
 // 外接令牌的权限 (CtxPerm) 原样沿用; key 群密钥, member 登录的成员, admin 工作区 / 项目 / 群管理员, owner 主人, token 任一外接令牌, none 本机不要权限
 export type OpPerm = "read" | "listen" | "send" | "dispatch" | "register" | "provision" | "skills" | "key" | "token" | "member" | "admin" | "owner" | "none";
 // 今天有哪些面: cli 是确切的命令写法 (有它才算 Agent 可用), http 是 "方法 路径", web 是人在 Web 上能点
