@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_TIMEOUT_MS, type CloudMessage } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_TIMEOUT_MS, gatewayAlias, gatewayRunAt, type CloudMessage, type GatewayRunSrc } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { turnSegs } from "../ctx/turn-seg";
 import type { BridgeWatch } from "./bridge-watch";
@@ -71,4 +71,13 @@ export async function watchMissed(core: Core, w: BridgeWatch, errors: number, fa
   fact(core, w, { probe: { at: now, ok: false } });
   if (w.doing !== TURN_UNREACH) await core.ctx.bridgeDoing(w.gateway, w.mid, TURN_UNREACH).catch(() => false);
   return "stale";
+}
+
+/**
+ * 冷行 (回收后推出, 还没取到过会话) 取不到时, 会话还在不在 (#2403 二): loai_* 别名只在 BotArk 进程内映射到真实会话, 网关重启后历史取不到, 列表里也没有 (三态 none);
+ * 回收前已安静过回合时限的, 问一次会话列表, none 就按安静落定 (同 idle), 不再每次回收后从头退避 (取不到的次数与起点只在内存, 一直回收就永远到不了时限)。
+ */
+export async function coldGone(svc: GatewayRunSrc, w: Pick<BridgeWatch, "cold" | "gateway" | "accountId" | "projectId" | "seen">, now: number): Promise<boolean> {
+  if (!w.cold || !gatewayAlias(w.projectId) || now - w.seen < CTX_BRIDGE_TIMEOUT_MS) return false;
+  return (await gatewayRunAt(svc, w.gateway, w.accountId, w.projectId).catch(() => null))?.run === "none";
 }

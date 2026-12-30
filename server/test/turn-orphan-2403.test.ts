@@ -64,7 +64,7 @@ function setup(sql: SqlStorage, store = fakePstore(), watched: string[] = []) {
   const ctx = new CtxService(t.sql, null, () => t.core);
   const sent: string[] = [];
   const gateway = { plugin: "test", run: async (x: { text: string; projectId?: string }) => (sent.push(x.text), { accountId: "acc", projectId: x.projectId ?? "p1", messageId: `m${sent.length}` }) };
-  const hub = { turns: new LiveTurns(), bridges: { list: () => watched.map((id) => ({ id })) } };
+  const hub = { turns: new LiveTurns(), bridges: { list: () => watched.map((id) => ({ id })), remove: (id: string) => (watched.includes(id) ? (watched.splice(watched.indexOf(id), 1), true) : false) } };
   const pctx = { core: () => t.core } as never;
   const bind = (p: string) => {
     const adv = (TURN_LIVE_ASPECTS as Record<string, (s: unknown, jp: unknown, next: unknown, c: unknown) => unknown>)[p];
@@ -139,10 +139,49 @@ test("只拦下催促的卡 (35211 / 35226 形态) 同样收口; 还开着且在
   await t.ctx.bridged("gw", "m1", md("在做"), true);
   watched.push("gw:m1");
   assert.equal((await later(TURN_OFFLINE_MS + 60_000, () => replayTurns(t.core, PEER, G1))).length, 1, "回合开着 (工作状态窗口里还有它): 不收");
-  assert.equal((await later(2 * 3_600_000, () => replayTurns(t.core, PEER, G1))).length, 1, "安静 2 小时但还有盯梢行在盯: 不收");
+  const b = t.ctx.store.bridgeByMid("gw", "m1")!;
+  const heard = (ago: number) => t.ctx.store.bm.fact(b, { probe: { at: Date.now() - ago, ok: true, running: true }, beat: Date.now() - ago });
+  assert.equal((await later(2 * 3_600_000, async () => (heard(10 * 60_000), replayTurns(t.core, PEER, G1)))).length, 1, "安静 2 小时, 盯梢 10 分钟前还问到网关说在跑: 不收");
   watched.length = 0;
   assert.equal((await later(2 * 3_600_000, () => replayTurns(t.core, PEER, G1))).length, 0, "盯梢丢了, 没人再会落定: 按掉线收");
   assert.equal(cardOf(await t.card(mmai, ask.seq))?.face?.state.label, TURN_OFFLINE_LABEL);
+});
+
+test("还有盯梢行却一小时没心跳 (#2403 二: 回收后照开着的转发推出的冷行, 闹钟丢了或别名会话随网关重启没了): 收成掉线, 转发行关掉, 盯梢行撤掉", async () => {
+  const watched: string[] = [];
+  const t = setup(memSql(), fakePstore(), watched);
+  const mmai = await t.grant("Mmai", { ...TARGET, projectId: "loai_new_6414d739b01459a1" });
+  const ask = await t.say(mmai, "@Mmai 修 PR 的 CI");
+  await t.ctx.bridged("gw", "m1", md("这件上轮已开了 PR, 正在修"), true);
+  watched.push("gw:m1");
+  assert.equal(t.ctx.store.bridgeByMid("gw", "m1")?.state, "watching");
+  // 改前: 有盯梢行就一直不收 (4 张卡 12 小时)
+  assert.equal((await later(50 * 60_000, () => replayTurns(t.core, PEER, G1))).length, 1, "安静 50 分钟 (没满一小时): 照旧回放");
+  const got = await later(12 * 3_600_000, () => replayTurns(t.core, PEER, G1));
+  assert.equal(got.length, 0, "12 小时没心跳: 不再当进行中回放");
+  const c = cardOf(await t.card(mmai, ask.seq))!;
+  assert.deepEqual([c.state, c.face?.state.label], ["error", TURN_OFFLINE_LABEL], "收成掉线, 不是已完成");
+  assert.equal(t.ctx.store.bridgeByMid("gw", "m1")?.state, "replied", "转发行关掉 (同盯梢停了), 不再算这个令牌在忙");
+  assert.deepEqual(watched, [], "盯梢行撤掉, 不再为它醒, 也不会再落定一次");
+  assert.equal(t.store.live().length, 0, "VPS 副本删了");
+});
+
+test("令牌在忙别的回合 (调度员一直有新回合开着) 不挡旧卡: 旧卡那一回合一小时没心跳照收; 新回合的转发行不动", async () => {
+  const watched: string[] = [];
+  const t = setup(memSql(), fakePstore(), watched);
+  const mmai = await t.grant("Mmai", TARGET);
+  const ask = await t.say(mmai, "@Mmai 第一件");
+  await t.ctx.bridged("gw", "m1", md("第一件做着"), true);
+  watched.push("gw:m1");
+  const got = await later(3 * 3_600_000, async () => {
+    // 3 小时后它在做新的一件 (另一回合, 刚转发, 在工作状态窗口里)
+    t.ctx.store.bridgeEnd(t.ctx.store.bridgeByMid("gw", "m1")!);
+    t.ctx.store.bridge({ ...t.ctx.store.bridgeByMid("gw", "m1")!, seq: ask.seq + 100, mid: "m9", turn: "", state: "forwarded", at: Date.now(), done: 0 });
+    return replayTurns(t.core, PEER, G1);
+  });
+  assert.equal(got.length, 0, "旧卡收了");
+  assert.equal(cardOf(await t.card(mmai, ask.seq))?.face?.state.label, TURN_OFFLINE_LABEL);
+  assert.equal(t.ctx.store.bridgeByMid("gw", "m9")?.state, "forwarded", "新回合不动");
 });
 
 test("拦下的催促不把已落定的卡翻回工作中; 判在忙后回合才落定 (擦肩) 时补放这句", async () => {

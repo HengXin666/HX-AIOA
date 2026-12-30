@@ -67,6 +67,8 @@ export const TURN_UNSURE_CAP_MS = TURN_OFFLINE_MS;
 export const TURN_UNSURE_LABEL = "确认中";
 // 不进会话列表的会话别名前缀 (Loai 网关的 loai_* 会话): 列表里本来就没有它, 不算瞬时缺项
 const ALIAS_PREFIXES = ["loai_"] as const;
+/** 会话是不进会话列表的别名 (loai_*): 网关重启后它指向的真实会话就丢了 (BotArk 只在进程内记映射), 历史取不到, 列表里也没有。 */
+export const gatewayAlias = (projectId: string | undefined): boolean => !!projectId && ALIAS_PREFIXES.some((x) => projectId.startsWith(x));
 // Loai 网关账号的平台 (BotArk platformId, platformOf 已转小写): 按会话报状态, 缺 status 是不知道而不是瞬时缺
 export const LOAI_PLATFORM = "meta-mmai";
 export const isLoaiPlatform = (p: string | undefined): boolean => p === LOAI_PLATFORM;
@@ -80,7 +82,7 @@ export type GatewayRunRow = { id: string; status?: string; aliasOf?: string };
  */
 export function gatewayRunOf(list: readonly GatewayRunRow[] | null, projectId: string | undefined, loai = false): GatewayRun {
   if (!list || !projectId) return "unknown";
-  const alias = ALIAS_PREFIXES.some((x) => projectId.startsWith(x));
+  const alias = gatewayAlias(projectId);
   const row = list.find((x) => x.id === projectId);
   const p = row?.status ? row : (row?.aliasOf && list.find((x) => x.id === row.aliasOf && !!x.status)) || list.find((x) => x.aliasOf === projectId && !!x.status) || row;
   if (p?.status) return p.status === "working" ? "working" : "idle";
