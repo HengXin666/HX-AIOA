@@ -6,6 +6,7 @@ import { SESSION_SEND_ASPECTS } from "../src/cloud-agent/session-send";
 import { ERR_NOT_CONNECTED, dispatch, dispatchReply, patchAgent } from "../src/ctx/dispatch";
 import { agents } from "../src/ctx/agents-route";
 import { CtxStore } from "../src/ctx/store";
+import { threadSchema } from "../src/ctx/thread-store";
 import { ApiFail } from "../src/http";
 import { DEFAULT_BOOK } from "../src/prompts/book";
 import { initOrigin } from "../src/ctx/bridge-init";
@@ -84,7 +85,9 @@ async function setup() {
 }
 
 // 人员池与选人读没接成记录 (#1299) 和开着的回合 (#1350): 各用例只换自己关心的几样方法, 其余走真 CtxStore (空库)
-const storeWith = (over: Record<string, unknown> = {}) => Object.assign(new CtxStore(memSql()), over);
+// ask 记成会诊线程 (#2425): 线程表在 Hub init 里建, 测试库先建上
+const threadDb = (sql = memSql()) => (threadSchema(sql), sql);
+const storeWith = (over: Record<string, unknown> = {}) => Object.assign(new CtxStore(threadDb()), over);
 const forbidden = (e: unknown) => e instanceof ApiFail && e.status === 403;
 const read = async <T>(r: Response): Promise<T> => (await r.json()) as T;
 

@@ -5,6 +5,7 @@ import { messageInput } from "../src/api-events";
 import { dispatchReply } from "../src/ctx/dispatch";
 import { CtxService } from "../src/ctx/service";
 import { CTX_STREAM_TAG } from "../src/ctx/stream";
+import { threadSchema } from "../src/ctx/thread-store";
 import { OWNER_UID, chatCore } from "./chat-core";
 
 // #1169: 直连 ask 发出后不再退避轮询 GET /ctx/dispatch/{id}; 回复到时服务端经 /ctx/stream 推 ctx_ask 给发起的令牌, WS 不通时 ?wait= 长轮询由同一事件叫醒
@@ -21,6 +22,7 @@ function setup() {
   const socks = new Map<string, WebSocket[]>();
   const host = { acceptWebSocket: (ws: WebSocket, tags: string[]) => tags.forEach((g) => socks.set(g, [...(socks.get(g) ?? []), ws])), getWebSockets: (tag?: string) => socks.get(tag ?? "") ?? [] };
   const ctx = new CtxService(t.sql, host as never, () => t.core);
+  threadSchema(t.sql); // reply 记成会诊线程的 answer (#2425), 表在 Hub init 里建
   const gateway = { plugin: "test", run: async () => ({ accountId: "acc", projectId: "p1", messageId: "m1" }) };
   Object.assign(t.core, { ctx, config: { settings: async () => ({}) }, presence: { sent() {}, polled() {}, typed() {}, touch() {} }, l2a: { aspects: (p: string) => (p === "agent.session.send" ? [gateway] : []) } });
   t.core.pipeline.onSaved = (ev) => ctx.onSaved(ev);

@@ -69,8 +69,7 @@ const USAGE = `用法:
   hxaioa ctx kb "<问句>" [--source topic,handoff,pick] [--limit n] [--json]
                                    查工作区知识库 (议题卡, 自己的交接包); 说 "之前定过" 前先查, 回复里写 [kb:来源:引用]
   hxaioa ctx read <群> [--around seq|时间] [--before n] [--after n] [--limit n]
-  hxaioa ctx thread <seq> [--around n] | bundle <seq>
-${THREAD_USAGE}
+  hxaioa ctx thread <seq> [--around n] | bundle <seq>\n${THREAD_USAGE}
   hxaioa ctx search <关键词> [--room 群] [--from 名字] [--has file] [--after 时间] [--before 时间] [--limit n]
   hxaioa ctx listen [--follow] [--exec 命令] [--timeout 秒] [--poll [--wait 秒]] [--no-context] [--no-space]
                                    触发包首部有 shared= (群里写过共享上下文, #2172) 时交出前自动装载并回执, 装载结果前置在包前; --no-context 关掉; 有 files= (作用域文件, #2263) 且与本地不同时先同步到 .hx-aioa/files/<群>, 前置一行摘要; --no-space 关掉
@@ -123,7 +122,6 @@ ${LEGACY_USAGE}\n${IDLE_USAGE}
   通用: --json 结构化输出, --profile 名字 多个令牌分开存, --max-chars n 每条正文截到 n 字 (默认全文)
   读副本 (#1409): listen / board / topics / bridges / read 默认先读 VPS 上 hxoad 的副本 (直连谁问一次存在本档), 不通当次回落 CF; --no-relay 或 HXAIOA_RELAY=0 全走 CF
   范围 Agent 读别的群: 加 --task <群> 说明为哪个群的任务, 只给读那个群的人都看得到的群 (--exec 里默认触发的群)`;
-
 const num = (v) => (v === undefined ? undefined : Number.parseInt(String(v).replace(/^#/, ""), 10));
 const out = (s) => process.stdout.write(`${s.endsWith("\n") ? s : `${s}\n`}`);
 const note = (s) => process.stderr.write(`${s}\n`);
@@ -361,7 +359,6 @@ const SUB = {
     show(r, v);
     moreHint(r, v, room);
   },
-  // 协作线程 (#2425): open / say / escalate / list / read / inbox; 第一个参数是 seq 时照旧看一条消息的上下文
   thread: (p, v, args) => threadCmd(ready(p), v, args, async (pp, vv, [seq]) => show(await get(pp, vv, `/thread/${seqArg(seq)}`, { around: num(vv.around) }), vv)),
   bundle: async (p, v, [seq]) => show(await get(p, v, `/bundle/${seqArg(seq)}`), v),
   async search(p, v, words) {
