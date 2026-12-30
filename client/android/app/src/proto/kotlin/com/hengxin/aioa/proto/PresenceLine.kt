@@ -5,10 +5,13 @@ import org.json.JSONObject
 // work: 桥接 Agent 的工作状态 (#681), 只在 typing 里; 放这里让 :ui 截图测试编 proto 时也有它
 data class PresenceEntry(val id: String, val name: String, val until: Long, val work: CtxWork? = null)
 
-/** 桥接 Agent 的工作状态 (#681, 同协议 ctx.ts 的 CtxWork): 服务端替它算, 跟在在线状态 typing 那一项上; due 到了还是工作中就当掉线; live 是上游此刻在做什么 (#712); turn 是九态回合状态 (#2350, TurnState)。 */
-data class CtxWork(val state: String, val reason: String? = null, val due: Long = 0L, val live: String? = null, val turn: String? = null) {
-    /** 状态条上的字 (同协议 ctxWorkLabel): 有九态按九态, 老服务端没给按 state。 */
-    val label: String get() = turn?.let { TurnState.LABEL[it] } ?: LABEL.getValue(state)
+/**
+ * 桥接 Agent 的工作状态 (#681, 同协议 ctx.ts 的 CtxWork): 服务端替它算, 跟在在线状态 typing 那一项上; due 到了还是工作中就当掉线; live 是上游此刻在做什么 (#712); turn 是九态回合状态 (#2350, TurnState);
+ * unsure (#2403): 服务端盯梢问网关忙闲问不清, 正退避再问, 回合仍开着 (工作中一类), 状态条与一件事一张卡写 "确认中"。
+ */
+data class CtxWork(val state: String, val reason: String? = null, val due: Long = 0L, val live: String? = null, val turn: String? = null, val unsure: Boolean = false) {
+    /** 状态条上的字 (同协议 ctxWorkLabel): 问不清忙闲写 确认中 (#2403), 有九态按九态, 老服务端没给按 state。 */
+    val label: String get() = if (unsure && state == WORKING) TurnState.UNSURE_LABEL else turn?.let { TurnState.LABEL[it] } ?: LABEL.getValue(state)
 
     companion object {
         const val WORKING = "working"
@@ -18,7 +21,7 @@ data class CtxWork(val state: String, val reason: String? = null, val due: Long 
         val LABEL = mapOf(WORKING to "工作中", FAILED to "出错", TIMEOUT to "超时")
         const val TIMEOUT_REASON = "31 分钟没等到网关回调, 网关可能离线, 可以再 @ 一次"
 
-        fun parse(o: JSONObject?): CtxWork? = o?.optString("state")?.takeIf { it in LABEL }?.let { CtxWork(it, o.optString("reason").ifEmpty { null }, o.optLong("due"), o.optString("live").ifEmpty { null }, o.optString("turn").takeIf { t -> t in TurnState.LABEL }) }
+        fun parse(o: JSONObject?): CtxWork? = o?.optString("state")?.takeIf { it in LABEL }?.let { CtxWork(it, o.optString("reason").ifEmpty { null }, o.optLong("due"), o.optString("live").ifEmpty { null }, o.optString("turn").takeIf { t -> t in TurnState.LABEL }, o.optBoolean("unsure")) }
 
         /** 同协议 ctxWorkOf: 没有 work 是读写模式 Agent 自己报的处理中, 当工作中。 */
         fun of(w: CtxWork?, now: Long): CtxWork {

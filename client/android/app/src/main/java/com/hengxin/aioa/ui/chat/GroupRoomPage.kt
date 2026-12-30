@@ -126,7 +126,9 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     // 接入 Agent 的头像: 外接令牌在在读名单, 定时巡群在 polls (#711); 消息与工作中胶囊同一份 (#1147)
     val agentFaceOf: (String) -> com.hengxin.aioa.proto.AgentFace? = { id -> owners[id]?.face ?: ctxRoom?.polls?.firstOrNull { it.sourceId == id }?.face }
     val look = GroupLook(roles, agentSids, owners) { colorOf(it) }
-    val now = rememberNow()
+    // 走字之外, 在线状态到点 (until 过期, 等回调的截止翻超时) 那一刻也重画 (#2403): 卡头行与顶栏不停在 工作中 等下一次走字
+    val tick = rememberNow()
+    val now = com.hengxin.aioa.ui.rememberNowAt(tick) { g.presence.nextChange(open, it) }
     // 插件挂在消息下面的内容 (#1311 插槽 chat.message, 如消息生出来的待办): 每个群取一次
     val msgParts = com.hengxin.aioa.ui.pview.rememberMessageParts(model.views, open)
     // 议题 (#833): 群流按切点 ui.chat.topic.stream 排, 展开的收进消息与选择态的起点线跟着变; 流里新版议题卡顺手更新列表计数; 云 Agent 消息版式 (#1835) 换了也重排

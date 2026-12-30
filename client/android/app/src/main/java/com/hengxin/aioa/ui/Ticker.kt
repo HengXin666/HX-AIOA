@@ -23,3 +23,23 @@ internal suspend fun <T> tickWhile(on: Boolean, periodMs: Long, read: () -> T, s
         sleep(periodMs)
     }
 }
+
+/**
+ * 走字的 tick 之外, 到 next 给的时刻再补当前时间 (#2403, 同 Web presence 到点重算): 在线状态的过期与等回调的截止 (到点本机翻超时) 当场重画,
+ * 不等下一次走字; 补完再问 next 下一个时刻, 没有就停。新帧带来更早的时刻时 (next(tick) 变了) 重排。只是本地定时器, 不问服务端。
+ */
+@Composable
+internal fun rememberNowAt(tick: Long, next: (Long) -> Long?): Long {
+    val latest = rememberUpdatedState(next)
+    val first = next(tick)
+    val v = produceState(tick, tick, first) {
+        value = tick
+        var at = first
+        while (at != null && at > value) {
+            delay((at - System.currentTimeMillis()).coerceAtLeast(0L) + 1L)
+            value = maxOf(System.currentTimeMillis(), at)
+            at = latest.value(value)
+        }
+    }
+    return maxOf(v.value, tick)
+}

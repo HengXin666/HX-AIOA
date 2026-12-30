@@ -30,6 +30,8 @@ internal object LinkBridge {
     const val RESTART = 4
     const val FRAME = 5
     const val STATUS = 6
+    // 界面在保留连接期间回到前台 (#2403): 绑定还在, 不再打招呼, 单独让 :link 探活一次
+    const val PROBE = 7
     const val KEY_TEXT = "s"
     // Binder 单次事务上限约 1 MB 且整个进程共享: 大帧切块传, 按顺序拼回 (Messenger 保序)
     const val CHUNK = 128 * 1024
@@ -127,6 +129,7 @@ internal class LinkHost(private val send: (String) -> Boolean, private val probe
             LinkBridge.HELLO -> hello(m.replyTo ?: return)
             LinkBridge.BYE -> m.replyTo?.let(::gone)
             LinkBridge.RESTART -> restart()
+            LinkBridge.PROBE -> probe()
             LinkBridge.SEND -> inbox.take(m)?.let(::outgoing)
         }
     }
@@ -223,7 +226,8 @@ class UiLink(private val app: Application, private val listener: LinkSocket.List
     }
 
     fun start() {
-        if (bound) return
+        // 切走后连接还留着 (UI_LINGER_MS 内) 又回到前台 (#2403): 不重绑也就没有打招呼时的探活, 单独探一次
+        if (bound) return probe()
         val intent = Intent(app, LinkService::class.java)
         bound = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) app.bindService(intent, Context.BIND_AUTO_CREATE, binder, conn)
@@ -248,6 +252,12 @@ class UiLink(private val app: Application, private val listener: LinkSocket.List
     fun send(text: String): Boolean {
         val s = service?.takeIf { !ownOn } ?: return own.send(text)
         return LinkBridge.post(s, LinkBridge.SEND, text, me)
+    }
+
+    /** 回到前台探活: 最近 UI_FRESH_MS 内有流量就免, 否则发 ping 等 pong, 死了带 since 重建 (同绑上时打招呼的探活)。 */
+    fun probe() {
+        val s = service?.takeIf { !ownOn } ?: return own.check(Constants.UI_FRESH_MS) {}
+        LinkBridge.signal(s, LinkBridge.PROBE, replyTo = me)
     }
 
     fun restart() {

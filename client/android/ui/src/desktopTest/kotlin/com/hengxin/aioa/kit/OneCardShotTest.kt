@@ -88,7 +88,7 @@ private fun Before() {
 
 /** 改后: OneCards.rows 排的群流; 锚照常是一条消息, 卡挂在它下面 (ChatRoomHandler.after), 议题变化一行顶替议题卡。only 只画这几张锚 (单看一张卡), systemOpen 系统展开。 */
 @Composable
-private fun After(only: Set<Long>? = null, systemOpen: Boolean = false) {
+private fun After(only: Set<Long>? = null, systemOpen: Boolean = false, view: (Long) -> com.hengxin.aioa.ui.chat.CardView = OneFx::view) {
     val out = OneFx.out.filter { only == null || it.seq in only }
     val byId = out.associateBy { "m${it.seq}" }
     val me = Who(ME_ID, "Heng_Xin", WhoKind.Me, Color.Unspecified)
@@ -108,7 +108,7 @@ private fun After(only: Set<Long>? = null, systemOpen: Boolean = false) {
             override fun avatar(who: Who) = face(who)
             override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? = (byId[msg.id] as? OneRow.TopicLine)?.let { r -> { _: Color -> TopicDeltaRow(r.d, OneFx.now, {}) } }
             override fun after(msg: ChatMsg): (@Composable () -> Unit)? = (byId[msg.id] as? OneRow.Card)?.let { r ->
-                { OneCardView(OneFx.view(r.g.anchor.seq), OneFx.now, cardFace, {}, onOpenConv = {}, systemOpen = systemOpen) }
+                { OneCardView(view(r.g.anchor.seq), OneFx.now, cardFace, {}, onOpenConv = {}, systemOpen = systemOpen) }
             }
         }
     }
@@ -158,6 +158,20 @@ class OneCardShotTest {
         assertTrue(onAllNodesWithText("前端开发-信息流UI核验", substring = false).fetchSemanticsNodes().size >= 2, "被派的在卡头与对话里都有自己的名字")
         noClamp(min = 6)
     }, h = H_TALL) { After(only = setOf(34416L), systemOpen = true) }
+
+    // #2403 确认中: 4B 的在线状态带 unsure (服务端问网关忙闲问不清, 退避再问), 卡头胶囊 确认中 (提醒色, 呼吸), 在做一行说最迟何时落定 (同 Web ?mock=onecard&unsure=1)
+    private val unsureView: (Long) -> com.hengxin.aioa.ui.chat.CardView = { seq ->
+        OneFx.withWork(seq, OneFx.typing[0].id, com.hengxin.aioa.proto.CtxWork(com.hengxin.aioa.proto.CtxWork.WORKING, live = OneFx.typing[0].work?.live, turn = com.hengxin.aioa.proto.TurnState.REPLYING, unsure = true))
+    }
+    private fun DesktopComposeUiTest.unsureShown() {
+        assertTrue(onAllNodesWithText("确认中", substring = false).fetchSemanticsNodes().isNotEmpty(), "卡头胶囊 确认中")
+        assertTrue(onAllNodesWithText("31 分钟", substring = true).fetchSemanticsNodes().isNotEmpty(), "在做一行说最迟何时落定")
+        assertTrue(onAllNodesWithText("已回复", substring = false).fetchSemanticsNodes().none(), "问不清不读成 已回复")
+    }
+
+    @Test fun 确认中_暗色() = shot("05-unsure-dark", dark = true, test = { unsureShown() }) { After(only = setOf(34629L), view = unsureView) }
+
+    @Test fun 确认中_亮色() = shot("06-unsure-light", dark = false, test = { unsureShown() }) { After(only = setOf(34629L), view = unsureView) }
 
     /** 对话气泡的正文不折不截 (主人: 普通聊天内容不许折叠): 每个气泡没有溢出、没有省略号。 */
     private fun DesktopComposeUiTest.noClamp(min: Int = 1) {

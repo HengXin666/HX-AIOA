@@ -85,16 +85,18 @@ private const val BODY_SP = 14
 
 fun cardTone(s: CardState): KitTone = when (s) {
     CardState.Run -> KitTone.Primary
+    // 确认中 (#2403) 仍在跑 (呼吸), 用提醒色与 进行中 分开 (同 Web Badge warning)
+    CardState.Check -> KitTone.Warning
     CardState.Done -> KitTone.Success
     CardState.Error -> KitTone.Danger
     CardState.Wait -> KitTone.Warning
 }
 
-/** 状态标签: 进行中呼吸 (同 Web Badge live)。 */
+/** 状态标签: 进行中与确认中呼吸 (同 Web Badge live)。 */
 @Composable
 fun CardStateTag(s: CardState, label: String = s.text) {
     val t = cardTone(s)
-    KitTagChip(KitTag(label, t, live = s == CardState.Run), t.color(Aioa.colors.accent))
+    KitTagChip(KitTag(label, t, live = s == CardState.Run || s == CardState.Check), t.color(Aioa.colors.accent))
 }
 
 private fun hm(ts: Long): String = SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(ts))
@@ -233,7 +235,7 @@ fun OneCardView(
                 // 在做: presence 的此刻 (不是聊天内容)
                 v.lines.filter { it.summaryKind == SummaryKind.Doing }.forEach { l ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        CardStateTag(CardState.Run, SummaryKind.Doing.text)
+                        CardStateTag(if (l.state == CardState.Check) CardState.Check else CardState.Run, SummaryKind.Doing.text)
                         Text("${l.name}: ${l.summary}", c.textSecondary, SMALL_SP, Modifier.weight(1f), maxLines = Int.MAX_VALUE)
                     }
                 }

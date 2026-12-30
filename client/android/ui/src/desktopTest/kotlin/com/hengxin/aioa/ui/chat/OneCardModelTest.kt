@@ -3,6 +3,7 @@ package com.hengxin.aioa.ui.chat
 import com.hengxin.aioa.proto.CtxWork
 import com.hengxin.aioa.proto.MentionDelivery
 import com.hengxin.aioa.proto.MentionState
+import com.hengxin.aioa.proto.TurnState
 import org.json.JSONObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -40,6 +41,9 @@ internal object OneFx {
             MentionDelivery(d.getString("id"), d.getString("name"), MentionState.entries.first { it.wire == d.getString("state") }, d.optString("reason").ifEmpty { null })
         }
     }
+
+    /** 只换某位 Agent 的在线状态 work (#2403 三态: 确认中 / 等你确认 / 进行中), 其余照样例。 */
+    fun withWork(seq: Long, id: String, work: CtxWork): CardView = OneCards.view(card(seq)!!, deliveries(seq), typing.map { if (it.id == id) it.copy(work = work) else it }, { latest[it] == seq }, now)
 
     fun card(seq: Long): OneCardGroup? = out.filterIsInstance<OneRow.Card>().firstOrNull { it.g.anchor.seq == seq }?.g
     fun view(seq: Long): CardView = OneCards.view(card(seq)!!, deliveries(seq), typing, { latest[it] == seq }, now)
@@ -142,6 +146,25 @@ class OneCardModelTest {
         val runIds = out.filterIsInstance<OneRow.Card>().flatMap { c -> OneFx.view(c.g.anchor.seq).lines.filter { it.state == CardState.Run }.map { it.id } }.toSet()
         val presRun = OneFx.typing.filter { it.work?.state == CtxWork.WORKING }.map { it.id }.toSet()
         assertTrue(presRun.containsAll(runIds), "卡上 进行中 的都在底部 工作中 里 ($runIds)")
+    }
+
+    // #2403 (同 Web model.check): 在线状态说问不清忙闲 (work.unsure) 写 确认中 (仍在跑, 不读成 已回复); 声明等人 (turn blocked) 写 等你确认
+    @Test
+    fun 回合三态跟在线状态() {
+        val g = OneFx.card(34629)!!
+        val who = g.agents[0].id
+        val now = OneFx.now
+        fun line(w: CtxWork) = OneFx.withWork(34629, who, w).lines[0]
+        val unsure = line(CtxWork(CtxWork.WORKING, turn = TurnState.REPLYING, unsure = true, live = "跑单测"))
+        assertEquals(CardState.Check, unsure.state, "问不清: 头行 确认中")
+        assertEquals("确认中", unsure.state.text)
+        assertTrue("31 分钟" in unsure.summary && unsure.summary.startsWith("跑单测"), "确认中 在做一行说此刻在做与最迟何时落定: ${unsure.summary}")
+        assertEquals(SummaryKind.Doing, unsure.summaryKind)
+        assertEquals(CardState.Check, line(CtxWork(CtxWork.WORKING, unsure = true)).state, "没给九态也认 unsure")
+        assertEquals(CARD_CHECK_HINT, line(CtxWork(CtxWork.WORKING, unsure = true)).summary)
+        assertEquals(CardState.Wait, line(CtxWork(CtxWork.WORKING, turn = TurnState.BLOCKED)).state, "声明等人: 等你确认")
+        assertEquals(CardState.Run, line(CtxWork(CtxWork.WORKING, turn = TurnState.REPLYING)).state, "没问不清: 进行中")
+        assertEquals(CardState.Error, line(CtxWork(CtxWork.WORKING, due = now - 1, unsure = true)).state, "等回调过了截止: 本机翻超时 (问不清也翻)")
     }
 
     @Test
