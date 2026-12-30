@@ -1,10 +1,14 @@
 package com.hengxin.aioa.ui.chat
 
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.mutableStateMapOf
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.proto.CtxWork
 import com.hengxin.aioa.proto.PresenceEntry
+import com.hengxin.aioa.proto.PresenceClock
 import com.hengxin.aioa.proto.PresenceLine
+import com.hengxin.aioa.proto.ResyncGrace
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.proto.WorkRailItem
 
@@ -16,13 +20,22 @@ class ChatPresence {
     // 每个群最后一帧到的时刻 (#1159 调度统计: 打开后收到过推送的群才用本地在跑数)
     private val stamps = mutableStateMapOf<String, Long>()
 
+    // 新连接的补帧宽限 (#2403, 同 Web presence): welcome 后不当场清, 补到的换新, 3 秒到点还没补到的群才清;
+    // 不清的话断线期间停下的 Agent 一直挂着进行中, 当场清的话补帧前那一下一件事一张卡的头行读成 已回复
+    private val main = Handler(Looper.getMainLooper())
+    private val grace = ResyncGrace({ chs -> chs.forEach { frames.remove(it) } }, { ms, fn -> Runnable { fn() }.also { main.postDelayed(it, ms) } }, { main.removeCallbacks(it as Runnable) })
+
     fun apply(f: ServerFrame.Presence) {
+        grace.heard(f.channel)
         stamps[f.channel] = System.currentTimeMillis()
         if (f.listening.isEmpty() && f.typing.isEmpty()) frames.remove(f.channel) else frames[f.channel] = f
     }
 
-    /** 新连接 (Welcome) 时清空, 只认之后补来的帧。 */
-    fun clear() = frames.clear()
+    /** 新连接 (Welcome): 只认之后补来的帧, 宽限内没补到的群到点清掉。 */
+    fun resync() = grace.start(frames.keys.toList())
+
+    /** 这个群的在线状态下一次到点会变的时刻 (until 过期, 等回调的截止翻超时), 页面在那一刻重画 (#2403); 没有给 null。 */
+    fun nextChange(channel: String, now: Long): Long? = frames[channel]?.let { PresenceClock.next(it.typing + it.listening, now) }
 
     /** since 之后收到过这个群的推送时给它此刻的 typing (可能为空), 没收到过为 null。 */
     fun typingSince(channel: String, since: Long): List<PresenceEntry>? =

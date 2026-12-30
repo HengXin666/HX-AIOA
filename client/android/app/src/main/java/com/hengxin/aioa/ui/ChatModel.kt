@@ -197,8 +197,12 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     override fun onFrame(frame: ServerFrame) {
         PushBus.emit(frame)
         views.onFrame(frame)
-        // 进行中的回合卡 (#22166): 新连接先清空 (服务端随后补 full), 临时帧只改内存里的表, 不进消息列表与库
-        if (frame is ServerFrame.Welcome) groups.live.clear()
+        // 进行中的回合卡 (#22166) 与在线状态: 新连接后服务端补此刻有状态的群, 补帧宽限 3 秒 (#2403) 到点没补到的才清, 重连时卡头行不闪 已回复;
+        // 临时帧只改内存里的表, 不进消息列表与库
+        if (frame is ServerFrame.Welcome) {
+            groups.live.resync()
+            groups.presence.resync()
+        }
         if (groups.live.onFrame(frame)) return
         if (metrics.onFrame(frame) || spaces.onFrame(frame) || terms.onFrame(frame)) return
         if (frame is ServerFrame.ChatSync) return groups.directory.onSync(frame.topic, frame.chat)

@@ -2,6 +2,7 @@ package com.hengxin.aioa.ui.chat
 
 import com.hengxin.aioa.proto.CtxKeys
 import com.hengxin.aioa.proto.CtxWork
+import com.hengxin.aioa.proto.TurnState
 import com.hengxin.aioa.proto.MentionDelivery
 import com.hengxin.aioa.proto.MentionState
 import com.hengxin.aioa.proto.Mentions
@@ -57,7 +58,10 @@ sealed interface OneRow {
 /** 本群在线状态的一项 (同协议 PresenceEntry 的子集): topic 是它此刻在干的议题, at 是 work 的时间 (没有给 0)。 */
 data class OnePresence(val id: String, val name: String, val work: CtxWork? = null, val topic: Long? = null, val at: Long = 0L)
 
-enum class CardState(val key: String, val text: String) { Run("run", "进行中"), Done("done", "已回复"), Error("error", "出错"), Wait("wait", "等你确认") }
+// Check (#2403, 同 Web check): 服务端问网关忙闲问不清, 正退避再问 (presence 的 work.unsure), 回合仍开着; 不写成 已回复 也不写成 出错
+enum class CardState(val key: String, val text: String) { Run("run", "进行中"), Check("check", TurnState.UNSURE_LABEL), Done("done", "已回复"), Error("error", "出错"), Wait("wait", "等你确认") }
+/** 确认中 的说明 (同 Web CARD_CHECK_HINT; 安卓没有悬停, 写在卡里 在做 一行): 为什么还没落定, 最迟什么时候落定。 */
+val CARD_CHECK_HINT = "网关一时说不清它闲没闲, 按 1, 2, 5 分钟再问; 最后一条回复后安静满 ${TurnState.UNSURE_CAP_MS / 60_000L} 分钟才算落定"
 enum class SummaryKind(val text: String) { Doing("在做"), None("状态") }
 /** 卡头一位 Agent: 名字 + 状态胶囊 (等你确认 / 出错 也只在这里); summary 只给 在做 (presence 的此刻) 与 出错 的人话原因, 不再有 结论 一行。 */
 data class CardLine(val id: String, val name: String, val asked: Boolean, val state: CardState, val at: Long, val summary: String, val summaryKind: SummaryKind, val face: OneMsg? = null)
@@ -372,6 +376,9 @@ object OneCards {
             val at = maxOf(g.anchor.ts, mine.maxOfOrNull { it.ts } ?: 0L, if (w != null) p?.at ?: 0L else 0L)
             val base = CardLine(a.id, reply?.srcName ?: a.name, a.asked, CardState.Run, at, "", SummaryKind.None, reply)
             when {
+                // 在线状态 (服务端推的帧) 说在跑就是在跑 (#2403, 同 Web): Agent 明确声明等人 (turn blocked) 写 等你确认, 问不清忙闲写 确认中, 其余 进行中
+                w?.state == CtxWork.WORKING && w.turn == TurnState.BLOCKED -> base.copy(state = CardState.Wait, summary = w.live.orEmpty(), summaryKind = if (w.live != null) SummaryKind.Doing else SummaryKind.None)
+                w?.state == CtxWork.WORKING && w.unsure -> base.copy(state = CardState.Check, summary = w.live?.let { "$it · $CARD_CHECK_HINT" } ?: CARD_CHECK_HINT, summaryKind = SummaryKind.Doing)
                 w?.state == CtxWork.WORKING -> base.copy(state = CardState.Run, summary = w.live ?: "已接手", summaryKind = SummaryKind.Doing)
                 w != null -> base.copy(state = CardState.Error, summary = plainError(w.reason))
                 waitNow?.first?.srcId == a.id -> base.copy(state = CardState.Wait)

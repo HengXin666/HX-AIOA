@@ -16,11 +16,12 @@ data class TurnProbe(val at: Long, val ok: Boolean, val running: Boolean? = null
     }
 }
 
-/** 服务端看到的事实 (同协议 TurnFacts): beat 心跳, seg 段数, ask Agent 明确声明等人的时间。 */
-data class TurnFacts(val beat: Long? = null, val seg: Int? = null, val ask: Long? = null, val probe: TurnProbe? = null) {
+/** 服务端看到的事实 (同协议 TurnFacts): beat 心跳, seg 段数, ask Agent 明确声明等人的时间; unsure (#2403) 盯梢最近一次问网关忙闲问不清的时间 (不改九态, 只给状态条写 确认中)。 */
+data class TurnFacts(val beat: Long? = null, val seg: Int? = null, val ask: Long? = null, val probe: TurnProbe? = null, val unsure: Long? = null) {
     companion object {
         fun parse(o: JSONObject?): TurnFacts = if (o == null) TurnFacts() else TurnFacts(
             if (o.has("beat")) o.getLong("beat") else null, if (o.has("seg")) o.getInt("seg") else null, if (o.has("ask")) o.getLong("ask") else null, TurnProbe.parse(o.optJSONObject("probe")),
+            if (o.has("unsure")) o.getLong("unsure") else null,
         )
     }
 }
@@ -49,6 +50,9 @@ object TurnState {
     const val VERIFY_MS = 2 * MINUTE_MS
     const val PROBE_TTL_MS = MINUTE_MS
     const val OFFLINE_MS = 31 * MINUTE_MS
+    // 同协议 TURN_UNSURE_LABEL / TURN_UNSURE_CAP_MS (#2403): 问不清忙闲退避重查时状态条的字, 一直问不清时与掉线同一时限兜底落定
+    const val UNSURE_LABEL = "确认中"
+    const val UNSURE_CAP_MS = OFFLINE_MS
     val BUSY = setOf(QUEUED, DELIVERED, WORKING, REPLYING)
     val OPEN = setOf(DELIVERED, WORKING, REPLYING, BLOCKED, STALE)
 
