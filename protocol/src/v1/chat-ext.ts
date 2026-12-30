@@ -236,12 +236,20 @@ export const TURN_FOLD_CHARS = 400;
 export const TURN_CAPTION_CHARS = 40;
 export const TURN_LIVE = "还在继续, 新内容会接在下面";
 export const TURN_STATE_LABEL: Record<MsgCardState, string> = { going: "工作中", done: "已完成", error: "出错" };
+// 兜底收口 (#2403): 一直写着工作中却没人再落定的卡 (回合早已结束或盯梢丢了), 安静过掉线时限后按掉线落成 error 并带这句, 卡头写掉线不写出错, 也不写已完成
+export const TURN_OFFLINE_LABEL = "掉线";
+export const TURN_OFFLINE_NOTE = `${TURN_OFFLINE_LABEL}: 超过 31 分钟没有动静, 这一回合没等到结束, 按掉线收口 (不算完成)`;
+/** 卡是按掉线收口的 (#2403): 出错且最后一段是掉线那句。 */
+export const turnOffline = (card: Pick<MsgCard, "state" | "parts">): boolean => {
+  const last = card.parts.at(-1);
+  return card.state === "error" && last?.type === "note" && last.text.startsWith(`${TURN_OFFLINE_LABEL}: `);
+};
 const TURN_STATE_TONE: Record<MsgCardState, ViewTone> = { going: "primary", done: "success", error: "danger" };
 
 // 上游此刻在做什么 (#712) 最多这么长; 落定后不再显示
 export const TURN_LIVE_MAX = 120;
 /** 改卡的一步: append 按来源顺序接部件 (附件按 id 去重; ids 是这些部件来自的上游消息, 都接过的整步不接, #2350), media 把占位换成存好的文件 (没 file 表示取不到), live 写上游此刻在做什么 (空串回到默认一句), settle 落定。 */
-export type TurnStep = { op: "append"; parts: MsgCardPart[]; ids?: string[] } | { op: "insert"; seq: number; by: string; uid?: string; text: string; at: number } | { op: "media"; id: string; file?: FileRef } | { op: "live"; text: string } | { op: "settle"; state: MsgCardState; note?: string };
+export type TurnStep = { op: "append"; parts: MsgCardPart[]; ids?: string[] } | { op: "insert"; seq: number; by: string; uid?: string; text: string; at: number; hold?: boolean } | { op: "media"; id: string; file?: FileRef } | { op: "live"; text: string } | { op: "settle"; state: MsgCardState; note?: string };
 /** 卡头: 标题 (这回合回的是哪句), 谁 (色条按它), 开始时间; src 是发起这回合的那条 @ 的 seq (#712, 两端按它取完整执行记录)。 */
 export type TurnHead = { title: string; who: string; at: number; src?: number; conv?: MsgCardConv };
 
@@ -333,7 +341,7 @@ export function turnFace(card: MsgCard, head: TurnHead, end?: number, t: TurnLiv
     ...(step ? [{ label: "操作", value: `${step} 步` }] : []),
     ...(end !== undefined ? [{ label: "用时", value: turnTook(end - head.at) }] : []),
   ];
-  return { title: head.title.slice(0, MAX_CARD_SHORT), state: { label: TURN_STATE_LABEL[card.state], tone: TURN_STATE_TONE[card.state] }, series: viewSeriesOf(head.who), at: head.at, ...(end !== undefined ? { end } : {}), ...(t.upd ? { upd: t.upd } : {}), ...(card.state === "going" ? { live: t.live || TURN_LIVE, ...(t.live && t.liveAt ? { liveAt: t.liveAt } : {}) } : {}), ...(head.src ? { src: head.src } : {}), ...(head.conv ? { conv: head.conv } : {}), facts };
+  return { title: head.title.slice(0, MAX_CARD_SHORT), state: { label: turnOffline(card) ? TURN_OFFLINE_LABEL : TURN_STATE_LABEL[card.state], tone: TURN_STATE_TONE[card.state] }, series: viewSeriesOf(head.who), at: head.at, ...(end !== undefined ? { end } : {}), ...(t.upd ? { upd: t.upd } : {}), ...(card.state === "going" ? { live: t.live || TURN_LIVE, ...(t.live && t.liveAt ? { liveAt: t.liveAt } : {}) } : {}), ...(head.src ? { src: head.src } : {}), ...(head.conv ? { conv: head.conv } : {}), facts };
 }
 
 /** 这一步接的上游消息都已在卡上 (#2350 按上游消息 id 去重): 调用方不写库也不推帧。 */
@@ -374,7 +382,8 @@ export function turnApply(prev: MsgCard | null, step: TurnStep, head: TurnHead, 
     if (!parts.some((p) => p.type === "note" && p.ins === step.seq)) {
       parts.push({ type: "note", tone: "info", text: step.text.replace(/\s+/g, " ").trim().slice(0, MAX_CARD_SHORT), ins: step.seq, by: step.by.slice(0, MAX_CARD_SHORT), ...(step.uid ? { uid: step.uid.slice(0, MAX_CARD_SHORT) } : {}), at: step.at });
       live.upd = now;
-      if (state !== "going") [state, end] = ["going", undefined];
+      // hold (#2403): 在忙时拦下没转发的催促只是记在时间线上, 回合没有因它接着做, 已落定的卡不回到进行中 (否则没人再落定它)
+      if (state !== "going" && !step.hold) [state, end] = ["going", undefined];
     }
   } else if (step.op === "media") {
     for (const p of parts)

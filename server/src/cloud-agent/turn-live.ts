@@ -1,12 +1,16 @@
-import { TURN_FRAME, TURN_GONE_FRAME, defaultPriority, parseMsgCard, type Envelope, type LiveTurn, type MsgCard, type TurnFrame, type TurnGoneFrame } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, TURN_FRAME, TURN_GONE_FRAME, TURN_OFFLINE_MS, TURN_OFFLINE_NOTE, defaultPriority, parseMsgCard, turnApply, type Envelope, type LiveTurn, type MsgCard, type TurnFrame, type TurnGoneFrame } from "@hx-aioa/protocol";
 import { randomId } from "../auth";
 import { botTextMentions, wantsTextMentions } from "../bot-mentions";
 import type { Core } from "../core";
 import type { GrantAdvices } from "../ctx/grant-points";
-import { turnInput, turnRoute } from "../ctx/send";
+import { postTurn, turnInput, turnRoute } from "../ctx/send";
+import type { Bridge } from "../ctx/store";
+import { TURN_KEY } from "../ctx/supplement";
 import type { TurnSlot, TurnWrite } from "../ctx/turn-store";
 import { SEP, vpsStore } from "../feed-store";
 import { joinOnSend } from "../projects/sync";
+import type { BridgeWatch } from "./bridge-watch";
+import type { WatchStore } from "./watch";
 
 // 回合过程状态存插件后端 (#22166, 主人: "回合的过程状态 (开张卡, 段落, 盯梢, 回执) 存插件自己的后端 (VPS), 实时显示走 WS 临时帧不落库"):
 // 进行中的回合卡存主人 VPS 的插件派生态存储 (切点 store.vps.call, 同 #1439 #1441 的 hxoad pstore) + 本 DO 内存, 经临时帧 turn 推给群里的人;
@@ -19,6 +23,51 @@ const STALE_MS = 24 * 3_600_000;
 const PAGE = 500;
 
 type Live = { room: string; ev: Envelope; card: MsgCard; mine: boolean; at: number };
+
+// 兜底收口 (#2403): 回合卡只在回合落定那一步 settle, 那一步错过 (落定与拦下的催促擦肩, 定稿出错被吞, 首段后没人接着盯) 卡就永远写着工作中,
+// 刷新 (GET turns) 与连上时一直回放它。这里不加定时: 只在已有的回放与醒来拉回时看一眼, 安静过掉线时限且这一回合已没有开着的转发也没有盯梢的, 按掉线落定 (error + 掉线那句, 不写已完成)
+const OPEN_ROW = new Set<Bridge["state"]>(["forwarded", "watching", "queued"]);
+
+type ReapCard = { room: string; ev: Envelope; card: MsgCard; at: number };
+
+/** 回合卡的锚 (去重键 bridge:<seq>, 拆出的 bridge:<seq>#2); 不是桥接回合卡为 null。 */
+export function turnAnchorOf(key: string | undefined): number | null {
+  const m = key?.startsWith(TURN_KEY) ? /^(\d+)(?:#\d+)?$/.exec(key.slice(TURN_KEY.length)) : null;
+  return m ? Number(m[1]) : null;
+}
+
+/** 卡上最近一次动静: 内容 (upd), 动态 (liveAt), 开张 (at), 后端副本最后写入的时刻里最新的。 */
+export const turnQuietSince = (t: ReapCard): number => Math.max(t.at, t.card.face?.upd ?? 0, t.card.face?.liveAt ?? 0, t.card.face?.at ?? 0);
+
+/**
+ * 这张卡没人收尾了吗: 还是工作中, 安静过 TURN_OFFLINE_MS (卡上本来也该显示掉线), 本群这个令牌没有从锚起开着的转发 (工作状态那一份窗口, 内存),
+ * 锚那一次的转发要么不开着, 要么开着却没有盯梢行 (watching 给出网关与消息 id 有没有在盯)。
+ */
+export function turnOrphan(core: Core, t: ReapCard, now: number, watching: (gateway: string, mid: string) => boolean): boolean {
+  if (t.card.state !== "going" || now - turnQuietSince(t) < TURN_OFFLINE_MS) return false;
+  const anchor = turnAnchorOf(t.ev.dedupeKey);
+  const gid = t.ev.source.id.startsWith("ctx:") ? t.ev.source.id.slice(4) : "";
+  if (anchor === null || !gid) return false;
+  const rows = core.ctx.store.bridgeRoom(t.room, now - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS, now - CTX_WORK_SHOW_MS);
+  if (rows.some((r) => r.gid === gid && r.seq >= anchor && OPEN_ROW.has(r.state))) return false;
+  const b = core.ctx.store.bridgeOf(gid, anchor);
+  return !(b && OPEN_ROW.has(b.state) && (watching(b.gateway, b.mid) || (!!b.turn && watching(b.gateway, b.turn))));
+}
+
+/** 按掉线落定这一回合的卡 (同回合落定的写法, 经切点 agent.turn.store 原地写那一行并删后端副本); 令牌没了或看不到这个群返回 false。 */
+export async function reapTurn(core: Core, t: ReapCard): Promise<boolean> {
+  const anchor = turnAnchorOf(t.ev.dedupeKey);
+  const g = anchor === null ? null : core.ctx.store.grant(t.ev.source.id.slice(4));
+  if (anchor === null || !g) return false;
+  return postTurn(core, g, t.room, `${TURN_KEY}${anchor}`, { op: "settle", state: "error", note: TURN_OFFLINE_NOTE }, { title: t.card.face?.title ?? "", who: t.ev.source.id, src: anchor }, anchor);
+}
+
+/** 同 reapTurn 落成掉线的那一版 (纯函数): 醒来拉回过期副本写回 ev 时用, 不再把工作中写回去。 */
+export function offlineCard(card: MsgCard, ev: Envelope, now: number): MsgCard {
+  const f = card.face;
+  return turnApply(card, { op: "settle", state: "error", note: TURN_OFFLINE_NOTE }, { title: f?.title ?? "", who: ev.source.id, at: f?.at ?? ev.ts, ...(f?.src ? { src: f.src } : {}), ...(f?.conv ? { conv: f.conv } : {}) }, now);
+}
+
 type Rec = { room: string; ev: Envelope; at: number };
 
 const recKey = (room: string, sid: string, dedupeKey: string) => [room, sid, dedupeKey].join(SEP);
@@ -33,6 +82,14 @@ const cardOf = (ev: Envelope): MsgCard | null => {
  */
 async function writeBack(core: Core, ev: Envelope, card: MsgCard, now: number): Promise<boolean> {
   try {
+    // 过期了还写着工作中的 (#2403): 没人会再落定它, 按掉线落定写回 (原地, seq 不变), 不再把 "工作中" 永久写进 ev
+    if (card.state === "going") {
+      const done = offlineCard(card, ev, now);
+      const out = { ...ev, data: { ...ev.data, card: done } } as Envelope;
+      if (ev.seq > 0) await core.store.settleInPlace(out);
+      else if (done.parts.length && !(await core.store.byDedupe(`${ev.source.id}|${ev.dedupeKey}`))) await core.store.put(out, now, true);
+      return true;
+    }
     if (ev.seq > 0) await core.store.rewriteGoing(ev);
     else if (card.parts.length && !(await core.store.byDedupe(`${ev.source.id}|${ev.dedupeKey}`))) await core.store.put(ev, now, true);
     return true;
@@ -45,6 +102,7 @@ async function writeBack(core: Core, ev: Envelope, card: MsgCard, now: number): 
 /** 进行中回合卡的 DO 内存副本 + 插件后端 (主人 VPS); 键与 ev 去重列同形 `<来源 id>|<dedupeKey>`。 */
 export class LiveTurns {
   private readonly turns = new Map<string, Live>();
+  private readonly reaping = new Set<string>();
   private hydrated = false;
   private failedAt = Number.NEGATIVE_INFINITY;
   private loading: Promise<boolean> | null = null;
@@ -98,6 +156,21 @@ export class LiveTurns {
     return [...this.turns.entries()].filter(([, t]) => !room || t.room === room).map(([key, t]) => ({ key, ev: t.ev }));
   }
 
+  /** 回放前收掉没人收尾的卡 (#2403, turn-reap.ts): 按掉线落定 (落定那一步自己删内存与后端副本); 同一张同时只收一次, 收不了的照旧回放。 */
+  async reap(core: Core, room: string | undefined, now: number, watching: (gateway: string, mid: string) => boolean): Promise<void> {
+    for (const [key, t] of [...this.turns.entries()]) {
+      if ((room && t.room !== room) || this.reaping.has(key) || !turnOrphan(core, t, now, watching)) continue;
+      this.reaping.add(key);
+      try {
+        await reapTurn(core, t);
+      } catch (e) {
+        console.warn("没人收尾的回合卡按掉线落定失败:", e instanceof Error ? e.message : String(e));
+      } finally {
+        this.reaping.delete(key);
+      }
+    }
+  }
+
   /** 先写后端再记内存; 写不进返回 false (记下失败, 一阵子内新回合交给 core)。 */
   async put(core: Core, list: Live[], now = Date.now()): Promise<boolean> {
     try {
@@ -126,7 +199,8 @@ function tell(core: Core, ev: Envelope, frame: TurnFrame | TurnGoneFrame): void 
   core.sockets.toEvAudience(ev, frame);
 }
 
-type Hub = { turns: LiveTurns };
+// bridges: 盯梢行 (#2403 兜底收口据它判这一回合还有没有人在盯); 没开桥接或测试替身可以不给
+type Hub = { turns: LiveTurns; bridges?: WatchStore<BridgeWatch> | null };
 type StoreIn = Parameters<NonNullable<GrantAdvices<Hub>["agent.turn.store"]>>[1]["input"];
 
 /** 这一步写完后整回合的卡: 内存里的几张按 key 换成这一步写的, 新拆出的接在后面。 */
@@ -228,9 +302,11 @@ export const TURN_LIVE_ASPECTS: GrantAdvices<Hub> = {
     return out;
   },
   // 刷新与连上: 进行中的卡从内存 (醒来先从后端拉回) 补给客户端
+  // 回放前先把没人收尾的卡按掉线落定 (#2403): 只在这条已有的入口里看, 不加定时与轮询
   "agent.turn.replay": async (hub, jp, next, ctx) => {
     const base = await next();
-    await hub.turns.ready(ctx.core());
+    const core = ctx.core();
+    if (await hub.turns.ready(core)) await hub.turns.reap(core, jp.input.room, Date.now(), (gateway, mid) => !!hub.bridges?.list().some((w) => w.id === `${gateway}:${mid}`));
     return { turns: [...base.turns, ...hub.turns.list(jp.input.room)] };
   },
 };
