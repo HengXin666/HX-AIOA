@@ -256,7 +256,11 @@ class UiLink(private val app: Application, private val listener: LinkSocket.List
 
     /** 回到前台探活: 最近 UI_FRESH_MS 内有流量就免, 否则发 ping 等 pong, 死了带 since 重建 (同绑上时打招呼的探活)。 */
     fun probe() {
-        val s = service?.takeIf { !ownOn } ?: return own.check(Constants.UI_FRESH_MS) {}
+        val s = service?.takeIf { !ownOn }
+        if (s == null) {
+            own.check(Constants.UI_FRESH_MS) {}
+            return
+        }
         LinkBridge.signal(s, LinkBridge.PROBE, replyTo = me)
     }
 
