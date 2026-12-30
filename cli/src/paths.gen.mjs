@@ -163,6 +163,7 @@ export const PATH_CTX_GRANT_RECONNECT = "/api/v1/ctx-grants/{id}/reconnect";
 export const PATH_CTX_GRANT_RECONNECT_BY_CTX = "/api/v1/ctx/grants/{id}/reconnect";
 export const PATH_CTX_GRANT_RELEASE = "/api/v1/ctx-grants/{id}/release";
 export const PATH_CTX_GRANT_RELEASE_BY_CTX = "/api/v1/ctx/grants/{id}/release";
+export const PATH_CTX_GRANT_RELINK = "/api/v1/ctx-grants/{id}/relink";
 export const PATH_CTX_GRANT_REPLACE = "/api/v1/ctx-grants/{id}/replace";
 export const PATH_CTX_GRANT_RESET = "/api/v1/ctx-grants/{id}/reset";
 export const PATH_CTX_HANDOFF = "/api/v1/ctx/handoff";
