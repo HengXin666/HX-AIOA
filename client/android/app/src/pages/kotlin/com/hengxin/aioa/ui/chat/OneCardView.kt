@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -29,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hengxin.aioa.kit.ChatMsg
 import com.hengxin.aioa.kit.ExtLinkHit
 import com.hengxin.aioa.kit.ExtLinkInfo
 import com.hengxin.aioa.kit.ExtLinkKind
@@ -36,6 +40,7 @@ import com.hengxin.aioa.kit.ExtLinkLook
 import com.hengxin.aioa.kit.ExtLinkText
 import com.hengxin.aioa.kit.KitExtLink
 import com.hengxin.aioa.kit.KitTopicRef
+import com.hengxin.aioa.kit.LocalChatMenu
 import com.hengxin.aioa.kit.TopicRefInfo
 import com.hengxin.aioa.kit.TopicRefLook
 import com.hengxin.aioa.kit.TopicRefStatus
@@ -139,12 +144,17 @@ private fun Heads(lines: List<CardLine>, face: OneCardFace, onOpen: ((CardLine) 
     }
 }
 
-/** 一条对话: 头像 + 名字 (+ 补充 / 派活) + 时间, 下面整段正文 (开头的 @ 画成胶囊); 不设行数上限。 */
+/**
+ * 一条对话: 头像 + 名字 (+ 补充 / 派活) + 时间, 下面整段正文 (开头的 @ 画成胶囊); 不设行数上限。
+ * msg 是这条在群里的消息 (#2394 议题#35510): 长按弹它自己的消息菜单 (同普通消息, 回复引用的就是它), 不给 (截图) 就不接长按。
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Bubble(e: ConvEntry, face: OneCardFace) {
+private fun Bubble(e: ConvEntry, face: OneCardFace, msg: ChatMsg? = null) {
     val c = Aioa.colors
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    val menu = LocalChatMenu.current
+    val hold = if (menu != null && msg != null) Modifier.onGloballyPositioned { menu.place(msg, it) }.pointerInput(msg.id) { detectTapGestures(onLongPress = { menu.open(msg) }) } else Modifier
+    Column(hold, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             face(e.id, e.who, BUBBLE_FACE)
             Text(e.who, c.text, NAME_SP, Modifier.weight(1f, fill = false), weight = FontWeight.Medium, maxLines = 1)
@@ -196,6 +206,8 @@ fun OneCardView(
     systemOpen: Boolean = false,
     open: Boolean = true,
     systemExtra: (@Composable () -> Unit)? = null,
+    // 对话里每条在群里的消息 (按 seq), 给了气泡才能长按出菜单 (#2394)
+    msgOf: (Long) -> ChatMsg? = { null },
 ) = Point(OneCards.POINT) {
     val c = Aioa.colors
     var shown by remember { mutableStateOf(open) }
@@ -217,7 +229,7 @@ fun OneCardView(
                 }
             }
             if (shown) {
-                v.conversation.forEach { Bubble(it, face) }
+                v.conversation.forEach { Bubble(it, face, msgOf(it.seq)) }
                 // 在做: presence 的此刻 (不是聊天内容)
                 v.lines.filter { it.summaryKind == SummaryKind.Doing }.forEach { l ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
