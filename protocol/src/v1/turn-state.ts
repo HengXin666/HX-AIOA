@@ -9,7 +9,8 @@ export const TURN_LABEL: Record<TurnState, string> = {
   delivered: "收到",
   working: "工作中",
   replying: "回复中",
-  done: "已完成",
+  // 停下 ≠ 完成 (#2422): 回合落定只说明它不再说话, 活干完没有看看板 / 议题
+  done: "已停下",
   blocked: "等人",
   stale: "疑似掉线",
   offline: "掉线",

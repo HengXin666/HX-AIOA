@@ -25,6 +25,7 @@ export const TODO_BOARD_COLS: { state: TodoState; title: string }[] = [
   { state: "open", title: "待进行" },
   { state: "doing", title: "进行中" },
   { state: "hold", title: "挂起" },
+  { state: "needs_verify", title: "待验收" },
   { state: "done", title: "已完成" },
 ];
 const DUE_BUCKETS = ["已逾期", "今天", "明天", "7 天内", "以后", "无截止"];
@@ -256,7 +257,7 @@ export function boardSections(rows: readonly BoardRow[], axis: TodoBoardAxis, in
 }
 
 /** 一条待办落在看板哪一列: 已放弃算已完成。 */
-export const boardColumnOf = (t: TodoItem): TodoState => (boardEnded(t) ? "done" : t.state === "doing" || t.state === "hold" ? t.state : "open");
+export const boardColumnOf = (t: TodoItem): TodoState => (boardEnded(t) ? "done" : t.state === "doing" || t.state === "hold" || t.state === "needs_verify" ? t.state : "open");
 
 /** 筛选里可选的分区 (预设 + 用到的) 与仓库。 */
 export function boardChoices(rows: readonly BoardRow[]): { areas: string[]; repos: string[] } {
