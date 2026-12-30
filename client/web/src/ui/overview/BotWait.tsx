@@ -7,7 +7,7 @@ import { clock, ledger, span, type Cluster } from "./bot-timeline";
 export const WAIT_COLOR = TONE.amber;
 
 /** 等我确认的一件事 (#2181): 从什么时候开始等我, 点了去哪; 由 BotBoard 从 "需要我" 算出来。 */
-export type WaitItem = { id: string; title: string; from: number; href?: string };
+export type WaitItem = { id: string; title: string; from: number; href?: string; who?: string; ask?: string };
 export type WaitLane = { items: WaitItem[]; ignored: number; onIgnore: (id: string) => void; onRestore: () => void };
 
 /** 分段卡的账 (#2181): 有效 (重叠只算一次) / 空档 / 并发, 为 0 的不写。 */
