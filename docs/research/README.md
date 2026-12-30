@@ -33,6 +33,7 @@
 | [entries/2026-12-supervisor-gates.md](entries/2026-12-supervisor-gates.md) | 总管验收门, 巡检降噪, 异步审批, 交回格式: 落定不等于完成, 没变不叫醒 | K20-K21, P11, D25-D31, O8 | BV1nWCAziEFn, BV1P6sr6WETS, BV1ecsH6EED5, BV1ABsE64Eab, BV1AJyCzsEo2, BV1V2SczeEnJ, BV1jMUyzxEcN, BV1w8H56vEAD, BV1281qzjEXk |
 | [entries/2026-12-agent-ui-stream.md](entries/2026-12-agent-ui-stream.md) | Agent 交互界面: 事件流, 过程折叠, 等人中断, 声明式卡 | K22-K25, P12, D32-D33, O9 | BV1k6EPzjECG, BV1eo1UztEeu, BV1rhRLBUEKs, BV18xoeBXEHd, BV1Hyug6xEjw, AG-UI 文档, A2UI 1.0 博客 |
 | [entries/2026-12-cf-do-cost.md](entries/2026-12-cf-do-cost.md) | CF 额度: Durable Objects 何时计费, 何时起不来, 怎么少醒 | O10-O15, D34 | DO 定价 / 生命周期 / WebSocket / 代码更新 官方文档, BV1ompf69E9K, Billflare D1 行读复盘 |
+| [entries/2026-12-agent-memory.md](entries/2026-12-agent-memory.md) | Agent 记忆与知识沉淀: 写什么, 何时过期, 怎么检索与引用 | D35-D40, P13, O16 | Anthropic《The components of agent memory》, Claude Code 记忆文档, BV1M7UMzCEX7, BV12UYY6sEmb |
 
 ## 批次记录
 
@@ -44,3 +45,4 @@
 | 4 | 2026-12-29 | K20-K21, P11, D25-D31, O8 | D25 (#2326), D26 (#2325); 第 3 批 D20 (#2312) | 先写在议题 #31332 共享 space, 门禁 B (#2377) 上线后 2026-12-30 落仓; 9 个视频简介 |
 | 5 | 2026-12-30 | K22-K25, P12, D32-D33, O9 | 无 (都挂 #2340 #1859 #2297 #2298 #1195 #126) | 5 个视频页面简介 + AG-UI Events / Interrupts / Subagents 文档 + A2UI 1.0 博客; 外部协议只借形态 |
 | 6 | 2026-12-30 | O10-O15, D34 | 无 (都挂 #1868 #1909 #1405) | 4 份 Cloudflare 官方 DO 文档 + 1 个视频简介 + 1 份 D1 复盘; 只补仓库 CF 设计文档没写到的层 |
+| 7 | 2026-12-30 | D35-D40, P13, O16 | 无 (挂 #2263 #877 #1834 #1691 #970 #972) | 1 篇 Anthropic 研究 + 1 份 Claude Code 文档 + 2 个视频简介; 只补作用域文件, 知识库, 交接包没写到的口径 |
