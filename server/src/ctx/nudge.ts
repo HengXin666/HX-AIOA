@@ -1,4 +1,4 @@
-import { CAP_AGENT_GATEWAY, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, IDLE_SOURCE, TURN_PROBE_TTL_MS, ctxSourceId, isNudgeNote, nudgeCore, nudgeNote, turnStateOf, type CtxGrant, type Envelope, type NudgeFacts, type TurnProbe } from "@hx-aioa/protocol";
+import { CAP_AGENT_GATEWAY, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, IDLE_SOURCE, TURN_PROBE_TTL_MS, ctxSourceId, gatewayProbe, gatewayRunOf, isNudgeNote, nudgeCore, nudgeNote, turnStateOf, type CtxGrant, type Envelope, type NudgeFacts, type TurnProbe } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { aop } from "../aop/run";
 import { isBotSource, senderUid } from "../bots";
@@ -37,7 +37,7 @@ function openTurn(core: Core, gid: string, room: string, skip: number, now: numb
   return rows.filter((r) => r.gid === gid && r.seq !== skip && OPEN.has(r.state)).reduce<Bridge | null>((a, r) => (!a || r.at > a.at ? r : a), null);
 }
 
-/** 问一次网关这个群的对话还在不在跑 (心跳超过 2 分钟又要据此决定时才问); 不知道对话或取不到算没问到。 */
+/** 问一次网关这个群的对话还在不在跑 (心跳超过 2 分钟又要据此决定时才问); 不知道对话或取不到算没问到, 列表里缺它或没状态只记问到 (#2403 三态, 不当成停了)。 */
 async function probeOf(core: Core, g: CtxGrant, room: string, now: number): Promise<TurnProbe> {
   const k = keyOf(g.id, room), hit = probes.get(k);
   if (hit && now - hit.at < TURN_PROBE_TTL_MS) return hit;
@@ -45,7 +45,7 @@ async function probeOf(core: Core, g: CtxGrant, room: string, now: number): Prom
   const acc = s?.accountId ?? t?.accountId, pid = s ? s.projectId : t?.projectId;
   const svc = t && acc && pid ? capOn<CloudAgentHub>(core, CAP_AGENT_GATEWAY, g.uid)?.of(g.uid) : undefined;
   const list = svc && t && acc ? await svc.projects(t.gateway, acc).catch(() => null) : null;
-  const p: TurnProbe = list ? { at: now, ok: true, running: list.some((x) => x.id === pid && x.status === "working") } : { at: now, ok: false };
+  const p = gatewayProbe(list, gatewayRunOf(list, pid), now);
   probes.set(k, p);
   return p;
 }

@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_MESSAGE_LIMIT, CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_OP_UNACKED_MS, BRIDGE_REASON, cloudAgentBusy, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_MESSAGE_LIMIT, CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_OP_UNACKED_MS, BRIDGE_REASON, TURN_UNSURE_CAP_MS, cloudAgentBusy, gatewayRunOf, type GatewayRun, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
 import type { Bridge } from "../ctx/store";
 import { claimFiles } from "../files/store";
 import { bridgeWatch } from "../ctx/grant-points";
@@ -47,8 +47,8 @@ const VPS_UNTIL_MS = Math.min(CTX_BRIDGE_PUSH_QUIET_MS, 6 * 60 * 60_000);
 // vps (#1407): 接手盯会话的 hxoad 连接, 有变化才回调叫醒; vpsUntil 是 CF 自己的兜底取一次的时刻 (hxoad 最后一次回音后 31 分钟, #1974); 回收后推出的冷行第一轮重建后再交一次 (#1974), 没人接回到轮询
 // kick (#1974 计量): CF 自己盯的行被回调叫醒 (next = 此刻), 只用来给这次闹钟记原因
 type PendingMedia = CloudMedia & { since?: number };
-export type BridgeWatch = { id: string; next: number; uid: string; gid?: string; gateway: string; mid: string; agentId: string; accountId?: string; projectId?: string; cur: string; seen: number; tries: number; errors: number; media?: PendingMedia[]; mediaAt?: number; mediaTries?: number; poll?: number; done?: boolean; pre?: boolean; doing?: string; push?: boolean; final?: boolean; ack?: number; acked?: boolean; start?: number; cold?: boolean; vps?: string; vpsUntil?: number; recheck?: boolean; kick?: boolean; failAt?: number };
-export type BridgeWatchInput = Omit<BridgeWatch, "id" | "next" | "tries" | "errors" | "pre" | "doing" | "ack" | "acked" | "start" | "cold" | "vps" | "vpsUntil" | "recheck" | "kick" | "failAt">;
+export type BridgeWatch = { id: string; next: number; uid: string; gid?: string; gateway: string; mid: string; agentId: string; accountId?: string; projectId?: string; cur: string; seen: number; tries: number; errors: number; media?: PendingMedia[]; mediaAt?: number; mediaTries?: number; poll?: number; done?: boolean; pre?: boolean; doing?: string; push?: boolean; final?: boolean; ack?: number; acked?: boolean; start?: number; cold?: boolean; vps?: string; vpsUntil?: number; recheck?: boolean; kick?: boolean; failAt?: number; unsure?: number };
+export type BridgeWatchInput = Omit<BridgeWatch, "id" | "next" | "tries" | "errors" | "pre" | "doing" | "ack" | "acked" | "start" | "cold" | "vps" | "vpsUntil" | "recheck" | "kick" | "failAt" | "unsure">;
 // 会话里这条之后已有写完的回复, 回调却没来 (#25885 追问被网关并进前一件的回合, 回调记在前一条上): 按迟到的回调把回复接回群里并开始盯梢; 接上返回 true
 export type BridgeLate = (w: BridgeWatch) => Promise<boolean>;
 // 回收后推盯梢行要的发送信息: 归哪个账号, 哪个网关 Agent, 会话在哪; push 是这条接入逐条回调 (推断: 订了运行事件的新网关)
@@ -165,12 +165,16 @@ export async function upstreamNow(svc: Svc, w: Pick<BridgeWatch, "gateway" | "ag
   return { live: a.activity ? `${BRIDGE_REASON.queued} (网关: ${a.activity})` : BRIDGE_REASON.queued, queued: true };
 }
 
-/** 网关说这一回合的会话还在跑 (#2314): 消息里没有进行中的块不等于上游停了 (Hark 等测试, 跑子任务时会话仍是 working, BotArk 也按它才投 final); 不知道会话或取不到为 false。 */
-async function gatewayWorking(svc: Svc, w: Pick<BridgeWatch, "gateway" | "accountId" | "projectId">): Promise<boolean> {
-  if (!svc.projects || !w.accountId || !w.projectId) return false;
-  const list = await svc.projects(w.gateway, w.accountId).catch(() => []);
-  return list.some((p) => p.id === w.projectId && p.status === "working");
+/**
+ * 网关说这一回合的会话忙闲 (#2314 #2403): 消息里没有进行中的块不等于上游停了 (Hark 回一句过渡话后等测试, 跑子任务时会话仍是 working, BotArk 也按它才投 final);
+ * 请求出错, 超时 (服务端 call 自带超时, 抛错), 缺会话 scope, 列表里缺它或没给状态都是 unknown, 不当成 idle。
+ */
+async function gatewayRun(svc: Svc, w: Pick<BridgeWatch, "gateway" | "accountId" | "projectId">): Promise<GatewayRun> {
+  if (!svc.projects || !w.accountId || !w.projectId) return "unknown";
+  return gatewayRunOf(await svc.projects(w.gateway, w.accountId).catch(() => null), w.projectId);
 }
+// 问不清忙闲时重查的退避 (秒), 到 TURN_UNSURE_CAP_MS 兜底为止
+const UNSURE_STEPS_S = [60, 120, 300] as const;
 
 /** 桥接转发发出后登记: 回调是推来的, 这里不轮询, 只在等回调的时限前醒一次问网关会话 (还在跑就续等, 否则到时限把回合卡写出错); 不是桥接的发送到点就丢掉。 */
 export async function preWatchBridge(store: WatchStore<BridgeWatch>, ctx: PluginContext, input: BridgePreInput, now = Date.now()): Promise<void> {
@@ -333,7 +337,8 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
     }
     let done = !!w.done;
     let tries = w.tries;
-    let idleAt: number | undefined;
+    let soonAt: number | undefined;
+    let unsure = w.unsure ?? 0;
     if (pollDue && !gone) {
       const list = await svc.messages(w.gateway, w.agentId, scope);
       if (w.cold) {
@@ -348,12 +353,18 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
       // 逐条回调的网关不按 30 分钟静默停: 它还在跑就会再回调, 停了会把隔很久的回复丢掉 (#776); 不在跑时 final 丢了也不干等, 安静 2 分钟就落定
       const live = liveOf(list, cur.cur);
       const quiet = now - cur.seen >= CTX_BRIDGE_IDLE_MS;
-      // 安静满 2 分钟准备按 "不在跑" 落定前问一次网关: 会话还是 working 就不算停 (#2314), 照 5 分钟兜底等 final
-      const idle = !!w.push && !live && !(quiet && !r.user && !r.lost && !w.final && (await gatewayWorking(svc, w)));
-      watchHeard(core, w, !!live, now);
-      if (r.user || r.lost || w.final || (idle && quiet) || now - cur.seen >= (w.push ? CTX_BRIDGE_PUSH_QUIET_MS : CTX_BRIDGE_QUIET_MS)) done = true;
+      // 安静满 2 分钟准备按 "不在跑" 落定前问一次网关 (#2314 #2403): 只有 idle 落定; working 照 5 分钟兜底等 final; unknown 退避重查, 安静过 TURN_UNSURE_CAP_MS 才落定
+      // 过渡纯文本 (#2403, stillRunning 只判单条消息写没写完, 不改): 接上新回复时 seen 刷成此刻, 安静窗口从它重算, 这 2 分钟内不问也不落定
+      const ask = !!w.push && !live && quiet && !r.user && !r.lost && !w.final;
+      const gw = ask ? await gatewayRun(svc, w) : undefined;
+      const unsureCap = gw === "unknown" && now - cur.seen >= TURN_UNSURE_CAP_MS;
+      watchHeard(core, w, live || gw === "working" ? true : gw === "idle" ? false : undefined, now);
+      if (r.user || r.lost || w.final || gw === "idle" || unsureCap || now - cur.seen >= (w.push ? CTX_BRIDGE_PUSH_QUIET_MS : CTX_BRIDGE_QUIET_MS)) done = true;
       else doing ||= live;
-      if (idle) idleAt = cur.seen + CTX_BRIDGE_IDLE_MS;
+      unsure = gw === "unknown" ? unsure + 1 : 0;
+      if (gw === "unknown") {
+        soonAt = Math.min(now + stepOf(unsure - 1, UNSURE_STEPS_S), cur.seen + TURN_UNSURE_CAP_MS);
+      } else if (!!w.push && !live && !quiet) soonAt = cur.seen + CTX_BRIDGE_IDLE_MS;
       tries = r.replies.length ? 0 : w.tries + 1;
     }
     if (gone || (done && !pending.length)) {
@@ -368,10 +379,10 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
     } else mediaAt ??= now + stepOf(mediaTries, MEDIA_STEPS_S);
     // hxoad 盯着的不按节奏取, 只留兜底时刻: 被叫醒取完不挪闹钟, 兜底到点还没盯完再续 31 分钟
     const vpsUntil = w.vps ? (w.vpsUntil! > now ? w.vpsUntil! : now + CTX_BRIDGE_TIMEOUT_MS) : undefined;
-    const poll = done ? undefined : pollDue ? (vpsUntil ?? gridded(store, w.id, Math.min(now + stepOf(tries, stepsOf(w)), idleAt ?? Infinity), now)) : (w.poll ?? w.next);
+    const poll = done ? undefined : pollDue ? (vpsUntil ?? gridded(store, w.id, Math.min(now + stepOf(tries, stepsOf(w)), soonAt ?? Infinity), now)) : (w.poll ?? w.next);
     const next = Math.min(poll ?? Infinity, mediaAt ?? Infinity);
-    const { failAt: _f, ...ok } = cur;
-    store.put({ ...ok, media: pending, tries, errors: 0, poll, mediaAt, mediaTries, done, next, ...(vpsUntil ? { vpsUntil } : {}) });
+    const { failAt: _f, unsure: _u, ...ok } = cur;
+    store.put({ ...ok, media: pending, tries, errors: 0, poll, mediaAt, mediaTries, done, next, ...(vpsUntil ? { vpsUntil } : {}), ...(unsure ? { unsure } : {}) });
     // 冷行重建好游标后再交给 hxoad (#1974): 接上就同首条交接后一样只留兜底, 后续回调当场接; 没人接照旧轮询
     if (w.cold && !done) await handTo(svc, store, core, w.id, now, next);
   } catch (e) {
