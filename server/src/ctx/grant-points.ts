@@ -20,6 +20,7 @@ import type { EvPoints } from "../store-ev";
 import type { NoticePoints } from "../notice/emit";
 import type { DispatchPoints } from "./dispatch-points";
 import type { IdlePoints } from "./idle-watch";
+import type { HubPoints } from "./hub-detect";
 import type { TodoPoints } from "../plugins/todo-points";
 import type { TopicPoints } from "../topic/points";
 import type { GithubPoints } from "../github/vcs-points";
@@ -36,7 +37,7 @@ import { pushBots } from "./mention";
 // 服务端切点的入参与结果类型 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面; 契约 (subject / reach / 每字段种类) 在协议 AOP_POINTS, 链由切点运行时 aop.run 组 (server/src/aop/run.ts, #578 P1 #1168)
 export type GrantCause = "revoke" | "end" | "prune" | "workspace" | "topic" | "handover"; // handover (#1899): 换令牌时吊销旧的, 授权留给 agent.grant.handover 搬到新令牌
 export type PermAction = "room.see" | "ctx.see" | "agent.perms";
-export type GrantPoints = AvatarPoints & ReplacePoints & TurnPoints & EvPoints & NoticePoints & DispatchPoints & IdlePoints & TodoPoints & TopicPoints & VpsReachPoints & GithubPoints & ContextPoints & VcsReadPoints & VcsWritePoints & CodeReviewPoints & MailPoints & {
+export type GrantPoints = AvatarPoints & ReplacePoints & TurnPoints & EvPoints & NoticePoints & DispatchPoints & IdlePoints & HubPoints & TodoPoints & TopicPoints & VpsReachPoints & GithubPoints & ContextPoints & VcsReadPoints & VcsWritePoints & CodeReviewPoints & MailPoints & {
   // workspace: 颁发请求要不要同时接入工作区; 结果的 workspace 是挂上的 hxoa 连接令牌 id
   // 颁发前收窄权限 (#635): 只在自己对话里接活的产品 (Hark) 只留读与发 (发只用来归档每轮回复), 不收群消息, 谁能 @ 只有我; 插件可放宽或再收紧
   // 按产品选 Agent 适配器 (#1167): 产品间不同的行为 (会话走法, 权限收紧, 指南, messageId 前缀...) 都在适配器里, 调用方不按产品写分支

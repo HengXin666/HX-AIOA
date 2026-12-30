@@ -293,6 +293,39 @@ export const AOP_POINTS_REGISTER = {
     core: "core:idle-alert (server/src/ctx/idle-run.ts alertCore)",
     issue: "#1783",
   },
+  // Hub 检测 (#2421): 对账同一轮读协作线程与议题账本快照, 判乒乓 / 等待环 / 超轮 / 超 reply_by / 租约过期; 插件可补快照, 加减命中
+  "hub.detect": {
+    run: "server",
+    sync: false,
+    subject: "deploy",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), snap: scalar("HubSnapshot"), now: ctx("number") },
+    output: { hits: list("HubHit[]") },
+    core: "core:hub-detect (server/src/ctx/hub-detect.ts hubDetect)",
+    issue: "#2421",
+  },
+  // 影子模式 (#2421): 阈值报告 (L0) 出来前命中只进送达簿不升级; 插件可提前放行某类或继续压着
+  "hub.shadow": {
+    run: "server",
+    sync: false,
+    subject: "deploy",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), hits: list("HubHit[]") },
+    output: { shadow: list("HubShadowHit[]"), pass: list("HubHit[]") },
+    core: "core:hub-shadow (server/src/ctx/escalate.ts shadowCore, HUB_LIMITS_REPORT 为 null 时只记)",
+    issue: "#2421",
+  },
+  // 升级链 (#2421): 第一级发给总调度, 时限过了第二级进 "需要你看"; 插件可改收件人, 正文, 双方立场与推荐选项
+  "hub.escalate": {
+    run: "server",
+    sync: false,
+    subject: "deploy",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), hit: ctx("HubHit"), level: ctx("HubLevel"), snap: ctx("HubSnapshot"), dispatchers: ctx("string[]") },
+    output: { to: list("string[]"), text: scalar("string"), stances: list("HubStance[]"), options: list("HubOption[]") },
+    core: "core:hub-escalate (server/src/ctx/escalate.ts escalateCore)",
+    issue: "#2421",
+  },
   // 改网关 Agent 的名字与分组 (#877): 只碰颁发人自己的网关
   "ctx.dispatch.patch": {
     run: "server",

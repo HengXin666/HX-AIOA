@@ -62,7 +62,7 @@
 | [terminal.md](features/terminal.md) | 一行安装探针, 经探针中转的终端 |
 | [docker.md](features/docker.md) | Docker 独立页: 按 compose 项目看容器, 详情, 日志, 找到 compose 配置文件 (#206) |
 | [agent-gui.md](features/agent-gui.md) | Agent GUI 本地上手: 要装什么, 探针 --agent, 已装主机开启, 配对, 新会话, 审批 |
-| [idle-watch.md](features/idle-watch.md) | 无人干活对账: 卡点静音 @ 调度方, 议题关联全关提示结单, 选人时回填最近可信额度 (#1783) |
+| [idle-watch.md](features/idle-watch.md) | Hub 检测与升级 (含无人干活对账): 卡点静音 @ 调度方, 乒乓 / 等待环 / 超轮 / 超时 / 租约过期影子检测与升级链 (#2421), 议题关联全关提示结单, 选人时回填最近可信额度 (#1783) |
 | [prompts.md](features/prompts.md) | 提示词业务地图: 四类 Agent (群, 外接机器人, 云, 工作区) 为什么接, 哪个时刻经哪条路收到哪段提示词, 哪些不需要 (#313) |
 | [../plugins/README.md](../plugins/README.md) | 插件市场格式 |
 
