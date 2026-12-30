@@ -248,7 +248,7 @@ export const AOP_POINTS_MSG = {
     core: "core:verify-only (protocol/src/v1/todo-board.ts taskDoneVerifyOnly)",
     issue: "#2422",
   },
-  // 看板跟着回合 (#1266): 桥接回合落定时, 颁发人看板上 who 是它且进行中的活; core: 改挂起, 说明前面写原因 (失败原因或回合已结束), 插件可改写或给空不动
+  // 看板跟着回合 (#1266): 桥接回合落定时, 颁发人看板上 who 是它且进行中的活; core: 停下的改待验收 (#2422), 出错的改挂起, 说明前面写原因 (失败原因或已停下待验收), 插件可改写或给空不动
   "todo.board.follow": {
     run: "server",
     sync: false,

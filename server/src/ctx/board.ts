@@ -82,10 +82,10 @@ export async function boardWrite(c: CtxReq): Promise<Response> {
   const rows = todos.list(BOARD_GROUP, c.grant.uid);
   const linked = boardLinks(rows, c.grant, out.inputs.map((i) => merged(rows, c.grant, i)));
   if (typeof linked === "string") throw new ApiFail(400, CODE_BAD_REQUEST, linked);
-  // 落定不等于完成 (#2310): 勾已完成过 todo.done.check, 负责人不能勾自己的活
+  // 落定不等于完成 (#2310 #2422): 改 done 过 task.done.guard (外接令牌默认不放行, 写 needs_verify 附 PR 链接) 与 todo.done.check
   for (const l of linked) {
     const prev = rows.find((t) => t.id === l.id);
-    const deny = doneDeny(c.core, { uid: c.grant.uid, by: c.grant.name, agent: true, from: prev?.state, to: l.state, who: l.who === undefined ? prev?.who : (l.who ?? undefined) });
+    const deny = doneDeny(c.core, { uid: c.grant.uid, group: BOARD_GROUP, id: l.id, by: c.grant.name, agent: true, from: prev?.state, to: l.state, who: l.who === undefined ? prev?.who : (l.who ?? undefined) });
     if (deny) throw new ApiFail(403, CODE_FORBIDDEN, deny);
   }
   const w = todos.upsert(BOARD_GROUP, linked, Date.now(), c.grant.uid, rows);

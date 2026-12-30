@@ -78,7 +78,7 @@ async function postTodos(c: ReqCtx): Promise<Response> {
   const have = new Map(inputs.some((i) => i.state === "done") ? todoSvc(c.core).todos.list(channel, acct).map((t) => [t.id, t]) : []);
   for (const i of inputs) {
     const prev = have.get(i.id);
-    const deny = doneDeny(c.core, { uid: acct, ...actorOf(c.who), from: prev?.state, to: i.state, who: i.who === undefined ? prev?.who : (i.who ?? undefined) });
+    const deny = doneDeny(c.core, { uid: acct, group: channel, id: i.id, ...actorOf(c.who), from: prev?.state, to: i.state, who: i.who === undefined ? prev?.who : (i.who ?? undefined) });
     if (deny) return fail(403, deny, CODE_FORBIDDEN);
   }
   const out = todoSvc(c.core).todos.upsert(channel, inputs, Date.now(), acct);

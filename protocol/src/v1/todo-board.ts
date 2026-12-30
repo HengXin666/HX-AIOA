@@ -73,8 +73,8 @@ export function boardTopLevel(items: BoardItem[]): BoardItem[] {
   return items.filter((x) => !x.parent || !have.has(`${x.leadId}:${x.parent}`));
 }
 
-// 看板跟着回合 (#1266): 负责人的回合落定时它名下进行中的活改挂起, 说明前面写这一行
-const FOLLOW_HEAD = { error: "执行失败", done: "回合已结束, 负责人已停, 待派活方确认收口或再派" } as const;
+// 看板跟着回合 (#1266): 负责人的回合落定时它名下进行中的活改待验收 (停下, #2422) 或挂起 (出错), 说明前面写这一行
+const FOLLOW_HEAD = { error: "执行失败", done: "负责人已停下, 待验收: 评审通过且 CI 全绿自动记完成, 或主人手动勾" } as const;
 const WHO_SPLIT = /[\s,，、;；/]+/;
 const hhmm = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().slice(5, 16).replace("T", " ");
 export const boardFollowNote = (state: "done" | "error", reason: string, now: number): string => `[${hhmm(now)}] ${FOLLOW_HEAD[state]}${state === "error" && reason ? `: ${reason}` : ""}`;
@@ -83,7 +83,7 @@ export const boardWhoIs = (who: string | undefined, name: string): boolean => !!
 
 // 存量对账 (#16307): 进行中的活负责人都已停时写的原因
 export const BOARD_STALE_REASON = {
-  idle: "负责人空闲, 没有在跑的回合 (存量对账), 待派活方确认收口或再派",
+  idle: "负责人空闲, 没有在跑的回合 (存量对账), 待验收或再派",
   expired: "负责人的接入令牌已结束, 没人在执行 (存量对账), 换一位再派",
   failed: "负责人上一回合失败 (存量对账), 换一位再派",
 } as const;
