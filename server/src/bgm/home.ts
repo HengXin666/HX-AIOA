@@ -224,11 +224,13 @@ export async function homePatch(svc: BgmService, uid: string, got: Shelves, o: O
   return out;
 }
 
-/** 我的: 账号, 方式, 到期; 更换令牌 (框不预填) 与断开。令牌本身任何时候都不出现。 */
+/** 我的: 账号, 方式, 到期; 改用跳转授权 (配了应用且是令牌连的), 更换令牌 (框不预填) 与断开。令牌本身任何时候都不出现。 */
 function mineNodes(st: BgmStatus): ViewNode[] {
   const cells = [ui.cell("账号", st.user || "-"), ui.cell("方式", st.via === VIA_OAUTH ? "跳转授权" : "个人令牌")];
   const facts = st.expiresAt ? [...cells, { label: "到期", time: ui.time(st.expiresAt, "in") }] : cells;
-  const acts = [ui.action(PAGE_CALL.repat, "更换令牌"), ui.action(PAGE_CALL.unlink, "断开", { tone: "danger", confirm: "断开 Bangumi? 令牌会从服务端删掉, 没写上 bgm 的进度仍留在本地。" })];
+  // 部署配了 bgm 应用时, 用令牌连着的也能直接改用跳转授权 (#2047): 授权成功就换掉令牌连接, 不用先断开
+  const oauth = st.oauth && st.via !== VIA_OAUTH ? [ui.action(PAGE_CALL.oauth, "改用跳转授权", { tone: "primary" })] : [];
+  const acts = [...oauth, ui.action(PAGE_CALL.repat, "更换令牌"), ui.action(PAGE_CALL.unlink, "断开", { tone: "danger", confirm: "断开 Bangumi? 令牌会从服务端删掉, 没写上 bgm 的进度仍留在本地。" })];
   return [ui.section("Bangumi 账号", [ui.kv(facts), ui.actions(acts)])];
 }
 
