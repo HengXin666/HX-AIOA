@@ -2,7 +2,7 @@ import { POINT_TOPIC_CHAIN, TOPIC_DELIVERY_TEXT, TOPIC_PASSES_TEXT, TOPIC_STATES
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { ChevronRight } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { link } from "../../../app/router";
 import { KIT_BADGE, KitQuiet, KitRow, KitRowGroup, KitSegment, kitToast, type KitTone } from "../../kit";
 import { topicWhen } from "./parts";
@@ -79,4 +79,28 @@ function ChainDetail({ topic: t, k, now }: { topic: Topic; k: TopicChainKey; now
   }
   const list = (t.delivery ?? []).filter((d) => (k === "test" ? d.kind === "test" : d.kind !== "test"));
   return <KitRowGroup empty={!list.length && empty}>{list.map(deliveryRow)}</KitRowGroup>;
+}
+
+/** 议题卡展开后的一行: 左标签右内容 (议题卡各行共用)。 */
+export function Line({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="pt-0.5 text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-sm">{children}</dd>
+    </>
+  );
+}
+
+/** 议题卡展开后的结构化两行 (#2423): 状态 chip 与证据链。 */
+export function TopicTrackRows({ topic: t, save }: { topic: Topic; save: (p: TopicPatch) => Promise<void> }) {
+  return (
+    <>
+      <Line label="状态">
+        <TopicStateLine topic={t} save={save} />
+      </Line>
+      <Line label="证据链">
+        <TopicChain topic={t} />
+      </Line>
+    </>
+  );
 }

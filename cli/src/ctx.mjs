@@ -103,9 +103,6 @@ ${LEGACY_USAGE}\n${IDLE_USAGE}
   hxaioa ctx topics <群> [--all]      本群议题: 进行中在前, 按最近动静从新到旧
   hxaioa ctx topic create <群> <标题> --tag <分类> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]
                                    开议题 (要 send 权限); --tag 主分类 (新增 / 改进 / 修复 / 调研, 或自定义最多 8 字), 每次都带; 给了 anchor / quote / seqs 就从群流收消息进议题
-  hxaioa ctx topic <id> [--before seq] [--limit n]   议题卡 + 议题里最近 30 条, 末尾列关联待办
-  hxaioa ctx topic <id> [--set-now 文字|-] [--set-story 文字|-] [--set-goal 文字|-] [--set-tag 分类|-] [--link url] [--close 结论]   改卡, 写 - 清掉该项
-  hxaioa ctx topic <id> --edits | --revert <记录 id>   改卡记录 / 回退一项
 ${TRACK_USAGE}
   调度网关 Agent (令牌要有 dispatch 权限, 只能调颁发人自己网关里的):
   hxaioa ctx pool [--json]             人员池一处看清 (#1251): 在干活 (议题, 在做什么), 可复用 (已接入空闲, 派活直接改议题不接新人), 未接入可派, 额度用完或卡住; 每行 名字 | 议题 | 状态 | 额度, 末行下一个派活会选谁

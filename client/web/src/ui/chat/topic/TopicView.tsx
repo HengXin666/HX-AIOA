@@ -3,7 +3,7 @@ import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Undo2 } from "lucide-react";
-import { Fragment, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useChats, useFaces, useLiveTurns, usePresence, useUser } from "../../../app/hooks";
 import { liveTurns } from "../../../core/live-turns";
 import { liveMerge } from "../../../core/live-turns-model";
@@ -32,7 +32,7 @@ import type { ForwardMode } from "../ForwardDialog";
 import { canFavorite, deleteKind } from "../msg-perms";
 import { DeleteConfirm, SelectBar } from "../SelectBar";
 import { CloseAgents, releasable, releaseAll } from "./CloseAgents";
-import { TopicChain, TopicStateLine } from "./TopicChain";
+import { Line, TopicTrackRows } from "./TopicChain";
 import { setTopicPinOpen, TOPIC_ICON, TOPIC_POINT, TopicPill, topicPeople, topicWhen, useTopicPinOpen, WhoStack } from "./parts";
 
 const ForwardDialog = lazy(() => import("../ForwardDialog"));
@@ -285,15 +285,6 @@ function CloseTopic({ topic: t, channel, agents, onClose, onDone }: { topic: Top
   );
 }
 
-function Line({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <>
-      <dt className="pt-0.5 text-xs text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-sm">{children}</dd>
-    </>
-  );
-}
-
 /** 收起时的议题卡 (#868): 一行现在 (没有写目标), 参与者, 消息数与最近更新, 点整行展开。 */
 function PinnedLine({ topic: t, people }: { topic: Topic; people: ReturnType<typeof topicPeople> }) {
   const line = t.card.now ? `现在: ${t.card.now}` : `目标: ${t.card.goal}`;
@@ -371,12 +362,7 @@ function PinnedCard({ topic: t, edits, people, channel, save }: { topic: Topic; 
       }>
       <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-2" data-topic-pin={t.id}>
         <TagLine topic={t} save={save} />
-        <Line label="状态">
-          <TopicStateLine topic={t} save={save} />
-        </Line>
-        <Line label="证据链">
-          <TopicChain topic={t} />
-        </Line>
+        <TopicTrackRows topic={t} save={save} />
         {text("目标", t.card.goal, "goal", true)}
         {text("现在", t.card.now, "now")}
         {text("来龙去脉", t.card.story, "story")}

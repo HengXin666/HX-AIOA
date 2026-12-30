@@ -3,7 +3,11 @@
 import { ApiError } from "./http.mjs";
 import { TOPIC_DELIVERY_KINDS, TOPIC_STATES } from "./proto.mjs";
 
-export const TRACK_USAGE = `  hxaioa ctx topic <id> [--state doing|wait_owner|wait_external|verify|closed] [--owner <id> [--name 名字] [--lease 分钟] [--parent <id>]] [--heartbeat]
+// 议题卡读写的几行用法 (连同改卡与改卡记录, 原在 ctx.mjs, 挪来省行数)
+export const TRACK_USAGE = `  hxaioa ctx topic <id> [--before seq] [--limit n]   议题卡 + 议题里最近 30 条, 末尾列关联待办
+  hxaioa ctx topic <id> [--set-now 文字|-] [--set-story 文字|-] [--set-goal 文字|-] [--set-tag 分类|-] [--link url] [--close 结论]   改卡, 写 - 清掉该项
+  hxaioa ctx topic <id> --edits | --revert <记录 id>   改卡记录 / 回退一项
+  hxaioa ctx topic <id> [--state doing|wait_owner|wait_external|verify|closed] [--owner <id> [--name 名字] [--lease 分钟] [--parent <id>]] [--heartbeat]
       [--accept "<一条验收>"] [--deliver pr|commit|deploy|test <url 或编号> [--note 状态]] [--source <群>:<seq>]   结构化字段 (#2423)`;
 const MINUTE = 60_000;
 const URL_RE = /^https?:\/\//;
