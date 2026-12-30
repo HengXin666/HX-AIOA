@@ -126,3 +126,19 @@ test("群流议题卡的快照带服务端算的参与者, 不含系统 \"议题
   assert.ok(snap.people?.length, "卡里有参与者");
   assert.ok(!snap.people!.some((p) => p.id.startsWith("system:")), "不含系统来源");
 });
+
+test("第 9 版的对话 (#2403): 升到第 10 版只补一次新版 Hark 指南, 不重注第 2 到 9 版; 已是最新的不补", async () => {
+  const { t, sent, g } = await world();
+  t.ctx.store.update({ ...t.ctx.store.grant(g.id)!, target: TARGET, inits: ["p1"], told: { p1: { v: 9 } } });
+  for (const n of [1, 2]) {
+    await t.post("@助手 问个事", { mentions: [ctxMention(g.id)] });
+    await tick();
+    assert.equal(sent.length, n);
+  }
+  const first = sent[0]!.text;
+  assert.match(first, new RegExp(`从第 9 版更新到第 ${AGENT_INIT_VERSION} 版`));
+  assert.match(first, /与 Hark 交流 \(第 3 版, 第 10 版改写\)[\s\S]*背景: 在做什么/, "只补改写后的 Hark 指南");
+  assert.doesNotMatch(first, /第 [2-9] 版\)|hxaioa ctx kb/, "不重注第 2 到 9 版与知识库");
+  assert.ok(!sent[1]!.text.includes(INIT_GAP), "同一对话只补一次 (#2350)");
+  assert.equal(t.ctx.store.grant(g.id)!.told?.p1?.v, AGENT_INIT_VERSION);
+});

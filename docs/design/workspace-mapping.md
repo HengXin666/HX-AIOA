@@ -97,7 +97,7 @@ hxoa 侧删令牌失败 (hxoad 离线) 时外接令牌照删, 把 `tok` 记进�
 | `gateway` (经云 Agent 插件的网关) | `POST /cloud-agent/gateways/{id}/agents/{agentId}/messages` 发初始化提示, 记下回来的 `accountId` `projectId` | 一律 `POST .../accounts/{accountId}/projects/{projectId}/messages`, 同一对话 | 新对话发初始化提示, 绑定新 `projectId`; 旧对话留在网关上, 不删不归档, 主人可切回去看或排查 |
 | `manual` (Hark 等只在自己对话里干活的) | 接入窗口给初始化提示, 主人自己发到 Hark 对话 | 给一行 "在原对话里发这句", 卡片注明会话已初始化 | 给 "新开一个对话, 发这段初始化提示"; 旧对话留在 Hark 那边, 不再引用 |
 
-下一次派活前补什么由纯函数 `sessionStep(session, 当前版本)` 定: 没发过或刚重置 → `init`; 版本落后 → `delta`; 否则 `reuse`。重置由 `resetSession` 算: `gen + 1`, `resetAt = now`, `initVersion` 归零, 清掉 `initAt` 与 `projectId`, 只返回新会话。当前版本是协议常量 `AGENT_INIT_VERSION`。
+下一次派活前补什么由纯函数 `sessionStep(session, 当前版本)` 定: 没发过或刚重置 → `init`; 版本落后 → `delta`; 否则 `reuse`。重置由 `resetSession` 算: `gen + 1`, `resetAt = now`, `initVersion` 归零, 清掉 `initAt` 与 `projectId`, 只返回新会话。当前版本是协议常量 `AGENT_INIT_VERSION`。增量只带会话版本之后变了的几条 (#2403, `deltaText`, 与经网关送活共用), 没有要补的 (如 Hark 类的第 9 版会话) 不发, 版本照记。
 
 落地 (P12): 三个切点, 定义在 `server/src/ctx/grant-points.ts`, `core:` 都回 409:
 - `agent.session.dispatch` (P11 调 `dispatchSession`): hxoa 插件接有 `AgentLink` 的令牌。没有会话开第 1 轮 (网关接入的要给 `target {gateway, agentId}`), 选了重置开新一轮; 新一轮先落库再发, 旧行不动。补的初始化或增量与活拼成一条发出 (分两条发, 第二条会排在第一条的回复之后)。同一把令牌的派活与重置排队, 并发不会发两遍初始化; 发失败不记已初始化。
