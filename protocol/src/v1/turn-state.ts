@@ -1,5 +1,6 @@
 // 桥接回合状态机 (#2350): turnStateOf 是唯一判据, 两端状态条, ctx 渲染, 回执, ctx bridges 与调度都只调它; 两端共读样例 protocol/fixtures/turn-state/cases.json
 import type { CtxBridgeRow } from "./ctx";
+import type { CloudAgentProject, CloudAgentWorkspace } from "./plugin-cloud-agent";
 
 export type TurnState = "queued" | "delivered" | "working" | "replying" | "done" | "blocked" | "stale" | "offline" | "failed";
 export const TURN_STATES: readonly TurnState[] = ["queued", "delivered", "working", "replying", "done", "blocked", "stale", "offline", "failed"];
@@ -55,9 +56,10 @@ export function turnStateOf(row: TurnRow, facts: TurnFacts, now: number): TurnVi
 
 export const turnBusy = (s: TurnState): boolean => TURN_BUSY.has(s);
 
-// 问网关会话忙闲 (#2403): working, idle, unknown 三态, 加上 none (网关明确不报状态)
-// unknown 是问不清: 请求出错, 超时, 缺会话 scope; 或网关给别的会话报了状态, 列表里却瞬时缺这一项或这一项没给状态
-// none 是问到了但这个网关不报忙闲 (Loai: /projects 整表没有 status 字段, 或会话是 loai_* 一类不进列表的别名): 回到 #2407 之前按安静落定, 不等兜底
+// 问网关会话忙闲 (#2403): working, idle, unknown 三态, 加上 none (网关不报这一会话的状态)
+// unknown 是问不清: 请求出错, 超时, 缺会话 scope; 或报状态的网关 (Hark) 给别的会话报了状态, 列表里却瞬时缺这一项或这一项没给状态
+// none 是问到了但不知道这一会话忙闲, 也不会再知道: 整表没有 status, 会话是 loai_* 一类不进列表的别名, 或 Loai 网关的会话在列表里但没带 status
+// Loai 按会话报 (BotArk v1.13.30, botark#114): 本进程在途发送 working, 收齐回复 idle, 发送失败或不是本进程发起的 (如 VPS 重启前的老会话) 不带 status; 混合列表里别的会话有 status 不说明这一项是瞬时缺
 export type GatewayRun = "working" | "idle" | "unknown" | "none";
 // unknown 一直问不清时的兜底 (#2403): 与掉线同一时限, 过了它卡上本来也会显示掉线, 这时才按安静落定
 export const TURN_UNSURE_CAP_MS = TURN_OFFLINE_MS;
@@ -65,15 +67,50 @@ export const TURN_UNSURE_CAP_MS = TURN_OFFLINE_MS;
 export const TURN_UNSURE_LABEL = "确认中";
 // 不进会话列表的会话别名前缀 (Loai 网关的 loai_* 会话): 列表里本来就没有它, 不算瞬时缺项
 const ALIAS_PREFIXES = ["loai_"] as const;
+// Loai 网关账号的平台 (BotArk platformId, platformOf 已转小写): 按会话报状态, 缺 status 是不知道而不是瞬时缺
+export const LOAI_PLATFORM = "meta-mmai";
+export const isLoaiPlatform = (p: string | undefined): boolean => p === LOAI_PLATFORM;
+// 列表一项: aliasOf 是 loai_new_* 别名那一行指向的真实会话 (BotArk v1.13.30, 还没建出时没有)
+export type GatewayRunRow = { id: string; status?: string; aliasOf?: string };
 
-/** 网关会话列表里这一会话的忙闲; list 为 null 是没问到。上游以后给了 status, 自动走 working / idle。 */
-export function gatewayRunOf(list: readonly { id: string; status?: string }[] | null, projectId: string | undefined): GatewayRun {
+/**
+ * 网关会话列表里这一会话的忙闲; list 为 null 是没问到。上游以后给了 status, 自动走 working / idle。
+ * loai: 调用方知道这一会话在 Loai 网关上 (账号平台是 LOAI_PLATFORM); loai_* 会话不用给也认得。
+ * 别名经 aliasOf 映射: 问别名时别名行没带状态就看真实会话, 问真实会话时它没带状态就看指向它的别名行。
+ */
+export function gatewayRunOf(list: readonly GatewayRunRow[] | null, projectId: string | undefined, loai = false): GatewayRun {
   if (!list || !projectId) return "unknown";
-  const p = list.find((x) => x.id === projectId);
+  const alias = ALIAS_PREFIXES.some((x) => projectId.startsWith(x));
+  const row = list.find((x) => x.id === projectId);
+  const p = row?.status ? row : (row?.aliasOf && list.find((x) => x.id === row.aliasOf && !!x.status)) || list.find((x) => x.aliasOf === projectId && !!x.status) || row;
   if (p?.status) return p.status === "working" ? "working" : "idle";
-  // 网关报状态 (有任一会话带 status) 时缺这一项或缺 key 是瞬时问不清; 整表都不报, 或是不进列表的别名, 是不报状态的网关
-  if (!p && ALIAS_PREFIXES.some((x) => projectId.startsWith(x))) return "none";
+  // 不进列表的别名; Loai 网关的会话在列表里但没状态 (本进程没在发, 或发送失败): 不报状态, 不等兜底
+  if (!p && alias) return "none";
+  if (p && (loai || alias)) return "none";
+  // 报状态的网关 (有任一会话带 status) 缺这一项或缺 key 是瞬时问不清; 整表都不报是不报状态的网关
   return list.some((x) => !!x.status) ? "unknown" : "none";
+}
+
+// 账号平台 (网关|账号 -> 平台, #2403): 账号的平台不变, 进程内记住; 只在混合列表问不清时查一次 /workspace
+const platforms = new Map<string, string>();
+// 问网关要的两样: 会话列表, 工作区 (账号平台); 服务端 CloudAgentService 与测试替身同形
+export type GatewayRunSrc = { projects?: (gateway: string, accountId: string) => Promise<CloudAgentProject[]>; workspace?: (gateway: string) => Promise<Pick<CloudAgentWorkspace, "accounts">> };
+/**
+ * 网关说这一会话忙闲 (#2403, 盯梢与催促核实共用): 先按 /projects 判; 问不清 (unknown) 时看账号平台,
+ * Loai 网关按会话报状态 (BotArk v1.13.30), 会话在列表里没 status 是 none, 不当成报状态网关的瞬时缺项。list 一并返回给记探活的调用方。
+ */
+export async function gatewayRunAt(svc: GatewayRunSrc, gateway: string, accountId?: string, projectId?: string): Promise<{ list: CloudAgentProject[] | null; run: GatewayRun }> {
+  if (!svc.projects || !accountId || !projectId) return { list: null, run: "unknown" };
+  const list = await svc.projects(gateway, accountId).catch(() => null);
+  const run = gatewayRunOf(list, projectId);
+  if (run !== "unknown" || !list || !svc.workspace) return { list, run };
+  const k = `${gateway}|${accountId}`;
+  let p = platforms.get(k);
+  if (p === undefined) {
+    const acc = await svc.workspace(gateway).then((ws) => ws.accounts.find((a) => a.id === accountId), () => undefined);
+    if (acc) platforms.set(k, (p = acc.platform ?? ""));
+  }
+  return { list, run: isLoaiPlatform(p) ? gatewayRunOf(list, projectId, true) : run };
 }
 
 /** 折成一次核实的结论: 问不到算没问到 (疑似掉线), 问到但不知忙闲 (unknown, none) 只记问到 (不说停了, 回合由盯梢落定)。 */

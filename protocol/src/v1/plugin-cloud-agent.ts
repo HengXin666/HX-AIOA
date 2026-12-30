@@ -174,7 +174,8 @@ export type CloudAgent = {
 };
 
 // status 是云端给的实时状态 (working 工作中 / unread 有未读 ...), 没有就是空闲
-export type CloudAgentProject = { id: string; kind: string; title: string; favorite?: boolean; activityAt?: number; status?: string };
+// aliasOf (#2403, BotArk v1.13.30): Loai loai_new_* 别名那一行指向的真实会话
+export type CloudAgentProject = { id: string; kind: string; title: string; favorite?: boolean; activityAt?: number; status?: string; aliasOf?: string };
 
 export type CloudAgentWorkspace = {
   groups: CloudAgentGroup[];
