@@ -302,6 +302,7 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/NeedMe.kt": "need_me.collect",
     "protocol/src/v1/aop-points-converge.ts": "写死: 概念收敛五个切点 (topic.child.write / topic.gate.set / need_me.collect / turn.attach / migrate.domain) 的登记表, 纯数据 (#2426)",
     "protocol/src/v1/converge.ts": "migrate.domain",
     "protocol/src/v1/need-me.ts": "need_me.collect",

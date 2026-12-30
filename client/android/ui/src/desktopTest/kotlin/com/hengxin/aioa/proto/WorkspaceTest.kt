@@ -101,7 +101,7 @@ class WorkspaceTest {
         assertFalse(Workspace.adapterOf(MappedAgent("t", "Hark", "idle", product = "codex")).manual)
         assertEquals("在做" to false, Workspace.chip(a), "会话已初始化不另出标签")
         assertEquals("待补说明" to true, Workspace.chip(a.copy(state = "waiting", session = "stale")), "等待 + 待补说明只出一个")
-        assertEquals("工作区 0a1b2c3d", Workspace.fallbackName("0a1b2c3d4e5f"))
+        assertEquals("代码位置 0a1b2c3d", Workspace.fallbackName("0a1b2c3d4e5f"))
         assertEquals("本群覆盖", Workspace.inherit(MappingLevel.ROOM, "产品组"))
         assertEquals("继承自项目 HX-AIOA", Workspace.inherit(MappingLevel.PROJECT, "HX-AIOA"))
         assertEquals("继承自域", Workspace.inherit(MappingLevel.DOMAIN, null))
@@ -138,13 +138,13 @@ class WorkspaceTest {
     fun 一层多个工作区() {
         val m = WorkspaceDecode.mapping(JSONObject("""{"id":"m4","scope":{"kind":"project","id":"j:a"},"conn":"c1","ws":"w1","owner":"u_hx","created":1,"binds":[{"conn":"c1","ws":"w1","note":"主仓","name":"HX-AIOA","host":"本机","path":"/x"},{"conn":"c2","ws":"w2","name":"HX-Home"}]}"""))!!
         assertEquals(listOf(WsBind("c1", "w1", "主仓", "HX-AIOA", "本机", "/x"), WsBind("c2", "w2", name = "HX-Home")), m.binds)
-        assertEquals("2 个工作区", Workspace.bindsLabel(m))
+        assertEquals("2 个代码位置", Workspace.bindsLabel(m))
         assertEquals("HX-AIOA · 本机", Workspace.bindTitle(m.binds[0]))
         val old = WorkspaceDecode.mapping(JSONObject("""{"id":"m5","scope":{"kind":"project","id":"j:a"},"conn":"c1","ws":"w1","owner":"u_hx","created":1}"""))!!
         assertEquals(listOf(WsBind("c1", "w1")), old.binds, "旧服务端只有 conn / ws 时当一个绑定")
         assertNull(Workspace.bindsLabel(old))
         val place = { l: MappingLevel -> if (l == MappingLevel.PROJECT) "HX-AIOA" else null }
-        assertEquals("已映射 2 个工作区", Workspace.entryValue(MappingRead(m, m, MappingLevel.PROJECT), null, place), "设置行: 多个写个数")
+        assertEquals("已映射 2 个代码位置", Workspace.entryValue(MappingRead(m, m, MappingLevel.PROJECT), null, place), "设置行: 多个写个数")
         assertEquals("HX-AIOA", Workspace.entryValue(m.copy(binds = m.binds.take(1)).let { MappingRead(it, it, MappingLevel.PROJECT) }, null, place), "一个写名字")
         assertEquals("继承自项目 HX-AIOA · 2 个", Workspace.entryValue(MappingRead(null, m, MappingLevel.PROJECT), null, place))
         assertEquals("删除项目映射", Workspace.drop(MappingLevel.PROJECT))
