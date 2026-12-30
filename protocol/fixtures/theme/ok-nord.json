@@ -1,0 +1,63 @@
+{
+  "hxTheme": 1,
+  "id": "nord",
+  "name": "Nord",
+  "author": "HengXin666",
+  "description": "北极冷色, 深浅成对。",
+  "previews": {
+    "dark": "assets/nord-dark.webp",
+    "light": "assets/nord-light.webp"
+  },
+  "material": "flat",
+  "fonts": {
+    "ui": "inter",
+    "code": "mono"
+  },
+  "tokens": {
+    "radiusCard": 12
+  },
+  "dark": {
+    "seeds": {
+      "canvas": "#242933",
+      "sidebar": "#272C36",
+      "sheet": "#2E3440",
+      "card": "#3B4252",
+      "border": "#ECEFF41F",
+      "text": "#ECEFF4",
+      "textMuted": "#AEB6C4",
+      "accent": "#88C0D0",
+      "accentText": "#2E3440",
+      "link": "#81A1C1",
+      "success": "#A3BE8C",
+      "warning": "#EBCB8B",
+      "danger": "#BF616A",
+      "codeBg": "#2B303B"
+    },
+    "overrides": {
+      "selected": "#3B4252"
+    },
+    "syntax": {
+      "keyword": "#81A1C1",
+      "string": "#A3BE8C"
+    },
+    "wallpaper": null
+  },
+  "light": {
+    "seeds": {
+      "canvas": "#E5E9F0",
+      "sidebar": "#E5E9F0",
+      "sheet": "#ECEFF4",
+      "card": "#FFFFFF",
+      "border": "#2E34401F",
+      "text": "#2E3440",
+      "textMuted": "#4C566A",
+      "accent": "#4F729E",
+      "accentText": "#FFFFFF",
+      "link": "#4F729E",
+      "success": "#4C7A3C",
+      "warning": "#8A6200",
+      "danger": "#A8434D",
+      "codeBg": "#E5E9F0"
+    }
+  }
+}
