@@ -11,6 +11,8 @@ const TOP_HOUR = 3;
 const TOP_DAY = 5;
 // 续命 (#23241): 入口之间实例没回收的空档按空档前的入口记, 前 10 个
 const TOP_KEEP = 10;
+// 叠着醒的组合 7 批最多 127 种, 实际一小时十几种; 给全以便按任一组算移出能省多少
+const TOP_SETS = 40;
 const hourOf = (ms: number) => Math.floor(ms / HOUR_MS) * HOUR_MS;
 const isAlarm = (k: string) => /^(\[[^\]]*\] )?alarm\b/.test(k);
 const round = (n: number, d = 1) => Math.round(n * 10 ** d) / 10 ** d;
@@ -58,6 +60,7 @@ export function durationOf({ billed, hours, hourly, startHour, settledAt, at, da
   const dayHold = new Map<string, { ms: number; c: number }>();
   const daySolo = new Map<string, { ms: number; c: number }>();
   const dayBatch = new Map<string, { ms: number; c: number }>();
+  const daySets = new Map<string, { ms: number; c: number }>();
   const out: CfDurHour[] = [];
   for (const t of [...new Set([...bill.keys(), ...meter.keys()])].sort((a, b) => a - b)) {
     const m = meter.get(t);
@@ -76,6 +79,8 @@ export function durationOf({ billed, hours, hourly, startHour, settledAt, at, da
     for (const [k, x] of solo) daySolo.set(k, { ms: (daySolo.get(k)?.ms ?? 0) + x.ms, c: 0 });
     const batch = new Map(Object.entries(m?.batch ?? {}).map(([k, ms]) => [k, { ms, c: 0 }]));
     for (const [k, x] of batch) dayBatch.set(k, { ms: (dayBatch.get(k)?.ms ?? 0) + x.ms, c: 0 });
+    const sets = new Map(Object.entries(m?.batchSets ?? {}).map(([k, ms]) => [k, { ms, c: 0 }]));
+    for (const [k, x] of sets) daySets.set(k, { ms: (daySets.get(k)?.ms ?? 0) + x.ms, c: 0 });
     const keepSec = (m?.keepMs ?? 0) / 1000;
     const billedGbs = bill.get(t) ?? 0;
     const activeSec = (m?.actMs ?? 0) / 1000;
@@ -93,7 +98,7 @@ export function durationOf({ billed, hours, hourly, startHour, settledAt, at, da
       wakes: m?.wakes ?? 0,
       ...(cold ? { idlePerCold: round(idleSec / cold) } : {}),
       ...(m?.keepMs !== undefined ? { keepSec: round(keepSec), keepTop: topOf(keep, TOP_HOUR), ...(hold.size ? { holdTop: topOf(hold, TOP_KEEP) } : {}), ...(cold ? { tailPerCold: round((idleSec - keepSec) / cold) } : {}) } : {}),
-      ...(m?.chainMs !== undefined ? { chainSec: round(m.chainMs / 1000), ...(m.gaps ? { gaps: m.gaps } : {}), saveTop: topOf(solo, TOP_KEEP), ...(batch.size ? { batchTop: topOf(batch, TOP_KEEP) } : {}) } : {}),
+      ...(m?.chainMs !== undefined ? { chainSec: round(m.chainMs / 1000), ...(m.gaps ? { gaps: m.gaps } : {}), saveTop: topOf(solo, TOP_KEEP), ...(batch.size ? { batchTop: topOf(batch, TOP_KEEP) } : {}), ...(sets.size ? { batchSetTop: topOf(sets, TOP_SETS) } : {}) } : {}),
       ...(m?.restMs !== undefined ? { clsSec: secOf(m.soloCls ?? {}), restSec: round(m.restMs / 1000) } : {}),
       alarmW: m?.alarmW ?? 0,
       alarmFires: Object.entries(m?.entries ?? {}).filter(([k]) => isAlarm(k)).reduce((n, [, v]) => n + v, 0),
@@ -122,7 +127,7 @@ export function durationOf({ billed, hours, hourly, startHour, settledAt, at, da
     top: topOf(day, TOP_DAY),
     ...(dayKeep.size ? { keepSec: round(sum((h) => h.keepSec ?? 0)), keepTop: topOf(dayKeep, TOP_KEEP) } : {}),
     ...(dayHold.size ? { holdTop: topOf(dayHold, TOP_KEEP) } : {}),
-    ...(daySolo.size ? { chainSec: round(sum((h) => h.chainSec ?? 0)), saveTop: topOf(daySolo, TOP_KEEP), ...(dayBatch.size ? { batchTop: topOf(dayBatch, TOP_KEEP) } : {}) } : {}),
+    ...(daySolo.size ? { chainSec: round(sum((h) => h.chainSec ?? 0)), saveTop: topOf(daySolo, TOP_KEEP), ...(dayBatch.size ? { batchTop: topOf(dayBatch, TOP_KEEP) } : {}), ...(daySets.size ? { batchSetTop: topOf(daySets, TOP_SETS) } : {}) } : {}),
     ...(done.some((h) => h.restSec !== undefined) ? { clsSec: secOf(done.reduce<Record<string, number>>((o, h) => { for (const [k, v] of Object.entries(h.clsSec ?? {})) o[k] = (o[k] ?? 0) + v * 1000; return o; }, {})), restSec: round(sum((h) => h.restSec ?? 0)) } : {}),
     alarm: { w: sum((h) => h.alarmW), fires: sum((h) => h.alarmFires), blindW: sum((h) => h.blindW) },
   };
