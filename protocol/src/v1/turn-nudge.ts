@@ -1,5 +1,5 @@
 // 在忙时拦下 Agent 催促 (#2350 P4): 切点 agent.bridge.admit 与 agent.mention.nudge 的 core 与它们写给人和 Agent 的事实行, 两端与服务端共读
-import { TURN_LABEL, turnBusy, type TurnView } from "./turn-state";
+import { TURN_LABEL, turnBusy, type TurnState, type TurnView } from "./turn-state";
 
 // 拦下的 @ 插进回合卡时间线的标记, 落定时按它找回期间拦下的话
 export const NUDGE_MARK = "催促, 未转发";
@@ -11,6 +11,8 @@ const NUDGE_MAX = 400;
 const SECOND_MS = 1000;
 const MINUTE_S = 60;
 const HOUR_S = 3600;
+// 拦下重复派单 (#2403): 在忙之外, 问不清网关忙闲 (疑似掉线) 也拦, 落定后合成一条, 不靠 Agent 猜它闲没闲
+const turnHold = (s: TurnState): boolean => turnBusy(s) || s === "stale";
 const RE_MENTION = /@\S+/g;
 const RE_FILLER = /[\s\p{P}\p{S}]+/gu;
 const RE_ESCAPE = /[.*+?^${}()|[\]\\]/g;
@@ -47,10 +49,10 @@ const clip = (s: string): string => {
 /** 落定后合成的一条: "期间收到 N 条:" 下每条一行 "- 谁: 说了什么" (去掉 @), 只写事实。 */
 export const nudgeDigest = (items: readonly Pick<NudgeItem, "name" | "text">[]): string => [`期间收到 ${items.length} 条:`, ...items.map((x) => `- ${x.name}: ${clip(x.text)}`)].join("\n");
 
-/** 切点 agent.bridge.admit 的 core: Agent 发的 @ 遇它在本群的回合在忙 (排队中, 收到, 工作中, 回复中) 就拦下并回状态行; 否则同群在跑放行 (人的话追加进在跑回合, #723), 坑满或前面有别的群排队就排队, 否则放行。 */
+/** 切点 agent.bridge.admit 的 core: Agent 发的 @ 遇它在本群的回合在忙 (排队中, 收到, 工作中, 回复中) 或疑似掉线 (#2403) 就拦下并回状态行; 否则同群在跑放行 (人的话追加进在跑回合, #723), 坑满或前面有别的群排队就排队, 否则放行。 */
 export function bridgeAdmitCore(y: BridgeAdmitIn): BridgeAdmitOut {
   const n = y.nudge;
-  if (n && turnBusy(n.turn.state)) return { admit: false, held: nudgeHeldLine(n.name, n.turn, n.now, n.from.receipt) };
+  if (n && turnHold(n.turn.state)) return { admit: false, held: nudgeHeldLine(n.name, n.turn, n.now, n.from.receipt) };
   return { admit: y.busy.includes(y.channel) || (y.busy.length < y.slots && (!y.queue.length || y.queue[0] === y.channel)) };
 }
 

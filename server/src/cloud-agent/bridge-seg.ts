@@ -36,8 +36,9 @@ const fact = (core: Core, w: Pick<BridgeWatch, "gateway" | "mid">, f: Parameters
   if (b) store!.bm.fact(b, f);
 };
 
-/** 取到了会话: 记心跳 (上游在跑时) 与这次问到了 (清掉疑似掉线)。 */
-export const watchHeard = (core: Core, w: Pick<BridgeWatch, "gateway" | "mid">, running: boolean, now: number): void => fact(core, w, { probe: { at: now, ok: true, running }, ...(running ? { beat: now } : {}) });
+/** 取到了会话: 记心跳 (上游在跑时) 与这次问到了 (清掉疑似掉线); running 不知道 (没有进行中的块, 网关忙闲没问或问不清, #2403) 时不写, 免得把过渡消息后的回合读成已完成。 */
+export const watchHeard = (core: Core, w: Pick<BridgeWatch, "gateway" | "mid">, running: boolean | undefined, now: number): void =>
+  fact(core, w, { probe: { at: now, ok: true, ...(running === undefined ? {} : { running }) }, ...(running ? { beat: now } : {}) });
 
 /**
  * 取不到: "done" 是网关已报 final 只差取最后几条, 照旧落定 (卡上已有的就是全部能拿到的); "end" 是过了回合时限要写出错;

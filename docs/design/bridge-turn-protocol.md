@@ -19,6 +19,8 @@ TurnView  = { state: TurnState; beat; start; seg?; reason?; verify?: true }
 
 - 心跳只认服务端看到的事实: 网关说会话在跑 (`row.done`), 盯梢或 hxoad 取到在跑与新段到达 (`facts.beat`), 问网关说还在跑 (`probe.running`)。Agent 文字写 "正在做" 不算
 - 不加定时心跳。心跳超过 `TURN_VERIFY_MS` (2 分钟) 时结果带 `verify`, 要据状态做决定的调用方问一次网关, 结论管 `TURN_PROBE_TTL_MS` (60 秒); 问不到是疑似掉线
+- 问网关会话忙闲是三态 (#2403, `gatewayRunOf`): working, idle, unknown。请求出错, 超时, 缺 `accountId` / `projectId` 都是问不到 (`probe.ok=false`); 问到了但列表里缺这一会话或没给状态是 unknown, 只记问到, 不写 `running=false`; 只有明确给了非 working 的状态才算已不在跑
+- 盯梢 (`bridge-watch.ts`) 取到会话时没有进行中的块不等于停了 (过渡纯文本, 等测试): 不写 `running=false`; 安静满 `CTX_BRIDGE_IDLE_MS` (2 分钟, 从最近一条接上的回复起算) 问一次网关, 只有 idle 落定, working 按 5 分钟兜底等 final, unknown 退避 1, 2, 5 分钟重查, 安静满 `TURN_UNSURE_CAP_MS` (= 31 分钟) 才兜底落定
 - `TURN_OFFLINE_MS` (31 分钟) 没有心跳是掉线; `CTX_BRIDGE_TIMEOUT_MS` 就是它
 - 已完成只看上游回合结束; 等人只认 Agent 明确声明 (ctx ask, 需要我卡)
 
@@ -39,7 +41,7 @@ TurnView  = { state: TurnState; beat; start; seg?; reason?; verify?: true }
 
 心跳 = max(转发时间, `row.done`, `facts.beat`, 问到在跑的时间)。5 到 10 里心跳超过 2 分钟又没有新鲜核实时带 `verify`。
 
-在忙 (`TURN_BUSY`, 别的 Agent 再 @ 时拦下): 排队中, 收到, 工作中, 回复中。回合开着 (`TURN_OPEN`): 收到, 工作中, 回复中, 等人, 疑似掉线。
+在忙 (`TURN_BUSY`): 排队中, 收到, 工作中, 回复中; 别的 Agent 再 @ 时拦下的是在忙加疑似掉线 (#2403, 问不清忙闲不重复派单)。回合开着 (`TURN_OPEN`): 收到, 工作中, 回复中, 等人, 疑似掉线。
 
 ## 状态条
 
@@ -49,7 +51,7 @@ TurnView  = { state: TurnState; beat; start; seg?; reason?; verify?: true }
 
 - 实现: `protocol/src/v1/turn-nudge.ts` (切点 core 与事实行), `server/src/ctx/nudge.ts` (取状态, 拦下, 放行), 测试 `server/test/turn-nudge-2350.test.ts`
 - 只看令牌来源 (Agent, 巡检) 发的新 @: 它在本群开着的最新一回合按 `turnStateOf` 判, 心跳旧了 (`verify`) 先问一次网关 (`TURN_PROBE_TTL_MS` 内复用)。人发的 @, 排过队重走的, 完成门退回的, 都不走这条
-- `agent.bridge.admit` 入参多 `nudge` (发 @ 的 Agent, 回合状态, 被 @ 的名字), core `bridgeAdmitCore` 在 `TURN_BUSY` 时给 `held`: 不转发, 不登记转发, 不占坑; 拦下的话以 `insert` 插进那一回合卡时间线 (正文 `催促, 未转发: 原话`, 落库), 再以调度提醒身份静音 @ 发 @ 的 Agent 一行事实 (`nudgeHeldLine`, 它是这一回合回执收件人时才写 "回合落定时回执会 @ 你"); 投递状态写 `NUDGE_HELD_REASON`
-- 疑似掉线, 掉线, 出错, 已完成, 等人时照常转发 (与 #723 同群追加一致)
+- `agent.bridge.admit` 入参多 `nudge` (发 @ 的 Agent, 回合状态, 被 @ 的名字), core `bridgeAdmitCore` 在 `TURN_BUSY` 或疑似掉线时给 `held`: 不转发, 不登记转发, 不占坑; 拦下的话以 `insert` 插进那一回合卡时间线 (正文 `催促, 未转发: 原话`, 落库), 再以调度提醒身份静音 @ 发 @ 的 Agent 一行事实 (`nudgeHeldLine`, 它是这一回合回执收件人时才写 "回合落定时回执会 @ 你"); 投递状态写 `NUDGE_HELD_REASON`
+- 掉线, 出错, 已完成, 等人时照常转发 (与 #723 同群追加一致); 疑似掉线 (问不清) #2403 起也拦下, 回合落定 (最迟 31 分钟兜底) 后合成一条转过去
 - 回合落定 (`turnSettled` 最后) 读那一回合卡上标了催促的几条, 经切点 `agent.mention.nudge` (core `nudgeCore`: 去掉 @, 常见催促词 `NUDGE_WORDS` 与标点后为空算纯催) 留下有新内容的合成一条 (`期间收到 N 条:` 每条 `- 谁: 原话`), 以留下的最后一条的 seq 转给它, 开新一回合; 纯催丢弃。留下的有了转发记录就算放过, 重复落定不再放
 - 拦下的那几条不算并进回合 (`insOf` 跳过), 新回合不会接回已落定的旧卡

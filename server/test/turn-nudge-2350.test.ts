@@ -6,7 +6,7 @@ import { CtxService } from "../src/ctx/service";
 import { eventText } from "../src/event-text";
 import { OWNER_UID, chatCore } from "./chat-core";
 
-// #2350 P4: 桥接 Agent 在忙时别的 Agent 再 @ 催它, 服务端拦下不转发, 插进回合卡并当场回状态行; 落定后有新内容的合成一条转过去; 人 @ 与疑似掉线照常转发
+// #2350 P4: 桥接 Agent 在忙时别的 Agent 再 @ 催它, 服务端拦下不转发, 插进回合卡并当场回状态行; 落定后有新内容的合成一条转过去; 人 @ 与掉线照常转发; 疑似掉线 (问不清忙闲) 也拦 (#2403)
 const WS = "w:team";
 const G1 = "1001";
 const ISSUER = "u_in";
@@ -22,8 +22,11 @@ function setup(nudge: Nudge[] = []) {
   const host = { acceptWebSocket() {}, getWebSockets: () => [] };
   const ctx = new CtxService(t.sql, host as never, () => t.core);
   const sent: string[] = [];
+  // 网关会话列表 (#2403 按需核实); 不给时没有网关插件, 问不到
+  const gw: { projects?: () => Promise<unknown[]> } = {};
+  const hub = { of: () => ({ projects: () => gw.projects!() }) };
   const gateway = { plugin: "test", run: async (x: { text: string }) => (sent.push(x.text), { accountId: "acc", projectId: "p1", messageId: `m${sent.length}` }) };
-  Object.assign(t.core, { ctx, config: { settings: async () => ({}) }, presence: { sent() {}, polled() {}, typed() {}, touch() {} }, l2a: { aspects: (p: string) => (p === "agent.session.send" ? [gateway] : p === "agent.mention.nudge" ? nudge : []) } });
+  Object.assign(t.core, { ctx, config: { settings: async () => ({}) }, presence: { sent() {}, polled() {}, typed() {}, touch() {} }, l2a: { on: () => !!gw.projects, get: () => hub, aspects: (p: string) => (p === "agent.session.send" ? [gateway] : p === "agent.mention.nudge" ? nudge : []) } });
   t.core.pipeline.onSaved = (ev) => ctx.onSaved(ev);
   t.projects.ensureWorkspace({ id: WS, name: "团队", createProject: "anyone", builtin: false, ord: 1 });
   t.projects.joinWorkspace(WS, ISSUER, "member");
@@ -48,7 +51,7 @@ function setup(nudge: Nudge[] = []) {
   const lines = async (head: number): Promise<Envelope[]> => (await t.core.store.since(head, 100)).filter((e) => e.source?.id === IDLE_SOURCE.id);
   const card = (gid: string, seq: number) => t.core.store.byDedupe(`${ctxMention(gid)}|bridge:${seq}`);
   const age = (gid: string, seq: number, ms: number) => ctx.store.bridge({ ...ctx.store.bridgeOf(gid, seq)!, at: Date.now() - ms });
-  return { ...t, ctx, issue, say, lines, card, sent, age };
+  return { ...t, ctx, issue, say, lines, card, sent, age, gw };
 }
 
 test("回复中 PM @Hark 催: Hark 对话没收到, PM 当场收到状态行, 回合卡标催促未转发, 投递状态写拦下; 落定后纯催丢弃, PM 收到回执", async () => {
@@ -113,14 +116,16 @@ test("人发的 @ 不拦, 照旧追加进在跑回合; Hark 闲着时 Agent @ �
   assert.equal((await t.lines(head)).length, 0);
 });
 
-test("疑似掉线与掉线照常转发: 心跳超过 2 分钟问不到网关算疑似掉线, 31 分钟没心跳算掉线", async () => {
+test("疑似掉线拦下合并 (#2403 问不清忙闲不重复派单), 掉线照常转发: 心跳超过 2 分钟问不到网关算疑似掉线, 31 分钟没心跳算掉线", async () => {
   const t = setup();
   const hark = await t.issue("Hark", TARGET);
   const pm = await t.issue("PM");
   const one = await t.say([hark], "@Hark 一", pm);
   t.age(hark, one, 3 * MINUTE_MS);
+  const head = await t.core.store.head();
   await t.say([hark], "@Hark 快做", pm);
-  assert.equal(t.sent.length, 2, "等回调 3 分钟没心跳, 网关问不到: 疑似掉线照转");
+  assert.equal(t.sent.length, 1, "等回调 3 分钟没心跳, 网关问不到: 疑似掉线也拦下, 不重复转");
+  assert.match(eventText((await t.lines(head))[0]!), /^Hark 疑似掉线, /);
   const t2 = setup();
   const h2 = await t2.issue("Hark", TARGET);
   const p2 = await t2.issue("PM");
@@ -156,5 +161,28 @@ test("协议: 纯催判定, 状态行, admit core", () => {
   const base = { channel: "r", busy: [], queue: [], slots: 3 };
   const nudge = { from: { id: "ctx:b", name: "B", receipt: false }, name: "A", now: 1 };
   assert.equal(bridgeAdmitCore({ ...base, nudge: { ...nudge, turn: { ...v, state: "queued" } } }).held !== undefined, true, "排队中也算在忙");
-  for (const state of ["stale", "offline", "failed", "done", "blocked"] as const) assert.deepEqual(bridgeAdmitCore({ ...base, nudge: { ...nudge, turn: { ...v, state } } }), { admit: true }, state);
+  assert.equal(bridgeAdmitCore({ ...base, nudge: { ...nudge, turn: { ...v, state: "stale" } } }).held !== undefined, true, "疑似掉线 (问不清) 也拦 (#2403)");
+  for (const state of ["offline", "failed", "done", "blocked"] as const) assert.deepEqual(bridgeAdmitCore({ ...base, nudge: { ...nudge, turn: { ...v, state } } }), { admit: true }, state);
+});
+
+// #2403: Hark 回了过渡话后上游仍在跑, 心跳旧了按需问网关; 问到 working, 列表瞬时缺这一项, 或报错都按在忙拦下合并, 不重复派单; 网关说 idle 才照转
+test("回了过渡话后 PM 再派活: 网关 working / 缺 key / 报错都拦下合并不重复转, 网关说 idle 才照转", async () => {
+  const cases: [string, () => Promise<unknown[]>, number][] = [
+    ["working", async () => [{ id: "p1", status: "working" }], 1],
+    ["缺 key", async () => [], 1],
+    ["报错", async () => Promise.reject(new Error("超时")), 1],
+    ["idle", async () => [{ id: "p1", status: "idle" }], 2],
+  ];
+  for (const [name, projects, n] of cases) {
+    const t = setup();
+    t.gw.projects = projects;
+    const hark = await t.issue("Hark", TARGET);
+    const pm = await t.issue("PM");
+    const one = await t.say([hark], "@Hark 看看工作区", pm);
+    await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "好的, 我现在看看工作区 xxx" }], true);
+    const row = t.ctx.store.bridgeOf(hark, one)!;
+    t.ctx.store.bridge({ ...row, at: Date.now() - 4 * MINUTE_MS, done: Date.now() - 3 * MINUTE_MS });
+    await t.say([hark], "@Hark 看看工作区, 顺便把测试跑了", pm);
+    assert.equal(t.sent.length, n, name);
+  }
 });

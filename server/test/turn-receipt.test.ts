@@ -192,9 +192,9 @@ test("#1228 分母: 窗口起点前落定的不算; 并成一回合的几条 @ �
   await tick();
   const cut = Date.now();
   await tick();
-  // 还没回调时又 @ 了一次: 二 那次 3 分钟没心跳且问不到网关 (疑似掉线, 不拦, #2350), 网关并成一回合 (m3 那次回调把 m2 一起落定), 回执只引用回调那条
+  // 还没回调时又 @ 了一次: 二 那次 32 分钟没心跳 (掉线, 不拦; 疑似掉线 #2403 起会拦), 网关并成一回合 (m3 那次回调把 m2 一起落定), 回执只引用回调那条
   const two = await t.say([hark], "@Hark 二", pm);
-  t.ctx.store.bridge({ ...t.ctx.store.bridgeOf(hark, two)!, at: Date.now() - 3 * 60_000 });
+  t.ctx.store.bridge({ ...t.ctx.store.bridgeOf(hark, two)!, at: Date.now() - 32 * 60_000 });
   await t.say([hark], "@Hark 三", pm);
   await t.ctx.bridged("gw", "m3", [{ type: "markdown", text: "二三都好了" }], true);
   await t.ctx.bridgeEnd("gw", "m3");

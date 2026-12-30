@@ -53,4 +53,19 @@ export function turnStateOf(row: TurnRow, facts: TurnFacts, now: number): TurnVi
 }
 
 export const turnBusy = (s: TurnState): boolean => TURN_BUSY.has(s);
+
+// 问网关会话忙闲的三态 (#2403): 问不到 (出错, 超时, 不知道会话) 与列表里缺这个会话或没给状态都是 unknown, 不当成停了
+export type GatewayRun = "working" | "idle" | "unknown";
+// unknown 一直问不清时的兜底 (#2403): 与掉线同一时限, 过了它卡上本来也会显示掉线, 这时才按安静落定
+export const TURN_UNSURE_CAP_MS = TURN_OFFLINE_MS;
+
+/** 网关会话列表里这一会话的忙闲; list 为 null 是没问到。 */
+export function gatewayRunOf(list: readonly { id: string; status?: string }[] | null, projectId: string | undefined): GatewayRun {
+  const p = list && projectId ? list.find((x) => x.id === projectId) : undefined;
+  if (!p?.status) return "unknown";
+  return p.status === "working" ? "working" : "idle";
+}
+
+/** 三态折成一次核实的结论: 问不到算没问到 (疑似掉线), 问到但缺状态只记问到 (不说停了)。 */
+export const gatewayProbe = (list: unknown[] | null, run: GatewayRun, at: number): TurnProbe => (list ? { at, ok: true, ...(run === "unknown" ? {} : { running: run === "working" }) } : { at, ok: false });
 export const turnOpen = (s: TurnState): boolean => TURN_OPEN.has(s);
