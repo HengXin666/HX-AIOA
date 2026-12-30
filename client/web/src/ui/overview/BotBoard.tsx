@@ -5,8 +5,9 @@ import { link } from "../../app/router";
 import { groupOf } from "../../core/chats";
 import { DirectSource, useDirect, useTick } from "../../core/direct-source";
 import { LOCALE } from "../../core/constants";
-import { KitBlock, TONE } from "../kit";
+import { KitBlock, KitSegment, TONE } from "../kit";
 import { BotChart } from "./BotChart";
+import { BotList } from "./BotList";
 import type { WaitItem } from "./BotWait";
 import { rowOf } from "./items";
 import { byPerson } from "./bot-who";
@@ -24,6 +25,15 @@ export type BotRow = {
   sessions: number;
   step?: string;
   step_title?: string;
+  /** hxoad 已给: 分支 (带 -i<issue>), 当前在干的操作 */
+  branch?: string;
+  current?: { op: string; target: string; since: string };
+  /** 一览 (#2215) 用; hxoad 还没给时不写, 界面按分支与步骤推: issue 号与标题, 本步开始时刻, step blocked 的原话, PR 与 CI */
+  issue?: string;
+  issue_title?: string;
+  step_since?: string;
+  blocked?: string;
+  pr?: { n: number; ci: "ok" | "red" | "run" | "merged" | "conflict"; text?: string; url?: string };
   attention: number;
   running: boolean;
   last: string;
@@ -79,6 +89,19 @@ function note(state: string, rows: number, at: number | undefined, error: string
 }
 
 const IGNORE_KEY = "aioa.botboard.waitIgnored";
+/** 一览 / 时间轴 (#2215): 默认一览, 选了存本机 */
+const VIEW_KEY = "aioa.botboard.view";
+type View = "list" | "chart";
+const VIEWS: { value: View; label: string }[] = [
+  { value: "list", label: "一览" },
+  { value: "chart", label: "时间轴" },
+];
+export function useBoardView(): [View, (v: View) => void] {
+  const [view, setView] = useState<View>(() => (localStorage.getItem(VIEW_KEY) === "chart" ? "chart" : "list"));
+  return [view, (v) => (setView(v), localStorage.setItem(VIEW_KEY, v))];
+}
+/** 右上角切换 (#2215) */
+export const ViewSwitch = ({ view, onChange }: { view: View; onChange: (v: View) => void }) => <KitSegment label="看板视图" options={VIEWS} value={view} onChange={onChange} />;
 const readIgnored = (): string[] => {
   try {
     const v = JSON.parse(localStorage.getItem(IGNORE_KEY) ?? "[]");
@@ -127,6 +150,7 @@ export function BotBoard() {
   // 顶栏汇总 (#2181 照 v1.5.6): 忙着几个, 一共同时跑几路
   const paths = doing.reduce((n, r) => n + Math.max(1, r.sessions), 0);
   const wait = useWaitLane();
+  const [view, setView] = useBoardView();
   return (
     <div className="contents" data-point={POINT_BOT_BOARD}>
       <KitBlock
@@ -134,6 +158,7 @@ export function BotBoard() {
         icon={<BoardIcon />}
         count={rows.length}
         hint={live ? (doing.length ? `忙着 ${doing.length} 个 · 并发 ${paths} 路 · 北京时间` : "都歇着 · 北京时间") : undefined}
+        action={rows.length > 0 ? <ViewSwitch view={view} onChange={setView} /> : undefined}
       >
         {!live && (
           <p role="status" className="flex items-center gap-1.5 px-2 text-xs text-sem-text-muted">
@@ -143,7 +168,7 @@ export function BotBoard() {
         )}
         {rows.length > 0 && (
           <div className={live ? "" : "opacity-60"}>
-            <BotChart rows={rows} now={now} todayOf={(r) => dur(todayMs(r, now))} wait={wait} />
+            {view === "list" ? <BotList rows={rows} now={now} wait={wait} /> : <BotChart rows={rows} now={now} todayOf={(r) => dur(todayMs(r, now))} wait={wait} />}
           </div>
         )}
       </KitBlock>
