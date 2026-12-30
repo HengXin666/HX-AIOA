@@ -168,8 +168,7 @@ export async function upstreamNow(svc: Svc, w: Pick<BridgeWatch, "gateway" | "ag
 
 /**
  * 网关说这一回合的会话忙闲 (#2314 #2403): 消息里没有进行中的块不等于上游停了 (Hark 回一句过渡话后等测试, 跑子任务时会话仍是 working, BotArk 也按它才投 final);
- * 请求出错, 超时 (服务端 call 自带超时, 抛错), 缺会话 scope, 报状态的网关列表里瞬时缺它或没给状态都是 unknown, 不当成 idle;
- * 不报状态的网关 (Loai, 整表无 status 或 loai_* 别名) 是 none, 盯梢按 #2407 之前安静满 2 分钟落定。
+ * 请求出错, 超时 (服务端 call 自带超时, 抛错), 缺会话 scope, 报状态的网关列表里瞬时缺它或没给状态都是 unknown, 不当成 idle; 不报状态的网关 (Loai, 整表无 status 或 loai_* 别名) 是 none, 盯梢按 #2407 之前安静满 2 分钟落定。
  */
 async function gatewayRun(svc: Svc, w: Pick<BridgeWatch, "gateway" | "accountId" | "projectId">): Promise<GatewayRun> {
   if (!svc.projects || !w.accountId || !w.projectId) return "unknown";
@@ -362,8 +361,7 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
       // 上游报中断收尾, 会话里却还在生成 (#2403 同 #790): 不按 final 落定, 撤掉标记接着盯
       if (cur.stop && live) cur = dropStop(cur);
       const fin = !!cur.final;
-      // 安静满 2 分钟准备按 "不在跑" 落定前问一次网关 (#2314 #2403): idle 落定; working 照 5 分钟兜底等 final; unknown 退避重查, 安静过 TURN_UNSURE_CAP_MS 才落定
-      // none (不报状态的网关, Loai 的 webhook 也永远 final:false): 没有更多可问的, 同 #2407 之前安静满 2 分钟按完成落定
+      // 安静满 2 分钟准备按 "不在跑" 落定前问一次网关 (#2314 #2403): idle 落定; working 照 5 分钟兜底等 final; unknown 退避重查, 安静过 TURN_UNSURE_CAP_MS 才落定; none (不报状态的网关, Loai 的 webhook 也永远 final:false) 同 idle, 回到 #2407 之前安静满 2 分钟按完成落定
       // 过渡纯文本 (#2403, stillRunning 只判单条消息写没写完, 不改): 接上新回复时 seen 刷成此刻, 安静窗口从它重算, 这 2 分钟内不问也不落定
       const ask = !!w.push && !live && quiet && !r.user && !r.lost && !fin;
       const gw = ask ? await gatewayRun(svc, w) : undefined;
