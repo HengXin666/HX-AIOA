@@ -192,7 +192,7 @@ export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, 
   try {
     const g = core.ctx.store.grant(b.gid);
     const failWhy = refuse || (state === "error" ? (core.ctx.store.bridgeOf(b.gid, b.seq)?.reason || b.reason) : "");
-    await handoffSettled(core, b, state, failWhy, now).catch((e: unknown) => console.warn("交接观测落定没记上:", e)); // #2420 只记不拦
+    void handoffSettled(core, b, state, failWhy, now).catch((e: unknown) => console.warn("交接观测落定没记上:", e)); // #2420 只记不拦, 与回执并行不拖长落定
     if (g && state === "error") await noteTurnFail(core, g, b, decline, failWhy, now).catch((e: unknown) => console.warn("派活没接成没记上:", e));
     // #2234: 拒接 / 工作区未装不当终态, 马上规范初始化重接 (重接过的换人); 动态引入避开 auto-swap → dispatch 的环
     if (g && decline) await import("./auto-swap").then((m) => m.swapDeclined(core, b)).catch((e: unknown) => console.warn("拒接二次调度没成:", e));
