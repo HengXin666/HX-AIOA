@@ -75,6 +75,7 @@ import { ERR_AVATAR_MISSING, ERR_CTX_MENTION, ERR_CTX_PERMS, ERR_CTX_PERMS_NARRO
 import { aop } from "../aop/run";
 import { replayTurns } from "./turn-store";
 import { mirrorLegacy } from "../avatar/legacy";
+import { relinkOf } from "./relink";
 
 /** 颁发 / 修改时校验谁能 @; list 的账号要存在且非空, 去重。 */
 export function mentionArg(core: Core, v: unknown): CtxMention {
@@ -210,7 +211,7 @@ export async function botsView(core: Core, channel: string, uid: string): Promis
     const face = await grantFace(c.core, g, { kinds, featured });
     const { editable } = await grantProfile(c.core, { grant: g, by: uid });
     const { card, progress } = joined ? await workCard(c.core, { grant: g, channel }) : {};
-    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, face, ...(g.product ? { product: g.product } : {}), ...(g.target ? { bridged: true, ...(editable ? { target: g.target } : {}) } : {}), ...(g.archive === false ? { archive: false } : {}), ...(g.feed === false ? { feed: false } : {}), ...(reach.get(g.id) ? { reach: reach.get(g.id) } : {}), ...wsOf(g), ...(g.group ? { group: g.group } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, ...(editable ? { canEdit: true } : {}), joined, ...(g.scope.kind === "room" && g.scope.topic ? { topic: g.scope.topic } : {}), ...(card ? { card } : progress ? { progress } : {}) });
+    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, face, ...(g.product ? { product: g.product } : {}), ...(g.target ? { bridged: true, ...(editable ? { target: g.target } : {}) } : {}), ...(g.archive === false ? { archive: false } : {}), ...(g.feed === false ? { feed: false } : {}), ...(reach.get(g.id) ? { reach: reach.get(g.id) } : {}), ...wsOf(g), ...relinkOf(g), ...(g.group ? { group: g.group } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, ...(editable ? { canEdit: true } : {}), joined, ...(g.scope.kind === "room" && g.scope.topic ? { topic: g.scope.topic } : {}), ...(card ? { card } : progress ? { progress } : {}) });
   }
   // 定时巡群的图是群主在 Agent 设置里换的发送者头像 (#711)
   const senders = c.core.pipeline.senders;

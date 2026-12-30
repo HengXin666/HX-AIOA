@@ -266,7 +266,8 @@ async function reset(c: ReqCtx): Promise<Response> {
   return json(out satisfies CtxGrantReset);
 }
 
-async function resetCore(c: ReqCtx, g: CtxGrant, now: number): Promise<{ grant: CtxGrant }> {
+/** 重置的 core: 网页重置与 @ 时自动重接 (#2415, relink.ts) 共用; c 只要 core 与服务地址。 */
+export async function resetCore(c: Site, g: CtxGrant, now: number): Promise<{ grant: CtxGrant }> {
   const { mode } = await grantMode(c.core, g);
   if (mode !== "bridge" || !g.target?.accountId) throw conflict(ERR_CTX_RESET_BRIDGE);
   const { projectId: _old, ...target } = g.target;

@@ -104,7 +104,7 @@ fun ContextBody(v: JSONObject, onSave: (String, String, String) -> Unit) {
     }
     val acks = v.optJSONArray("acks").objs()
     CtxSection("谁装了哪一版", acks.size) {
-        if (acks.isEmpty()) CtxNote("还没有 Agent 装载过; Agent 运行 hxaioa ctx context ${v.optString("room")} 装载并自动回执")
+        if (acks.isEmpty()) CtxNote("还没有 Agent 装载过; Agent 收活时自动装载并回执")
         acks.forEach { a ->
             val cur = a.optBoolean("current")
             KitRow(a.optString("name"), "v${a.optInt("rev")} · ${MODE[a.optString("mode")] ?: a.optString("mode")} · ${WHEN.format(Date(a.optLong("at")))}", status = if (cur) "已是最新" else "落后, 待重载", statusColor = if (cur) c.success else c.warning)

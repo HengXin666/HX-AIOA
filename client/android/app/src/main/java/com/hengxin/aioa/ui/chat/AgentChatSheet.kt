@@ -60,10 +60,12 @@ internal fun rememberDeliveries(channel: String, seq: Long): List<MentionDeliver
     return items.orEmpty()
 }
 
-/** 气泡下面的投递状态行; 点一颗开临时对话。 */
+/** 气泡下面的投递状态行; 点一颗开临时对话; 接入失效的点 "重接" 直接调服务端重接并重投这条 (#2415), 结果随 mention_status 帧回来。 */
 @Composable
 internal fun DeliveryLine(channel: String, seq: Long, onOpen: (MentionDelivery) -> Unit) {
-    MentionDeliveryLine(rememberDeliveries(channel, seq), onOpen)
+    val ctx = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    MentionDeliveryLine(rememberDeliveries(channel, seq), onOpen, onRelink = { d -> scope.launch { com.hengxin.aioa.ui.ctx.CtxApi(ctx).relink(d.id.removePrefix(com.hengxin.aioa.proto.MentionDeliveries.CTX_PREFIX), channel, seq) } })
 }
 
 /** Agent 的次行: 种类与谁接入, 没接入的再标一句。 */
