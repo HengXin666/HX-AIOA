@@ -165,8 +165,8 @@ test("网关: 第一次发初始化并记下对话, 第二次同一对话不带�
   assert.equal(bumped.step, "delta");
   const last = t.g.convs.get("p0")!.at(-1)!;
   assert.match(last, new RegExp(`从第 ${AGENT_INIT_VERSION} 版更新到第 ${next} 版`));
-  assert.match(last, /与 Hark 交流 \(第 3 版\)/, "增量说明给非 Hark 补发指南");
-  assert.match(last, /知识库与引用 \(第 4 版\): 知识库与引用 \(#953\)/, "增量说明补发知识库与引用规矩 (#972)");
+  assert.match(last, /与 Hark 交流 \(第 3 版, 第 10 版改写\)/, "增量说明给非 Hark 补发指南");
+  assert.doesNotMatch(last, /第 [2-9] 版\)/, "第 9 版起的会话不再重补第 2 到 9 版那几条 (#2403)");
   assert.doesNotMatch(last, new RegExp(INIT_MARK), "不重发整段");
   assert.match(last, /做 #3$/);
   assert.equal((await t.send(grant, "做 #4", { version: next })).step, "reuse");
@@ -465,4 +465,35 @@ test("知识库与引用规矩 (#972): 版本至少 4; 提示词页能改; 没�
     assert.ok(mine, "没有 read 的令牌也送到了");
     assert.doesNotMatch(mine, /hxaioa ctx kb/, "没有 read 查不了知识库, 不教它引用");
   }
+});
+
+test("增量只补没收过的 (#2403): 第 8 版的会话补第 2 到 10 版, 第 9 版的只补新版 Hark 指南, Hark 类第 9 版的什么都不补", async () => {
+  assert.equal(AGENT_INIT_VERSION, 10);
+  const t = await setup();
+  const flat = () => [...t.g.convs.values()].flat();
+  // 先按第 from 版初始化, 再按当前版本派活, 回这次补的那一条 (网关发的或手动贴的)
+  const bump = async (grant: CtxGrant, from: number, target?: typeof t.target) => {
+    await t.send(grant, "旧活", { version: from, ...(target ? { target } : {}) });
+    const before = flat().length;
+    const out = await t.send(grant, "新活");
+    return { step: out.step, text: out.manual?.text ?? flat().slice(before).join("\n") };
+  };
+  const a = await bump((await t.issue({ name: "老会话" })).grant, 8, t.target);
+  assert.equal(a.step, "delta");
+  assert.match(a.text, /从第 8 版更新到第 10 版/);
+  for (const n of [2, 4, 5, 6, 7, 8, 9]) assert.match(a.text, new RegExp(`\\(第 ${n} 版\\)`), `第 8 版的会话补第 ${n} 版`);
+  assert.equal(a.text.match(/与 Hark 交流/g)?.length, 1, "Hark 指南只给一次");
+  assert.match(a.text, /背景: 在做什么/, "带新版指南正文 (#2405)");
+  assert.match(a.text, /新活$/);
+
+  const b = await bump((await t.issue({ name: "九版会话" })).grant, 9, t.target);
+  assert.equal(b.step, "delta");
+  assert.match(b.text, /从第 9 版更新到第 10 版/);
+  assert.match(b.text, /与 Hark 交流 \(第 3 版, 第 10 版改写\)[\s\S]*背景: 在做什么[\s\S]*已解决: /, "只补改写后的 Hark 指南");
+  assert.doesNotMatch(b.text, /第 [2-9] 版\)|知识库与引用 \(第 4 版\)|hxaioa ctx kb/, "不重注第 2 到 9 版与知识库那几条");
+  assert.doesNotMatch(b.text, new RegExp(INIT_MARK), "不重发整段");
+
+  const h = await bump((await t.issue({ product: "hark", name: "Hark" })).grant, 9);
+  assert.equal(h.step, "delta", "版本照记");
+  assert.equal(h.text, "新活", "Hark 类不收 Hark 指南, 第 9 版之后没有别的要补, 只有活本身");
 });

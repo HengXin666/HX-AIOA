@@ -305,8 +305,8 @@ export const PROMPT_DEFS = [
     id: "agent-init-delta",
     title: "云 Agent 会话: 初始化增量说明",
     group: BOT,
-    reader: "初始化提示升版本 (协议 AGENT_INIT_VERSION) 后, 已初始化的会话下一次派活前只补这一段; 升版本时在这里写清变了什么",
-    vars: [NAME, v("from", "会话已知的版本", "1"), v("to", "当前版本", "4"), KB_GUIDE, HARK_GUIDE],
+    reader: "初始化提示升版本 (协议 AGENT_INIT_VERSION) 后, 已初始化的会话下一次派活前只补这一段, 只带它没收过的那几条; 升版本时在这里写清变了什么",
+    vars: [NAME, v("from", "会话已知的版本", "1"), v("to", "当前版本", "4"), v("pre9", "会话已知的版本低于 9 时为 1 (协议 AGENT_INIT_DELTA_PRE, #2403): 第 2 到 9 版那几条只给它, 第 9 版的会话只补之后的变化", "1"), KB_GUIDE, HARK_GUIDE],
   },
   {
     id: "agent-kb-guide",

@@ -38,7 +38,7 @@
 | `agent-handoff` | 云 Agent: 接入语里的交接包 | 本地 Agent 与用户触发 |
 | `agent-mention-forward` | 云 Agent 桥接: 群里 @ 转给它的一条 | 本地 Agent 与用户触发 |
 | `agent-init` | 云 Agent 会话: 初始化提示 (#612 P12), 第一次派活与重置会话时发 (接了什么, 有哪些工具, 怎么回报), 不含令牌; 变量 name, base, scope, workspaces (全部绑定的一段, 不带令牌, #700), send | 本地 Agent 与用户触发 |
-| `agent-init-delta` | 云 Agent 会话: 初始化增量说明 (#612 P12), 协议 `AGENT_INIT_VERSION` 升了以后已初始化的会话只补这一段; 变量 name, from, to | 本地 Agent 与用户触发 |
+| `agent-init-delta` | 云 Agent 会话: 初始化增量说明 (#612 P12), 协议 `AGENT_INIT_VERSION` 升了以后已初始化的会话只补这一段, 只带它没收过的那几条 (#2403: 第 2 到 9 版那几条只给低于第 9 版的会话, 第 9 版的只补第 10 版改写的 Hark 指南; 没有要补的不发); 变量 name, from, to, pre9 | 本地 Agent 与用户触发 |
 | `agent-kb-guide` / `agent-hark-guide` / `agent-dispatch` | 云 Agent 会话: 知识库与引用规矩 / 与 Hark 交流的指南 / 派活 | 本地 Agent 与用户触发 |
 | `codereview-rollback` | 代码评审: 需改时把总评发回作者会话 | 用户触发 |
 | `codereview-session` | 代码评审插件开轮时评审会话的第一条 (变量 repo, number, round, kind, mode, head, base, token, install, ttl, workspace, workspaces, notes: 本仓评审要点) | 本地 Agent 与用户触发 |
