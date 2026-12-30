@@ -2,6 +2,12 @@
   "说明": "关联面规则表 (#1780, 规范 docs/process/assoc-review.md): 改到 when 里任一文件 (正则, 相对仓库根), 就把 then 列成这个 PR 的关联面候选, PR 正文 ## 关联面 要逐条表态 (已跟 / 不跟, 理由: ...)。pairs 是同类特化入口两端成对: Web 与安卓各一组文件, 只动了一边时另一边就是候选。静态扫描只能扫出这些写得出来的关联, 语义关联靠表态与评审 (assoc-gate 不承诺扫得全)",
   "rules": [
     {
+      "id": "pview-nodes",
+      "when": ["^protocol/src/v1/plugin-view(-[\\w]+)?\\.ts$", "^protocol/fixtures/plugin-view/v\\d+[\\w-]*\\.json$"],
+      "then": ["Web client/web/src/ui/pview/nodes.tsx 分派与 core/pview-fmt.ts 的 WEB_VIEW_FEATS", "安卓 kit/PluginView*.kt 与它上报的 ?vf= 能力标记", "protocol/src/v1/ui-kit.ts 的 Kit 件 (两端没齐写 planned / todo) 与 pnpm run gen:ui-docs", "server/test/expect-view.ts (降级后也要合法)", "插件 skill references/ui.md"],
+      "why": "插件界面节点或字段变了: 两端渲染, 能力标记, Kit 目录与生成文档要一起跟; 没跟的端靠 ?vf= 降级"
+    },
+    {
       "id": "prompt-defaults",
       "when": ["^server/src/prompts/[\\w-]+\\.md$", "^protocol/src/v1/prompt-defs\\.ts$"],
       "then": ["server/src/prompts/defaults.ts (pnpm run gen:prompts)", "client/web/src/ui/me/prompts-mock.ts", "protocol/fixtures/spec-model/sample.json (tools/gen-spec-model.ts)", "docs/api/prompts.md", "特化预设 protocol/src/v1/spec-model.ts SPEC_PRESETS 改的节是否还对得上"],

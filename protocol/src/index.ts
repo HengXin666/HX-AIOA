@@ -102,6 +102,8 @@ export * from "./v1/plugin-view-ext";
 export * from "./v1/plugin-view-patch";
 export * from "./v1/plugin-view-media";
 export * from "./v1/plugin-view-compat";
+export * from "./v1/plugin-view-v113";
+export * from "./v1/plugin-view-v113-down";
 export * from "./v1/plugin-view-bars";
 export * from "./v1/plugin-view-heat";
 export * from "./v1/plugin-view-kanban";

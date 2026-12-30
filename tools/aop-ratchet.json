@@ -559,6 +559,8 @@
     "protocol/src/v1/todo-next.ts": "写死: 接下来的纯函数 (依赖状态与排序), 两端读同一份 fixture, 改语义走协议 (#1100)",
     "protocol/src/v1/flow-layout.ts": "写死: 依赖流排法纯函数 (去冗余边, 轨道, 拦环), 两端读同一份 fixture, 改语义走协议 (#1104)",
     "protocol/src/v1/flow-graph.ts": "写死: 关系图排法纯函数 (由 flow-layout.ts 拆出重写, 照 NextTodo ELK 参数分层, 放置, 端口, 亮链), 两端读同一份 fixture, 改语义走协议 (#1254)",
+    "protocol/src/v1/plugin-view-v113.ts": "写死: 插件界面件 1.13 新节点与新字段的类型与校验, 纯数据无行为; 渲染切点 ui.pview.node 在 W4 / A2 (P4 统一包)",
+    "protocol/src/v1/plugin-view-v113-down.ts": "写死: 1.13 新节点与新字段按 ?vf= 降级成老节点, 纯函数无行为, 由 plugin-view-compat.ts 的 downgradeView 调",
     "protocol/src/v1/plugin-view-flow.ts": "写死: 插件界面 flow 节点的类型与校验, 纯数据无行为 (#1104)",
     "protocol/src/v1/plugin-view-bars.ts": "写死: 插件界面 bars 节点的类型与校验, 纯数据无行为 (#1259)",
     "protocol/src/v1/plugin-view-heat.ts": "写死: 插件界面 heat 节点的类型, 校验与档位算法, 纯数据无行为 (#1196)",
