@@ -36,12 +36,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
@@ -96,6 +99,14 @@ data class ChatAction(val icon: String, val label: String, val danger: Boolean =
  * agents: 正在回复的 Agent 消息 id -> 状态机; actions: 长按某条时菜单里有哪些项; content: 某条要自定义正文时给画法, 否则 null。
  * me: 自己的名字 (认 @我); names = false (单聊) 时气泡里不写名字。
  */
+/**
+ * 气泡里的子消息 (一件事一张卡里折进卡的 Agent 回复, #2394 议题#35510) 自己的长按菜单: 子消息报位置 (place) 并在长按时 open,
+ * 菜单与普通消息同一个 (MessageMenu, actions 同一份, 回复引用的就是它); 不在 ChatThread 里时为 null。
+ */
+class ChatMenuHost(val place: (ChatMsg, LayoutCoordinates) -> Unit, val open: (ChatMsg) -> Unit)
+
+val LocalChatMenu = staticCompositionLocalOf<ChatMenuHost?> { null }
+
 @Composable
 fun ChatThread(
     source: List<ChatMsg>,
@@ -147,6 +158,10 @@ fun ChatThread(
     var host by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // 每条气泡最近一次的位置; 菜单打开时据此算锚点 (长按与程序打开走同一条路)
     val bubbles = remember { mutableMapOf<String, LayoutCoordinates>() }
+    // 不在列表里的子消息 (卡里的气泡) 打开菜单时记下它, 菜单按它找动作与位置
+    var nested by remember { mutableStateOf<ChatMsg?>(null) }
+    val menuNow by rememberUpdatedState(onMenu)
+    val menuHost = remember { ChatMenuHost({ m, c -> bubbles[m.id] = c }, { m -> nested = m; menuNow(m.id) }) }
     LaunchedEffect(state.isScrollInProgress) { if (state.isScrollInProgress) onMenu(null) }
     val dividers = chatDividers(msgs)
     // Multica 排法 (#797): 时间写在每组头部那一行, 不再自动出居中的时间分隔, 只画插件给的 ("昨天 20:15")
@@ -160,6 +175,7 @@ fun ChatThread(
     // 不在底部时到的新消息算播过: 之后滚回底部不补播 (源码只在到达时播)
     SideEffect { if (!atTail) played += freshOrder }
     Box(modifier.fillMaxSize().onGloballyPositioned { host = it }) {
+        CompositionLocalProvider(LocalChatMenu provides menuHost) {
         LazyColumn(Modifier.fillMaxSize(), state = state, reverseLayout = true, contentPadding = contentPadding) {
             if (shownTyping != null) item(key = "typing") {
                 Box(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) { TypingBubble(shownTyping, names, avatar(shownTyping)) }
@@ -212,7 +228,8 @@ fun ChatThread(
                 }
             }
         }
-        val target = menuFor?.let(byId::get)
+        }
+        val target = menuFor?.let { id -> byId[id] ?: nested?.takeIf { it.id == id } }
         val h = host
         val b = target?.let { bubbles[it.id] }?.takeIf { it.isAttached }
         if (target != null && h != null && b != null) MessageMenu(h.localBoundingBoxOf(b, false), h.size, target.who.isMe, actions(target), menuTop(target) { onMenu(null) }) { onMenu(null) }
