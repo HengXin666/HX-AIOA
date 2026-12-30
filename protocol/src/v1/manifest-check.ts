@@ -5,6 +5,7 @@ import { L2A_TENANCY, isL2a } from "./plugin-l2a";
 import { entryDupError } from "./plugin-page-dedupe";
 import { PLUGIN_CATEGORIES } from "./plugin-show";
 import { THEME_POINT } from "./plugin-v2";
+import { HX_THEME_VERSION, THEMES_POINT } from "./plugin-theme";
 import { THEME_LEGACY, deprecatedThemeNames } from "./theme";
 import { ERR_TENANCY, TENANCY_FIELD, sameTenancy, tenancyError, tenancyLabel } from "./plugin-tenancy";
 
@@ -35,6 +36,8 @@ export function checkManifest(raw: unknown, opts: ManifestCheckOptions = {}): Ma
   // 受控分类 (#203): 新增或升版本的插件必须写, 市场筛选靠它
   if (!m.category) (strict ? errors : warns).push(`没写 category (1 到 2 个: ${PLUGIN_CATEGORIES.join(", ")})`);
   // 主题契约 1.1 (#499): 1.0 的旧名照常认, 提示改写成语义令牌名
+  // 主题插件 hxTheme 1: core.theme.base 保留一个版本, 提示改写成 themes (docs/design/plugin-theme.md)
+  if (m.contributes?.[THEME_POINT]?.length) warns.push(`${THEME_POINT} 下个版本废弃, 改写成 contributes.${THEMES_POINT} (主题文件 hxTheme ${HX_THEME_VERSION})`);
   for (const c of m.contributes?.[THEME_POINT] ?? []) {
     for (const k of new Set([c.light, c.dark].flatMap(deprecatedThemeNames))) warns.push(`${THEME_POINT} ${c.id}: ${k} 是主题契约 1.0 的旧名, 下个版本废弃, 改写 ${THEME_LEGACY[k as keyof typeof THEME_LEGACY].join(" / ")}`);
   }

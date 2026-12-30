@@ -1,0 +1,86 @@
+{
+  "note": "parseThemeFile 与 themeContrast 的期望结果, 协议单测与安卓 ThemeFileTest 读同一份",
+  "cases": {
+    "bad-color.json": {
+      "error": "dark.seeds.accent 要是 #RRGGBB 或 #RRGGBBAA"
+    },
+    "bad-css-value.json": {
+      "error": "dark.seeds.canvas 要是 #RRGGBB 或 #RRGGBBAA"
+    },
+    "bad-id.json": {
+      "error": "id 只能是小写字母数字和 -, 最多 64 字, 不含 --"
+    },
+    "bad-material.json": {
+      "error": "material 只能是 flat / paper / glass / relief / solid"
+    },
+    "bad-missing-seed.json": {
+      "error": "dark.seeds 缺 link, codeBg"
+    },
+    "bad-no-dark.json": {
+      "error": "要有 dark (深色必填, 浅色可选)"
+    },
+    "bad-path.json": {
+      "error": "dark.wallpaper.src 只能是插件目录 assets/ 下的 .png / .webp / .jpeg"
+    },
+    "bad-svg-wallpaper.json": {
+      "error": "dark.wallpaper.src 只能是插件目录 assets/ 下的 .png / .webp / .jpeg"
+    },
+    "bad-token-type.json": {
+      "error": "tokens.radius 要是数"
+    },
+    "bad-version.json": {
+      "error": "要写 hxTheme: 1"
+    },
+    "ok-dark-only.json": {
+      "ignored": [],
+      "locked": {
+        "dark": []
+      },
+      "contrastFails": {
+        "dark": 0
+      }
+    },
+    "ok-ignored.json": {
+      "ignored": [
+        "version (不认识的键)",
+        "tokens.radius 越界, 钳到 24",
+        "tokens.density 越界, 钳到 0.85",
+        "tokens.windowMaterial (窗口材质 v1 不支持)",
+        "tokens.shadowCard (不认识的键)",
+        "dark.seeds.homeGlow (不认识的键)",
+        "dark.overrides.sparkle (不认识的键)",
+        "dark.syntax.decorator (不认识的键)",
+        "dark.wallpaper.opacity 越界, 钳到 1",
+        "dark.seeds.danger (语义色锁定: 色相离标准太远或对比度不够, 用宿主标准色)"
+      ],
+      "locked": {
+        "dark": [
+          "danger"
+        ]
+      },
+      "contrastFails": {
+        "dark": 0
+      }
+    },
+    "ok-low-contrast.json": {
+      "ignored": [],
+      "locked": {
+        "dark": []
+      },
+      "contrastFails": {
+        "dark": 8
+      }
+    },
+    "ok-nord.json": {
+      "ignored": [],
+      "locked": {
+        "dark": [],
+        "light": []
+      },
+      "contrastFails": {
+        "dark": 0,
+        "light": 0
+      }
+    }
+  }
+}

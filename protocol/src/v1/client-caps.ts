@@ -32,7 +32,8 @@ export function parseClient(kind: string | null, cb: string | null): ClientRef |
 }
 
 // 只有客户端渲染的扩展点与权限要看端; 其余 (数据集合, 推送管线, 消息管线) 在服务端执行, 与端无关
-export const CLIENT_POINTS: readonly ExtPoint[] = ["commands", "widgets", "settings", "core.theme.base", "core.chat.renderer"];
+// themes (hxTheme 1): 两端接上后在 points 登记构建号, 没登记前声明了主题的插件按 "缺能力" 显示
+export const CLIENT_POINTS: readonly ExtPoint[] = ["commands", "widgets", "settings", "core.theme.base", "core.chat.renderer", "themes"];
 export const CLIENT_PERMS: readonly string[] = ["ui.webview"];
 
 export type ClientCaps = {

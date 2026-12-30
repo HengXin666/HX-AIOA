@@ -356,7 +356,8 @@ export function parseManifest(raw: unknown): PluginManifest | string {
   if (!/^[\w.-]+\.md$/.test(raw.prompt as string)) return "prompt 必须是插件目录里的 .md 文件";
   if (raw.deps !== undefined && !(Array.isArray(raw.deps) && raw.deps.every((d) => isObj(d) && isPluginId(d.id)))) return "deps 是 [{ id, optional }]";
   // base 插件 (旧格式) 不建群不带 Agent: 补上群标题, 不补 Agent, 按无 Agent 插件处理 (只启用不安装)
-  if (raw.base === true) return { ...raw, group: { title: String(raw.name) } } as unknown as PluginManifest;
+  // 扩展字段 (如纯主题插件的 themes) 照样校验
+  if (raw.base === true) return checkExtras(raw) ?? clientFieldsError(raw) ?? showError(raw) ?? ({ ...raw, group: { title: String(raw.name) } } as unknown as PluginManifest);
   if (!isObj(raw.group) || typeof raw.group.title !== "string" || !raw.group.title) return "缺少 group.title";
   // 旧清单 (api 1) 就是 "群 + Agent", 必须有 Agent; api 2 的 Agent 可选
   if (raw.agent !== undefined || (raw.api ?? PLUGIN_API_LEGACY) === PLUGIN_API_LEGACY) {

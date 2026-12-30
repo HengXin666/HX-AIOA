@@ -37,6 +37,12 @@
       "when": ["^protocol/src/v1/frames\\.ts$"],
       "then": ["client/android/app/src/main/java/com/hengxin/aioa/proto/Frames.kt", "client/web/src/core/link.ts 的帧分发"],
       "why": "新帧两端都要认"
+    },
+    {
+      "id": "plugin-theme",
+      "when": ["^protocol/src/v1/plugin-theme(-color)?\\.ts$", "^protocol/fixtures/theme/(ok|bad)-[\\w-]+\\.json$"],
+      "then": ["protocol/fixtures/theme/expect.json 与 seeds-from3.json (期望结果)", "安卓 ThemeFileTest 读同一批样例", "tools/check-plugins.ts 的主题文件检查", "docs/design/plugin-theme.md", "docs/api/plugins.md 主题插件一节", ".agents/skills/hx-aioa-plugin/references/ext-points.md", "templates/plugin-index/AGENTS.md"],
+      "why": "主题插件契约 (hxTheme 1) 变了: 样例期望, 安卓解析, 市场 CI, 文档与插件 skill 要一起跟"
     }
   ],
   "pairs": [
