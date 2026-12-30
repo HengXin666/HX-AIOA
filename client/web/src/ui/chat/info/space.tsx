@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { NavLink } from "../../../app/nav-link";
 import { type SpaceTree } from "../../../core/space";
 import { shortTime } from "../../ChatList";
-import { KitCopy, KitError, KitLoading, KitNotice, KitQuiet, KitSegment } from "../../kit";
+import { KitError, KitLoading, KitNotice, KitQuiet, KitSegment } from "../../kit";
 import { sizeText } from "../../MessageParts";
 import { contextDirSub, useContextView } from "./context";
 import { FileIcon } from "@hx/ui/ui/file-icon";
@@ -178,13 +178,11 @@ function FileTree({ channel, rows, tab, context, openId, open }: { channel: stri
   );
 }
 
-/** 给人看 Agent 怎么拿到这些文件: 收活时按指纹自动同步, 也能手动拉。 */
-function AgentNote({ channel }: { channel: string }) {
-  const cmd = `hxaioa ctx space ${channel}`;
+/** 给人看 Agent 怎么拿到这些文件: 收活时按指纹自动同步, 人不用做什么 (#2415: 给人看的提示里不写命令)。 */
+function AgentNote() {
   return (
-    <KitNotice tone="muted" icon={<Terminal />} title="Agent 怎么用" action={<KitCopy value={cmd} label="复制命令" mono />}>
-      接入本群的 CLI Agent 收活时自动把这些文件同步到工作目录的 <code className="whitespace-nowrap">{FILES_LOCAL_DIR}/</code>, skill 另链进 <code className="whitespace-nowrap">.claude/skills/</code>; 手动同步{" "}
-      <code className="whitespace-nowrap">{cmd}</code>
+    <KitNotice tone="muted" icon={<Terminal />} title="Agent 怎么用">
+      接入本群的 Agent 收活时自动把这些文件同步到工作目录的 <code className="whitespace-nowrap">{FILES_LOCAL_DIR}/</code>, skill 另链进 <code className="whitespace-nowrap">.claude/skills/</code>; 改了文件下一次收活就会跟上, 不用手动操作
     </KitNotice>
   );
 }
@@ -216,7 +214,7 @@ export function ScopedFiles({ channel, tree, err, reload, onTree, context, owner
       </div>
       <p className="text-xs text-muted-foreground">{tab === "all" ? "同一路径近层盖住远层: 工作区 > 本群 > 域 > 项目" : inLevel ? `只看${SPACE_TAB_LABEL[tab]}层; 灰的是被近层盖住的` : ""}</p>
       {inLevel ? <FileTree channel={channel} rows={rows} tab={tab} context={context} openId={openId} open={open} /> : <KitQuiet icon={<FilePlus2 />}>{LEVEL_NONE[tab as Exclude<SpaceTab, "all">]}</KitQuiet>}
-      <AgentNote channel={channel} />
+      <AgentNote />
       {url.open && url.mode !== "new" && (
         <FileSheet
           channel={channel}
