@@ -20,7 +20,7 @@ const TARGET: CtxGrantTarget = { gateway: "gw", agentId: "a1", accountId: "acc",
 const proj: Project = { id: "j:a", workspace: WS, name: "j:a", access: "workspace", status: "active", createdBy: OWNER_UID, created: 1, ord: 0 };
 const tick = () => new Promise((r) => setTimeout(r, 20));
 
-function setup() {
+function setup(acc = "acc") {
   const t = chatCore([ISSUER, PEER]);
   const ctx = new CtxService(t.sql, null, () => t.core);
   let n = 0;
@@ -55,7 +55,7 @@ function setup() {
   const gw = { status: "" };
   const svc = { uid: ISSUER, messages: async () => msgs, projects: async (): Promise<{ id: string; status?: string }[]> => (gw.status ? [{ id: "p1", status: gw.status }] : [{ id: "p0", status: "idle" }]) };
   const hub = { bridges: store, ctx: pctx };
-  const sent = { messageId: "m1", agentId: "a1", accountId: "acc", projectId: "p1", text: "转发" };
+  const sent = { messageId: "m1", agentId: "a1", accountId: acc, projectId: "p1", text: "转发" };
   const hook = (body: Record<string, unknown>) => bridgeHook(svc as never, hub as never, t.core as never, "gw", { type: "message.completed", replyTo: "m1", botId: "a1", ...body }, sent);
   // 回合卡; 落定时另发的回执 (#1209) 不算
   const mine = (id: string) => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${id}` && e.kind === "event" && !!e.data.card);
@@ -410,4 +410,39 @@ test("盯梢中回调 interrupted + final 但会话里还在生成: 不落定, �
   await t.fire(t.alarms[TIMER_BRIDGE]!);
   assert.equal(t.wstore.list().length, 0);
   assert.equal(cardOf(t, hark).state, "done");
+});
+
+// #2403 回归二: BotArk v1.13.30 Loai /projects 混合返回 (在途 working, 收齐 idle, 失败或别处发起的不带 status); 本会话没 status 不能因别的会话有 status 判 unknown 卡 31 分钟
+test("Loai 混合列表: 别的会话带 status, 本会话没有, 账号平台是 Loai: 安静满 2 分钟按完成落定, /workspace 只查一次", async () => {
+  const t = setup("acc-loai");
+  const hark = await t.grant();
+  await t.say(hark, "@4B-Mmai之王 看看工作区");
+  let ws = 0;
+  t.svc.projects = async () => [{ id: "p1" }, { id: "p9", status: "working" }, { id: "loai_new_x", status: "working", aliasOf: "p9" }] as never;
+  Object.assign(t.svc, { workspace: async () => (ws++, { accounts: [{ id: "acc-loai", platform: "meta-mmai" }] }) });
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", "好的, 我看看工作区");
+  const t0 = Date.now();
+  assert.equal(await t.hook({ status: "done", messageId: "r1", final: false }), true);
+  for (let i = 0; i < 4 && t.wstore.list().length; i++) await t.fire(t.alarms[TIMER_BRIDGE]!);
+  assert.equal(t.wstore.list().length, 0, "Loai 会话没 status 是不报状态, 不是瞬时缺项: 落定");
+  assert.ok(Date.now() - t0 < TURN_UNSURE_CAP_MS && (t.alarms[TIMER_BRIDGE] ?? 0) - t0 < TURN_UNSURE_CAP_MS / 2, "不拖到 31 分钟兜底");
+  assert.equal(cardOf(t, hark).state, "done", "按完成落定, 不写出错");
+  assert.doesNotMatch(JSON.stringify(cardOf(t, hark).parts), /问不清网关忙闲/);
+  assert.equal(ws, 1, "账号平台查一次就记住");
+});
+
+test("Hark 混合列表: 本会话缺 status, 账号平台是 hark: 仍是问不清, 不落定 (#2403 场景不变)", async () => {
+  const t = setup("acc-hark");
+  const hark = await t.grant();
+  await t.say(hark, "@Hark 改完跑测试");
+  t.svc.projects = async () => [{ id: "p1" }, { id: "p0", status: "idle" }];
+  Object.assign(t.svc, { workspace: async () => ({ accounts: [{ id: "acc-hark", platform: "hark" }] }) });
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", "开工了, 先跑测试");
+  assert.equal(await t.hook({ status: "done", messageId: "r1", final: false }), true);
+  await t.fire(t.alarms[TIMER_BRIDGE]!);
+  await t.fire(t.alarms[TIMER_BRIDGE]!);
+  assert.equal(t.wstore.list().length, 1, "报状态的网关缺 key: unknown 退避重查, 不落定");
+  assert.equal(cardOf(t, hark).state, "going");
 });

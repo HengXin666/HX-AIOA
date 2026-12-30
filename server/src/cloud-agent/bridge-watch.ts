@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_MESSAGE_LIMIT, CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_OP_UNACKED_MS, BRIDGE_REASON, TURN_UNSURE_CAP_MS, cloudAgentBusy, gatewayRunOf, type GatewayRun, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_MESSAGE_LIMIT, CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_OP_UNACKED_MS, BRIDGE_REASON, TURN_UNSURE_CAP_MS, cloudAgentBusy, gatewayRunAt, type GatewayRun, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
 import type { Bridge } from "../ctx/store";
 import { claimFiles } from "../files/store";
 import { bridgeWatch, replyMention } from "../ctx/grant-points";
@@ -168,12 +168,9 @@ export async function upstreamNow(svc: Svc, w: Pick<BridgeWatch, "gateway" | "ag
 
 /**
  * 网关说这一回合的会话忙闲 (#2314 #2403): 消息里没有进行中的块不等于上游停了 (Hark 回一句过渡话后等测试, 跑子任务时会话仍是 working, BotArk 也按它才投 final);
- * 请求出错, 超时 (服务端 call 自带超时, 抛错), 缺会话 scope, 报状态的网关列表里瞬时缺它或没给状态都是 unknown, 不当成 idle; 不报状态的网关 (Loai, 整表无 status 或 loai_* 别名) 是 none, 盯梢按 #2407 之前安静满 2 分钟落定。
+ * 问不到, 报状态的网关瞬时缺它或没给状态是 unknown, 不当成 idle; 不报状态的 (整表无 status, loai_* 别名, Loai 网关会话没带 status) 是 none, 安静满 2 分钟落定。判据见 gatewayRunAt。
  */
-async function gatewayRun(svc: Svc, w: Pick<BridgeWatch, "gateway" | "accountId" | "projectId">): Promise<GatewayRun> {
-  if (!svc.projects || !w.accountId || !w.projectId) return "unknown";
-  return gatewayRunOf(await svc.projects(w.gateway, w.accountId).catch(() => null), w.projectId);
-}
+const gatewayRun = async (svc: Svc, w: Pick<BridgeWatch, "gateway" | "accountId" | "projectId">): Promise<GatewayRun> => (await gatewayRunAt(svc, w.gateway, w.accountId, w.projectId)).run;
 const dropStop = ({ final: _f, stop: _s, ...w }: BridgeWatch): BridgeWatch => w;
 // 问不清忙闲时重查的退避 (秒), 到 TURN_UNSURE_CAP_MS 兜底为止
 const UNSURE_STEPS_S = [60, 120, 300] as const;
