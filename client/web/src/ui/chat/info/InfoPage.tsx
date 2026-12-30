@@ -123,7 +123,7 @@ function Root({ meta, who, ws, last }: { meta: ChatMeta; who: InfoWho; ws?: Chat
       {group("Agent", <Plug />, [
         rows.has("agents") && <KitRow size="sm" lines={1} key="agents" title={BOTS_TITLE} sub="本地 Agent 与云 Agent" value={<span className="text-sm text-muted-foreground tabular-nums">{(meta.agents?.length || polls) + (meta.ctx === false ? 0 : (bots?.length ?? 0))}</span>} href={go("agents")} />,
         rows.has("workflows") && <KitRow size="sm" lines={1} key="workflows" title={INFO_TITLE.workflows} sub="在群里一步步 @ 云 Agent, 上一步的回复传给下一步" href={go("workflows")} />,
-        rows.has("workspace") && <KitRow size="sm" lines={1} key="workspace" title={INFO_TITLE.workspace} sub="映射的 hxoa 工作区与连着的 Agent" value={<span className="max-w-48 truncate text-sm text-muted-foreground">{workspaceValue(ws, last)}</span>} href={go("workspace")} />,
+        rows.has("workspace") && <KitRow size="sm" lines={1} key="workspace" title={INFO_TITLE.workspace} sub="映射的代码位置与连着的 Agent" value={<span className="max-w-48 truncate text-sm text-muted-foreground">{workspaceValue(ws, last)}</span>} href={go("workspace")} />,
       ])}
       {group("消息", <BellRing />, [
         rows.has("notify") && <NotifyRow key="notify" channel={ch} />,

@@ -130,14 +130,14 @@ class RepoShotTest {
     @Test fun 顶栏_没有仓库_暗色() = shot("03-header-none-dark", test = { onNodeWithText("HengXin666/HX-AIOA").assertDoesNotExist() }) { Room(null) }
 
     @Test fun 群资料_继承_暗色() = shot("04-info-inherit-dark", test = {
-        onNodeWithText("来自 hxoa 工作区 HX-AIOA (项目), 填了就用这里的, 清空回到继承的仓库").assertExists()
+        onNodeWithText("来自代码位置 HX-AIOA (项目), 填了就用这里的, 清空回到继承的仓库").assertExists()
     }) { Info(null) }
 
     @Test fun 群资料_本群填的_亮色() = shot("05-info-own-light", dark = false, test = {
-        onNodeWithText("已覆盖继承的 HengXin666/HX-AIOA (来自 hxoa 工作区 HX-AIOA (项目)), 清空回到它").assertExists()
+        onNodeWithText("已覆盖继承的 HengXin666/HX-AIOA (来自代码位置 HX-AIOA (项目)), 清空回到它").assertExists()
     }) { Info(OWN) }
 
-    @Test fun 项目设置_暗色() = shot("06-project-dark", test = { onNodeWithText("来自 hxoa 工作区 HX-AIOA (项目)").assertExists() }) { Project() }
+    @Test fun 项目设置_暗色() = shot("06-project-dark", test = { onNodeWithText("来自代码位置 HX-AIOA (项目)").assertExists() }) { Project() }
 
     @Test fun 项目设置_亮色() = shot("07-project-light", dark = false) { Project() }
 }

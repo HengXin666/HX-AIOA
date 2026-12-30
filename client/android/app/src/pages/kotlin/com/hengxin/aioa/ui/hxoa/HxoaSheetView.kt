@@ -44,7 +44,7 @@ object HxoaGrantText {
     const val GUIDE_TITLE = "发给 Agent 的引导"
     const val PUT = "放进输入框"
     // 群资料 Agent 管理弹层的补授段 (#1692 #1726, 同协议 HXOA_GRANT_TEXT.sectionTitle / sectionSub)
-    const val SECTION_TITLE = "工作区"
+    const val SECTION_TITLE = "代码位置"
     const val SECTION_SUB = "给这个 Agent 补授你机器上的工作区, 不用重新接入; 它下一次 hxaioa workspaces 就能连上"
 }
 const val HXOA_LOAD_FAIL = "读不到工作区授权"

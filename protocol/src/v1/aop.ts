@@ -3,6 +3,7 @@
 import { AOP_POINTS_AVATAR } from "./aop-points-avatar";
 import { AOP_POINTS_CODEREVIEW } from "./aop-points-codereview";
 import { AOP_POINTS_CONTEXT } from "./aop-points-context";
+import { AOP_POINTS_CONVERGE } from "./aop-points-converge";
 import { AOP_POINTS_CORE } from "./aop-points-core";
 import { AOP_POINTS_FLOW } from "./aop-points-flow";
 import { AOP_POINTS_GRANT } from "./aop-points-grant";
@@ -21,6 +22,7 @@ export const AOP_POINTS = {
   ...AOP_POINTS_AVATAR,
   ...AOP_POINTS_CODEREVIEW,
   ...AOP_POINTS_CONTEXT,
+  ...AOP_POINTS_CONVERGE,
   ...AOP_POINTS_CORE,
   ...AOP_POINTS_FLOW,
   ...AOP_POINTS_GRANT,

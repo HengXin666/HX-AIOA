@@ -302,6 +302,13 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "protocol/src/v1/aop-points-converge.ts": "写死: 概念收敛五个切点 (topic.child.write / topic.gate.set / need_me.collect / turn.attach / migrate.domain) 的登记表, 纯数据 (#2426)",
+    "protocol/src/v1/converge.ts": "migrate.domain",
+    "protocol/src/v1/need-me.ts": "need_me.collect",
+    "protocol/src/v1/topic-tree.ts": "topic.child.write",
+    "server/src/converge/api.ts": "need_me.collect",
+    "server/src/converge/match.ts": "写死: 看板行认议题的规则 (topic 字段或标题 议题#N), 与 plugins/todo-topic.ts linksTopic 同口径, 只给只读迁移清单用 (#2426)",
+    "server/src/converge/points.ts": "topic.gate.set",
     "protocol/src/v1/aop-points-avatar.ts": "avatar.resolve",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/Avatar.kt": "avatar.resolve",
     "client/web/src/core/avatar-state-model.ts": "avatar.resolve",

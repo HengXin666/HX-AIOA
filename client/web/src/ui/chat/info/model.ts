@@ -9,7 +9,7 @@ export const INFO_TITLE: Record<InfoPage, string> = {
   members: "群成员",
   profile: "群资料",
   agents: "群里的 Agent",
-  workspace: "工作区映射",
+  workspace: "代码位置映射",
   workflows: "工作流",
   settings: "群管理",
   invite: "邀请成员",

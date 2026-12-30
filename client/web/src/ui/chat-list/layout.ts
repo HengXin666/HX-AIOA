@@ -31,8 +31,8 @@ export const PINS_SHOWN = 3;
 export type Filter = { channels?: ReadonlySet<string>; unread: boolean; q: string };
 
 /**
- * 排列: 置顶在上 (超过 3 个折叠), 再是没有域的群 (按最近), 最后每个域一行 (按 ord, 域里不含置顶的群)。
- * 有筛选 (标签 / 未读 / 搜索) 时不分域, 命中的会话直接列出。
+ * 排列: 置顶在上 (超过 3 个折叠), 再是其余的群按最近; 域并入项目 (#2426), 导航里不再分域。
+ * 有筛选 (标签 / 未读 / 搜索) 时命中的会话直接列出。
  */
 export function layoutList(scope: Scope, f: Filter, order: (c: ChatMeta) => number, unread: (c: ChatMeta) => boolean, match: (c: ChatMeta) => boolean, pinsOpen: boolean): Entry[] {
   const byOrder = (a: ChatMeta, b: ChatMeta) => order(b) - order(a);
@@ -46,7 +46,6 @@ export function layoutList(scope: Scope, f: Filter, order: (c: ChatMeta) => numb
   const out: Entry[] = shown.map(conv);
   if (pinned.length > PINS_SHOWN) out.push({ kind: "fold", hidden: pinned.length - PINS_SHOWN, open: pinsOpen });
   const rest = scope.rows.filter((c) => !c.pinned).sort(byOrder);
-  out.push(...rest.filter((c) => !scope.domainOf(c.channel)).map(conv));
-  for (const domain of scope.domains) out.push({ kind: "domain", domain, rows: rest.filter((c) => scope.domainOf(c.channel) === domain.id) });
+  out.push(...rest.map(conv));
   return out;
 }

@@ -1,4 +1,4 @@
-import { CTX_SETTING_ISSUER_PREFIX, CTX_SETTING_TTL, SETTING_CONNECT_FEATURED, SETTING_CONNECT_TEMPLATES, parseFeatured, parseTemplates, CTX_TTL_MAX_DAYS, ctxTtlValid, type DriveGrant, NOTIFY_ALL_SETTING, SETTING_AG_TREE_PREFIX, SETTING_HOME_TABS, parseAgTree, parseHomeTabs, parseRule, parseWindow, type Rule, type Settings } from "@hx-aioa/protocol";
+import { CTX_SETTING_ISSUER_PREFIX, CTX_SETTING_TTL, SETTING_CONNECT_FEATURED, SETTING_CONNECT_TEMPLATES, parseFeatured, parseTemplates, CTX_TTL_MAX_DAYS, ctxTtlValid, type DriveGrant, NOTIFY_ALL_SETTING, NEED_ME_TRIAGE_SETTING, parseNeedMeTriage, SETTING_AG_TREE_PREFIX, SETTING_HOME_TABS, parseAgTree, parseHomeTabs, parseRule, parseWindow, type Rule, type Settings } from "@hx-aioa/protocol";
 import { randomId } from "./auth";
 
 const KV_DRIVE_GRANTS = "drive_grants";
@@ -121,6 +121,13 @@ export class Config {
         continue;
       }
       if (k === NOTIFY_ALL_SETTING && typeof v !== "boolean") return `${NOTIFY_ALL_SETTING} 必须是 true 或 false`;
+      // 需要我的分诊 (#2426): 一端处理掉, 经 settings 帧另一端同步消失; 只存规整后的值
+      if (k === NEED_ME_TRIAGE_SETTING) {
+        const t = parseNeedMeTriage(v);
+        if (!t.ok) return `${NEED_ME_TRIAGE_SETTING}: ${t.error}`;
+        next[k] = t.value;
+        continue;
+      }
       // 首页标签的顺序与置顶 (#139): 只存规整后的值
       if (k === SETTING_HOME_TABS) {
         const h = parseHomeTabs(v);

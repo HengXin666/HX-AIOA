@@ -1,0 +1,62 @@
+// 切点契约登记表的一段 (#2426 L7): 概念收敛成 项目 / 议题 / 回合 三层; core: 在协议 topic-tree.ts need-me.ts converge.ts, 服务端调用在 server/src/converge/; 由 aop.ts 合并成 AOP_POINTS
+import { ctx, list, scalar, REACH_DEPLOY, REACH_ROOM, type AopPointDef } from "./aop-def";
+
+const ISSUE = "#2426";
+
+export const AOP_POINTS_CONVERGE = {
+  // 写议题子项: 开发类待办与看板行并成议题 children[]; core: 按 id 合并, after 只许指向本议题的子项且不成环, 违者回 deny; 插件可改入参 (如自动补 who) 或加限制
+  "topic.child.write": {
+    run: "server",
+    sync: true,
+    subject: "sender",
+    subjectAt: "by", reach: REACH_ROOM,
+    input: { topic: ctx("number"), by: ctx("string"), children: ctx("TopicChild[]"), inputs: list("TopicChild[]") },
+    output: { children: list("TopicChild[]"), deny: scalar("string?") },
+    core: "core:topic-child (协议 topicChildWriteCore)",
+    issue: ISSUE,
+  },
+  // 改议题关卡: 评审件并成 gate; core: 只有主人本人能点头或要改, 只有待评审能走到点头 / 要改, 要改后可重新提交; 插件可加限制 (如要 CI 绿) 或改结果
+  "topic.gate.set": {
+    run: "server",
+    sync: true,
+    subject: "resource-owner",
+    subjectAt: "by", reach: REACH_DEPLOY,
+    input: { topic: ctx("number"), by: ctx("string"), main: ctx("boolean"), now: ctx("number"), gate: ctx("TopicGate?"), next: scalar("TopicGateState") },
+    output: { gate: scalar("TopicGate?"), deny: scalar("string?") },
+    core: "core:topic-gate (协议 topicGateSetCore)",
+    issue: ISSUE,
+  },
+  // 收 "需要我" 条目: 关卡, 等回答的任务, 需要我事件, 提问, @我; core: 合并同 id 留最新, 去掉分诊藏起来的, 按类排序; 插件可加减条目
+  "need_me.collect": {
+    run: "server",
+    sync: true,
+    subject: "viewer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), now: ctx("number"), triage: ctx("NeedMeTriage"), items: list("NeedMeItem[]") },
+    output: { items: list("NeedMeItem[]") },
+    core: "core:need-me (协议 needMeCollectCore)",
+    issue: ISSUE,
+  },
+  // 回合挂议题: 回合卡, 进度卡, 任务卡, 工作流运行都要有议题; core: 带了用带的, 没带挂本群 "未归类" 议题, 没有就回 open 让服务端新开; 插件可按自己的规则改挂
+  "turn.attach": {
+    run: "server",
+    sync: true,
+    subject: "sender",
+    subjectAt: "by", reach: REACH_ROOM,
+    input: { room: ctx("string"), by: ctx("string"), topic: scalar("number?"), unsorted: ctx("number?") },
+    output: { topic: scalar("number?"), open: scalar("string?") },
+    core: "core:turn-attach (协议 turnAttachCore)",
+    issue: ISSUE,
+  },
+  // 域迁移: 按主人选的方式 (迁成项目 / 迁成标签) 给每个域出一步; core: 只出计划不写库; 插件可改计划 (如某些域留着)
+  "migrate.domain": {
+    run: "server",
+    sync: true,
+    subject: "deploy",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), mode: scalar("MigrateDomainMode"), domains: ctx("Domain[]"), places: ctx("ChatPlace[]") },
+    output: { moves: list("DomainMove[]") },
+    core: "core:migrate-domain (协议 migrateDomainCore)",
+    issue: ISSUE,
+  },
+} as const satisfies Record<string, AopPointDef>;

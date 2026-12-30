@@ -1,5 +1,6 @@
 import { API_V1 } from "./constants";
 import type { Envelope, Parsed } from "./event";
+import type { TopicChild, TopicGate } from "./topic-tree";
 
 // 议题 (#829 #830, 设计 docs/design/product/topic.md 第 5 节): 群下面的一级线程; id 是议题根 seq (群流里议题卡第一次落库的 seq)
 export const TOPIC_STATUSES = ["open", "done", "dropped"] as const;
@@ -33,6 +34,9 @@ export type Topic = {
   mine?: true;
   // 主分类 (#1838, 议题 #25914): 一个短词, 预设 新增 / 改进 / 修复 / 调研, 也可自己写; 没有时两端按标题前缀推断 (topic-ref.ts topicTagOf)
   tag?: string;
+  // 议题是 "做到哪了" 的唯一真源 (#2426): 开发类待办与看板行并成子项, 评审件并成关卡; 旧端读不到就仍看卡上 "现在"
+  children?: TopicChild[];
+  gate?: TopicGate;
 };
 export const TOPIC_FIELDS = ["title", "tag", "goal", "now", "story", "conclusion", "refs", "links", "status"] as const;
 export type TopicField = (typeof TOPIC_FIELDS)[number];

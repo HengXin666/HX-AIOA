@@ -28,12 +28,12 @@ class RepoTest {
         assertEquals(inherit, Repo.chat(null, inherit))
         assertEquals(inherit, Repo.chat("", inherit))
         assertNull(Repo.chat(null, null))
-        assertEquals("来自 hxoa 工作区 b (项目)", Repo.sourceLine(inherit))
+        assertEquals("来自代码位置 b (项目)", Repo.sourceLine(inherit))
         assertEquals("本群设置", Repo.sourceLine(RepoRef("u", RepoSource.GROUP)))
         assertEquals("a/b", Repo.label("https://github.com/a/b"))
         assertEquals("gitea.me/a/b", Repo.label("https://gitea.me/a/b/"))
-        assertEquals("来自 hxoa 工作区 b (项目), 填了就用这里的, 清空回到继承的仓库", Repo.hint(null, inherit))
-        assertEquals("已覆盖继承的 a/b (来自 hxoa 工作区 b (项目)), 清空回到它", Repo.hint("https://github.com/x/y", inherit))
+        assertEquals("来自代码位置 b (项目), 填了就用这里的, 清空回到继承的仓库", Repo.hint(null, inherit))
+        assertEquals("已覆盖继承的 a/b (来自代码位置 b (项目)), 清空回到它", Repo.hint("https://github.com/x/y", inherit))
         assertEquals(Repo.EMPTY_HINT, Repo.hint("https://github.com/x/y", null))
     }
 

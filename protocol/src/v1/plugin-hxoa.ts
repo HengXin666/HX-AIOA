@@ -50,6 +50,9 @@ export type HxoaToken = { id: string; label: string; online: boolean; lastSeen?:
 export type HxoaRemote = { name: string; url: string };
 // temp: Agent 自己登记的临时工作区 (用户在面板加的永远不是, 永不回收); tempTokens: tokens 里临时连接的个数 (hxoa#87)
 export type HxoaWorkspace = { id: string; name: string; path: string; workers: boolean; exec: boolean; git: boolean; branch?: string; home?: string; homeLib?: boolean; remotes?: HxoaRemote[]; online: number; tokens: HxoaToken[]; temp?: boolean; tempTokens?: number };
+// "代码位置" (#2426): 一台电脑上 hxoa 管的代码目录; 与 "工作区 → 项目 → 群" 的工作区不是一回事, 新代码用这个名字, 存储键不改
+export type HxoaCodeSite = HxoaWorkspace;
+export const CODE_SITE_TEXT = "代码位置";
 export type HxoaTunnel = { mode: string; state: string; url?: string; error?: string };
 // hxoad 自己每分钟从公网探一次 /v1/hello (state.reach): last 是最近一次, downSince 是这一串失败的第一次; 老 hxoad 不给
 export type HxoaReachLast = { ok: boolean; at: string; ms: number; via?: string; detail?: string };

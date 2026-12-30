@@ -63,8 +63,8 @@ data class ManualPaste(val line: String, val text: String)
 data class SessionReset(val gen: Int, val manual: ManualPaste?)
 
 object Workspace {
-    const val TITLE = "工作区"
-    const val MAPPING_TITLE = "工作区映射"
+    const val TITLE = "代码位置"
+    const val MAPPING_TITLE = "代码位置映射"
     const val NONE = "未设置"
     const val ONLINE = "在线"
     const val OFFLINE = "离线"
@@ -99,7 +99,7 @@ object Workspace {
     // 一层可绑多个工作区 (#700, 同协议 MAPPING_BINDS_MAX / WS_BIND_NOTE_MAX)
     const val BINDS_MAX = 8
     const val NOTE_MAX = 60
-    const val BIND_ADD = "添加工作区"
+    const val BIND_ADD = "添加代码位置"
     const val BIND_ADD_FOLD = "收起"
     const val CANCEL = "取消"
     const val BIND_NOTE = "用途 (可选)"

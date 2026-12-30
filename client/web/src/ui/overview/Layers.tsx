@@ -1,15 +1,12 @@
-import type { OverviewItem, Priority, TaskSnapshot } from "@hx-aioa/protocol";
+import type { OverviewItem, Priority } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { AnimatePresence, m } from "motion/react";
-import { AlertTriangle, Bell, BellRing, BookOpen, CheckCheck, ChevronDown, ChevronRight, Copy, Mail, Radio, Sun, X } from "lucide-react";
+import { AlertTriangle, Bell, BellRing, BookOpen, CheckCheck, ChevronDown, Copy, Mail, Radio, Sun, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { kitCopy } from "../kit/feedback";
 import { useFeed } from "../../app/hooks";
-import { link } from "../../app/router";
 import { pending } from "../../core/attention";
 import { seen, useSeen } from "../../core/seen";
-import { TaskCard } from "../agent/TaskCard";
-import { useAnswer } from "../agent/useAnswer";
 import { shortTime } from "../ChatList";
 import { EventSheet } from "./EventSheet";
 import { rowOf, type Row } from "./items";
@@ -51,50 +48,6 @@ export function Layer({ priority, className }: { priority: Priority; className?:
   return (
     <KitBlock title={l.title} icon={l.icon} danger={l.tone === "danger"} count={rows.length} hint={l.hint} className={className} action={<ClearAll rows={rows} />}>
       <Rows rows={rows} shown={l.shown} empty={<KitQuiet icon={l.icon}>{l.empty}</KitQuiet>} />
-    </KitBlock>
-  );
-}
-
-// 需要我: 等我确认的任务直接给选项, 下面是需要我的事件
-export function NeedMe({ waiting, className }: { waiting: TaskSnapshot[]; className?: string }) {
-  const snap = useFeed();
-  useSeen();
-  const [answer, dialog] = useAnswer();
-  const l = LAYERS.need_me;
-  const items = snap.layers.need_me;
-  const now = useNow(Boolean(items?.length));
-  const rows = visibleRows(items, now);
-  const total = rows.length + waiting.length;
-  return (
-    <KitBlock
-      title={l.title}
-      icon={l.icon}
-      danger={total > 0}
-      count={total}
-      hint={l.hint}
-      className={className}
-      action={
-        rows.length ? (
-          <ClearAll rows={rows} />
-        ) : (
-          <Button asChild size="xs" variant="ghost">
-            <a href={link("agent")}>
-              Agent 栏
-              <ChevronRight />
-            </a>
-          </Button>
-        )
-      }
-    >
-      <AnimatePresence initial={false}>
-        {waiting.map((t) => (
-          <m.div key={t.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }}>
-            <TaskCard task={t} pending={snap.pending[t.id]} onOption={(o) => answer(t, o)} />
-          </m.div>
-        ))}
-      </AnimatePresence>
-      <Rows rows={rows} shown={l.shown} empty={waiting.length ? null : <KitQuiet icon={<CheckCheck />} tone="success">{l.empty}</KitQuiet>} />
-      {dialog}
     </KitBlock>
   );
 }

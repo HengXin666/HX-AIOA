@@ -86,8 +86,8 @@ fun bjHHmm(t: Long): String {
     return "${(m / 60).toString().padStart(2, '0')}:${(m % 60).toString().padStart(2, '0')}"
 }
 
-/** 标题: 两端同名; #1667 起叫 "Agent 看板", 不再叫 Bot。 */
-const val BOT_BOARD_TITLE = "Agent 看板"
+/** 标题: 两端同名; #2426 起叫 "任务看板", 全站 "看板" 只指它。 */
+const val BOT_BOARD_TITLE = "任务看板"
 
 /** 看板这一块的切点 (#1146, 同 Web POINT_BOT_BOARD): 总览与铃铛数据道都挂它, 插件与内部的皮按 id 包住或换掉。 */
 const val POINT_BOT_BOARD = "ui.overview.bots"

@@ -50,7 +50,7 @@ internal val DEMO_SPACES = listOf(
     HomeSpace("server", "服务器", "server", "2 台在线"),
     HomeSpace("todo", "点子待办", "lightbulb", "5 条未完成", plugin = "hengxin666.idea", pinned = false),
     HomeSpace("mail", "邮件", "mail", "收件箱摘要", plugin = "hengxin666.mail", pinned = false),
-    HomeSpace("hxoa", "hxoa 工作区", "terminal", "3 个工作区", plugin = "hengxin666.hxoa", pinned = false),
+    HomeSpace("hxoa", "代码位置", "terminal", "3 个代码位置", plugin = "hengxin666.hxoa", pinned = false),
 )
 internal val DEMO_RECENTS = listOf(
     SideRecent("g1", "点子待办", "イデア: 已建 issue #121", 2),

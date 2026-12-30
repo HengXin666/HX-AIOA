@@ -20,14 +20,15 @@ import { BotBoard } from "./BotBoard";
 import { DispatchFailsBlock } from "../cloudagent/DispatchFails";
 import { Hosts } from "./Hosts";
 import { Sources } from "./Insights";
-import { Layer, NeedMe } from "./Layers";
+import { Layer } from "./Layers";
+import { openNeedMe } from "../shell/SidebarFly";
+import { useBell } from "../bell/use-bell";
 import { TONE, tint } from "../kit";
 import { PluginCards } from "./PluginCards";
 import { Pulse } from "./Pulse";
 import { Rhythm } from "./Rhythm";
 import { ServerBoard } from "./Server";
 
-const NEED_ME = "need-me";
 const INT = { maximumFractionDigits: 0 } as const;
 
 // 总览 (对照安卓 OverviewPage + OverviewV2, #121 #138 #155 #167): 日常 / 服务器由侧栏树切换, GitHub 是资源下的独立页; 五项计数, 然后需要我放在最前, 活跃, 消息来源, 正在发生, 值得一看, 云 Agent, 资源。
@@ -54,16 +55,13 @@ export default function Overview({ board }: { board: "daily" | "server" }) {
 
 // 日常看板: 1280 起 12 列, 2K / 4K (3xl) 起同一行多放几块
 function Daily() {
-  const att = useAttention();
   return (
     <Stagger
       className="grid grid-flow-row-dense grid-cols-1 gap-4 xl:grid-cols-12"
       gap={0.04}
     >
-      <StaggerItem id={NEED_ME} className="xl:col-span-5 3xl:col-span-4">
-        <NeedMe waiting={att.waiting} />
-      </StaggerItem>
-      <StaggerItem className="xl:col-span-7 3xl:col-span-5">
+      {/* 需要我只在侧栏顶部一处 (#2426), 这里不再画一份 */}
+      <StaggerItem className="xl:col-span-12 3xl:col-span-9">
         <Pulse />
       </StaggerItem>
       {/* Agent 看板 (#1146): 排在需要我与脉搏之后, 第一屏就看得到 */}
@@ -98,6 +96,8 @@ function Daily() {
 
 function Stats() {
   const att = useAttention();
+  // 数字与侧栏 "需要我" 同一份 (#2426): 两处红点不再各算一份
+  const need = useBell().collab.length;
   const snap = useFeed();
   const { hosts, probes } = useResources();
   useChats();
@@ -113,24 +113,20 @@ function Stats() {
   const groups = metas.filter((c) => c.agents?.length).length;
   const live = new Set(probes);
   const up = hosts.filter((h) => live.has(h.subject) || h.online).length;
-  const toNeedMe = () =>
-    document
-      .getElementById(NEED_ME)
-      ?.scrollIntoView({ behavior: "smooth", block: "start" });
   return (
     <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
       <Stat
         label="需要我"
         icon={BellRing}
-        tone={att.total ? TONE.danger : TONE.success}
-        value={att.total}
-        alert={att.total > 0}
+        tone={need ? TONE.danger : TONE.success}
+        value={need}
+        alert={need > 0}
         hint={
           att.waiting.length
             ? `${att.waiting.length} 个任务等你确认`
             : "没有等你确认的任务"
         }
-        onClick={toNeedMe}
+        onClick={openNeedMe}
       />
       <Stat
         label="任务在跑"

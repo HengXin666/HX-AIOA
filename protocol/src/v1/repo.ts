@@ -50,11 +50,11 @@ export const REPO_TEXT = {
   overrideHint: "填了就用这里的, 清空回到继承的仓库",
 } as const;
 
-/** 来源一句 (两端同): 本群设置 / 来自 hxoa 工作区 X (项目)。 */
+/** 来源一句 (两端同): 本群设置 / 来自代码位置 X (项目)。 */
 export function repoSourceLine(r: RepoRef): string {
   if (r.from === "group") return REPO_TEXT.group;
   const at = r.level ? ` (${MAPPING_LEVEL_LABEL[r.level]})` : "";
-  return `来自 hxoa 工作区${r.ws ? ` ${r.ws}` : ""}${at}`;
+  return `来自代码位置${r.ws ? ` ${r.ws}` : ""}${at}`;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

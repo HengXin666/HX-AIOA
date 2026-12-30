@@ -1,7 +1,7 @@
 {
   "id": "hengxin666.hxoa",
   "name": "hxoa 管理",
-  "summary": "管理一台或多台 hxoa (需 2.4.1+): 工作区与 home 库 (2.10.0+ 单独登记) 增删改, 选目录与新建文件夹, 连接令牌, 一键复制连接提示。管理令牌只存在服务端。",
+  "summary": "管理一台或多台 hxoa (需 2.4.1+): 代码位置与 home 库 (2.10.0+ 单独登记) 增删改, 选目录与新建文件夹, 连接令牌, 一键复制连接提示。管理令牌只存在服务端。",
   "version": "2.4.0",
   "icon": "terminal",
   "iconImage": "assets/icon.png",
@@ -60,7 +60,7 @@
         "view": "hengxin666.hxoa.manage",
         "title": "hxoa",
         "icon": "terminal",
-        "summary": "本机工作区, home 库与连接令牌"
+        "summary": "本机代码位置, home 库与连接令牌"
       },
       {
         "id": "hengxin666.hxoa.activity-page",

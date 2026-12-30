@@ -62,7 +62,7 @@ async function materialize(svc: HxoaService, conn: string, key: string): Promise
   const p = hxoaPlaceholders(machines, svc.nomap()).get(conn)?.find((x) => x.key === key);
   if (!p) throw gone("这个占位已经不在了 (同步过, 禁止映射了, 或来源那台离线), 刷新看看");
   const anchor = hxoaSplit(machines.find((m) => m.id === conn)!.state!.workspaces).projects[0];
-  if (!anchor) throw bad("这台还没有项目工作区, 不知道放在哪个目录; 先 添加工作区 一个");
+  if (!anchor) throw bad("这台还没有代码位置, 不知道放在哪个目录; 先 添加代码位置 一个");
   const r = await svc.materialize(conn, { parent: hxoaParentDir(anchor.path), dir: p.dir, name: p.name, remote: p.remote, workers: p.workers });
   return { toast: `已同步 ${p.name} 到 ${r.path} (按需取文件)` };
 }
@@ -98,7 +98,7 @@ export async function actHxoa(svc: HxoaService, call: string, a: Args): Promise<
     case "addWs": {
       const input = ok(parseHxoaWs({ ...a, name: str(a, "name"), workers: a.workers === true, exec: a.exec !== false, homeLib: a.homeLib === true })) as Parameters<HxoaService["addWorkspace"]>[1];
       await svc.addWorkspace(idArg(a, "conn"), input);
-      return { toast: `已添加${input.homeLib ? " home 库" : "工作区"} ${input.name || input.path}` };
+      return { toast: `已添加${input.homeLib ? " home 库" : "代码位置"} ${input.name || input.path}` };
     }
     case "patchWs": {
       const patch: Args = {};
@@ -108,7 +108,7 @@ export async function actHxoa(svc: HxoaService, call: string, a: Args): Promise<
     }
     case "setLib": {
       await svc.patchWorkspace(idArg(a, "conn"), idArg(a, "ws"), { homeLib: a.on === true });
-      return { toast: a.on === true ? "已登记为 home 库" : "已改回普通工作区" };
+      return { toast: a.on === true ? "已登记为 home 库" : "已改回普通代码位置" };
     }
     case "nomap": {
       const on = a.on === true;
@@ -119,12 +119,12 @@ export async function actHxoa(svc: HxoaService, call: string, a: Args): Promise<
       return materialize(svc, idArg(a, "conn"), keyArg(a));
     case "dropWs":
       await svc.deleteWorkspace(idArg(a, "conn"), idArg(a, "ws"));
-      return { toast: "已移除工作区" };
+      return { toast: "已移除代码位置" };
     case "newHome": {
       const conn = idArg(a, "conn");
       const ws = idArg(a, "ws");
       const w = (await svc.state(conn)).workspaces.find((x) => x.id === ws);
-      if (!w) throw gone("工作区不存在");
+      if (!w) throw gone("代码位置不存在");
       const h = await svc.newHome(conn, ws, hxoaHomeDefault(w));
       return { toast: `已建 home 库 ${h.path}` };
     }

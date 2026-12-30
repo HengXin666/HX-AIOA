@@ -31,7 +31,7 @@ export function placeholderRow(conn: string, p: HxoaPlaceholder): ViewRow {
     detail: [
       ui.text(T.note),
       ui.actions([
-        ui.action("materialize", T.sync, { args: { conn, key: p.key }, tone: "primary", icon: "download", confirm: `把 ${p.name} 同步到这台? 在已有工作区的同级目录建 ${p.dir}, 只拉提交与目录树` }),
+        ui.action("materialize", T.sync, { args: { conn, key: p.key }, tone: "primary", icon: "download", confirm: `把 ${p.name} 同步到这台? 在已有代码位置的同级目录建 ${p.dir}, 只拉提交与目录树` }),
         ui.action("nomap", T.nomap, { args: { key: p.key, on: true }, confirm: `禁止映射 ${p.name}? 所有机器上都不再出它的占位` }),
       ]),
     ],
@@ -112,10 +112,10 @@ export function workspaceRow(c: HxoaConn, st: HxoaState, w: HxoaWorkspace, state
   ];
   const more = [
     ...(homeOk && !isLib && !w.home ? [ui.action("newHome", "新建 home 库并关联", { args, icon: "plus" })] : []),
-    ...(libs && !isLib && !w.home ? [ui.action("setLib", "登记为 home 库", { args: { ...args, on: true }, confirm: `把 ${w.name} 登记为 home 库? 它会和项目工作区分开列, 不能再关联别的 home 库` })] : []),
-    ...(libs && w.homeLib && !usedBy.length ? [ui.action("setLib", "改回普通工作区", { args: { ...args, on: false } })] : []),
+    ...(libs && !isLib && !w.home ? [ui.action("setLib", "登记为 home 库", { args: { ...args, on: true }, confirm: `把 ${w.name} 登记为 home 库? 它会和代码位置分开列, 不能再关联别的 home 库` })] : []),
+    ...(libs && w.homeLib && !usedBy.length ? [ui.action("setLib", "改回普通代码位置", { args: { ...args, on: false } })] : []),
     ...(key ? [ui.action("nomap", banned ? HXOA_PLACEHOLDER_TEXT.allow : HXOA_PLACEHOLDER_TEXT.nomap, { args: { key, on: !banned }, ...(banned ? {} : { confirm: `禁止映射 ${w.name}? 别的机器上不再出它的占位, 已经同步过去的不动` }) })] : []),
-    ui.action("dropWs", "移除工作区", { args, tone: "danger", confirm: `从 hxoa 移除工作区 ${w.name}? 目录本身不会删`, icon: "trash-2" }),
+    ui.action("dropWs", "移除代码位置", { args, tone: "danger", confirm: `从 hxoa 移除代码位置 ${w.name}? 目录本身不会删`, icon: "trash-2" }),
   ];
   const detail: ViewNode[] = [
     ...(isLib ? [ui.kv([ui.cell("关联它的项目", usedBy.length ? usedBy.map((x) => x.name).join(", ") : "还没有")])] : []),
@@ -150,7 +150,7 @@ function reachWarn(st: HxoaState): ViewNode[] {
 export function connSection(c: HxoaConn, st: HxoaState | string, states: TokStates = new Map(), issued: Issued = NONE, nomap: ReadonlySet<string> = NO_KEYS, holes: readonly HxoaPlaceholder[] = []): ViewNode {
   const args = { conn: c.id };
   const manage = ui.actions([
-    ...(c.hello && typeof st !== "string" ? [ui.action("browse", "添加工作区", { args: { ...args, path: "" }, tone: "primary", icon: "folder" })] : []),
+    ...(c.hello && typeof st !== "string" ? [ui.action("browse", "添加代码位置", { args: { ...args, path: "" }, tone: "primary", icon: "folder" })] : []),
     ui.action("refresh", "刷新", { icon: "refresh-cw" }),
     ui.action("dropConn", "移除接入", { args, tone: "danger", confirm: `移除 ${c.name}? 只删这里存的管理令牌, 不动那台机器`, icon: "trash-2" }),
   ]);
@@ -165,7 +165,7 @@ export function connSection(c: HxoaConn, st: HxoaState | string, states: TokStat
   const temp = projects.filter((w) => w.temp);
   const libList = libs.length ? [ui.section("home 库", [ui.list(libs.map(wsRow))])] : [];
   const holeList = holes.length ? [ui.section(HXOA_PLACEHOLDER_TEXT.title, [ui.list(holes.map((p) => placeholderRow(c.id, p)))], { fold: true, summary: HXOA_PLACEHOLDER_TEXT.summary(holes.length) })] : [];
-  return ui.section(c.name, [...reachWarn(st), ui.kv(facts), ui.list(own.map(wsRow), "这台 hxoa 还没有项目工作区"), ...tempFold(c.id, HXOA_TEMP_TEXT.wsTitle(temp.length), "Agent 调度时建的, 需要时展开", temp.map(wsRow)), ...holeList, ...libList, manage], { summary: `${own.length} 个工作区, ${libs.length} 个 home 库` });
+  return ui.section(c.name, [...reachWarn(st), ui.kv(facts), ui.list(own.map(wsRow), "这台 hxoa 还没有代码位置"), ...tempFold(c.id, HXOA_TEMP_TEXT.wsTitle(temp.length), "Agent 调度时建的, 需要时展开", temp.map(wsRow)), ...holeList, ...libList, manage], { summary: `${own.length} 个工作区, ${libs.length} 个 home 库` });
 }
 
 const addConnForm = (): ViewNode =>
@@ -211,18 +211,18 @@ export function browseView(c: HxoaConn, b: HxoaBrowse): PluginView {
   const conn = c.id;
   const rows: ViewRow[] = b.dirs.map((d) => {
     const path = `${b.path.replace(/[/\\]+$/, "")}/${d}`;
-    return { id: `d:${path}`, title: d, actions: [ui.action("browse", "进入", { args: { conn, path }, icon: "folder" }), ui.action("addWs", "添加为工作区", { args: { conn, path, name: d }, tone: "primary", icon: "plus" })] };
+    return { id: `d:${path}`, title: d, actions: [ui.action("browse", "进入", { args: { conn, path }, icon: "folder" }), ui.action("addWs", "添加为代码位置", { args: { conn, path, name: d }, tone: "primary", icon: "plus" })] };
   });
   return ui.view([
     ui.section(`${c.name} · 选目录`, [
       ui.kv([ui.cell("当前", b.path), ui.cell("git", b.git ? "是" : "否")]),
       ui.list(rows, "没有子目录"),
       ui.form("ws", [
-        { name: "name", label: "工作区名字", type: "text", placeholder: "留空用目录名" },
+        { name: "name", label: "代码位置名字", type: "text", placeholder: "留空用目录名" },
         { name: "workers", label: "worker 模式", type: "switch", value: b.git },
         { name: "exec", label: "允许执行命令", type: "switch", value: true },
         ...(hxoaHomeLibs(c.hello?.server ?? "") ? [{ name: "homeLib", label: "登记为 home 库 (放共享上下文, 给项目关联)", type: "switch" as const, value: false }] : []),
-      ], [ui.action("addWs", "把当前目录添加为工作区", { args: { conn, path: b.path }, tone: "primary", icon: "plus" })]),
+      ], [ui.action("addWs", "把当前目录添加为代码位置", { args: { conn, path: b.path }, tone: "primary", icon: "plus" })]),
       ui.form("mkdir", [{ name: "name", label: "新建文件夹", type: "text" }], [ui.action("mkdir", "新建", { args: { conn, parent: b.path } })]),
       ui.actions([
         ...(b.parent && b.parent !== b.path ? [ui.action("browse", "上一级", { args: { conn, path: b.parent } })] : []),

@@ -47,11 +47,11 @@ object Repo {
     /** 短名: GitHub 写 owner/name, 其余去掉协议与末尾斜杠。 */
     fun label(url: String): String = githubUrl(url)?.removePrefix(GITHUB_BASE) ?: url.replace(Regex("^[a-z][a-z0-9+.-]*://", RegexOption.IGNORE_CASE), "").replace(Regex("/+$"), "")
 
-    /** 来源一句: 本群设置 / 来自 hxoa 工作区 X (项目)。 */
+    /** 来源一句: 本群设置 / 来自代码位置 X (项目)。 */
     fun sourceLine(r: RepoRef): String {
         if (r.from == RepoSource.GROUP) return GROUP
         val at = r.level?.let { " (${it.label})" }.orEmpty()
-        return "来自 hxoa 工作区${r.ws?.let { " $it" }.orEmpty()}$at"
+        return "来自代码位置${r.ws?.let { " $it" }.orEmpty()}$at"
     }
 
     /** 群资料 Git 项目行的说明: 没继承写原说明; 填了写覆盖了谁; 没填写来源与怎么覆盖。 */

@@ -17,14 +17,14 @@ const channels = (s: ReturnType<typeof scopeOf>) => s.rows.map((c) => c.channel)
 const product = scopeOf(MOCK_PROJECTS, "j:product", MOCK_CHATS);
 ok(channels(product) === "1001,1002,1003,1004", "产品组只含它自己的群");
 ok(product.joined && product.manage, "产品组: 已加入, 能管理 (照搬服务端 manage)");
-ok(shape(lay(product)) === "1001 1004 需求[1002] 设计[1003]", "置顶在上, 平铺的群在前, 域按 ord 一行");
+ok(shape(lay(product)) === "1001 1002 1003 1004", "域并入项目 (#2426): 置顶在上, 其余按最近平铺, 导航里没有域行");
 
 const dm = scopeOf(MOCK_PROJECTS, DM_PROJECT_ID, MOCK_CHATS);
 ok(dm.rows.length === 2 && dm.rows.every((c) => c.kind === "dm") && dm.domains.length === 0, "私聊项目只有单聊");
 
 const qa = scopeOf(MOCK_PROJECTS, "j:qa", MOCK_CHATS);
 ok(!qa.joined && qa.rows.map((c) => c.title).join() === "回归测试,测试周报", "未加入的项目用服务端给的群名补行");
-ok(shape(lay(qa)) === "1202 回归[1201]", "没有域的群直接挂在项目下");
+ok(shape(lay(qa)) === "1201 1202", "原来在域里的群也直接挂在项目下");
 
 const all = [product, dm, qa, scopeOf(MOCK_PROJECTS, "j:dev", MOCK_CHATS), scopeOf(MOCK_PROJECTS, "j:mine", MOCK_CHATS)];
 ok(!all.some((s) => s.rows.some((c) => c.channel === "1401")), "不在任何项目里的群不出现在任何项目");
