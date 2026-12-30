@@ -431,7 +431,7 @@ test("过期回合卡 (实例崩在落定前, 超过 24 小时): 醒来先把 VP
   assert.equal(vps.live().length, 0, "VPS 副本删了");
   const back = b.roomMsgs().filter((e) => e.dedupeKey === `bridge:${ask.seq}`);
   assert.deepEqual(back.map((e) => e.seq), [row.seq], "还是那一行, seq 不变");
-  assert.deepEqual(texts(cardOf(back[0])), ["第一段", "第二段"], "最新版写回 ev, 不丢段");
+  assert.deepEqual([cardOf(back[0])?.state, texts(cardOf(back[0]))], ["error", ["第一段", "第二段"]], "最新版写回 ev 不丢段; 过期还写着工作中的没人会再落定, 按掉线落定写回 (#2403)");
 });
 
 test("过期回合卡写回 ev 失败: 副本留着下次再试, 不删", async () => {
@@ -444,7 +444,7 @@ test("过期回合卡写回 ev 失败: 副本留着下次再试, 不删", async 
   await a.ctx.bridged("gw", "m1", md("第一段"), true);
   for (const x of vps.live()) (x.value as { at: number }).at = 1;
   const b = setup(sql, { plugin: true, store: vps });
-  Object.assign(b.core.store, { rewriteGoing: async () => { throw new Error("库忙"); } });
+  Object.assign(b.core.store, { rewriteGoing: async () => { throw new Error("库忙"); }, settleInPlace: async () => { throw new Error("库忙"); } });
   await replayTurns(b.core, PEER, G1);
   assert.equal(vps.live().length, 1, "写不回去就不删副本");
 });
