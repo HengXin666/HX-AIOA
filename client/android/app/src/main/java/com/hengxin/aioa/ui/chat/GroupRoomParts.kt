@@ -88,7 +88,7 @@ internal class GroupHandler(
     // 长按菜单顶上的快捷表情 (#999)
     private val reactTop: (ServerFrame.Msg, () -> Unit) -> (@Composable () -> Unit)? = { _, _ -> null },
 ) : ChatRoomHandler {
-    override fun menuTop(msg: ChatMsg, close: () -> Unit): (@Composable () -> Unit)? = gr.source[msg.id]?.let { reactTop(it, close) }
+    override fun menuTop(msg: ChatMsg, close: () -> Unit): (@Composable () -> Unit)? = gr.msgOf(msg.id)?.let { reactTop(it, close) }
     // 进行中还没落定的回合卡 (#22166) 没有 seq: 不出长按菜单 (回复, 转发, 多选, 删除...), 不能勾选, 不能左滑引用
     override fun actionable(msg: ChatMsg): Boolean = msg.id !in gr.live
     override fun after(msg: ChatMsg): (@Composable () -> Unit)? {
@@ -125,7 +125,7 @@ internal class GroupHandler(
             g.retry(p)
             return g.pending.firstOrNull { it.cid == p.cid }?.failed != true
         }
-        g.replyTo = msg.replyTo?.let { gr.source[it] }
+        g.replyTo = msg.replyTo?.let { gr.msgOf(it) }
         val tokens = MentionOps.tokens(msg.text, composer.picked)
         composer.picked.clear()
         val before = g.pending.size
@@ -135,7 +135,8 @@ internal class GroupHandler(
     }
 
     override fun actions(msg: ChatMsg): List<ChatAction> {
-        val m = gr.source[msg.id] ?: return emptyList()
+        // 一件事一张卡里折进卡的那几条 (#2394) 不在群流里, 也照它们自己给菜单
+        val m = gr.msgOf(msg.id) ?: return emptyList()
         val dir = g.directory
         return buildList {
             add(ChatAction("forward", "转发") { onForward(m) })

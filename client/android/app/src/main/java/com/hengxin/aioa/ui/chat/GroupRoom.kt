@@ -141,6 +141,11 @@ internal class GroupRoom(val room: ChatRoomState) {
     val oneTopics = mutableStateMapOf<Long, TopicDelta>()
     var oneLatest by mutableStateOf<Map<String, Long>>(emptyMap())
         private set
+    // 折进卡里的那几条 (#2394 议题#35510): 不在群流, 卡里气泡长按要它们自己的菜单与回复; seq -> (显示 id, 原消息, 气泡消息)
+    private var oneFold: Map<Long, Triple<String, ServerFrame.Msg, ChatMsg>> = emptyMap()
+    fun foldedMsg(seq: Long): ChatMsg? = oneFold[seq]?.third
+    /** 显示 id 的原消息: 群流里的, 或折进卡里的那几条。 */
+    fun msgOf(id: String): ServerFrame.Msg? = source[id] ?: oneFold.values.firstOrNull { it.first == id }?.second
     // 这次打开已按哪个已读位置定位过 (UnreadLanding): 进议题再回来不再跳到未读线
     var landedAt: Pair<Long, Boolean>? = null
     fun toggleThread(key: String) { if (threadOpen.remove(key) == null) threadOpen[key] = true }
@@ -173,6 +178,7 @@ internal class GroupRoom(val room: ChatRoomState) {
         // 一件事一张卡 (#2340): 分组只问 OneCards.rows, 不走下面的框, 回合挪位与议题卡下展开 (卡已经把一件事收在一处)
         if (stream && flow == OneCards.FLOW_CARD) return syncOne(uniq, pending, me, look, now, tail)
         if (oneCards.isNotEmpty()) oneCards.clear()
+        oneFold = emptyMap()
         if (oneTopics.isNotEmpty()) oneTopics.clear()
         val arranged = if (stream) Topics.arrange(uniq, { it.seq }, { it.topic != null }, ::topicOf, unfolded) else uniq.map { TopicSlot(it) }
         // 云 Agent 群消息版式 (#1835): 群流照 turnLayout 排, A 的淡提示记在它后面那条上 (排好后换成显示 id)
@@ -301,6 +307,8 @@ internal class GroupRoom(val room: ChatRoomState) {
             out += toMsg(m, id, me, look, dividerOf(m.ts, prev, now))
             prev = m.ts
         }
+        oneFold = cards.values.flatMap { it.folded }.mapNotNull { f -> bySeq[f.seq]?.takeIf { it.deleted == null && it.seq > 0 } }
+            .associate { fm -> roomId(fm, alias).let { fid -> fm.seq to Triple(fid, fm, toMsg(fm, fid, me, look, "")) } }
         oneCards.keys.filter { it !in cards }.forEach { oneCards.remove(it) }
         cards.forEach { (k, v) -> if (oneCards[k] != v) oneCards[k] = v }
         oneTopics.keys.filter { it !in tops }.forEach { oneTopics.remove(it) }
