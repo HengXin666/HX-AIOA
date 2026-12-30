@@ -67,3 +67,18 @@ test("成批可省并进小时桶", () => {
   k.into(hours, T + 3_600_000 + 1);
   assert.deepEqual(hours[T]!.batch, { hxoad: 10_100, rpc: 10_100 });
 });
+
+// #23241 下一刀: 叠着醒的组合, 移出一组能省 = 键里的批全在这组里的段之和
+test("叠着醒的组合: 每段恰好由哪几批撑着, 合计等于模型醒时, 并进小时桶", async () => {
+  const { batchSetsOf } = await import("../src/sql-meter-chain");
+  const spans = [sp("POST /api/v1/ctx/send · cli", 0, 5_000), sp("POST /api/v1/hxoa/:id/push · 接口 hxoad", 3_000, 4_000), sp("rpc sync", 30_000, 30_000)];
+  const sets = batchSetsOf(spans);
+  assert.deepEqual(Object.fromEntries(sets), { cli: 4_000, "cli+hxoad": 11_000, rpc: 10_000 });
+  assert.equal([...sets.values()].reduce((a, b) => a + b, 0), chainOf(spans).modelMs);
+  const k = new ChainTally();
+  const hours: Record<string, CfSqlHour> = {};
+  k.add("POST /api/v1/ctx/send · cli", T, T + 100);
+  k.add("POST /api/v1/hxoa/:id/push · 接口 hxoad", T + 50, T + 100);
+  k.into(hours, T + 3_600_000 + 1);
+  assert.deepEqual(hours[T]!.batchSets, { cli: 50, "cli+hxoad": 10_050 });
+});

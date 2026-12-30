@@ -9,7 +9,7 @@ const MAX_SPANS = 8_000;
 const MAX_SOLO = 48;
 
 type Span = { entry: string; t0: number; t1: number };
-type Calc = { modelMs: number; gaps: number[]; solo: Map<string, number>; soloCls: Map<string, number>; restMs: number; batch: Map<string, number> };
+type Calc = { modelMs: number; gaps: number[]; solo: Map<string, number>; soloCls: Map<string, number>; restMs: number; batch: Map<string, number>; sets: Map<string, number> };
 
 // 成批可省 (#23241): 单类入口独占最多十几秒/时, 要摆 "整批移出主 Hub" 的账, 按来源把入口归成几批再算独占;
 // 某批的独占 = 整批移走后主 Hub 少醒的墙钟 (其余批次不变时)。顺序即优先级, 先命中先归。
@@ -31,7 +31,25 @@ export function batchSoloOf(spans: Span[], tail = CF_CHAIN_TAIL_MS): Map<string,
   return sweep(spans, tail, (s) => batchOf(s.entry)).solo;
 }
 
-/** 一批区间的覆盖: 模型秒 (区间各加尾巴后的并集), 空档分桶 (原区间并集之间的空档), 每类入口独占的覆盖毫秒。 */
+/** 叠着醒的组合 (#23241 下一刀): 每段模型醒时恰好由哪几批同时撑着, 批名排序后用 + 连作键。 */
+export function batchSetsOf(raw: Span[], tail = CF_CHAIN_TAIL_MS): Map<string, number> {
+  const sets = new Map<string, number>();
+  const pts = raw.flatMap((s) => [{ t: s.t0, d: 1, e: batchOf(s.entry) }, { t: s.t1 + tail, d: -1, e: batchOf(s.entry) }]).sort((a, b) => a.t - b.t || a.d - b.d);
+  const live = new Map<string, number>();
+  let last = 0;
+  for (const p of pts) {
+    if (live.size && p.t > last) {
+      const k = [...live.keys()].sort().join("+");
+      sets.set(k, (sets.get(k) ?? 0) + (p.t - last));
+    }
+    last = p.t;
+    const n = (live.get(p.e) ?? 0) + p.d;
+    if (n > 0) live.set(p.e, n);
+    else live.delete(p.e);
+  }
+  return sets;
+}
+
 /** 扫一遍: 区间加尾巴后的并集毫秒, 与按 key 独占的覆盖毫秒 (同一 key 的区间重叠算同一个)。 */
 function sweep(raw: Span[], tail: number, key: (s: Span) => string): { modelMs: number; solo: Map<string, number> } {
   const solo = new Map<string, number>();
@@ -73,10 +91,10 @@ export function chainOf(spans: Span[], tail = CF_CHAIN_TAIL_MS): Calc {
   const byCls = sweep(raw, tail, (s) => cfChainClassOf(s.entry) ?? `\u0000${s.entry}`).solo;
   const soloCls = new Map([...byCls].filter(([k]) => !k.startsWith("\u0000")));
   const restMs = sweep(raw.filter((s) => !cfChainClassOf(s.entry)), tail, () => "").modelMs;
-  return { modelMs, gaps, solo, soloCls, restMs, batch: batchSoloOf(raw, tail) };
+  return { modelMs, gaps, solo, soloCls, restMs, batch: batchSoloOf(raw, tail), sets: batchSetsOf(raw, tail) };
 }
 
-/** 两份小时桶的链式字段相加 (各实例各算, 覆盖不重叠): chainMs, gaps, solo, 四类独撑 soloCls 与剩余醒时 restMs, 按批独占 batch (#23241)。 */
+/** 两份小时桶的链式字段相加 (各实例各算, 覆盖不重叠): chainMs, gaps, solo, 四类独撑 soloCls 与剩余醒时 restMs, 按批独占 batch 与叠着醒的组合 batchSets (#23241)。 */
 export function addChain(o: CfSqlHour, h: CfSqlHour): void {
   if (h.chainMs !== undefined) o.chainMs = (o.chainMs ?? 0) + h.chainMs;
   if (h.gaps) o.gaps = h.gaps.map((n, i) => n + (o.gaps?.[i] ?? 0));
@@ -84,6 +102,7 @@ export function addChain(o: CfSqlHour, h: CfSqlHour): void {
   if (h.restMs !== undefined) o.restMs = (o.restMs ?? 0) + h.restMs;
   for (const [k, n] of Object.entries(h.soloCls ?? {})) (o.soloCls ??= {})[k] = (o.soloCls[k] ?? 0) + n;
   for (const [k, n] of Object.entries(h.batch ?? {})) (o.batch ??= {})[k] = (o.batch[k] ?? 0) + n;
+  for (const [k, n] of Object.entries(h.batchSets ?? {})) (o.batchSets ??= {})[k] = (o.batchSets[k] ?? 0) + n;
 }
 
 /** 一个实例按小时攒入口区间; into 把这次与上次算的差并进小时桶 (跨实例相加, 实例之间隔着休眠, 覆盖不重叠)。 */
@@ -106,7 +125,7 @@ export class ChainTally {
     this.calcAt = now;
     for (const [h, list] of this.spans) {
       const c = chainOf(list);
-      const was = this.given.get(h) ?? { modelMs: 0, gaps: c.gaps.map(() => 0), solo: new Map<string, number>(), soloCls: new Map<string, number>(), restMs: 0, batch: new Map<string, number>() };
+      const was = this.given.get(h) ?? { modelMs: 0, gaps: c.gaps.map(() => 0), solo: new Map<string, number>(), soloCls: new Map<string, number>(), restMs: 0, batch: new Map<string, number>(), sets: new Map<string, number>() };
       const hour = (hours[h] ??= { at: h, wakes: 0, rowsRead: 0, rowsWritten: 0, entries: {}, rows: [] });
       hour.chainMs = (hour.chainMs ?? 0) + c.modelMs - was.modelMs;
       const g = (hour.gaps ??= c.gaps.map(() => 0));
@@ -124,10 +143,12 @@ export class ChainTally {
         const e = solo[e0] !== undefined || Object.keys(solo).length < MAX_SOLO ? e0 : CF_SQL_OTHER;
         solo[e] = (solo[e] ?? 0) + d;
       }
-      const batch = (hour.batch ??= {});
-      for (const b of new Set([...c.batch.keys(), ...was.batch.keys()])) {
-        const d = (c.batch.get(b) ?? 0) - (was.batch.get(b) ?? 0);
-        if (d) batch[b] = (batch[b] ?? 0) + d;
+      for (const [key, cur, old] of [["batch", c.batch, was.batch], ["batchSets", c.sets, was.sets]] as const) {
+        const o = (hour[key] ??= {});
+        for (const b of new Set([...cur.keys(), ...old.keys()])) {
+          const d = (cur.get(b) ?? 0) - (old.get(b) ?? 0);
+          if (d) o[b] = (o[b] ?? 0) + d;
+        }
       }
       if (h < cur) {
         this.spans.delete(h);
