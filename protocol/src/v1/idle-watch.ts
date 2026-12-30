@@ -1,3 +1,5 @@
+import type { CtxAdvanceRound } from "./advance";
+
 // 无人干活与假状态对账 (#1783): 半小时 cron 扫进行中议题, 桥接与看板, 卡点只静音 @ 调度方 (切点 ctx.idle.scan / ctx.idle.alert)
 // wait (#27783): 议题卡 "现在" 明写在等主人评审 / 决策 / 本人外部动作, 单列, 不算卡点, 不 @ 人, 不列可点名
 export const IDLE_KINDS = ["idle", "pending", "board", "close", "wait"] as const;
@@ -17,8 +19,8 @@ export const IDLE_DORMANT_MS = 24 * 3_600_000;
 export type CtxIdleSent = { room: string; seq: number; to: string[]; keys: string[] };
 export type CtxIdleSkip = { key: string; room: string; topic?: number; why: "dedupe" | "no_dispatcher" | "failed"; err?: string };
 // by: cron 或手动触发的令牌名; force: 手动触发跳过去重
-// stale (#28936): 这一轮因失效没 @ 的身份 (名字), 换成了谁
-export type CtxIdleRound = { at: number; by: string; force: boolean; items: number; sent: CtxIdleSent[]; skipped: CtxIdleSkip[]; stale?: CtxIdleStale[] };
+// stale (#28936): 这一轮因失效没 @ 的身份 (名字), 换成了谁; advance (#2424): 对账前那轮推进 (影子里本来会派给谁), 停滞候选与预算熔断
+export type CtxIdleRound = { at: number; by: string; force: boolean; items: number; sent: CtxIdleSent[]; skipped: CtxIdleSkip[]; stale?: CtxIdleStale[]; advance?: CtxAdvanceRound };
 /** 送达簿留最近这么多轮 (半小时一轮, 约一天)。 */
 export const IDLE_LOG_MAX = 48;
 export const PATH_CTX_IDLE = "/api/v1/ctx/idle";

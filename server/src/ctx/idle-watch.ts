@@ -18,7 +18,7 @@ const GH_RE = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/(\d+
 const MINUTE = 60_000;
 const NO_AGENT = "议题里没有接入的 Agent";
 const NO_JOIN = "接入说明送达后没报到";
-// #1853 d9: 无人干活的议题后面列群里空闲的接入, 最多这么多个; 只摆清谁空闲, 由派活的人点名, 不自动派
+// #1853 d9: 无人干活的议题后面列群里空闲的接入, 最多这么多个; 带前置的看板行由推进器自动派 (#2424, advance.ts), 这里只给推进器派不出去的摆清谁空闲
 export const IDLE_SPARE_MAX = 5;
 const SPARE_KEY = ":可点名";
 const OWNER = "主人";

@@ -1,4 +1,4 @@
-import { AGENT_KIND_CAPS, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CAP_AGENT_GATEWAY, CLOUD_AGENT_CODE, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, ctxSourceId, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CAP_AGENT_GATEWAY, CLOUD_AGENT_CODE, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
 import { markCtx } from "./store-schema";
 import { initLead, noteInited, withInit } from "./bridge-init";
 import { anchorTo, anchored, assertAnchored } from "./bridge-anchor";
@@ -27,6 +27,7 @@ import { ApiFail, clampInt, json, readJson } from "../http";
 import { CTX_TEXT_MAX, ERR_CTX_CID, errCtxPermMissing, ERR_CTX_TEXT, SECOND_MS } from "./constants";
 import { type GrantPoints, sendSession } from "./grant-points";
 import { aop } from "../aop/run";
+import { passGate } from "./dispatch-gate";
 import { issueAs } from "./grants-api";
 import { noteRenew } from "./renew-audit";
 import { bad, guardedReader, roomDenied } from "./read";
@@ -312,6 +313,10 @@ export const dedupeAgain = <T extends object>(key: string | undefined, send: () 
 
 export async function dispatch(c: CtxReq): Promise<Response> {
   const { cid, ...req } = parse(await readJson(c.req));
+  const s = c.grant.scope;
+  // 急停与预算熔断 (#2424): 拦下不发, 409 带原因
+  const stop = await passGate(c.core, { uid: c.grant.uid, exit: "dispatch.send", by: ctxSourceId(c.grant.id), ...(s.kind === "room" ? { room: s.channel, ...(s.topic ? { topic: s.topic } : {}) } : {}), to: req.agentId });
+  if (stop) throw new ApiFail(409, CODE_CONFLICT, stop);
   const key = cid ? `${c.grant.id}\n${cid}` : undefined;
   const r = await dedupeSend<CtxDispatched>(key, () => aop.run(c.core, "ctx.dispatch.send", { grant: c.grant, req }, sendCore(c.core)));
   // 回复到时只推给发起的令牌 (#1169, 切点 ctx.stream.ask)

@@ -1,9 +1,10 @@
-import { AGENT_KIND_CAPS, AUTO_SWAP_MAX, BRIDGE_REASON, CTX_AGENT_NAME_RE, SWAP_ATTEMPT, SWAP_DECLINE_WHY, SWAP_NONE, SWAP_WS_WHY, swapReinitNote, swapReinitTail, bridgeJoinLate, dispatchFailCore, swapCandidates, swapDoneTail, swapHandedNote, swapNoneTail, swapPassTail, swapReinitFirst, swapReinitWs, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, AUTO_SWAP_MAX, ctxMention, BRIDGE_REASON, CTX_AGENT_NAME_RE, SWAP_ATTEMPT, SWAP_DECLINE_WHY, SWAP_NONE, SWAP_WS_WHY, swapReinitNote, swapReinitTail, bridgeJoinLate, dispatchFailCore, swapCandidates, swapDoneTail, swapHandedNote, swapNoneTail, swapPassTail, swapReinitFirst, swapReinitWs, type CtxAgentBridge, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantSwap } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import { senderUid } from "../bots";
 import type { Core } from "../core";
 import { eventText } from "../event-text";
 import { agentsCore, bridgeCore, serviceOf, storedBase } from "./dispatch";
+import { passGate } from "./dispatch-gate";
 import { forwardMention, revokeGrant } from "./grant-points";
 import { topicWaitOf } from "./idle-watch";
 import { liveBridges, topicHeldUsable, type Live, wsLanded } from "./pool";
@@ -82,6 +83,8 @@ async function swapOnce(core: Core, d: SwapDue, now: number): Promise<string | u
   const seq = d.seq ?? g.handover?.seq ?? 0;
   if (n > AUTO_SWAP_MAX) return void (await note(core, d, swapNoneTail(SWAP_NONE.spent), false, now));
   const by: CtxGrant = { ...g, perms: g.perms.includes(DISPATCH) ? g.perms : [...g.perms, DISPATCH] };
+  // 急停 (#2424): 拦下就不换, 下一轮对账再看; 提示由急停门留在群里
+  if (await passGate(core, { uid: g.uid, exit: "auto.swap", by: ctxMention(g.id), room: s.channel, ...(s.topic ? { topic: s.topic } : {}), to: g.name })) return undefined;
   // #2234: 拒接 / 工作区未装先规范初始化新对话重接同一 Agent (一次); 没接成或重接过的往下换人
   if (d.decline && !g.handover?.reinit) {
     const again = await reinit(core, d, by, { seq, from: g.name, n, reinit: true }, now);

@@ -177,6 +177,7 @@ export const PATH_CTX_MESSAGES = "/api/v1/ctx/messages";
 export const PATH_CTX_MSG_PIN = "/api/v1/ctx/msg-pins/{seq}";
 export const PATH_CTX_MSG_PINS = "/api/v1/ctx/msg-pins";
 export const PATH_CTX_OVERVIEW_TOKEN = "/api/v1/ctx/overview/token";
+export const PATH_CTX_PAUSE = "/api/v1/ctx/pause";
 export const PATH_CTX_PLUGIN_ACTION = "/api/v1/ctx/plugin-actions/{id}/{action}";
 export const PATH_CTX_PLUGIN_ACTIONS = "/api/v1/ctx/plugin-actions";
 export const PATH_CTX_POLLS = "/api/v1/ctx/polls";

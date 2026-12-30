@@ -7,7 +7,7 @@
 - 时机: 搭半小时 cron (`server/src/cron.ts` `halfHourly`), 不新增定时器。
 - 扫什么 (切点 `ctx.idle.scan`, core `server/src/ctx/idle-run.ts` `scanCore`, 判定 `server/src/ctx/idle-watch.ts` `idleJudge`): 主人有桥接或调度令牌 (有 `dispatch` 权限的外接令牌) 的群里的进行中议题。
   - 议题里没人在干活且 30 分钟 (`IDLE_AFTER_MS`) 没动静: 卡点, 原因按已有记录写 (叫不醒, 出错原因, 空闲, 派活失败四类 策略拒接 / 工作区没开 / 没额度 / 超时没回应, 都没有就写 "议题里没有接入的 Agent")。
-  - 后面接 "空闲可点名: A (议题 #x), B (群里待命)" (#1853): 同群空闲的接入, 本议题的在前, 有回合在跑的不列, 最多 `IDLE_SPARE_MAX` (5) 个; 只摆清谁空闲, 由派活的人在议题里 @ 它, 系统不自动派; 名单不进去重键。
+  - 后面接 "空闲可点名: A (议题 #x), B (群里待命)" (#1853): 同群空闲的接入, 本议题的在前, 有回合在跑的不列, 最多 `IDLE_SPARE_MAX` (5) 个; 只摆清谁空闲, 由派活的人在议题里 @ 它; 名单不进去重键。带前置的看板行由下面的推进器自动派 (#2424), 这里只剩推进器派不出去的。
   - 桥接待报到超时 (送达后 15 分钟没报到, 人员池记超时未回复, 不算忙, #1853): 这里单列成卡点; 判卡点前先自动换人 (`server/src/ctx/auto-swap.ts`), 提醒里是换过之后的样子。
   - 看板 (#1062) 进行中, 负责人是桥接 Agent 且已空闲 30 分钟。
   - 议题关联链接里的 GitHub issue / PR 全部已关闭或合入: 提示可结单 (主人的 GitHub 授权, 每批 40 个一次 GraphQL), 不自动结。
@@ -20,6 +20,16 @@
 - 去重 (#2299, 调研 D26 "巡检结果没变就不叫醒, 6 小时保底"): 同一卡点同一原因一直没变就不再 @ 调度方 (不起回合), 过 6 小时 (`IDLE_REPEAT_MS`) 保底再送一次; 这一轮已经没有的卡点当场清掉它的记录, 之后再出现算变了, 下一轮马上送。记录是一条 DO KV `idle_watch_sent`, 发了提醒或有键清掉时才写。#1918 起 idle 卡点的键带上有没有 "空闲可点名" (`:可点名`, 名单本身不进键): #1905 部署前提醒过的同一卡点键与部署后一样, 当时 3 小时去重窗内带可点名的新提醒被吞掉, 是 08:00 那轮搜不到 "空闲可点名" 的原因之一。
 - 送达簿 (#1918): 每轮 (cron 或手动) 写一条进 DO KV `idle_watch_log` (最近 `IDLE_LOG_MAX` 48 轮, 新的在前): 卡点几个, 送了哪个群, 消息 seq, @ 了谁 (名字), 含哪些卡点; 没送的写原因 (`dedupe` 3 小时内提醒过, `no_dispatcher` 没有调度方可 @, 原来这类直接滤掉不留痕)。
 - 手动触发 (#1918): `hxaioa ctx idle` 读送达簿, `hxaioa ctx idle --run [--force]` 当场跑一轮 (经同一 idleRound, 记成令牌名), `--force` 跳过去重但照样记进去重; 接口 GET / POST `/api/v1/ctx/idle`, 要 dispatch 且只认主人颁发的令牌, 每分钟最多跑 2 次。
+
+## 推进器与护栏 (#2424)
+
+主人原话 (2026-12-30, #2417): "我想要的是, 我干涉少, agent 自己就能持续干活, 不需要我介入. 至少能一直这样 12h+"
+
+- 推进器 (`server/src/ctx/advance.ts`, 对账判卡点前跑): 派活方看板行 (有 `leadId`) 待开工, 带前置 `after` 且都 `done` (完成按验收路径写, #2422), 议题没有有效负责人租约, 不在等主人, 预算没熔断, 就是可派 (切点 `ctx.advance.plan`); 用派活方的令牌列人员池, 按 `ctx.dispatch.pick` 的排序选人 (`ctx.advance.pick`, 同一轮不派给同一个人), 经 `ctx.dispatch.send` 发 (`ctx.advance.send`), 成了把看板行写成 负责人 + 进行中, 以 "推进器" 在群里说一条 "已派「B」给 X (因为前置「A」已完成)"。没前置的活与生活类待办不进, 仍由派活的人点名。
+- 先影子后生效: 主人设置 `ctx.advance.mode` 为 `shadow` (默认, 只把 "本来会派给谁" 记进送达簿 `advance`, 不发) 或 `on`。`hxaioa ctx idle` 打成 "推进器 (影子): 本来会派「B」 → X"。
+- 停滞指纹 (`server/src/ctx/stall.ts`, 切点 `ctx.stall.judge`): hxoad 心跳带上的工作树 diff 哈希, 测试通过数, 工具调用序列哈希 (`ProgressAgentEvent` 可选 `diffHash` `testsPassed` `toolSeq`) 只记内存, 对账时末尾连续不变的记成候选进送达簿; 连续几次算停滞等量化报告 (#2420) 定, 主人设置 `ctx.stall.after` 配了才判, 不改任务状态。原来 30 分钟没动静的时长判定不变, 是没指纹时的兜底。
+- 单任务预算 (`server/src/ctx/budget.ts`, 切点 `ctx.budget.check`): 议题卡写了 `budget` (#2423 字段: `turns` / `tokens` / `until`) 才记, 每个议题范围桥接的回合落定记一回合 (一条 DO KV `advance_budget`, 只记有预算的议题); 超了转 `failed:budget`, 群里响铃说一条 "需要主人定夺", 之后这个议题的派活, 转发, 推进都被急停门拒。默认预算不写数字, 等量化报告。
+- 全局急停 (`server/src/ctx/dispatch-gate.ts`, 切点 `ctx.dispatch.gate`): 主人设置 `dispatch.paused` 为真时, 派活 (`ctx dispatch`), 开桥接 (`ctx dispatch-bridge`), 群里 @ 转发, 对账自动换人, 取消重开, 推进器都不投递, 各在群里留一条静音的 "已暂停, 未投递: <出口> → <谁>"; 关了恢复。CLI `hxaioa ctx pause` / `resume` (POST `/api/v1/ctx/pause`, 要 dispatch 且只认主人颁发的令牌), 也可直接改设置。`node tools/check-dispatch-gate.mjs` (并进 `pnpm run check:aop`) 拦没先过 `passGate` 的发送调用。
 
 ## 同类提醒入口 (#1918 扫过)
 

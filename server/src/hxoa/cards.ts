@@ -26,6 +26,7 @@ import {
   type ProgressEvent,
   type SourceRef,
 } from "@hx-aioa/protocol";
+import { notePrint } from "../ctx/stall";
 import { randomId } from "../auth";
 import type { Core } from "../core";
 import { notifyBindings } from "../topic/binding-notify";
@@ -40,7 +41,7 @@ import { laneState } from "./push-live";
 const CARD_ID_PREFIX = "card_";
 
 // Agent 的一次进度: 群工作区状态的一行, 加上 activity 才有的人话进度 (切点 workspace.progress.digest), 当前步骤的清单与卡点; ws 用来核对 Hark 的群映射的是不是这个工作区
-export type AgentObs = MappedAgent & { ws: string; stepTitle?: string; stepItems?: string[]; blocker?: string; digest?: ProgressDigest };
+export type AgentObs = MappedAgent & { ws: string; stepTitle?: string; stepItems?: string[]; blocker?: string; digest?: ProgressDigest } & Pick<ProgressAgentEvent, "diffHash" | "testsPassed" | "toolSeq">;
 
 async function sourceOf(core: Core, row: CardRow): Promise<SourceRef> {
   const g = core.ctx.store.grant(row.grant);
@@ -106,6 +107,9 @@ function agentEvent(a: AgentObs, since: number, now: number): ProgressAgentEvent
     ...(ckpt ? { ckpt } : {}),
     ...(a.branch ? { branch: a.branch } : {}),
     ...(a.blocker ? { blocker: a.blocker } : {}),
+    ...(a.diffHash ? { diffHash: a.diffHash } : {}),
+    ...(a.testsPassed !== undefined ? { testsPassed: a.testsPassed } : {}),
+    ...(a.toolSeq ? { toolSeq: a.toolSeq } : {}),
   };
 }
 
@@ -155,6 +159,8 @@ function bindLane(core: Core, hub: HxoaHub, conn: string, a: AgentObs, row: Card
 export async function observeAgents(core: Core, hub: HxoaHub, conn: string, obs: readonly AgentObs[], now: number): Promise<void> {
   for (const a of obs) {
     if (a.stepTitle && a.planStep !== undefined) hub.live.stepTitle(conn, a.tok, a.planStep, a.stepTitle, a.stepItems);
+    // 停滞指纹 (#2424) 只记内存, 对账时判
+    if (a.grant) notePrint(core, a.grant, { at: now, ...(a.diffHash ? { diffHash: a.diffHash } : {}), ...(a.testsPassed !== undefined ? { testsPassed: a.testsPassed } : {}), ...(a.toolSeq ? { toolSeq: a.toolSeq } : {}) });
     const row = hub.cards.openOf(conn, a.tok)[0];
     const steps: BindingStep[] = [];
     bindLane(core, hub, conn, a, row, now, steps);

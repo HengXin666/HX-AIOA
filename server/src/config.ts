@@ -1,4 +1,4 @@
-import { CTX_SETTING_ISSUER_PREFIX, CTX_SETTING_TTL, SETTING_CONNECT_FEATURED, SETTING_CONNECT_TEMPLATES, parseFeatured, parseTemplates, CTX_TTL_MAX_DAYS, ctxTtlValid, type DriveGrant, NOTIFY_ALL_SETTING, SETTING_AG_TREE_PREFIX, SETTING_HOME_TABS, parseAgTree, parseHomeTabs, parseRule, parseWindow, type Rule, type Settings } from "@hx-aioa/protocol";
+import { ADVANCE_MODES, SETTING_ADVANCE_MODE, SETTING_DISPATCH_PAUSED, SETTING_STALL_AFTER, CTX_SETTING_ISSUER_PREFIX, CTX_SETTING_TTL, SETTING_CONNECT_FEATURED, SETTING_CONNECT_TEMPLATES, parseFeatured, parseTemplates, CTX_TTL_MAX_DAYS, ctxTtlValid, type DriveGrant, NOTIFY_ALL_SETTING, SETTING_AG_TREE_PREFIX, SETTING_HOME_TABS, parseAgTree, parseHomeTabs, parseRule, parseWindow, type Rule, type Settings } from "@hx-aioa/protocol";
 import { randomId } from "./auth";
 
 const KV_DRIVE_GRANTS = "drive_grants";
@@ -120,6 +120,10 @@ export class Config {
         next[k] = t;
         continue;
       }
+      // 推进器与急停 (#2424)
+      if (k === SETTING_DISPATCH_PAUSED && typeof v !== "boolean") return `${SETTING_DISPATCH_PAUSED} 必须是 true 或 false`;
+      if (k === SETTING_ADVANCE_MODE && !(ADVANCE_MODES as readonly unknown[]).includes(v)) return `${SETTING_ADVANCE_MODE} 只能是 ${ADVANCE_MODES.join(" / ")}`;
+      if (k === SETTING_STALL_AFTER && !(Number.isInteger(v) && (v as number) > 1)) return `${SETTING_STALL_AFTER} 必须是大于 1 的整数`;
       if (k === NOTIFY_ALL_SETTING && typeof v !== "boolean") return `${NOTIFY_ALL_SETTING} 必须是 true 或 false`;
       // 首页标签的顺序与置顶 (#139): 只存规整后的值
       if (k === SETTING_HOME_TABS) {

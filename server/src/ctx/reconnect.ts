@@ -1,4 +1,4 @@
-import { AGENT_KIND_CAPS, PATH_CTX_GRANT_RECONNECT, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantReconnected } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, ctxSourceId, PATH_CTX_GRANT_RECONNECT, type CtxDispatchBridgeReq, type CtxGrant, type CtxGrantReconnected } from "@hx-aioa/protocol";
 import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, POST } from "../constants";
 import { ROOM, type Core, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
@@ -7,6 +7,7 @@ import { topicNote } from "../topic/service";
 import { aop } from "../aop/run";
 import { errCtxPermMissing } from "./constants";
 import { bridgeCore } from "./dispatch";
+import { passGate } from "./dispatch-gate";
 import { revokeGrant } from "./grant-points";
 import { wsLanded } from "./pool";
 import { handoverGrant } from "./workspaces";
@@ -29,6 +30,9 @@ export async function reconnect(core: Core, url: URL, by: CtxGrant, old: CtxGran
   // #2209: 项目 / 域 / 工作区范围的按原范围重颁 (req.scope), 不再拒
   const at = s.kind === "room" ? { room: s.channel, ...(s.topic ? { topic: s.topic } : {}) } : { room: "", scope: s };
   const req: CtxDispatchBridgeReq = { gateway: t.gateway, agentId: t.agentId, ...at, name: old.name, workspace: true, reconnect: true };
+  // 急停与预算熔断 (#2424): 拦下先不收回旧令牌
+  const stop = await passGate(core, { uid: by.uid, exit: "dispatch.bridge", by: ctxSourceId(by.id), ...(s.kind === "room" ? { room: s.channel, ...(s.topic ? { topic: s.topic } : {}) } : {}), to: old.name });
+  if (stop) throw new ApiFail(409, CODE_CONFLICT, stop);
   // #1899: 旧令牌先收回 (连接令牌照收), 补授过的工作区留给新令牌, 接成后搬过去, 没接成清掉
   await revokeGrant(core, old, "handover");
   let out;

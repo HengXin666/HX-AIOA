@@ -10,7 +10,7 @@
     "check:plugins": "node --import tsx tools/check-plugins.ts --all",
     "check:contract": "node --import tsx tools/check-plugin-contract.ts --self-test --check",
     "patrol:arch": "node tools/arch-patrol.mjs",
-    "check:aop": "node tools/check-aop.mjs --self-test && node tools/check-aop.mjs",
+    "check:aop": "node tools/check-aop.mjs --self-test && node tools/check-aop.mjs && node tools/check-dispatch-gate.mjs --self-test && node tools/check-dispatch-gate.mjs",
     "build:index": "node --import tsx tools/build-index.ts",
     "gen:ui-docs": "node --import tsx tools/gen-ui-docs.ts",
     "gen:prompts": "node --import tsx tools/gen-prompts.ts",

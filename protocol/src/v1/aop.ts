@@ -1,5 +1,6 @@
 // 内置切点登记表 (#578, 设计 docs/design/aop.md 第 3.1 节): 每个切点写明运行端, 主体账号 (subject 与取 uid 的 subjectAt), reach, 入参与结果契约, 默认 core: 切面
 // 按域分在 aop-points-*.ts, 这里合并成唯一真源; 服务端由 server/src/aop/run.ts 的 aop.run 按它组链与合并, 插件在 aspects 里按同名切点挂切面
+import { AOP_POINTS_ADVANCE } from "./aop-points-advance";
 import { AOP_POINTS_AVATAR } from "./aop-points-avatar";
 import { AOP_POINTS_CODEREVIEW } from "./aop-points-codereview";
 import { AOP_POINTS_CONTEXT } from "./aop-points-context";
@@ -18,6 +19,7 @@ export { AOP_OP_POINTS, aopOpDef, type AopOpPoint, type AopOpStage } from "./aop
 export type { AopField, AopFieldDef, AopMode, AopPointDef, AopReach, AopSubject, AopWrite } from "./aop-def";
 
 export const AOP_POINTS = {
+  ...AOP_POINTS_ADVANCE,
   ...AOP_POINTS_AVATAR,
   ...AOP_POINTS_CODEREVIEW,
   ...AOP_POINTS_CONTEXT,

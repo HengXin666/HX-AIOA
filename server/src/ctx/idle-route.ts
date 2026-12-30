@@ -1,5 +1,5 @@
-import type { CtxIdleRound } from "@hx-aioa/protocol";
-import { CODE_FORBIDDEN, CODE_RATE_LIMITED, ERR_RATE } from "../constants";
+import { SETTING_DISPATCH_PAUSED, type CtxIdleRound } from "@hx-aioa/protocol";
+import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_RATE_LIMITED, ERR_RATE } from "../constants";
 import { ApiFail, json } from "../http";
 import { errCtxPermMissing } from "./constants";
 import { IDLE_LOG_KEY, idleRound } from "./idle-run";
@@ -28,4 +28,14 @@ export async function idleRun(c: CtxReq): Promise<Response> {
   if (!c.core.ctx.allow(RATE_KEY + c.grant.id, Date.now(), RUN_PER_MIN)) throw new ApiFail(429, CODE_RATE_LIMITED, ERR_RATE);
   const body = (await c.req.json().catch(() => ({}))) as { force?: unknown };
   return json({ round: await idleRound(c.core, c.core.config.storage, Date.now(), { by: c.grant.name, force: body.force === true }) });
+}
+
+/** POST /ctx/pause {paused}: 全局急停开关 (#2424), 同主人设置 dispatch.paused, 推 settings 帧同步两端; 回现在的状态。 */
+export async function pauseSet(c: CtxReq): Promise<Response> {
+  guard(c);
+  const body = (await c.req.json().catch(() => ({}))) as { paused?: unknown };
+  const r = await c.core.config.patchSettings({ [SETTING_DISPATCH_PAUSED]: body.paused === true ? true : null });
+  if (typeof r === "string") throw new ApiFail(400, CODE_BAD_REQUEST, r);
+  c.core.sockets.toV1Clients({ t: "settings", settings: r });
+  return json({ paused: r[SETTING_DISPATCH_PAUSED] === true });
 }

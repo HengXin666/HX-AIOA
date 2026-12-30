@@ -997,7 +997,14 @@
     "server/src/cloud-agent/bridge-seg.ts": "cloud-agent.bridge.watch",
     "server/src/ctx/turn-seg.ts": "ctx.stream.match",
     "protocol/src/v1/forward-told.ts": "agent.mention.forward",
-    "server/src/ctx/forward-told.ts": "agent.mention.forward"
+    "server/src/ctx/forward-told.ts": "agent.mention.forward",
+    "protocol/src/v1/advance.ts": "ctx.advance.plan",
+    "protocol/src/v1/aop-points-advance.ts": "ctx.advance.plan",
+    "server/src/ctx/advance-points.ts": "ctx.advance.plan",
+    "server/src/ctx/advance.ts": "ctx.advance.send",
+    "server/src/ctx/budget.ts": "ctx.budget.check",
+    "server/src/ctx/dispatch-gate.ts": "ctx.dispatch.gate",
+    "server/src/ctx/stall.ts": "ctx.stall.judge"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",
@@ -1007,7 +1014,8 @@
     "server/src/plugins/ext.ts": "外部接入 key 只开给待办 (原 MCP hx-aioa-todo), 默认群由待办插件 id 推出",
     "server/src/plugins/registry.ts": "这次部署的服务端插件登记表本身, 按 id 登记是它的职责 (与协议 BUILTIN_L2A 成对)",
     "server/src/plugins/seed.ts": "升级迁移判库里有没有旧待办 (pdata 按插件 id 查), 只在还没迁移时跑一次",
-    "server/src/plugins/todos.ts": "待办插件自有存储 (TodoStore), 还在内核文件名下, 搬成 plugins/todo-* 时去掉"
+    "server/src/plugins/todos.ts": "待办插件自有存储 (TodoStore), 还在内核文件名下, 搬成 plugins/todo-* 时去掉",
+    "server/src/ctx/advance.ts": "推进器同空闲巡检按颁发人开没开待办插件读看板行 (#2424); 待办经能力登记 (L2A_CAPS) 后与 idle-run.ts 一起去掉"
   },
   "raise": {
     "路由常量": {

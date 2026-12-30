@@ -14,6 +14,8 @@ import { failRows } from "./dispatch-fail";
 import type { GrantPoints } from "./grant-points";
 import { ghKey, idleChunks, idleDue, idleJudge, idleText, leadKey, ownerNameOf, staleOf, topicWaitOf, type IdleBoard, type IdleTopic } from "./idle-watch";
 import { liveBridges } from "./pool";
+import { advanceRound } from "./advance";
+import { stallRound } from "./stall";
 
 // 无人干活对账 (#1783): 搭半小时 cron, 判卡点经切点 ctx.idle.scan, 送达经 ctx.idle.alert; 去重记录一条 DO KV, 只在送了提醒时写
 const KEY_SENT = "idle_watch_sent";
@@ -127,6 +129,9 @@ export async function idleRound(core: Core, storage: DurableObjectStorage, now =
   const owner = ownerNameOf(core);
   await swapLate(core, uid, now, (topic) => topicWaitOf(core, topic, owner) !== null).catch((e: unknown) => console.warn("对账自动换人失败:", e));
   await replaceSweep(core, uid, now).catch((e: unknown) => console.warn("对账替换收尾失败:", e)); // 无损替换 (#2153): 没报到超时回滚, 宽限到点收尾, 出错不挡这一轮
+  // 推进器 (#2424): 前置都 done 的看板行先派 (默认影子只记), 再判卡点; 停滞指纹只记候选; 出错不挡这一轮
+  const adv = await advanceRound(core, uid, now).catch((e: unknown) => (console.warn("推进器这一轮没跑成:", e), null));
+  const stall = await stallRound(core, uid).catch((e: unknown) => (console.warn("停滞判定没跑成:", e), []));
   const scan = await aop.run(core, "ctx.idle.scan", { uid, now }, scanCore(core));
   const before = (await storage.get<Record<string, number>>(KEY_SENT)) ?? {};
   const { due, sent } = idleDue(scan.items, opt.force ? {} : before, now);
@@ -146,6 +151,7 @@ export async function idleRound(core: Core, storage: DurableObjectStorage, now =
   for (const i of due) byRoom.set(i.room, [...(byRoom.get(i.room) ?? []), i]);
   const ok = new Set<string>();
   const nameOf = (m: string) => core.ctx.store.grant(m.slice(m.indexOf(":") + 1))?.name ?? m;
+  if (adv && (adv.advanced.length || stall.length)) round.advance = { ...adv, ...(stall.length ? { stall } : {}) };
   if (scan.stale?.length) round.stale = scan.stale.map((s) => ({ from: nameOf(s.from), why: s.why, ...(s.to ? { to: nameOf(s.to) } : {}) }));
   // 等主人的 (#27783) 不 @ 人: to 只来自卡点
   const toOf = (part: CtxIdleItem[]) => [...new Set(part.flatMap((i) => (i.kind === "wait" ? [] : i.to)))];
