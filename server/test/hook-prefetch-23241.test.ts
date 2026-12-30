@@ -116,6 +116,10 @@ async function setup(plugin: boolean, vps?: ReturnType<typeof fakePstore>) {
     const input = messageInput({ text }) as EventInput;
     Object.assign(input, { channel: G1, mentions: [ctxMention(r.grant.id)], hop: 1 });
     await t.core.pipeline.fromInput(input, { source: { id: ctxMention(pm.grant.id), name: "PM", type: "ctx" } } as never, ROUTE_ROOM as never);
+    // 转发行先记 forwarded, 假网关回了 messageId 才有 mid; 冷启动时 30 毫秒等不到, 按 mid 等 (最多 5 秒)
+    const until = Date.now() + 5_000;
+    while (!ctx.store.openTurns().at(-1)?.mid && Date.now() < until) await new Promise((res) => setTimeout(res, 5));
+    assert.ok(ctx.store.openTurns().at(-1)?.mid, "转发拿到网关 mid");
     await new Promise((res) => setTimeout(res, 30));
   };
   const hook = async (body: Record<string, unknown>, delivery: string) => {
@@ -172,6 +176,7 @@ test("#23241 首条经 Worker 先取会话: DO 里取会话 0 次 (改前 1 次)
   assert.equal(before.doGets, 1, "改前首条 DO 陪等取会话 1 次");
   assert.equal(after1.doGets, 0, "改后 DO 不出网取会话");
   assert.equal(b.workerGets.n, 1, "Worker 取了 1 次");
+  assert.equal(cardRows(a.sql).length, 1, "改前首段卡落库");
   assert.deepEqual(cardRows(b.sql), cardRows(a.sql), "首段卡同改前");
   console.log(`HOOK_PREFETCH_23241 ${JSON.stringify({ doGetsPerFirst: { before: before.doGets, after: after1.doGets }, workerGets: b.workerGets.n })}`);
 });
