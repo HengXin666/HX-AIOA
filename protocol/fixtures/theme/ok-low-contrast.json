@@ -1,0 +1,23 @@
+{
+  "hxTheme": 1,
+  "id": "murky",
+  "name": "灰蒙蒙",
+  "dark": {
+    "seeds": {
+      "canvas": "#202020",
+      "sidebar": "#202020",
+      "sheet": "#262626",
+      "card": "#2C2C2C",
+      "border": "#FFFFFF14",
+      "text": "#5A5A5A",
+      "textMuted": "#444444",
+      "accent": "#2E2E2E",
+      "accentText": "#333333",
+      "link": "#4060A0",
+      "success": "#3FAF6A",
+      "warning": "#D8A040",
+      "danger": "#E05A4F",
+      "codeBg": "#222222"
+    }
+  }
+}
