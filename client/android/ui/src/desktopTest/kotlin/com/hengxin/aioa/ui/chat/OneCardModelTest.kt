@@ -189,6 +189,19 @@ class OneCardModelTest {
     }
 
     @Test
+    fun 接入失效重接没成给重接() {
+        // #2415 (同 Web onecard model.check): 协议 relinkFailText 的原话写成人话, 出错一行带上那条投递给 重接
+        assertEquals("接入失效, 自动重接没成: 网关没送到", OneCards.plainError("服务端开发-小享 的接入失效了, 自动重接没成: 网关没送到 [建对话] (502 upstream timeout)"))
+        val anchor = out.filterIsInstance<OneRow.Card>().first().g.anchor
+        val g = OneCardGroup(anchor, listOf(CardAgent("ctx:ctx_xx", "服务端开发-小享", true)), emptyList())
+        val rl = MentionDelivery("ctx:ctx_xx", "服务端开发-小享", MentionState.FAILED, "服务端开发-小享 的接入失效了, 自动重接没成: 网关没送到 (502)", MentionDelivery.RELINK)
+        val v = OneCards.view(g, listOf(rl), emptyList(), { false }, OneFx.now)
+        assertEquals(rl, v.error?.relink, "重接没成的卡给 重接")
+        assertTrue(v.error!!.text.startsWith("接入失效, 自动重接没成"), v.error!!.text)
+        assertNull(OneCards.view(g, listOf(rl.copy(retry = null)), emptyList(), { false }, OneFx.now).error?.relink, "普通送达失败仍是 再 @")
+    }
+
+    @Test
     fun 外观默认一件事一张卡() {
         assertEquals(OneCards.FLOW_CARD, OneCards.flowOf(null), "群流没选过是 一件事一张卡 (#2340 主人定版默认开, 同 Web)")
         assertEquals(OneCards.FLOW_CARD, OneCards.flowOf("card"))

@@ -168,8 +168,8 @@ export const CARD_CHECK_HINT = `网关一时说不清它闲没闲, 按 1, 2, 5 �
 /** 头行一个 Agent: 接了 (锚 @ 的) / 跟进 (没被 @ 但回了) / 接力 (卡里的 Agent 转派给它); live 是 presence 此刻在做 (只给悬停提示)。 */
 export type AgentLine = { id: string; name: string; via: AgentVia; state: CardState; at: number; live?: string; face?: Msg };
 export const AGENT_VIA_TEXT: Record<AgentVia, string> = { ask: "接了", hand: "接力", follow: "跟进", lead: "派活" };
-/** 出错只留头行下一行人话 + 再 @ (#2340 二版, 不再画大块卡点)。 */
-export type CardError = { id: string; who: string; text: string };
+/** 出错只留头行下一行人话 + 再 @ (#2340 二版, 不再画大块卡点); 接入失效且自动重接没成的带上那条投递, 给 重接 按钮 (#2415)。 */
+export type CardError = { id: string; who: string; text: string; relink?: MentionDelivery };
 /** 对话里一段要画的: 说的话 (Markdown, 原样全文) 或附件。 */
 export type ConvBlock = { t: "md"; text: string } | { t: "media"; media: MsgCardMedia[] };
 /**
@@ -195,6 +195,9 @@ const FILE_ONLY = /^\[文件\] /;
 /** 上游原样英文 / 带路径的报错写成人话 (#2340): mid-reply 断开 -> "回到一半断了"; 括号里的接口路径与账号去掉。 */
 export function plainError(reason: string | undefined): string {
   const r = (reason ?? "").trim();
+  // #2415: 接入失效且自动重接没成, 写清是重接没成, 后面跟原因的人话 (按钮给 重接, 不是 再 @)
+  const relink = /自动重接没成[:：]\s*(.*)$/.exec(r);
+  if (relink) return `接入失效, 自动重接没成${relink[1] ? `: ${plainError(relink[1])}` : ""}`;
   if (/mid-reply|did not recover|stream (closed|ended)/i.test(r)) return "回到一半断了";
   if (/502|bad gateway|网关没送到|ECONN|fetch failed/i.test(r)) return "网关没送到";
   if (/timeout|timed out|超时|没开工/i.test(r)) return "一直没开工, 超时了";
@@ -227,7 +230,7 @@ export function cardView(g: OneCardGroup, deliveries: readonly MentionDelivery[]
   const nameOf = (id: string) => g.agents.find((a) => a.id === id)?.name ?? [g.anchor, ...g.folded].find((f) => f.source.id === id)?.source.name ?? id.replace(/^ctx:(ctx_)?/, "");
   for (const d of deliveries ?? []) {
     const back = g.folded.some((f) => f.source.id === d.id && !ERR_RCPT.test(textOf(f)));
-    if (d.state === "failed") add({ key: `d:${d.id}`, at: g.anchor.ts, who: d.name, kind: "delivery", text: `${plainError(d.reason)}${back ? ", 已自动重试, 后来回复了" : ", 可再 @ 一次"}`, tone: back ? "muted" : "danger" });
+    if (d.state === "failed") add({ key: `d:${d.id}`, at: g.anchor.ts, who: d.name, kind: "delivery", text: `${plainError(d.reason)}${back ? ", 已自动重试, 后来回复了" : d.retry === "relink" ? ", 可点重接" : ", 可再 @ 一次"}`, tone: back ? "muted" : "danger" });
     else add({ key: `d:${d.id}`, at: g.anchor.ts, who: d.name, kind: d.state === "forwarded" ? "echo" : "delivery", text: d.state === "forwarded" ? "已转发给它" : d.state === "replied" ? "已回复" : d.state === "waiting" ? "等它来取" : "已送达", tone: d.state === "replied" ? "success" : "muted" });
   }
   let wait: { m: Msg; text: string } | undefined;
@@ -292,13 +295,15 @@ export function cardView(g: OneCardGroup, deliveries: readonly MentionDelivery[]
   // 等你确认 是派活的 Agent 说的 (不在头行时补一行给它)
   if (wait && !lines.some((l) => l.id === wait!.m.source.id)) lines.push({ id: wait.m.source.id, name: wait.m.source.name, via: wait.m.source.id === g.anchor.source.id ? "lead" : "follow", state: "wait", at: wait.m.ts, face: wait.m });
   const err = lines.find((l) => l.state === "error");
+  // 接入失效且自动重接没成的 (#2415): 出错一行给 重接 按钮
+  const relink = err ? deliveries?.find((d) => d.id === err.id && d.state === "failed" && d.retry === "relink") : undefined;
   // 产出只看 Agent 回过来的 (锚里提到的号是人在问, 不算产出)
   const refs = convo.filter((c) => !c.human).map((c) => mdOf(c.blocks)).join("\n");
   const withConv = [...g.folded].reverse().find((f) => !isHuman(f) && cardOf(f)?.face?.conv);
   const face = withConv ? cardOf(withConv)!.face! : undefined;
   convo.sort((a, b) => a.at - b.at);
   system.sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
-  return { lines, ...(err ? { error: { id: err.id, who: err.name, text: err.live ?? "出错" } } : {}), convo, system, refs, ...(withConv && face?.conv ? { conv: { conv: face.conv, seq: withConv.seq, ...(face.at ? { at: face.at } : {}) } } : {}) };
+  return { lines, ...(err ? { error: { id: err.id, who: err.name, text: err.live ?? "出错", ...(relink ? { relink } : {}) } } : {}), convo, system, refs, ...(withConv && face?.conv ? { conv: { conv: face.conv, seq: withConv.seq, ...(face.at ? { at: face.at } : {}) } } : {}) };
 }
 
 /** 每个 Agent 在群流里最新的一张卡 (只有它跟 presence 的此刻状态走, 旧卡停在当时的结果)。 */
