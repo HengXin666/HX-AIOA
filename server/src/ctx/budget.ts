@@ -15,7 +15,8 @@ const ROUTE = hintRoute("loud", ADVANCE_SOURCE.name);
 async function bookOf(core: Core): Promise<Book> {
   const hit = books.get(core);
   if (hit) return hit;
-  const b = (core.config ? await core.config.storage.get<Book>(KEY) : undefined) ?? {};
+  // 没有设置存储的核心 (只读工具, 单测替身) 按空账本, 不记
+  const b = (core.config?.storage ? await core.config.storage.get<Book>(KEY) : undefined) ?? {};
   books.set(core, b);
   return b;
 }
@@ -48,7 +49,7 @@ export async function budgetSpend(core: Core, uid: string, topic: number | undef
   const budget = topicBudget(core, topic, spent.since);
   const v: CtxBudgetVerdict = await aop.run(core, "ctx.budget.check", { uid, topic, budget: budget ?? {}, spent, now }, async (x) => budgetCheckCore(x.budget, x.spent, x.now));
   book[k] = v.ok ? spent : { ...spent, over: v.over };
-  await core.config.storage.put(KEY, book);
+  await core.config?.storage?.put(KEY, book);
   return v.ok ? undefined : v.over;
 }
 

@@ -9,7 +9,7 @@ import { budgetOver } from "./budget";
 const ROUTE = hintRoute("quiet", DISPATCH_GATE_SOURCE.name);
 
 /** 急停开着没有 (主人账号设置); 没有设置存储的核心 (只读工具, 单测替身) 按没开。 */
-export const dispatchPaused = async (core: Core): Promise<boolean> => (core.config ? (await core.config.settings())[SETTING_DISPATCH_PAUSED] : undefined) === true;
+export const dispatchPaused = async (core: Core): Promise<boolean> => (typeof core.config?.settings === "function" ? (await core.config.settings())[SETTING_DISPATCH_PAUSED] : undefined) === true;
 
 /** ctx.dispatch.gate 的 core: 急停开着一律拦; 议题预算已熔断 (#2424 i3) 拦这个议题的。 */
 export const gateCore =
