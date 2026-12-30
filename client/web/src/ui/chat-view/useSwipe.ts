@@ -23,6 +23,8 @@ export function useSwipe(onSwipe?: () => void) {
   const handlers = {
     onPointerDown: (e: PointerEvent) => {
       if (e.pointerType === "mouse") return;
+      // 行里另有自己入口的一条 (一件事一张卡里的气泡, #2394) 不算这一行的左滑
+      if ((e.target as HTMLElement).closest?.("[data-own-row]") && !e.currentTarget.matches("[data-own-row]")) return;
       start.current = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false };
     },
     onPointerMove: (e: PointerEvent) => {

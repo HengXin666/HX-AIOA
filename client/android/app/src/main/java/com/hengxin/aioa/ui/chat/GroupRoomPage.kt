@@ -221,7 +221,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val canNotify = canNotifyGroup(model, open)
     // 引用即 @ (#259): 回复别人时自动 @ 他 (可删), 外接机器人用 ctx:<id> 让回复触发它; 引用自己的不带, 单聊没有 @
     LaunchedEffect(room.replyTo?.id) {
-        val m = room.replyTo?.let { gr.source[it.id] } ?: return@LaunchedEffect
+        val m = room.replyTo?.let { gr.msgOf(it.id) } ?: return@LaunchedEffect
         // 引用即补充 (#861): 引用链 (最多 20 层) 里有外接 Agent 发的或 @ 它的, 带那个 Agent, 自己的与别人的补充都算
         quoteChainTarget(g.messages, m.seq, ctxBots)?.let { if (!dm) mention(it); return@LaunchedEffect }
         val agent = meta?.agents?.firstOrNull { it.sourceId == m.sid }
@@ -261,7 +261,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             if (one == null && !delivery && kb.empty && rx.isEmpty()) null
             else ({
                 androidx.compose.foundation.layout.Column(horizontalAlignment = if (m.mine) androidx.compose.ui.Alignment.End else androidx.compose.ui.Alignment.Start) {
-                    if (one != null) OneCardBelow(open, one, gr.oneLatest, g.presence.typingIn(open, now), now, agentFaceOf, { d -> chatWith = d to m.text }) { r -> mention(com.hengxin.aioa.ui.ctx.botTargets(ctxBots).firstOrNull { it.token == r.id } ?: quoteTarget(r.id, r.name, r.id)) }
+                    if (one != null) OneCardBelow(open, one, gr.oneLatest, g.presence.typingIn(open, now), now, agentFaceOf, { d -> chatWith = d to m.text }, gr::foldedMsg) { r -> mention(com.hengxin.aioa.ui.ctx.botTargets(ctxBots).firstOrNull { it.token == r.id } ?: quoteTarget(r.id, r.name, r.id)) }
                     if (delivery) DeliveryLine(open, m.seq) { chatWith = it to m.text }
                     ReactionRow(rx, Me.uid, { e -> GroupReactions.toggle(scope, context, g, m.seq, e) }, { e -> whoFor = m.seq to e })
                     if (!kb.empty) KbRefLine(kb, { k -> if (k.topic > 0) g.topics.show(k.room, k.topic) else if (k.room == open) g.jumpTo(k.seq) else g.openAt(k.room, k.seq) })
@@ -460,7 +460,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
 
 /** 选了图片 / 文件: 带上正在回复的那条与输入框里的字作说明, 然后清空。 */
 private fun sendFile(g: com.hengxin.aioa.ui.ChatGroups, room: ChatRoomState, gr: GroupRoom, uri: Uri) {
-    g.replyTo = room.replyTo?.let { gr.source[it.id] }
+    g.replyTo = room.replyTo?.let { gr.msgOf(it.id) }
     g.sendFile(uri, room.draft)
     room.draft = ""
     room.replyTo = null

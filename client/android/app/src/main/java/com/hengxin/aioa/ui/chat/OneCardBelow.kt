@@ -19,7 +19,7 @@ private val CARD_MAX = 420.dp
  * onOpenConv 打开那位 Agent 的完整对话 (同投递状态行点一颗: 临时对话窗口 AgentChatSheet, 嵌它的会话与 "打开完整对话")。
  */
 @Composable
-internal fun OneCardBelow(channel: String, g: OneCardGroup, latest: Map<String, Long>, typing: List<PresenceEntry>, now: Long, faceOf: (String) -> AgentFace?, onOpenConv: (MentionDelivery) -> Unit, onRetry: (CardRetry) -> Unit) {
+internal fun OneCardBelow(channel: String, g: OneCardGroup, latest: Map<String, Long>, typing: List<PresenceEntry>, now: Long, faceOf: (String) -> AgentFace?, onOpenConv: (MentionDelivery) -> Unit, msgOf: (Long) -> com.hengxin.aioa.kit.ChatMsg? = { null }, onRetry: (CardRetry) -> Unit) {
     val deliveries = rememberDeliveries(channel, g.anchor.seq)
     // 安卓的在线状态里没有 topic 与 work 的时间 (协议有): 卡上时间只按消息算, 议题 在干 不从 presence 推
     val pres = typing.map { OnePresence(it.id, it.name, it.work) }
@@ -33,6 +33,7 @@ internal fun OneCardBelow(channel: String, g: OneCardGroup, latest: Map<String, 
         v, now, face, onRetry, Modifier.widthIn(max = CARD_MAX).padding(top = 4.dp),
         // 没投递记录的 (Agent 派 Agent 那几位) 按已回复开窗口: 窗口只用 id 找它的会话, 状态行写已回复
         onOpenConv = { l -> onOpenConv(deliveries?.firstOrNull { it.id == l.id } ?: MentionDelivery(l.id, l.name, MentionState.REPLIED)) },
+        msgOf = msgOf,
     )
 }
 

@@ -416,7 +416,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
             <MessageSlots channel={channel}>
             <div className="contents" data-point={TOPIC_POINT.stream}>
               {/* #2340 一件事一张卡 (外观 → 群聊信息 → 群流): 分组层 onecard/model.ts, 不走下面的桥接框与回合挪位 */}
-              {flow === "card" ? <OneFlow channel={channel} rows={rows.map((r) => r.m)} all={items ?? []} typing={typing} me={me?.id} unread={jump.line} draw={(m, head, card) => draw(m, head, undefined, act, card)} /> : laid.map((x, i) => {
+              {flow === "card" ? <OneFlow channel={channel} rows={rows.map((r) => r.m)} all={items ?? []} typing={typing} me={me?.id} unread={jump.line} draw={(m, head, card) => draw(m, head, undefined, act, card)} act={act} /> : laid.map((x, i) => {
                 if (x.moved) return <MovedHint key={`mv-${x.moved.card}`} name={(bySeq.get(x.moved.card) && nameOf(bySeq.get(x.moved.card)!)) || x.moved.from} card={x.moved.card} upd={x.moved.upd} near={x.moved.near} />;
                 const { m, folded } = x.row;
                 // 收进框里的 (#904) 只在框里画, 框在它首条的时间位置
