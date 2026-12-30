@@ -30,6 +30,10 @@
           "label": "挂起"
          },
          {
+          "value": "needs_verify",
+          "label": "待验收"
+         },
+         {
           "value": "done",
           "label": "已完成"
          }
@@ -217,6 +221,10 @@
          {
           "value": "hold",
           "label": "挂起"
+         },
+         {
+          "value": "needs_verify",
+          "label": "待验收"
          },
          {
           "value": "done",
@@ -460,6 +468,10 @@
          {
           "value": "hold",
           "label": "挂起"
+         },
+         {
+          "value": "needs_verify",
+          "label": "待验收"
          },
          {
           "value": "done",

@@ -78,7 +78,7 @@ test("回复中 PM @Hark 催: Hark 对话没收到, PM 当场收到状态行, �
   assert.equal(t.sent.length, 1, "纯催丢弃, 落定后也不转");
   const done = (await t.card(hark, seq))!;
   assert.deepEqual(done.mentions, [ctxMention(pm)], "回执照常 @ PM");
-  assert.match(eventText(done), /Hark 已完成/);
+  assert.match(eventText(done), /Hark 已停下/);
 });
 
 test("拦下的话里有新要求: 落定后合成一条转给 Hark (期间收到 N 条), 重复落定不重发, 新回合卡开在那条上", async () => {
