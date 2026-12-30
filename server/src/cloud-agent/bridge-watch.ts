@@ -11,7 +11,7 @@ import { whoOfUid } from "../sql-meter-who";
 import { meterAsGrant } from "./bridge-runs";
 import type { PluginContext } from "../plugins/sdk/types";
 import { fillMedia, keepTurnMedia } from "./media";
-import { TURN_UNREACH, appendReplies, watchHeard, watchMissed } from "./bridge-seg";
+import { TURN_UNREACH, appendReplies, coldGone, watchHeard, watchMissed } from "./bridge-seg";
 import { turnSegs } from "../ctx/turn-seg";
 import { listId, liveOf, mediaKey, repliesAfter, stillRunning, turnParts, turnReplies } from "./render";
 import { PREFIX, type CloudAgentService } from "./service";
@@ -398,9 +398,10 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
     const errors = w.errors + 1;
     const failAt = w.failAt ?? now;
     // 连续取不到或接不上卡 (#2350): 标疑似掉线并按兜底节奏再取, 不静默停; 过了回合时限仍不行把回合写出错
-    const miss = await watchMissed(core, w, errors, failAt, now);
+    // 冷行碰上网关重启后已不在的别名会话 (#2403 二): 按 none 安静落定, 同 final 后取不到
+    const miss = (await coldGone(svc, w, now)) ? "done" : await watchMissed(core, w, errors, failAt, now);
     if (miss === "end" || miss === "done") {
-      console.warn(miss === "done" ? "桥接盯梢 final 后连续取不到, 落定:" : "桥接盯梢超过回合时限取不到, 回合写出错:", e);
+      console.warn(miss === "done" ? "桥接盯梢 final 后 (或别名会话已不在) 取不到, 落定:" : "桥接盯梢超过回合时限取不到, 回合写出错:", e);
       await (miss === "done" && !w.stop ? end() : end("error", { text: miss === "done" ? w.stop! : BRIDGE_REASON.unreach }));
     } else {
       // final 已到只差取最后几条: 按 1 分钟重取, 不按 5 分钟退避让卡转半小时; 疑似掉线后按逐条回调的兜底节奏

@@ -1,10 +1,12 @@
-import { CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, TURN_FRAME, TURN_GONE_FRAME, TURN_OFFLINE_MS, TURN_OFFLINE_NOTE, defaultPriority, parseMsgCard, turnApply, type Envelope, type LiveTurn, type MsgCard, type TurnFrame, type TurnGoneFrame } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, TURN_FRAME, TURN_GONE_FRAME, TURN_OFFLINE_LABEL, TURN_OFFLINE_MS, TURN_OFFLINE_NOTE, defaultPriority, parseMsgCard, turnApply, type Envelope, type LiveTurn, type MsgCard, type TurnFrame, type TurnGoneFrame } from "@hx-aioa/protocol";
 import { randomId } from "../auth";
 import { botTextMentions, wantsTextMentions } from "../bot-mentions";
 import type { Core } from "../core";
 import type { GrantAdvices } from "../ctx/grant-points";
 import { postTurn, turnInput, turnRoute } from "../ctx/send";
 import type { Bridge } from "../ctx/store";
+import { syncBridge } from "../ctx/bridge-sync";
+import { pushMention } from "../ctx/mention-status";
 import { TURN_KEY } from "../ctx/supplement";
 import type { TurnSlot, TurnWrite } from "../ctx/turn-store";
 import { SEP, vpsStore } from "../feed-store";
@@ -26,6 +28,7 @@ type Live = { room: string; ev: Envelope; card: MsgCard; mine: boolean; at: numb
 
 // 兜底收口 (#2403): 回合卡只在回合落定那一步 settle, 那一步错过 (落定与拦下的催促擦肩, 定稿出错被吞, 首段后没人接着盯) 卡就永远写着工作中,
 // 刷新 (GET turns) 与连上时一直回放它。这里不加定时: 只在已有的回放与醒来拉回时看一眼, 安静过掉线时限且这一回合已没有开着的转发也没有盯梢的, 按掉线落定 (error + 掉线那句, 不写已完成)
+// 还有盯梢行却一小时没心跳的 (#2403 二: 盯梢行回收后照开着的转发推出来, 有它不等于在跑) 同样收, 并关掉那一回合的转发行
 const OPEN_ROW = new Set<Bridge["state"]>(["forwarded", "watching", "queued"]);
 
 type ReapCard = { room: string; ev: Envelope; card: MsgCard; at: number };
@@ -39,19 +42,53 @@ export function turnAnchorOf(key: string | undefined): number | null {
 /** 卡上最近一次动静: 内容 (upd), 动态 (liveAt), 开张 (at), 后端副本最后写入的时刻里最新的。 */
 export const turnQuietSince = (t: ReapCard): number => Math.max(t.at, t.card.face?.upd ?? 0, t.card.face?.liveAt ?? 0, t.card.face?.at ?? 0);
 
+// 盯梢真正在跑的心跳时限 (#2403 二): 这一回合一小时内没有任何心跳 (新回复, 网关说在跑, 盯梢问到网关) 就当盯梢已不在跑。
+// 盯梢行只在内存 (#1367), 回收后 list() 按开着的转发行推出冷行, 有盯梢行不说明它在跑 (闹钟丢了, 冷行每次回收后从头退避, 别名会话随网关重启没了)
+export const TURN_HEARD_MS = 60 * 60_000;
+const WORK_ROW = new Set<Bridge["state"]>(["forwarded", "watching"]);
+
+/** 一回合最近一次心跳: 转发, 最近一条回复 (done, 盖过内存), 内存里网关说在跑 (beat), 盯梢问到网关 (probe ok)。 */
+export function turnHeardAt(core: Core, b: Bridge): number {
+  const f = core.ctx.store.bm.factsOf(b);
+  return Math.max(b.at, b.done, f.beat ?? 0, f.probe?.ok ? f.probe.at : 0);
+}
+
 /**
- * 这张卡没人收尾了吗: 还是工作中, 安静过 TURN_OFFLINE_MS (卡上本来也该显示掉线), 本群这个令牌没有从锚起开着的转发 (工作状态那一份窗口, 内存),
- * 锚那一次的转发要么不开着, 要么开着却没有盯梢行 (watching 给出网关与消息 id 有没有在盯)。
+ * 这张卡没人收尾了吗; 不收返回 null, 收返回要一并关掉的转发行 (这一回合还开着却一小时没心跳的)。还是工作中且安静过 TURN_OFFLINE_MS (卡上本来也该显示掉线) 时:
+ * - 本群这个令牌没有从锚起开着的转发 (工作状态那一份窗口), 锚那一次的转发要么不开着, 要么开着却没有盯梢行: 收卡;
+ * - 否则 (还有盯梢行, 或这个令牌在忙别的回合): 这张卡和它那一回合的转发行 (锚那行与同一 turn 并进来的) 都一小时没心跳就收卡并关掉这些行 (#2403 二, 不管有没有盯梢行, 别的回合在忙也不挡)。
  */
-export function turnOrphan(core: Core, t: ReapCard, now: number, watching: (gateway: string, mid: string) => boolean): boolean {
-  if (t.card.state !== "going" || now - turnQuietSince(t) < TURN_OFFLINE_MS) return false;
+export function turnOrphan(core: Core, t: ReapCard, now: number, watching: (gateway: string, mid: string) => boolean): Bridge[] | null {
+  if (t.card.state !== "going" || now - turnQuietSince(t) < TURN_OFFLINE_MS) return null;
   const anchor = turnAnchorOf(t.ev.dedupeKey);
   const gid = t.ev.source.id.startsWith("ctx:") ? t.ev.source.id.slice(4) : "";
-  if (anchor === null || !gid) return false;
-  const rows = core.ctx.store.bridgeRoom(t.room, now - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS, now - CTX_WORK_SHOW_MS);
-  if (rows.some((r) => r.gid === gid && r.seq >= anchor && OPEN_ROW.has(r.state))) return false;
-  const b = core.ctx.store.bridgeOf(gid, anchor);
-  return !(b && OPEN_ROW.has(b.state) && (watching(b.gateway, b.mid) || (!!b.turn && watching(b.gateway, b.turn))));
+  if (anchor === null || !gid) return null;
+  const store = core.ctx.store;
+  const b = store.bridgeOf(gid, anchor);
+  const rows = store.bridgeRoom(t.room, now - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS, now - CTX_WORK_SHOW_MS);
+  const busy = rows.some((r) => r.gid === gid && r.seq >= anchor && OPEN_ROW.has(r.state));
+  if (!busy && !(b && OPEN_ROW.has(b.state) && (watching(b.gateway, b.mid) || (!!b.turn && watching(b.gateway, b.turn))))) return [];
+  const turn = b ? b.turn || b.mid : "";
+  const mine = store.openTurns().filter((r) => r.gid === gid && r.room === t.room && WORK_ROW.has(r.state) && (r.seq === anchor || (!!turn && r.gateway === b!.gateway && (r.turn || r.mid) === turn)));
+  if (b && WORK_ROW.has(b.state) && !mine.some((r) => r.seq === b.seq)) mine.push(b);
+  const heard = Math.max(turnQuietSince(t), ...mine.map((r) => turnHeardAt(core, r)));
+  return now - heard >= TURN_HEARD_MS ? mine : null;
+}
+
+/**
+ * 关掉没人再盯的那一回合转发行 (#2403 二, 同盯梢停了的库写): 盯梢中的落定, 等回调的写出错 (原因掉线); 不推派活落定, 不发回执 (那一回合早过去了),
+ * 推这条 @ 的派活状态, 重算本群工作状态, 放这个令牌排着的。
+ */
+async function closeOffline(core: Core, r: Bridge): Promise<void> {
+  const s = core.ctx.store;
+  const b = s.bridgeOf(r.gid, r.seq);
+  if (!b || !WORK_ROW.has(b.state)) return;
+  if (b.state === "watching") s.bridgeEnd(b);
+  else s.bridgeDone(b, "failed", TURN_OFFLINE_LABEL);
+  await syncBridge(core, s);
+  void pushMention(core, b.gid, b.room, b.seq).catch(() => undefined);
+  await core.ctx.refreshWork(b.room).catch((e: unknown) => console.warn("桥接工作状态重算失败:", e));
+  void core.ctx.pump(b.gid);
 }
 
 /** 按掉线落定这一回合的卡 (同回合落定的写法, 经切点 agent.turn.store 原地写那一行并删后端副本); 令牌没了或看不到这个群返回 false。 */
@@ -156,13 +193,23 @@ export class LiveTurns {
     return [...this.turns.entries()].filter(([, t]) => !room || t.room === room).map(([key, t]) => ({ key, ev: t.ev }));
   }
 
-  /** 回放前收掉没人收尾的卡 (#2403, turn-reap.ts): 按掉线落定 (落定那一步自己删内存与后端副本); 同一张同时只收一次, 收不了的照旧回放。 */
-  async reap(core: Core, room: string | undefined, now: number, watching: (gateway: string, mid: string) => boolean): Promise<void> {
+  /**
+   * 回放前收掉没人收尾的卡 (#2403, turn-reap.ts): 按掉线落定 (落定那一步自己删内存与后端副本); 一小时没心跳还开着的那一回合转发行一并关掉,
+   * 盯梢行经 unwatch 撤掉 (不再为它醒, 也不会再落定一次); 同一张同时只收一次, 收不了的照旧回放。
+   */
+  async reap(core: Core, room: string | undefined, now: number, watching: (gateway: string, mid: string) => boolean, unwatch: (gateway: string, mid: string) => void = () => undefined): Promise<void> {
     for (const [key, t] of [...this.turns.entries()]) {
-      if ((room && t.room !== room) || this.reaping.has(key) || !turnOrphan(core, t, now, watching)) continue;
+      if ((room && t.room !== room) || this.reaping.has(key)) continue;
+      const rows = turnOrphan(core, t, now, watching);
+      if (!rows) continue;
       this.reaping.add(key);
       try {
         await reapTurn(core, t);
+        for (const r of rows) {
+          unwatch(r.gateway, r.mid);
+          if (r.turn) unwatch(r.gateway, r.turn);
+          await closeOffline(core, r);
+        }
       } catch (e) {
         console.warn("没人收尾的回合卡按掉线落定失败:", e instanceof Error ? e.message : String(e));
       } finally {
@@ -306,7 +353,8 @@ export const TURN_LIVE_ASPECTS: GrantAdvices<Hub> = {
   "agent.turn.replay": async (hub, jp, next, ctx) => {
     const base = await next();
     const core = ctx.core();
-    if (await hub.turns.ready(core)) await hub.turns.reap(core, jp.input.room, Date.now(), (gateway, mid) => !!hub.bridges?.list().some((w) => w.id === `${gateway}:${mid}`));
+    const id = (gateway: string, mid: string) => `${gateway}:${mid}`;
+    if (await hub.turns.ready(core)) await hub.turns.reap(core, jp.input.room, Date.now(), (gateway, mid) => !!hub.bridges?.list().some((w) => w.id === id(gateway, mid)), (gateway, mid) => void hub.bridges?.remove(id(gateway, mid)));
     return { turns: [...base.turns, ...hub.turns.list(jp.input.room)] };
   },
 };
