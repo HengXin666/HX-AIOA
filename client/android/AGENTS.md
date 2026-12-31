@@ -13,7 +13,7 @@
 
 ## 模块
 
-- HX-UI-KT (#1107): 通用组件库已独立成仓 [HengXin666/HX-UI-KT](https://github.com/HengXin666/HX-UI-KT), 包 `com.hengxin.hxui`, 主题入口 `HxTheme(appearance, overrides)`, 默认皮肤 `HxUiSkin` 只取锁定的 HX-UI 2.29.0。本仓钉 `gradle/libs.versions.toml` 的 `hxUiKt` (坐标 `io.github.hengxin666:hx-ui-kt`, 仓库 `https://hengxin666.github.io/HX-UI-KT/maven`, 不用令牌); 库里的件, 令牌, 动效, 图标要改就去那个仓改并发版, 再升这里的版本。联调: `-PhxUiKt=<本地 HX-UI-KT 检出>` (或 `local.properties` 写 `hxUiKt=...`) 走 composite build 用本地源码替换, 不用子模块; 工具读库源码走 `tools/hx-ui-kt-src.mjs` (钉的版本的 sources jar, 或 `HX_UI_KT_DIR`)。AIOA 的主题不进库。
+- HX-UI-KT (#1107): 通用组件库已独立成仓 [HengXin666/HX-UI-KT](https://github.com/HengXin666/HX-UI-KT), 包 `com.hengxin.hxui`, 主题入口 `HxTheme(appearance, overrides)`, 默认皮肤 `HxUiSkin` 只取 HX-UI (库里 `HxUi.VERSION` 那一版, Web 可先升, 已有令牌两端同值由 `check:theme` 守)。本仓钉 `gradle/libs.versions.toml` 的 `hxUiKt` (坐标 `io.github.hengxin666:hx-ui-kt`, 仓库 `https://hengxin666.github.io/HX-UI-KT/maven`, 不用令牌); 库里的件, 令牌, 动效, 图标要改就去那个仓改并发版, 再升这里的版本。联调: `-PhxUiKt=<本地 HX-UI-KT 检出>` (或 `local.properties` 写 `hxUiKt=...`) 走 composite build 用本地源码替换, 不用子模块; 工具读库源码走 `tools/hx-ui-kt-src.mjs` (钉的版本的 sources jar, 或 `HX_UI_KT_DIR`)。AIOA 的主题不进库。
 - `ui/`: AIOA 业务件 (聊天, 会话列表, 首页外壳与岛, 工作区, 插件视图, 空间, Agent, 待办, 头像), `api(libs.hx.ui.kt)`; 截图测试 (含 App 页面) 在 `ui/src/desktopTest`。业务件包名 `com.hengxin.aioa.kit` (用通用件 `import com.hengxin.hxui.*`); AIOA 主题 `AioaTheme` = `HxTheme(overrides = AioaSkin)` (`AioaTheme.kt`, 皮肤与主题插件旧名, `:link` 用的色值由 `gen:theme` 生成到 `AioaThemeTokens.kt`)。下文的 kit 文件路径相对 HX-UI-KT 仓的 `hx-ui-kt/src/commonMain/kotlin/com/hengxin/hxui/` 或本仓 `ui/src/commonMain/kotlin/com/hengxin/aioa/kit/`。
 - `gallery/`: 桌面预览画廊 (`docs/client/android/ui-gallery.md`)。
 - `app/`: 安卓 App; 页面在 `app/src/main/java/com/hengxin/aioa/ui/`。
