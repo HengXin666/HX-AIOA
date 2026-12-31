@@ -1014,6 +1014,7 @@
     "protocol/src/v1/msg-card-run.ts": "agent.turn.steps",
     "protocol/src/v1/turn-verbs.ts": "ui.chat.turn.verb",
     "protocol/src/v1/turn-run.ts": "ui.message.card",
+    "protocol/src/v1/turn-time.ts": "ui.message.card",
     "protocol/src/v1/cloud-agent-tool.ts": "agent.turn.steps",
     "protocol/src/v1/run-digest.ts": "ui.chat.answer.digest",
     "protocol/src/v1/run-fold.ts": "ui.chat.turn.run",
