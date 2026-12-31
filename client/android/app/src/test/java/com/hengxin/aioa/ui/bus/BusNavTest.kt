@@ -123,6 +123,8 @@ class BusNavTest {
         assertEquals(listOf("新建群"), quickItems(false).map { it.label })
         assertEquals(listOf("新建群", "新建项目"), quickItems(true).map { it.label })
         assertEquals(ListDialog.NewProject, Quick.NEW_PROJECT.dialog)
+        assertTrue(quickItems(true).none { it.label == "新建域" })
+        assertEquals(listOf(Quick.NEW_GROUP, Quick.NEW_PROJECT), Quick.entries.toList())
     }
 
     @Test
