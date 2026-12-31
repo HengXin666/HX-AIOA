@@ -199,8 +199,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node tools/release-ready.mjs --self-test && node tools/release-ready.mjs --wait 900
 
+      # 回滚目标 (#2460): 部署前线上 100% 的那个版本; 第一次部署或读不到时为空, 冒烟失败也只能报错不回滚
+      - name: 记下线上版本
+        run: |
+          prev=$(pnpm exec wrangler deployments status --json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); v=[x for x in d.get("versions",[]) if x.get("percentage")==100]; print(v[0]["version_id"] if v else "")' || true)
+          echo "PREV_VERSION=$prev" >> "$GITHUB_ENV"
+          echo "部署前线上版本: ${prev:-无}"
+
       - name: 部署到 Cloudflare
         run: pnpm exec wrangler deploy
+
+      # 冒烟 (#2460): 健康检查与主 Hub 数据版本闸门, 不过就回到部署前的版本并让这次部署失败 (后面的密钥同步不跑); 数据按书签恢复见 docs/deploy/upgrade.md
+      - name: 部署后冒烟, 失败自动回滚
+        env:
+          AUTH_TOKEN: ${{ secrets.AUTH_TOKEN }}
+        run: |
+          node ../tools/deploy-smoke.mjs --self-test
+          if node ../tools/deploy-smoke.mjs; then exit 0; fi
+          if [ -z "$PREV_VERSION" ]; then
+            echo "::error::冒烟失败, 且没记到部署前的版本, 没法自动回滚, 手动 wrangler rollback"
+            exit 1
+          fi
+          pnpm exec wrangler rollback "$PREV_VERSION" -y -m "部署冒烟失败自动回滚 ${GITHUB_SHA::7}"
+          echo "::error::冒烟失败, 已回滚到 $PREV_VERSION; 迁移动过的数据看 GET /api/v1/deploy/marks, 按书签恢复见 docs/deploy/upgrade.md"
+          exit 1
 
       # CF 额度页 (Account Analytics 读): 单独配了 CF_ANALYTICS_TOKEN 优先, 没配用部署令牌 CLOUDFLARE_API_TOKEN (#2334)
       - name: 同步 CF 额度查询凭据

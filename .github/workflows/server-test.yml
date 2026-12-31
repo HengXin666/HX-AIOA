@@ -28,6 +28,20 @@ jobs:
           node-version: "22"
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # 破坏性迁移门禁 (#2460): PR 新增的 DROP / RENAME 要标契约, 收缩要抬 SCHEMA_MIN_READER; 诊断写进产物
+      - name: 破坏性迁移门禁
+        if: github.event_name == 'pull_request'
+        run: |
+          node tools/check-migrations.mjs --self-test
+          git fetch --depth=1 origin "${{ github.base_ref }}"
+          node tools/check-migrations.mjs --base "origin/${{ github.base_ref }}" --report migration-report/report.json
+      - name: 上传迁移门禁报告
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: migration-report
+          path: migration-report/
+          if-no-files-found: ignore
       - name: 全量单测
         working-directory: server
         run: node --import tsx --test --test-reporter=spec --test-reporter-destination=stdout test/*.test.ts
