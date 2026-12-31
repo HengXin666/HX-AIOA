@@ -1,10 +1,11 @@
-import { CLIENT_ANY, CLIENT_CAPS, CLIENT_KINDS, type ClientKind } from "./client-caps";
+import { CLIENT_ANY, CLIENT_CAPS, CLIENT_KINDS, type ClientCaps, type ClientKind } from "./client-caps";
 import { parseManifest, type PluginManifest } from "./plugin";
 import { buildFloor, clientsOf, kindsOf, missingCaps, needLabel, uiNeeds } from "./plugin-clients";
 import { L2A_TENANCY, isL2a } from "./plugin-l2a";
 import { entryDupError } from "./plugin-page-dedupe";
 import { PLUGIN_CATEGORIES } from "./plugin-show";
 import { THEME_POINT } from "./plugin-v2";
+import { HX_THEME_VERSION, THEMES_POINT } from "./plugin-theme";
 import { THEME_LEGACY, deprecatedThemeNames } from "./theme";
 import { ERR_TENANCY, TENANCY_FIELD, sameTenancy, tenancyError, tenancyLabel } from "./plugin-tenancy";
 
@@ -35,6 +36,8 @@ export function checkManifest(raw: unknown, opts: ManifestCheckOptions = {}): Ma
   // 受控分类 (#203): 新增或升版本的插件必须写, 市场筛选靠它
   if (!m.category) (strict ? errors : warns).push(`没写 category (1 到 2 个: ${PLUGIN_CATEGORIES.join(", ")})`);
   // 主题契约 1.1 (#499): 1.0 的旧名照常认, 提示改写成语义令牌名
+  // 主题插件 hxTheme 1: core.theme.base 保留一个版本, 提示改写成 themes (docs/design/plugin-theme.md)
+  if (m.contributes?.[THEME_POINT]?.length) warns.push(`${THEME_POINT} 下个版本废弃, 改写成 contributes.${THEMES_POINT} (主题文件 hxTheme ${HX_THEME_VERSION})`);
   for (const c of m.contributes?.[THEME_POINT] ?? []) {
     for (const k of new Set([c.light, c.dark].flatMap(deprecatedThemeNames))) warns.push(`${THEME_POINT} ${c.id}: ${k} 是主题契约 1.0 的旧名, 下个版本废弃, 改写 ${THEME_LEGACY[k as keyof typeof THEME_LEGACY].join(" / ")}`);
   }
@@ -59,8 +62,12 @@ export function checkManifest(raw: unknown, opts: ManifestCheckOptions = {}): Ma
       errors.push(`engines.${k} 要写下界, 如 ">=${CLIENT_CAPS[k].known}"`);
       continue;
     }
+    // 这端还没接上的扩展点 (能力表没登记, 如两端渲染前的 themes) 没有可写的下界: 只提示, 市场按缺能力显示; 端登记后照常拦
     const miss = missingCaps(m, k, floor);
-    if (miss.length) errors.push(`${k} 构建号 ${floor} 不支持: ${miss.map(needLabel).join(", ")}`);
+    const unshipped = miss.filter((n) => n.kind === "point" && CLIENT_CAPS[k].points[n.name as keyof ClientCaps["points"]] === undefined && CLIENT_CAPS[k].native[m.id] === undefined);
+    const lacking = miss.filter((n) => !unshipped.includes(n));
+    if (lacking.length) errors.push(`${k} 构建号 ${floor} 不支持: ${lacking.map(needLabel).join(", ")}`);
+    if (unshipped.length) warns.push(`${k} 还没接上: ${unshipped.map(needLabel).join(", ")} (市场按缺能力显示; 端在能力表登记构建号后, engines.${k} 要升到它)`);
     const built = m.builtWith?.[k];
     if (built !== undefined && built < floor) warns.push(`builtWith.${k} = ${built} 低于最低构建号 ${floor}`);
     if (built === undefined && strict) warns.push(`建议写 builtWith.${k} (开发验证时用的构建号)`);

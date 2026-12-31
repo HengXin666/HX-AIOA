@@ -1,0 +1,101 @@
+{
+  "note": "seedsFrom3(背景, 前景, 强调色) 的期望输出, 两端核同一份",
+  "cases": [
+    {
+      "bg": "#1E1E2E",
+      "fg": "#CDD6F4",
+      "accent": "#89B4FA",
+      "want": {
+        "canvas": "#171727",
+        "sidebar": "#171727",
+        "sheet": "#1E1E2E",
+        "card": "#262637",
+        "border": "#CDD6F41F",
+        "text": "#CDD6F4",
+        "textMuted": "#888EA7",
+        "accent": "#89B4FA",
+        "accentText": "#0D0D0D",
+        "link": "#B2A7F5",
+        "success": "#6ECA73",
+        "warning": "#E2A520",
+        "danger": "#FF8A83",
+        "codeBg": "#1B1A2A"
+      }
+    },
+    {
+      "bg": "#FAFAFA",
+      "fg": "#1F2328",
+      "accent": "#0969DA",
+      "want": {
+        "canvas": "#F0F0F0",
+        "sidebar": "#F0F0F0",
+        "sheet": "#FAFAFA",
+        "card": "#FFFFFF",
+        "border": "#1F23281A",
+        "text": "#1F2328",
+        "textMuted": "#6E7174",
+        "accent": "#0969DA",
+        "accentText": "#FFFFFF",
+        "link": "#6D53D5",
+        "success": "#278733",
+        "warning": "#946900",
+        "danger": "#B94642",
+        "codeBg": "#F3F3F3"
+      }
+    },
+    {
+      "bg": "#2E3440",
+      "fg": "#ECEFF4",
+      "accent": "#88C0D0",
+      "want": {
+        "canvas": "#272C38",
+        "sidebar": "#272C38",
+        "sheet": "#2E3440",
+        "card": "#373D49",
+        "border": "#ECEFF41F",
+        "text": "#ECEFF4",
+        "textMuted": "#AAAEB6",
+        "accent": "#88C0D0",
+        "accentText": "#0D0D0D",
+        "link": "#96BADC",
+        "success": "#6ECA73",
+        "warning": "#E2A520",
+        "danger": "#FF8A83",
+        "codeBg": "#2A303C"
+      }
+    },
+    {
+      "bg": "#FDF6E3",
+      "fg": "#586E75",
+      "accent": "#B58900",
+      "want": {
+        "canvas": "#F3ECD9",
+        "sidebar": "#F3ECD9",
+        "sheet": "#FDF6E3",
+        "card": "#FEFDF8",
+        "border": "#586E751A",
+        "text": "#586E75",
+        "textMuted": "#5E7379",
+        "accent": "#B58900",
+        "accentText": "#0D0D0D",
+        "link": "#8D9A28",
+        "success": "#278733",
+        "warning": "#946900",
+        "danger": "#B94642",
+        "codeBg": "#F6EFDC"
+      }
+    }
+  ],
+  "bad": [
+    [
+      "red",
+      "#FFFFFF",
+      "#000000"
+    ],
+    [
+      "#FFFFFF80",
+      "#000000",
+      "#123456"
+    ]
+  ]
+}

@@ -3,12 +3,10 @@ import { useTheme, type ThemeMode } from "@hx/ui/theme";
 import { Badge } from "@hx/ui/ui/badge";
 import { useEffect } from "react";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
-import { KitToaster } from "../kit/feedback";
-import { LayoutGrid, Tag } from "lucide-react";
-import { AgentIcon } from "../kit";
+import { GitBranch, LayoutGrid, Tag } from "lucide-react";
 import { STORAGE_REFRESH } from "../../core/constants";
 import { Switch } from "@hx/ui/ui/switch";
-import { KitBlock, KitFold, KitPage, KitRow, KitRowGroup } from "../kit";
+import { AgentIcon, KitBlock, KitFold, KitPage, KitRow, KitRowGroup, KitToaster } from "../kit";
 import { PluginView } from "./PluginView";
 import AGENTS_FX from "../../../../../protocol/fixtures/plugin-view/agents.json";
 import POSTERS_FX from "../../../../../protocol/fixtures/plugin-view/posters.json";
@@ -23,7 +21,7 @@ import GHR_FX from "../../../../../protocol/fixtures/plugin-view/github-repo.jso
 import GHF_FX from "../../../../../protocol/fixtures/plugin-view/github-footprint.json";
 import MEDIA_FX from "../../../../../protocol/fixtures/plugin-view/media.json";
 import KIT_GALLERY from "../../../../../docs/api/plugin-ui/gallery.json";
-import { GitBranch } from "lucide-react";
+import V113Harness, { V113, v113Reply } from "./v113.harness";
 
 // 只在 vite dev 且地址带 ?pvmock 时由 main.tsx 加载: 不登录, 假数据看插件界面 (形状同慢慢买看板) 与总览分组列表并排, 截图自检用
 const NOW = Date.now();
@@ -194,6 +192,7 @@ const real = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   if (!url.includes("/api/")) return real(input, init);
+  if (V113 && url.includes("/plugin-view/")) return v113Reply(init);
   if (MEDIA && url.includes("/plugin-view/")) return Response.json(init?.method === "POST" ? {} : MEDIA_FX.view);
   if (SRC && url.includes("/plugin-view/") && init?.method !== "POST") return real(SRC);
   if (url.includes("/auth/refresh")) return Response.json({ access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } });
@@ -254,6 +253,7 @@ function useAgentsTheme() {
 
 export default function PluginViewHarness() {
   useAgentsTheme();
+  if (V113) return <V113Harness />;
   if (AGENTS)
     return (
       <div className="h-dvh bg-background">

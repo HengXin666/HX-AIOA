@@ -1,0 +1,41 @@
+{
+  "id": "hengxin666.theme-vesper",
+  "name": "Vesper",
+  "summary": "Rauno Freiberg 的 Vesper: 近黑底, 白字, 桃橙强调与薄荷绿字符串。",
+  "version": "1.0.0",
+  "icon": "palette",
+  "category": [
+    "外观"
+  ],
+  "tags": [
+    "主题",
+    "深色",
+    "Vesper"
+  ],
+  "author": "HengXin666",
+  "readme": "README.md",
+  "api": "2",
+  "base": true,
+  "kind": "theme",
+  "tenancy": {
+    "audience": "all",
+    "data": "own"
+  },
+  "engines": {
+    "aioa": "^2",
+    "android": ">=1475",
+    "web": ">=1140"
+  },
+  "clients": [
+    "android",
+    "web"
+  ],
+  "contributes": {
+    "themes": [
+      {
+        "id": "hengxin666.theme-vesper.vesper",
+        "file": "themes/vesper.json"
+      }
+    ]
+  }
+}

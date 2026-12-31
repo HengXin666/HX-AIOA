@@ -21,6 +21,7 @@
 ## 界面 (硬性, HX-AIOA #214)
 
 - 插件界面只有一条路: 服务端代码用 SDK `@hx-aioa/server/sdk` 的 `ui` / `recipes` 拼组件树 (`contributes.views`); 要独立页面, 总览卡片, 详情状态段就在清单 `contributes.mounts` 挂插槽 (`app.page` `overview.card` `plugin.detail`), 外框, 标题, 背景由宿主画。第三方源不能带服务端代码 (见上), 所以只能用清单声明的客户端扩展点 (命令, 设置, 带 `panel` 的组件等, 见 skill 的扩展点契约), 不能要求 HX-AIOA 主仓为某个插件写专属界面。
+- 主题 (HX-AIOA hxTheme 1): 第三方源也能上架整套配色, 清单写 `contributes.themes[]` (每项 `{ id: "<插件 id>.<主题 id>", file: "themes/<主题 id>.json" }`), 纯主题插件写 `"kind": "theme"` (可以不写 `prompt`), 改了主题文件跑 build-index 把原文内嵌进 index.json; 主题文件只收 hex, 枚举, 钳制过的数字与 `assets/` 下的位图, 不写 CSS 与外链, 不要 `core.replace`; 字段与对比度规则见 HX-AIOA `docs/design/plugin-theme.md`, 市场 CI 用同一个 `parseThemeFile` 查。
 - 一个界面只占一个入口 (HX-AIOA #218): 挂了 `app.page` 的界面不要再写进 `contributes.widgets` 的面板, 否则侧栏会出现两个同样的页面; 市场 CI 会报错。
 - 不写客户端代码, 不申请 `ui.webview`, 不手搓控件; 不拿 `text` 或 `note` 拼字符串冒充提示, 字段, 导航 (提示用 `banner`, 史低 / 目标价这类独立字段用行的 `facts`, 页内切换用 `tabs`, 次要信息用 `section` + `fold`)。
 - 界面不定时拉 (HX-AIOA #1189, 主人原话 "非轮询的(节约 cf 额度)"): 数据变了由服务端推 `pdata_sync`, 界面写 `refresh: { data: true }`; 按时刻推进的用 `ctx.timers` 在下一个变化时刻推一次。`refresh.everySec` 只有清单声明 `budget.viewPoll: { everySec, why }` 才生效 (不小于 60 秒, 市场 CI 拦), 没声明宿主直接丢掉。
