@@ -88,6 +88,7 @@
 | [cf-baseline.md](deploy/cf-baseline.md) | CF 点位基准: 每个读写 DO SQLite 的点位每次读写几行, 每天几次, PR 的 `## CF 额度评审` 按它比 (#1043 #1080) |
 | [env.md](deploy/env.md) | 环境变量与密钥总表 (必填, 可选, 插件携带), 改变量必须同步 |
 | [cloudflare.md](deploy/cloudflare.md) | 服务端部署 (Workers, 密钥, CI) |
+| [upgrade.md](deploy/upgrade.md) | 升级与回滚: 迁移前的 DO 书签与恢复, 数据版本闸门, expand/contract 门禁, 部署后冒烟回滚, 部署会断哪些连接与各端怎么续上 (#2460) |
 | [docker.md](deploy/docker.md) | 自托管: docker compose 起 workerd 跑同一份服务端, 数据卷, 反代, 升级备份, 与 CF 的能力差异 (#1480) |
 | [cf-usage.md](deploy/cf-usage.md) | CF 额度页与免费额度 |
 | [android/signing.md](deploy/android/signing.md) | 安卓签名与自动发布 |
