@@ -44,6 +44,7 @@ export * from "./v1/topic";
 export * from "./v1/topic-tree";
 export * from "./v1/need-me";
 export * from "./v1/converge";
+export * from "./v1/converge-migrate";
 export * from "./v1/topic-fields";
 export * from "./v1/binding";
 export * from "./v1/binding-ledger";
