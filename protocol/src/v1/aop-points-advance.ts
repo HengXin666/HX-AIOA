@@ -8,7 +8,8 @@ export const AOP_POINTS_ADVANCE = {
   // 可派集合: 待开工, 前置都 done, 议题无有效负责人租约, 不在等主人, 预算没熔断; 插件可加减条目
   "ctx.advance.plan": { ...DEPLOY, input: { uid: ctx("string"), now: ctx("number") }, output: { ready: list("CtxAdvanceReady[]"), held: list("{id,why}[]") }, core: "core:advance-plan (server/src/ctx/advance.ts planCore, 判定 advanceReady)" },
   // 给一条可派的排候选: core 复用 ctx.dispatch.pick 的排序 (rankDispatch), 这一轮已派过的不再选; 插件可按能力过滤
-  "ctx.advance.pick": { ...DEPLOY, input: { uid: ctx("string"), ready: ctx("CtxAdvanceReady"), agents: ctx("CtxGatewayAgent[]"), taken: ctx("string[]") }, output: { order: list("CtxGatewayAgent[]") }, core: "core:advance-pick (server/src/ctx/advance.ts pickCore)" },
+  // locals / local (#2492): 派活方颁发人名下的本地行, core 按 localPickCore 过滤排序 (taken 里记 local:<令牌 id>); 本地一路不论开关都只记影子
+  "ctx.advance.pick": { ...DEPLOY, input: { uid: ctx("string"), ready: ctx("CtxAdvanceReady"), agents: ctx("CtxGatewayAgent[]"), taken: ctx("string[]"), locals: ctx("CtxLocalAgent[]?") }, output: { order: list("CtxGatewayAgent[]"), local: list("CtxLocalAgent[]?") }, core: "core:advance-pick (server/src/ctx/advance.ts pickCore, 本地一侧协议 localPickCore)" },
   // 真派: 影子只记第一个候选; on 过 ctx.dispatch.gate, 经 ctx.dispatch.send 发, 回写看板行并在群里说明
   "ctx.advance.send": { ...DEPLOY, input: { uid: ctx("string"), ready: ctx("CtxAdvanceReady"), order: ctx("CtxGatewayAgent[]"), mode: ctx("CtxAdvanceMode"), lead: ctx("CtxGrant") }, output: { outcome: scalar("string"), to: scalar("string?") }, core: "core:advance-send (server/src/ctx/advance.ts advSendCore)" },
   // 停滞指纹: 最近几次 diff 哈希 / 测试通过数 / 工具调用序列; after 没配只给候选 (影子)

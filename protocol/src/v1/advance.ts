@@ -67,7 +67,8 @@ export const ADVANCE_HOLD = ["after", "lease", "wait", "budget", "room"] as cons
 export type AdvanceHold = (typeof ADVANCE_HOLD)[number];
 export type CtxAdvancePlan = { ready: CtxAdvanceReady[]; held: { id: string; why: AdvanceHold }[] };
 // outcome: would 影子里本来会派, sent 派出去了, no_agent 没有可派的人, paused 急停拦下, failed 发了没成
-export type CtxAdvanced = { id: string; title: string; room: string; topic?: number; to?: string; outcome: "would" | "sent" | "no_agent" | "paused" | "failed"; err?: string };
+// local (#2492): 可派的本地 Agent 里本来会派给谁 (名字); 不论开关都只记不派 (真派给本地等 L3 线程与 L0 报告), outcome 只算网关 Agent
+export type CtxAdvanced = { id: string; title: string; room: string; topic?: number; to?: string; local?: string; outcome: "would" | "sent" | "no_agent" | "paused" | "failed"; err?: string };
 // 对账日志里的推进段: mode 这一轮的开关, stall 停滞候选 (影子), budget 这一轮熔断的议题
 export type CtxAdvanceRound = { mode: CtxAdvanceMode; advanced: CtxAdvanced[]; stall?: { who: string; same: number; stalled: boolean }[]; budget?: { topic: number; over: BudgetOver }[] };
 export const ADVANCE_SOURCE = { id: "system:advance", name: "推进器" } as const;
