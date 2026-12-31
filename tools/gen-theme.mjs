@@ -8,8 +8,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compareErrors, compareRows } from "./theme/compare.mjs";
 import { themeDoc } from "./theme/doc.mjs";
-import { lockErrors, tokensKt, variantsKt } from "./theme/hx-ui-kt.mjs";
-import { hxUiKtSrc, hxUiKtVersion } from "./hx-ui-kt-src.mjs";
+import { ktHxVersion, ktLagErrors, lockErrors, tokensKt, variantsKt } from "./theme/hx-ui-kt.mjs";
+import { hxUiDist, hxUiKtSrc, hxUiKtVersion } from "./hx-ui-kt-src.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 // HX-UI 生成物与通用令牌在 HX-UI-KT (独立仓 HengXin666/HX-UI-KT, 包 com.hengxin.hxui, #1107), 默认皮肤只取 HX-UI;
@@ -328,8 +328,8 @@ export const render = (theme, hx) => ({
   [P.protoTs]: protoTs(theme),
   [P.kt]: kotlin(theme),
   [P.aioaKt]: kotlinAioa(theme),
-  [P.hxKt]: tokensKt(hx.tokens, hx.lock.skin),
-  [P.hxVariantsKt]: variantsKt(hx.components),
+  [P.hxKt]: tokensKt(hx.kt.tokens, hx.lock.skin),
+  [P.hxVariantsKt]: variantsKt(hx.kt.components),
   [P.doc]: themeDoc(theme, hx),
 });
 
@@ -376,8 +376,11 @@ function context() {
   const tokens = JSON.parse(read(P.hxTokens));
   const lock = JSON.parse(read(P.lock));
   const skin = tokens.skins[lock.skin] ?? { light: {}, dark: {} };
+  const components = JSON.parse(read(P.hxComponents));
+  const ktVer = ktHxVersion(read(P.hxKt));
+  const kt = !ktVer || ktVer === tokens.version ? { tokens, components } : hxUiDist(ktVer);
   return {
-    hx: { tokens, components: JSON.parse(read(P.hxComponents)), lock, webPkg: JSON.parse(read(P.webPkg)) },
+    hx: { tokens, components, lock, webPkg: JSON.parse(read(P.webPkg)), kt },
     webVars: hxNames(tokens),
     webSkins: new Set(Object.keys(tokens.skins)),
     androidHx: new Set([...Object.keys(skin.light), ...Object.keys(skin.dark)]),
@@ -386,7 +389,7 @@ function context() {
 }
 
 function check(theme, ctx, files) {
-  const errs = [...lockErrors(ctx.hx.lock, ctx.hx.webPkg, ctx.hx.tokens), ...validate(theme, ctx)];
+  const errs = [...lockErrors(ctx.hx.lock, ctx.hx.webPkg, ctx.hx.tokens), ...ktLagErrors(ctx.hx.kt, ctx.hx.tokens, ctx.hx.lock.skin), ...validate(theme, ctx)];
   if (errs.length) return errs;
   for (const [p, text] of Object.entries(render(theme, ctx.hx)))
     if (files.get(p) !== text) errs.push(p.startsWith(KIT) ? `${p.slice(p.lastIndexOf("/") + 1)} 不是最新: HX-UI-KT ${hxUiKtVersion()} 里的这份与 design/theme.json 对不上, 去 HengXin666/HX-UI-KT 改并发版, 再改 hxUiKt 版本` : `${p} 不是最新, 运行 pnpm run gen:theme`);
@@ -427,7 +430,7 @@ function selfTest(theme, ctx, files) {
     ["安卓字段缺了", (t) => (t.android.fields.info = null), "AioaColors 没有字段 null"],
     ["端内另写色板", (t, f) => f.set(`${KIT}/Material.kt`, "object Graphite { }"), "Graphite 只能由 design/theme.json 生成"],
     ["AIOA 主题写进 HX-UI-KT", (t, f) => f.set(`${KIT}/Kit.kt`, "val skin = AioaSkin"), "HX-UI-KT 只认 HX-UI"],
-    ["HX-UI 不是 HX-UI-KT 认的版本", withHx((hx) => { hx.lock.version = "2.30.0"; hx.tokens.version = "2.30.0"; hx.webPkg.dependencies["@hx/ui"] = "x/v2.30.0/x.tgz"; }), "HX-UI-KT 只认 HX-UI 2.29.0"],
+    ["升 HX-UI 改了 HX-UI-KT 已有的颜色", withHx((hx) => { hx.kt = { ...structuredClone(hx.kt), tokens: { ...structuredClone(hx.kt.tokens), version: "0.0.0" } }; hx.tokens.skins[hx.lock.skin].dark.background = "#123456"; }), "已有的 ink.dark.background"],
     ["端内另写 tone 表", (t, f) => f.set(`${KIT}/KitTypes.kt`, "enum class KitTone { Default }"), "KitTone 只能由 design/theme.json 生成"],
     ["锁定的不是语义令牌", (t) => t.locked.tokens.push("succes"), "locked 里的 succes 不是语义令牌"],
     ["契约文档过期", (t, f) => f.set(P.doc, ""), "docs/api/theme.md 不是最新"],
@@ -461,7 +464,7 @@ else if (arg === "--check") {
   }
   console.log("主题令牌一致");
 } else {
-  const errs = [...lockErrors(ctx.hx.lock, ctx.hx.webPkg, ctx.hx.tokens), ...validate(theme, ctx)];
+  const errs = [...lockErrors(ctx.hx.lock, ctx.hx.webPkg, ctx.hx.tokens), ...ktLagErrors(ctx.hx.kt, ctx.hx.tokens, ctx.hx.lock.skin), ...validate(theme, ctx)];
   if (errs.length) {
     console.error(errs.join("\n"));
     process.exit(1);

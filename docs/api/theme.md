@@ -1,6 +1,6 @@
 # 主题令牌与主题插件契约
 
-> 由 `tools/gen-theme.mjs` 从 `design/theme.json` 生成, 请勿手改; `pnpm run check:theme` 核对是否最新。HX-UI 2.29.0, 皮肤 `ink` (两端同一版本, `design/hx-ui.lock.json`)
+> 由 `tools/gen-theme.mjs` 从 `design/theme.json` 生成, 请勿手改; `pnpm run check:theme` 核对是否最新。HX-UI 2.32.0, 皮肤 `ink` (`design/hx-ui.lock.json`; 安卓经 HX-UI-KT 读 2.29.0, 已有令牌两端同值)
 
 ## 规则
 

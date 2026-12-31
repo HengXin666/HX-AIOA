@@ -1,9 +1,10 @@
-import { TURN_FRAME, type Envelope, type LiveTurn, type MsgCard, type SourceRef, type TurnFrame, type TurnReceiptFrom } from "@hx-aioa/protocol";
+import { TURN_FRAME, type CloudMessage, type Envelope, type LiveTurn, type MsgCard, type SourceRef, type TurnFrame, type TurnReceiptFrom } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import type { Core } from "../core";
 import { sendFrame } from "../sockets";
 import type { CtxGrant, TurnSettleCause } from "@hx-aioa/protocol";
 import { turnSlots, writeTurn } from "./send";
+import type { TurnRunNow } from "../cloud-agent/turn-run-map";
 
 // 回合存储与回放的切点 (#22166): 回合卡从哪读 (agent.turn.load), 写到哪 (agent.turn.store), 刷新与连上时补哪些进行中的卡 (agent.turn.replay)。
 // core: 都是 ev (同 #1350 #1463 的写法, 纯 CF 部署不变); 云 Agent 插件 (server/src/cloud-agent/turn-live.ts) 把进行中的卡放插件后端, 首段插一行 ev 定位置, 落定原地写它
@@ -22,6 +23,7 @@ export type TurnPoints = {
   "agent.turn.load": { in: { grant: CtxGrant; room: string; sid: string; key: string }; out: { cards: TurnSlot[] } };
   "agent.turn.store": { in: StoreIn; out: { stored: number } };
   "agent.turn.replay": { in: { uid: string; room?: string }; out: { turns: LiveTurn[] } };
+  "agent.turn.steps": { in: { uid: string; gateway: string; mid: string; cur: string; list: readonly CloudMessage[] }; out: TurnRunNow };
   "agent.turn.receipt.post": { in: { grant: CtxGrant; channel: string; seq: number; state: "done" | "error"; to: string; text: string }; out: { posted: boolean } };
 };
 
