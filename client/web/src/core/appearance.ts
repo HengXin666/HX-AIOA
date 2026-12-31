@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { APPEARANCE_DEFAULT, chatFlowOf, chatLookOf, hostLookOf, type HostLook, extLinkPrefsOf, type ExtLinkPrefs, parseAppearance, topicRefBodyOf, topicRefLookOf, turnLayoutPref, type Appearance, type ChatFlow, type ChatLook } from "./appearance-model";
 import type { ThemeCatalog } from "./theme-root";
-import type { TopicRefBody, TopicRefLook, TurnLayout } from "@hx-aioa/protocol";
+import { patchTweak, SHELL_LOOK_DEFAULT, type ShellLook } from "./theme-look";
+import type { ThemeTweak, TopicRefBody, TopicRefLook, TurnLayout } from "@hx-aioa/protocol";
 import { STORAGE_APPEARANCE } from "./constants";
 import { Emitter } from "./emitter";
 
@@ -18,6 +19,7 @@ function load(): Appearance {
 
 let user = load();
 let catalog: ThemeCatalog = {};
+let shellLook: ShellLook = SHELL_LOOK_DEFAULT;
 const changed = new Emitter<void>();
 const subscribe = (fn: () => void) => changed.on(fn);
 
@@ -27,6 +29,10 @@ export const appearance = {
     user = { ...user, ...patch };
     localStorage.setItem(STORAGE_APPEARANCE, JSON.stringify(user));
     changed.emit();
+  },
+  /** 改用户层 (切点 ui.theme.resolve 的 tweak 入参): patch 里 undefined 的键删掉。 */
+  tweak(patch: Partial<ThemeTweak>): void {
+    appearance.set({ tweak: patchTweak(user.tweak, patch) });
   },
   reset(): void {
     user = APPEARANCE_DEFAULT;
@@ -43,6 +49,15 @@ export const themeCatalog = {
   },
 };
 
+// 合成后的材质档 (平面 / 嵌板 / 壁纸), ThemeHost 写根元素时放进来, 外壳按它铺壁纸层
+export const shellLookState = {
+  set(next: ShellLook): void {
+    if (next === shellLook) return;
+    shellLook = next;
+    changed.emit();
+  },
+};
+export const useShellLook = (): ShellLook => useSyncExternalStore(subscribe, () => shellLook);
 export const useAppearance = (): Appearance => useSyncExternalStore(subscribe, () => user);
 export const useThemeCatalog = (): ThemeCatalog => useSyncExternalStore(subscribe, () => catalog);
 // 群聊与云 Agent 对话的消息行排法 (外观 → 聊天样式), ChatRow 按它画

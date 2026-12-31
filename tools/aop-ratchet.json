@@ -1078,7 +1078,16 @@
     "client/web/src/ui/chat/DiscussBlock.tsx": "ui.chat.message.fold-into-card",
     "client/web/src/ui/chat-view/run-mock.ts": "写死: dev 截图假数据 (?chatmock&run=<场景>), 只读协议样例, 不进生产包",
     "client/web/src/ui/me/plugins/list-model.ts": "ui.plugins.list",
-    "client/web/src/ui/me/plugins/detail-model.ts": "ui.plugins.detail"
+    "client/web/src/ui/me/plugins/detail-model.ts": "ui.plugins.detail",
+    "client/web/src/core/theme-look.ts": "ui.theme.resolve",
+    "client/web/src/core/look.check.ts": "ui.theme.resolve",
+    "client/web/src/ui/me/look/use-look.ts": "ui.settings.appearance",
+    "client/web/src/ui/me/look/Themes.tsx": "ui.settings.appearance",
+    "client/web/src/ui/me/look/Custom.tsx": "ui.settings.appearance",
+    "client/web/src/ui/me/look/Material.tsx": "ui.settings.appearance",
+    "client/web/src/ui/me/look/Type.tsx": "ui.settings.appearance",
+    "client/web/src/ui/me/look/Chat.tsx": "ui.settings.appearance",
+    "client/web/src/ui/me/look/MiniWindow.tsx": "ui.settings.appearance"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",
