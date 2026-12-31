@@ -80,7 +80,8 @@
 ## themes
 
 - 主题文件 hxTheme 1: 14 个 seed (深色必填, 浅色可选), `material`, `tokens`, `overrides`, `syntax`, 可选壁纸; 只收 hex, 枚举, 钳制过的数字, `assets/` 下的位图; 校验 `parseThemeFile` (`protocol/src/v1/plugin-theme.ts`), 市场 CI 还查对比度与图片。字段表见 `docs/design/plugin-theme.md`。
-- 纯主题插件写 `"kind": "theme"`, 只能贡献 `themes`, 不带服务端代码与 Agent; 每个插件至多 16 个主题。
+- 纯主题插件写 `"kind": "theme"`, 只能贡献 `themes`, 不带服务端代码与 Agent, 可以不写 `prompt`; 每个插件至多 16 个主题。
+- 分发: 改了主题文件跑 `pnpm run build:index` (主题原文内嵌进 `index.json` 的 `themeFiles`, 预览图与壁纸进 `assets`), 市场 CI 核一致; 端上从 `/api/v1/plugin-contrib/themes` 拿解析好的主题与图片代理地址, 不自己拉主题文件。
 
 ## core.chat.renderer
 

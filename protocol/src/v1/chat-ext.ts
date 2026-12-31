@@ -4,6 +4,7 @@ import type { Envelope } from "./event";
 import type { FileRef } from "./files";
 import { VIEW_TONES, viewSeriesOf, type ViewTone } from "./plugin-view";
 import { parseCardTail, type MsgCardTail } from "./turn-layout";
+import { cardRunOf, isTurnRunStep, runFieldsApply, runSettle, runStepsMerge, stepRunOf, type MsgCardRun, type MsgCardStepRun, type TurnRunStep } from "./msg-card-run";
 
 // @ 提醒 (#131): 账号 id, "agent:<keyId>" 或 "all"; 默认档提醒被 @ 的人, 免打扰时 @ 也不提醒 (notifyOf)
 export const MENTION_ALL = "all";
@@ -93,7 +94,8 @@ export type MsgCardState = (typeof MSG_CARD_STATES)[number];
 export const MSG_CARD_STEP_STATUSES = ["running", "done", "error"] as const;
 // 时间 (#712): at 是这一项第一次出现在卡上的时间, upd 是之后原地改动 (步骤状态变, 占位换成文件, 组里接了新项) 的最近时间; 都由服务端 turnApply 盖, 两端只读
 export type MsgCardTimes = { at?: number; upd?: number };
-export type MsgCardStep = { name: string; status: (typeof MSG_CARD_STEP_STATUSES)[number]; summary?: string } & MsgCardTimes;
+// 过程字段 (id / kind / detail / parent / end) 与卡上的 plan / ask 见 msg-card-run.ts
+export type MsgCardStep = { name: string; status: (typeof MSG_CARD_STEP_STATUSES)[number]; summary?: string } & MsgCardTimes & MsgCardStepRun;
 // url: 别处能直接打开的 http(s), 或以 "/" 开头的 Hub 地址 (两端带登录凭据取); 没有地址只画名字
 // 回合卡 (#687) 另有: id 是来源里这个附件的键 (占位换成文件时按它找), file 是存进本群的文件 (两端照群图片画), wait 是还在取, caption 是紧挨在图前的一行短说明 (宫格里写在缩略图下)
 export type MsgCardMedia = { kind: "image" | "file"; name?: string; url?: string; mime?: string; size?: number; id?: string; file?: FileRef; wait?: boolean; caption?: string } & MsgCardTimes;
@@ -118,7 +120,7 @@ export type MsgCardSeg = { id: string; role: (typeof MSG_CARD_ROLES)[number]; wh
 // tail (#1835): 卡尾小字, 原来单发的通知 (已回复 / 出错 / 收到补充) 续在这里
 // srcs (#2350): 回合卡已接上的上游消息 id, 按到达顺序 (下标 + 1 是段号), 接回同一条不再接; 一回合的下一张卡接着上一张的
 // cause (#2422): 落定原因, 只在落定 (done / error) 的卡上
-export type MsgCard = { state: MsgCardState; parts: MsgCardPart[]; face?: MsgCardFace; segs?: MsgCardSeg[]; tail?: MsgCardTail[]; srcs?: string[]; cause?: TurnSettleCause };
+export type MsgCard = { state: MsgCardState; parts: MsgCardPart[]; face?: MsgCardFace; segs?: MsgCardSeg[]; tail?: MsgCardTail[]; srcs?: string[]; cause?: TurnSettleCause } & MsgCardRun;
 export const MAX_CARD_PARTS = 40;
 export const MAX_CARD_SEGS = 40;
 export const MAX_CARD_ITEMS = 50;
@@ -195,7 +197,7 @@ function partOf(p: Record<string, unknown>): MsgCardPart | null {
       const name = short(s?.name);
       if (!s || !name) return [];
       const summary = short(s.summary);
-      return [{ name, status: among(MSG_CARD_STEP_STATUSES, s.status) ? s.status : "done", ...(summary ? { summary } : {}), ...timesOf(s) }];
+      return [{ name, status: among(MSG_CARD_STEP_STATUSES, s.status) ? s.status : "done", ...(summary ? { summary } : {}), ...timesOf(s), ...stepRunOf(s) }];
     });
     return steps.length ? { type: "steps", steps } : null;
   }
@@ -228,7 +230,7 @@ export function parseMsgCard(v: unknown): MsgCard | string {
   const tail = parseCardTail(c.tail);
   const srcs = Array.isArray(c.srcs) ? c.srcs.flatMap((x) => short(x) ?? []).slice(-MAX_CARD_SRCS) : [];
   const cause = isTurnSettleCause(c.cause) && c.state !== "going" ? c.cause : undefined;
-  const card: MsgCard = { state: c.state, parts: cardParts(c.parts), ...(face ? { face } : {}), ...(segs?.length ? { segs } : {}), ...(tail ? { tail } : {}), ...(srcs.length ? { srcs } : {}), ...(cause ? { cause } : {}) };
+  const card: MsgCard = { state: c.state, parts: cardParts(c.parts), ...(face ? { face } : {}), ...(segs?.length ? { segs } : {}), ...(tail ? { tail } : {}), ...(srcs.length ? { srcs } : {}), ...(cause ? { cause } : {}), ...cardRunOf(c) };
   return JSON.stringify(card).length > MAX_CARD_BYTES ? "card 过大 (上限 64KB)" : card;
 }
 
@@ -389,6 +391,9 @@ export function turnApply(prev: MsgCard | null, step: TurnStep, head: TurnHead, 
       else if (p.type === "media") {
         const fresh = p.media.filter((m) => (m.id ? !seen.has(m.id) && !!seen.add(m.id) : true));
         if (fresh.length) pushPart(parts, stamped({ type: "media", media: fresh }, now), from, now);
+      } else if (p.type === "steps") {
+        const rest = runStepsMerge(parts, p.steps, now);
+        if (rest.length) pushPart(parts, stamped({ ...p, steps: rest }, now), parts.length, now);
       } else pushPart(parts, stamped(p, now), parts.length, now);
     }
     if (step.parts.length) live.upd = now;
@@ -420,10 +425,20 @@ export function turnApply(prev: MsgCard | null, step: TurnStep, head: TurnHead, 
       delete live.liveAt;
       if (text) Object.assign(live, { live: text, liveAt: now });
     }
+  } else if (isTurnRunStep(step)) {
+    // 过程更新 (#687 续): 步骤按 id 增改, 计划与等批准整份换; 只改内容不改状态
+    if (step.op !== "steps") {
+      if (runFieldsApply(run, step)) live.upd = now;
+    } else {
+      const rest = runStepsMerge(parts, step.steps, now);
+      if (rest.length) pushPart(parts, stamped({ type: "steps", steps: rest }, now), parts.length, now);
+      if (step.steps.length) live.upd = now;
+    }
   } else {
     state = step.state;
     cause = step.cause;
     end = now;
+    runSettle(parts, run, state, now);
     for (const p of parts) if (p.type === "media") p.media = p.media.map(noWait);
     if (step.note) parts.push({ type: "note", tone: step.state === "error" ? "danger" : "info", text: step.note.slice(0, MAX_CARD_SHORT), at: now });
     live.upd = now;

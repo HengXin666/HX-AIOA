@@ -2,6 +2,7 @@ import type { AvatarShown } from "./avatar";
 import { ipRefusedText } from "./agent-adapters";
 import { API_V1, MAX_ID_LENGTH } from "./constants";
 import type { CtxOpQuota, CtxOpReason } from "./ctx-stream";
+import type { CloudAsk, CloudToolMore } from "./cloud-agent-tool";
 import { cloudMediaIsImage, cloudMediaLink, cloudMediaName, cloudMediaProxyUrl, type CloudMediaAt } from "./plugin-cloud-agent-media";
 
 // 云 Agent 网关 (服务端插件): 把多台云 Agent 服务的开放接口收敛成一套通用协议。
@@ -190,7 +191,7 @@ export type CloudAgentWorkspace = {
 // 消息先归一成块, 客户端按块渲染; html 只在有工具调用 / 状态 / 错误时提供
 export type CloudMessageBlock =
   | { type: "markdown"; text: string }
-  | { type: "tool"; name: string; status: "running" | "done" | "error"; summary?: string }
+  | ({ type: "tool"; name: string; status: "running" | "done" | "error"; summary?: string } & CloudToolMore)
   | { type: "status"; state: string; text?: string }
   | { type: "error"; text: string };
 
@@ -217,6 +218,7 @@ export type CloudMessage = {
   createdAt: number;
   html?: string;
   media?: CloudMedia[];
+  asks?: CloudAsk[];
 };
 
 /** 上游的 media (kind/path/name/mimeType) 或 artifacts (name/path/downloadUrl/signedUrl/mimeType/sizeBytes) -> CloudMedia; 没有返回 undefined。
