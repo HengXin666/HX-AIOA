@@ -302,7 +302,6 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
-    "client/web/src/ui/kit/hx-next.tsx": "写死: HX-UI 2.32.0 Metric / Timeline / Toolbar 发版前的垫片, 纯展示件; 切点 ui.pview.node 的 core: 实现经 Kit 件调它, W0 升版后删",
     "client/web/src/ui/kit/metric.tsx": "ui.pview.node",
     "client/web/src/ui/kit/meter.tsx": "ui.pview.node",
     "client/web/src/ui/kit/timeline.tsx": "ui.pview.node",

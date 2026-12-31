@@ -16,8 +16,7 @@ const SITE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = join(SITE, "dist");
 const GEN = join(SITE, ".gen");
 const base = (process.env.SITE_BASE || "/").replace(/\/?$/, "/");
-// tokens.site.css 是待进 HX-UI 的令牌, 发版并 sync 后从这里删掉
-const CSS = ["tokens.gen.css", "tokens.site.css", "style.css", "home.css", "pages.css", "docs.css"];
+const CSS = ["tokens.gen.css", "style.css", "home.css", "pages.css", "docs.css"];
 const JS = ["core.js", "home.js", "changelog.js", "market.js", "people.js", "docs.js", "palette.js"];
 
 for (const f of ["content.json", "docs.json"]) {

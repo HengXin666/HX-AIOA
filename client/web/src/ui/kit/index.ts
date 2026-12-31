@@ -37,7 +37,7 @@ export { inlineCommit, NAME_MAX } from "./inline-edit-model";
 export { KitTopicRef, KitTopicRefCard, KitTopicTag, topicTagColor } from "./topic-ref";
 export { KitExtLink, KitExtLinkCard, type ExtLinkFace } from "./ext-link";
 export { AgentIcon, GithubIcon, TopicDoneIcon, TopicIcon, TopicNewIcon, TopicPutIcon } from "./agent-icon";
-// 插件界面 1.13 (P3 契约, W4): 指标卡, 计量条, 时间线, 工具条, 代码块, Markdown, 图表与小件; Metric / Timeline / Toolbar 在 HX-UI 2.31 发版前经 hx-next.tsx 垫片
+// 插件界面 1.13 (P3 契约, W4): 指标卡, 计量条, 时间线, 工具条, 代码块, Markdown, 图表与小件
 export { KitMetric } from "./metric";
 export { KitMeter, type KitMeterSegment } from "./meter";
 export { KitTimeline, type KitTimelineItem } from "./timeline";
