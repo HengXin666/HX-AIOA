@@ -102,6 +102,7 @@ test("listen 长轮询在 Worker 里等 (DO 里一条可休眠 WS): @ 它才醒�
   const g = await t.grant();
   const pending = g.wget(`/listen?cursor=${(await t.core.store.head())}&wait=5&format=json`);
   await until(() => t.held(g.grant.id) === 1, "Worker 开好代等的 WS");
+  assert.equal(t.held(g.grant.id), 1);
   await t.say("u_b", "普通消息");
   await flush();
   assert.equal(t.held(g.grant.id), 1);
