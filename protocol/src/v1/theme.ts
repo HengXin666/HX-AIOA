@@ -57,7 +57,8 @@ export function composeTheme(l: ThemeLayers): ThemeColors {
   return out;
 }
 
-function luminance(hex: string): number {
+/** 相对亮度 (WCAG), 只看 #RRGGBB 部分; 主题插件对比度检查 (plugin-theme-color.ts) 也用它。 */
+export function luminance(hex: string): number {
   const ch = (i: number) => {
     const c = parseInt(hex.slice(i, i + 2), 16) / 255;
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
@@ -65,7 +66,8 @@ function luminance(hex: string): number {
   return 0.2126 * ch(1) + 0.7152 * ch(3) + 0.0722 * ch(5);
 }
 
-function contrast(a: string, b: string): number {
+/** 两色对比度 (WCAG, 1 到 21)。 */
+export function contrast(a: string, b: string): number {
   const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m) as [number, number];
   return (x + 0.05) / (y + 0.05);
 }

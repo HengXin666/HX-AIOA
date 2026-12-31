@@ -8,6 +8,8 @@ import type { ClientDecl } from "./client-caps";
 import { clientFieldsError, type ClientFit } from "./plugin-clients";
 import { PLUGIN_API_LEGACY, checkExtras, isPluginId, type PluginExtras } from "./plugin-v2";
 import { showError, type GalleryShot, type PluginCategory, type PluginFacets, type PluginShow } from "./plugin-show";
+import { PLUGIN_KIND_THEME } from "./plugin-theme";
+import type { ThemeShown } from "./plugin-theme-index";
 
 export { isPluginId };
 
@@ -45,9 +47,12 @@ export type PluginEntry = {
   category?: PluginCategory[];
   iconUrl?: string;
   facets?: PluginFacets;
+  // 主题插件 (hxTheme 1): 服务端从索引内嵌的主题文件算的预览, 卡片直接画迷你窗口
+  themes?: ThemeShown[];
 };
 // assets: 建索引时算的 "插件目录内路径 -> sha256", 服务端代理图片时核对
-export type PluginIndex = { name?: string; plugins: (PluginEntry & { manifest?: unknown; assets?: Record<string, string> })[] };
+// themeFiles: 建索引时内嵌的主题文件原文 (themes/<主题 id>.json -> 内容), 服务端算预览与放行快照用, 不下发
+export type PluginIndex = { name?: string; plugins: (PluginEntry & { manifest?: unknown; assets?: Record<string, string>; themeFiles?: Record<string, unknown> })[] };
 
 // readme 与 prompt 是插件目录里的相对文件名; readme 可以是 .md 或 .html
 // 依赖: optional 为真时没装也能用, 只是少了相关功能
@@ -55,7 +60,8 @@ export type PluginDep = { id: string; optional?: boolean };
 // base 插件 (如 GitHub 授权) 不建群不带 Agent, 只提供能力给别的插件用
 export type PluginManifest = PluginEntry & {
   readme: string;
-  prompt: string;
+  // 纯主题插件 (kind: "theme") 没有 Agent, 可以不写
+  prompt?: string;
   base?: boolean;
   deps?: PluginDep[];
   group: { title: string };
@@ -95,8 +101,8 @@ export type PluginSettings = { auto: boolean };
 // client: 对请求方这个端与构建号的级别 (#156)
 export type PluginList = { plugins: (PluginEntry & { installed?: PluginInstall; allowed?: PluginAllow; enabled?: true; dev?: true; foreign?: true; client?: ClientFit })[]; error?: string; admin?: boolean; owner?: boolean };
 // task: 插件的任务提示词 (已代入群和服务地址, 不含密钥), 可单独复制给任何 Agent; 未安装时按默认群预览
-export type PluginDetail = { manifest: PluginManifest; readme: string; readmeType: "markdown" | "html"; installed?: PluginInstall; allowed?: PluginAllow; task?: string; admin?: boolean; owner?: boolean; deploy?: boolean; foreign?: boolean; source?: string; digest?: string; gone?: boolean; trustable?: boolean; trust?: PluginTrust; trustLog?: PluginTrustLog[]; iconUrl?: string; gallery?: GalleryShot[]; facets?: PluginFacets };
-// iconUrl, gallery, facets (#203): 图标与截图的代理地址 (只在市场里有这个版本的图时给), 派生分面
+export type PluginDetail = { manifest: PluginManifest; readme: string; readmeType: "markdown" | "html"; installed?: PluginInstall; allowed?: PluginAllow; task?: string; admin?: boolean; owner?: boolean; deploy?: boolean; foreign?: boolean; source?: string; digest?: string; gone?: boolean; trustable?: boolean; trust?: PluginTrust; trustLog?: PluginTrustLog[]; iconUrl?: string; gallery?: GalleryShot[]; facets?: PluginFacets; themes?: ThemeShown[] };
+// iconUrl, gallery, facets (#203): 图标与截图的代理地址 (只在市场里有这个版本的图时给), 派生分面; themes: 主题预览 (同 PluginEntry.themes)
 // trustable: 主人可以对它开始终信任 (已放行, 不是开发插件); trust: 开着时的设置; trustLog: 它最近的自动放行记录 (#202)
 // source: 第三方市场源的名字, 官方源不带; digest: 第三方插件的内容摘要, 放行时原样带回; gone: 市场里已没有, 显示的是放行时的快照
 // deploy: 服务端插件, 数据属于整个部署, 只看主人的启用 (子号不用启用)
@@ -345,18 +351,23 @@ function parsePlan(raw: Record<string, unknown>, out: TodoInput): TodoInput | st
   return out;
 }
 
+const MANIFEST_TEXT = ["name", "summary", "version", "readme"];
+
 // 市场的 plugin.json: 字段不全或格式不对就不让装
 export function parseManifest(raw: unknown): PluginManifest | string {
   if (!isObj(raw)) return "plugin.json 必须是对象";
   if (!isPluginId(raw.id)) return "id 只能是 <GitHub 登录名>.<名字> (旧插件为小写字母数字和 -)";
-  for (const k of ["name", "summary", "version", "readme", "prompt"] as const) {
+  // 纯主题插件不带 Agent, 没有提示词也行; 写了照样校验
+  const noPrompt = raw.kind === PLUGIN_KIND_THEME && raw.prompt === undefined;
+  for (const k of noPrompt ? MANIFEST_TEXT : [...MANIFEST_TEXT, "prompt"]) {
     if (typeof raw[k] !== "string" || !raw[k]) return `缺少 ${k}`;
   }
   if (!/^[\w.-]+\.(md|html)$/.test(raw.readme as string)) return "readme 必须是插件目录里的 .md 或 .html 文件";
-  if (!/^[\w.-]+\.md$/.test(raw.prompt as string)) return "prompt 必须是插件目录里的 .md 文件";
+  if (!noPrompt && !/^[\w.-]+\.md$/.test(raw.prompt as string)) return "prompt 必须是插件目录里的 .md 文件";
   if (raw.deps !== undefined && !(Array.isArray(raw.deps) && raw.deps.every((d) => isObj(d) && isPluginId(d.id)))) return "deps 是 [{ id, optional }]";
   // base 插件 (旧格式) 不建群不带 Agent: 补上群标题, 不补 Agent, 按无 Agent 插件处理 (只启用不安装)
-  if (raw.base === true) return { ...raw, group: { title: String(raw.name) } } as unknown as PluginManifest;
+  // 扩展字段 (如纯主题插件的 themes) 照样校验
+  if (raw.base === true) return checkExtras(raw) ?? clientFieldsError(raw) ?? showError(raw) ?? ({ ...raw, group: { title: String(raw.name) } } as unknown as PluginManifest);
   if (!isObj(raw.group) || typeof raw.group.title !== "string" || !raw.group.title) return "缺少 group.title";
   // 旧清单 (api 1) 就是 "群 + Agent", 必须有 Agent; api 2 的 Agent 可选
   if (raw.agent !== undefined || (raw.api ?? PLUGIN_API_LEGACY) === PLUGIN_API_LEGACY) {

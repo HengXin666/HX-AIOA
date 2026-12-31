@@ -1,0 +1,41 @@
+{
+  "id": "hengxin666.theme-default",
+  "name": "默认",
+  "summary": "HX-AIOA 自带的冷调深灰配色加青绿强调色, 做成主题插件, 换过别的主题后一键回到它。",
+  "version": "1.0.0",
+  "icon": "palette",
+  "category": [
+    "外观"
+  ],
+  "tags": [
+    "主题",
+    "深色",
+    "HX 原创"
+  ],
+  "author": "HengXin666",
+  "readme": "README.md",
+  "api": "2",
+  "base": true,
+  "kind": "theme",
+  "tenancy": {
+    "audience": "all",
+    "data": "own"
+  },
+  "engines": {
+    "aioa": "^2",
+    "android": ">=1475",
+    "web": ">=1140"
+  },
+  "clients": [
+    "android",
+    "web"
+  ],
+  "contributes": {
+    "themes": [
+      {
+        "id": "hengxin666.theme-default.default",
+        "file": "themes/default.json"
+      }
+    ]
+  }
+}
