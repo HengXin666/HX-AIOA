@@ -1,0 +1,66 @@
+import { ctx, list, REACH_ROOM, scalar, type AopPointDef } from "./aop-def";
+
+// 协作线程的切点 (#2425): 开线程放不放行, 投递, 复述核对, 升级给谁, 结论写回议题卡, @ 接力超深
+const ISSUE = "#2425";
+export const AOP_POINTS_THREAD = {
+  "thread.open.allow": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "from.uid", reach: REACH_ROOM,
+    input: { from: ctx("CtxGrant"), to: ctx("CtxGrant"), topic: ctx("Topic"), mode: ctx("ThreadMode"), owner: ctx("string?") },
+    output: { allow: scalar("boolean"), why: scalar("string?") },
+    core: "core:thread-open (server/src/ctx/thread-points.ts openAllowCore: 双方都看得到议题, 接收方允许发起方 @, 移交要求发起方是议题负责人)",
+    issue: ISSUE,
+  },
+  "thread.deliver": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "from.uid", reach: REACH_ROOM,
+    input: { thread: ctx("Thread"), entry: ctx("ThreadEntry"), from: ctx("CtxGrant"), to: ctx("CtxGrant?"), mention: ctx("string?"), room: ctx("string"), text: scalar("string") },
+    output: { via: scalar("listen | bridge | none"), ev: scalar("number?") },
+    core: "core:thread-deliver (server/src/ctx/thread-points.ts deliverCore: 落成议题里 @ 接收方的一条消息, 本地走 listen 触发包, 云走 bridge)",
+    issue: ISSUE,
+  },
+  "thread.ack.check": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "by.uid", reach: REACH_ROOM,
+    input: { thread: ctx("Thread"), by: ctx("CtxGrant"), packet: ctx("HandoffPacket"), restate: ctx("string") },
+    output: { ok: scalar("boolean"), why: scalar("string?") },
+    core: "core:thread-ack-shadow (只记不拦: ok 为真)",
+    issue: ISSUE,
+  },
+  "thread.escalate.route": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_ROOM,
+    input: { uid: ctx("string"), thread: ctx("Thread"), why: ctx("ThreadEscalateWhy"), parent: ctx("Thread?"), owner: ctx("string?") },
+    output: { to: scalar("string") },
+    core: "core:thread-escalate (沿父线程的发起方, 再议题负责人的上级, 到顶是颁发人 (主人) 的需要我)",
+    issue: ISSUE,
+  },
+  "thread.result.writeback": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_ROOM,
+    input: { uid: ctx("string"), thread: ctx("Thread"), result: ctx("ThreadEntry"), topic: ctx("Topic") },
+    output: { story: scalar("string?") },
+    core: "core:thread-writeback (结论一行追加进议题卡来龙去脉; 议题卡 delivery / acceptance 字段在 #2423 合入后改写那两项)",
+    issue: ISSUE,
+  },
+  "ctx.hop.overflow": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "grant.uid", reach: REACH_ROOM,
+    input: { grant: ctx("CtxGrant"), ev: ctx("Envelope"), hop: ctx("number"), max: ctx("number"), thread: ctx("Thread?") },
+    output: { escalate: scalar("boolean"), notice: scalar("string?"), mentions: list("string[]") },
+    core: "core:hop-shadow (影子期: 不改断链, 账本记一条 escalate hop, 在议题留系统消息; 阈值等 #2420 的分布)",
+    issue: ISSUE,
+  },
+} as const satisfies Record<string, AopPointDef>;

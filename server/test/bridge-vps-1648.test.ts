@@ -16,6 +16,7 @@ import { ApiFail } from "../src/http";
 import { bridgeUnsure, syncBridge, warmBridge } from "../src/ctx/bridge-sync";
 import type { VpsStoreReq } from "../src/feed-store";
 import { meterWrites } from "./write-meter";
+import { NS_BRIDGE } from "../src/ctx/bridge-vps";
 
 // #1648 (#22729 第二步): 桥接回合的 watching / replied 记叠层 + VPS pstore, hook 入口不写 ctx_bridge; VPS 不通照改前写库; 换实例从 VPS 拉回
 const WS = "w:team", G1 = "1001", ISSUER = "u_in", PEER = "u_two";
@@ -46,8 +47,10 @@ async function at<T>(now: number, fn: () => Promise<T>): Promise<T> {
 }
 
 // 假的主人 VPS pstore (切点 store.vps.call 上一层): down 时抛 503 同 hxoa 插件
-type Pstore = { recs: Map<string, { value: unknown; rev: number }>; rev: number; down: boolean; calls: number };
-const pstore = (): Pstore => ({ recs: new Map(), rev: 0, down: false, calls: 0 });
+// recs 只装桥接命名空间 (NS_BRIDGE); 别的命名空间 (如交接观测 aioa.handoff_obs, #2420) 同真插件一样各存各的, 放 other
+type Recs = Map<string, { value: unknown; rev: number }>;
+type Pstore = { recs: Recs; other: Map<string, Recs>; rev: number; down: boolean; calls: number };
+const pstore = (): Pstore => ({ recs: new Map(), other: new Map(), rev: 0, down: false, calls: 0 });
 function vpsAspect(p: Pstore) {
   return {
     plugin: "hxoa",
@@ -55,10 +58,11 @@ function vpsAspect(p: Pstore) {
       p.calls++;
       if (p.down) throw new ApiFail(503, "vps_store", "VPS 存储连不上");
       const r = x.req;
-      if (r.op === "put") return void r.records.forEach((c) => p.recs.set(c.key, { value: structuredClone(c.value), rev: ++p.rev })) ?? {};
-      if (r.op === "delete") return { n: Number(p.recs.delete(r.seg)) };
-      if (r.op === "get") return { records: r.keys.flatMap((k) => (p.recs.has(k) ? [{ key: k, ...p.recs.get(k)! }] : [])) };
-      const all = [...p.recs].map(([key, v]) => ({ key, ...v })).filter((v) => v.rev > r.since).sort((a, b) => a.rev - b.rev);
+      const recs = x.ns === NS_BRIDGE ? p.recs : (p.other.get(x.ns) ?? p.other.set(x.ns, new Map()).get(x.ns)!);
+      if (r.op === "put") return void r.records.forEach((c) => recs.set(c.key, { value: structuredClone(c.value), rev: ++p.rev })) ?? {};
+      if (r.op === "delete") return { n: Number(recs.delete(r.seg)) };
+      if (r.op === "get") return { records: r.keys.flatMap((k) => (recs.has(k) ? [{ key: k, ...recs.get(k)! }] : [])) };
+      const all = [...recs].map(([key, v]) => ({ key, ...v })).filter((v) => v.rev > r.since).sort((a, b) => a.rev - b.rev);
       return { records: all.slice(0, r.limit), more: all.length > r.limit };
     },
   };

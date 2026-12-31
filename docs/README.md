@@ -44,6 +44,7 @@
 | [turn-offload.md](features/turn-offload.md) | 回合过程状态存插件后端 (#22166): 进行中的回合卡存主人 VPS, 实时走临时帧 `turn`, 刷新与 DO 醒来补回「正在…」卡 (原地盖在首段那一行上), 首段插一行 ev 定位置, 落定原地写它 (回执的 @ 并进它); 切点 `agent.turn.load` / `store` / `replay` / `receipt.post`, 前后行数 |
 | [turn-receipt.md](features/turn-receipt.md) | 回合回执与回执监听 (#1209): 桥接回合落定时服务端 @ 回发起人一次; 云 Agent 页 "回执监听" 与 `hxaioa ctx receipts` 看谁在听, 回执数, 省下的等待; 读时算, 不轮询 |
 | [quant-compare.md](features/quant-compare.md) | 量化可比化 (#1736): 调度统计, 派活没接成, 回执监听, CF 按时段每个数带现值, 和谁比, 好坏, 一句结论; 口径统一与每日汇总表 quant_day |
+| [handoff-quant.md](features/handoff-quant.md) | 交接量化底座 (#2420): 每次派活 / 交接 / 断链记一行观测, 按天按件汇成转手, 深度, 乒乓, 假完成, 空转五个量的样本, 影子检测器只记不拦, 读接口出 P50 / P90 / P95 |
 | [scope-agent.md](features/scope-agent.md) | 范围 Agent: 一次接入在工作区 / 项目 / 域内各群通用, 桥接每群一个对话, 3 个坑位与排队 (#723) |
 | [cloud-agent-webhook.md](features/cloud-agent-webhook.md) | 回复完成回调 (Webhook), 直连事件流的跨域, 续传与心跳; 含 AIOA 侧实现说明 |
 | [mail.md](features/mail.md) | 邮件聚合: CF 邮件路由 / HX-Email / 通用推送, 分类, 搜索, 正文存储 |
@@ -62,7 +63,7 @@
 | [terminal.md](features/terminal.md) | 一行安装探针, 经探针中转的终端 |
 | [docker.md](features/docker.md) | Docker 独立页: 按 compose 项目看容器, 详情, 日志, 找到 compose 配置文件 (#206) |
 | [agent-gui.md](features/agent-gui.md) | Agent GUI 本地上手: 要装什么, 探针 --agent, 已装主机开启, 配对, 新会话, 审批 |
-| [idle-watch.md](features/idle-watch.md) | 无人干活对账: 卡点静音 @ 调度方, 议题关联全关提示结单, 选人时回填最近可信额度 (#1783) |
+| [idle-watch.md](features/idle-watch.md) | Hub 检测与升级 (含无人干活对账): 卡点静音 @ 调度方, 乒乓 / 等待环 / 超轮 / 超时 / 租约过期影子检测与升级链 (#2421), 议题关联全关提示结单, 选人时回填最近可信额度 (#1783) |
 | [prompts.md](features/prompts.md) | 提示词业务地图: 四类 Agent (群, 外接机器人, 云, 工作区) 为什么接, 哪个时刻经哪条路收到哪段提示词, 哪些不需要 (#313) |
 | [../plugins/README.md](../plugins/README.md) | 插件市场格式 |
 

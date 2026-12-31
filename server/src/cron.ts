@@ -10,6 +10,7 @@ import { trustSweep } from "./plugins/trust";
 import { sweepShares } from "./plugins/share-svc";
 import { idleWatch } from "./ctx/idle-run";
 import { dispatchDaysFill } from "./ctx/dispatch-stats";
+import { handoffDaysFill } from "./ctx/handoff-day";
 
 export { majorRemind } from "./agent-want";
 
@@ -34,7 +35,7 @@ async function cfCheck(core: Core, storage: DurableObjectStorage): Promise<void>
   await systemNotice(core, "need_me", { id: "system:cf", name: CF_SOURCE, icon: "cloud" }, cfAlertText(hot));
 }
 
-/** 每天的 cron: 记下前一天的 CF 用量 (#169) 与调度每日汇总 (#1736), 再跑各服务端插件的 daily (如提交热力图累计 #134)。 */
+/** 每天的 cron: 记下前一天的 CF 用量 (#169), 调度每日汇总 (#1736) 与交接每日汇总 (#2420), 再跑各服务端插件的 daily (如提交热力图累计 #134)。 */
 export async function heatmapDaily(core: Core, storage?: DurableObjectStorage): Promise<void> {
   if (storage) await recordDay(core, storage).catch((e) => console.error("CF 用量记录失败:", e));
   try {
@@ -42,6 +43,8 @@ export async function heatmapDaily(core: Core, storage?: DurableObjectStorage): 
   } catch (e) {
     console.error("调度每日汇总失败:", e);
   }
+  // 交接每日汇总 (#2420): 同一次 cron, 先交 VPS, 交不进写 quant_day
+  await handoffDaysFill(core).catch((e: unknown) => console.error("交接每日汇总失败:", e));
   await core.l2a.daily();
 }
 

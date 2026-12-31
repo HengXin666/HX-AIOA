@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAgent } from "./probe-agent.mjs";
+import { ORCH_ENV_TOKEN, ORCH_ENV_URL, ORCH_TOKEN_HEADER } from "./probe-agent-orch-mcp.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MOCK = path.join(HERE, "fixtures", "mock-acp-agent.mjs");
@@ -155,6 +156,11 @@ async function main() {
   check("日志记一行回退 (时间线据此显示)", note.m.params.seq === echo.seq && note.m.params.files === 4 && note.m.params.goal === "第一轮 写文件", JSON.stringify(note.m.params));
   const r2 = await A.hx("ckpt/revert", { sid, seq: echo.seq });
   check("再回退一次: 没有要改的文件", r2.files.length === 0);
+  // #2419: 会话里的 ctx listen 收到 resume{session, checkpoint} 经编排端点交来: 先回到该检查点再续跑
+  const env = agent._ctx.orch.procEnv(agent._ctx.sessions.get(sid));
+  put(cwd, "a.txt", "v3\n");
+  const viaCtl = await fetch(env[ORCH_ENV_URL], { method: "POST", headers: { "content-type": "application/json", [ORCH_TOKEN_HEADER]: env[ORCH_ENV_TOKEN] }, body: JSON.stringify({ op: "ctl", ctl: { op: "resume", session: sid, checkpoint: String(echo.seq) } }) }).then((x) => x.json());
+  check("ctl resume 带检查点: 工作区回到那一轮之前, 会话续上", viaCtl.ok && viaCtl.r.reverted === echo.seq && read(cwd, "a.txt") === "v1\n" && agent._ctx.sessions.get(sid).live(), JSON.stringify(viaCtl));
   const bad = await A.hx("ckpt/revert", { sid, seq: 999 }).catch((e) => e.message);
   check("没有快照的轮报错", String(bad).includes("没有快照"), String(bad));
 
