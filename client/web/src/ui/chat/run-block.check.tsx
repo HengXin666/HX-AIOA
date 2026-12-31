@@ -84,7 +84,7 @@ for (const look of ["qq", "multica"] as const) {
 const settled = (more: Partial<MsgCard>): string => renderToStaticMarkup(<RunStatus card={withFace({ state: "done", parts: [{ type: "markdown", text: "好的" }], face: { ...FACE, at: 1, end: 2 }, ...more } as unknown as MsgCard)} />);
 for (const [cause, label] of Object.entries(TURN_SETTLE_CAUSE_LABEL)) ok(settled({ cause: cause as TurnSettleCause }).includes(`已停下 · ${label}`), `落定原因 ${cause}: 名字行写 已停下 · ${label}`);
 ok(settled({}).includes(">已停下<"), "没有落定原因: 名字行只写 已停下");
-ok(settled({ state: "error", cause: "idle2m", parts: [{ type: "note", text: TURN_OFFLINE_NOTE }] }).includes(">掉线<"), "掉线收口: 名字行写 掉线, 不带原因");
+ok(settled({ state: "error", cause: "idle2m", parts: [{ type: "note", tone: "danger", text: TURN_OFFLINE_NOTE }] }).includes(">掉线<"), "掉线收口: 名字行写 掉线, 不带原因");
 
 // 讨论块 (run-fold/stream.json): 盖过同一批的桥接框, 默认收起只露协议给的几条, 展开全露 (两种排法共用这份排法, 只换外框, 截图核)
 type SFx = { name: string; me: string; bridge: string[]; msgs: (ConvMsg & { from: string })[]; expect: { discussions: { anchor: number; seqs: number[]; shown: number[]; line: string }[]; runHidden: number[] } };
