@@ -1,38 +1,57 @@
+import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Switch } from "@hx/ui/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
 import type { PluginInstalled } from "@hx-aioa/protocol";
-import { ArrowLeft, FileText, MessageCircle, RefreshCw, ShieldCheck, ShieldOff, Trash2, TriangleAlert } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { ArrowLeft, Download, Ellipsis, FileText, ShieldCheck, TriangleAlert } from "lucide-react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { KitCopy, kitToast } from "../../kit/feedback";
-import { link } from "../../../app/router";
 import * as plugins from "../../../core/plugins";
 import { Markdown } from "@hx/ui/agent";
 import { errText } from "../parts";
-import { ViewDiagFold } from "../../pview/Diag";
-import { PluginSlot } from "../../pview/Slot";
-import { PluginSettings } from "./Settings";
-import { Trust } from "./Trust";
-import { DefaultOn } from "./DefaultOn";
-import { Act, Note } from "./detail-parts";
-import { Facets, Gallery, ShowHead } from "./Showcase";
-import { KitActions, KitBlock, KitConfirm, KitError, KitLoading, KitNotice, KitQuiet, KitRow, KitRowGroup } from "../../kit";
+import { DETAIL_TABS, tabCounts, type DetailTab } from "./detail-model";
+import { AgentInfo, MountsTab, Note, PermsTab } from "./detail-parts";
+import { canToggle } from "./list-model";
+import { usePluginToggle, type Toggle } from "./Market";
+import { stateOf } from "./parts";
+import { SettingsTab, useSettingsItems } from "./Settings";
+import { Facets, Gallery, ShowHead, Tags, ThemePreviews } from "./Showcase";
+import { KitBlock, KitConfirm, KitError, KitLoading, KitNotice, KitQuiet } from "../../kit";
 
-// 插件详情 (对照安卓 PluginDetailPage): 管理员放行, 启用开关或安装, 装好后的一句话接入 (只显示一次), 已安装管理, 介绍;
-// 排法对齐 hxoa 面板 (#925 第二片): 页头 h1 + 元信息行, 每组一张 KitBlock 里放 KitRow, 卸载 / 撤销 / 撤掉单独放进危险操作块
-export function Detail({ id, onBack, onChanged }: { id: string; onBack: () => void; onChanged: () => void }) {
+// 插件详情 (切点 ui.plugins.detail, W6; 对照安卓 PluginDetailPage 与 v4 原型): 页头 (图标, 名字, 元信息, 主操作, ⋯) + 页签 概览 / 挂载点 / 权限 / 设置;
+// 主操作: 能拨的给开关 (拨完可撤销), 带 Agent 没装的给 安装, 没放行的给管理员 放行; 装好后的一句话接入只显示一次
+type Props = {
+  id: string;
+  onBack?: () => void;
+  onChanged: () => void;
+  // 列表页传进来的开关 (同一份撤销提示与本地乐观); 单独打开时用自己的
+  toggle?: Toggle;
+  onMenu?: (p: plugins.PluginItem) => (e: MouseEvent) => void;
+  tab?: DetailTab;
+  // 列表页的变更计数: 列表里拨了开关也重取
+  rev?: number;
+};
+
+export function Detail({ id, onBack, onChanged, toggle: outer, onMenu, tab: initialTab, rev: outerRev = 0 }: Props) {
   const [d, setD] = useState<plugins.Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // 一句话里带密钥, 只放内存, 离开页面就没了
   const [handoff, setHandoff] = useState<PluginInstalled | null>(null);
-  const [risky, setRisky] = useState<"allow" | "enable" | null>(null);
+  const [risky, setRisky] = useState(false);
+  const [tab, setTab] = useState<DetailTab>(initialTab ?? "overview");
   const [rev, bump] = plugins.usePluginRev();
+  const own = usePluginToggle({ onChanged: () => (onChanged(), bump()) });
+  const toggle = outer ?? own.toggle;
+  const usable = Boolean(d && (d.installed || d.allowed) && !d.foreign);
+  const [settings, setSettings] = useSettingsItems(id, usable);
   useEffect(() => {
     plugins.detail(id).then(
       (x) => (setD(x), setError(null)),
       (e) => setError(errText(e)),
     );
-  }, [id, rev]);
+  }, [id, rev, outerRev]);
+  useEffect(() => setTab(initialTab ?? "overview"), [id, initialTab]);
   const perform = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     try {
@@ -45,8 +64,8 @@ export function Detail({ id, onBack, onChanged }: { id: string; onBack: () => vo
       setBusy(false);
     }
   };
-  const head = (
-    <Button size="sm" variant="ghost" className="justify-self-start" onClick={onBack}>
+  const back = onBack && (
+    <Button size="sm" variant="ghost" className="self-start lg:hidden" onClick={onBack}>
       <ArrowLeft />
       插件
     </Button>
@@ -54,195 +73,128 @@ export function Detail({ id, onBack, onChanged }: { id: string; onBack: () => vo
   if (!d)
     return (
       <div className="grid gap-5">
-        {head}
+        {back}
         {error ? <KitError title="插件详情没取到" reason={error} onRetry={bump} /> : <KitLoading height={192} />}
       </div>
     );
 
   const e = d.manifest;
-  const allowed = d.allowed;
-  const installed = d.installed;
-  const agentless = !(e as { agent?: unknown }).agent;
+  const { allowed, installed } = d;
   const owner = d.owner !== false;
-  const item = { ...e, installed, allowed } as plugins.PluginItem;
+  const agent = Boolean((e as { agent?: unknown }).agent);
+  const item = { ...e, installed, allowed, facets: d.facets, ...(d.enabled ? { enabled: true as const } : {}), ...(d.foreign ? { foreign: true as const } : {}) } as plugins.PluginItem;
   const ver = plugins.outdated(item) ? `已装 v${installed?.version}, 已放行 v${allowed?.version}` : allowed ? `v${allowed.version}` : `v${e.version}, 待放行`;
-  const enable = (on: boolean) => (on && d.risky.length ? setRisky("enable") : void perform(() => plugins.setEnabled(id, on)));
-  const allowAct = () => (d.risky.length ? setRisky("allow") : void perform(() => plugins.allow(id, d.digest)));
-  const devPlugin = Boolean(allowed?.dev && d.admin);
-
-  // 危险操作 (对照 hxoa 面板 border-destructive/30 区块): 撤掉开发插件, 撤销放行, 卸载; 各一行, 行尾按钮仍先二次确认
-  const dangers: ReactNode[] = [];
-  if (devPlugin)
-    dangers.push(
-      <KitRow
-        key="drop"
-        danger
-        title="撤掉"
-        sub={d.foreign ? "别的管理员在开发模式下装的本地插件, 只有开发者能用。" : "开发模式装的本地插件, 只有你看得到。重新上传即换版本。"}
-        actions={
-          <Act icon={<Trash2 />} danger disabled={busy} onClick={() => void perform(() => (d.foreign ? plugins.revoke(id) : plugins.devRemove(id))).then(onBack)}>
-            撤掉
-          </Act>
-        }
-      />,
-    );
-  if (!devPlugin && d.admin && allowed)
-    dangers.push(
-      <KitRow
-        key="revoke"
-        danger
-        title="撤销放行"
-        sub="所有账号一起停用, 已装的一并卸掉, 数据保留。"
-        actions={
-          <KitConfirm
-            trigger={
-              <Button size="sm" variant="outline" disabled={busy} className="text-destructive">
-                <ShieldOff />
-                撤销放行
-              </Button>
-            }
-            title={`撤销放行 ${e.name}?`}
-            description="所有账号一起停用, 已装的一并卸掉, 数据保留。"
-            danger
-            action="撤销"
-            onConfirm={() => perform(() => plugins.revoke(id))}
-          />
-        }
-      />,
-    );
-  const installedView = !d.foreign && (installed || allowed) && !(agentless || !owner) && installed;
-  if (installedView)
-    dangers.push(
-      <KitRow
-        key="uninstall"
-        danger
-        title="卸载"
-        sub="作废 Agent 密钥, 移除工作台面板; 群消息与待办保留。"
-        actions={
-          <KitConfirm
-            trigger={
-              <Button size="sm" variant="outline" disabled={busy} className="text-destructive">
-                <Trash2 />
-                卸载
-              </Button>
-            }
-            title={`卸载 ${e.name}?`}
-            description="会作废它的 Agent 密钥并移除工作台面板。群里的消息和待办保留, 重新安装能接上。"
-            danger
-            action="卸载"
-            onConfirm={() => perform(() => plugins.uninstall(id).then(() => setHandoff(null)))}
-          />
-        }
-      />,
-    );
+  const allowAct = () => (d.risky.length ? setRisky(true) : void perform(() => plugins.allow(id, d.digest)));
+  const counts = tabCounts(e, settings?.length ?? 0);
+  const onToggle = (on: boolean) => toggle({ id, name: e.name }, on, d.risky);
 
   return (
-    <div className="grid gap-5">
-      {head}
-      {/* 宽屏两栏: 左边展示与介绍, 右边管理与设置; 窄屏叠起来, 管理在介绍前面 */}
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start">
-        <div className="flex min-w-0 flex-col gap-5 lg:col-start-1 lg:row-start-1">
-          <ShowHead d={d} ver={ver} />
-          <Gallery shots={d.gallery ?? []} />
+    <div data-plugin-detail={id} className="flex min-w-0 flex-col gap-5">
+      {back}
+      <ShowHead d={d} ver={ver} action={<HeadAction d={d} item={item} owner={owner} agent={agent} busy={busy} onToggle={onToggle} onInstall={() => void perform(async () => (setHandoff(await plugins.install(id)), setTab("settings")))} onAllow={allowAct} onMenu={onMenu?.(item)} />} />
+      {error && (
+        <KitNotice tone="danger" icon={<TriangleAlert />}>
+          {error}
+        </KitNotice>
+      )}
+      {handoff && (
+        <KitBlock title="发给你的 Agent">
+          <KitCopy field value={handoff.prompt} multiline data-plugin-line="" />
+        </KitBlock>
+      )}
+      <Tabs value={tab} onValueChange={(v) => setTab(v as DetailTab)} className="gap-4">
+        <TabsList variant="line" className="w-full justify-start overflow-x-auto">
+          {(Object.keys(DETAIL_TABS) as DetailTab[]).map((t) => (
+            <TabsTrigger key={t} value={t} data-detail-tab={t} className="flex-none gap-1.5">
+              {DETAIL_TABS[t]}
+              {counts[t] !== null && <span className="text-xs tabular-nums text-muted-foreground">{counts[t]}</span>}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="overview" className="flex flex-col gap-5">
+          <Tags d={d} />
           {d.source && <Note>来自第三方市场源 {d.source}, 内容由源的作者维护, 放行前看清它要的权限。</Note>}
           {d.gone && <Note>市场里已经没有这个插件, 这里是放行时存下的版本, 可以撤销或卸载。</Note>}
-          {error && (
-            <KitNotice tone="danger" icon={<TriangleAlert />}>
-              {error}
-            </KitNotice>
-          )}
-          {handoff && (
-            <KitBlock title="发给你的 Agent">
-              <KitCopy field value={handoff.prompt} multiline data-plugin-line="" />
-            </KitBlock>
-          )}
-        </div>
-        <div className="flex min-w-0 flex-col gap-5 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <ThemePreviews themes={d.themes} />
+          <Gallery shots={d.gallery ?? []} />
+          <AgentInfo d={d} />
           <Facets d={d} />
-          {devPlugin ? (
-            <Note>{d.foreign ? "别人开发中: 别的管理员在开发模式下装的本地插件。" : "开发中: 开发模式装的本地插件, 只有你看得到。"}</Note>
-          ) : (
-            d.admin && (
-              <KitBlock title="管理员" hint={allowed?.risky?.length ? `含高危权限: ${allowed.risky.join(", ")}` : "放行后所有账号都能自己启用"}>
-                <KitRowGroup inset={false}>
-                  {plugins.pending(item) ? (
-                    <KitRow
-                      title={allowed ? `放行新版 v${e.version}` : `放行 v${e.version}`}
-                      sub="白名单里每个插件只有一个版本。"
-                      actions={
-                        <Act icon={<ShieldCheck />} disabled={busy} onClick={allowAct}>
-                          放行
-                        </Act>
-                      }
-                    />
-                  ) : (
-                    <KitRow title="已放行" sub="白名单里每个插件只有一个版本。" value={allowed ? `v${allowed.version}` : undefined} />
-                  )}
-                </KitRowGroup>
-              </KitBlock>
-            )
-          )}
-          {d.trustable && <Trust d={d} onChanged={() => (onChanged(), bump())} />}
-          {d.trustable && <DefaultOn d={d} onChanged={() => (onChanged(), bump())} />}
-          {d.foreign ? (
-            <Note>这是别人的开发插件, 只能撤掉, 不能启用或安装。</Note>
-          ) : !installed && !allowed ? (
-            !d.admin && <Note>管理员还没放行这个插件, 放行后才能启用。</Note>
-          ) : agentless || !owner ? (
-            <KitBlock title="启用">
-              <KitRowGroup inset={false}>
-                <KitRow title="在我的账号启用" sub="停用时数据保留, 再启用即恢复。" actions={<Switch aria-label="在我的账号启用" checked={d.enabled} disabled={busy} onCheckedChange={enable} />} />
-              </KitRowGroup>
-            </KitBlock>
-          ) : !installed ? (
-            <KitBlock title="安装" hint="装好后给一句话, 整段发给你的 Agent 即可接入">
-              <Button className="self-start" disabled={busy} onClick={() => void perform(async () => setHandoff(await plugins.install(id)))}>
-                {busy ? "安装中" : "安装"}
-              </Button>
-            </KitBlock>
-          ) : (
-            <KitBlock title="已安装">
-              <KitRowGroup inset={false}>
-                {installed.channel && <KitRow icon media={<MessageCircle />} title="插件的群" value={installed.channel} href={link("chat", installed.channel)} />}
-                <KitRow title="自动更新" sub="管理员放行新版后自动换上。群, 密钥, 待办都不变。" actions={<Switch aria-label="自动更新" checked={installed.auto !== false} onCheckedChange={(on) => void perform(() => plugins.setAuto(id, on))} />} />
-              </KitRowGroup>
-              <KitActions>
-                <Act icon={<RefreshCw />} disabled={busy} onClick={() => void perform(() => plugins.update(id))}>
-                  {plugins.outdated(item) ? `更新到 v${allowed?.version}` : "重新应用放行的版本"}
-                </Act>
-              </KitActions>
-            </KitBlock>
-          )}
-          {(installed || allowed) && !d.foreign && <PluginSettings id={id} />}
-          {d.enabled && <PluginSlot slot="plugin.detail" plugin={id} />}
-          {d.enabled && <ViewDiagFold plugin={id} />}
-          {dangers.length > 0 && (
-            <KitBlock title="危险操作" className="!border-destructive/30">
-              <KitRowGroup inset={false}>{dangers}</KitRowGroup>
-            </KitBlock>
-          )}
-        </div>
-        <KitBlock title="介绍" icon={<FileText />} className="lg:col-start-1 lg:row-start-2">
-          {!d.readme.trim() ? (
-            <KitQuiet icon={<FileText />}>作者还没写介绍。</KitQuiet>
-          ) : d.readmeType === "html" ? (
-            <iframe title={`${e.name} 介绍`} sandbox="" srcDoc={d.readme} className="h-[60vh] w-full rounded-md bg-white" />
-          ) : (
-            <Markdown>{d.readme}</Markdown>
-          )}
-        </KitBlock>
-      </div>
+          <KitBlock title="介绍" icon={<FileText />}>
+            {!d.readme.trim() ? (
+              <KitQuiet icon={<FileText />}>作者还没写介绍。</KitQuiet>
+            ) : d.readmeType === "html" ? (
+              <iframe title={`${e.name} 介绍`} sandbox="" srcDoc={d.readme} className="h-[60vh] w-full rounded-md bg-white" />
+            ) : (
+              <Markdown>{d.readme}</Markdown>
+            )}
+          </KitBlock>
+        </TabsContent>
+        <TabsContent value="mounts">
+          <MountsTab d={d} />
+        </TabsContent>
+        <TabsContent value="perms">
+          <PermsTab d={d} item={item} busy={busy} onAllow={allowAct} onChanged={() => (onChanged(), bump())} />
+        </TabsContent>
+        <TabsContent value="settings">
+          <SettingsTab d={d} item={item} busy={busy} perform={perform} setHandoff={setHandoff} settings={settings} setSettings={setSettings} onBack={onBack ?? (() => undefined)} />
+        </TabsContent>
+      </Tabs>
       {risky && (
         <KitConfirm
           open
-          onOpenChange={(o) => !o && setRisky(null)}
-          title={`${risky === "allow" ? "放行" : "启用"} ${e.name}?`}
+          onOpenChange={(o) => !o && setRisky(false)}
+          title={`放行 ${e.name}?`}
           description={`它要这些高危权限: ${d.risky.join(", ")}。确认你信任它。`}
           danger
-          action={risky === "allow" ? "放行" : "启用"}
-          onConfirm={() => perform(() => (risky === "allow" ? plugins.allow(id, d.digest) : plugins.setEnabled(id, true))).then(() => setRisky(null))}
+          action="放行"
+          onConfirm={() => perform(() => plugins.allow(id, d.digest)).then(() => setRisky(false))}
         />
       )}
+      {!outer && own.node}
     </div>
+  );
+}
+
+type HeadProps = { d: plugins.Detail; item: plugins.PluginItem; owner: boolean; agent: boolean; busy: boolean; onToggle: (on: boolean) => void; onInstall: () => void; onAllow: () => void; onMenu?: (e: MouseEvent) => void };
+
+/** 页头右侧: 开关 / 安装 / 放行 其中一个, 没有可做的给状态标签; 再接 ⋯ (与列表右键同一份菜单) */
+function HeadAction({ d, item, owner, agent, busy, onToggle, onInstall, onAllow, onMenu }: HeadProps) {
+  const s = stateOf(item);
+  const devPlugin = Boolean(d.allowed?.dev);
+  let main = s ? (
+    <Badge variant="outline" dot={s.dot}>
+      {s.text}
+    </Badge>
+  ) : null;
+  if (canToggle(item, owner, agent))
+    main = (
+      <label className="flex items-center gap-2 text-sm text-muted-foreground">
+        {d.enabled ? "已启用" : "未启用"}
+        <Switch aria-label="在我的账号启用" data-plugin-switch="" checked={d.enabled} disabled={busy} onCheckedChange={onToggle} />
+      </label>
+    );
+  else if (owner && agent && d.allowed && !d.installed && !devPlugin && !d.foreign)
+    main = (
+      <Button size="sm" disabled={busy} onClick={onInstall}>
+        <Download />
+        {busy ? "安装中" : "安装"}
+      </Button>
+    );
+  else if (d.admin && !d.allowed && !devPlugin && !d.foreign)
+    main = (
+      <Button size="sm" disabled={busy} onClick={onAllow}>
+        <ShieldCheck />
+        放行
+      </Button>
+    );
+  return (
+    <>
+      {main}
+      {onMenu && (
+        <Button size="icon-sm" variant="ghost" aria-label="更多操作" onClick={onMenu}>
+          <Ellipsis />
+        </Button>
+      )}
+    </>
   );
 }
