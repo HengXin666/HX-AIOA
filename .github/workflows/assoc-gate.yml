@@ -5,6 +5,8 @@ name: assoc-gate
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened, ready_for_review]
+  # #2424 合并队列: 关联面只核 PR 正文, 入队前已过; 组合上跳过 (跳过算通过)
+  merge_group:
 
 permissions:
   contents: read
@@ -16,6 +18,7 @@ concurrency:
 jobs:
   assoc-gate:
     name: assoc-gate
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

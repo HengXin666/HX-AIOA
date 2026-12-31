@@ -1,0 +1,23 @@
+name: merge-queue-gates
+
+# #2424 合并队列: ixd-gate 与 cf-gate 是脚本写的提交状态, 只核 PR 正文与 issue 评论, 入队前已在 PR 头上过了;
+# 组合提交上不再有 PR 正文可核, 这里给组合头写同名的通过状态, 代码类检查 (do-bus, 服务端单测) 照常在组合上重跑
+on:
+  merge_group:
+
+permissions:
+  statuses: write
+
+jobs:
+  carry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: 组合头写门禁状态
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          for ctx in ixd-gate cf-gate; do
+            gh api "repos/${{ github.repository }}/statuses/$SHA" -f state=success -f context="$ctx" -f description="入队前已在 PR 上通过, 组合沿用 (#2424)"
+          done

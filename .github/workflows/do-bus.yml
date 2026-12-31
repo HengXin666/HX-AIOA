@@ -4,6 +4,8 @@ name: DO 总线守门
 # PR 上用 base 分支的脚本核 PR 的树, PR 改松脚本绕不过; base 还没有脚本时 (引入它的那个 PR) 用 PR 自带的
 on:
   pull_request:
+  # #2424 合并队列: 在含前面入队 PR 的组合上重跑
+  merge_group:
   push:
     branches: [main]
 

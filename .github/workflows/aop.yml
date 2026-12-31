@@ -5,10 +5,10 @@ name: 切面棘轮
 # PR 改松脚本, 棘轮或 workflow 都绕不过; 新的 raise 与 registered 默认写理由即可; PR 打 "需评审" 标签时才要主人发 "## 切面放行"
 on:
   pull_request:
-    paths: ["protocol/src/**", "server/src/**", "client/web/src/**", "cli/src/**", "client/android/app/src/proto/**", "client/android/app/src/main/java/**", "tools/check-aop.mjs", "tools/check-aop-selftest.mjs", "tools/aop-ratchet.json", "tools/ixd-gate.mjs", "tools/gate-trust.mjs", ".github/workflows/aop.yml", ".github/workflows/ixd-gate.yml"]
+    paths: ["protocol/src/**", "server/src/**", "client/web/src/**", "cli/src/**", "client/android/app/src/proto/**", "client/android/app/src/main/java/**", "tools/check-aop.mjs", "tools/check-aop-selftest.mjs", "tools/check-dispatch-gate.mjs", "tools/aop-ratchet.json", "tools/ixd-gate.mjs", "tools/gate-trust.mjs", ".github/workflows/aop.yml", ".github/workflows/ixd-gate.yml"]
   push:
     branches: [main]
-    paths: ["protocol/src/**", "server/src/**", "client/web/src/**", "cli/src/**", "client/android/app/src/proto/**", "client/android/app/src/main/java/**", "tools/check-aop.mjs", "tools/check-aop-selftest.mjs", "tools/aop-ratchet.json", "tools/ixd-gate.mjs", "tools/gate-trust.mjs", ".github/workflows/aop.yml", ".github/workflows/ixd-gate.yml"]
+    paths: ["protocol/src/**", "server/src/**", "client/web/src/**", "cli/src/**", "client/android/app/src/proto/**", "client/android/app/src/main/java/**", "tools/check-aop.mjs", "tools/check-aop-selftest.mjs", "tools/check-dispatch-gate.mjs", "tools/aop-ratchet.json", "tools/ixd-gate.mjs", "tools/gate-trust.mjs", ".github/workflows/aop.yml", ".github/workflows/ixd-gate.yml"]
 
 permissions:
   contents: read
@@ -27,6 +27,8 @@ jobs:
           node-version: "22"
       - run: node tools/check-aop.mjs --self-test
       - run: node tools/ixd-gate.mjs --self-test
+      # 派活急停 (#2424): 往 Agent 发东西的调用都要先过 passGate
+      - run: node tools/check-dispatch-gate.mjs --self-test && node tools/check-dispatch-gate.mjs
       - name: 对照 base 分支
         env:
           AOP_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}

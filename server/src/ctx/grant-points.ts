@@ -19,6 +19,8 @@ import type { ReplacePoints } from "./replace";
 import type { EvPoints } from "../store-ev";
 import type { NoticePoints } from "../notice/emit";
 import type { DispatchPoints } from "./dispatch-points";
+import type { AdvancePoints } from "./advance-points";
+import { passGate } from "./dispatch-gate";
 import type { LocalPoints } from "./local-points";
 import type { HandoffPoints } from "./handoff-quant";
 import { handoffTick } from "./handoff-quant";
@@ -42,7 +44,7 @@ import { pushBots } from "./mention";
 // 服务端切点的入参与结果类型 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面; 契约 (subject / reach / 每字段种类) 在协议 AOP_POINTS, 链由切点运行时 aop.run 组 (server/src/aop/run.ts, #578 P1 #1168)
 export type GrantCause = "revoke" | "end" | "prune" | "workspace" | "topic" | "handover"; // handover (#1899): 换令牌时吊销旧的, 授权留给 agent.grant.handover 搬到新令牌
 export type PermAction = "room.see" | "ctx.see" | "agent.perms";
-export type GrantPoints = AvatarPoints & ReplacePoints & TurnPoints & EvPoints & NoticePoints & DispatchPoints & LocalPoints & HandoffPoints & IdlePoints & HubPoints & TodoPoints & TopicPoints & ThreadPoints & ConvergePoints & VpsReachPoints & GithubPoints & ContextPoints & VcsReadPoints & VcsWritePoints & CodeReviewPoints & MailPoints & {
+export type GrantPoints = AvatarPoints & ReplacePoints & TurnPoints & EvPoints & NoticePoints & DispatchPoints & AdvancePoints & LocalPoints & HandoffPoints & IdlePoints & HubPoints & TodoPoints & TopicPoints & ThreadPoints & ConvergePoints & VpsReachPoints & GithubPoints & ContextPoints & VcsReadPoints & VcsWritePoints & CodeReviewPoints & MailPoints & {
   // workspace: 颁发请求要不要同时接入工作区; 结果的 workspace 是挂上的 hxoa 连接令牌 id
   // 颁发前收窄权限 (#635): 只在自己对话里接活的产品 (Hark) 只留读与发 (发只用来归档每轮回复), 不收群消息, 谁能 @ 只有我; 插件可放宽或再收紧
   // 按产品选 Agent 适配器 (#1167): 产品间不同的行为 (会话走法, 权限收紧, 指南, messageId 前缀...) 都在适配器里, 调用方不按产品写分支
@@ -361,8 +363,7 @@ export const setupPage = (core: Core, x: In<typeof PAGE>) => aop.run(core, PAGE,
 type Defaulted<P extends GrantPoint, K extends keyof In<P>> = Omit<In<P>, K> & Partial<Pick<In<P>, K>>;
 
 /** 派活 (P11 调): core: 没有会话层, 409; 模式默认继续当前会话, 版本默认协议的初始化提示版本。 */
-export const dispatchSession = (core: Core, x: Defaulted<typeof DISPATCH, "mode" | "version" | "now">) =>
-  aop.run(core, DISPATCH, { mode: DISPATCH_MODE_DEFAULT, version: AGENT_INIT_VERSION, now: Date.now(), ...x }, conflict(ERR_CTX_NO_SESSION));
+export const dispatchSession = (core: Core, x: Defaulted<typeof DISPATCH, "mode" | "version" | "now">) => aop.run(core, DISPATCH, { mode: DISPATCH_MODE_DEFAULT, version: AGENT_INIT_VERSION, now: Date.now(), ...x }, conflict(ERR_CTX_NO_SESSION));
 
 /** 重置会话: core: 没有会话层, 409。 */
 export const resetAgentSession = (core: Core, x: Defaulted<typeof RESET, "version" | "now">) => aop.run(core, RESET, { version: AGENT_INIT_VERSION, now: Date.now(), ...x }, conflict(ERR_CTX_NO_SESSION));
@@ -378,8 +379,7 @@ export const deliverConnect = (core: Core, x: In<typeof DELIVER>) =>
   });
 
 /** 接入说明送不到: 上游 402 / 429 (额度用完, 限流) 原样带回状态码 (#1158), 调度方据此立刻换人; 其余记 502。 */
-export const deliverFail = (e: unknown) =>
-  new ApiFail(e instanceof ApiFail && QUOTA_STATUSES.includes(e.status) ? e.status : 502, "gateway", `${ERR_CTX_DELIVER}: ${e instanceof Error ? e.message : String(e)}`);
+export const deliverFail = (e: unknown) => new ApiFail(e instanceof ApiFail && QUOTA_STATUSES.includes(e.status) ? e.status : 502, "gateway", `${ERR_CTX_DELIVER}: ${e instanceof Error ? e.message : String(e)}`);
 
 /** 任务模板 (#705): core 原样给入参里的清单。 */
 export const connectTemplates = (core: Core, x: In<typeof TEMPLATES>) => aop.run(core, TEMPLATES, x, async (y) => ({ templates: y.templates }));
@@ -422,8 +422,8 @@ export const resetBridge = (core: Core, x: In<typeof BRIDGE_RESET>, inner: (y: I
 
 export const grantMode = (core: Core, grant: CtxGrant) => aop.run(core, MODE, { grant }, async (y) => ({ mode: ctxAgentMode(y.grant) }));
 
-/** 桥接转发 (#672): core 见 CtxService.forward, 接了网关就以接入人身份发到 target 并记下, 否则不接。 */
-export const forwardMention = (core: Core, x: In<typeof FORWARD>) => aop.run(core, FORWARD, x, (y) => core.ctx.forward(y));
+/** 桥接转发 (#672): 先过急停门 (#2424, 拦下算已处理, 不再按 listen 送); core 见 CtxService.forward, 接了网关就以接入人身份发到 target 并记下, 否则不接。 */
+export const forwardMention = async (core: Core, x: In<typeof FORWARD>): Promise<Out<typeof FORWARD>> => (await passGate(core, { uid: x.grant.uid, exit: "mention.forward", by: x.by, room: x.channel, ...(x.grant.scope.kind === "room" && x.grant.scope.topic ? { topic: x.grant.scope.topic } : {}), to: x.grant.name })) ? { handled: true } : aop.run(core, FORWARD, x, (y) => core.ctx.forward(y));
 
 /** 补充判定 (#778): core 只认人说的, 被引用那条 @ 了它或是它发的。 */
 export const supplementMention = (core: Core, x: In<typeof SUPPLEMENT>) => aop.run(core, SUPPLEMENT, x, async (y) => ({ supplement: y.hop === 0 && (y.ref.mentioned || y.ref.own) }));

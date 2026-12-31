@@ -1,4 +1,5 @@
 import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, SETTING_TURN_GATE, TURN_GATE_BY, TURN_GATE_MAX, ctxAgentMode, ctxSourceId, declineOf, turnGateAsk, turnGateMark, turnGateMissing, turnDelivery, withTail, TURN_NO_DELIVERY, TURN_SETTLE_CAUSE_LABEL, type TurnSettleCause, type CtxGrant, type DispatchFailKind, type Envelope, type TurnReceiptFrom } from "@hx-aioa/protocol";
+import { budgetTurn } from "./budget";
 import { messageInput } from "../api-events";
 import { eventText } from "../event-text";
 import { hopOf, isBotSource, senderUid } from "../bots";
@@ -194,6 +195,8 @@ export async function turnSettled(core: Core, b: Bridge, settled: ReceiptState, 
   try {
     const g = core.ctx.store.grant(b.gid);
     const failWhy = refuse || (state === "error" ? (core.ctx.store.bridgeOf(b.gid, b.seq)?.reason || b.reason) : "");
+    // 单任务预算 (#2424): 议题写了预算才记, 超了转 failed:budget, 之后急停门拒这个议题的派活与转发
+    if (g) await budgetTurn(core, g, now).catch((e: unknown) => console.warn("预算没记上:", e));
     void handoffSettled(core, b, state, failWhy, now).catch((e: unknown) => console.warn("交接观测落定没记上:", e)); // #2420 只记不拦, 与回执并行不拖长落定
     if (g && state === "error") await noteTurnFail(core, g, b, decline, failWhy, now).catch((e: unknown) => console.warn("派活没接成没记上:", e));
     // #2234: 拒接 / 工作区未装不当终态, 马上规范初始化重接 (重接过的换人); 动态引入避开 auto-swap → dispatch 的环
