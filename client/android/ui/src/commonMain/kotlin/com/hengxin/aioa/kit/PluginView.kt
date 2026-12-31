@@ -18,8 +18,11 @@ data class PvAction(
     val pending: String? = null,
     // 乐观补丁 (#2351, 协议 ViewAction.optimistic) 的 JSON 原文, 宿主点下先套
     val optimistic: String? = null,
+    // 1.13 pop: 点了弹出的只读节点 (底部弹层), 不执行 call; 对象形确认 ask 解析时已折成 confirm + yes + tone
+    val pop: List<PvNode> = emptyList(),
 )
-data class PvCell(val label: String, val value: String? = null, val time: PvTime? = null, val tone: String? = null)
+// copy (1.13): 值旁一个复制按钮
+data class PvCell(val label: String, val value: String? = null, val time: PvTime? = null, val tone: String? = null, val copy: Boolean = false)
 data class PvBadge(val text: String, val tone: String? = null, val live: Boolean = false)
 data class PvKanbanCard(val id: String, val title: String, val meta: String? = null, val tone: String? = null, val ring: String? = null, val done: Boolean = false, val badge: PvBadge? = null)
 data class PvKanbanColumn(val id: String, val title: String, val cards: List<PvKanbanCard>, val count: String? = null, val tone: String? = null, val empty: String? = null)
@@ -59,6 +62,10 @@ data class PvRow(
     // #2351: 行首缩略图与只读星级 (协议 ViewRowExt)
     val cover: PvRowCover? = null,
     val stars: PvStars? = null,
+    // 1.13: 行首图标 / 头像 / 语气点, 尾部次要文字, 尾部快捷键
+    val lead: PvLead? = null,
+    val meta: String? = null,
+    val kbd: List<String> = emptyList(),
 )
 /** 行首缩略图 (#2351): shape 是 thumb 方角 (默认) / round 圆形 / poster 2:3 小封面。 */
 data class PvRowCover(val url: String, val shape: String = PV_COVER_THUMB)
@@ -128,7 +135,7 @@ data class PvPoster(
     // #2351: 次按钮 (如 "选集"), 只在 rows 排法里和 quick 并排画, 别的排法放进长按菜单
     val aux: PvAction? = null,
 )
-data class PvTab(val id: String, val title: String, val badge: String? = null, val nodes: List<PvNode> = emptyList())
+data class PvTab(val id: String, val title: String, val badge: String? = null, val nodes: List<PvNode> = emptyList(), val icon: String? = null, val count: String? = null)
 data class PvTreeNode(
     val id: String,
     val title: String,
@@ -142,10 +149,14 @@ data class PvTreeNode(
 sealed interface PvNode {
     // fold: 默认收起, 只露标题与 summary, 点标题展开
     // anchor (#1311): 宿主按它把这一段放到对应位置 (chat.message: 消息 seq), 别的位置不看它
-    data class Section(val title: String?, val nodes: List<PvNode>, val summary: String? = null, val fold: Boolean = false, val anchor: String? = null) : PvNode
+    // 1.13 head: 头部图标, 标签, 计数, 右上至多 3 个动作与一个 ⋯ 菜单
+    data class Section(
+        val title: String?, val nodes: List<PvNode>, val summary: String? = null, val fold: Boolean = false, val anchor: String? = null,
+        val icon: String? = null, val badge: PvBadge? = null, val count: String? = null, val actions: List<PvAction> = emptyList(), val menu: List<PvAction> = emptyList(),
+    ) : PvNode
     data class Text(val text: String, val tone: String? = null, val size: String? = null) : PvNode
     data class Stats(val items: List<PvCell>) : PvNode
-    data class Kv(val items: List<PvCell>) : PvNode
+    data class Kv(val items: List<PvCell>, val layout: String? = null) : PvNode
     data class Rows(val rows: List<PvRow>, val empty: String? = null) : PvNode
     data class Tree(val nodes: List<PvTreeNode>, val empty: String? = null) : PvNode
     data class Progress(val i: Int, val n: Int, val label: String? = null, val tone: String? = null, val live: Boolean = false) : PvNode
@@ -157,7 +168,7 @@ sealed interface PvNode {
     // 1.8 (#1160): quick 是 NextTodo 的快速添加栏 (只一个文字字段, 胶囊输入框, 回车提交并清空)
     data class Form(val id: String, val fields: List<PvField>, val actions: List<PvAction>, val auto: Boolean = false, val quick: Boolean = false, val sheet: String? = null) : PvNode
     data class Banner(val text: String, val tone: String, val title: String? = null, val action: PvAction? = null) : PvNode
-    data class Empty(val text: String, val tone: String? = null) : PvNode
+    data class Empty(val text: String, val tone: String? = null, val title: String? = null, val icon: String? = null, val action: PvAction? = null) : PvNode
     // 1.1: 标签页, 选中哪页由客户端记
     data class Tabs(val items: List<PvTab>) : PvNode
     // 1.3 (#612): Agent 卡片网格, 分组头, 时间线, 文件片, 需要你看, 自上次查看以来

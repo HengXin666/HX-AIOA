@@ -1,4 +1,4 @@
-import { ADVANCE_SOURCE, BOARD_GROUP, SETTING_ADVANCE_MODE, TODO_PLUGIN, advanceModeOf, advanceSentText, ctxMention, rankDispatch, type CtxAdvanced, type CtxAdvanceMode, type CtxAdvancePlan, type CtxAdvanceReady, type CtxGatewayAgent, type CtxGrant, type TaskItemState, type TodoItem } from "@hx-aioa/protocol";
+import { ADVANCE_SOURCE, BOARD_GROUP, SETTING_ADVANCE_MODE, TODO_PLUGIN, advanceModeOf, advanceSentText, ctxMention, localPickCore, rankDispatch, type CtxAdvanced, type CtxAdvanceMode, type CtxAdvancePlan, type CtxAdvanceReady, type CtxGatewayAgent, type CtxGrant, type CtxLocalAgent, type TaskItemState, type TodoItem } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { aop } from "../aop/run";
 import type { Core } from "../core";
@@ -10,9 +10,11 @@ import { agentsCore, sendCore } from "./dispatch";
 import { passGate } from "./dispatch-gate";
 import { topicWaitOf } from "./idle-watch";
 import { boardWritten } from "../converge/write";
+import { localPool } from "./local-pool";
 
 // 推进器 (#2424 i1): 半小时对账先跑一轮, 前置都 done 的看板行挑空闲有额度的 Agent 自动派 (切点 ctx.advance.plan / pick / send); 默认影子只记 "本来会派给谁"
 // 只认带前置 (after) 的派活方看板行: 没前置的活还是派活的人自己点名; 生活类与周期待办 (没有 leadId) 不进
+// 本地 Agent (#2492): 派活方颁发人名下的本地行也进候选 (localPickCore 过滤阻塞 / 离线), 不论开关都只在结果行记 local (本来会派给谁), 不真派
 const ROUTE = hintRoute("room", ADVANCE_SOURCE.name);
 const WAIT_STATES = ["wait_owner", "wait_external"];
 // 前置只认验收路径写的 done (#2422 task.done.guard), 待验收 needs_verify 不算
@@ -71,8 +73,14 @@ export const planCore =
     return advanceReady({ now, rows, roomOf, topicOf, over });
   };
 
-/** ctx.advance.pick 的 core: 复用派活选人的排序 (空闲有额度 > 未使用), 这一轮已派过的不再选; 排好的整串给 send 依次试。 */
-export const pickCore = async ({ agents, taken }: { uid: string; ready: CtxAdvanceReady; agents: CtxGatewayAgent[]; taken: string[] }): Promise<{ order: CtxGatewayAgent[] }> => ({ order: rankDispatch(agents).filter((a) => !taken.includes(`${a.gateway}/${a.agentId}`)) });
+/** 这一轮已选过的本地令牌在 taken 里的键。 */
+export const localTaken = (id: string): string => `local:${id}`;
+
+/** ctx.advance.pick 的 core: 复用派活选人的排序 (空闲有额度 > 未使用), 这一轮已派过的不再选; 排好的整串给 send 依次试; 本地行 (#2492) 按 localPickCore 排进 local (影子)。 */
+export const pickCore = async ({ agents, taken, locals }: { uid: string; ready: CtxAdvanceReady; agents: CtxGatewayAgent[]; taken: string[]; locals?: CtxLocalAgent[] }): Promise<{ order: CtxGatewayAgent[]; local?: CtxLocalAgent[] }> => {
+  const local = locals?.length ? localPickCore(locals).filter((l) => !taken.includes(localTaken(l.id))) : [];
+  return { order: rankDispatch(agents).filter((a) => !taken.includes(`${a.gateway}/${a.agentId}`)), ...(local.length ? { local } : {}) };
+};
 
 const textOf = (r: CtxAdvanceReady, t: TodoItem | undefined): string => [`看板「${r.title}」的前置 ${r.after.map((a) => `「${a}」`).join(" ")} 已完成${r.topic ? ` (议题 #${r.topic})` : ""}`, ...(t?.note ? [t.note] : []), ...(t?.repo && t.issue ? [`${t.repo}#${t.issue}`] : []), ...(t?.link ? [t.link] : [])].join("\n");
 
@@ -118,17 +126,22 @@ export async function advanceRound(core: Core, uid: string, now: number): Promis
   const advanced: CtxAdvanced[] = [];
   const taken: string[] = [];
   const pools = new Map<string, CtxGatewayAgent[]>();
+  const localsBy = new Map<string, CtxLocalAgent[]>();
   for (const r of plan.ready) {
     const lead = core.ctx.store.grant(r.leadId);
     if (!lead) continue;
     try {
       let agents = pools.get(lead.id);
       if (!agents) pools.set(lead.id, (agents = (await aop.run(core, "ctx.dispatch.agents", { grant: lead, quota: true }, agentsCore(core))).agents));
-      const { order } = await aop.run(core, "ctx.advance.pick", { uid, ready: r, agents, taken }, pickCore);
+      let locals = localsBy.get(lead.uid);
+      if (!locals) localsBy.set(lead.uid, (locals = await localPool(core, lead.uid, now).catch((e: unknown) => (console.warn("推进器读本地行失败:", e), []))));
+      const { order, local } = await aop.run(core, "ctx.advance.pick", { uid, ready: r, agents, taken, ...(locals.length ? { locals } : {}) }, pickCore);
       const out = await aop.run(core, "ctx.advance.send", { uid, ready: r, order, mode, lead }, advSendCore(core));
       const hit = order.find((a) => a.name === out.to);
       if (hit && (out.outcome === "sent" || out.outcome === "would")) taken.push(`${hit.gateway}/${hit.agentId}`);
-      advanced.push(out);
+      const loc = local?.[0];
+      if (loc) taken.push(localTaken(loc.id));
+      advanced.push(loc ? { ...out, local: loc.name } : out);
     } catch (e) {
       advanced.push({ id: r.id, title: r.title, room: r.room, ...(r.topic ? { topic: r.topic } : {}), outcome: "failed", err: e instanceof Error ? e.message : String(e) });
     }

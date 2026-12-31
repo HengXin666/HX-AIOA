@@ -1,5 +1,5 @@
 // Hub 检测与升级 (#2421, 子项 L5): 对账同一轮读协作线程与议题账本, 判乒乓 / 等待环 / 超轮 / 超 reply_by / 租约过期, 先升级给总调度, 再进 "需要你看"
-// 线程与账本只取检测要读的几个字段, 名字与形状照 L3 #2425 (Thread, ThreadMsg) 与 L2 #2423 (TopicOwner, state, delivery, acceptance); 前置合入后改成直接引用它们的类型
+// 线程与账本只取检测要读的几个字段, 名字与形状照 L3 #2425 (Thread, ThreadMsg) 与 L2 #2423 (TopicOwner, state, delivery, acceptance); 由服务端 server/src/ctx/hub-snap.ts 从真数据压成这份快照
 export const HUB_KINDS = ["pingpong", "wait_cycle", "over_rounds", "reply_late", "lease_expired"] as const;
 export type HubKind = (typeof HUB_KINDS)[number];
 export const HUB_KIND_LABEL: Record<HubKind, string> = { pingpong: "来回打转", wait_cycle: "互相等", over_rounds: "轮数超限", reply_late: "过了最晚回复时间", lease_expired: "负责人租约过期" };

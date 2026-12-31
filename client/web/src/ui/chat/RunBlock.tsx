@@ -28,7 +28,7 @@ const TICK_GOING_MS = 1000;
 const TICK_IDLE_MS = 60_000;
 const MUTED = "text-sem-text-muted";
 
-/** 名字行里的状态 (同一份 turnRunView): 排队中 / 工作中 · 1 分 5 秒 / 等你批准 / 已完成 · 用时 4 分 45 秒 / 出错 / 掉线。 */
+/** 名字行里的状态 (同一份 turnRunView): 排队中 / 工作中 · 1 分 5 秒 / 等你批准 / 已停下 · 安静 2 分钟 (落定原因, 同卡头 turnStateText) + 用时 4 分 45 秒 / 出错 / 掉线。 */
 export function RunStatus({ card }: { card: MsgCard }) {
   const v = turnRunView(card);
   const going = card.state === "going";
