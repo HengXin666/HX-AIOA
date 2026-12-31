@@ -382,7 +382,8 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 
 ### 5.1 切点
 
-- 登记在 `protocol/src/v1/ui-kit.ts` 旁边的 `UI_POINTS`, id 形如 `ui.<界面>.<部位>` (`ui.chat.message`, `ui.chat.composer`, `ui.group.header`, `ui.theme`); 一组操作用列表型切点 (第 3.6 节)
+- 登记在 `protocol/src/v1/ui-kit.ts` 旁边的 `UI_POINTS`, id 形如 `ui.<界面>.<部位>` (`ui.chat.message`, `ui.chat.composer`, `ui.group.header`, `ui.theme.resolve`); 一组操作用列表型切点 (第 3.6 节)
+- 主题 (已登记, #2452, `protocol/src/v1/aop-points-ui.ts`, `run: "client"`, 主体 `viewer`, `subjectAt: "uid"`, `reach: deploy-owner`): `ui.theme.resolve` (入参: 模式, 已启用主题 `catalog` (来自 `/plugin-contrib/themes`), 深浅各选的主题 `pick`, 用户层 `tweak`, 无障碍 `a11y`; 结果: 14 个 seed, 对比度, 材质, 数值令牌, 派生覆盖, 代码高亮, 字体, 字号, 壁纸, 对比度不达标数, 合成链 `chain`, `ignored`; `core:` 是协议纯函数 `resolveTheme`: HX-UI seed 皮肤 -> `core:` 默认 seed (`design/theme.json` 的 `seed.default`) -> 选中主题 (`extends` 父主题在内层, 皮上盖皮) -> 用户层 -> 无障碍保护永远最外层) 与 `ui.theme.apply` (入参: resolve 的结果与端; 结果: seed 输入变量 `--hx-seed-*` `--hx-contrast` `--hx-font-size` 与根元素属性 `data-skin="seed"` `data-material` `data-hx-mode`; `core:` 是协议 `applyTheme`, Web `ThemeHost` 写根元素, 安卓给 `HxTheme`); 两端调同一份纯函数, 插件在 P4 声明式皮落地前只能经主题文件 (`contributes.themes`, `extends`) 改它, 不在客户端跑代码
 - 两端每个 Kit 件与页面的关键部位用同一个 id 包一层: Web `withPoint("ui.chat.message", Bubble)`, 安卓 `Point("ui.chat.message") { Bubble(..) }`; 不包的部位就是写死, 按第 7 节查
 - 插件界面节点的件 (#2351 计划登记): `ui.pview.hero` `ui.pview.rating` `ui.pview.sheet` `ui.pview.posters.rail` `ui.pview.posters.rows` (入参: 节点 JSON 与外框, 结果: 画出的件, `core:` 是两端 Kit 实现); 宿主行为 `ui.pview.cache` (入参: 账号, 插件, 界面, ctx, 结果: 先画哪份界面, `core:` 本机缓存 + ETag 校对, 界面 `cache: false` 短路) 与 `ui.pview.optimistic` (入参: 动作与它的 `optimistic` 补丁, 结果: 点下先显示的界面, `core:` 按 key 套补丁, 回包覆盖, 失败退回); 旧端降级由宿主按 `?vf=` 做 (`protocol/src/v1/plugin-view-compat.ts`), 不是切点
 - 现有插槽 `mounts` 是 "往空位放内容", 皮是 "包住已有的东西", 两者并存
@@ -398,7 +399,7 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 - `props`: 改这个件登记过的属性 (现在 `core.chat.renderer` 的 4 个旋钮变成它)
 - `wrap`: 用一棵皮节点树包一层。皮节点是 `plugin-view` 的 `ViewNode` (字段 `t` / `nodes`) 加一种新节点 `{ "t": "slot" }`, 代表里面那层; 它不是现在的 `plugin-view` 契约, P4 先在 `protocol/src/v1/plugin-view.ts` 登记带版本的皮节点 (`SkinNode`, `ViewNode | { t: "slot" }`, 一棵树里正好一个 `slot`), 同一个 PR 改 `plugin-view-lint.ts` 校验与两端渲染器, 再开放
 - `replace`: 换成一棵节点树; `hide`: 不画; 带 `when` 的都只对匹配的那部分生效, 可叠
-- 主题令牌 (`core.theme.base`) 变成 `ui.theme` 上的皮
+- 主题令牌 (`core.theme.base`) 变成 `ui.theme.resolve` 上的皮 (P4 前主题插件先走 `contributes.themes`, 见第 5.1 节)
 
 服务端按看界面的账号把每个切点的皮排好 (同第 3.3 节), 随 `plugin-contrib` 一起下发 (`GET /api/v1/ui-skins?client=`, 带 ETag); 客户端从里往外套: 先画 Kit 件, 再套第一层, 再套第二层
 

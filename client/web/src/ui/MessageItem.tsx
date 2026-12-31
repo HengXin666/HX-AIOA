@@ -25,6 +25,7 @@ import { FlowConfirmCardView } from "./chat/FlowConfirmCard";
 import { ProgressCardView } from "./chat/ProgressCard";
 import { msgPerms } from "./chat/msg-perms";
 import { MsgCardView } from "./chat/MsgCard";
+import { RunStatus } from "./chat/RunBlock";
 import { ReactionBar } from "./chat/Reactions";
 import { placeOfMsg, revealMsg } from "./chat/reveal";
 import { BundleCard, FileView, HtmlCard } from "./MessageParts";
@@ -191,6 +192,8 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           )}
           {tk && infoLook === "now" && <span>{tk === "end" ? "结了议题" : topic?.status === "open" ? "开了议题" : "开的议题已结"}</span>}
           <span title={flat ? fullTime(m.ts) : undefined}>{absolute ? fullTime(m.ts) : shortTime(m.ts)}</span>
+          {/* 回合块的状态在名字行 (切点 ui.chat.turn.run): 工作中 · 1 分 5 秒 / 等你批准 / 已完成 · 用时 */}
+          {turn && <RunStatus card={card} />}
         </>
       }
       quote={quote}
