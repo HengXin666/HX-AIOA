@@ -63,4 +63,15 @@ export const AOP_POINTS_THREAD = {
     core: "core:hop-shadow (影子期: 不改断链, 账本记一条 escalate hop, 在议题留系统消息; 阈值等 #2420 的分布)",
     issue: ISSUE,
   },
+  // 议题卡里的 "协作" 分段 (登记 #2507): 运行在两端, Web topic/TopicThreads.tsx 调 core, 安卓 TopicThreads.kt 逐字移植
+  "ui.topic.threads": {
+    run: "client",
+    sync: true,
+    subject: "viewer",
+    subjectAt: "uid", reach: REACH_ROOM,
+    input: { uid: ctx("string?"), topic: ctx("number"), list: ctx("ThreadList") },
+    output: { summary: scalar("string"), rows: list("TopicThreadRow[]"), escalations: list("TopicThreadEscRow[]"), empty: scalar("boolean") },
+    core: "core:topic-threads (protocol/src/v1/thread-view.ts topicThreadsView)",
+    issue: ISSUE,
+  },
 } as const satisfies Record<string, AopPointDef>;
