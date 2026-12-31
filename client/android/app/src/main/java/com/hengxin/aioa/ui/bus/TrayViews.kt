@@ -35,6 +35,7 @@ import com.hengxin.hxui.Paragraph
 import com.hengxin.aioa.kit.TaskCard
 import com.hengxin.hxui.Text
 import com.hengxin.aioa.kit.TrayProgress
+import com.hengxin.aioa.proto.NEED_ME_KIND_TASK
 import com.hengxin.aioa.proto.TaskSnapshot
 import com.hengxin.aioa.proto.landing
 import com.hengxin.aioa.proto.ownsActivity
@@ -43,6 +44,7 @@ import com.hengxin.aioa.ui.chat.approval
 import com.hengxin.aioa.ui.chat.pick
 import com.hengxin.aioa.ui.rememberAnswer
 import com.hengxin.aioa.ui.toCard
+import com.hengxin.aioa.ui.ago
 
 private const val HOUR_MS = 3_600_000L
 private const val LATER_SHORT = 1
@@ -84,6 +86,15 @@ fun NeedCard(chat: ChatModel, need: Need, answer: (TaskSnapshot, com.hengxin.aio
             if (need.meta.isNotEmpty()) Paragraph(need.meta, c.textSecondary, 13, maxLines = 3)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HxButton("看会话", { openNeed(chat, need); after() }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm)
+            }
+        }
+        // 服务端列了本机还没到的 (#2502): 标题 + 忽略 / 看会话
+        is Need.Remote -> Card {
+            CardHeader(need.icon, "", ago(need.item.at))
+            Text(need.title, c.text, 16, weight = FontWeight.SemiBold, maxLines = 2)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (need.item.kind != NEED_ME_KIND_TASK) HxButton(IGNORE, { dismissNeed(chat, need); after() }, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm)
+                if (need.channel != null) HxButton("看会话", { openNeed(chat, need); after() }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm)
             }
         }
     }
