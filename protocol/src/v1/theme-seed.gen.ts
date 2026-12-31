@@ -2,8 +2,8 @@
 import type { ThemeMode, ThemeSeed, ThemeSeeds } from "./plugin-theme-color";
 
 /** seed 推导公式与它出自的 HX-UI 版本 (tokens.json 的 seed 段)。 */
-export const HX_SEED_FORMULA = "hx-ui-seed/1";
-export const HX_SEED_VERSION = "2.32.0";
+export const HX_SEED_FORMULA = "hx-ui-seed/2";
+export const HX_SEED_VERSION = "2.33.0";
 
 /** seed -> HX-UI seed 皮肤的输入变量 (切点 ui.theme.apply 写到根元素)。 */
 export const SEED_VARS = {
