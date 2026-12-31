@@ -307,9 +307,9 @@ class MsgCardShotTest {
         onNodeWithText(MsgCards.MEDIA_GONE).assertExists()
     }
 
-    // 已完成整卡: 头像与名字, 引用, 已完成卡头, 操作组收成 "3 步 · 最后一步" 一行, 长结论 "展开全文", 四张图 2x2 宫格, 文件, 小事实; 暗色与亮色
+    // 已完成整卡: 头像与名字, 引用, 已停下卡头 (落定写已停下带原因, 不写已完成, #2422), 操作组收成 "3 步 · 最后一步" 一行, 长结论 "展开全文", 四张图 2x2 宫格, 文件, 小事实; 暗色与亮色
     @Test fun 回合卡_已完成_暗色() = shot(true, "11-turn-done-dark", { TurnRoom(listOf("done")) }, TURN_DONE_H) {
-        onNodeWithText("已完成").assertExists()
+        onNodeWithText("已停下", substring = true).assertExists()
         onNodeWithText("做完了", substring = true).assertExists()
         onNodeWithText("三家的首页代表两种做法", substring = true).assertExists()
         onNodeWithText(MsgCards.FOLD_OPEN).assertDoesNotExist()
@@ -319,7 +319,7 @@ class MsgCardShotTest {
 
     @Test fun 回合卡_已完成_亮色() = shot(false, "11-turn-done-light", { TurnRoom(listOf("done")) }, TURN_DONE_H) {
         onNodeWithText("做完了", substring = true).assertExists()
-        onNodeWithText("已完成").assertExists()
+        onNodeWithText("已停下", substring = true).assertExists()
         onNodeWithText("执行记录").assertDoesNotExist()
         onNodeWithText("28 分钟前").assertExists()
     }
@@ -330,7 +330,7 @@ class MsgCardShotTest {
         TurnRoom(listOf("done"), turns = TURNS.mapValues { (_, c) -> c.copy(face = c.face?.copy(conv = conv)) }, onConv = { _, _ -> })
     }, TURN_DONE_H) {
         onNodeWithText("${MsgCards.CONV_TITLE} ↗").assertExists()
-        onNodeWithText("已完成").assertExists()
+        onNodeWithText("已停下", substring = true).assertExists()
     }
 
     // 中途补充靠右 (#827): 头行右对齐, 原话是自己发言同色的气泡; 暗色与亮色
