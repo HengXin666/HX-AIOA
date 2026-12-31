@@ -7,13 +7,10 @@ import androidx.compose.runtime.getValue
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.RevealAction
-import com.hengxin.aioa.proto.DomainFacts
-import com.hengxin.aioa.proto.DomainView
 import com.hengxin.aioa.proto.GroupFacts
 import com.hengxin.aioa.proto.GroupRole
 import com.hengxin.aioa.proto.NotifyMode
 import com.hengxin.aioa.proto.RowAct
-import com.hengxin.aioa.proto.canNotifyDomain
 import com.hengxin.aioa.proto.manageHere
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ChatPage
@@ -23,7 +20,7 @@ import com.hengxin.aioa.ui.chat.ROLE_ADMIN
 import com.hengxin.aioa.ui.chat.ROLE_OWNER
 import com.hengxin.aioa.ui.chat.SheetAction
 
-// 会话行与域行的左滑与长按 (#359): 哪些操作由 proto/RowActions.kt 按身份算, 这里只把操作接到已有接口上
+// 会话行的左滑与长按 (#359; 域行随 #2426 下线): 哪些操作由 proto/RowActions.kt 按身份算, 这里只把操作接到已有接口上
 private fun roleOf(role: String?): GroupRole? = when (role) {
     null, ROLE_OWNER -> GroupRole.OWNER
     ROLE_ADMIN -> GroupRole.ADMIN
@@ -51,12 +48,6 @@ internal fun groupFacts(model: ChatModel, group: String, unread: Int): GroupFact
     )
 }
 
-@Composable
-internal fun domainFacts(model: ChatModel, d: DomainView, unread: Int, manage: Boolean): DomainFacts {
-    val view by model.projects.view.collectAsState()
-    return DomainFacts(unread, view.canNotifyDomain(d.id), d.notify == NotifyMode.MUTE, manage)
-}
-
 /** 执行一项群操作; 要确认或要选的 (退出, 删除, 提醒, 标签, 改名) 转成对话框。 */
 internal fun runGroupAct(model: ChatModel, group: String, act: RowAct, set: (ListDialog?) -> Unit, copy: (String) -> Unit) {
     val g = model.groups
@@ -74,21 +65,6 @@ internal fun runGroupAct(model: ChatModel, group: String, act: RowAct, set: (Lis
         RowAct.LEAVE, RowAct.DELETE_DM -> return set(ListDialog.Leave(group))
         RowAct.DELETE -> return set(ListDialog.Delete(group))
         RowAct.MOVE -> model.projects.view.value.projectOfChat(group)?.let { return set(ListDialog.Move(it, pick = group)) }
-        else -> Unit
-    }
-    set(null)
-}
-
-internal fun runDomainAct(model: ChatModel, project: String, d: DomainView, chats: List<String>, act: RowAct, set: (ListDialog?) -> Unit, openSettings: () -> Unit) {
-    when (act) {
-        RowAct.READ_ALL -> model.groups.readAll(chats)
-        RowAct.MUTE -> model.notify.setDomain(d.id, NotifyMode.MUTE)
-        RowAct.UNMUTE -> model.notify.setDomain(d.id, null)
-        RowAct.NOTIFY -> return set(ListDialog.DomainNotify(d))
-        RowAct.DOMAIN_SETTINGS -> openSettings()
-        RowAct.NEW_CHAT_HERE -> return set(ListDialog.NewChatIn(project, d.id))
-        RowAct.MOVE_IN -> return set(ListDialog.Move(project, into = d.id))
-        RowAct.FACE -> return set(ListDialog.DomainFace(project, d.id))
         else -> Unit
     }
     set(null)

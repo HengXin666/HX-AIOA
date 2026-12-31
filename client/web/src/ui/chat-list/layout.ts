@@ -24,8 +24,8 @@ export function scopeOf(view: ProjectsView, current: string, metas: readonly Cha
   };
 }
 
-// 消息列表的一项: 会话, 域 (一行, 点开是其下的群), 置顶折叠条
-export type Entry = { kind: "conv"; c: ChatMeta; pinned: boolean } | { kind: "domain"; domain: DomainView; rows: ChatMeta[] } | { kind: "fold"; hidden: number; open: boolean };
+// 消息列表的一项: 会话, 置顶折叠条 (域并入项目 #2426, 不再有域行)
+export type Entry = { kind: "conv"; c: ChatMeta; pinned: boolean } | { kind: "fold"; hidden: number; open: boolean };
 
 export const PINS_SHOWN = 3;
 export type Filter = { channels?: ReadonlySet<string>; unread: boolean; q: string };

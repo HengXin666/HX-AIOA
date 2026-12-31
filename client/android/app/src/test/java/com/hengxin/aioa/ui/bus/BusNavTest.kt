@@ -119,12 +119,10 @@ class BusNavTest {
     }
 
     @Test
-    fun 新建_服务端说能建项目才有新建项目_能管理当前项目才有新建域() {
+    fun 新建_服务端说能建项目才有新建项目_首页不给新建域() {
         assertEquals(listOf("新建群"), quickItems(false).map { it.label })
         assertEquals(listOf("新建群", "新建项目"), quickItems(true).map { it.label })
-        assertEquals(listOf("新建群", "新建域", "新建项目"), quickItems(true, canNewDomain = true).map { it.label })
         assertEquals(ListDialog.NewProject, Quick.NEW_PROJECT.dialog)
-        assertEquals(ListDialog.NewDomain, Quick.NEW_DOMAIN.dialog)
     }
 
     @Test

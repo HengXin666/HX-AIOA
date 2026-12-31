@@ -25,7 +25,7 @@
 | Tab | 名字 | 页面 | 内容 |
 | --- | --- | --- | --- |
 | `OVERVIEW` | 总览 | `aioa/ui/OverviewPage.kt` | 按 `chat.spaces.board` 切看板: `#daily` 日常 (`OverviewV2.kt`: 概况, 今日脉搏, 需要我入口行 (#2426 起跳底栏铃铛), Agent, 重点待办, 正在发生, 资源, 值得一看, 插件卡片), `#servers` 服务器, `#drive` 网盘 (`ui/drive/DrivePage.kt`), 插件空间 (`SpacesSection.kt`; 待办空间整页 `ui/todo/TodoBoardSlot.kt` (待办插件的插件界面, #1309); 云 Agent 空间整页 `ui/cloudagent/CloudAgentBoard.kt`) |
-| `CHAT` | 消息 | `aioa/ui/ChatScreen.kt` | 会话列表 `ChatGroupList.kt` (置顶折叠, 域一行 `ChatDomain.kt`, 标签筛选), 收藏 `FavoritesPage.kt`, 会话 `ChatThread.kt`, 群设置 `GroupSettingsPage.kt`; 邮件群与推送群用专属展示 (`ui/chat/Mail*.kt`, `ui/feed/`) |
+| `CHAT` | 消息 | `aioa/ui/ChatScreen.kt` | 会话列表 `ChatGroupList.kt` (置顶折叠, 群平铺不画域 (#2426), 标签筛选; 列表时间与空状态 `ListTime.kt`), 收藏 `FavoritesPage.kt`, 会话 `ChatThread.kt`, 群设置 `GroupSettingsPage.kt`; 邮件群与推送群用专属展示 (`ui/chat/Mail*.kt`, `ui/feed/`) |
 | `AGENT` | Agent | `aioa/ui/AgentPage.kt` | agent harness: 接入电脑上的交互式 CLI (Codex, Claude Code 这类) 的任务卡, 等待确认 / 运行中 / 已结束, 卡上批准 / 拒绝; 顶部一排接入的 Agent (在线 / 离线) |
 | `RESOURCES` | 资源 | `aioa/ui/MetricsPage.kt` | CF 额度卡, 主机行与详情, 终端标签 (`ui/term/`), Docker 页 (`ui/docker/`), hxoa 代码位置 (`ui/hxoa/`, #2426 前叫 "hxoa 工作区"); GitHub 与网盘从侧栏 "资源" 子项进 |
 | `ME` | 我的 | `aioa/ui/settings/MeHost.kt`, `MeRoot.kt` | 账号, 通知, 外观 (壁纸与样式), 数据源, 接入, 插件, 共享, 工作台与组件, 存储, 服务器, 代理, 网站登录 (内置浏览器, `aioa/browser/`), 调试模式, 成员, CF 额度, 系统发送者, 系统, 更新, 关于 |
@@ -250,7 +250,7 @@
 | 云 Agent 空间 (`ui/cloudagent/`, `web/ui/cloudagent`) | 看板 | 合并 | 云 Agent 会话进收件箱 (G11); 账号, 额度, 工作区管理进联系人 → Agent 详情 |
 | 消息 会话列表 (`ChatGroupList.kt`, `web/ui/ChatList.tsx`) | 一级 | 保留 | 成为收件箱主体, 顶部加分诊区与筛选条 |
 | 收藏 (`FavoritesPage.kt`) | 侧栏 / 消息子页 | 移动 | 收件箱顶栏菜单 |
-| 域 (`ChatDomain.kt`) | 列表一行 | 保留 | 不变 |
+| 域 (原 `ChatDomain.kt`) | 列表一行 | 拆除 (#2426) | 列表不画域行; 域的新建, 改名, 提醒只在项目设置里, 迁成项目或标签待主人选 |
 | 会话 (`ChatThread.kt`, `web/ui/Conversation.tsx`) | 子页 | 保留 | 加活动状态条与上下文操作 |
 | 群设置 (`GroupSettingsPage.kt`, `web/ui/Inspector.tsx`) | 子页 | 保留 | Agent 段加 "可读其他 Agent" 开关与状态 |
 | 邮件群, 推送群展示 (`ui/chat/Mail*.kt`, `ui/feed/`) | 会话展示方式 | 保留 | 属于来源群的展示方式 |
