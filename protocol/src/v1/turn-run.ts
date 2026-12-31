@@ -1,4 +1,4 @@
-import { TURN_CONV_TITLE, TURN_LIVE, TURN_STATE_LABEL, turnOffline, turnTook, TURN_OFFLINE_LABEL, type MsgCard, type MsgCardStep } from "./chat-ext";
+import { TURN_CONV_TITLE, TURN_LIVE, turnStateText, turnTook, type MsgCard, type MsgCardStep } from "./chat-ext";
 import type { MsgCardAsk, MsgCardPlan, MsgCardPlanItem } from "./msg-card-run";
 import type { ViewTone } from "./plugin-view";
 import { turnStepKind, turnStepLines, turnStepLive, type TurnStepLine } from "./turn-verbs";
@@ -63,6 +63,7 @@ const askView = (a: MsgCardAsk): TurnRunAsk => ({ title: a.title, ...(a.who ? { 
 /**
  * 回合卡 -> 回合块显示模型 (纯函数)。phase: 落定看 state; 进行中有 ask 是等批准, 还没有内容且动态是 "排队中…" 是排队, 否则工作中。
  * 步骤行按 turnStepLines 收拢 (有计划清单时待办工具那步不进行); 进行中只露最近 TURN_RUN_SHOW 行 (all 全露), 出错全露不收, 完成 collapsed。
+ * status: 等批准 / 排队中, 其余照卡头 turnStateText (掉线写掉线, 落定带原因 "已停下 · 安静 2 分钟", #2422)。
  * live: 进行中最后一个 running 的步骤写 "正在执行 X", 没有时用卡上的动态 (默认那句 "还在继续" 不算); 等批准时为空。
  */
 export function turnRunView(card: MsgCard, opt: { all?: boolean } = {}): TurnRunView {
@@ -81,7 +82,7 @@ export function turnRunView(card: MsgCard, opt: { all?: boolean } = {}): TurnRun
   const cut = settled || opt.all ? 0 : Math.max(0, lines.length - TURN_RUN_SHOW);
   const insBy = [...new Set(card.parts.flatMap((p) => (p.type === "note" && p.ins && p.by ? [p.by] : [])))];
   const took = card.face?.end !== undefined ? card.face.end - card.face.at : undefined;
-  const label = phase === "ask" ? TURN_ASK_LABEL : phase === "queued" ? TURN_QUEUED_LABEL : turnOffline(card) ? TURN_OFFLINE_LABEL : TURN_STATE_LABEL[card.state];
+  const label = phase === "ask" ? TURN_ASK_LABEL : phase === "queued" ? TURN_QUEUED_LABEL : turnStateText(card);
   const nStep = shown.length;
   return {
     phase, status: label, tone: PHASE_TONE[phase], live, lines: lines.slice(cut), hidden: cut, nStep, plan, ask, insBy,

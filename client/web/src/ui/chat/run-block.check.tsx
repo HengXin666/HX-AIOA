@@ -1,6 +1,6 @@
 // 回合块与讨论块自测 (切点 ui.chat.turn.run, ui.chat.message.fold-into-card): node --import tsx client/web/src/ui/chat/run-block.check.tsx
 // 读协议样例 msg-card/run.json (回合块各状态), run-fold/{run,digest,stream}.json (一回合多条, 长答案摘要, 讨论), QQ 与时间线两种排法各画一遍
-import { chatConvs, discussLine, runHidden, TURN_ASK_TEXT, type ConvMsg, type MsgCard } from "@hx-aioa/protocol";
+import { chatConvs, discussLine, runHidden, TURN_ASK_TEXT, TURN_OFFLINE_NOTE, TURN_SETTLE_CAUSE_LABEL, type ConvMsg, type MsgCard, type TurnSettleCause } from "@hx-aioa/protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import RUN from "../../../../../protocol/fixtures/msg-card/run.json";
 import FOLD from "../../../../../protocol/fixtures/run-fold/run.json";
@@ -79,6 +79,12 @@ for (const look of ["qq", "multica"] as const) {
     if (fx.expect.long) ok(h.includes(fx.expect.title.replace(/&/g, "&amp;")), `${tag}: 摘要标题 ${fx.expect.title.slice(0, 20)}`);
   }
 }
+
+// 名字行状态带落定原因 (#2422, 同卡头 turnStateText): 已停下 · 原因; 没原因的老卡只写已停下; 掉线收口写掉线, 不写出错
+const settled = (more: Partial<MsgCard>): string => renderToStaticMarkup(<RunStatus card={withFace({ state: "done", parts: [{ type: "markdown", text: "好的" }], face: { ...FACE, at: 1, end: 2 }, ...more } as unknown as MsgCard)} />);
+for (const [cause, label] of Object.entries(TURN_SETTLE_CAUSE_LABEL)) ok(settled({ cause: cause as TurnSettleCause }).includes(`已停下 · ${label}`), `落定原因 ${cause}: 名字行写 已停下 · ${label}`);
+ok(settled({}).includes(">已停下<"), "没有落定原因: 名字行只写 已停下");
+ok(settled({ state: "error", cause: "idle2m", parts: [{ type: "note", text: TURN_OFFLINE_NOTE }] }).includes(">掉线<"), "掉线收口: 名字行写 掉线, 不带原因");
 
 // 讨论块 (run-fold/stream.json): 盖过同一批的桥接框, 默认收起只露协议给的几条, 展开全露 (两种排法共用这份排法, 只换外框, 截图核)
 type SFx = { name: string; me: string; bridge: string[]; msgs: (ConvMsg & { from: string })[]; expect: { discussions: { anchor: number; seqs: number[]; shown: number[]; line: string }[]; runHidden: number[] } };
