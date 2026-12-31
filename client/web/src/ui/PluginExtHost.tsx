@@ -1,21 +1,23 @@
+import { THEMES_POINT } from "@hx-aioa/protocol";
 import { useEffect } from "react";
-import { pluginTheme } from "../core/appearance";
+import { themeCatalog } from "../core/appearance";
 import { setAbsoluteTime, useContrib } from "../core/plugin-ext";
+import { catalogOf } from "../core/theme-root";
 
 const ROOT_ATTRS = ["data-chat-density", "data-chat-bubble", "data-chat-avatar"] as const;
 
 /**
  * 客户端扩展点的全局宿主, 登录后挂一次 (#176):
- * core.theme.base 交给 ThemeHost 按合成顺序写颜色令牌, core.chat.renderer 设消息列表的呈现; 插件停用或改选后自动撤掉。
+ * themes (多个插件各给一批) 进主题目录, ThemeHost 经切点 ui.theme.resolve 合成; core.chat.renderer 设消息列表的呈现; 插件停用或改选后自动撤掉。
  */
 export function PluginExtHost() {
-  const theme = useContrib("core.theme.base")[0];
+  const themes = useContrib(THEMES_POINT);
   const chat = useContrib("core.chat.renderer")[0];
 
   useEffect(() => {
-    pluginTheme.set(theme);
-    return () => pluginTheme.set(undefined);
-  }, [theme]);
+    themeCatalog.set(catalogOf(themes));
+    return () => themeCatalog.set({});
+  }, [themes]);
 
   useEffect(() => {
     const root = document.documentElement;

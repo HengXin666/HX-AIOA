@@ -12,7 +12,7 @@ import {
 } from "react";
 import { useLayout, type Layout } from "../app/hooks";
 import { useLoc, type AreaId, type Loc } from "../app/router";
-import { SHELL_INSET } from "../core/constants";
+import { hxRegion, SHELL_INSET } from "../core/constants";
 import { newVersion, reloadFresh, updateState } from "../core/version";
 import { SidebarInset, SidebarProvider } from "@hx/ui/ui/sidebar";
 import { PageAlerts } from "./shell/PageAlerts";
@@ -62,10 +62,12 @@ export function Shell() {
       onOpenChange={onOpen}
       className={`h-full min-h-0 ${width.className}`}
       style={width.style}
+      {...hxRegion("window")}
     >
       <AppSidebar area={loc.area} resize={width.resize} />
       <SidebarInset
         className={`min-h-0 min-w-0 overflow-hidden ${SHELL_INSET}`}
+        {...hxRegion("sheet")}
       >
         <UpdateBar />
         <ReleaseNotesDialog />

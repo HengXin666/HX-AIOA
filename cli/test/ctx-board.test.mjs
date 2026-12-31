@@ -78,3 +78,9 @@ test("ctx board --all 带 all=1, 与 --mine 一起带两项; set --parent 发 pa
     await srv.close();
   }
 });
+
+test("boardText 与 set: 认 needs_verify 写待验收并单独计数 (#2422)", () => {
+  const items = [{ id: "a", title: "修登录", state: "needs_verify", lead: "小澪", mine: true, link: "https://github.com/o/r/pull/3" }, { id: "b", title: "写文档", state: "doing", lead: "小澪", mine: true }];
+  assert.equal(boardText(items), "小澪 (我): 1 在做, 1 待验收, 0 完成\n  [ ] a 修登录 · 待验收 · https://github.com/o/r/pull/3\n  [ ] b 写文档 · 进行中");
+  assert.deepEqual(boardItem({ state: "needs_verify", link: "https://github.com/o/r/pull/3" }, ["a"]), { id: "a", state: "needs_verify", link: "https://github.com/o/r/pull/3" });
+});

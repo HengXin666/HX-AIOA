@@ -1,4 +1,4 @@
-import type { VcsPrFile, VcsPrMeta, VcsPrThread } from "@hx-aioa/protocol";
+import type { VcsChecks, VcsPrFile, VcsPrMeta, VcsPrThread } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import type { Core } from "../core";
 
@@ -7,6 +7,7 @@ export type VcsReadPoints = {
   "vcs.pr.read": { in: { uid: string; repo: string; number: number; base?: string; head: string }; out: { meta: VcsPrMeta | null; files: VcsPrFile[]; truncated: boolean } };
   "vcs.pr.file.read": { in: { uid: string; repo: string; ref: string; path: string }; out: { text?: string } };
   "vcs.pr.threads.read": { in: { uid: string; repo: string; number: number }; out: { threads: VcsPrThread[] } };
+  "vcs.checks.read": { in: { uid: string; repo: string; sha: string }; out: { checks: VcsChecks } };
 };
 type In<P extends keyof VcsReadPoints> = VcsReadPoints[P]["in"];
 
@@ -18,3 +19,6 @@ export const prFileRead = (core: Core, x: In<"vcs.pr.file.read">) => aop.run(cor
 
 /** 切点 vcs.pr.threads.read: core 读不到, 没有讨论串。 */
 export const prThreads = (core: Core, x: In<"vcs.pr.threads.read">) => aop.run(core, "vcs.pr.threads.read", x, async () => ({ threads: [] as VcsPrThread[] }));
+
+/** 切点 vcs.checks.read (#2422): core 读不到, 回 unknown (按没跑完算, 不写完成)。 */
+export const checksRead = (core: Core, x: In<"vcs.checks.read">) => aop.run(core, "vcs.checks.read", x, async () => ({ checks: "unknown" as VcsChecks }));

@@ -18,6 +18,7 @@ import { ago } from "../chat/agent-status";
 import { topicHref } from "../chat/topic/parts";
 import { KitBlock, KitChevron, KitOrbit, KitQuiet, KitRow, KitRowGroup, useKitMenu, type KitMenuItem, type KitTone } from "../kit";
 import { FOLDABLE, agentBoardFold } from "./agent-board-fold";
+import { hxRegion } from "../../core/constants";
 
 // 侧栏左下角的 Agent 状态 (#1490, 切点 ui.shell.work.global 的 core, 数据走 ui.shell.agent.board 的 core agentBoard):
 // 常驻一行, 头像 + "2 工作中 · 1 异常"; 点开按 工作中 / 异常 / 待命 / 空闲 分段, 每行带群, 议题, 此刻在做什么或原因, 最后活动; 点一行进群或议题
@@ -225,7 +226,7 @@ export function AgentBoardItem() {
               <span className="min-w-0 truncate text-xs group-data-[collapsible=icon]:hidden">{label}</span>
             </SidebarMenuButton>
           </PopoverTrigger>
-          <PopoverContent side="right" align="end" sideOffset={12} className="max-h-[70vh] w-96 overflow-y-auto p-2" data-agent-work-pop="" data-point-board={POINT_AGENT_BOARD} onInteractOutside={(e) => menu.kit.shown && e.preventDefault()}>
+          <PopoverContent side="right" align="end" sideOffset={12} className="max-h-[70vh] w-96 overflow-y-auto p-2" data-agent-work-pop="" data-point-board={POINT_AGENT_BOARD} {...hxRegion("popover")} onInteractOutside={(e) => menu.kit.shown && e.preventDefault()}>
             <AgentBoardList board={board} done={() => setOpen(false)} menu={menu} />
           </PopoverContent>
         </Popover>

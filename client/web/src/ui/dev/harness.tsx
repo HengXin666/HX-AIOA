@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useMemo, type ComponentType } from "react";
 import { refresh } from "../../core/auth";
 import { STORAGE_REFRESH } from "../../core/constants";
 import { KitImagePicker } from "../kit/image-picker";
+import { themesRoute } from "./themes-mock";
 
 // 只在 vite dev 由 main.tsx 加载: ?mock=<名> 打开 ui/**/<名>.harness.tsx 的默认导出 (不登录, 假数据, 截图自检), 生产包里剔除。
 // 加截图入口只加 harness 文件, 不改 main.tsx; &theme=light 看浅色, 默认暗色 ink。
@@ -36,7 +37,7 @@ export function mockApi(user: UserPublic, route: MockRoute): void {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
     if (!url.pathname.includes("/api/")) return real(input, init);
     if (url.pathname.endsWith("/auth/refresh")) return Response.json({ access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user });
-    const r = await route(url.pathname, init, url);
+    const r = themesRoute(url.pathname) ?? (await route(url.pathname, init, url));
     if (r instanceof Response) return r;
     return r === undefined ? Response.json({ error: "假数据没有这个接口" }, { status: 404 }) : Response.json(r);
   };

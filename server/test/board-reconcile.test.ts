@@ -41,7 +41,7 @@ function setup() {
   return { ...t, ctx, todos, bridge, req };
 }
 
-test("存量对账: 负责人空闲/上一回合失败/令牌已结束的进行中改挂起写原因; 在跑的, 刚派的, 非桥接负责人的不动", async () => {
+test("存量对账: 负责人空闲的进行中改待验收, 上一回合失败/令牌已结束的改挂起, 都写原因; 在跑的, 刚派的, 非桥接负责人的不动", async () => {
   const t = setup();
   const now = Date.now();
   const idle = await t.bridge("服务端开发-衡璟", "a1");
@@ -64,7 +64,7 @@ test("存量对账: 负责人空闲/上一回合失败/令牌已结束的进行�
   const changed = await boardReconcile(t, later);
   assert.deepEqual(changed.sort(), ["令牌没了的", "叫不醒的", "空闲的"].sort());
   const rows = new Map(t.todos.list(BOARD_GROUP).map((r) => [r.title, r]));
-  assert.equal(rows.get("空闲的")!.state, "hold");
+  assert.equal(rows.get("空闲的")!.state, "needs_verify");
   assert.match(rows.get("空闲的")!.note ?? "", /负责人已停.*\n原说明$/);
   assert.match(rows.get("叫不醒的")!.note ?? "", /执行失败: @ 后 5 分钟没开工/);
   assert.match(rows.get("令牌没了的")!.note ?? "", /执行失败: 负责人的接入令牌已结束/);
@@ -72,12 +72,12 @@ test("存量对账: 负责人空闲/上一回合失败/令牌已结束的进行�
   assert.deepEqual(await boardReconcile(t, later + 1000), [], "已挂起的不重复改");
 });
 
-test("读看板时顺手对账: GET /ctx/board 读到的已是挂起", async () => {
+test("读看板时顺手对账: GET /ctx/board 读到的已是待验收", async () => {
   const t = setup();
   await t.bridge("写手", "a1");
   await t.req("POST", [{ id: "r1", title: "旧活", state: "doing", who: "写手" }]);
   const row = t.todos.list(BOARD_GROUP).find((r) => r.title === "旧活")!;
   t.todos.upsert(BOARD_GROUP, [{ id: row.id, note: "部署前派的" }], Date.now() - CTX_BRIDGE_START_MS - 1000, OWNER_UID);
   const body = (await (await t.req("GET")).json()) as { items: { title: string; state: string }[] };
-  assert.equal(body.items.find((x) => x.title === "旧活")!.state, "hold");
+  assert.equal(body.items.find((x) => x.title === "旧活")!.state, "needs_verify");
 });

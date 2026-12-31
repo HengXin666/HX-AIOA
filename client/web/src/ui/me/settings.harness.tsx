@@ -19,6 +19,8 @@ import { promptsRoute } from "./prompts-mock";
 import { sendersRoute } from "../chat/senders-mock";
 import { flowsRoute } from "../workflow/flows-mock";
 import { avatarMock } from "../../core/avatar-state-mock";
+import { PluginExtHost } from "../PluginExtHost";
+import { THEMES_PARAM } from "../dev/themes-mock";
 
 // ?mock=settings: 整个外壳 (应用侧栏 + 栏), 主人账号, 默认 #/me/prompts (#393 验收截图)。
 // &update=auto|manual 顶部新版本条 (#760), &feed 灌一份总览快照 (需要我 / 进行中有数, #736), &side=icon 侧栏收起;
@@ -106,6 +108,8 @@ export default function SettingsHarness() {
   return ready ? (
     <div className="h-screen w-full bg-background">
       <KitImagePicker>
+        {/* &themes: 主题走插件路径 (假 /plugin-contrib/themes -> PluginExtHost -> ThemeHost), 配本机外观里选中的主题截图 */}
+        {params.has(THEMES_PARAM) && <PluginExtHost />}
         <Shell />
       </KitImagePicker>
     </div>

@@ -1,9 +1,11 @@
-import { ApiFail, crAuthorSession, crPatchHashes, crReplyText, crReviewMark, crVerdictOf, type CrFinding, type CrLedgerOp, type CrRound, type CrRun, type CrVerdictItem } from "@hx-aioa/protocol";
+import { ApiFail, closesIssues, taskChecksOf, crAuthorSession, crPatchHashes, crReplyText, crReviewMark, crVerdictOf, type CrFinding, type CrLedgerOp, type CrRound, type CrRun, type CrVerdictItem } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { revokeGrant, sendSession } from "../ctx/grant-points";
 import type { PluginContext } from "../plugins/sdk/types";
 import { say } from "../prompts/book";
 import { prComment, prReview, type VcsReviewComment } from "../vcs/points";
+import { checksRead } from "../vcs/pr-read";
+import { verifySettle } from "../ctx/board";
 import { CR_DEBOUNCE_MS, CR_DUE_TIMER, CR_ROUND, CR_ROUNDS_DEFAULT, CR_RUN, CR_ROLLBACK_PROMPT, crSessionTitle, crVcsNoPost } from "./constants";
 import type { CodeReviewService } from "./plugin";
 import { render, verdict, type CrRoute } from "./points";
@@ -117,6 +119,8 @@ export async function publish(svc: CodeReviewService, ctx: PluginContext, round:
   if (g) await revokeGrant(core, g, "end").catch((e: unknown) => console.warn(`收回评审令牌 ${round.grant} 失败:`, e));
   if (v.route === "rollback" && author && pr) await rollback(core, cur, round, author, summary, pr.meta.url, pr.meta.title);
   await settleRun(svc, ctx, round, seq, { verdict: v.verdict, summary: summaryId }, v.route, now);
+  // 评审通过 (#2422): CI 已全绿就把这个 PR 的看板行记完成; 还没跑完的等 vcs.checks.event
+  if (v.verdict === "pass" && pr) await verifyPr(core, { uid: round.uid, repo: round.repo, number: round.number, sha: round.head, body: pr.meta.body }).catch((e: unknown) => console.warn(`验收落定失败 ${round.repo}#${round.number}:`, e));
   return true;
 }
 
@@ -128,4 +132,10 @@ export async function noteStopped(core: Core, store: NonNullable<CodeReviewServi
   if (id === run.summary) return;
   const cur = await store.run(run);
   if (cur) await store.putRun({ ...cur, summary: id }, cur.state);
+}
+
+/** 评审通过的 PR 在 sha 上验收 (#2422): 读 check 汇总, 过切点 task.verify.settle (core:board-done); 返回改成已完成的看板行标题。 */
+export async function verifyPr(core: Core, x: { uid: string; repo: string; number: number; sha: string; body: string }): Promise<string[]> {
+  const checks = taskChecksOf((await checksRead(core, { uid: x.uid, repo: x.repo, sha: x.sha })).checks);
+  return (await verifySettle(core, { uid: x.uid, repo: x.repo, pr: x.number, sha: x.sha, review: "pass", checks, closes: closesIssues(x.body), now: Date.now() })).done;
 }

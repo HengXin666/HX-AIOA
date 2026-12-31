@@ -6,6 +6,8 @@ export const STORAGE_HINT_FROZEN = "aioa.hint.frozen";
 export const STORAGE_PANE = "aioa.pane";
 export const STORAGE_CHAT_LIST_W = "aioa.chatListW";
 export const STORAGE_APPEARANCE = "aioa.appearance";
+// 主题合成结果 (两种模式各一份), index.html 首屏脚本读同名键先写上, 不闪
+export const STORAGE_THEME = "aioa.theme";
 // 会话列表没拖过时的宽: 1280 宽约 270, 1440 约 300, 1600 以上 320
 export const CHAT_LIST_CSS = "clamp(260px, calc(18vw + 40px), 320px)";
 
@@ -35,6 +37,10 @@ export const VERSION_URL = "/version.json";
 export const EXTERNAL = { target: "_blank", rel: "noopener noreferrer" } as const;
 
 // 外壳内容区: 皮肤的画布浮在侧栏底上, 加一圈描边
+// 外壳稳定区域 (方案 v5 2.6): data-hx-region 是对插件与主题文档化的稳定接口, HX-UI 材质 (data-material) 也按它挑元素
+export const HX_REGIONS = ["window", "sidebar", "topbar", "sheet", "rail", "composer", "dialog", "popover"] as const;
+export type HxRegion = (typeof HX_REGIONS)[number];
+export const hxRegion = (r: HxRegion) => ({ "data-hx-region": r });
 export const SHELL_INSET = "md:peer-data-[variant=inset]:border";
 
 // 断点 (px): 与 docs/design/web-arch.md 第 4 节一致

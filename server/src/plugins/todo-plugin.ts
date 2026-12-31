@@ -68,7 +68,7 @@ export const todoPlugin = defineServerPlugin({
       const err = checkTodoBody(id, out) ?? todoGuard(() => todosIn(at.core.pdata, at.acct, out.channel), id.slice(out.channel.length + 1), old, out);
       if (err) throw new ApiFail(400, CODE_BAD_REQUEST, err);
       // 落定不等于完成 (#2310): Agent 勾已完成过 todo.done.check
-      const deny = at.who ? doneDeny(at.core, { uid: at.acct, ...actorOf(at.who), from: old?.state, to: out.state, who: out.who }) : undefined;
+      const deny = at.who ? doneDeny(at.core, { uid: at.acct, group: out.channel, id, ...actorOf(at.who), from: old?.state, to: out.state, who: out.who }) : undefined;
       if (deny) throw new ApiFail(403, CODE_FORBIDDEN, deny);
       return out;
     },

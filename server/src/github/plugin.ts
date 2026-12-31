@@ -14,7 +14,7 @@ import { CALL_SYNC, REPOS_VIEW, renderRepos, syncNow } from "./repos-view";
 import { CALL_QUOTA_FRESH, QUOTA_VIEW, renderQuota } from "./quota-view";
 import { CALL_TRACK, PICK_VIEW, renderPick, track } from "./pick-view";
 import { TODAY_VIEW, renderToday } from "./today-view";
-import { GITHUB_ASPECTS, emitDeploy, emitIssueState, emitPr, emitThread } from "./vcs-points";
+import { GITHUB_ASPECTS, emitChecks, emitDeploy, emitIssueState, emitPr, emitThread } from "./vcs-points";
 import { cronSplit } from "./gate";
 
 /** 启用了 GitHub 接入的账号 (写明返回类型, 免得插件定义与宿主类型互相推导)。 */
@@ -65,6 +65,7 @@ export const githubPlugin = defineServerPlugin({
         await emitPr(ctx.core(), kind, body, users);
         await emitThread(ctx.core(), kind, body, users);
         await emitDeploy(ctx.core(), kind, body);
+        await emitChecks(ctx.core(), kind, body, users);
         await emitIssueState(ctx.core(), kind, body);
       },
     },

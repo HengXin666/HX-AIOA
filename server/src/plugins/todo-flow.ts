@@ -28,7 +28,7 @@ function rowsOf(svc: TodoSvc, uid: string): Row[] {
   });
 }
 
-const STATE: Record<TodoFlow["status"], ViewFlowState> = { next: "next", blocked: "wait", hold: "hold", done: "done" };
+const STATE: Record<TodoFlow["status"], ViewFlowState> = { next: "next", blocked: "wait", hold: "hold", verify: "wait", done: "done" };
 const stateOf = (r: Row): ViewFlowState => (r.t.state === "dropped" ? "drop" : STATE[r.f.status]);
 /** 做完它马上能开始的后续: 只在等它的那几项。 */
 const unlocksOf = (r: Row, by: Map<string, Row>) => r.f.unlocks.filter((u) => by.get(`${r.grp}:${u}`)?.f.waiting.length === 1).length;
@@ -43,7 +43,7 @@ function waitText(r: Row, by: Map<string, Row>): string {
 
 function itemOf(r: Row, by: Map<string, Row>, now: number, o: { path?: boolean; place?: string } = {}): ViewFlowItem {
   const state = stateOf(r);
-  const meta = [o.path ? r.area : "", r.t.due ? dueText(r.t.due, now) : "", state === "wait" ? waitText(r, by) : ""].filter(Boolean).join(" · ");
+  const meta = [o.path ? r.area : "", r.t.due ? dueText(r.t.due, now) : "", state === "wait" ? (r.f.status === "verify" ? "待验收" : waitText(r, by)) : ""].filter(Boolean).join(" · ");
   const unlocks = state === "next" ? unlocksOf(r, by) : 0;
   const after = (r.t.after ?? []).map((a) => `${r.grp}:${a}`).filter((k) => by.has(k));
   const tone = r.t.due && !todoEnded(r.t.state) ? dueTone(r.t.due, now) : undefined;

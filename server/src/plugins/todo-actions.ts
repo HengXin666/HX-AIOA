@@ -55,7 +55,7 @@ function write(svc: TodoSvc, c: ReqCtx, a: Record<string, unknown>, fresh: boole
   const prev = fresh ? null : svc.todos.get(channel, input.id);
   if (!fresh && !prev) throw bad(`没有待办 ${input.id}`);
   // 落定不等于完成 (#2310): Agent 勾已完成过 todo.done.check
-  const deny = doneDeny(c.core, { uid: c.core.users.ownerId(), ...actorOf(c.who), from: prev?.state, to: input.state, who: input.who === undefined ? prev?.who : (input.who ?? undefined) });
+  const deny = doneDeny(c.core, { uid: c.core.users.ownerId(), group: channel, id: input.id, ...actorOf(c.who), from: prev?.state, to: input.state, who: input.who === undefined ? prev?.who : (input.who ?? undefined) });
   if (deny) throw new ApiFail(403, CODE_FORBIDDEN, deny);
   const out = svc.todos.upsert(channel, [input]);
   if (typeof out === "string") throw bad(out);

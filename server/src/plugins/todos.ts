@@ -1,4 +1,4 @@
-import { todoDoneDeny, type TodoDoneCheck, LEDGER_RO, isLedgerTodo, afterError, todoAreaOf, MAX_TODOS, PDATA_ID_RE, TODO_PLAN_KEYS, checkTodoBody, TODO_COLL, TODO_PLUGIN, todoOf, todoRowId, type PDataItem, type TodoBody, type TodoGh, type TodoInput, type TodoItem, type TodoState, type TodoReview, reviewTodoState } from "@hx-aioa/protocol";
+import { BOARD_GROUP, TASK_DONE_ASK_VERIFY, taskDoneVerifyOnly, todoDoneDeny, type TaskDoneGuardIn, type TaskDoneGuardOut, type TodoDoneCheck, LEDGER_RO, isLedgerTodo, afterError, todoAreaOf, MAX_TODOS, PDATA_ID_RE, TODO_PLAN_KEYS, checkTodoBody, TODO_COLL, TODO_PLUGIN, todoOf, todoRowId, type PDataItem, type TodoBody, type TodoGh, type TodoInput, type TodoItem, type TodoState, type TodoReview, reviewTodoState } from "@hx-aioa/protocol";
 import { PDataStore } from "./pdata";
 import { aop } from "../aop/run";
 import type { Core, Principal } from "../core";
@@ -6,12 +6,19 @@ import { migrateTodo, type Tx } from "./todo-migrate";
 import { rollTodo } from "./todo-plan";
 
 const DEFAULT_PRIO = 2;
+const DONE: TodoState = "done";
 
 /** 写入人 (#2310): 主人与子号是人, key (群里的 Agent, 插件 Agent, 外部接入) 算 Agent。 */
 export const actorOf = (who: Principal): { by: string; agent: boolean } => (who.owner ? { by: who.user?.name ?? "主人", agent: false } : { by: who.key.name, agent: !who.member });
-/** 待办改已完成前过切点 todo.done.check (#2310, 落定不等于完成); 被拦返回原因。 */
-export const doneDeny = (core: Core, x: TodoDoneCheck): string | undefined => aop.runSync(core, "todo.done.check", x, todoDoneDeny).deny;
-const DONE: TodoState = "done";
+/** 改成 done 前过切点 task.done.guard (#2422): 只有验收路径能写完成; 评审加 CI 的后续以服务端角色带证据调它。 */
+export const taskDoneGuard = (core: Core, x: TaskDoneGuardIn): TaskDoneGuardOut => aop.runSync(core, "task.done.guard", x, taskDoneVerifyOnly);
+/** 待办改已完成前先过 task.done.guard (#2422, 看板分组的行算看板行), 再过切点 todo.done.check (#2310, 落定不等于完成); 被拦返回原因。 */
+export const doneDeny = (core: Core, x: TodoDoneCheck & { group?: string; id?: string }): string | undefined => {
+  const { group, id, ...check } = x;
+  const g = x.to === DONE && x.from !== DONE ? taskDoneGuard(core, { uid: x.uid, writer: { kind: x.agent ? "agent" : "owner", id: x.by, name: x.by }, item: { id: id ?? "", ...(x.from ? { from: x.from } : {}), ...(x.who ? { who: x.who } : {}), board: group === BOARD_GROUP } }) : { allow: true };
+  if (!g.allow) return g.why || TASK_DONE_ASK_VERIFY;
+  return aop.runSync(core, "todo.done.check", check, todoDoneDeny).deny;
+};
 // 写入结果: 改了的条目与最后一次的 rev (0 表示没写库), 用来推 pdata_sync
 export type TodoWrite = { todos: TodoItem[]; rev: number };
 export type TodoLinked = { grp: string; item: TodoItem };

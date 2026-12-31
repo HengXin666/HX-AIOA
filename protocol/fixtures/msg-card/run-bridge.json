@@ -958,11 +958,12 @@
           ],
           "src": "todo"
         },
+        "cause": "user",
         "face": {
           "title": "核一下 BotArk 的事件接口",
           "state": {
-            "label": "已完成",
-            "tone": "success"
+            "label": "已停下 · 来了下一条消息",
+            "tone": "default"
           },
           "at": 1798000000000,
           "end": 1798000244000,
@@ -996,7 +997,7 @@
       },
       "view": {
         "phase": "done",
-        "status": "已完成",
+        "status": "已停下",
         "tone": "success",
         "live": "",
         "lines": [

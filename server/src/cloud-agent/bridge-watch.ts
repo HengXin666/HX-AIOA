@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_MESSAGE_LIMIT, CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_OP_UNACKED_MS, BRIDGE_REASON, TURN_UNSURE_CAP_MS, cloudAgentBusy, gatewayRunAt, type GatewayRun, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_MESSAGE_LIMIT, CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_OP_UNACKED_MS, BRIDGE_REASON, TURN_UNSURE_CAP_MS, cloudAgentBusy, gatewayRunAt, type GatewayRun, type CloudMedia, type CloudMessage, type MsgCardPart, type TurnSettleCause, turnSettleCause } from "@hx-aioa/protocol";
 import type { Bridge } from "../ctx/store";
 import { claimFiles } from "../files/store";
 import { bridgeWatch, replyMention } from "../ctx/grant-points";
@@ -48,7 +48,7 @@ const VPS_UNTIL_MS = Math.min(CTX_BRIDGE_PUSH_QUIET_MS, 6 * 60 * 60_000);
 // vps (#1407): 接手盯会话的 hxoad 连接, 有变化才回调叫醒; vpsUntil 是 CF 自己的兜底取一次的时刻 (hxoad 最后一次回音后 31 分钟, #1974); 回收后推出的冷行第一轮重建后再交一次 (#1974), 没人接回到轮询
 // kick (#1974 计量): CF 自己盯的行被回调叫醒 (next = 此刻), 只用来给这次闹钟记原因; run (#2444 续) 是上次随动态推上卡的过程 (turn-run-map.ts)
 type PendingMedia = CloudMedia & { since?: number };
-export type BridgeWatch = { id: string; next: number; uid: string; gid?: string; gateway: string; mid: string; agentId: string; accountId?: string; projectId?: string; cur: string; seen: number; tries: number; errors: number; media?: PendingMedia[]; mediaAt?: number; mediaTries?: number; poll?: number; done?: boolean; pre?: boolean; doing?: string; push?: boolean; final?: boolean; ack?: number; acked?: boolean; start?: number; cold?: boolean; vps?: string; vpsUntil?: number; recheck?: boolean; kick?: boolean; failAt?: number; unsure?: number; stop?: string; run?: RunMark };
+export type BridgeWatch = { id: string; next: number; uid: string; gid?: string; gateway: string; mid: string; agentId: string; accountId?: string; projectId?: string; cur: string; seen: number; tries: number; errors: number; media?: PendingMedia[]; mediaAt?: number; mediaTries?: number; poll?: number; done?: boolean; pre?: boolean; doing?: string; push?: boolean; final?: boolean; ack?: number; acked?: boolean; start?: number; cold?: boolean; vps?: string; vpsUntil?: number; recheck?: boolean; kick?: boolean; failAt?: number; unsure?: number; stop?: string; run?: RunMark; cause?: TurnSettleCause };
 export type BridgeWatchInput = Omit<BridgeWatch, "id" | "next" | "tries" | "errors" | "pre" | "doing" | "run" | "ack" | "acked" | "start" | "cold" | "vps" | "vpsUntil" | "recheck" | "kick" | "failAt" | "unsure" | "stop">;
 // 会话里这条之后已有写完的回复, 回调却没来 (#25885 追问被网关并进前一件的回合, 回调记在前一条上): 按迟到的回调把回复接回群里并开始盯梢; 接上返回 true
 export type BridgeLate = (w: BridgeWatch) => Promise<boolean>;
@@ -254,13 +254,13 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
   else core.meter?.as(whoOfUid(w.uid, core.users.ownerId()));
   const scope = w.accountId && w.projectId ? { accountId: w.accountId, projectId: w.projectId } : {};
   // why.reason 没给 (#2403 中断类) 时派活状态写原因原文, 也不自动换人 (中途断了换不换人待主人定)
-  const end = async (state: "done" | "error" = "done", why?: { reason?: "timeout" | "unstarted"; text: string }) => {
+  const end = async (state: "done" | "error" = "done", why?: { reason?: "timeout" | "unstarted"; text: string }, cause?: TurnSettleCause) => {
     store.remove(w.id);
     if (state === "done") await rebuildLost(svc, core, w, scope).catch((e: unknown) => console.warn("回合卡重建失败:", e));
     const row = why ? core.ctx.store.bridgeByMid(w.gateway, w.mid) : null, g = row && !why?.reason ? core.ctx.store.grant(row.gid) : null;
     // 中途断了 (#2403): 卡上先写一行原因再定稿, 人看卡就知道不是做完了
     if (row && g) await replyMention(core, { grant: g, channel: row.room, seq: row.seq, ok: true, step: { op: "append", parts: [{ type: "note", tone: "danger", text: why!.text }] } }).catch((e: unknown) => console.warn("回合卡写中断原因出错:", e));
-    await core.ctx.bridgeEnd(w.gateway, w.mid, state, why && (why.reason ? { reason: why.reason } : { detail: why.text }), why?.text);
+    await core.ctx.bridgeEnd(w.gateway, w.mid, state, why && (why.reason ? { reason: why.reason } : { detail: why.text }), why?.text, cause);
     // 没开工 / 开工后没动静 (#1853): 落定后马上自动换人, 换没换成写进转发记录原因与群里一行
     if (row && why?.reason) await swapUnstarted(core, row, why.text);
   };
@@ -315,7 +315,7 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
       }
       return;
     } else if (!core.ctx.bridgeLive(w.gateway, w.mid)) {
-      await end();
+      await end("done", undefined, "lost");
       return;
     }
     let doing = "", list: CloudMessage[] | null = null;
@@ -338,8 +338,7 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
       cur = { ...cur, media: pending };
       store.put(cur);
     }
-    let done = !!w.done;
-    let tries = w.tries;
+    let done = !!w.done, cause = w.cause, tries = w.tries;
     let soonAt: number | undefined;
     let unsure = w.unsure ?? 0;
     if (pollDue && !gone) {
@@ -367,7 +366,8 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
       const unsureCap = gw === "unknown" && now - cur.seen >= TURN_UNSURE_CAP_MS;
       await watchHeard(core, w, live || gw === "working" ? true : idle ? false : undefined, now, gw === "unknown");
       if (unsureCap) cur = { ...cur, stop: BRIDGE_REASON.unsure };
-      if (r.user || r.lost || fin || idle || unsureCap || now - cur.seen >= (w.push ? CTX_BRIDGE_PUSH_QUIET_MS : CTX_BRIDGE_QUIET_MS)) done = true;
+      const why = turnSettleCause(r, fin, idle, now - cur.seen >= (w.push ? CTX_BRIDGE_PUSH_QUIET_MS : CTX_BRIDGE_QUIET_MS) ? (w.push ? "quiet6h" : "quiet30m") : undefined);
+      if (why || unsureCap) [done, cause] = [true, why];
       else doing ||= live;
       unsure = gw === "unknown" ? unsure + 1 : 0;
       if (gw === "unknown") {
@@ -379,7 +379,7 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
     const over = gone || (done && !pending.length);
     if (!gone) cur = await pushDoing(core, w, cur, doing, list, now, over);
     if (over) {
-      await (cur.stop ? end("error", { text: cur.stop }) : end());
+      await (cur.stop ? end("error", { text: cur.stop }, cause) : end("done", undefined, cause));
       return;
     }
     if (!pending.length) {
@@ -391,7 +391,7 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
     const poll = done ? undefined : pollDue ? (vpsUntil ?? gridded(store, w.id, Math.min(now + stepOf(tries, stepsOf(w)), soonAt ?? Infinity), now)) : (w.poll ?? w.next);
     const next = Math.min(poll ?? Infinity, mediaAt ?? Infinity);
     const { failAt: _f, unsure: _u, ...ok } = cur;
-    store.put({ ...ok, media: pending, tries, errors: 0, poll, mediaAt, mediaTries, done, next, ...(vpsUntil ? { vpsUntil } : {}), ...(unsure ? { unsure } : {}) });
+    store.put({ ...ok, media: pending, tries, errors: 0, poll, mediaAt, mediaTries, done, next, ...(cause ? { cause } : {}), ...(vpsUntil ? { vpsUntil } : {}), ...(unsure ? { unsure } : {}) });
     // 冷行重建好游标后再交给 hxoad (#1974): 接上就同首条交接后一样只留兜底, 后续回调当场接; 没人接照旧轮询
     if (w.cold && !done) await handTo(svc, store, core, w.id, now, next);
   } catch (e) {
@@ -404,7 +404,7 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
     const miss = (await coldGone(svc, w, now)) ? "done" : await watchMissed(core, w, errors, failAt, now);
     if (miss === "end" || miss === "done") {
       console.warn(miss === "done" ? "桥接盯梢 final 后 (或别名会话已不在) 取不到, 落定:" : "桥接盯梢超过回合时限取不到, 回合写出错:", e);
-      await (miss === "done" && !w.stop ? end() : end("error", { text: miss === "done" ? w.stop! : BRIDGE_REASON.unreach }));
+      await (miss === "done" && !w.stop ? end("done", undefined, w.final ? "final" : "lost") : end("error", { text: miss === "done" ? w.stop! : BRIDGE_REASON.unreach }));
     } else {
       // final 已到只差取最后几条: 按 1 分钟重取, 不按 5 分钟退避让卡转半小时; 疑似掉线后按逐条回调的兜底节奏
       const at = w.vps && w.vpsUntil! > now ? w.vpsUntil! : gridded(store, w.id, now + (miss === "stale" ? BRIDGE_PUSH_POLL_MS : stepOf(w.tries + 1, w.final ? STEPS_S : stepsOf(w))), now);

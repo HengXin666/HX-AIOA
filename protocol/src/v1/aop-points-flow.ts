@@ -207,6 +207,29 @@ export const AOP_POINTS_FLOW = {
     core: "core:no-read (server/src/vcs/pr-read.ts prThreads)",
     issue: "#2273",
   },
+  // 以 uid 的代码托管授权读一个提交上全部 check 的汇总 (#2422): 都跑完且成功 (含跳过, 中性) 为 green, 有失败为 red, 还有没跑完的为 pending, 读不到为 unknown
+  "vcs.checks.read": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), repo: ctx("string"), sha: ctx("string") },
+    output: { checks: scalar("VcsChecks") },
+    core: "core:no-read (server/src/vcs/pr-read.ts checksRead, 回 unknown)",
+    issue: "#2422",
+  },
+  // 代码托管上一个提交的 CI 跑完了 (#2422, GitHub workflow_run completed): prs 是挂着这个提交的 PR 号, users 是收这个仓库事件的账号; handled 是有没有人认
+  // core: 没人接; 代码评审插件: 这个 PR 评审通过且审的就是这个提交时读 check 汇总, 过 task.verify.settle
+  "vcs.checks.event": {
+    run: "server",
+    sync: false,
+    subject: "deploy",
+    reach: REACH_DEPLOY,
+    input: { users: ctx("string[]"), repo: ctx("string"), sha: ctx("string"), prs: list("number[]"), conclusion: ctx("string"), at: ctx("number") },
+    output: { handled: scalar("boolean") },
+    core: "core:no-change (server/src/github/vcs-points.ts emitChecks)",
+    issue: "#2422",
+  },
   // 代码托管的 PR 打开 / 推了新提交 (synced, #2273) / 重开 / 合入 / 关掉: users 是收这个仓库事件的账号; head / base 是提交 sha, baseRef 是目标分支, author 是 PR 作者; cards 是改了几张卡
   "vcs.pr.event": {
     run: "server",

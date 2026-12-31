@@ -24,6 +24,7 @@ import { cardsOf } from "../chat/AgentWork";
 import { AgentRailList } from "../chat-view";
 import { ctx, useCtxSnap } from "../../core/ctx";
 import { useBell } from "../bell/use-bell";
+import { hxRegion } from "../../core/constants";
 
 // 侧栏的右侧弹层 (#736): 需要我 / 进行中 / 收件箱都从侧栏右缘向右弹出, 只列真数据, 不改当前页; 点里面的一条才跳转
 // 切点 (#578 P4 落地时按 id 包 withPoint): ui.shell.status (状态芯片), ui.shell.need (需要我弹层), ui.shell.running (进行中弹层), ui.shell.inbox (收件箱)
@@ -106,7 +107,7 @@ export function StatusPair() {
           <Chip icon={Activity} label="进行中" n={running.length + working.length} tone="success" on={() => toggle("run")} />
         </SidebarMenu>
       </PopoverAnchor>
-      <PopoverContent side="right" align="start" sideOffset={FLY_OFFSET} className={FLY_CLASS} onInteractOutside={keepOn("status")}>
+      <PopoverContent side="right" align="start" sideOffset={FLY_OFFSET} className={FLY_CLASS} onInteractOutside={keepOn("status")} {...hxRegion("popover")}>
         {fly === "need" && <NeedList items={need} done={() => setFly(null)} />}
         {fly === "run" && <RunList tasks={running} working={working} withTalk={withTalk} done={() => setFly(null)} />}
       </PopoverContent>
@@ -314,7 +315,7 @@ export function InboxItem() {
           {total > 0 && <UnreadBadge n={total} />}
         </SidebarMenuItem>
       </PopoverAnchor>
-      <PopoverContent side="right" align="start" sideOffset={FLY_OFFSET} className={FLY_CLASS} onInteractOutside={keepOn("inbox")}>
+      <PopoverContent side="right" align="start" sideOffset={FLY_OFFSET} className={FLY_CLASS} onInteractOutside={keepOn("inbox")} {...hxRegion("popover")}>
         <FlyHead
           title={`收件箱 · ${mails.length}`}
           action={

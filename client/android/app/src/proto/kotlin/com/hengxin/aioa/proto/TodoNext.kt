@@ -5,7 +5,8 @@ import com.hengxin.aioa.kit.TodoRow
 // 先后依赖与「接下来」(#1100): 照协议 protocol/src/v1/todo-next.ts 移植, 单测 TodoNextTest 读同一份 protocol/fixtures/todo/next.json
 const val MAX_TODO_AFTER = 20
 
-enum class TodoFlowStatus { NEXT, BLOCKED, HOLD, DONE }
+// VERIFY (#2422): 待验收, 不进接下来, 它的后续仍等它
+enum class TodoFlowStatus { NEXT, BLOCKED, HOLD, VERIFY, DONE }
 
 /** waiting: 卡住它的前置 id (按 after 的顺序); unlocks: 还在等它的后续 id (按输入顺序), 它结束了就空。 */
 data class TodoFlow(val status: TodoFlowStatus, val waiting: List<String>, val unlocks: List<String>)
@@ -27,6 +28,7 @@ fun todoFlow(items: List<TodoRow>): Map<String, TodoFlow> {
             unlocks.getValue(a).add(t.id)
         }
         status[t.id] = when {
+            t.state == TodoRow.STATE_NEEDS_VERIFY -> TodoFlowStatus.VERIFY
             t.state == TodoRow.STATE_HOLD -> TodoFlowStatus.HOLD
             waiting.getValue(t.id).isNotEmpty() -> TodoFlowStatus.BLOCKED
             else -> TodoFlowStatus.NEXT

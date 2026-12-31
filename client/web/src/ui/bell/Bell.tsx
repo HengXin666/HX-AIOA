@@ -8,6 +8,7 @@ import { placeIndex, useProjects } from "../../core/projects";
 import { CountBadge } from "../shell/nav";
 import { BellData } from "./BellData";
 import { setBellTab, useBell, useBellTab } from "./use-bell";
+import { hxRegion } from "../../core/constants";
 
 // 铃铛 (#270): 顶栏右上, 只放数据道 (总览, #582); 协作道 (等我回答的任务, 需要我事件, @我) 并进侧栏顶部 "需要我" 一处 (#2426), 铃铛不再画第二份
 const FIRST: BellTab = "data";
@@ -30,7 +31,7 @@ export function BellView({ lane, tab, onTab }: { model: BellModel; lane: DataLan
           {count > 0 && <CountBadge c={{ n: count, tone: "danger" }} />}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="max-h-[70vh] w-[38rem] overflow-y-auto p-3">
+      <PopoverContent align="end" className="max-h-[70vh] w-[38rem] overflow-y-auto p-3" {...hxRegion("popover")}>
         <BellData lane={lane} onDone={() => onTab(null, true)} />
       </PopoverContent>
     </Popover>
