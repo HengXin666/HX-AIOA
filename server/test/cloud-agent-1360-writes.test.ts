@@ -9,6 +9,7 @@ import { SenderStore } from "../src/senders";
 import { OWNER_UID, chatCore } from "./chat-core";
 import { memSql } from "./sql";
 import { meterWrites } from "./write-meter";
+import { sentMid } from "./bridge-wait";
 
 // #1360: 回调去重与最近回调不落库, 桥接转发不记发送表; 同一投递投两次 (中间 DO 被回收) 只响一次, 状态不回退; 忙碌, 回复, 回收判定与改前一样
 const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual?: (a: ArrayBufferView, b: ArrayBufferView) => boolean };
@@ -66,15 +67,6 @@ function fakeGateway() {
   return { fetch: fetch as typeof globalThis.fetch, messages, hooks, reply };
 }
 
-// 桥接转发是 onSaved 里 void 出去的, 网关收下才回填 mid; 等这一回合回填 (跳过之前回合的 mid), 不靠固定睡眠 (负载下 30ms 不够)
-async function sentMid(ctx: CtxService, seen: Set<string>, ms = 5000): Promise<string> {
-  for (const end = Date.now() + ms; ; await new Promise((res) => setTimeout(res, 5))) {
-    const mid = ctx.store.openTurns().find((r) => r.mid && !seen.has(r.mid))?.mid;
-    if (mid) return (await new Promise((res) => setTimeout(res, 0)), mid);
-    if (Date.now() > end) throw new Error(`${ms}ms 内桥接转发没回填 mid`);
-  }
-}
-
 async function setup() {
   webhook.resetDeliveries?.();
   runs?.resetBridgeRuns();
@@ -103,11 +95,10 @@ async function setup() {
   ctx.store.join(ctx.store.grant(r.grant.id)!);
   const grant = () => ctx.store.grant(r.grant.id)!;
   const say = async (text: string) => {
-    const seen = new Set(ctx.store.openTurns().map((r) => r.mid).filter(Boolean));
     const input = messageInput({ text }) as EventInput;
     Object.assign(input, { channel: G1, mentions: [ctxMention(r.grant.id)] });
-    await t.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, ROUTE_ROOM);
-    return sentMid(ctx, seen);
+    const ev = await t.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, ROUTE_ROOM);
+    return sentMid(ctx, r.grant.id, ev.seq);
   };
   const hook = async (body: Record<string, unknown>, delivery: string) => {
     const raw = JSON.stringify({ id: `evt_${delivery}`, createdAt: 1, botId: "a1", accountId: "acc", projectId: "p1", ...body });

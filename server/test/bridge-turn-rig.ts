@@ -6,6 +6,7 @@ import { bridge as bridgeHook } from "../src/cloud-agent/webhook";
 import { CtxService } from "../src/ctx/service";
 import { SenderStore } from "../src/senders";
 import { OWNER_UID, chatCore } from "./chat-core";
+import { forwarded } from "./bridge-wait";
 
 // 桥接一回合的真 Hub 桩 (#1350 #2444): 真 CtxService 与回合卡读写, 假网关 (msgs 是会话里此刻的消息), 盯梢行只在内存
 const WS = "w:team";
@@ -43,7 +44,7 @@ export function setup(sql: SqlStorage, msgs: CloudMessage[]) {
     const input = messageInput({ text }) as EventInput;
     Object.assign(input, { channel: G1, mentions: [ctxMention(id)] });
     const ev = await t.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, ROUTE_ROOM);
-    await new Promise((r) => setTimeout(r, 20));
+    await forwarded(ctx, id, ev.seq);
     return ev.seq;
   };
   // 盯梢行只在内存 (#1367): 新实例按开着的回合推出来

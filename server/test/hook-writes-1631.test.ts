@@ -9,6 +9,7 @@ import { SenderStore } from "../src/senders";
 import { OWNER_UID, chatCore } from "./chat-core";
 import { memSql } from "./sql";
 import { meterWrites } from "./write-meter";
+import { sentMid } from "./bridge-wait";
 
 // #1631: 回调 hook 一回合写多少行。回放真实签名回调 (@ 转发 → run.started → 两条逐条回复 → hxoad 回调 → final), 只计 hook 里的写;
 // 语句行 (memSql 的 changes, 不含索引) 按线上 2026-12-25 计量的每条语句单价 (行写 / 执行行) 折成含索引的 CF 行, 满载 = 每回合行 × 41 回合/小时 × 24 (tools/cf-load.mjs 标定)
@@ -67,15 +68,6 @@ function fakeGateway() {
   return { fetch: fetch as typeof globalThis.fetch, messages, hooks, reply };
 }
 
-// 桥接转发是 onSaved 里 void 出去的, 网关收下才回填 mid; 等它回填, 不靠固定睡眠 (负载下 30ms 不够)
-async function sentMid(ctx: CtxService, ms = 5000): Promise<string> {
-  for (const end = Date.now() + ms; ; await new Promise((res) => setTimeout(res, 5))) {
-    const mid = ctx.store.openTurns().find((r) => r.mid)?.mid;
-    if (mid) return (await new Promise((res) => setTimeout(res, 0)), mid);
-    if (Date.now() > end) throw new Error(`${ms}ms 内桥接转发没回填 mid`);
-  }
-}
-
 async function setup() {
   webhook.resetDeliveries?.();
   runs?.resetBridgeRuns();
@@ -106,8 +98,8 @@ async function setup() {
   const say = async (text: string) => {
     const input = messageInput({ text }) as EventInput;
     Object.assign(input, { channel: G1, mentions: [ctxMention(r.grant.id)] });
-    await t.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, ROUTE_ROOM);
-    return sentMid(ctx);
+    const ev = await t.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, ROUTE_ROOM);
+    return sentMid(ctx, r.grant.id, ev.seq);
   };
   const hook = async (body: Record<string, unknown>, delivery: string) => {
     const raw = JSON.stringify({ id: `evt_${delivery}`, createdAt: 1, botId: "a1", accountId: "acc", projectId: "p1", ...body });

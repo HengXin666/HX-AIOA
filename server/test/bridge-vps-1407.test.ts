@@ -16,6 +16,7 @@ import { SenderStore } from "../src/senders";
 import { Timers } from "../src/timers";
 import { OWNER_UID, chatCore } from "./chat-core";
 import { memSql } from "./sql";
+import { forwarded } from "./bridge-wait";
 
 // Workers 才有 timingSafeEqual, 测试里补一个
 const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual?: (a: ArrayBufferView, b: ArrayBufferView) => boolean };
@@ -123,8 +124,8 @@ async function begin(env: Env, vps: Vps) {
   a.ctx.store.join(a.ctx.store.grant(r.grant.id)!);
   const input = messageInput({ text: "@Hark 跑个长任务" }) as EventInput;
   Object.assign(input, { channel: G1, mentions: [ctxMention(r.grant.id)] });
-  await a.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, { action: "push", channels: ["ws"], reason: "测试" } as never);
-  await new Promise((res) => setTimeout(res, 20));
+  const ev = await a.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, { action: "push", channels: ["ws"], reason: "测试" } as never);
+  await forwarded(a.ctx, r.grant.id, ev.seq);
   return { a, hark: r.grant.id };
 }
 

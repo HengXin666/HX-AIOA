@@ -13,6 +13,7 @@ import { Timers } from "../src/timers";
 import { OWNER_UID, chatCore } from "./chat-core";
 import { memSql } from "./sql";
 import { meterWrites } from "./write-meter";
+import { forwarded } from "./bridge-wait";
 
 // #22729: hook 入口除回合卡外的写 (ctx_bridge 中间态, 闹钟, 手抬 sqlite_sequence, topic_stat) 按回合计
 const WS = "w:team", G1 = "1001", ISSUER = "u_in", PEER = "u_two";
@@ -98,8 +99,8 @@ async function turns(kind: Kind, count: number, kick = true) {
   for (let i = 1; i <= count; i++) {
     const input = messageInput({ text: `@Hark 第 ${i} 件` }) as EventInput;
     Object.assign(input, { channel: G1, mentions: [ctxMention(r.grant.id)] });
-    await at(T, () => a.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, { action: "push", channels: ["ws"], reason: "测试" } as never));
-    await new Promise((res) => setTimeout(res, 5));
+    const ev = await at(T, () => a.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, { action: "push", channels: ["ws"], reason: "测试" } as never));
+    await forwarded(a.ctx, r.grant.id, ev.seq);
     const mid = `m${i}`;
     await at(T + 50, () => preWatchBridge(a.store, a.pctx, { uid: ISSUER, gateway: "gw", mid, agentId: "a1", accountId: "acc", projectId: "p1" }));
     add(env, mid, "user", { text: "转发" });
