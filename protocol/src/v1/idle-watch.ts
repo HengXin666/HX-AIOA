@@ -10,7 +10,7 @@ export const IDLE_KINDS = ["idle", "pending", "board", "close", "wait", ...HUB_K
 export type CtxIdleKind = (typeof IDLE_KINDS)[number];
 // key: 去重键 (同一卡点同一原因); to: 要 @ 的调度方 (ctx:<令牌 id>), 空的不送
 // hub (#2421): Hub 检测的卡点带升级级别, 双方立场与推荐选项
-export type CtxIdleItem = { key: string; kind: CtxIdleKind; room: string; topic?: number; to: string[]; text: string; hub?: Omit<HubEscalation, "to" | "text"> };
+export type CtxIdleItem = { key: string; kind: CtxIdleKind; room: string; topic?: number; thread?: string; to: string[]; text: string; hub?: Omit<HubEscalation, "to" | "text"> };
 // noTo: 判出来但没有调度方可 @ 的卡点 (不送, 只进送达簿, #1918); stale: 这一轮没 @ 的失效身份 (#28936)
 export type CtxIdleScan = { items: CtxIdleItem[]; idleAll: boolean; noTo?: CtxIdleItem[]; stale?: CtxIdleStale[]; shadow?: HubShadowHit[] };
 // 失效身份 (#28936): 要 @ 的调度方 gone 令牌过期或已收回, superseded 同一网关 Agent 已换新令牌 (改 @ 新的), deaf 收不到调度提醒的 @ (没报到, 只读, 不收主人的 @), dormant 一天没用过令牌
@@ -21,7 +21,8 @@ export type CtxIdleStale = { from: string; to?: string; why: CtxIdleStaleWhy };
 /** 调度方令牌这么久没用过算失效, 不再 @ (#28936)。 */
 export const IDLE_DORMANT_MS = 24 * 3_600_000;
 // 送达簿 (#1918): 每轮对账送了哪个群, 消息 seq, @ 了谁 (名字), 含哪些卡点; 没送的写原因 (dedupe 卡点没变且 6 小时内提醒过, no_dispatcher 没有调度方可 @, failed 发了没送出, err 是原因, #1853)
-export type CtxIdleSent = { room: string; seq: number; to: string[]; keys: string[] };
+// thread: Hub 第一级在协作线程里发 escalate 送出的 (#2421 ②), 不进群消息
+export type CtxIdleSent = { room: string; seq: number; to: string[]; keys: string[]; thread?: string };
 export type CtxIdleSkip = { key: string; room: string; topic?: number; why: "dedupe" | "no_dispatcher" | "failed"; err?: string };
 // by: cron 或手动触发的令牌名; force: 手动触发跳过去重
 // stale (#28936): 这一轮因失效没 @ 的身份 (名字), 换成了谁; shadow (#2421): 影子期 Hub 检测的命中, 只记不送; advance (#2424): 对账前那轮推进 (影子里本来会派给谁), 停滞候选与预算熔断

@@ -36,7 +36,7 @@
 
 主人原话 (2026-12-30, #2417): "目前你的架构还是扁平的啊. 没有考虑到 [本地/云agent] <-> [另一个, 本地/云agent] 之间的交接(甚至双向多轮)" "来回交接多少次, 我们是需要实际证据的吧? 没有实际数据啊"
 
-- 同一轮, 同一张表: 不另起 cron, 不另起去重表。`ctx.idle.scan` 的 core (`scanCore`) 判完无人干活后调 `hubScan` (`server/src/ctx/idle-run.ts`), 线程与账本快照经切点 `hub.detect` (core `server/src/ctx/hub-detect.ts` `hubDetect`) 判, 命中经 `hub.shadow` 定只记还是放行, 放行的经 `hub.escalate` (core `server/src/ctx/escalate.ts`) 折成 `CtxIdleItem`, 和无人干活卡点一起走 `idle_watch_sent` 去重, `ctx.idle.alert` 送, `idle_watch_log` 记。
+- 同一轮, 同一张表: 不另起 cron, 不另起去重表。`ctx.idle.scan` 的 core (`scanCore`) 判完无人干活后调 `hubScan` (`server/src/ctx/idle-run.ts`), 线程与账本快照经切点 `hub.detect` (core `server/src/ctx/hub-detect.ts` `hubDetect`) 判, 命中经 `hub.shadow` 定只记还是放行, 放行的经 `hub.escalate` (core `server/src/ctx/escalate.ts`) 折成 `CtxIdleItem`, 和无人干活卡点一起走 `idle_watch_sent` 去重, `idle_watch_log` 记; 第一级有线程的在线程里送 (见下 "升级链"), 其余经 `ctx.idle.alert` 送。
 - 五种检测 (纯函数, 单测 `server/test/hub-detect-2421.test.ts` 各合成一次, `server/test/hub-snap-2421.test.ts` 在真快照形状上各命中一次):
   - `pingpong` 乒乓: 同一线程里同一问题 (`question` 正文去空白标点转小写后的哈希) 被问了不止一次; 或连续几条 `progress` / `answer` 落库时议题账本 (L2 `state` + `delivery[]` + `acceptance[].passes` 压成的 sig) 没变。
   - `wait_cycle` 等待环: 没回的 `request` / `question` 是 发问方 → 被问方 的边, 本地 Agent 上报的 `blocked{dep}` (L4) 同样算边; wait-for 图里每个环报一次。
@@ -44,7 +44,7 @@
   - `reply_late` 超 `reply_by`: 请求或问题过了最晚回复时间, 对方还没回。
   - `lease_expired` 租约过期: 议题负责人 (L2 `owner`) 租约到期没续。
 - 阈值: 乒乓次数, 账本不变轮数, 线程轮数, 第二级时限一律取 L0 (#2420) 的分布报告, 写进 `protocol/src/v1/hub-detect.ts` 的 `HUB_LIMITS` 并在 `HUB_LIMITS_REPORT` 写报告路径; 报告前两者为空, 是影子期: 命中只进送达簿 (`CtxIdleRound.shadow`, `hxaioa ctx idle --json` 可见), 不发提醒, 不升级。原来的 "30 分钟没动静" (`IDLE_AFTER_MS`) 作为检测之一保留, 报告出来后一并改取 L0。
-- 升级链 (影子期之后): 第一级 @ 总调度 (取法同无人干活: 这个群的调度令牌, 失效的按 `staleOf` 换人或不 @); 第一级送出后过了 `escalateAfter` 命中还在, 第二级 "需要你看" (键加 `:need`, 不 @ 调度方), 卡点带 `hub: {level, stances, options}`: 双方各自最后一条 `answer` / `result` 的摘要与 2 到 3 个推荐选项 (按 X 的结论拍板, 拆开, 改派, 交回上级等)。插件在 `hub.escalate` 上可改收件人, 正文, 立场与选项。
+- 升级链 (影子期之后): 第一级给总调度 (取法同无人干活: 这个群的调度令牌, 失效的按 `staleOf` 换人或不 @)。命中带线程的 (乒乓, 等待环, 超轮, 超最晚回复, 有线程的租约过期), 第一级在那条协作线程里以系统身份发一条 L3 `escalate` 消息 (#2516, 主人 2027-01-01 定: `server/src/ctx/thread.ts` `hubThreadEscalate`, 原因按种类映射 pingpong / wait_cycle / rounds / timeout / lease, 收件人取第一个总调度, 正文即 `hub.escalate` 的结果; 经切点 `thread.deliver` 落成议题里 @ 总调度的一条, 线程转 "已升级", 账本记一条非影子 escalate), 不再折成群里的对账消息; 送达簿 `sent[].thread` 标出。线程不在, 已结束或发失败的退回卡点; 没线程的命中 (hop 超限, 租约过期无线程) 照旧经 `ctx.idle.alert` 发卡点。去重键与第二级计时不变; 第一级送出后过了 `escalateAfter` 命中还在, 第二级 "需要你看" (键加 `:need`, 不 @ 调度方), 卡点带 `hub: {level, stances, options}`: 双方各自最后一条 `answer` / `result` 的摘要与 2 到 3 个推荐选项 (按 X 的结论拍板, 拆开, 改派, 交回上级等)。插件在 `hub.escalate` 上可改收件人, 正文, 立场与选项。
 - 快照从哪来 (#2421 补, `server/src/ctx/hub-snap.ts` `hubSnap`, 每轮现取, 只读不写库; 出错只记日志, 退回空快照, 不挡这一轮; 插件照旧可在 `hub.detect` 上改):
   - `threads`: L3 线程表 (`ctx_thread` / `ctx_thread_msg`) 最近 `HUB_SNAP_THREADS` (500) 条里没结的 (不是 accepted / rejected / closed), 挂在颁发人令牌能进的群的进行中议题上; 每条读前 `HUB_SNAP_MSGS` (200) 条消息。`question` / `answer` / `progress` / `result` 带正文, `request` 的最晚回复时间取交接包 `reply_by` (L3 的 `question` 没有 reply_by, 超 reply_by 只会出在请求上)。不挂议题的 `ctx ask` 别名线程 (topic 0) 没有群可升级, 不进。
   - `ledgers`: 同一批进行中议题, sig 与切点 `topic.progress.mark` 判真进展同一口径 (`state`, `acceptance[].passes`, `delivery[]`); 只有设了租约 (`owner.lease > 0`) 的负责人才带 `owner`, 租约 0 是没设, 不判过期。

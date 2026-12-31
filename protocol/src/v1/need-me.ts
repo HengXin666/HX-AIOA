@@ -1,6 +1,7 @@
 import { API_V1 } from "./constants";
 import type { Parsed } from "./event";
 import type { OverviewItem } from "./frames";
+import { laneOf } from "./lane";
 import type { TaskSnapshot } from "./task";
 import type { TopicGate } from "./topic-tree";
 
@@ -72,10 +73,11 @@ export function needMeCollectCore(x: { items: readonly NeedMeItem[]; triage: Nee
 export const needMeOfTask = (t: TaskSnapshot): NeedMeItem | null =>
   t.state === "waiting" ? { id: `${NEED_ME_ID_PREFIX.task}${t.id}`, kind: "task", title: t.prompt?.question?.trim() || t.title, at: t.updated, ...(t.channel ? { channel: t.channel } : {}) } : null;
 
-/** 总览需要我层的一条事件算一件; 任务事件跳过。 */
-export function needMeOfEvent(it: OverviewItem): NeedMeItem | null {
+/** 总览需要我层的一条事件算一件; 任务事件跳过, 推送源的 (数据道, 如验证码) 走铃铛数据道不算, 群里已读到的不算 (read 是本人在该群的已读位置, 与两端口径同)。 */
+export function needMeOfEvent(it: OverviewItem, read = 0): NeedMeItem | null {
   const ev = it.ev;
-  if (ev.kind === "task") return null;
+  if (ev.kind === "task" || laneOf({ kind: ev.kind, by: ev.by }) === "data") return null;
+  if (ev.seq > 0 && ev.seq <= read) return null;
   const d = ev.data as { title?: unknown; text?: unknown } | undefined;
   const title = typeof d?.title === "string" && d.title ? d.title : typeof d?.text === "string" ? d.text.slice(0, 80) : ev.kind;
   return { id: `${NEED_ME_ID_PREFIX.event}${ev.id}`, kind: "event", title, at: ev.ts, ...(ev.channel ? { channel: ev.channel } : {}) };

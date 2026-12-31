@@ -12,7 +12,8 @@ import { leaseShadow } from "../topic/track";
 import { swapLate } from "./auto-swap";
 import { replaceSweep } from "./replace";
 import { failRows } from "./dispatch-fail";
-import { escalateCore, itemOf, levelOf, shadowCore } from "./escalate";
+import { escalateCore, HUB_WHY, itemOf, levelOf, shadowCore } from "./escalate";
+import { hubThreadEscalate } from "./thread";
 import { hubDetect } from "./hub-detect";
 import { hopTake } from "./hub-hop";
 import { hubSnap } from "./hub-snap";
@@ -163,7 +164,17 @@ export const alertCore =
     return { sent: true, seq: ev?.seq ?? 0 };
   };
 
-export type IdleOpt = { by?: string; force?: boolean };
+/** 线程里发第一级 escalate: 回消息 seq, 发不了回 null。 */
+export type HubThreadSend = (core: Core, item: CtxIdleItem & { thread: string }, now: number) => Promise<number | null>;
+export type IdleOpt = { by?: string; force?: boolean; thread?: HubThreadSend };
+
+/** 默认: 以系统身份在线程里发, 收件人取第一个总调度 (escalate 只有一个收件人), 正文同卡点。 */
+export const hubThreadSend: HubThreadSend = (core, i, now) => hubThreadEscalate(core, i.thread, { why: HUB_WHY[i.kind as keyof typeof HUB_WHY], to: i.to[0]!, text: i.text }, now);
+
+async function threadSend(core: Core, i: CtxIdleItem, now: number, send: HubThreadSend): Promise<number | null> {
+  if (i.hub?.level !== 1 || !i.thread || !i.to.length || !(i.kind in HUB_WHY)) return null;
+  return send(core, { ...i, thread: i.thread }, now).catch((e: unknown) => (console.warn(`Hub 升级没在线程 ${i.thread} 里发出, 退回卡点:`, e), null));
+}
 
 /** 影子事件 (#2423): 负责人租约本该到期交回的议题 (切点 topic.owner.lease, apply 恒假不改卡), 每个进行中议题距上次真进展多久; 跟着送达簿一起存, 不另写库。 */
 function shadowOf(core: Core, uid: string, now: number): CtxIdleShadow {
@@ -206,10 +217,21 @@ export async function idleRound(core: Core, storage: DurableObjectStorage, now =
       ...(scan.noTo ?? []).map((i) => ({ key: i.key, room: i.room, ...(i.topic ? { topic: i.topic } : {}), why: "no_dispatcher" as const })),
     ],
   };
-  const byRoom = new Map<string, CtxIdleItem[]>();
-  for (const i of due) byRoom.set(i.room, [...(byRoom.get(i.room) ?? []), i]);
   const ok = new Set<string>();
   const nameOf = (m: string) => core.ctx.store.grant(m.slice(m.indexOf(":") + 1))?.name ?? m;
+  // Hub 第一级有线程的在线程里发 escalate (#2421 ②), 线程不在, 已结束或发失败的退回卡点; 没线程的 (hop 超限, 租约过期) 照旧走卡点
+  const viaCard: CtxIdleItem[] = [];
+  for (const i of due) {
+    const seq = await threadSend(core, i, now, opt.thread ?? hubThreadSend);
+    if (seq === null) {
+      viaCard.push(i);
+      continue;
+    }
+    round.sent.push({ room: i.room, seq, to: i.to.map(nameOf), keys: [i.key], thread: i.thread } satisfies CtxIdleSent);
+    ok.add(i.key);
+  }
+  const byRoom = new Map<string, CtxIdleItem[]>();
+  for (const i of viaCard) byRoom.set(i.room, [...(byRoom.get(i.room) ?? []), i]);
   const shadow = (() => {
     try {
       return shadowOf(core, uid, now);

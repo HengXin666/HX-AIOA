@@ -1,4 +1,4 @@
-import { BOARD_ALL_Q, BOARD_GROUP, BOARD_MINE_Q, BOARD_ROW_PREFIX, MAX_BOARD_BATCH, MAX_TODO_NOTE, TODO_PLUGIN, boardItemOf, boardTodoId, boardTopLevel, parseBoardInput, taskEvidencePass, taskRowOfPr, taskVerifyNote, type BoardList, type BoardWrite, type CtxGrant, type TaskDoneEvidence, type TaskVerifyIn, type TodoInput, type TodoState } from "@hx-aioa/protocol";
+import { BOARD_ALL_Q, BOARD_GROUP, BOARD_MINE_Q, BOARD_ROW_PREFIX, MAX_BOARD_BATCH, MAX_TODO_NOTE, TODO_PLUGIN, boardItemOf, ctxSourceId, boardTodoId, boardTopLevel, parseBoardInput, taskEvidencePass, taskRowOfPr, taskVerifyNote, type BoardList, type BoardWrite, type CtxGrant, type TaskDoneEvidence, type TaskVerifyIn, type TodoInput, type TodoState } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, json, readJson } from "../http";
@@ -10,6 +10,7 @@ import { aop } from "../aop/run";
 import { bad } from "./read";
 import { boardLinks } from "./board-parent";
 import type { CtxReq } from "./route";
+import { boardWritten } from "../converge/write";
 
 const ERR_TODO_OFF = "颁发人没有启用点子待办插件, 看板用不了";
 
@@ -93,6 +94,7 @@ export async function boardWrite(c: CtxReq): Promise<Response> {
   if (w.rev) syncTodos(c.core, BOARD_GROUP, w.rev, c.grant.uid);
   const byId = new Map(rows.map((t) => [t.id, t]));
   for (const t of w.todos) byId.set(t.id, t);
+  boardWritten(c.core, ctxSourceId(c.grant.id), rows, w.todos); // 转写成议题子项 (#2426)
   return json({ items: w.todos.flatMap((t) => boardItemOf(t, c.grant.id, byId) ?? []) } satisfies BoardList);
 }
 
@@ -113,6 +115,7 @@ export async function boardDone(core: Core, x: TaskVerifyIn): Promise<{ done: st
   const w = todos.upsert(BOARD_GROUP, inputs, x.now, x.uid, rows);
   if (typeof w === "string") return (console.warn("验收落定没写进看板:", w), { done: [] });
   if (w.rev) syncTodos(core, BOARD_GROUP, w.rev, x.uid);
+  boardWritten(core, BOARD_DONE_WRITER.id, rows, w.todos);
   return { done: w.todos.map((t) => t.title) };
 }
 

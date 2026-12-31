@@ -10,6 +10,7 @@ import { groupOf } from "../store";
 import { syncTodos } from "./api-todos";
 import type { TodoSvc } from "./todo-svc";
 import { followTopic } from "./todo-topic";
+import { reviewToGate } from "../converge/write";
 
 // 评审件 (#2025): 登记, 完整性门禁, 流转各过一个具名切点 (协议 aop-points-review.ts), 这里是它们的 core: 与接线;
 // 数据是待办行上的 review 字段 (TodoStore.setReview), 队列与详情由待办插件界面出 (协议 todo-review-view.ts)
@@ -82,7 +83,9 @@ async function register(svc: TodoSvc, core: Core, q: ReviewQuote, m: Out<"review
   if (svc.todos.get(q.room, id, owner)) return null;
   const made = svc.todos.upsert(q.room, [{ id, title: titleOf(q.text), src: q.seq, ...(m.owner ? { who: m.owner } : {}), ...(topic ? { topic } : {}) }], q.at, owner);
   if (typeof made === "string") return (console.warn("评审件没登记上:", made), null);
-  return save(svc, core, owner, q.room, id, reviewNew(q, m.lv ?? 2, by, m.owner), q.at);
+  const item = save(svc, core, owner, q.room, id, reviewNew(q, m.lv ?? 2, by, m.owner), q.at);
+  reviewToGate(core, item, by, false, q.at); // 挂了议题的评审件记成议题关卡 (#2426)
+  return item;
 }
 
 function save(svc: TodoSvc, core: Core, acct: string, grp: string, id: string, rv: TodoReview, now: number): TodoItem {
@@ -117,6 +120,7 @@ export async function move(svc: TodoSvc, core: Core, acct: string, grp: string, 
   const next: TodoReview = call === "resubmit" ? { ...out.review, prev: { ver: cur.ver, art: cur.art, ...(cur.link ? { link: cur.link } : {}) } } : out.review;
   const item = save(svc, core, acct, grp, t.id, next, now);
   await notice(svc, acct, grp, item);
+  reviewToGate(core, item, by, main, now); // 议题关卡跟着走 (#2426 topic.gate.set)
   // 点头 (#2149): 同议题的待办与看板行跟着动 (切点 todo.topic.follow)
   if (call === "approve" && item.topic) {
     const tp = core.chats.topics.get(item.topic);
