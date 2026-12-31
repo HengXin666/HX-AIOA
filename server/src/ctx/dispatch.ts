@@ -31,6 +31,7 @@ import { issueAs } from "./grants-api";
 import { noteRenew } from "./renew-audit";
 import { bad, guardedReader, roomDenied } from "./read";
 import type { CtxReq } from "./route";
+import { askAnswered, askOpened } from "./thread";
 
 // 调度网关 Agent (#861): 外接令牌经颁发人的网关给云 Agent 发活, 相当于给颁发人加一个队友; 权限由颁发人勾 dispatch 控制
 const PERM = "dispatch";
@@ -316,6 +317,7 @@ export async function dispatch(c: CtxReq): Promise<Response> {
   const r = await dedupeSend<CtxDispatched>(key, () => aop.run(c.core, "ctx.dispatch.send", { grant: c.grant, req }, sendCore(c.core)));
   // 回复到时只推给发起的令牌 (#1169, 切点 ctx.stream.ask)
   c.core.ctx?.stream.asked(r.messageId, c.grant.id);
+  if (!r.dup) askOpened(c.core, c.grant, r, req.text); // ask 是会诊线程的别名 (#2425)
   return json(r);
 }
 
@@ -331,6 +333,7 @@ export async function dispatchReply(c: CtxReq): Promise<Response> {
     since = Date.now();
     r = await get();
   }
+  if (!r.pending) askAnswered(c.core, messageId, r.text);
   return json(deadline > since ? { ...r, waited: true } : r);
 }
 

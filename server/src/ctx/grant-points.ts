@@ -19,9 +19,14 @@ import type { ReplacePoints } from "./replace";
 import type { EvPoints } from "../store-ev";
 import type { NoticePoints } from "../notice/emit";
 import type { DispatchPoints } from "./dispatch-points";
+import type { LocalPoints } from "./local-points";
+import type { HandoffPoints } from "./handoff-quant";
+import { handoffTick } from "./handoff-quant";
 import type { IdlePoints } from "./idle-watch";
+import type { HubPoints } from "./hub-detect";
 import type { TodoPoints } from "../plugins/todo-points";
 import type { TopicPoints } from "../topic/points";
+import type { ThreadPoints } from "./thread-points";
 import type { GithubPoints } from "../github/vcs-points";
 import type { VcsReadPoints } from "../vcs/pr-read";
 import type { VcsWritePoints } from "../vcs/points";
@@ -36,7 +41,7 @@ import { pushBots } from "./mention";
 // 服务端切点的入参与结果类型 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面; 契约 (subject / reach / 每字段种类) 在协议 AOP_POINTS, 链由切点运行时 aop.run 组 (server/src/aop/run.ts, #578 P1 #1168)
 export type GrantCause = "revoke" | "end" | "prune" | "workspace" | "topic" | "handover"; // handover (#1899): 换令牌时吊销旧的, 授权留给 agent.grant.handover 搬到新令牌
 export type PermAction = "room.see" | "ctx.see" | "agent.perms";
-export type GrantPoints = AvatarPoints & ReplacePoints & TurnPoints & EvPoints & NoticePoints & DispatchPoints & IdlePoints & TodoPoints & TopicPoints & VpsReachPoints & GithubPoints & ContextPoints & VcsReadPoints & VcsWritePoints & CodeReviewPoints & MailPoints & {
+export type GrantPoints = AvatarPoints & ReplacePoints & TurnPoints & EvPoints & NoticePoints & DispatchPoints & LocalPoints & HandoffPoints & IdlePoints & HubPoints & TodoPoints & TopicPoints & ThreadPoints & VpsReachPoints & GithubPoints & ContextPoints & VcsReadPoints & VcsWritePoints & CodeReviewPoints & MailPoints & {
   // workspace: 颁发请求要不要同时接入工作区; 结果的 workspace 是挂上的 hxoa 连接令牌 id
   // 颁发前收窄权限 (#635): 只在自己对话里接活的产品 (Hark) 只留读与发 (发只用来归档每轮回复), 不收群消息, 谁能 @ 只有我; 插件可放宽或再收紧
   // 按产品选 Agent 适配器 (#1167): 产品间不同的行为 (会话走法, 权限收紧, 指南, messageId 前缀...) 都在适配器里, 调用方不按产品写分支
@@ -350,8 +355,7 @@ export const grantLogins = (core: Core, grant: CtxGrant, token: string) => aop.r
 export const grantOpen = (core: Core, x: In<typeof OPEN>) => aop.run(core, OPEN, x, async (y) => ({ opened: core.ctx.store.open(y.grant, y.now) }));
 
 /** 接入说明页 (#657): core: 200 出 Markdown 正文, 无效 404; Accept 带 text/html 时同一份正文用纯文本, 不渲染 HTML。 */
-export const setupPage = (core: Core, x: In<typeof PAGE>) =>
-  aop.run(core, PAGE, x, async (y) => ({ status: y.text ? 200 : 404, type: y.accept?.includes("text/html") ? PLAIN : MARKDOWN, body: y.text ? `# ${y.title ?? ""}\n\n${y.text}\n` : PAGE_GONE }));
+export const setupPage = (core: Core, x: In<typeof PAGE>) => aop.run(core, PAGE, x, async (y) => ({ status: y.text ? 200 : 404, type: y.accept?.includes("text/html") ? PLAIN : MARKDOWN, body: y.text ? `# ${y.title ?? ""}\n\n${y.text}\n` : PAGE_GONE }));
 
 type Defaulted<P extends GrantPoint, K extends keyof In<P>> = Omit<In<P>, K> & Partial<Pick<In<P>, K>>;
 
@@ -431,7 +435,7 @@ export const mergeTurn = (core: Core, x: In<typeof MERGE>) => aop.run(core, MERG
 export const deliverTrigger = (core: Core, x: In<typeof TRIGGER_DELIVER>) => aop.run(core, TRIGGER_DELIVER, x, async () => ({ handled: false }));
 
 /** 桥接回发 (#672): core 见 CtxService.reply, 以它的身份发回原群并引用那条 @。 */
-export const replyMention = (core: Core, x: In<typeof REPLY>) => aop.run(core, REPLY, x, (y) => core.ctx.reply(y));
+export const replyMention = (core: Core, x: In<typeof REPLY>) => (handoffTick(core, x.grant.id, x.channel, x.seq), aop.run(core, REPLY, x, (y) => core.ctx.reply(y))); // 回合每步进展记进交接观测的静默 (#2420, 只在内存)
 
 /** 桥接工作状态 (#681): core 是协议 ctxBridgeWork (没超时的转发是工作中, 刚落定的失败或超时带原因), 插件可换状态或说法。 */
 export const workMention = (core: Core, x: In<typeof BUSY>) => aop.run(core, BUSY, x, async (y) => ctxBridgeWork(y.rows, y.now, y.facts) ?? {});

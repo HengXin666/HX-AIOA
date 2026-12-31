@@ -139,6 +139,8 @@ test("want 头与 skill 上报: 只在变化时写; 插件大号缺失提醒一�
   assert.equal(await majorRemind(a.core, Date.UTC(2026, 11, 29)), 1);
   assert.equal(await majorRemind(a.core, Date.UTC(2026, 11, 30)), 0);
   assert.equal(a.me().warned?.length, 2);
+  // next 按真实时钟判兼容期, 这里把截止挪到远期, 免得过了 2026-12-31 这条断言跟着日历变红
+  a.plugins.save(a.plugins.get(PLUGIN)!, "点子待办", "p", { skill: "2.0", changes: [{ version: "2.0", changes: "x", missing: "y", until: "2099-12-31" }] });
   assert.equal((await call(a.core, a.who, "GET", "/api/v1/chat-agent/next")).status, 200);
   a.plugins.save(a.plugins.get(PLUGIN)!, "点子待办", "p", { skill: "2.0", changes: [{ version: "2.0", changes: "x", missing: "y", until: "2026-01-01" }] });
   const late = await call(a.core, a.who, "GET", "/api/v1/chat-agent/next");

@@ -32,6 +32,8 @@
 
 开工就让群里看到你在处理: `hxaioa ctx working --room <群>`, 显示一段时间后自动消失, 处理久了每分钟再跑一次续上; 回帖后 `hxaioa ctx working --room <群> --off` 清除。用 `--exec` 时命令行自动做这件事。
 
+本地 Agent 报状态 (0.9.93 起): 开工报在做哪一步 `hxaioa ctx status --phase "写测试" --task "#123" --progress 3/5`, 做完 `--idle`; 卡住就如实报 `--blocked auth|quota|need_human|dep --detail "一句话" [--until 18:00]`, 解开后 `--unblock`。阻塞的不会再被派活, 不报就和在干活一样分不出来。第一次接入报一次能力 `--product <产品> --models 模型 [--run-tests] [--write-repo]`。`ctx listen` 交出的 `ctl=<id> op=cancel|resume` 指令照做: cancel 停下当前这件收尾, resume 回到给的会话与检查点接着干, 做完 `hxaioa ctx status --ack <id>`, 做不了就报 `--blocked`。默认不许部署, 不许改 `tests/` 与 `.github/`。
+
 ## 回帖
 
 - 一律引用触发消息: `hxaioa ctx send <群> "<结论>" --reply <触发 seq>`。只发结论与下一步, 不发过程。
@@ -46,7 +48,7 @@
 - 在议题里被 @ 时, 触发包给的是议题卡与议题里最近的消息, 不是群流。按议题卡干活, 卡上没写的才去 `hxaioa ctx topic <id>` (最近 30 条, `--before <seq>` 往前翻) 或群流里找; 别的议题和闲聊不要带进来。
 - 回帖照常 `hxaioa ctx send <群> "<结论>" --reply <seq>`, 会进触发所在的议题; 要发进别的议题加 `--topic <id>`。
 - 交回结果时更新卡上的 "现在", 卡才一直是最新的: `hxaioa ctx topic <id> --set-now "<现在到哪一步, 下一步是什么>"`, 一两句。经过有新的转折时 `--set-story -` 从标准输入重写简要来龙去脉 (几行, 不贴过程); 开了 PR 或 issue 用 `--link <链接>` 挂上。 卡上的分类不对或还没有时 `--set-tag <分类>` 顺手改上 (`--set-tag -` 去掉)。
-- 议题卡的结构化字段 (#2423, 0.9.94 起): 系统 (对账, 自动换人, 全局进展, 需要我) 只读这些, 不再从 "现在" 里猜, "现在" 里写 "【待评审】" 不算在等主人。`hxaioa ctx topic <id> --state doing|wait_owner|wait_external|verify|closed` 改进行状态 (在做 / 等主人 / 等外部 / 待验收 / 已结): 交给主人评审或要主人本人动手时写 `wait_owner` / `wait_external`, 主人点头后改回 `doing`, 干完等验收写 `verify`; `closed` 你写不了 (要全部验收通过且由评审, CI 或主人写, 否则报 "验收 1/3 通过"), 照报错告诉主人。`--owner <id> [--name 名字] [--lease 分钟] [--parent <交回给谁>]` 指派负责人, 负责人干活时 `--heartbeat` 续租。`--accept "<一条验收>"` 追加一条验收 (结果是未验, 通过与否只由验收路径写, 你只附证据); `--deliver pr|commit|deploy|test <url 或编号> [--note 状态]` 追加交付物 (开了 PR, 合入 `--note merged`, 部署, 实测都挂上; 实测没过 `--note failed`); `--source <群>:<seq>` 挂上要求这件事的原话 (服务端补节选)。只有状态, 验收结果, 交付变了才算真进展, 发 "处理中" 或改 "现在" 不算。
+- 议题卡的结构化字段 (#2423, 0.9.95 起): 系统 (对账, 自动换人, 全局进展, 需要我) 只读这些, 不再从 "现在" 里猜, "现在" 里写 "【待评审】" 不算在等主人。`hxaioa ctx topic <id> --state doing|wait_owner|wait_external|verify|closed` 改进行状态 (在做 / 等主人 / 等外部 / 待验收 / 已结): 交给主人评审或要主人本人动手时写 `wait_owner` / `wait_external`, 主人点头后改回 `doing`, 干完等验收写 `verify`; `closed` 你写不了 (要全部验收通过且由评审, CI 或主人写, 否则报 "验收 1/3 通过"), 照报错告诉主人。`--owner <id> [--name 名字] [--lease 分钟] [--parent <交回给谁>]` 指派负责人, 负责人干活时 `--heartbeat` 续租。`--accept "<一条验收>"` 追加一条验收 (结果是未验, 通过与否只由验收路径写, 你只附证据); `--deliver pr|commit|deploy|test <url 或编号> [--note 状态]` 追加交付物 (开了 PR, 合入 `--note merged`, 部署, 实测都挂上; 实测没过 `--note failed`); `--source <群>:<seq>` 挂上要求这件事的原话 (服务端补节选)。只有状态, 验收结果, 交付变了才算真进展, 发 "处理中" 或改 "现在" 不算。
 - 每次改卡都留痕, 人可以回退。`--edits` 看记录; 自己改错了用 `--revert <记录 id>` 改回, 不要覆盖别人的改动。
 - 主人认可事已办完时才 `--close "<结论>"` 结议题, 结论卡会发回群流; 拿不准就只更新 "现在", 让人来结。
 - 经网关桥接转来的消息不带议题卡: 在议题里时末尾只有一行 `(这句话在议题 #N「标题」里)`, 卡用 `hxaioa ctx topic N` 自己读, 回帖加 `--topic N`。

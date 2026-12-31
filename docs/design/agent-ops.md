@@ -51,6 +51,7 @@ P1 落地的形状 (`protocol/src/v1/ops-def.ts`, 先不带 `input` / `output` /
 | `msg` 发言 | 发, 改, 撤, 置顶, 投票, 表情, 处理中 | send, edit, pin, unpin, pins, vote, react, reactions, working |
 | `topic` 议题 | 开, 读, 改卡, 结, 回退 | topics, topic |
 | `gateway` 云 Agent 网关 | 列 Agent 与额度, 接入, 派活, 收回, 换人, 监控, 改名分组 | agents, agent, register, dispatch, release, swap, bridges, ask, reply |
+| `thread` 协作线程 | Agent 之间挂在议题下的交接: 开线程, 类型化消息, 升级, 信箱 (#2425) | ask, reply 改作会诊的别名 |
 | `workspace` 工作区 | 工作区内的文件, 命令, 交接包 (后续补全) | handoff, 新增 |
 | `grant` 授权 | 颁令牌, 改权限, 吊销 (能授的权限 = 登记表里所有 perm) | login, me, done, register, 新增 |
 | `admin` 工作区 / 群 / 域管理 | 建, 改名, 换图标, 移动, 删除工作区, 项目, 域, 群, 管成员与邀请 (都是敏感) | 新增 (今天只有 Web) |
