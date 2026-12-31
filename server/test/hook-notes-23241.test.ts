@@ -76,6 +76,15 @@ function fakePstore() {
   return { st, aspect, live: () => [...(ns.get("cloud-agent.turns")?.values() ?? [])] };
 }
 
+// 桥接转发是 onSaved 里 void 出去的, 网关收下才回填 mid; 等它回填, 不靠固定睡眠 (负载下 30ms 不够)
+async function sentMid(ctx: CtxService, ms = 5000): Promise<string> {
+  for (const end = Date.now() + ms; ; await new Promise((res) => setTimeout(res, 5))) {
+    const mid = ctx.store.openTurns().find((r) => r.mid)?.mid;
+    if (mid) return (await new Promise((res) => setTimeout(res, 0)), mid);
+    if (Date.now() > end) throw new Error(`${ms}ms 内桥接转发没回填 mid`);
+  }
+}
+
 const WRITE = /^\s*(?:insert(?:\s+or\s+\w+)?\s+into|replace\s+into|update|delete\s+from)\s+/i;
 async function setup(plugin: boolean, vps?: ReturnType<typeof fakePstore>) {
   webhook.resetDeliveries?.(); runs.resetBridgeRuns();
@@ -111,7 +120,7 @@ async function setup(plugin: boolean, vps?: ReturnType<typeof fakePstore>) {
     const input = messageInput({ text }) as EventInput;
     Object.assign(input, { channel: G1, mentions: [ctxMention(r.grant.id)], hop: 1 });
     await t.core.pipeline.fromInput(input, { source: { id: ctxMention(pm.grant.id), name: "PM", type: "ctx" } } as never, ROUTE_ROOM as never);
-    await new Promise((res) => setTimeout(res, 30));
+    return sentMid(ctx);
   };
   const hook = async (body: Record<string, unknown>, delivery: string) => {
     const rawb = JSON.stringify({ id: `evt_${delivery}`, createdAt: 1, botId: "a1", accountId: "acc", projectId: "p1", ...body });
@@ -128,8 +137,7 @@ async function setup(plugin: boolean, vps?: ReturnType<typeof fakePstore>) {
 // #23241: 回合落定的该不该回执 (ctx_rcpt_due) 与回执送达因果 (ctx_cause) 是非消息状态, 叠层可用时只存叠层 + VPS, 不写 CF; VPS 不通照改前写库
 const rows = (log: string[], t: string) => log.filter((l) => l.includes(`INTO ${t} `)).length;
 async function oneTurn(s: Awaited<ReturnType<typeof setup>>) {
-  await s.sayPm("@Hark 跑一遍单测");
-  const mid = s.ctx.store.openTurns().at(-1)!.mid;
+  const mid = await s.sayPm("@Hark 跑一遍单测");
   const b = s.ctx.store.bridgeByMid(s.id, mid)!;
   s.log.length = 0;
   s.setOn(true);
