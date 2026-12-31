@@ -14,6 +14,8 @@ import { PersonAvatar } from "../../people/PersonAvatar";
 import { useMentionNames } from "../Mentions";
 import { MessageText } from "../MessageText";
 import { SenderAvatar } from "../SenderCard";
+import { parseMsgCard } from "@hx-aioa/protocol";
+import { RunBlockView } from "../RunBlock";
 import type { ConvEntry } from "./model";
 
 // #2340 二版 卡里的对话: 按时间一条一个气泡, 说话人自己的头像 + 名字 + 时间; 人靠右 (锚之后的写 补充); Agent 转派给 Agent 的 @ 写成胶囊。
@@ -39,6 +41,9 @@ export function bubbleMenu(m: Message, act: MessageActions) {
 /** 纯画法 (convo.check.tsx 直接渲染它): avatar 与 names 由外面给; onMenu 给了才接右键 (data-own-row: 外层锚那一行的左滑不接这里)。 */
 export function BubbleView({ e, avatar, names, onMenu }: { e: ConvEntry; avatar: ReactNode; names?: string[] | undefined; onMenu?: ((ev: MouseEvent) => void) | undefined }) {
   const file = e.m?.kind === "event" ? (e.m.data.file as FileRefOf | undefined) : undefined;
+  // Agent 的回合卡 (#687, 带 face): 气泡里画回合块 (切点 ui.chat.turn.run), 过程与状态在块里, 答案全文 (embed)
+  const parsed = !e.human && e.m?.kind === "event" && e.m.data.card ? parseMsgCard(e.m.data.card) : null;
+  const run = parsed && typeof parsed === "object" && parsed.face ? parsed : null;
   return (
     <li
       className={`flex min-w-0 items-start gap-2 ${e.human ? "flex-row-reverse" : ""}`}
@@ -68,7 +73,9 @@ export function BubbleView({ e, avatar, names, onMenu }: { e: ConvEntry; avatar:
               ))}
             </span>
           )}
-          {e.blocks.map((b, i) =>
+          {run ? (
+            <RunBlockView card={run} face={run.face!} embed {...(e.m?.channel ? { channel: e.m.channel } : {})} {...(e.seq !== undefined ? { seq: e.seq } : {})} />
+          ) : e.blocks.map((b, i) =>
             b.t === "md" ? (
               <div key={i} className="min-w-0 max-w-full" data-conv-say="">
                 <MessageText text={b.text} names={names} />
