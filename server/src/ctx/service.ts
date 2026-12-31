@@ -10,6 +10,7 @@ import { handoffRetire } from "./handoff-vps";
 import { mediaOf } from "../files/store";
 import { groupOf } from "../store";
 import { CTX_HOP_MAX, CTX_RATE_PER_MIN, SECOND_MS } from "./constants";
+import { hopNote } from "./hub-hop";
 import { botName, mentionAllowed } from "./mention";
 import { scopeText } from "./access";
 import { chainOf } from "./read";
@@ -21,7 +22,7 @@ import { workFacts, workRows } from "./bridge-mem";
 import { agentBook, say } from "../prompts/book";
 import { packetContext, turnTopic } from "../topic/service";
 import { CtxReader, packetPeers, turnPeerLines } from "./view";
-import { triggerFires } from "./trigger-fire";
+import { heard } from "./trigger-fire";
 import { TURN_KEY, attachedFiles, dropSelfMention, flowMark, ownSessions, postInTurn, titleOf, routeSupplements, supplementText } from "./supplement";
 export { attachedFiles, dropSelfMention, ownSessions } from "./supplement";
 import { answerHop, isReceipt, turnSettled } from "./receipt";
@@ -33,7 +34,6 @@ import { listenDeliver, listenTag } from "./listen";
 import { ctxStatus, pushMention } from "./mention-status";
 import { OpSending, opFail, opOf, type OpExtra } from "./op-state";
 import type { RotateSwitch } from "../cloud-agent/rotate";
-
 export type { WsHost } from "../bus/hub-bus";
 import type { WsHost } from "../bus/hub-bus";
 import { ReadLog } from "./read-log";
@@ -49,8 +49,8 @@ export function firesCore(rd: CtxReader, ev: Envelope): boolean {
   if (ev.deleted || !ctxHearsMention(g)) return false;
   if (!ctxTriggered(ev, g.id)) return false;
   const h = hopLimit(ev);
-  if (h.hop > h.max || !mentionAllowed(rd.core, g, ev)) return false;
-  return rd.sees(groupOf(ev) ?? undefined) && rd.shows(ev);
+  if (h.hop > h.max) return hopNote(rd.core, ev, ctxMention(g.id)); // 超限不触发, 记一条交对账判 over_rounds (#2421); 升级与议题提示在 trigger-fire.ts 交 ctx.hop.overflow (#2425)
+  return mentionAllowed(rd.core, g, ev) && rd.sees(groupOf(ev) ?? undefined) && rd.shows(ev);
 }
 
 /** 触发包: 触发消息 + 引用链 + 前文 30 条 (切点 agent.context.compose: 在议题里是议题卡与议题内的, #830), 显示名整包一致。 */
@@ -119,8 +119,8 @@ export class CtxService {
 
   /** 一把令牌听这条消息: 派活只认人说的 (机器人接力 hop > 0 的不算), 免得 Agent 之间互相派活; 否则触发了就送。 */
   private hear(rd: CtxReader, ev: Envelope, cmd: ReturnType<typeof parseDispatch>): void {
-    const hit = triggerFires(rd, ev);
-    if (cmd && !hopOf(ev) && ctxTriggered(ev, rd.grant.id) && rd.sees(groupOf(ev) ?? undefined)) void this.dispatchOr(rd, ev, cmd, hit);
+    const { hit, dispatch } = heard(rd, ev, !!cmd);
+    if (dispatch && cmd) void this.dispatchOr(rd, ev, cmd, hit);
     else if (hit) void this.route(rd, ev);
   }
 

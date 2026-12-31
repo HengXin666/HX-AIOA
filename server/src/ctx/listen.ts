@@ -14,6 +14,7 @@ import { triggerFires } from "./trigger-fire";
 import { CtxReader, outOf } from "./view";
 import { topicReach } from "./topic-scope";
 import { ctxRooms } from "./access";
+import { replayInbox } from "./local-ctl";
 
 // /ctx/listen = /ctx/stream 的 "触发" 预设 (#1195): 订阅条件 CTX_LISTEN_PRESET 过同一组切点 (ctx.stream.subscribe / ctx.stream.match),
 // 再过 agent.trigger.fire; 投递 (WS 串行链, 游标去重, 吊销) 是 StreamHub 同一个核心, 这里只剩预设与旧形状 (触发包, 204) 的适配
@@ -113,6 +114,8 @@ export function attachListen(core: Core, ws: WebSocket, sub: GrantSub, start: nu
       else if (!held) core.ctx.delivered(sub.grant, f.ev);
       mark((cur = f.ev.seq));
     }
+    // 本地 Agent 信箱里没回执的指令 (#2419): Agent 本人的长连每次连上都补投
+    if (!relay && !held) replayInbox(core, ws, sub.grant);
   });
 }
 

@@ -9,7 +9,7 @@ import { DISPATCH_SUB, receipt } from "./ctx-dispatch.mjs";
 import { BRIDGES_SUB } from "./ctx-bridges.mjs";
 import { IDLE_SUB, IDLE_USAGE, RECEIPTS_SUB } from "./ctx-receipts.mjs";
 import { SWAP_SUB } from "./ctx-swap.mjs";
-import { POOL_SUB } from "./ctx-pool.mjs";
+import { LOCAL_SUB, LOCAL_USAGE, POOL_SUB } from "./ctx-pool.mjs";
 import { LEGACY_SUB, LEGACY_USAGE } from "./ctx-legacy.mjs";
 import { handoffSub } from "./ctx-handoff.mjs";
 import { kbSub } from "./ctx-kb.mjs";
@@ -99,7 +99,7 @@ ${FILE_USAGE}\n${REACT_USAGE}
 ${VOTE_USAGE}\n${EDIT_USAGE}
 ${PIN_USAGE}\n${CONTEXT_USAGE}\n${SPACE_USAGE}
 ${BOARD_USAGE}\n${TODOS_USAGE}\n${CF_USAGE}
-${LEGACY_USAGE}\n${IDLE_USAGE}
+${LEGACY_USAGE}\n${IDLE_USAGE}\n${LOCAL_USAGE}
   hxaioa ctx topics <群> [--all]      本群议题: 进行中在前, 按最近动静从新到旧
   hxaioa ctx topic create <群> <标题> --tag <分类> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]
                                    开议题 (要 send 权限); --tag 主分类 (新增 / 改进 / 修复 / 调研, 或自定义最多 8 字), 每次都带; 给了 anchor / quote / seqs 就从群流收消息进议题
@@ -422,7 +422,7 @@ const SUB = {
   cf: (p, v, args) => cf(call, ready(p), v, args),
   // 取群里的图片与文件 (#1047)
   file: (p, v, args) => file(call, ready(p), v, args),
-  ...Object.fromEntries(Object.entries({ ...DISPATCH_SUB, ...BRIDGES_SUB, ...RECEIPTS_SUB, ...IDLE_SUB, ...SWAP_SUB, ...POOL_SUB, ...LEGACY_SUB, ...SPACE_SUB }).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
+  ...Object.fromEntries(Object.entries({ ...DISPATCH_SUB, ...BRIDGES_SUB, ...RECEIPTS_SUB, ...IDLE_SUB, ...SWAP_SUB, ...POOL_SUB, ...LOCAL_SUB, ...LEGACY_SUB, ...SPACE_SUB }).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
   mcp: (p) => mcp(ready(p)),
   await: (p, v, args) => awaitReply(ready(p), v, args),
   sub: (p, v, args) => subscribe(ready(p), v, args),

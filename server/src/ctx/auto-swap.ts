@@ -12,6 +12,7 @@ import type { Bridge } from "./store";
 import { homeTopic, topicReachStrict } from "./topic-scope";
 import { handoverGrant } from "./workspaces";
 import { reconnect } from "./reconnect";
+import { localSwapShadow } from "./local-swap";
 
 // 没开工自动换人 (#1853): 回合落定为没开工 / 开工后没动静, 或接入说明送达后过了报到时限没报到时, 按 ctx swap 同一套候选经切点 agent.dispatch.fail 选接手的,
 // 给它在同一群 / 议题开桥接, 收回原令牌, 它报到时把原派活那条转给它; 换没换成都写进原转发记录的原因与群里一行系统提示
@@ -202,6 +203,8 @@ export async function swapLate(core: Core, uid: string, now = Date.now(), hold: 
     if (hold(x.b.topic)) await note(core, d, swapNoneTail(SWAP_NONE.hold), false, now);
     else if (await autoSwap(core, d, now)) n++;
   }
+  // 本地令牌 (#2419): 影子期只记本该换, 不计入换成数
+  await localSwapShadow(core, uid, now).catch((e: unknown) => console.warn("本地 Agent 影子换人判定失败:", e));
   return n;
 }
 

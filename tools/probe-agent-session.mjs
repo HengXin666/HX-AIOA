@@ -83,7 +83,7 @@ export class Session {
     this.set({ state: ST.starting, err: undefined });
     const caps = clientCaps(inst);
     this.side = new ClientSide(this.info.cwd, { fs: caps.fs.readTextFile, terminal: caps.terminal });
-    const proc = new AcpProc({ cmd: inst.cmd, args: inst.args, env: inst.env, cwd: this.info.cwd, onRecord: (d, m) => this.record(d, m) });
+    const proc = new AcpProc({ cmd: inst.cmd, args: inst.args, env: { ...inst.env, ...this.core.orch?.()?.procEnv?.(this) }, cwd: this.info.cwd, onRecord: (d, m) => this.record(d, m) });
     this.proc = proc;
     proc.on("message", (m) => this.onAgent(m));
     proc.on("exit", ({ err }) => this.onExit(proc, err));

@@ -1,10 +1,10 @@
-import { LISTEN_TTL_MS, TYPING_TTL_MS, globMatch, type PresenceEntry, type PresenceFrame } from "@hx-aioa/protocol";
+import { LISTEN_TTL_MS, TYPING_TTL_MS, globMatch, type CtxWork, type PresenceEntry, type PresenceFrame } from "@hx-aioa/protocol";
 import type { ChatStore } from "./chat-store";
 import type { RoomStore } from "./rooms";
 import { type Sockets, attOf } from "./sockets";
 
-// 名单里的一项: 谁, 叫什么, 到什么时候 (ms)
-type Mark = { name: string; until: number };
+// 名单里的一项: 谁, 叫什么, 到什么时候 (ms); work 是本地 Agent 自报的状态 (#2419, 在干活或阻塞), 两端照它画
+type Mark = { name: string; until: number; work?: CtxWork };
 // 服务端替 Agent 算的工作状态 (#681 桥接 Agent, CtxService): 推帧时并进 typing, 同 id 以它为准
 export type WorkSource = { workRooms(): string[]; workEntries(channel: string): PresenceEntry[] };
 
@@ -35,12 +35,12 @@ export class Presence {
   }
 
   /** 有人在输入 (外接机器人 "处理中" 用更长的 ttl); 同一个人 TTL 内重复上报不再推。 */
-  typed(channel: string, id: string, name: string, now = Date.now(), ttl = TYPING_TTL_MS): void {
+  typed(channel: string, id: string, name: string, now = Date.now(), ttl = TYPING_TTL_MS, work?: CtxWork): void {
     if (this.chats.chat(channel)?.hideTyping) return;
     const map = this.slot(this.typing, channel);
     const old = map.get(id);
-    map.set(id, { name, until: now + ttl });
-    if (!old || old.until - now < ttl / 2) this.push(channel, now);
+    map.set(id, { name, until: now + ttl, ...(work ? { work } : {}) });
+    if (!old || old.until - now < ttl / 2 || old.work?.live !== work?.live || old.work?.turn !== work?.turn) this.push(channel, now);
   }
 
   /** 工作状态变了 (WorkSource 重算过): 推一帧。 */
@@ -75,7 +75,7 @@ export class Presence {
       const out: PresenceEntry[] = [];
       for (const [id, v] of m ?? []) {
         if (v.until <= now) m?.delete(id);
-        else out.push({ id, name: v.name, until: v.until });
+        else out.push({ id, name: v.name, until: v.until, ...(v.work ? { work: v.work } : {}) });
       }
       return out;
     };

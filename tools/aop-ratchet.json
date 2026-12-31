@@ -1024,6 +1024,22 @@
     "server/src/ctx/thread.ts": "thread.open.allow",
     "server/src/ctx/thread-api.ts": "thread.open.allow",
     "cli/src/ctx-thread.mjs": "写死: #2425 CLI 只拼请求与打印, 规则在服务端 thread.* 切点",
+    "protocol/src/v1/agent-local.ts": "agent.local.status",
+    "protocol/src/v1/aop-points-local.ts": "agent.local.status",
+    "server/src/ctx/local-points.ts": "agent.local.status",
+    "server/src/ctx/local-status.ts": "agent.local.status",
+    "server/src/ctx/local-pool.ts": "agent.local.pool",
+    "server/src/ctx/local-ctl.ts": "agent.local.ctl",
+    "server/src/ctx/local-swap.ts": "agent.local.swap",
+    "cli/src/ctx-local.mjs": "agent.local.ctl",
+    "protocol/src/v1/hub-detect.ts": "hub.detect",
+    "server/src/ctx/hub-detect.ts": "hub.detect",
+    "server/src/ctx/escalate.ts": "hub.escalate",
+    "server/src/ctx/hub-hop.ts": "hub.detect",
+    "protocol/src/v1/handoff-quant.ts": "handoff.quant.read",
+    "server/src/ctx/handoff-quant.ts": "handoff.observe",
+    "server/src/ctx/handoff-day.ts": "handoff.quant.read",
+    "server/src/ctx/handoff-store.ts": "handoff.observe",
     "protocol/src/v1/msg-card-run.ts": "agent.turn.steps",
     "protocol/src/v1/turn-verbs.ts": "ui.chat.turn.verb",
     "protocol/src/v1/turn-run.ts": "ui.message.card",
@@ -1132,6 +1148,12 @@
       "server/src/notice/emit.ts": {
         "to": 1,
         "理由": "#1743 切点 notice.emit 的 core: 只在 emitNotice 里交给 aop.run 当最里层, 别处一律经 emitNotice"
+      }
+    },
+    "CTX_HOP_MAX": {
+      "server/src/ctx/handoff-quant.ts": {
+        "to": 1,
+        "理由": "交接观测 (#2420) 只读不拦: 断链行按 core:firesCore 同一条深度线标 cut, 好让 14 天报告复核 CTX_HOP_MAX; 不改触发判定, 触发仍只经切点 agent.trigger.fire"
       }
     }
   }

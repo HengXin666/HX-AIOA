@@ -70,6 +70,7 @@ export const AGENT_OPS: readonly OpDef[] = [
 
   msg("send", "发消息: 引用, @, 去重键, 议题, 图片与文件 (--file, 先传到本群存储)", SEND, { cli: "hxaioa ctx send <群> <文字|-> [--reply seq] [--mention id] [--file 路径]", http: "POST /api/v1/ctx/send", web: true }, { since: "0.9.12", issue: I1033 }),
   msg("working", '在群里显示或清除 "处理中"', READ, { cli: "hxaioa ctx working --room <群> [--off]", http: "POST /api/v1/ctx/working" }),
+  msg("status", "本地 Agent 上报状态: 在做哪一步与进度, 阻塞原因 (没登录, 没额度, 要人, 等依赖) 与恢复时间, 能力, 额度; 回执收到的指令", READ, { cli: "hxaioa ctx status [--phase 阶段] [--blocked 原因] [--product 产品] [--quota-left n] [--ack id]", http: "POST /api/v1/ctx/status" }, { since: "0.9.93", issue: "#2419" }),
   msg("react", "贴或取消表情", SEND, { cli: "hxaioa ctx react <seq> [表情] [--off]", http: "PUT /api/v1/ctx/events/seq/{seq}/reactions", web: true }, { issue: "#999" }),
   msg("reactions", "看一条消息谁贴了什么表情", READ, { cli: "hxaioa ctx reactions <seq>", http: "GET /api/v1/ctx/events/seq/{seq}/reactions", web: true }, { issue: "#999" }),
   msg("vote", "发起投票, 投票改票撤回, 看结果", SEND, { cli: "hxaioa ctx vote create <群> <问题> <选项...> | cast <seq> <选项号> | show <seq>", http: "POST /api/v1/ctx/polls", web: true }, { issue: I1033 }),
@@ -96,6 +97,7 @@ export const AGENT_OPS: readonly OpDef[] = [
   gateway("idle", "无人干活对账送达簿: 最近几轮送了哪个群, 消息 seq, @ 了谁, 没送的原因", DISPATCH, { cli: "hxaioa ctx idle [--json]", http: "GET /api/v1/ctx/idle" }, { issue: "#1918", since: "0.9.66" }),
   gateway("idle-run", "当场跑一轮无人干活对账 (--force 跳过 3 小时去重), 回这一轮送达与跳过", DISPATCH, { cli: "hxaioa ctx idle --run [--force]", http: "POST /api/v1/ctx/idle" }, { issue: "#1918", since: "0.9.66" }),
   gateway("receipts", "回执监听观测: 每个桥接 Agent 谁在听, 回执数, 省下的等待, 在线订阅", READ, { cli: "hxaioa ctx receipts [--json]", http: "GET /api/v1/ctx/receipts/stats" }, { issue: "#1209", since: "0.9.33" }),
+  gateway("ctl", "给同一接入人的本地 Agent 发取消 / 续跑: 在线的 ctx listen 马上收到, 离线的上线补投, 回执前每次连上都补", DISPATCH, { cli: "hxaioa ctx ctl <令牌 id|名字> cancel|resume <会话> [--checkpoint seq]", http: "POST /api/v1/ctx/ctl" }, { since: "0.9.93", issue: "#2419" }),
   gateway("swap", "超时或异常时选接手人, --apply 收回原令牌", DISPATCH, { cli: "hxaioa ctx swap [--apply]", http: "GET /api/v1/ctx/bridges" }, { cost: { requests: 2 }, issue: I998 }),
   gateway("ask", "会诊的别名 (thread.open --mode consult, 下一版删): 问颁发人网关里的云 Agent, 不挂议题, 记成一条只问不落议题的线程; 探活或问额度, 不派活", DISPATCH, { cli: "hxaioa ctx ask <Agent> <文字|-> [--project 对话id | --new] [--wait 秒]", http: "POST /api/v1/ctx/dispatch" }, { mode: WAIT, cost: COST_PUSH, issue: I2425 }),
   gateway("reply", "会诊别名的取回复 (下一版删): 按 messageId 取回复, 回复同时记成那条线程的 answer", DISPATCH, { cli: "hxaioa ctx reply <messageId> [--wait 秒]", http: "GET /api/v1/ctx/dispatch/{messageId}" }, { mode: WAIT, cost: COST_PUSH, issue: I2425 }),

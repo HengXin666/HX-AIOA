@@ -77,6 +77,8 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa ctx watch [--mention-only] [--room 群,群] [--topic id] [--from 名字] [--kind 类型] [--cursor n] [--exec 命令]   全局消息流 (#1033): 一条连接收令牌可读的所有群, 一行一条 NDJSON;
                                    与上面单群 watch (群密钥) 和 ctx listen (只等一条 @ 就退出) 不同, 常驻不退出; 详见 hxaioa ctx
   hxaioa ctx working --room <群> [--off]   在群里显示 / 清除 "处理中" (--exec 期间自动)
+  hxaioa ctx status [--phase 阶段] [--blocked 原因] [--product 产品] [--ack id]   本地 Agent 上报在做什么, 卡在哪, 能力与额度 (#2419)
+  hxaioa ctx ctl <令牌 id|名字> cancel | resume <会话> [--checkpoint seq]   给本地 Agent 发取消 / 续跑, 离线上线补投 (#2419)
   hxaioa ctx send <群> <文字|-> [--reply seq] [--mention id,...] [--cause seq] [--cid 键] [--topic id] [--file 路径 ...]   不带子命令看完整用法
   hxaioa ctx dispatch <Agent> --room <群> [--topic id] [--name 名] [--readonly]   调度: 把网关 Agent 桥接接进群 / 议题 (默认带工作区, --readonly 明说只读), 之后在那里 @ 它派活 (不用 ask 派活)
   hxaioa ctx topics <群> [--all] | topic <id> [--set-now 文字] [--set-story -] [--set-tag 分类|-] [--link url] [--close 结论]   议题: 列, 读, 改卡

@@ -84,3 +84,9 @@ export const MOCK_BOTS: CtxChatBot[] = [
   { id: "ctx:ctx_xm01", name: "小明的助手", label: "助手", kind: "local", face: {}, issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true },
   { id: "ctx:ctx_xh01", name: "小红的 Codex", label: "Codex", kind: "local", face: { product: "codex" }, product: "codex", issuer: { id: "u_xh", name: "小红" }, canMention: false, joined: true },
 ];
+
+// &local (#2419, ?chatmock 用): 本地 Agent 经 /ctx/status 上报后在线状态里的两行 (协议 localWork / localLine 的形状), 一个在干活, 一个没登录阻塞
+export const LOCAL_TYPING = () => [
+  { id: "ctx:ctx_local_a", name: "本地 Claude Code", until: Date.now() + 120_000, work: { state: "working" as const, turn: "working" as const, live: "工作中 · 写测试 · #123 · 3/5" } },
+  { id: "ctx:ctx_local_b", name: "本地 Codex", until: Date.now() + 120_000, work: { state: "working" as const, turn: "blocked" as const, live: "阻塞 · 没登录 · token 过期" } },
+];
