@@ -30,6 +30,11 @@ export class ThreadStore {
     return rows(this.sql.exec("SELECT body FROM ctx_thread WHERE topic = ? ORDER BY rowid DESC LIMIT ?", topic, limit)).map((r) => JSON.parse(String(r.body)) as Thread);
   }
 
+  /** 最近开的若干条线程 (新的在前), Hub 检测取快照用 (#2421); 结没结由调用方按 state 滤。 */
+  recent(limit: number): Thread[] {
+    return rows(this.sql.exec("SELECT body FROM ctx_thread ORDER BY rowid DESC LIMIT ?", limit)).map((r) => JSON.parse(String(r.body)) as Thread);
+  }
+
   put(t: Thread): void {
     this.sql.exec("INSERT INTO ctx_thread (id, topic, body) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body", t.id, t.topic, JSON.stringify(t));
   }
