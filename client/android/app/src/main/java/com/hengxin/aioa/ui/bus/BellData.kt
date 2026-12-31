@@ -84,6 +84,8 @@ private fun openEvent(chat: ChatModel, d: BellData) {
 fun DataLane(chat: ChatModel, data: List<BellData>, overview: Boolean, open: (BusPage) -> Unit) {
     val alerts = dataGroups(data.filter { it.severity in TONE }).flatMap { it.items }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // 派活急停着 (#2491): 同总览顶部, 手机外壳的总览在这里
+        com.hengxin.aioa.ui.DispatchPausedNotice(chat.pause)
         Point(POINT_BOT_BOARD) { com.hengxin.aioa.ui.overview.BotBoard() }
         if (!overview && alerts.isEmpty()) { KitQuiet("本项目没有未处理的告警", Modifier.padding(16.dp), icon = "circle-check"); return@Column }
         if (alerts.isNotEmpty()) {

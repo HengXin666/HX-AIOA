@@ -52,7 +52,7 @@ fun CtxPage(chat: ChatModel, onBack: (() -> Unit)?) {
     val options = rememberScopeOptions(chat)
     val reload: () -> Unit = { tick++ }
     when (val top = nav.top) {
-        null -> CtxRoot(api, nav.tab, CtxGrants.mine, filters, options, err, onBack, { nav = nav.select(it) }, { nav = nav.push(it) }, reload) {
+        null -> CtxRoot(api, nav.tab, CtxGrants.mine, filters, options, err, onBack, { nav = nav.select(it) }, { nav = nav.push(it) }, reload, pause = { if (owner) com.hengxin.aioa.ui.DispatchPauseBlock(chat.pause) }) {
             inst?.let { i -> CtxInstanceBlock(api, i) { inst = it } }
         }
         is CtxView.Filter -> CtxFilterEditor(
@@ -74,6 +74,8 @@ private fun CtxRoot(
     select: (CtxTab) -> Unit,
     push: (CtxView) -> Unit,
     reload: () -> Unit,
+    // 全局急停开关 (#2491), 页顶一组, 只给主人
+    pause: @Composable () -> Unit,
     instance: @Composable () -> Unit,
 ) {
     val tokens = tab == CtxTab.TOKENS
@@ -81,6 +83,7 @@ private fun CtxRoot(
         if (!tokens) HxButton("新建", { push(CtxView.Filter(null)) }, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, icon = "plus")
     }) {
         err?.let { KitNotice(it, KitTone.Danger, title = "没有拉到") }
+        pause()
         KitTabs(CtxTab.entries.map { KitTab(it.id, it.title) }, tab.id, { id -> CtxTab.entries.firstOrNull { it.id == id }?.let(select) }) { id ->
             if (id == CtxTab.TOKENS.id) GrantList(api, grants, filters.orEmpty(), options, reload)
             else FilterList(filters, grants.orEmpty()) { push(CtxView.Filter(it)) }
