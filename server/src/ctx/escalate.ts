@@ -1,4 +1,4 @@
-import { HUB_LIMITS, HUB_LIMITS_REPORT, hubShadow, type CtxIdleItem, type HubHit, type HubLevel, type HubLimits, type HubOption, type HubShadowHit, type HubSnapshot, type HubStance } from "@hx-aioa/protocol";
+import { HUB_LIMITS, HUB_LIMITS_REPORT, hubShadow, type CtxIdleItem, type HubHit, type HubLevel, type HubLimits, type HubOption, type HubShadowHit, type HubSnapshot, type HubStance, type ThreadEscalateWhy } from "@hx-aioa/protocol";
 import { hubLine, type HubPoints } from "./hub-detect";
 
 // 升级链 (#2421): 第一级在线程里 escalate 给总调度 (对账的调度方), 总调度时限内没解决才进第二级 "需要你看", 附双方立场与推荐选项
@@ -57,12 +57,16 @@ export const escalateCore =
     return { to: level === 1 ? dispatchers : [], text, stances, options };
   };
 
+/** 命中种类对应线程 escalate 的原因; 第一级有线程的经它在线程里发 (#2421 ②)。 */
+export const HUB_WHY: Record<HubHit["kind"], ThreadEscalateWhy> = { pingpong: "pingpong", wait_cycle: "wait_cycle", over_rounds: "rounds", reply_late: "timeout", lease_expired: "lease" };
+
 /** 放行的命中折成对账卡点: 键沿用 <种类>:<议题或线程>, 第二级另起键, 与无人干活同一份去重。 */
 export const itemOf = (hit: HubHit, level: HubLevel, out: P<"hub.escalate">["out"]): CtxIdleItem => ({
   key: level === 2 ? `${hit.key}:need` : hit.key,
   kind: hit.kind,
   room: hit.room,
   ...(hit.topic ? { topic: hit.topic } : {}),
+  ...(hit.thread && level === 1 ? { thread: hit.thread } : {}),
   to: out.to,
   text: out.text,
   hub: { level, stances: out.stances, options: out.options },

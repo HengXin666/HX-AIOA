@@ -11,6 +11,7 @@ import { threadStore } from "./thread-store";
 // 协作线程 (#2425) 的业务: 开线程, 发类型化消息, 升级, 信箱, 读; 每步都落成议题里一条 @ 对方的消息, 送达复用 listen 与桥接
 const ASK_PREFIX = "ask:";
 const GW_PREFIX = "gw:";
+const HUB_FROM = "system:hub";
 const store = (core: Core) => threadStore(core.ctx.store.sql);
 const notFound = () => new ApiFail(404, CODE_NOT_FOUND, ERR_THREAD_NOT_FOUND);
 
@@ -109,6 +110,24 @@ export async function sayThread(core: Core, g: CtxGrant, id: string, msg: Thread
 }
 
 const issuerOf = (core: Core, t: Thread) => core.ctx.store.grant(t.from)?.uid ?? core.users.ownerId();
+
+/** Hub 检测第一级 (#2421 ②): 以系统身份在线程里发 escalate 给总调度, 落成议题里 @ 它的一条; 线程不在或已结束回 null, 调用方退回对账卡点。 */
+export async function hubThreadEscalate(core: Core, id: string, x: { why: ThreadEscalateWhy; to: string; text: string }, now = Date.now()): Promise<number | null> {
+  const s = store(core);
+  const t = s.get(id);
+  if (!t) return null;
+  const m: ThreadMsg = { kind: "escalate", ...x };
+  const step = threadStep(t, m, HUB_FROM, s.last(id)?.from, (n) => s.kindAt(id, n));
+  if (!step.ok) return null;
+  const e = { ...m, thread: id, seq: t.seq + 1, from: HUB_FROM, at: now } as ThreadEntry;
+  const next: Thread = { ...t, state: step.value.state, round: step.value.round, seq: e.seq, last: now };
+  s.put(next);
+  s.add(e, x.to.startsWith(CTX_MENTION_PREFIX) ? x.to.slice(CTX_MENTION_PREFIX.length) : x.to);
+  const room = roomOf(core, t);
+  const sent = await deliver(core, next, e, null, room, x.to);
+  s.escalate(`hub:${id}:${e.seq}`, { why: x.why, at: now, room, topic: t.topic, seq: sent.ev ?? 0, hop: t.hop, thread: id, to: x.to, shadow: false });
+  return sent.ev ?? 0;
+}
 
 async function escalateTo(core: Core, t: Thread, why: ThreadEscalateWhy): Promise<string> {
   const topic = core.chats.topics.get(t.topic);
