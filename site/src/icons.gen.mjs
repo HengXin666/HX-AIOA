@@ -39,7 +39,15 @@ export const PLUGIN_ICON = {
  "hengxin666.drive": "hard-drive",
  "hengxin666.mail": "mail",
  "hengxin666.codereview": "git-branch",
- "hengxin666.avatars": "image"
+ "hengxin666.avatars": "image",
+ "hengxin666.theme-default": "palette",
+ "hengxin666.theme-gruvbox": "palette",
+ "hengxin666.theme-monokai": "palette",
+ "hengxin666.theme-nord": "palette",
+ "hengxin666.theme-ocean": "palette",
+ "hengxin666.theme-onedark": "palette",
+ "hengxin666.theme-tokyo": "palette",
+ "hengxin666.theme-vesper": "palette"
 };
 export const AGENT_KINDS = [
  {
