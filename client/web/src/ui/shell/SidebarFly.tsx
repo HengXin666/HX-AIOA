@@ -23,7 +23,7 @@ import { railRows, useAgentTalk } from "../chat/agent-rail";
 import { cardsOf } from "../chat/AgentWork";
 import { AgentRailList } from "../chat-view";
 import { ctx, useCtxSnap } from "../../core/ctx";
-import { useBell } from "../bell/use-bell";
+import { useNeedMe } from "../bell/use-need-me";
 import { hxRegion } from "../../core/constants";
 
 // 侧栏的右侧弹层 (#736): 需要我 / 进行中 / 收件箱都从侧栏右缘向右弹出, 只列真数据, 不改当前页; 点里面的一条才跳转
@@ -85,7 +85,8 @@ function Chip({ icon: Icon, label, n, tone, on }: { icon: LucideIcon; label: str
 /** 需要我 / 进行中 两枚芯片; 点开右侧弹层 (同一个锚点: 整行, 弹层贴侧栏右缘)。 */
 export function StatusPair() {
   const [fly, setFly] = useState<Fly>(null);
-  const need = useBell().collab;
+  // 服务端 /need-me 那一份 (#2502), 与总览计数, 安卓底栏铃铛同源
+  const need = useNeedMe();
   const running = useRunning();
   // 进行中 = 在跑的 Agent 任务 + 各群此刻在工作的 Agent (#773), 与左下角同一份, 两处数字一致
   const working = useWorkingAgents();
@@ -116,7 +117,7 @@ export function StatusPair() {
   );
 }
 
-// 需要我 = 铃铛协作道 (#270, 同安卓 rememberNeeds): 等我回答的任务, 成员发的 need_me 事件, @我 且未读的会话
+// 需要我 (#270, #2502): 服务端 /need-me 定的几件 (等我回答的任务, 成员发的 need_me 事件) 加本机按已读补的 @我未读, 同安卓 rememberNeeds
 function NeedList({ items, done }: { items: CollabItem[]; done: () => void }) {
   const snap = useFeed();
   const att = useAttention();

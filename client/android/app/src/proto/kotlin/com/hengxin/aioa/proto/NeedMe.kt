@@ -6,6 +6,8 @@ import org.json.JSONObject
 const val NEED_ME_TRIAGE_SETTING = "needMeTriage"
 const val NEED_ME_TRIAGE_MAX = 300
 const val NEED_ME_EVENT_PREFIX = "e:"
+const val NEED_ME_KIND_TASK = "task"
+const val NEED_ME_KIND_EVENT = "event"
 private const val ACT_DONE = "done"
 private const val ACT_LATER = "later"
 
@@ -39,4 +41,24 @@ object NeedMeTriage {
 
     /** 事件 id 被处理掉了吗 (同 Web core/seen.ts)。 */
     fun eventDone(t: Map<String, NeedMeMark>, eventId: String): Boolean = t["$NEED_ME_EVENT_PREFIX$eventId"]?.act == ACT_DONE
+}
+
+/** 服务端 GET /need-me 的一件 (#2502, 同协议 NeedMeItem): id 带前缀 t: e: g: a: m:, 两端按它对上本机快照。 */
+data class NeedMeItem(val id: String, val kind: String, val title: String, val at: Long, val channel: String? = null, val topic: Int? = null) {
+    /** 去掉前缀的原 id (任务 id, 事件 id)。 */
+    val raw: String get() = id.substringAfter(':')
+}
+
+object NeedMeList {
+    /** 解析 { items: [...] }; 不合法的项跳过; 没有 items 数组返回 null (老服务端没有这个接口时回落本机算)。 */
+    fun parse(body: JSONObject?): List<NeedMeItem>? {
+        val arr = body?.optJSONArray("items") ?: return null
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val id = o.optString("id")
+            val kind = o.optString("kind")
+            if (id.isEmpty() || kind.isEmpty()) return@mapNotNull null
+            NeedMeItem(id, kind, o.optString("title"), o.optLong("at"), o.optString("channel").ifEmpty { null }, if (o.has("topic")) o.optInt("topic") else null)
+        }
+    }
 }

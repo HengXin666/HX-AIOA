@@ -87,7 +87,7 @@ test("五种检测在真快照上各命中: 乒乓, 等待环, 超 reply_by, 租
   assert.deepEqual(HUB_LIMITS, {}, "阈值仍空 (影子期), 不拍数");
   assert.deepEqual(kinds(hits), ["lease_expired", "pingpong", "reply_late", "wait_cycle"]);
   const key = (k: HubKind) => hits.filter((h) => h.kind === k).map((h) => h.key).sort();
-  assert.deepEqual(key("pingpong"), [`pingpong:${s.t1}`, `pingpong:${s.t2}`], "t1 同一问题问两遍; t2 连着两条进展账本没变");
+  assert.deepEqual(key("pingpong"), [`pingpong:${s.t1}`, `pingpong:${s.t2}`].sort(), "t1 同一问题问两遍; t2 连着两条进展账本没变");
   assert.deepEqual(key("reply_late"), [`reply_late:${s.t3}`]);
   assert.deepEqual(key("lease_expired"), [`lease_expired:${s.leased}`]);
   const ring = hits.find((h) => h.kind === "wait_cycle")!;

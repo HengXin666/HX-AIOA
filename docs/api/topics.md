@@ -63,7 +63,7 @@ type TopicGate = { kind: "review"; state: "pending" | "approved" | "changes"; by
 
 ### 1.2 需要我 (#2426)
 
-`GET /api/v1/need-me` (仅主人): 回 `{ items: NeedMeItem[], total }`, `NeedMeItem = { id, kind: "gate" | "task" | "event" | "ask" | "mention", title, at, channel?, topic? }`, 经切点 `need_me.collect` (同 id 留最新, 去掉分诊藏起的, 按 关卡 → 任务 → 提问 → 事件 → @我 排)。分诊存账号设置 `needMeTriage` (`PATCH /api/v1/settings`, `{ [id]: { act: "done" | "later", at, until? } }`, 最多 300 项), 经 settings 帧推给各端; `done` 藏到这条有新动静, `later` 藏到 `until`。类型 `protocol/src/v1/need-me.ts`。
+`GET /api/v1/need-me` (仅主人): 回 `{ items: NeedMeItem[], total }`, `NeedMeItem = { id, kind: "gate" | "task" | "event" | "ask" | "mention", title, at, channel?, topic? }`, 经切点 `need_me.collect` (同 id 留最新, 去掉分诊藏起的, 按 关卡 → 任务 → 提问 → 事件 → @我 排); 事件只收成员发的 need_me (推送源的走铃铛数据道), 群里已读到的不算; @我未读由两端按已读位置补。Web 侧栏 "需要我" 与总览计数, 安卓底栏铃铛与总览入口都以它为成员表 (#2502), 按 id 用本机快照画行, 本机看到等我回答的任务 / 需要我事件 / 分诊变了才重拉。分诊存账号设置 `needMeTriage` (`PATCH /api/v1/settings`, `{ [id]: { act: "done" | "later", at, until? } }`, 最多 300 项), 经 settings 帧推给各端; `done` 藏到这条有新动静, `later` 藏到 `until`。类型 `protocol/src/v1/need-me.ts`。
 
 ## 2. 可见性与权限
 
