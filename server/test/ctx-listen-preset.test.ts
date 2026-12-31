@@ -67,6 +67,10 @@ function setup() {
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 20));
+// Worker 代等要先问一次 Hub 再开 WS, 负载下 20ms 不够 (CI 红过 0 !== 1); 等到条件成立再往下, 不靠固定睡眠
+async function until(ok: () => boolean, what: string, ms = 5000): Promise<void> {
+  for (const end = Date.now() + ms; !ok(); await new Promise((r) => setTimeout(r, 5))) if (Date.now() > end) throw new Error(`${ms}ms 内没等到: ${what}`);
+}
 
 test("listen = stream 的 mention 预设: 同一条 @ 两边都有且游标相同, 普通消息与 @ 全体两边都没有; 触发包与空闲的旧形状不变", async () => {
   const t = setup();
@@ -97,8 +101,7 @@ test("listen 长轮询在 Worker 里等 (DO 里一条可休眠 WS): @ 它才醒�
   const t = setup();
   const g = await t.grant();
   const pending = g.wget(`/listen?cursor=${(await t.core.store.head())}&wait=5&format=json`);
-  await flush();
-  assert.equal(t.held(g.grant.id), 1);
+  await until(() => t.held(g.grant.id) === 1, "Worker 开好代等的 WS");
   await t.say("u_b", "普通消息");
   await flush();
   assert.equal(t.held(g.grant.id), 1);
@@ -106,7 +109,7 @@ test("listen 长轮询在 Worker 里等 (DO 里一条可休眠 WS): @ 它才醒�
   assert.equal((await pending).body.trigger.seq, hit.seq);
   assert.equal(t.held(g.grant.id), 0);
   const again = g.wget(`/listen?cursor=${hit.seq}&wait=5&format=json`);
-  await flush();
+  await until(() => t.held(g.grant.id) === 1, "第二轮代等的 WS");
   t.ctx.revoked(g.grant.id);
   assert.deepEqual((await again).body, { idle: true, cursor: (await t.core.store.head()) });
 });
@@ -119,7 +122,7 @@ test("经 Worker 的文本长轮询与原来同形: 游标与群头, 送达只�
   t.ctx.delivered = (gr, ev) => (delivered++, was(gr, ev));
   const calls: HubCalls = { urls: [], held: [] };
   const pending = g.wget(`/listen?cursor=${(await t.core.store.head())}&wait=5`, calls);
-  await flush();
+  await until(() => t.held(g.grant.id) === 1, "Worker 开好代等的 WS");
   await t.say("u_b", "普通消息");
   const hit = await t.say("u_in", "@Codex 帮忙", { mentions: [g.at] } as never);
   const res = await pending;
@@ -132,7 +135,7 @@ test("经 Worker 的文本长轮询与原来同形: 游标与群头, 送达只�
   assert.ok(calls.urls.every((u) => new URL(u).searchParams.get("wait") === "0"));
   assert.deepEqual(calls.held, [null, "ws", null]);
   const idle = g.wget(`/listen?cursor=${hit.seq}&wait=1`);
-  await flush();
+  await until(() => t.held(g.grant.id) === 1, "到点那一轮代等的 WS");
   await t.say("u_b", "等的时候来的");
   const r = await idle;
   assert.equal(r.status, 204);
@@ -171,10 +174,12 @@ test("listen 的 WS 走 StreamHub 串行链: 先补发积压的触发, 实时的
   const sub = await listenSub(t.core, g.grant, "ws");
   assert.ok(typeof sub !== "string");
   attachListen(t.core, ws, sub, start);
+  await until(() => ws.frames.length >= 1, "补发积压的触发");
   await flush();
   assert.deepEqual(ws.frames.map((f) => [f.t, f.packet.cursor]), [["ctx_trigger", old.seq]]);
   await t.say("u_b", "不相干");
   const live = await t.say("u_in", "@Codex 现在的", { mentions: [g.at] } as never);
+  await until(() => ws.frames.length >= 2, "实时的触发");
   await flush();
   assert.deepEqual(ws.frames.map((f) => f.packet.cursor), [old.seq, live.seq]);
   assert.equal(ws.frames[1]!.packet.trigger.seq, live.seq);
@@ -197,6 +202,7 @@ test("ctx.stream.match 的切面同样管 listen 预设: 拒了的 @ 长轮询�
   assert.equal(ws.frames.length, 0);
   assert.equal((await g.get(`/listen?cursor=${start}&wait=0`)).status, 204);
   const ok = await t.say("u_in", "@Codex 公开", { mentions: [g.at] } as never);
+  await until(() => ws.frames.length >= 1, "放行的 @ 推到 WS");
   await flush();
   assert.deepEqual(ws.frames.map((f) => f.packet.cursor), [ok.seq]);
   assert.equal((await g.get(`/listen?cursor=${start}&wait=0&format=json`)).body.trigger.seq, ok.seq);
