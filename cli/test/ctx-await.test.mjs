@@ -121,7 +121,7 @@ test("ctx await 进行中的回合卡不算回完, 等落定那条; 行上带回
   try {
     const r = await run(dir, srv.base, ["ctx", "await", "g1", "--after", "5001", "--timeout", "20"]);
     assert.equal(r.code, 0, r.stderr);
-    assert.match(r.stdout, /^#5009 白泽 \[已完成 · \d\d:\d\d 落定\]: 做完了, PR #12\n$/);
+    assert.match(r.stdout, /^#5009 白泽 \[已停下 · \d\d:\d\d 落定\]: 做完了, PR #12\n$/);
     assert.doesNotMatch(r.stdout, /过渡|先看看/);
     assert.match(r.stderr, /白泽 还在\[工作中/);
   } finally {

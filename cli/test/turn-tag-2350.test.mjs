@@ -16,7 +16,7 @@ test("turnTag 与协议同一份样例", () => {
 test("next 的消息行与 bridges 行带同一个回合状态字段", () => {
   const done = FIX.cases.find((c) => c.turn.state === "done");
   const ev = { seq: 9, ts: done.turn.at, source: { id: "ctx:hk", name: "Hark" }, data: { title: "改后版正在实现出图" }, turn: done.turn };
-  assert.match(line(ev), /^#9 .* Hark \[已完成 · 23:27 落定\]: 改后版正在实现出图$/);
+  assert.match(line(ev), /^#9 .* Hark \[已停下 · 23:27 落定\]: 改后版正在实现出图$/);
   const b = { name: "Hark", room: "g1", label: "空闲", lastActive: done.turn.at, gateway: "gw", turn: done.turn };
-  assert.match(bridgeLine(b, FIX.now), /Hark \| 群 g1 \| 空闲 \[已完成 · 23:27 落定\] \|/);
+  assert.match(bridgeLine(b, FIX.now), /Hark \| 群 g1 \| 空闲 \[已停下 · 23:27 落定\] \|/);
 });
