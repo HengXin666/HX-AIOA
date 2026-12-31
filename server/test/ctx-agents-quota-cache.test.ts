@@ -7,6 +7,14 @@ import { memSql } from "./sql";
 // #1033 片5: 网关 /quota 慢时列表不再整表挂着等; 同一网关同时只打一次, 30 秒内复用, 失败不进缓存
 const env = { TOKEN_SECRET: "s3cret" } as never;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// 等到条件成立 (每 5ms 查一次), 5 秒没等到中文报错; 后台请求走到网关之前还有几步异步, 负载高时不止 5ms
+async function until(ok: () => boolean, what: string, ms = 5000) {
+  const t0 = Date.now();
+  while (!ok()) {
+    if (Date.now() - t0 > ms) throw new Error(`等了 ${ms}ms 仍未${what}`);
+    await sleep(5);
+  }
+}
 
 async function setup(delayMs: number) {
   const calls = { quota: 0 };
@@ -44,7 +52,9 @@ test("#1033 片5 并发与连查共用一个在飞请求; 过了 30 秒重取, �
   const all = await Promise.all([1, 2, 3].map(() => cachedQuota(svc, gw, ["a1"], () => undefined, Date.now(), 1000)));
   assert.deepEqual([all.every((r) => !r.pending && r.map.size === 1), calls.quota], [true, 1], "三个并发只打一次网关");
   const stale = await cachedQuota(svc, gw, ["a1"], () => undefined, Date.now() + QUOTA_TTL_MS + 1, 5);
-  assert.deepEqual([stale.pending, stale.map.size, calls.quota], [true, 1, 2], "过期后重取, 没等到先给旧的");
+  assert.deepEqual([stale.pending, stale.map.size], [true, 1], "过期后没等到先给旧的");
+  await until(() => calls.quota === 2, "过期后重取网关");
+  assert.equal(calls.quota, 2, "过期后重取");
 });
 
 test("#1033 片5 网关报错: 原样抛出, 不进缓存, 下次重新取", async () => {
