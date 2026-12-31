@@ -20,7 +20,8 @@ import type { EvPoints } from "../store-ev";
 import type { NoticePoints } from "../notice/emit";
 import type { DispatchPoints } from "./dispatch-points";
 import type { LocalPoints } from "./local-points";
-import { handoffTick, type HandoffPoints } from "./handoff-quant";
+import type { HandoffPoints } from "./handoff-quant";
+import { handoffTick } from "./handoff-quant";
 import type { IdlePoints } from "./idle-watch";
 import type { HubPoints } from "./hub-detect";
 import type { TodoPoints } from "../plugins/todo-points";
@@ -354,8 +355,7 @@ export const grantLogins = (core: Core, grant: CtxGrant, token: string) => aop.r
 export const grantOpen = (core: Core, x: In<typeof OPEN>) => aop.run(core, OPEN, x, async (y) => ({ opened: core.ctx.store.open(y.grant, y.now) }));
 
 /** 接入说明页 (#657): core: 200 出 Markdown 正文, 无效 404; Accept 带 text/html 时同一份正文用纯文本, 不渲染 HTML。 */
-export const setupPage = (core: Core, x: In<typeof PAGE>) =>
-  aop.run(core, PAGE, x, async (y) => ({ status: y.text ? 200 : 404, type: y.accept?.includes("text/html") ? PLAIN : MARKDOWN, body: y.text ? `# ${y.title ?? ""}\n\n${y.text}\n` : PAGE_GONE }));
+export const setupPage = (core: Core, x: In<typeof PAGE>) => aop.run(core, PAGE, x, async (y) => ({ status: y.text ? 200 : 404, type: y.accept?.includes("text/html") ? PLAIN : MARKDOWN, body: y.text ? `# ${y.title ?? ""}\n\n${y.text}\n` : PAGE_GONE }));
 
 type Defaulted<P extends GrantPoint, K extends keyof In<P>> = Omit<In<P>, K> & Partial<Pick<In<P>, K>>;
 
