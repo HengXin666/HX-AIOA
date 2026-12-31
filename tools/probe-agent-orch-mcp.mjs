@@ -10,7 +10,8 @@ export const ORCH_ENV_URL = "HX_ORCH_URL";
 export const ORCH_ENV_TOKEN = "HX_ORCH_TOKEN";
 export const ORCH_TOKEN_HEADER = "x-hx-orch";
 export const ORCH_PATH = "/orch";
-export const ORCH_OP = { tools: "tools", call: "call", info: "info" };
+// ctl (#2419): 会话里的 hxaioa ctx listen 收到取消 / 续跑指令时交给探针 (cli/src/ctx-local.mjs ctlApply)
+export const ORCH_OP = { tools: "tools", call: "call", info: "info", ctl: "ctl" };
 
 const JSONRPC = "2.0";
 const MCP_VERSION = "2025-06-18";

@@ -1,4 +1,4 @@
-import { AGENT_KIND_CAPS, BOARD_GROUP, CTX_MENTION_PREFIX, IDLE_LOG_MAX, IDLE_SOURCE, TODO_PLUGIN, boardItemOf, ctxMention, type CtxIdleItem, type CtxIdleRound, type CtxIdleScan, type CtxIdleSent } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, BOARD_GROUP, CTX_MENTION_PREFIX, IDLE_LOG_MAX, IDLE_SOURCE, TODO_PLUGIN, boardItemOf, ctxMention, type CtxIdleItem, type CtxIdleRound, type CtxIdleScan, type CtxIdleSent, type CtxIdleStale, type HubShadowHit, type HubSnapshot } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { MAX_TEXT_LENGTH } from "../constants";
 import { aop } from "../aop/run";
@@ -11,6 +11,9 @@ import { listTopics } from "../topic/service";
 import { swapLate } from "./auto-swap";
 import { replaceSweep } from "./replace";
 import { failRows } from "./dispatch-fail";
+import { escalateCore, itemOf, levelOf, shadowCore } from "./escalate";
+import { hubDetect } from "./hub-detect";
+import { hopTake } from "./hub-hop";
 import type { GrantPoints } from "./grant-points";
 import { ghKey, idleChunks, idleDue, idleJudge, idleText, leadKey, ownerNameOf, staleOf, topicWaitOf, type IdleBoard, type IdleTopic } from "./idle-watch";
 import { liveBridges } from "./pool";
@@ -104,8 +107,34 @@ export const scanCore =
     const keys = [...new Set(topics.flatMap((t) => t.links.flatMap((l) => ghKey(l.url) ?? [])))];
     const ids = [...topics.map((t) => t.by), ...[...leads.values()].flat(), ...[...dispatchers.values()].flat().map(ctxMention), ...board.flatMap((r) => (r.leadId ? [ctxMention(r.leadId)] : []))];
     const stale = staleOf(all, ids, uid, now);
-    return idleJudge({ now, topics, bridges, fails: failRows(core, uid), board, closed: await ghClosed(core, keys), dispatchers, leadRoom, leads, owner: ownerNameOf(core), stale });
+    const scan = idleJudge({ now, topics, bridges, fails: failRows(core, uid), board, closed: await ghClosed(core, keys), dispatchers, leadRoom, leads, owner: ownerNameOf(core), stale });
+    const hub = await hubScan(core, uid, now, (room) => (dispatchers.get(room) ?? []).map(ctxMention).flatMap((m) => current(stale, m)));
+    const to = (i: CtxIdleItem) => i.to.length > 0 || i.hub?.level === 2;
+    return { ...scan, items: [...scan.items, ...hub.items.filter(to)], noTo: [...(scan.noTo ?? []), ...hub.items.filter((i) => !to(i))], ...(hub.shadow.length ? { shadow: hub.shadow } : {}) };
   };
+
+// 失效的调度方不 @, 换了新令牌的 @ 新的 (#28936, 与 idleJudge 同一判据)
+const current = (stale: ReadonlyMap<string, CtxIdleStale>, m: string): string[] => {
+  const s = stale.get(m);
+  return !s ? [m] : s.to && !stale.has(s.to) ? [s.to] : [];
+};
+
+/** Hub 检测 (#2421) 与无人干活同一轮: 线程与账本快照经 hub.detect 判, hub.shadow 定只记还是放行, 放行的经 hub.escalate 折成卡点; 第二级看第一级送出多久 (同一份去重记录)。 */
+export async function hubScan(core: Core, uid: string, now: number, toOf: (room: string) => string[]): Promise<{ items: CtxIdleItem[]; shadow: HubShadowHit[] }> {
+  // 线程 (L3 #2425), 账本与租约 (L2 #2423), 本地阻塞 (L4 #2419) 合入后在这里取; 现在只有 hop 超限, 插件可在 hub.detect 上补快照
+  const snap: HubSnapshot = { threads: [], ledgers: [], blocked: [], hops: await hopTake(core.config?.storage) };
+  const { hits } = await aop.run(core, "hub.detect", { uid, snap, now }, async (x) => ({ hits: hubDetect(x.snap, x.now) }));
+  if (!hits.length) return { items: [], shadow: [] };
+  const { shadow, pass } = await aop.run(core, "hub.shadow", { uid, hits }, shadowCore());
+  const sent = pass.length ? ((await core.config.storage.get<Record<string, number>>(KEY_SENT)) ?? {}) : {};
+  const items: CtxIdleItem[] = [];
+  for (const hit of pass) {
+    const level = levelOf(sent[hit.key], now);
+    const out = await aop.run(core, "hub.escalate", { uid, hit, level, snap, dispatchers: toOf(hit.room) }, escalateCore());
+    items.push(itemOf(hit, level, out));
+  }
+  return { items, shadow };
+}
 
 /** ctx.idle.alert 的 core: 以 "调度提醒" 的系统身份在群里发一条静音消息, 只 @ 调度方 (不推送, 不私聊主人); 不带主人的 by, 免得两端画成主人本人发的 (#2053); 回消息 seq 进送达簿。 */
 export const alertCore =
@@ -146,6 +175,7 @@ export async function idleRound(core: Core, storage: DurableObjectStorage, now =
   for (const i of due) byRoom.set(i.room, [...(byRoom.get(i.room) ?? []), i]);
   const ok = new Set<string>();
   const nameOf = (m: string) => core.ctx.store.grant(m.slice(m.indexOf(":") + 1))?.name ?? m;
+  if (scan.shadow?.length) round.shadow = scan.shadow;
   if (scan.stale?.length) round.stale = scan.stale.map((s) => ({ from: nameOf(s.from), why: s.why, ...(s.to ? { to: nameOf(s.to) } : {}) }));
   // 等主人的 (#27783) 不 @ 人: to 只来自卡点
   const toOf = (part: CtxIdleItem[]) => [...new Set(part.flatMap((i) => (i.kind === "wait" ? [] : i.to)))];

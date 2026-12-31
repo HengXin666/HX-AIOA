@@ -9,6 +9,7 @@ import { createAgent } from "./probe-agent.mjs";
 import { usageReset, ACP2_CAPS } from "./probe-agent-runtime.mjs";
 import { SessionLog } from "./probe-agent-store.mjs";
 import { ClientSide } from "./probe-agent-acp.mjs";
+import { ORCH_ENV_TOKEN, ORCH_ENV_URL, ORCH_TOKEN_HEADER } from "./probe-agent-orch-mcp.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MOCK = path.join(HERE, "fixtures", "mock-acp-agent.mjs");
@@ -183,6 +184,27 @@ async function cancel(A, agent, sid) {
   check("不回包: 超时后补 cancelled 回包 (发起端认得自己的 id)", syn.m.result?.stopReason === STOP_CANCELLED && took >= CANCEL_MS * 0.9, `${took}ms`);
   const err = await A.info(sid, (i) => i.state === "error", a0);
   check("超时后结束进程并写明原因", !s.live() && /没响应停止/.test(err.err ?? "") && err.stopping === undefined, err.err);
+}
+
+// #2419: 会话里的 hxaioa ctx listen 经编排端点交来取消 / 续跑 (cli/src/ctx-local.mjs ctlApply 同形): Agent 进程带端点与会话令牌; resume 把退出的进程拉回来, cancel 停当前一轮
+async function ctlOrch(A, agent, sid) {
+  const s = agent._ctx.sessions.get(sid);
+  const env = agent._ctx.orch.procEnv(s);
+  check("ACP 会话里 Agent 进程带编排端点与会话令牌", !!env[ORCH_ENV_URL] && !!env[ORCH_ENV_TOKEN]);
+  const post = (ctl) => fetch(env[ORCH_ENV_URL], { method: "POST", headers: { "content-type": "application/json", [ORCH_TOKEN_HEADER]: env[ORCH_ENV_TOKEN] }, body: JSON.stringify({ op: "ctl", ctl }) }).then((r) => r.json());
+  check("续跑前进程已结束", !s.live());
+  const r = await post({ op: "resume", session: sid });
+  check("ctl resume: 进程拉回来", r.ok && s.live(), JSON.stringify(r));
+  const other = await post({ op: "resume", session: "not-mine" });
+  check("ctl resume 只认本会话或子会话", !other.ok && /只能续跑/.test(other.err ?? ""), JSON.stringify(other));
+  const a0 = A.mark();
+  A.prompt(sid, 30, "延迟回包");
+  await A.wait((f) => f.t === PERM_REQ, a0);
+  const c = await post({ op: "cancel" });
+  check("ctl cancel: 当前一轮在跑, 发了停止", c.ok && c.r.running === true, JSON.stringify(c));
+  const ok = await A.reply(30, a0);
+  check("ctl cancel: Agent 回 cancelled", ok.m.result?.stopReason === STOP_CANCELLED);
+  await A.info(sid, (i) => i.state === IDLE, a0);
 }
 
 // 拒绝并说明: 先拒绝, 不发 session/cancel, 说明排到队首, 这一轮结束后发出
@@ -453,6 +475,7 @@ async function main() {
   replay();
   await serial(A, agent, home, sid);
   await cancel(A, agent, sid);
+  await ctlOrch(A, agent, sid);
   await rejectWithText(A, agent, home, sid);
   await acp(A, home, sid);
   await limit(A, sid);

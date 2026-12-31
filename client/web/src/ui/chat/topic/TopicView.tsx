@@ -32,7 +32,8 @@ import type { ForwardMode } from "../ForwardDialog";
 import { canFavorite, deleteKind } from "../msg-perms";
 import { DeleteConfirm, SelectBar } from "../SelectBar";
 import { CloseAgents, releasable, releaseAll } from "./CloseAgents";
-import { setTopicPinOpen, TOPIC_ICON, TOPIC_POINT, TopicPill, topicPeople, topicWhen, useTopicPinOpen, WhoStack } from "./parts";
+import { TopicThreads } from "./TopicThreads";
+import { hostOf, setTopicPinOpen, TOPIC_ICON, TOPIC_POINT, TopicPill, topicPeople, topicWhen, useTopicPinOpen, WhoStack } from "./parts";
 
 const ForwardDialog = lazy(() => import("../ForwardDialog"));
 const isCard = (m: Message): boolean => m.kind === "event" && (Boolean((m.data?.card as { face?: unknown } | undefined)?.face) || Boolean(m.data?.topic));
@@ -411,6 +412,7 @@ function PinnedCard({ topic: t, edits, people, channel, save }: { topic: Topic; 
           </span>
         </Line>
       </dl>
+      <TopicThreads channel={channel} topic={t.id} last={t.last} />
       {log.length > 0 && (
         <KitFold title="改卡记录" summary={`${log.length} 次 · 最近 ${topicEditLine(log[0]!)}`}>
           <KitRowGroup empty={false}>
@@ -440,11 +442,3 @@ function PinnedCard({ topic: t, edits, people, channel, save }: { topic: Topic; 
     </KitBlock>
   );
 }
-
-const hostOf = (url: string): string | undefined => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return undefined;
-  }
-};

@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_TIMEOUT_MS, CTX_AGENTS_QUERY, PATH_CTX_AGENTS, dispatchPickCore } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_TIMEOUT_MS, CTX_AGENTS_QUERY, PATH_CTX_AGENTS, dispatchPickCore, type CtxLocalAgent, type LocalSwapShadow } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import { accountQuotaId, gwFetchAll, parseGwHits, withGwHits, type GwFetch, type GwHit, type GwLater } from "../cloud-agent/gw-prefetch";
 import { cachedAccountQuota } from "../cloud-agent/account-ops";
@@ -16,6 +16,7 @@ import { fillPlan, settleFills } from "./quota-fill";
 import type { GrantPoints } from "./grant-points";
 import type { CtxReq } from "./route";
 import { grantOwnerOf } from "./store-gone";
+import { localPool, shadowsOf } from "./local-pool";
 
 // 人员池的网关等待移出 DO (#1569): 只有 Worker 会加这两个头, 外部带来的在 Worker 剥掉
 export const HEADER_GW_PLAN = "X-Aioa-Gw-Plan";
@@ -43,7 +44,19 @@ function agentsInput(c: CtxReq): AgentsIn {
 export function agents(c: CtxReq): Promise<Response> {
   const input = agentsInput(c);
   const pick = c.url.searchParams.get(CTX_AGENTS_QUERY.pick) === ON;
-  return aop.run(c.core, "ctx.dispatch.agents", input, agentsCore(c.core)).then(async (r) => json(pick ? { ...r, ...(await aop.run(c.core, "ctx.dispatch.pick", { grant: c.grant, agents: r.agents }, async (x) => dispatchPickCore(x.agents))), fails: failWindow(c.core, () => true, Date.now(), (gid) => grantOwnerOf(c.core, gid) === c.grant.uid).counts } : r));
+  return aop.run(c.core, "ctx.dispatch.agents", input, agentsCore(c.core)).then(async (r) => json({ ...(pick ? { ...r, ...(await aop.run(c.core, "ctx.dispatch.pick", { grant: c.grant, agents: r.agents }, async (x) => dispatchPickCore(x.agents))), fails: failWindow(c.core, () => true, Date.now(), (gid) => grantOwnerOf(c.core, gid) === c.grant.uid).counts } : r), ...(await localsOf(c.core, c.grant.uid)) }));
+}
+
+/** 人员池里的本地 Agent (#2419): 行与影子换人记录, 没有就不带。 */
+async function localsOf(core: Core, uid: string): Promise<{ locals?: CtxLocalAgent[]; localShadow?: LocalSwapShadow[] }> {
+  const locals = await localPool(core, uid);
+  const shadow = shadowsOf(core, uid);
+  return { ...(locals.length ? { locals } : {}), ...(shadow.length ? { localShadow: shadow } : {}) };
+}
+
+/** GET /ctx/status: 只取人员池的本地行 (读副本合成的人员池没有本地行时 CLI 补这一问), 要 dispatch 同 ctx agents。 */
+export async function localsRoute(c: CtxReq): Promise<Response> {
+  return json({ locals: [], ...(await localsOf(c.core, c.grant.uid)) });
 }
 
 /** 每条接入要从网关取的: 工作区每次都取; 整份额度带 until (Hub 额度缓存到这一刻都还新鲜, 在取的按取完的时限算), Worker 回送丢过的不列 (Hub 自己取); 不归颁发人或没开插件给 null, 照原路走。 */

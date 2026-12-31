@@ -5,6 +5,7 @@ import { errCtxPermMissing } from "./constants";
 import { bad, roomDenied } from "./read";
 import type { CtxReq } from "./route";
 import { CtxReader } from "./view";
+import { workingCompat } from "./local-status";
 
 /** POST /ctx/working {room, on?}: 续期或清除处理中, 要 read 权限且群可见。 */
 export async function working(c: CtxReq): Promise<Response> {
@@ -15,5 +16,6 @@ export async function working(c: CtxReq): Promise<Response> {
   if (!new CtxReader(c.core, c.grant).sees(b.room)) throw roomDenied();
   const on = b.on !== false;
   await c.core.ctx.working(c.grant, b.room, on);
+  workingCompat(c.core, c.grant, on);
   return json({ ok: true, ttl: on ? CTX_WORKING_TTL_S : 0 } satisfies CtxWorkingResult);
 }

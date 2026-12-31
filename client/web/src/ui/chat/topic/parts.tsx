@@ -98,4 +98,12 @@ export function setTopicPinOpen(open: boolean): void {
   localStorage.setItem(PIN_KEY, open ? "1" : "0");
   pinChanged.emit();
 }
+/** 链接的站点名 (去掉 www.), 解析不了给 undefined (#1991)。 */
+export const hostOf = (url: string): string | undefined => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return undefined;
+  }
+};
 export const useTopicPinOpen = (): boolean => useSyncExternalStore((fn) => pinChanged.on(fn), () => localStorage.getItem(PIN_KEY) === "1");

@@ -17,6 +17,7 @@ export const OP_GROUPS: readonly OpGroupInfo[] = [
   { id: "msg", title: "发言", purpose: "发, 改, 撤, 置顶, 投票, 表情, 处理中" },
   { id: "topic", title: "议题", purpose: "开议题, 读卡, 改卡, 结论, 回退" },
   { id: "gateway", title: "云 Agent 网关", purpose: "列 Agent 与额度, 派活, 收回, 换人, 对话, 分组, 出口 IP" },
+  { id: "thread", title: "协作线程", purpose: "Agent 之间挂在议题下的交接: 委派, 移交, 会诊, 评审; 类型化消息, 持久信箱, 超限升级" },
   { id: "workspace", title: "工作区", purpose: "本机工作区的映射, 交接包, 会话" },
   { id: "grant", title: "授权", purpose: "颁发, 改权限, 吊销外接令牌与群密钥" },
   { id: "admin", title: "工作区 / 群 / 域管理", purpose: "建, 改名, 换图标, 移动, 删除工作区, 项目, 域, 群, 管成员" },

@@ -107,6 +107,7 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
     var ready by remember(id) { mutableStateOf(false) }
     var error by remember(id) { mutableStateOf<String?>(null) }
     var edits by remember(id) { mutableStateOf<List<TopicEdit>?>(null) }
+    var threads by remember(id) { mutableStateOf<TopicThreadList?>(null) }
     // 议题卡默认收成一行, 点了展开 (#30230, 同 Web TopicView 的 PinnedLine)
     var panelOpen by rememberSaveable(id) { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
@@ -117,6 +118,7 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
     val reload: suspend () -> Unit = {
         tps.page(group, id).onSuccess { (t, msgs) -> topic = t; loaded = msgs; head = msgs.isEmpty(); error = null; ready = true }.onFailure { error = it.message }
         tps.edits(group, id).onSuccess { edits = it }
+        tps.threads(group, id).onSuccess { threads = it }
     }
     LaunchedEffect(id) { reload() }
     // 定位 (#2126, 切点 ui.chat.message.reveal, 同 Web): 打开议题时带的 seq 或议题里点的引用; 没加载就往前取, 在别处换过去, 取不到给原因
@@ -230,6 +232,8 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
                     ::toGroup, { l -> runCatching { uri.openUri(l.url) } }, topicFace, edits, now,
                     { e -> tps.revert(group, id, e.id).onSuccess { topic = it; tps.edits(group, id).onSuccess { x -> edits = x } }.getOrThrow() },
                     people = loaded.map { Names.of(it) }.distinct().joinToString(", "),
+                    threads = threads,
+                    loadThread = { tid -> tps.thread(group, tid).getOrThrow() },
                 )
                 error != null -> KitError(error.orEmpty(), Modifier.padding(horizontal = 16.dp), title = "议题没取到", onRetry = { scope.launch { reload() } })
                 else -> KitLoading(Modifier.padding(horizontal = 16.dp), rows = 2)
