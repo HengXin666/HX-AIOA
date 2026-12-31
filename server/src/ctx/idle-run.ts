@@ -1,4 +1,4 @@
-import { AGENT_KIND_CAPS, BOARD_GROUP, CTX_MENTION_PREFIX, IDLE_LOG_MAX, IDLE_SOURCE, TODO_PLUGIN, boardItemOf, ctxMention, type CtxIdleItem, type CtxIdleRound, type CtxIdleScan, type CtxIdleSent, type CtxIdleShadow, type CtxIdleStale, type HubShadowHit, type HubSnapshot } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, BOARD_GROUP, localFailCounts, CTX_MENTION_PREFIX, IDLE_LOG_MAX, IDLE_SOURCE, TODO_PLUGIN, boardItemOf, ctxMention, type CtxIdleItem, type CtxIdleRound, type CtxIdleScan, type CtxIdleSent, type CtxIdleShadow, type CtxIdleStale, type HubShadowHit, type HubSnapshot } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { MAX_TEXT_LENGTH } from "../constants";
 import { aop } from "../aop/run";
@@ -15,16 +15,19 @@ import { failRows } from "./dispatch-fail";
 import { escalateCore, itemOf, levelOf, shadowCore } from "./escalate";
 import { hubDetect } from "./hub-detect";
 import { hopTake } from "./hub-hop";
+import { hubSnap } from "./hub-snap";
 import type { GrantPoints } from "./grant-points";
 import { ghKey, idleChunks, idleDue, idleJudge, idleText, leadKey, ownerNameOf, staleOf, topicWaitOf, type IdleBoard, type IdleTopic } from "./idle-watch";
 import { liveBridges } from "./pool";
 import { advanceRound } from "./advance";
 import { stallRound } from "./stall";
+import { IDLE_LOG_KEY } from "./constants";
+import { localSwapShadow } from "./local-swap";
 
 // 无人干活对账 (#1783): 搭半小时 cron, 判卡点经切点 ctx.idle.scan, 送达经 ctx.idle.alert; 去重记录一条 DO KV, 只在送了提醒时写
 const KEY_SENT = "idle_watch_sent";
-/** 送达簿 (#1918): 最近 IDLE_LOG_MAX 轮对账送了什么, 发给谁, 没送的为什么; 新的在前。 */
-export const IDLE_LOG_KEY = "idle_watch_log";
+/** 送达簿 (#1918): 最近 IDLE_LOG_MAX 轮对账送了什么, 发给谁, 没送的为什么; 新的在前 (键在 constants.ts)。 */
+export { IDLE_LOG_KEY };
 const BY_CRON = "cron";
 const PERM = "dispatch";
 const GH_CHUNK = 40;
@@ -125,8 +128,8 @@ const current = (stale: ReadonlyMap<string, CtxIdleStale>, m: string): string[] 
 
 /** Hub 检测 (#2421) 与无人干活同一轮: 线程与账本快照经 hub.detect 判, hub.shadow 定只记还是放行, 放行的经 hub.escalate 折成卡点; 第二级看第一级送出多久 (同一份去重记录)。 */
 export async function hubScan(core: Core, uid: string, now: number, toOf: (room: string) => string[]): Promise<{ items: CtxIdleItem[]; shadow: HubShadowHit[] }> {
-  // 线程 (L3 #2425), 账本与租约 (L2 #2423), 本地阻塞 (L4 #2419) 合入后在这里取; 现在只有 hop 超限, 插件可在 hub.detect 上补快照
-  const snap: HubSnapshot = { threads: [], ledgers: [], blocked: [], hops: await hopTake(core.config?.storage) };
+  // 线程 (L3 #2425), 账本与租约 (L2 #2423), 本地阻塞 (L4 #2419) 由 hub-snap.ts 现取, hop 超限另取; 取快照出错只记日志, 退回空快照, 不挡这一轮; 插件可在 hub.detect 上改快照
+  const snap: HubSnapshot = { ...snapOf(core, uid, now), hops: await hopTake(core.config?.storage) };
   const { hits } = await aop.run(core, "hub.detect", { uid, snap, now }, async (x) => ({ hits: hubDetect(x.snap, x.now) }));
   if (!hits.length) return { items: [], shadow: [] };
   const { shadow, pass } = await aop.run(core, "hub.shadow", { uid, hits }, shadowCore());
@@ -138,6 +141,16 @@ export async function hubScan(core: Core, uid: string, now: number, toOf: (room:
     items.push(itemOf(hit, level, out));
   }
   return { items, shadow };
+}
+
+const EMPTY_SNAP = { threads: [], ledgers: [], blocked: [] };
+function snapOf(core: Core, uid: string, now: number): Omit<HubSnapshot, "hops"> {
+  try {
+    return hubSnap(core, uid, now);
+  } catch (e) {
+    console.warn("Hub 检测快照没取到:", e);
+    return EMPTY_SNAP;
+  }
 }
 
 /** ctx.idle.alert 的 core: 以 "调度提醒" 的系统身份在群里发一条静音消息, 只 @ 调度方 (不推送, 不私聊主人); 不带主人的 by, 免得两端画成主人本人发的 (#2053); 回消息 seq 进送达簿。 */
@@ -172,6 +185,8 @@ export async function idleRound(core: Core, storage: DurableObjectStorage, now =
   // 卡上写明等主人评审 / 本人动作的议题不自动换人 (#27783: 点头前不占人)
   const owner = ownerNameOf(core);
   await swapLate(core, uid, now, (topic) => topicWaitOf(core, topic) !== null).catch((e: unknown) => console.warn("对账自动换人失败:", e));
+  // 本地令牌 (#2419 #2492): 影子期只记本该换, 这一轮的记录与按失败分类的计数写进送达簿
+  const local = await localSwapShadow(core, uid, now).catch((e: unknown) => (console.warn("本地 Agent 影子换人判定失败:", e), []));
   await replaceSweep(core, uid, now).catch((e: unknown) => console.warn("对账替换收尾失败:", e)); // 无损替换 (#2153): 没报到超时回滚, 宽限到点收尾, 出错不挡这一轮
   // 推进器 (#2424): 前置都 done 的看板行先派 (默认影子只记), 再判卡点; 停滞指纹只记候选; 出错不挡这一轮
   const adv = await advanceRound(core, uid, now).catch((e: unknown) => (console.warn("推进器这一轮没跑成:", e), null));
@@ -206,6 +221,7 @@ export async function idleRound(core: Core, storage: DurableObjectStorage, now =
   if (shadow && (shadow.lease.length || shadow.progress.length)) round.topicShadow = shadow;
   if (adv && (adv.advanced.length || stall.length)) round.advance = { ...adv, ...(stall.length ? { stall } : {}) };
   if (scan.shadow?.length) round.shadow = scan.shadow;
+  if (local.length) Object.assign(round, { localSwap: local, localFails: localFailCounts(local) });
   if (scan.stale?.length) round.stale = scan.stale.map((s) => ({ from: nameOf(s.from), why: s.why, ...(s.to ? { to: nameOf(s.to) } : {}) }));
   // 等主人的 (#27783) 不 @ 人: to 只来自卡点
   const toOf = (part: CtxIdleItem[]) => [...new Set(part.flatMap((i) => (i.kind === "wait" ? [] : i.to)))];

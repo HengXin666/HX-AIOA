@@ -4,7 +4,8 @@ import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from 
 import type { Core } from "../core";
 import { ApiFail } from "../http";
 import { groupOf } from "../store";
-import { deliverCore, escalateRouteCore, openAllowCore, postInTopic, topicOwnerOf, writebackCore } from "./thread-points";
+import { patchTopic } from "../topic/service";
+import { deliverCore, escalateRouteCore, openAllowCore, postInTopic, topicOwnerOf, transferOwnerCore, writebackCore } from "./thread-points";
 import { threadStore } from "./thread-store";
 
 // 协作线程 (#2425) 的业务: 开线程, 发类型化消息, 升级, 信箱, 读; 每步都落成议题里一条 @ 对方的消息, 送达复用 listen 与桥接
@@ -102,23 +103,51 @@ export async function sayThread(core: Core, g: CtxGrant, id: string, msg: Thread
   const room = roomOf(core, t);
   const sent = await deliver(core, next, e, g, room, peer);
   if (m.kind === "escalate") s.escalate(`t:${id}:${e.seq}`, { why: m.why, at: now, room, topic: t.topic, seq: sent.ev ?? 0, hop: t.hop, thread: id, to: m.to, shadow: false });
-  if (m.kind === "accept" && t.mode !== "review") await writeback(core, next, s.entries(id, m.re - 1, 1)[0]);
+  if (m.kind === "accept") await writeback(core, next, sent, now);
+  if (m.kind === "ack" && t.mode === "transfer") await transferOwner(core, next, now);
   return { thread: viewOf(core, next), entry: sent };
 }
+
+const issuerOf = (core: Core, t: Thread) => core.ctx.store.grant(t.from)?.uid ?? core.users.ownerId();
 
 async function escalateTo(core: Core, t: Thread, why: ThreadEscalateWhy): Promise<string> {
   const topic = core.chats.topics.get(t.topic);
   const parent = t.parent ? store(core).get(t.parent) ?? undefined : undefined;
   const owner = topic ? topicOwnerOf(topic)?.parent : undefined;
-  const uid = core.ctx.store.grant(t.from)?.uid ?? core.users.ownerId();
-  return (await aop.run(core, "thread.escalate.route", { uid, thread: t, why, ...(parent ? { parent } : {}), ...(owner ? { owner } : {}) }, escalateRouteCore)).to;
+  return (await aop.run(core, "thread.escalate.route", { uid: issuerOf(core, t), thread: t, why, ...(parent ? { parent } : {}), ...(owner ? { owner } : {}) }, escalateRouteCore)).to;
 }
 
-async function writeback(core: Core, t: Thread, result: ThreadEntry | undefined): Promise<void> {
+/** accept 之后把结论写回议题卡 (切点 thread.result.writeback, #2501): 委派 / 移交 / 会诊以发起方 (writer=agent) 写, 评审以评审方走验收路径 (writer=review)。
+ *  写卡失败 (如闸拒了) 不影响这条 accept 本身, 只记日志。 */
+async function writeback(core: Core, t: Thread, accept: ThreadEntry, now: number): Promise<void> {
   const topic = core.chats.topics.get(t.topic);
-  if (!topic || result?.kind !== "result") return;
-  const uid = core.ctx.store.grant(t.from)?.uid ?? core.users.ownerId();
-  await aop.run(core, "thread.result.writeback", { uid, thread: t, result, topic }, writebackCore(core, { from: partyName(core, t.from), to: partyName(core, t.to) }));
+  if (!topic || accept.kind !== "accept") return;
+  const review = t.mode === "review";
+  const result = review ? undefined : store(core).entries(t.id, accept.re - 1, 1)[0];
+  if (!review && result?.kind !== "result") return;
+  const names = { from: partyName(core, t.from), to: partyName(core, t.to) };
+  const by = ctxSourceId(review ? t.to : t.from);
+  const x = { uid: issuerOf(core, t), thread: t, ...(result ? { result } : {}), accept, topic };
+  const out = await aop.run(core, "thread.result.writeback", x, writebackCore({ names, by, now }));
+  const patch = { ...(out.story !== undefined ? { story: out.story } : {}), ...(out.delivery ? { delivery: out.delivery } : {}), ...(out.acceptance ? { acceptance: out.acceptance } : {}) };
+  if (!Object.keys(patch).length) return;
+  await patchTopic(core, topic, patch, { by, name: review ? names.to : names.from, writer: review ? "review" : "agent" }, now).catch((e: unknown) => console.error(`协作 ${t.id} 写回议题卡失败:`, e));
+}
+
+/** 移交线程接收方 ack 后换负责人 (切点 thread.transfer.owner, #2501): 负责人换成接收方, parent 记发起方。 */
+async function transferOwner(core: Core, t: Thread, now: number): Promise<void> {
+  const topic = core.chats.topics.get(t.topic);
+  if (!topic) return;
+  const from = ctxSourceId(t.from);
+  const to = ctxSourceId(t.to);
+  const owner = topic.owner;
+  const x = { uid: issuerOf(core, t), thread: t, topic, ...(owner ? { owner } : {}), from, to, toName: partyName(core, t.to), now };
+  const out = await aop.run(core, "thread.transfer.owner", x, transferOwnerCore);
+  if (!out.owner) {
+    if (out.why) console.warn(`协作 ${t.id} 移交没换负责人: ${out.why}`);
+    return;
+  }
+  await patchTopic(core, topic, { owner: out.owner }, { by: to, name: x.toName }, now).catch((e: unknown) => console.error(`协作 ${t.id} 移交换负责人失败:`, e));
 }
 
 /** thread.inbox: 发给我还没送达的, 按线程与 seq; request 在我回 ack 前一直在, 别的这次取到就算送达。 */

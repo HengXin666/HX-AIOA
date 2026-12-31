@@ -83,7 +83,7 @@ test("listen = stream 的 mention 预设: 同一条 @ 两边都有且游标相�
   assert.deepEqual(s.body.events.map((e: { seq: number; mentionsMe: boolean }) => [e.seq, e.mentionsMe]), [[hit.seq, true]]);
   const j = await g.get(`/listen?cursor=${start}&wait=0&format=json`);
   assert.equal(j.status, 200);
-  assert.deepEqual(Object.keys(j.body).sort(), ["chain", "context", "cursor", "trigger"]);
+  assert.deepEqual(Object.keys(j.body).sort(), ["chain", "context", "cursor", "guard", "trigger"], "本地令牌的触发包多一行护栏 guard (#2492), 别的字段不变");
   assert.equal(j.body.cursor, hit.seq);
   assert.equal(j.body.trigger.seq, hit.seq);
   const txt = await g.get(`/listen?cursor=${start}&wait=0`);

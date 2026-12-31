@@ -52,7 +52,7 @@ export const LOCAL_PICK_NO = "不派";
 // 影子换人 (#2419 第 5 点): 阈值取 L0 报告前只记不换; why 是本该换的原因, age 是从信号起算的毫秒 (L0 统计分布用)
 export const LOCAL_SWAP_WHY = ["blocked_auth", "blocked_quota", "no_ack"] as const;
 export type LocalSwapWhy = (typeof LOCAL_SWAP_WHY)[number];
-// kind: 按派活没接成的分类归 (dispatchFailOfLocal), 要人 / 等依赖 / 只是没 ack 的没有
+// kind: 按派活没接成的分类归 (dispatchFailOfLocal), 要人 / 等依赖 / 在线只是没 ack 的没有, 离线又没 ack 的归 timeout (失联)
 export type LocalSwapShadow = { gid: string; name: string; why: LocalSwapWhy; age: number; at: number; swap: boolean; kind?: DispatchFailKind };
 
 const STR_MAX = 200;
@@ -183,6 +183,12 @@ export function localPickBlock(r: Pick<CtxLocalAgent, "online" | "blocked" | "ca
   return "";
 }
 
+/** 派活候选的本地一侧 (切点 ctx.dispatch.pick / ctx.advance.pick, 影子期只列不派): localPickBlock 放行的; 没在干活的在前, 剩余额度多的在前 (不知道的排后), 再按名字。 */
+export function localPickCore<T extends Pick<CtxLocalAgent, "name" | "online" | "blocked" | "caps" | "working" | "quota">>(rows: readonly T[], need: LocalNeed = {}, now = Date.now()): T[] {
+  const left = (r: T) => r.quota?.left ?? -1;
+  return rows.filter((r) => !localPickBlock(r, need, now)).sort((a, b) => Number(!!a.working) - Number(!!b.working) || left(b) - left(a) || a.name.localeCompare(b.name));
+}
+
 /** 在线状态里的工作状态 (两端已有的 typing 行与工作轨照它画): 阻塞走回合态 blocked, 在干活走 working, live 是同一句状态。 */
 export function localWork(s: AgentLocalState, online: boolean, now: number): CtxWork | undefined {
   if (s.blocked) return { state: "working", turn: "blocked", live: localLine(s, online), at: now };
@@ -197,15 +203,23 @@ export function dispatchFailOfLocal(x: { blocked?: Pick<AgentBlocked, "reason">;
   return x.lost ? "timeout" : undefined;
 }
 
+/** 本地失败的影子计数 (#2492): 影子换人记录按派活没接成的分类各计几次; 只记, 不并进 fails 与 ctx_fail (不挡选人, 不进量化), 给 L0 定阈值用。 */
+export function localFailCounts(list: readonly Pick<LocalSwapShadow, "kind">[]): Partial<Record<DispatchFailKind, number>> {
+  const out: Partial<Record<DispatchFailKind, number>> = {};
+  for (const s of list) if (s.kind) out[s.kind] = (out[s.kind] ?? 0) + 1;
+  return out;
+}
+
 /**
  * 切点 agent.local.swap 的 core (影子期): 上报 blocked{auth|quota} 判为本该换; 信箱里有没 ack 的指令只记它等了多久 (age), 不下结论, 等 L0 报告给出时限;
- * 影子期 swap 恒为 false, 只记不换。没有信号给 null。
+ * 失联 (影子判定, #2492): 离线 (online 为 false, 没有 ctx listen 长连) 且有没 ack 的指令, 归 timeout; 影子期 swap 恒为 false, 只记不换。没有信号给 null。
  */
-export function localSwapCore(x: { gid: string; name: string; state: AgentLocalState; oldestUnacked?: number; now: number }): LocalSwapShadow | null {
+export function localSwapCore(x: { gid: string; name: string; state: AgentLocalState; oldestUnacked?: number; online?: boolean; now: number }): LocalSwapShadow | null {
   const b = x.state.blocked;
   const base = { gid: x.gid, name: x.name, at: x.now, swap: false };
   const kind = dispatchFailOfLocal({ ...(b ? { blocked: b } : {}) });
   if (b && kind) return { ...base, why: b.reason === "quota" ? "blocked_quota" : "blocked_auth", age: Math.max(0, x.now - (x.state.blockedAt ?? x.now)), kind };
-  if (x.oldestUnacked !== undefined) return { ...base, why: "no_ack", age: Math.max(0, x.now - x.oldestUnacked) };
-  return null;
+  if (x.oldestUnacked === undefined) return null;
+  const lost = dispatchFailOfLocal({ lost: x.online === false });
+  return { ...base, why: "no_ack", age: Math.max(0, x.now - x.oldestUnacked), ...(lost ? { kind: lost } : {}) };
 }

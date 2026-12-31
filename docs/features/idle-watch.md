@@ -26,7 +26,7 @@
 
 主人原话 (2026-12-30, #2417): "我想要的是, 我干涉少, agent 自己就能持续干活, 不需要我介入. 至少能一直这样 12h+"
 
-- 推进器 (`server/src/ctx/advance.ts`, 对账判卡点前跑): 派活方看板行 (有 `leadId`) 待开工, 带前置 `after` 且都 `done` (完成按验收路径写, #2422), 议题没有有效负责人租约, 不在等主人, 预算没熔断, 就是可派 (切点 `ctx.advance.plan`); 用派活方的令牌列人员池, 按 `ctx.dispatch.pick` 的排序选人 (`ctx.advance.pick`, 同一轮不派给同一个人), 经 `ctx.dispatch.send` 发 (`ctx.advance.send`), 成了把看板行写成 负责人 + 进行中, 以 "推进器" 在群里说一条 "已派「B」给 X (因为前置「A」已完成)"。没前置的活与生活类待办不进, 仍由派活的人点名。
+- 推进器 (`server/src/ctx/advance.ts`, 对账判卡点前跑): 派活方看板行 (有 `leadId`) 待开工, 带前置 `after` 且都 `done` (完成按验收路径写, #2422), 议题没有有效负责人租约, 不在等主人, 预算没熔断, 就是可派 (切点 `ctx.advance.plan`); 用派活方的令牌列人员池, 按 `ctx.dispatch.pick` 的排序选人 (`ctx.advance.pick`, 同一轮不派给同一个人), 经 `ctx.dispatch.send` 发 (`ctx.advance.send`), 成了把看板行写成 负责人 + 进行中, 以 "推进器" 在群里说一条 "已派「B」给 X (因为前置「A」已完成)"。没前置的活与生活类待办不进, 仍由派活的人点名。派活方颁发人名下的本地 Agent (#2492) 也进候选 (阻塞 / 离线 / 能力不够的不选), 结果行只记 `local` (本来会派给谁), 开关为 on 也不真派给本地; 本地 Agent 的影子换人与按失败分类的计数随这一轮写进送达簿 (`localSwap` / `localFails`)。
 - 先影子后生效: 主人设置 `ctx.advance.mode` 为 `shadow` (默认, 只把 "本来会派给谁" 记进送达簿 `advance`, 不发) 或 `on`。`hxaioa ctx idle` 打成 "推进器 (影子): 本来会派「B」 → X"。
 - 停滞指纹 (`server/src/ctx/stall.ts`, 切点 `ctx.stall.judge`): hxoad 心跳带上的工作树 diff 哈希, 测试通过数, 工具调用序列哈希 (`ProgressAgentEvent` 可选 `diffHash` `testsPassed` `toolSeq`) 只记内存, 对账时末尾连续不变的记成候选进送达簿; 连续几次算停滞等量化报告 (#2420) 定, 主人设置 `ctx.stall.after` 配了才判, 不改任务状态。原来 30 分钟没动静的时长判定不变, 是没指纹时的兜底。
 - 单任务预算 (`server/src/ctx/budget.ts`, 切点 `ctx.budget.check`): 议题卡写了 `budget` (#2423 字段: `turns` / `tokens` / `until`) 才记, 每个议题范围桥接的回合落定记一回合 (一条 DO KV `advance_budget`, 只记有预算的议题); 超了转 `failed:budget`, 群里响铃说一条 "需要主人定夺", 之后这个议题的派活, 转发, 推进都被急停门拒。默认预算不写数字, 等量化报告。
@@ -37,7 +37,7 @@
 主人原话 (2026-12-30, #2417): "目前你的架构还是扁平的啊. 没有考虑到 [本地/云agent] <-> [另一个, 本地/云agent] 之间的交接(甚至双向多轮)" "来回交接多少次, 我们是需要实际证据的吧? 没有实际数据啊"
 
 - 同一轮, 同一张表: 不另起 cron, 不另起去重表。`ctx.idle.scan` 的 core (`scanCore`) 判完无人干活后调 `hubScan` (`server/src/ctx/idle-run.ts`), 线程与账本快照经切点 `hub.detect` (core `server/src/ctx/hub-detect.ts` `hubDetect`) 判, 命中经 `hub.shadow` 定只记还是放行, 放行的经 `hub.escalate` (core `server/src/ctx/escalate.ts`) 折成 `CtxIdleItem`, 和无人干活卡点一起走 `idle_watch_sent` 去重, `ctx.idle.alert` 送, `idle_watch_log` 记。
-- 五种检测 (纯函数, 单测 `server/test/hub-detect-2421.test.ts` 各合成一次):
+- 五种检测 (纯函数, 单测 `server/test/hub-detect-2421.test.ts` 各合成一次, `server/test/hub-snap-2421.test.ts` 在真快照形状上各命中一次):
   - `pingpong` 乒乓: 同一线程里同一问题 (`question` 正文去空白标点转小写后的哈希) 被问了不止一次; 或连续几条 `progress` / `answer` 落库时议题账本 (L2 `state` + `delivery[]` + `acceptance[].passes` 压成的 sig) 没变。
   - `wait_cycle` 等待环: 没回的 `request` / `question` 是 发问方 → 被问方 的边, 本地 Agent 上报的 `blocked{dep}` (L4) 同样算边; wait-for 图里每个环报一次。
   - `over_rounds` 超轮: 线程轮数超上限 (上限没定时不判); 机器人接力超过 `CTX_HOP_MAX` 的 @ 照旧不触发, 但 `firesCore` 经 `server/src/ctx/hub-hop.ts` 记一条进 DO KV `hub_hop_over` (只在超限时写), 下一轮对账取走判成 `over_rounds`, 不再静默断链。
@@ -45,7 +45,38 @@
   - `lease_expired` 租约过期: 议题负责人 (L2 `owner`) 租约到期没续。
 - 阈值: 乒乓次数, 账本不变轮数, 线程轮数, 第二级时限一律取 L0 (#2420) 的分布报告, 写进 `protocol/src/v1/hub-detect.ts` 的 `HUB_LIMITS` 并在 `HUB_LIMITS_REPORT` 写报告路径; 报告前两者为空, 是影子期: 命中只进送达簿 (`CtxIdleRound.shadow`, `hxaioa ctx idle --json` 可见), 不发提醒, 不升级。原来的 "30 分钟没动静" (`IDLE_AFTER_MS`) 作为检测之一保留, 报告出来后一并改取 L0。
 - 升级链 (影子期之后): 第一级 @ 总调度 (取法同无人干活: 这个群的调度令牌, 失效的按 `staleOf` 换人或不 @); 第一级送出后过了 `escalateAfter` 命中还在, 第二级 "需要你看" (键加 `:need`, 不 @ 调度方), 卡点带 `hub: {level, stances, options}`: 双方各自最后一条 `answer` / `result` 的摘要与 2 到 3 个推荐选项 (按 X 的结论拍板, 拆开, 改派, 交回上级等)。插件在 `hub.escalate` 上可改收件人, 正文, 立场与选项。
-- 前置: 线程 (L3 #2425), 账本与租约 (L2 #2423), 本地阻塞 (L4 #2419) 合入后在 `hubScan` 里取快照; 在那之前快照只有 hop 超限, 插件可在 `hub.detect` 上补。
+- 快照从哪来 (#2421 补, `server/src/ctx/hub-snap.ts` `hubSnap`, 每轮现取, 只读不写库; 出错只记日志, 退回空快照, 不挡这一轮; 插件照旧可在 `hub.detect` 上改):
+  - `threads`: L3 线程表 (`ctx_thread` / `ctx_thread_msg`) 最近 `HUB_SNAP_THREADS` (500) 条里没结的 (不是 accepted / rejected / closed), 挂在颁发人令牌能进的群的进行中议题上; 每条读前 `HUB_SNAP_MSGS` (200) 条消息。`question` / `answer` / `progress` / `result` 带正文, `request` 的最晚回复时间取交接包 `reply_by` (L3 的 `question` 没有 reply_by, 超 reply_by 只会出在请求上)。不挂议题的 `ctx ask` 别名线程 (topic 0) 没有群可升级, 不进。
+  - `ledgers`: 同一批进行中议题, sig 与切点 `topic.progress.mark` 判真进展同一口径 (`state`, `acceptance[].passes`, `delivery[]`); 只有设了租约 (`owner.lease > 0`) 的负责人才带 `owner`, 租约 0 是没设, 不判过期。
+  - `sigs`: 线程消息落库时的账本 sig 不另存, 由议题 `lastProgressAt` 推: 上次真进展之后落库的消息都对着现在这份账本, 之前的不给 sig (乒乓的 "账本没变" 宁可漏不误报); 没有 `lastProgressAt` 的议题自 L2 起账本没真变过, 全部同一份。
+  - `blocked`: L4 令牌行 `local.blocked` (DO 回收后仍在) 里 `reason=dep` 且 `detail` 写了等谁、没到 `until` 的; `detail` 按 `ctx:<id>`, 令牌 id, 或同一颁发人还在的令牌名 (可带 @) 认成一方, 认不出的原样留着 (不会和线程的边连上)。L4 上报没有议题号, 这条边不带 topic。
+  - 一方统一写 `ctx:<令牌 id>`: 线程存的是裸令牌 id, 议题负责人与升级路由用 `ctx:` 前缀, 不统一的话等待环连不上; 网关 Agent (`gw:`) 与账号原样。
+  - `hops`: 照旧由 `hub-hop.ts` `hopTake` 取。
+- 影子期照旧: `HUB_LIMITS` 空, `HUB_LIMITS_REPORT` 为 null, `hub.shadow` 全部只记。接上真快照后, 不要阈值的四种 (乒乓按 "又问了一遍" / "连着两条进展或回答账本没变", 等待环, 超 reply_by, 租约过期) 与 hop 超限在线上会真命中并进送达簿 `shadow`; 线程轮数的超轮 (`rounds` 没定) 仍不判。
+
+### HUB_LIMITS 各键与 L0 量化输出的对应 (只记录, 阈值待主人按 L0 报告定)
+
+L0 读接口 `GET /api/v1/dispatch/handoff-quant` 返回 `HandoffQuant` (协议 `protocol/src/v1/handoff-quant.ts`, 文档 `docs/features/handoff-quant.md`)。L5 的阈值键与它不是一一同口径, 定数时按下表取, 差别写在右列; L5 自己在影子期把每次命中量到的数记在送达簿 `shadow[].measure`, 可与 L0 并排看。
+
+| `HUB_LIMITS` 键 | L5 量的是什么 (`measure`) | L0 最接近的输出 | 差别 |
+|---|---|---|---|
+| `pingpong` | 同一线程里同一问题指纹出现几次 | `pingpong` 分布 (`handoffPingpong`) 与 `shadow` 里 rule `pingpong` | 单位不同: L0 数一件事一天里相邻两手正好反向 (A→B, B→A) 的最长串手数, L5 数同一问题重复几次; L0 没有问题级的量, 不能直接拿 L0 的分位当 L5 的次数 |
+| `still` | 连续几条 `progress` / `answer` 落库时议题账本没变 (`measure` = 条数) | 无同口径; 时间维度最接近的是 `quiet` (回合内最长静默) 与 `gaps` (落定到下一手), `shadow` rule `idle` | L0 量的是毫秒, L5 量的是条数; 账本变没变 L0 不看 |
+| `rounds` | L3 线程轮数 `Thread.round` (发起方在接收方之后再开口算新一轮) | `hops` 分布与 `shadow` rule `depth` (一件事一天里最大的第几手), `cuts` 断链次数 | L0 的 hop 是 @ 接力深度 (`hopOf + 1`), 不是一条线程里的来回轮数; L3 另有 `Thread.hop` (委托链深度, 子线程 +1), 三个数互不相同。hop 超限本身不读 `HUB_LIMITS`, 上限是 `CTX_HOP_MAX` (4) |
+| `escalateAfter` | 第一级送出到命中仍在的时长 (毫秒) | 无同口径; `gaps` / `quiet` 只是 "多久没人接着干" 的旁证 | L0 不记升级; 第二级时限要等影子期结束、第一级真发过之后才有自己的分布 |
+| (无) | — | `switches` 转手次数, `fake` 假完成代理 | L5 没有对应检测, 不用 |
+
+### L0 `handoff.detect` 与 L5 两套 "乒乓 / 超深" 口径差异 (只记录, 不合并)
+
+| | L0 `handoff.detect` (`server/src/ctx/handoff-quant.ts` `handoffShadowCore`) | L5 `hub.detect` (`server/src/ctx/hub-detect.ts`) |
+|---|---|---|
+| 数据 | 交接观测行 `HandoffObs`: 每条结构化 @ 被一把令牌听到并送出 (`trigger-fire.ts` `heard`) 记一行 | L3 线程与消息, L2 账本, L4 blocked{dep}, hop 超限记录 |
+| 粒度与时机 | 一件事 (`t:<议题>` 或 `m:<群>:<seq>`) 一个 UTC 日; 每日 cron 归档过完 3 天的那天时跑 | 一条线程 (乒乓, 超轮, 超 reply_by), 一个议题 (租约, hop); 每半小时对账同一轮 |
+| 乒乓 | rule `pingpong`: 相邻两手反向连成的最长串 (手数, 不到一个来回为 0), 只报值不判 | `pingpong`: 同一问题被问了不止一次, 或连续几条进展 / 回答账本没变; 影子期 "命中" 即记 |
+| 超深 | rule `depth`: 当天这件事各行 `hop` 的最大值; 超过 `CTX_HOP_MAX` 没触发的另记 `cut` 行 (接活方为空, `hop` = `hopOf + 1`), 每把听到的令牌各一行 | `over_rounds` (键 `over_rounds:hop:<议题或群#seq>`): `firesCore` 超限时 `hopNote` 记一条, 同一条消息只记第一个被 @ 的, `measure` = `hopOf` (比 L0 同一事件的 `hop` 小 1); 另有线程轮数超 `rounds` (没定不判) |
+| 交叉 | 线程每步经 `thread.deliver` 落成议题里 @ 对方的群消息, 走同一条触发路径, 所以也会记成 L0 观测行 (按代码路径推断; 单测里能看到观测写入): 正常的 问 / 答 来回在 L0 会数成乒乓串, L5 只有同一问题重复才算 | L3 自己的 `ctx.hop.overflow` 还会在线程升级账本 `ctx_thread_esc` 记一条 `why: hop` (shadow), 与 L5 的 hop 记录并存, 上限同源 `hopLimit` |
+
+两套都在影子期, 各记各的; 合不合并、阈值取哪一套的分布, 待主人看了 14 天报告再定。
 
 旧提醒怎么映射到新卡点:
 

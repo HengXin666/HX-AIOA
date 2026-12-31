@@ -1,6 +1,6 @@
 import { ctx, list, REACH_ROOM, scalar, type AopPointDef } from "./aop-def";
 
-// 协作线程的切点 (#2425): 开线程放不放行, 投递, 复述核对, 升级给谁, 结论写回议题卡, @ 接力超深
+// 协作线程的切点 (#2425): 开线程放不放行, 投递, 复述核对, 升级给谁, 结论写回议题卡, 移交换负责人 (#2501), @ 接力超深
 const ISSUE = "#2425";
 export const AOP_POINTS_THREAD = {
   "thread.open.allow": {
@@ -48,10 +48,20 @@ export const AOP_POINTS_THREAD = {
     sync: false,
     subject: "issuer",
     subjectAt: "uid", reach: REACH_ROOM,
-    input: { uid: ctx("string"), thread: ctx("Thread"), result: ctx("ThreadEntry"), topic: ctx("Topic") },
-    output: { story: scalar("string?") },
-    core: "core:thread-writeback (结论一行追加进议题卡来龙去脉; 议题卡 delivery / acceptance 字段在 #2423 合入后改写那两项)",
+    input: { uid: ctx("string"), thread: ctx("Thread"), result: ctx("ThreadEntry?"), accept: ctx("ThreadEntry"), topic: ctx("Topic") },
+    output: { story: scalar("string?"), delivery: scalar("TopicDelivery[]?"), acceptance: scalar("TopicAcceptance[]?") },
+    core: "core:thread-writeback (protocol/src/v1/thread-writeback.ts threadWriteback: 委派/移交/会诊的结果证据进 delivery, 交接包验收进 acceptance 只附证据, 来龙去脉加一行; 评审的 accept 写 acceptance[].passes=yes, 服务端以验收路径 writer=review 写卡, #2501)",
     issue: ISSUE,
+  },
+  "thread.transfer.owner": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_ROOM,
+    input: { uid: ctx("string"), thread: ctx("Thread"), topic: ctx("Topic"), owner: ctx("TopicOwner?"), from: ctx("string"), to: ctx("string"), toName: scalar("string"), now: ctx("number") },
+    output: { owner: scalar("TopicOwner?"), why: scalar("string?") },
+    core: "core:thread-transfer (protocol/src/v1/thread-writeback.ts threadTransferOwner: 移交线程接收方 ack 后负责人换成接收方, parent 记发起方, 租约按原时长顺延; 负责人已不是发起方就不改, #2501)",
+    issue: "#2501",
   },
   "ctx.hop.overflow": {
     run: "server",
@@ -61,6 +71,17 @@ export const AOP_POINTS_THREAD = {
     input: { grant: ctx("CtxGrant"), ev: ctx("Envelope"), hop: ctx("number"), max: ctx("number"), thread: ctx("Thread?") },
     output: { escalate: scalar("boolean"), notice: scalar("string?"), mentions: list("string[]") },
     core: "core:hop-shadow (影子期: 不改断链, 账本记一条 escalate hop, 在议题留系统消息; 阈值等 #2420 的分布)",
+    issue: ISSUE,
+  },
+  // 议题卡里的 "协作" 分段 (登记 #2507): 运行在两端, Web topic/TopicThreads.tsx 调 core, 安卓 TopicThreads.kt 逐字移植
+  "ui.topic.threads": {
+    run: "client",
+    sync: true,
+    subject: "viewer",
+    subjectAt: "uid", reach: REACH_ROOM,
+    input: { uid: ctx("string?"), topic: ctx("number"), list: ctx("ThreadList") },
+    output: { summary: scalar("string"), rows: list("TopicThreadRow[]"), escalations: list("TopicThreadEscRow[]"), empty: scalar("boolean") },
+    core: "core:topic-threads (protocol/src/v1/thread-view.ts topicThreadsView)",
     issue: ISSUE,
   },
 } as const satisfies Record<string, AopPointDef>;

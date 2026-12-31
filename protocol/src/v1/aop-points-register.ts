@@ -194,15 +194,15 @@ export const AOP_POINTS_REGISTER = {
     core: "core:dispatch-agents (server/src/ctx/dispatch.ts)",
     issue: "#861",
   },
-  // 派活选人 (#1158): agents 是带额度的列表; core 按协议 dispatchPickCore 分档并给统计
+  // 派活选人 (#1158): agents 是带额度的列表; core 按协议 dispatchPickCore 分档并给统计; locals (#2492) 是颁发人名下的本地行, 按 localPickCore 过滤排进 local (影子, 不进 pick)
   "ctx.dispatch.pick": {
     run: "server",
     sync: false,
     subject: "issuer",
     subjectAt: "grant.uid", reach: REACH_DEPLOY,
-    input: { grant: ctx("CtxGrant"), agents: ctx("CtxGatewayAgent[]") },
-    output: { pick: list("CtxGatewayAgent[]"), stats: scalar("DispatchStats") },
-    core: "core:dispatch-pick (protocol dispatchPickCore)",
+    input: { grant: ctx("CtxGrant"), agents: ctx("CtxGatewayAgent[]"), locals: ctx("CtxLocalAgent[]?") },
+    output: { pick: list("CtxGatewayAgent[]"), stats: scalar("DispatchStats"), local: list("CtxLocalAgent[]?") },
+    core: "core:dispatch-pick (protocol dispatchPickCore, 本地一侧 localPickCore)",
     issue: "#1158",
   },
   // 外接令牌发活给网关 Agent (#861)
