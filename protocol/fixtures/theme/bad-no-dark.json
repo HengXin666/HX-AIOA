@@ -1,0 +1,23 @@
+{
+  "hxTheme": 1,
+  "id": "light-only",
+  "name": "只有浅色",
+  "light": {
+    "seeds": {
+      "canvas": "#E5E9F0",
+      "sidebar": "#E5E9F0",
+      "sheet": "#ECEFF4",
+      "card": "#FFFFFF",
+      "border": "#2E34401F",
+      "text": "#2E3440",
+      "textMuted": "#4C566A",
+      "accent": "#5E81AC",
+      "accentText": "#FFFFFF",
+      "link": "#5E81AC",
+      "success": "#4C7A3C",
+      "warning": "#8A6200",
+      "danger": "#A8434D",
+      "codeBg": "#E5E9F0"
+    }
+  }
+}

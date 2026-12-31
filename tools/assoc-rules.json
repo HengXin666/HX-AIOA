@@ -2,6 +2,12 @@
   "说明": "关联面规则表 (#1780, 规范 docs/process/assoc-review.md): 改到 when 里任一文件 (正则, 相对仓库根), 就把 then 列成这个 PR 的关联面候选, PR 正文 ## 关联面 要逐条表态 (已跟 / 不跟, 理由: ...)。pairs 是同类特化入口两端成对: Web 与安卓各一组文件, 只动了一边时另一边就是候选。静态扫描只能扫出这些写得出来的关联, 语义关联靠表态与评审 (assoc-gate 不承诺扫得全)",
   "rules": [
     {
+      "id": "pview-nodes",
+      "when": ["^protocol/src/v1/plugin-view(-[\\w]+)?\\.ts$", "^protocol/fixtures/plugin-view/v\\d+[\\w-]*\\.json$"],
+      "then": ["Web client/web/src/ui/pview/nodes.tsx 分派与 core/pview-fmt.ts 的 WEB_VIEW_FEATS", "安卓 kit/PluginView*.kt 与它上报的 ?vf= 能力标记", "protocol/src/v1/ui-kit.ts 的 Kit 件 (两端没齐写 planned / todo) 与 pnpm run gen:ui-docs", "server/test/expect-view.ts (降级后也要合法)", "插件 skill references/ui.md"],
+      "why": "插件界面节点或字段变了: 两端渲染, 能力标记, Kit 目录与生成文档要一起跟; 没跟的端靠 ?vf= 降级"
+    },
+    {
       "id": "prompt-defaults",
       "when": ["^server/src/prompts/[\\w-]+\\.md$", "^protocol/src/v1/prompt-defs\\.ts$"],
       "then": ["server/src/prompts/defaults.ts (pnpm run gen:prompts)", "client/web/src/ui/me/prompts-mock.ts", "protocol/fixtures/spec-model/sample.json (tools/gen-spec-model.ts)", "docs/api/prompts.md", "特化预设 protocol/src/v1/spec-model.ts SPEC_PRESETS 改的节是否还对得上"],
@@ -37,6 +43,24 @@
       "when": ["^protocol/src/v1/frames\\.ts$"],
       "then": ["client/android/app/src/main/java/com/hengxin/aioa/proto/Frames.kt", "client/web/src/core/link.ts 的帧分发"],
       "why": "新帧两端都要认"
+    },
+    {
+      "id": "run-fold",
+      "when": ["^protocol/src/v1/run-(digest|fold|stream)\\.ts$", "^protocol/fixtures/run-fold/[\\w-]+\\.json$"],
+      "then": ["protocol/fixtures/run-fold 的期望 (server/test/run-fold.test.ts 逐条比)", "安卓 proto 移植 RunFold.kt 与 RunFoldTest 读同一份样例 (还没移植时写明哪片跟)", "client/web/src/ui/chat/BridgeConv.tsx 的 threadConvs 给 ConvMsg 的 src / hop / covers / going / atMe / end", "client/web/AGENTS.md 回合卡与 #904 两节"],
+      "why": "多条 Agent 消息的折叠规则两端同一份, 改规则或样例要两端与文档一起跟"
+    },
+    {
+      "id": "plugin-theme",
+      "when": ["^protocol/src/v1/plugin-theme(-color)?\\.ts$", "^protocol/fixtures/theme/(ok|bad)-[\\w-]+\\.json$"],
+      "then": ["protocol/fixtures/theme/expect.json 与 seeds-from3.json (期望结果)", "安卓 ThemeFileTest 读同一批样例", "tools/check-plugins.ts 的主题文件检查", "docs/design/plugin-theme.md", "docs/api/plugins.md 主题插件一节", ".agents/skills/hx-aioa-plugin/references/ext-points.md", "templates/plugin-index/AGENTS.md"],
+      "why": "主题插件契约 (hxTheme 1) 变了: 样例期望, 安卓解析, 市场 CI, 文档与插件 skill 要一起跟"
+    },
+    {
+      "id": "turn-run",
+      "when": ["^protocol/src/v1/(turn-run|turn-verbs|msg-card-run|cloud-agent-tool)\\.ts$", "^protocol/fixtures/msg-card/run\\.json$"],
+      "then": ["server/test/turn-run.test.ts 与样例 protocol/fixtures/msg-card/run.json (UPDATE_FIXTURES=1 重写)", "Web 回合块读同一份显示模型与样例 (client/web/src/ui/chat/MsgCard.tsx)", "安卓 proto 移植 turnRunView 与动词表, 读同一份 run.json (proto/MsgCard.kt)", "服务端网关映射 server/src/cloud-agent/render.ts bridge-watch.ts, ctx/send.ts 的过程更新路由", "client/web/AGENTS.md 回合卡一节"],
+      "why": "回合过程字段, 动词表或显示模型变了: 样例, 两端回合块, 服务端映射要一起跟"
     }
   ],
   "pairs": [

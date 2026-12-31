@@ -168,6 +168,7 @@
 | [probe-cross-platform.md](design/probe-cross-platform.md) | 探针跨平台: 对照 t3code 的平台层 (#126) |
 | [plugin-market-v2.md](design/plugin-market-v2.md) | 插件市场 v2: 信任, 展示, 标签, 共享与邀请 (#202 到 #205) |
 | [plugin-arch.md](design/plugin-arch.md) | 插件体系定稿 v1 (D 方案): 结论, 清单 v2, 运行时, 数据, 权限, 请求预算, 实施顺序 (#99) |
+| [plugin-theme.md](design/plugin-theme.md) | 主题插件 hxTheme 1: 清单 `contributes.themes[]` 与纯主题插件, 主题文件字段 (14 seed, 材质, 数值令牌, 派生覆盖, 代码高亮, 壁纸), 语义色锁定, 三色扩展与对比度, 资源代理, 运行时切点 |
 | [plugin-storage.md](design/plugin-storage.md) | 插件数据在 CF 上的存储模型: 全在 Hub DO 的 SQLite, pdata 共用表与自建表, 隔离, 每种写法的读写行, 对照免费额度, 该用哪一种 (#199) |
 | [weekly-report/prototype.html](design/weekly-report/prototype.html) | 周报原型: 单文件无外链, 平台使用 (前台时长, 打开次数, 活跃时段), 消息, 人际, 配置计数, 本机记录 (传输, 终端, 请求, 电量, 通知), GitHub 一角; 模拟数据 (#140) |
 | [arch-patrol.md](design/arch-patrol.md) | 架构巡检尺子 `tools/arch-patrol.mjs`: 主人五项巡检原话, 每个指标的含义与测法, `--out` 存一轮 `--diff` 比下一轮, 只出数不做门禁 (#1144) |

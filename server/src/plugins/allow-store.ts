@@ -4,8 +4,8 @@ import { stable } from "../schema-ver";
 // 放行时的快照: 清单与提示词模板都存下, 安装与更新只用快照, 不再看市场当前版本
 export const PLUGIN_FLAG_DDL = "CREATE TABLE IF NOT EXISTS plugin_flag (k TEXT PRIMARY KEY, v TEXT NOT NULL)";
 
-// readme: 只有开发插件存介绍原文 (它不在市场里)
-export type AllowRow = { meta: PluginAllow; manifest: PluginManifest; prompt: string; readme?: string };
+// readme: 只有开发插件存介绍原文 (它不在市场里); themeFiles / themeAssets: 主题文件原文与主题图片 sha256 (S1, 放行时从索引取)
+export type AllowRow = { meta: PluginAllow; manifest: PluginManifest; prompt: string; readme?: string; themeFiles?: Record<string, unknown>; themeAssets?: Record<string, string> };
 type Body = { body: string };
 const SEEDED = "seeded";
 type Enable = { uid: string; id: string };

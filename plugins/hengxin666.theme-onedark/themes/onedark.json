@@ -1,0 +1,46 @@
+{
+  "hxTheme": 1,
+  "id": "onedark",
+  "name": "One Dark Pro",
+  "author": "HengXin666",
+  "description": "One Dark Pro 经典版: 灰蓝底, 蓝色强调。",
+  "material": "flat",
+  "dark": {
+    "seeds": {
+      "canvas": "#21252B",
+      "sidebar": "#21252B",
+      "sheet": "#282C34",
+      "card": "#2C313C",
+      "border": "#3E4452",
+      "text": "#ABB2BF",
+      "textMuted": "#9DA5B4",
+      "accent": "#61AFEF",
+      "accentText": "#0D0D0D",
+      "link": "#61AFEF",
+      "success": "#98C379",
+      "warning": "#E5C07B",
+      "danger": "#E06C75",
+      "codeBg": "#21252B"
+    },
+    "syntax": {
+      "comment": "#7F848E",
+      "keyword": "#C678DD",
+      "function": "#61AFEF",
+      "string": "#98C379",
+      "number": "#D19A66",
+      "constant": "#D19A66",
+      "variable": "#E06C75",
+      "punctuation": "#ABB2BF",
+      "operator": "#56B6C2",
+      "property": "#E06C75",
+      "className": "#E5C07B",
+      "tag": "#E06C75",
+      "attrName": "#D19A66",
+      "attrValue": "#98C379",
+      "builtin": "#56B6C2",
+      "regex": "#56B6C2",
+      "inserted": "#98C379",
+      "deleted": "#E06C75"
+    }
+  }
+}

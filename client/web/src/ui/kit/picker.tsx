@@ -52,3 +52,15 @@ export function KitChips<V extends string>(p: ChipsOne<V> | ChipsMany<V>) {
     </ChipGroup>
   );
 }
+
+export type KitSegItem = { value: string; label: string; icon?: ReactNode; count?: string };
+
+/** 插件界面里的分段 (1.13 segmented, 与安卓 KitSegmentView 同名): KitSegment 的节点入口, 选项可带图标与计数, 选了就交给 onChange (提交由插件界面做)。 */
+export function KitSegmentView({ label, items, value, onChange }: { label: string; items: KitSegItem[]; value: string | null; onChange: (v: string) => void }) {
+  const options = items.map((o) => ({ value: o.value, icon: o.icon, label: o.count ? <>{o.label}<span className="text-xs tabular-nums opacity-70">{o.count}</span></> : o.label }));
+  return (
+    <div data-kit="segmented" className="min-w-0">
+      <KitSegment label={label} options={options} value={value} onChange={onChange} />
+    </div>
+  );
+}

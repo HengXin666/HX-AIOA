@@ -1,0 +1,856 @@
+{
+  "说明": "插件界面件 1.13 (方案 v5 第 3.3 节): view 用到全部新节点与新字段, 两端渲染 (W4 / A2) 共读; legacy 是宿主给没带 1.13 能力标记的旧端降级后的样子; feats 是 1.13 的能力标记",
+  "feats": [
+    "metric",
+    "meter",
+    "status",
+    "badges",
+    "segmented",
+    "kbd",
+    "code",
+    "copy",
+    "timeline",
+    "steps",
+    "avatars",
+    "chart",
+    "md",
+    "toolbar",
+    "columns",
+    "head",
+    "lead",
+    "tabx",
+    "emptyx",
+    "facts",
+    "pop",
+    "ask",
+    "toastx"
+  ],
+  "view": {
+    "v": 1,
+    "title": "主机",
+    "nodes": [
+      {
+        "t": "toolbar",
+        "key": "bar",
+        "search": {
+          "id": "q",
+          "placeholder": "搜主机",
+          "action": {
+            "call": "search",
+            "label": "搜索"
+          }
+        },
+        "segmented": {
+          "id": "range",
+          "value": "24h",
+          "items": [
+            {
+              "value": "1h",
+              "label": "1 小时"
+            },
+            {
+              "value": "24h",
+              "label": "24 小时"
+            },
+            {
+              "value": "7d",
+              "label": "7 天",
+              "count": "3"
+            }
+          ],
+          "action": {
+            "call": "setRange",
+            "label": "切换"
+          }
+        },
+        "actions": [
+          {
+            "call": "refresh",
+            "label": "刷新",
+            "icon": "refresh-cw"
+          }
+        ]
+      },
+      {
+        "t": "columns",
+        "cols": 2,
+        "nodes": [
+          {
+            "t": "metric",
+            "key": "cpu",
+            "label": "CPU",
+            "value": "42",
+            "unit": "%",
+            "delta": {
+              "text": "↑ 5%",
+              "tone": "warning"
+            },
+            "spark": [
+              30,
+              35,
+              40,
+              42
+            ],
+            "hint": "近 1 小时均值"
+          },
+          {
+            "t": "meter",
+            "label": "磁盘",
+            "value": 71,
+            "max": 100,
+            "tone": "warning",
+            "segments": [
+              {
+                "value": 50,
+                "label": "系统"
+              },
+              {
+                "value": 21,
+                "tone": "warning",
+                "label": "日志"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "t": "section",
+        "key": "svc",
+        "title": "服务",
+        "icon": "server",
+        "badge": {
+          "text": "3 在线",
+          "tone": "success"
+        },
+        "count": "4",
+        "actions": [
+          {
+            "call": "addSvc",
+            "label": "添加",
+            "icon": "plus"
+          }
+        ],
+        "menu": [
+          {
+            "call": "exportSvc",
+            "label": "导出"
+          },
+          {
+            "call": "clearSvc",
+            "label": "清空",
+            "tone": "danger",
+            "ask": {
+              "title": "清空全部服务?",
+              "text": "不能恢复。",
+              "yes": "清空",
+              "tone": "danger"
+            }
+          }
+        ],
+        "nodes": [
+          {
+            "t": "status",
+            "text": "全部正常",
+            "tone": "success",
+            "live": true,
+            "hint": "30 秒前检查"
+          },
+          {
+            "t": "list",
+            "rows": [
+              {
+                "id": "nginx",
+                "title": "nginx",
+                "subtitle": "反向代理",
+                "lead": {
+                  "icon": "globe"
+                },
+                "meta": "3 天",
+                "kbd": [
+                  "⌘",
+                  "1"
+                ],
+                "toggle": {
+                  "on": true,
+                  "action": {
+                    "call": "toggle",
+                    "label": "开关",
+                    "args": {
+                      "id": "nginx"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "db",
+                "title": "postgres",
+                "lead": {
+                  "dot": "success"
+                },
+                "value": "运行中",
+                "meta": "12 天"
+              },
+              {
+                "id": "me",
+                "title": "值班",
+                "lead": {
+                  "avatar": {
+                    "uid": "u1",
+                    "name": "恒心"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "t": "badges",
+            "items": [
+              {
+                "text": "生产"
+              },
+              {
+                "text": "告警 1",
+                "tone": "danger",
+                "live": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "t": "tabs",
+        "items": [
+          {
+            "id": "log",
+            "title": "日志",
+            "icon": "file-text",
+            "count": "12",
+            "nodes": [
+              {
+                "t": "timeline",
+                "items": [
+                  {
+                    "id": "e1",
+                    "time": {
+                      "at": 1764633540000,
+                      "fmt": "ago"
+                    },
+                    "title": "部署完成",
+                    "text": "v1.2.0",
+                    "tone": "success",
+                    "icon": "check",
+                    "who": "CI"
+                  },
+                  {
+                    "id": "e2",
+                    "time": {
+                      "at": 1764630000000,
+                      "fmt": "ago"
+                    },
+                    "title": "重启 nginx",
+                    "who": "恒心"
+                  }
+                ],
+                "peek": 5
+              },
+              {
+                "t": "code",
+                "title": "最近错误",
+                "lang": "bash",
+                "code": "$ systemctl status nginx\nactive (running)",
+                "maxLines": 12,
+                "copy": true
+              }
+            ]
+          },
+          {
+            "id": "steps",
+            "title": "上线",
+            "nodes": [
+              {
+                "t": "steps",
+                "items": [
+                  {
+                    "id": "s1",
+                    "title": "构建",
+                    "status": "done"
+                  },
+                  {
+                    "id": "s2",
+                    "title": "灰度",
+                    "status": "current",
+                    "note": "10%"
+                  },
+                  {
+                    "id": "s3",
+                    "title": "全量",
+                    "status": "todo"
+                  },
+                  {
+                    "id": "s4",
+                    "title": "回滚预案",
+                    "status": "error",
+                    "note": "缺脚本"
+                  }
+                ]
+              },
+              {
+                "t": "chart",
+                "kind": "line",
+                "title": "请求量",
+                "labels": [
+                  "一",
+                  "二",
+                  "三"
+                ],
+                "series": [
+                  {
+                    "name": "成功",
+                    "values": [
+                      120,
+                      180,
+                      160
+                    ]
+                  },
+                  {
+                    "name": "失败",
+                    "values": [
+                      2,
+                      5,
+                      1
+                    ],
+                    "series": 3
+                  }
+                ],
+                "unit": "次"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "t": "kv",
+        "layout": "grid",
+        "items": [
+          {
+            "label": "地址",
+            "value": "10.0.0.2",
+            "copy": true
+          },
+          {
+            "label": "系统",
+            "value": "Debian 12"
+          }
+        ]
+      },
+      {
+        "t": "copy",
+        "label": "接入令牌",
+        "value": "hx_abcdefghijklmnop",
+        "mask": true
+      },
+      {
+        "t": "kbd",
+        "label": "搜索",
+        "keys": [
+          "⌘",
+          "K"
+        ]
+      },
+      {
+        "t": "segmented",
+        "id": "sort",
+        "label": "排序",
+        "value": "name",
+        "items": [
+          {
+            "value": "name",
+            "label": "名称"
+          },
+          {
+            "value": "load",
+            "label": "负载",
+            "icon": "gauge"
+          }
+        ],
+        "action": {
+          "call": "sort",
+          "label": "排序"
+        }
+      },
+      {
+        "t": "avatars",
+        "label": "值班的人",
+        "items": [
+          {
+            "uid": "u1",
+            "name": "恒心"
+          },
+          {
+            "name": "小明"
+          },
+          {
+            "name": "小红"
+          }
+        ],
+        "max": 2
+      },
+      {
+        "t": "md",
+        "text": "## 说明\n\n主机每 30 秒上报一次。\n\n- 告警走推送\n- 详情点行"
+      },
+      {
+        "t": "empty",
+        "text": "还没有备份任务",
+        "title": "没有备份",
+        "icon": "archive",
+        "action": {
+          "call": "addBackup",
+          "label": "新建备份"
+        }
+      },
+      {
+        "t": "actions",
+        "items": [
+          {
+            "call": "info",
+            "label": "说明",
+            "pop": [
+              {
+                "t": "text",
+                "text": "指标来自探针。"
+              },
+              {
+                "t": "kv",
+                "items": [
+                  {
+                    "label": "间隔",
+                    "value": "30 秒"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "legacy": {
+    "v": 1,
+    "title": "主机",
+    "nodes": [
+      {
+        "t": "section",
+        "key": "bar",
+        "nodes": [
+          {
+            "t": "form",
+            "id": "q",
+            "auto": true,
+            "fields": [
+              {
+                "name": "q",
+                "label": "搜主机",
+                "type": "text",
+                "placeholder": "搜主机"
+              }
+            ],
+            "actions": [
+              {
+                "call": "search",
+                "label": "搜索"
+              }
+            ]
+          },
+          {
+            "t": "form",
+            "id": "range",
+            "auto": true,
+            "fields": [
+              {
+                "name": "range",
+                "label": "range",
+                "type": "select",
+                "options": [
+                  {
+                    "value": "1h",
+                    "label": "1 小时"
+                  },
+                  {
+                    "value": "24h",
+                    "label": "24 小时"
+                  },
+                  {
+                    "value": "7d",
+                    "label": "7 天 3"
+                  }
+                ],
+                "value": "24h"
+              }
+            ],
+            "actions": [
+              {
+                "call": "setRange",
+                "label": "切换"
+              }
+            ]
+          },
+          {
+            "t": "actions",
+            "items": [
+              {
+                "call": "refresh",
+                "label": "刷新",
+                "icon": "refresh-cw"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "t": "section",
+        "nodes": [
+          {
+            "t": "stats",
+            "key": "cpu",
+            "items": [
+              {
+                "label": "CPU",
+                "value": "42 %",
+                "hint": "近 1 小时均值"
+              }
+            ]
+          },
+          {
+            "t": "progress",
+            "i": 71,
+            "n": 100,
+            "label": "磁盘",
+            "tone": "warning"
+          }
+        ]
+      },
+      {
+        "t": "section",
+        "key": "svc",
+        "title": "服务",
+        "nodes": [
+          {
+            "t": "text",
+            "text": "全部正常 · 30 秒前检查",
+            "tone": "success"
+          },
+          {
+            "t": "list",
+            "rows": [
+              {
+                "id": "nginx",
+                "title": "nginx",
+                "subtitle": "反向代理 · ⌘ + 1",
+                "toggle": {
+                  "on": true,
+                  "action": {
+                    "call": "toggle",
+                    "label": "开关",
+                    "args": {
+                      "id": "nginx"
+                    }
+                  }
+                },
+                "value": "3 天"
+              },
+              {
+                "id": "db",
+                "title": "postgres",
+                "value": "运行中"
+              },
+              {
+                "id": "me",
+                "title": "值班"
+              }
+            ]
+          },
+          {
+            "t": "chips",
+            "items": [
+              "生产",
+              "告警 1"
+            ]
+          },
+          {
+            "t": "actions",
+            "items": [
+              {
+                "call": "addSvc",
+                "label": "添加",
+                "icon": "plus"
+              },
+              {
+                "call": "menu",
+                "label": "更多",
+                "menu": [
+                  {
+                    "call": "exportSvc",
+                    "label": "导出"
+                  },
+                  {
+                    "call": "clearSvc",
+                    "label": "清空",
+                    "tone": "danger",
+                    "confirm": "清空全部服务? 不能恢复。",
+                    "yes": "清空"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "t": "tabs",
+        "items": [
+          {
+            "id": "log",
+            "title": "日志",
+            "nodes": [
+              {
+                "t": "rail",
+                "items": [
+                  {
+                    "id": "e1",
+                    "time": {
+                      "at": 1764633540000,
+                      "fmt": "ago"
+                    },
+                    "text": "部署完成",
+                    "label": "CI",
+                    "tone": "success",
+                    "note": "v1.2.0"
+                  },
+                  {
+                    "id": "e2",
+                    "time": {
+                      "at": 1764630000000,
+                      "fmt": "ago"
+                    },
+                    "text": "重启 nginx",
+                    "label": "恒心"
+                  }
+                ],
+                "peek": 5
+              },
+              {
+                "t": "section",
+                "title": "最近错误",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "$ systemctl status nginx\nactive (running)",
+                    "size": "s"
+                  }
+                ]
+              }
+            ],
+            "badge": "12"
+          },
+          {
+            "id": "steps",
+            "title": "上线",
+            "nodes": [
+              {
+                "t": "list",
+                "rows": [
+                  {
+                    "id": "s1",
+                    "title": "构建",
+                    "badges": [
+                      {
+                        "text": "完成",
+                        "tone": "success"
+                      }
+                    ],
+                    "dim": false
+                  },
+                  {
+                    "id": "s2",
+                    "title": "灰度",
+                    "subtitle": "10%",
+                    "badges": [
+                      {
+                        "text": "进行中",
+                        "tone": "primary"
+                      }
+                    ],
+                    "dim": false
+                  },
+                  {
+                    "id": "s3",
+                    "title": "全量",
+                    "badges": [
+                      {
+                        "text": "待办",
+                        "tone": "muted"
+                      }
+                    ],
+                    "dim": true
+                  },
+                  {
+                    "id": "s4",
+                    "title": "回滚预案",
+                    "subtitle": "缺脚本",
+                    "badges": [
+                      {
+                        "text": "出错",
+                        "tone": "danger"
+                      }
+                    ],
+                    "dim": false
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "请求量",
+                "nodes": [
+                  {
+                    "t": "table",
+                    "cols": [
+                      "",
+                      "成功",
+                      "失败"
+                    ],
+                    "rows": [
+                      [
+                        "一",
+                        "120 次",
+                        "2 次"
+                      ],
+                      [
+                        "二",
+                        "180 次",
+                        "5 次"
+                      ],
+                      [
+                        "三",
+                        "160 次",
+                        "1 次"
+                      ]
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "t": "kv",
+        "items": [
+          {
+            "label": "地址",
+            "value": "10.0.0.2"
+          },
+          {
+            "label": "系统",
+            "value": "Debian 12"
+          }
+        ]
+      },
+      {
+        "t": "kv",
+        "items": [
+          {
+            "label": "接入令牌",
+            "value": "••••••"
+          }
+        ]
+      },
+      {
+        "t": "text",
+        "text": "搜索 ⌘ + K",
+        "size": "s"
+      },
+      {
+        "t": "form",
+        "id": "sort",
+        "auto": true,
+        "fields": [
+          {
+            "name": "sort",
+            "label": "排序",
+            "type": "select",
+            "options": [
+              {
+                "value": "name",
+                "label": "名称"
+              },
+              {
+                "value": "load",
+                "label": "负载"
+              }
+            ],
+            "value": "name"
+          }
+        ],
+        "actions": [
+          {
+            "call": "sort",
+            "label": "排序"
+          }
+        ]
+      },
+      {
+        "t": "chips",
+        "items": [
+          "恒心",
+          "小明"
+        ],
+        "title": "值班的人"
+      },
+      {
+        "t": "section",
+        "nodes": [
+          {
+            "t": "text",
+            "text": "## 说明"
+          },
+          {
+            "t": "text",
+            "text": "主机每 30 秒上报一次。"
+          },
+          {
+            "t": "text",
+            "text": "- 告警走推送\n- 详情点行"
+          }
+        ]
+      },
+      {
+        "t": "section",
+        "nodes": [
+          {
+            "t": "empty",
+            "text": "没有备份: 还没有备份任务"
+          },
+          {
+            "t": "actions",
+            "items": [
+              {
+                "call": "addBackup",
+                "label": "新建备份"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "t": "actions",
+        "items": [
+          {
+            "call": "info",
+            "label": "说明"
+          }
+        ]
+      }
+    ]
+  }
+}
