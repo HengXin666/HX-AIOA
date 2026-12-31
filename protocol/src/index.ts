@@ -207,6 +207,7 @@ export * from "./v1/shared-context";
 export * from "./v1/scoped-files";
 export * from "./v1/agent-line";
 export * from "./v1/thread-multi";
+export * from "./v1/thread-view";
 export * from "./v1/ctx-bridges";
 export * from "./v1/ctx-reconnect";
 export * from "./v1/dispatch-stats";

@@ -1,14 +1,12 @@
-import { PATH_CHAT_THREAD, PATH_CHAT_TOPIC_THREADS, THREAD_ESCALATE_LABEL, THREAD_KIND_LABEL, THREAD_MODE_LABEL, THREAD_STATE_LABEL, type ThreadEntry, type ThreadList, type ThreadRead, type ThreadState, type ThreadView } from "@hx-aioa/protocol";
+import { PATH_CHAT_THREAD, PATH_CHAT_TOPIC_THREADS, POINT_TOPIC_THREADS, THREAD_ESCALATE_LABEL, THREAD_KIND_LABEL, THREAD_STATE_LABEL, topicThreadsView, type ThreadEntry, type ThreadList, type ThreadRead, type ThreadState, type ThreadView } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { api, fill } from "../../../core/auth";
 import { KitError, KitFold, KitLoading, KitQuiet, KitRow, KitRowGroup, type KitTone } from "../../kit";
 import { topicWhen } from "./parts";
 
-// 切点 ui.topic.threads 的 core (#2425): 议题卡里的 "协作" 分段, 列挂在本议题下的协作线程, 点开一行是它的类型化时间线; 安卓 TopicThreads.kt 同名实现
+// 切点 ui.topic.threads (#2425, 登记 #2507, 常量 POINT_TOPIC_THREADS): 议题卡里的 "协作" 分段, 列挂在本议题下的协作线程, 点开一行是它的类型化时间线;
+// 画什么由协议 core topicThreadsView (thread-view.ts) 算, 安卓 TopicThreads.kt 同名实现
 const STATE_TONE: Partial<Record<ThreadState, KitTone>> = { accepted: "success", rejected: "danger", escalated: "warning", resulted: "primary" };
-
-/** 一条线程一行: 发起方 → 接收方 · 模式 · 状态 · 第 N 轮。 */
-export const threadTitle = (t: ThreadView): string => `${t.fromName} → ${t.toName} · ${THREAD_MODE_LABEL[t.mode]} · ${THREAD_STATE_LABEL[t.state]} · 第 ${t.round} 轮`;
 
 /** 时间线一条的正文: 只陈述内容。 */
 export function entryText(e: ThreadEntry): string {
@@ -62,16 +60,16 @@ export function TopicThreads({ channel, topic, last }: { channel: string; topic:
   useEffect(load, [channel, topic, last]);
   if (err) return <KitError title="协作线程没取到" reason={err} onRetry={load} />;
   if (!list) return <KitLoading rows={1} />;
-  if (!list.threads.length && !list.escalations.length) return null;
-  const esc = list.escalations.length ? ` · ${list.escalations.length} 次升级` : "";
+  const view = topicThreadsView(list);
+  if (view.empty) return null;
   return (
-    <KitFold title="协作" summary={`${list.threads.length} 条线程${esc}`} defaultOpen>
+    <KitFold title="协作" summary={view.summary} defaultOpen>
       <KitRowGroup empty={false}>
-        {list.threads.map((t) => (
-          <KitRow key={t.id} size="sm" title={threadTitle(t)} sub={t.packet.goal} badges={STATE_TONE[t.state] ? [{ text: THREAD_STATE_LABEL[t.state], tone: STATE_TONE[t.state] }] : undefined} attrs={{ "data-thread": t.id }} open={<Timeline channel={channel} thread={t} />} />
+        {view.rows.map((r, i) => (
+          <KitRow key={r.id} size="sm" title={r.title} sub={r.sub} badges={STATE_TONE[r.state] ? [{ text: THREAD_STATE_LABEL[r.state], tone: STATE_TONE[r.state] }] : undefined} attrs={{ "data-thread": r.id, "data-point": POINT_TOPIC_THREADS }} open={<Timeline channel={channel} thread={list.threads[i]!} />} />
         ))}
-        {list.escalations.map((e) => (
-          <KitRow key={`e${e.id}`} size="sm" title={`升级 · ${THREAD_ESCALATE_LABEL[e.why]}${e.shadow ? " (影子期, 只记不拦)" : ""}`} sub={`#${e.seq} 接力第 ${e.hop} 层${e.thread ? ` · 线程 ${e.thread}` : ""} · ${topicWhen(e.at)}`} tone="warning" attrs={{ "data-thread-esc": String(e.id) }} />
+        {view.escalations.map((e) => (
+          <KitRow key={`e${e.id}`} size="sm" title={e.title} sub={`${e.sub} · ${topicWhen(e.at)}`} tone="warning" attrs={{ "data-thread-esc": String(e.id) }} />
         ))}
       </KitRowGroup>
       {!list.threads.length && <KitQuiet>还没有协作线程。Agent 之间交接时在这里出现</KitQuiet>}
