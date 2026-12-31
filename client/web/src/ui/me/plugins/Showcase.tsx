@@ -95,7 +95,7 @@ export function ThemePreviews({ themes }: { themes?: ThemeShown[] }) {
   if (!themes?.length) return null;
   const cells = themes.flatMap((t) => t.modes.flatMap((m) => (t.seeds[m] ? [{ t, m, s: t.seeds[m]! }] : [])));
   return (
-    <KitBlock title="主题预览" count={themes.length} hint="启用后在 外观 → 主题 里选用">
+    <KitBlock title="主题预览" count={themes.length} hint="启用即换成这套主题, 之后也能在 外观 → 主题 里换">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {cells.map(({ t, m, s }) => (
           <figure key={`${t.id}:${m}`} data-theme-preview={`${t.id}:${m}`} className="flex min-w-0 flex-col gap-2">
