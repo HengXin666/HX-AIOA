@@ -58,9 +58,10 @@ const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const MIN_MS = 60_000;
 const RING: Partial<Record<number, ViewTone>> = { 1: "danger", 2: "warning" };
-const COL_TONE: Record<string, ViewTone> = { open: "muted", doing: "primary", hold: "warning", done: "success" };
+const COL_TONE: Record<string, ViewTone> = { open: "muted", doing: "primary", hold: "warning", needs_verify: "default", done: "success" };
 const EVERY: Record<string, string> = { day: "天", week: "周", month: "个月", year: "年" };
-const STATE: Record<TodoFlow["status"], ViewFlowState> = { next: "next", blocked: "wait", hold: "hold", done: "done" };
+// 待验收 (#2422) 画成等待中: 负责人已停下, 等评审加 CI 或主人
+const STATE: Record<TodoFlow["status"], ViewFlowState> = { next: "next", blocked: "wait", hold: "hold", verify: "wait", done: "done" };
 
 const act = (call: string, label: string, args?: Record<string, string>): ViewAction => ({ call, label, ...(args ? { args } : {}) });
 
@@ -155,16 +156,18 @@ function nextBody(c: Ctx, rows: BoardRow[], ro: boolean, o: LineOpt): ViewNode[]
   const status = (r: BoardRow) => c.flow.get(r.key)?.status;
   const blocked = rows.filter((r) => status(r) === "blocked").sort(boardOrder);
   const hold = rows.filter((r) => status(r) === "hold").sort(boardOrder);
+  const verify = rows.filter((r) => status(r) === "verify").sort(boardOrder);
   const done = rows.filter((r) => boardEnded(r.t)).sort((a, b) => (b.t.doneAt ?? b.t.updated) - (a.t.doneAt ?? a.t.updated));
   const head: ViewNode = next.length
     ? flowNode(take(c, next).map((r) => itemOf(c, r, o)), "接下来", `${next.length} 条`, ro)
     : { t: "empty", text: blocked.length ? "现在没有能做的待办; 下面这些在等前置, 前置做完会挪上来。" : "现在没有能做的待办。", tone: "success" };
   const fold = (title: string, rs: BoardRow[]): ViewNode[] => (rs.length ? [{ t: "section", title: `${title} ${rs.length} 条`, fold: true, nodes: [flowNode(take(c, rs).map((r) => itemOf(c, r, o)), undefined, undefined, ro)] }] : []);
-  return [head, ...fold("在等前置", blocked), ...fold("挂起", hold), ...fold("已完成", done)];
+  return [head, ...fold("在等前置", blocked), ...fold("挂起", hold), ...fold("待验收", verify), ...fold("已完成", done)];
 }
 
 function kanbanBody(c: Ctx, rows: BoardRow[], ro: boolean, o: LineOpt): ViewNode {
-  const cols = TODO_BOARD_COLS.filter((col) => col.state !== "done" || rows.some((r) => boardEnded(r.t))).map((col) => {
+  // 已完成与待验收 (#2422) 没有行时不出列
+  const cols = TODO_BOARD_COLS.filter((col) => (col.state !== "done" && col.state !== "needs_verify") || rows.some((r) => boardColumnOf(r.t) === col.state)).map((col) => {
     const own = rows.filter((r) => boardColumnOf(r.t) === col.state);
     const flat = boardFlat(boardForest(own, c.idx));
     const cards: ViewKanbanCard[] = take(c, flat, MAX_KANBAN_CARDS).map(({ n, depth }) => {

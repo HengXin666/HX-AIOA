@@ -102,7 +102,7 @@ class OneCardModelTest {
         assertTrue(d.text.startsWith("巡检13:00正式续推"), "正文去掉开头的 @")
         val rep = a.conversation.first { it.seq == 34445L }
         assertEquals("前端开发-信息流UI核验" to "ctx:ctx_b192c35e2263aa39", rep.who to rep.id, "被派的回复用它自己的头像与名字")
-        assertFalse(rep.text.contains("已完成 · 用时"), "回合卡尾巴上的回执段不进气泡")
+        assertFalse(rep.text.contains("已完成 · 用时") || rep.text.contains("已停下"), "回合卡尾巴上的回执段不进气泡 (落定写已停下, #2422)")
         assertTrue(rep.text.contains("只剩 ixd-gate"), "回合卡的几段都在")
         assertTrue(a.conversation.any { it.seq == 34446L && it.who == "4B-Muse之王" }, "4B 收到后的跟进也在卡里")
         assertTrue(a.lines.any { it.name == "前端开发-信息流UI核验" && it.state == CardState.Done }, "被派的进卡头, 已回复")

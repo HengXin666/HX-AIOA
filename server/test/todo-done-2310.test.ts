@@ -44,17 +44,19 @@ test("#2310 core: 只拦 Agent 把自己负责的活改成已完成; 人, 派活
   assert.deepEqual(todoDoneDeny({ ...x, to: "hold" }), {}, "改挂起等验收不拦");
 });
 
-test("#2310 看板: 负责人是自己时勾已完成被拒 (403 带原因), 派给别人的活派活方照常勾", async () => {
+test("#2310 #2422 看板: Agent 令牌写 done 一律 403 提示写 needs_verify (负责人与派活方一样), 写 needs_verify 带 PR 链接可以", async () => {
   const t = board();
   const a = await t.grant("小澪");
   assert.equal((await t.post(a.token, { items: [{ id: "self", title: "自己干", state: "doing", who: "小澪" }, { id: "sub", title: "派出去", state: "doing", who: "子 Agent" }] })).status, 200);
   const self = await t.post(a.token, { items: [{ id: "self", state: "done" }] });
   assert.equal(self.status, 403);
-  assert.match(JSON.stringify(self.body), /落定不等于完成/);
+  assert.match(JSON.stringify(self.body), /完成要由验收路径写, 请写 needs_verify 并附 PR 链接/);
   assert.equal(t.todos.list(BOARD_GROUP).find((r) => r.title === "自己干")?.state, "doing", "没写进去");
-  assert.equal((await t.post(a.token, { items: [{ id: "self", state: "hold", note: "待验收" }] })).status, 200, "改挂起写待验收可以");
-  assert.equal((await t.post(a.token, { items: [{ id: "sub", state: "done" }] })).status, 200);
-  assert.equal(t.todos.list(BOARD_GROUP).find((r) => r.title === "派出去")?.state, "done");
+  const pr = "https://github.com/o/r/pull/12";
+  assert.equal((await t.post(a.token, { items: [{ id: "self", state: "needs_verify", link: pr }] })).status, 200, "写待验收附 PR 链接可以");
+  assert.deepEqual([t.todos.list(BOARD_GROUP).find((r) => r.title === "自己干")?.state, t.todos.list(BOARD_GROUP).find((r) => r.title === "自己干")?.link], ["needs_verify", pr]);
+  assert.equal((await t.post(a.token, { items: [{ id: "sub", state: "done" }] })).status, 403, "派活方也不能直接写完成");
+  assert.equal(t.todos.list(BOARD_GROUP).find((r) => r.title === "派出去")?.state, "doing");
 });
 
 test("#2310 通用 pdata 写 (hxaioa todo done): 负责人 Agent 勾自己的被拒, 主人与别的 Agent 照常", () => {

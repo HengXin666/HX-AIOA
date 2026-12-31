@@ -91,7 +91,7 @@ test("写一行后读到新值且不重扫整组; 回合落定 follow + reconcil
   const changed = await boardSettled(t.core, { todos: t.todos } as never, g, "done", "", now);
   assert.deepEqual(changed, ["在做的"]);
   assert.equal(t.n.scan, 0, "改前 follow 与 reconcile 各扫一遍整组");
-  assert.equal(t.todos.list(BOARD_GROUP).find((x) => x.title === "在做的")!.state, "hold");
+  assert.equal(t.todos.list(BOARD_GROUP).find((x) => x.title === "在做的")!.state, "needs_verify");
 });
 
 test("pdata 快照: 删除, 外部回滚后 rev 对不上就重扫; 读出的对象改了不污染快照", () => {

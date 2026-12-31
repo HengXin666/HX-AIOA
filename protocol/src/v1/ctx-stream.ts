@@ -209,7 +209,7 @@ export function ctxOpSnapWanted(f: CtxStreamFilter): boolean {
 }
 
 const SECOND = 1000;
-const OP_STATE_TEXT: Record<CtxOpPhase, string> = { queued: "排队中", forwarded: "已转给它", switching: "换 IP 中", delivered: "已送达", unacked: `网关收下 ${CTX_OP_UNACKED_MS / SECOND} 秒还没开始`, done: "已完成", failed: "失败" };
+const OP_STATE_TEXT: Record<CtxOpPhase, string> = { queued: "排队中", forwarded: "已转给它", switching: "换 IP 中", delivered: "已送达", unacked: `网关收下 ${CTX_OP_UNACKED_MS / SECOND} 秒还没开始`, done: "已停下", failed: "失败" };
 const OP_VIA_TEXT = { run: "上游已开始", reply: "首条回复到" } as const;
 const OP_REASON_TEXT: Record<CtxOpReason, string> = { ip: "IP 被拦", no_quota: "额度不足", network: "网络不通", send_fail: "发送失败", auth: "网关令牌失效", gone: "它已结束或过期", timeout: "超时没等到回调", unstarted: "@ 后没开工" };
 /** 一行人话: "[派活] 名字 #seq 失败: IP 被拦 (已换 3 次)"。 */

@@ -13,7 +13,7 @@ const row = (state: CtxBridgeRow["state"], at: number, done = 0, more: Partial<C
 test("turnStateOf: 共用样例逐条相同, 九态每态至少 2 例", () => {
   for (const c of FX.cases) assert.deepEqual(turnStateOf(c.row, c.facts, N), c.out, c.name);
   for (const s of TURN_STATES) assert.ok(FX.cases.filter((c) => c.out.state === s).length >= 2, `${s} 至少 2 例`);
-  assert.deepEqual(Object.values(TURN_LABEL), ["排队中", "收到", "工作中", "回复中", "已完成", "等人", "疑似掉线", "掉线", "出错"]);
+  assert.deepEqual(Object.values(TURN_LABEL), ["排队中", "收到", "工作中", "回复中", "已停下", "等人", "疑似掉线", "掉线", "出错"]);
 });
 
 test("turnStateOf 边界: 2 分钟核实, 31 分钟掉线, Agent 文字不算", () => {

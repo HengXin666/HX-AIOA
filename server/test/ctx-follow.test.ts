@@ -45,7 +45,7 @@ function setup() {
   return { ...t, ctx, todos, bridge, write };
 }
 
-test("看板跟着回合: 负责人回合失败, 它名下进行中的改挂起并写原因; 完成也改挂起; 别人的与非进行中的不动", async () => {
+test("看板跟着回合: 负责人回合失败, 它名下进行中的改挂起并写原因; 停下的改待验收 (#2422); 别人的与非进行中的不动", async () => {
   const t = setup();
   const g = await t.bridge("调度开发-衡池");
   await t.write([
@@ -64,7 +64,9 @@ test("看板跟着回合: 负责人回合失败, 它名下进行中的改挂起�
   assert.deepEqual(await boardFollow(t, g, "error", "再一次"), [], "已挂起的不重复改");
   await t.write([{ id: "i5", title: "做完一回合", state: "doing", who: "调度开发-衡池" }]);
   assert.deepEqual(await boardFollow(t, g, "done", ""), ["做完一回合"]);
-  assert.match(t.todos.list(BOARD_GROUP).find((r) => r.title === "做完一回合")!.note ?? "", /回合已结束, 负责人已停/);
+  const fin = t.todos.list(BOARD_GROUP).find((r) => r.title === "做完一回合")!;
+  assert.equal(fin.state, "needs_verify");
+  assert.match(fin.note ?? "", /负责人已停下, 待验收/);
 });
 
 test("额度失败剔出可派: 上一回合 usage limit 失败的标额度用完, 不进 pick; 其它异常照旧是卡住", async () => {

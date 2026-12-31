@@ -94,7 +94,7 @@ test("读写 Agent 派的活 (#1784): 回执 @ ctx:<它> 并进回合卡尾部, 
   assert.equal(c.hop, 1);
   assert.ok(c.seq > opened && c.seq === (await t.core.store.head()), "卡换新 seq, 在群里最新");
   assert.ok(ctxTriggered(c, pm), "PM 的 ctx listen 收得到");
-  assert.match(eventText(c), /A 完成[\s\S]*Hark 已完成 · 用时 1 分/);
+  assert.match(eventText(c), /A 完成[\s\S]*Hark 已停下 · 用时 1 分/);
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
   assert.equal((await t.card(hark, seq))!.seq, c.seq, "同状态不重并");
@@ -116,7 +116,7 @@ test("派活的 Agent: 没开出卡就出错, 退回单发一条回执, 带原�
   assert.match(eventText(failed[0]!), /原因: /);
 });
 
-test("判出错后迟到成功 (#790): 没卡时单发出错, 落定时已完成并进卡; 同状态不重发", async () => {
+test("判出错后迟到成功 (#790): 没卡时单发出错, 落定时已停下并进卡; 同状态不重发", async () => {
   const t = setup();
   const hark = await t.issue("Hark", ["read"], TARGET);
   const pm = await t.issue("PM", ["read", "send", "listen"]);
@@ -132,7 +132,7 @@ test("判出错后迟到成功 (#790): 没卡时单发出错, 落定时已完成
   assert.match(got[0]!, /Hark 出错/);
   const c = (await t.card(hark, seq))!;
   assert.equal(c.data.rcpt?.state, "done");
-  assert.match(eventText(c), /其实做完了[\s\S]*Hark 已完成/);
+  assert.match(eventText(c), /其实做完了[\s\S]*Hark 已停下/);
 });
 
 test("桥接 Agent 派的活: 回执 @ 它 (转进它的对话), 它因回执跑的那一回合不再回执, 不会来回 @", async () => {
@@ -223,7 +223,7 @@ test("#1228 回执里的最后一段回复跳过只有链接的段", async () =>
   await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "修好了, 已合入部署" }, { type: "markdown", text: "[#1219](https://github.com/o/r/pull/1219)\n- [#1209](https://github.com/o/r/issues/1209)" }], true);
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
-  const text = eventText((await t.card(hark, seq))!).split("Hark 已完成")[1]!;
+  const text = eventText((await t.card(hark, seq))!).split("Hark 已停下")[1]!;
   assert.match(text, /> 修好了, 已合入部署/);
   assert.doesNotMatch(text, /#1219/);
 });

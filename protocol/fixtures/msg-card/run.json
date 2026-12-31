@@ -849,8 +849,8 @@
       "face": {
         "title": "核一下 BotArk 的事件接口, 出一张回合卡字段缺口表",
         "state": {
-          "label": "已完成",
-          "tone": "success"
+          "label": "已停下",
+          "tone": "default"
         },
         "series": 0,
         "at": 1798000000000,
@@ -879,7 +879,7 @@
     },
     "view": {
       "phase": "done",
-      "status": "已完成",
+      "status": "已停下",
       "tone": "success",
       "live": "",
       "lines": [
@@ -1478,8 +1478,8 @@
       "face": {
         "title": "核一下 BotArk 的事件接口, 出一张回合卡字段缺口表",
         "state": {
-          "label": "已完成",
-          "tone": "success"
+          "label": "已停下",
+          "tone": "default"
         },
         "series": 0,
         "at": 1798000000000,
@@ -1504,7 +1504,7 @@
     },
     "view": {
       "phase": "done",
-      "status": "已完成",
+      "status": "已停下",
       "tone": "success",
       "live": "",
       "lines": [

@@ -37,12 +37,12 @@ test("看板: 写自己那组盖上派活方, 读到全部组, mine 只看自己
   const w = await t.req(a.token, "POST", { items: [{ id: "i1062", title: "待办看板", state: "doing", who: "子 Agent", link: "https://github.com/HengXin666/HX-AIOA/issues/1062" }] });
   assert.equal(w.status, 200, JSON.stringify(w.body));
   assert.deepEqual(w.body.items[0], { id: "i1062", title: "待办看板", state: "doing", lead: "小澪", leadId: a.grant.id, mine: true, updated: w.body.items[0].updated, who: "子 Agent", link: "https://github.com/HengXin666/HX-AIOA/issues/1062" });
-  await t.req(b.token, "POST", { items: [{ id: "i1", title: "别的活", state: "done" }] });
+  await t.req(b.token, "POST", { items: [{ id: "i1", title: "别的活", state: "needs_verify" }] });
   const all = await t.req(a.token, "GET");
   assert.deepEqual(all.body.items.map((x: any) => [x.lead, x.id, x.mine]).sort(), [["小凛", "i1", false], ["小澪", "i1062", true]]);
   const mine = await t.req(b.token, "GET", undefined, "?mine=1");
   assert.deepEqual(mine.body.items.map((x: any) => x.id), ["i1"]);
-  assert.equal(mine.body.items[0].doneAt > 0, true);
+  assert.equal(mine.body.items[0].state, "needs_verify", "Agent 停下写待验收 (#2422)");
   const rows = t.todos.list(BOARD_GROUP);
   assert.deepEqual(rows.map((r) => r.id).sort(), [`b.${a.grant.id}.i1062`, `b.${b.grant.id}.i1`].sort());
   assert.equal(t.pushed.length, 2);
@@ -54,7 +54,7 @@ test("看板: 同 id 更新只改自己那条, 伪造派活方的字段被拒", 
   const b = await t.grant("小凛");
   await t.req(a.token, "POST", { items: [{ id: "x", title: "A 的活" }] });
   await t.req(b.token, "POST", { items: [{ id: "x", title: "B 的活" }] });
-  const up = await t.req(a.token, "POST", { items: [{ id: "x", state: "done" }] });
+  const up = await t.req(a.token, "POST", { items: [{ id: "x", state: "needs_verify" }] });
   assert.equal(up.body.items[0].title, "A 的活");
   assert.equal(t.todos.list(BOARD_GROUP).find((r) => r.leadId === b.grant.id)?.state, "open");
   const fake = await t.req(a.token, "POST", { items: [{ id: "y", title: "冒名", lead: "小凛", leadId: b.grant.id }] });
@@ -93,8 +93,8 @@ test("看板并到整理员那条: 不新建 b 行, 写 state/who/link/派活方
   const rows = t.todos.list(BOARD_GROUP);
   assert.deepEqual(rows.map((r) => r.id), ["t-9"]);
   assert.deepEqual([rows[0].state, rows[0].who, rows[0].lead, rows[0].bid, rows[0].note], ["doing", "子 Agent", "小澪", "w1", "原话"]);
-  await t.req(a.token, "POST", { items: [{ id: "w1", state: "done" }] });
-  assert.equal(t.todos.get(BOARD_GROUP, "t-9")?.state, "done");
+  await t.req(a.token, "POST", { items: [{ id: "w1", state: "needs_verify" }] });
+  assert.equal(t.todos.get(BOARD_GROUP, "t-9")?.state, "needs_verify");
   const read = await t.req(a.token, "GET", undefined, "?mine=1");
   assert.deepEqual(read.body.items.map((x: any) => x.id), ["w1"]);
   const b = await t.grant("小凛");
