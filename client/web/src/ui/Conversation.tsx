@@ -39,6 +39,7 @@ import { ChatApprovals, ChatWorkRail } from "./chat/ChatTasks";
 import { useAnswer } from "./agent/useAnswer";
 import { LIVE_ACT, MessageItem, PendingItem, type MessageActions } from "./MessageItem";
 import { BridgeReplies, RootReplies, useBridge } from "./chat/BridgeConv";
+import { DiscussBlock } from "./chat/DiscussBlock";
 import { useRevealFocus } from "./chat/reveal";
 import { LinkPass, LocateKey, MovedHint, railJump, turnUpd, useTurnRows } from "./chat/TurnLayout";
 import { ChatImages, isImage } from "./MessageParts";
@@ -424,13 +425,12 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
                 const prev = laid[i - 1]?.row?.m;
                 // 同一发送者 5 分钟内连发只在第一条画头像与名字; 回合卡与议题卡总画
                 const head = startsRun(prev && { sender: prev.source.id, ts: prev.ts, broken: prev.deleted !== undefined || (prev.kind === "event" && !!prev.data.systemLine), card: isTurnCard(prev) }, { sender: m.source.id, ts: m.ts, card: isTurnCard(m) });
-                const box = bridge.threads.get(m.seq);
-                const replied = bridge.roots.get(m.seq);
+                const box = bridge.threads.get(m.seq), disc = bridge.discussions.get(m.seq), replied = bridge.roots.get(m.seq);
                 const body = (
                   <>
                     {m.seq === jump.line && <UnreadLine />}
                     {pick && m.seq === pick.anchor && <AnchorLine cands={cands} anchor={pick.anchor} onMove={(a) => setTray((t) => (t?.pick ? { ...t, pick: { ...t.pick, anchor: a } } : t))} />}
-                    {box ? <BridgeReplies list={box} open={bridge.open} onToggle={bridge.toggle} draw={(s) => { const x = bySeq.get(s); return x && draw(x, true); }} /> : draw(m, head, folded)}
+                    {box ? <BridgeReplies list={box} open={bridge.open} onToggle={bridge.toggle} draw={(s) => { const x = bySeq.get(s); return x && draw(x, true); }} /> : disc ? <DiscussBlock d={disc} bySeq={bySeq} open={bridge.open} onToggle={bridge.toggle} mine={mineOf} draw={(s) => { const x = bySeq.get(s); return x && draw(x, true); }} /> : draw(m, head, folded)}
                     {turnOut.locate.has(m.seq) && <LocateKey card={turnOut.locate.get(m.seq)!} mine={mineOf(m)} />}
                     {!m.deleted && <MessageSlot seq={m.seq} mine={mineOf(m)} />}
                     {replied && <RootReplies list={replied} nameOf={(id) => bots?.find((b) => b.id === id)?.name ?? id} />}

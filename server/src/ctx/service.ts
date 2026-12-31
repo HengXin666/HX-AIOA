@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, CTX_BRIDGE_SLOTS, bridgeLastAt, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, gatewayHopOf, quotaErrorLike, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, CTX_BRIDGE_SLOTS, bridgeLastAt, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, type TurnLiveRun, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, gatewayHopOf, quotaErrorLike, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
 import { deltaLead, initLead, keyOf, noteInited, sentKey, withInit } from "./bridge-init";
 import { markTold, toldFacts } from "./forward-told";
 import { assertAnchored, offAnchorReason } from "./bridge-anchor";
@@ -22,7 +22,7 @@ import { workFacts, workRows } from "./bridge-mem";
 import { agentBook, say } from "../prompts/book";
 import { packetContext, turnTopic } from "../topic/service";
 import { CtxReader, packetPeers, turnPeerLines } from "./view";
-import { triggerFires } from "./trigger-fire";
+import { heard } from "./trigger-fire";
 import { TURN_KEY, attachedFiles, dropSelfMention, flowMark, ownSessions, postInTurn, titleOf, routeSupplements, supplementText } from "./supplement";
 export { attachedFiles, dropSelfMention, ownSessions } from "./supplement";
 import { answerHop, isReceipt, turnSettled } from "./receipt";
@@ -119,8 +119,8 @@ export class CtxService {
 
   /** 一把令牌听这条消息: 派活只认人说的 (机器人接力 hop > 0 的不算), 免得 Agent 之间互相派活; 否则触发了就送。 */
   private hear(rd: CtxReader, ev: Envelope, cmd: ReturnType<typeof parseDispatch>): void {
-    const hit = triggerFires(rd, ev);
-    if (cmd && !hopOf(ev) && ctxTriggered(ev, rd.grant.id) && rd.sees(groupOf(ev) ?? undefined)) void this.dispatchOr(rd, ev, cmd, hit);
+    const { hit, dispatch } = heard(rd, ev, !!cmd);
+    if (dispatch && cmd) void this.dispatchOr(rd, ev, cmd, hit);
     else if (hit) void this.route(rd, ev);
   }
 
@@ -330,14 +330,14 @@ export class CtxService {
     return !!b && b.state === "forwarded" && !ctxBridgeTurnOpen(b, now) && !bridgeUnsure(this.store);
   }
 
-  /** 上游此刻在做什么 (#712): 记进转发记录 (进在线状态的 work.live), 经切点 agent.mention.reply 以 live 一步写到回合卡 (还没卡时开张); 回合不开着返回 false。 */
-  async bridgeDoing(gateway: string, mid: string, live: string): Promise<boolean> {
+  /** 上游此刻在做什么 (#712): 记进转发记录 (进在线状态的 work.live), 经切点 agent.mention.reply 以 live 一步写到回合卡 (还没卡时开张), run 是同一轮的过程 (#2444 续, 随它一起改); 回合不开着返回 false。 */
+  async bridgeDoing(gateway: string, mid: string, live: string, run?: TurnLiveRun): Promise<boolean> {
     const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     if (!b || !g || g.expires <= Date.now() || !ctxBridgeTurnOpen(b, Date.now())) return false;
-    if ((b.live ?? "") === live) return true;
-    this.store.bridgeDoing(b, live);
+    if ((b.live ?? "") === live && !run) return true;
+    if ((b.live ?? "") !== live) this.store.bridgeDoing(b, live);
     try {
-      await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "live", text: live } });
+      await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "live", text: live, ...(run ? { run } : {}) } });
     } finally {
       await this.rework(b.room);
     }
