@@ -1,5 +1,6 @@
 import { CTX_BRIDGE_QUIET_MS, CTX_MENTION_PREFIX } from "./ctx";
 import type { MsgCard, MsgCardSeg } from "./chat-ext";
+import { runStreams, type RunBurst, type RunDiscussion } from "./run-stream";
 
 // 内联对话 (#861): 卡片按段画成一段对话, 自动折叠只露最新一段; 群流的框 (#904) 见 chatConvs
 export const CARD_FOLD_POINT = "ui.message.card.fold";
@@ -44,7 +45,11 @@ export function chainAgent(seq: number, get: (seq: number) => ChainMsg | undefin
 }
 
 // turn: 这条是桥接回合卡 (带 face, #687); ins: 卡时间线上插过的补充的 seq (#805, note.ins)
-export type ConvMsg = ChainMsg & { seq: number; ts: number; mine: boolean; deleted?: boolean; turn?: boolean; ins?: readonly number[] };
+// 多条 Agent 消息的折叠 (run-stream) 另用: src 消息来源 (服务端盖的, 没有时按 from 推), hop 接力深度, covers 巡群报告处理掉的 seq,
+// going 回合卡还在进行, atMe 正文 @ 了我 (回合卡按已送到的正文算, 协议 cardAtMe), end 最后动静的时间 (回合卡落定或最后一段)
+export const CONV_SRCS = ["human", "bridge", "cli", "patrol"] as const;
+export type ConvSrc = (typeof CONV_SRCS)[number];
+export type ConvMsg = ChainMsg & { seq: number; ts: number; mine: boolean; deleted?: boolean; turn?: boolean; ins?: readonly number[]; src?: ConvSrc; hop?: number; covers?: readonly number[]; going?: boolean; atMe?: boolean; end?: number };
 // 群流里的一个框 (#904): root 是框锚 (框里首条的 seq), replies 是框里的消息, 按 seq
 export type BridgeThread = { root: number; agent: string; replies: number[] };
 type Turn = { agent: string; seqs: number[]; last: number; replied: boolean };
@@ -95,7 +100,8 @@ function turnsOf(list: readonly ConvMsg[], isAgent: (id: string) => boolean): So
 // roots: 我 @ 桥接 Agent 的那条 -> 各 Agent 回了几条与框的位置 (根留原位, 画 "已回复 N 条", 点了跳到框)
 export type RootReply = { agent: string; anchor: number; n: number };
 // asks: 回合卡 -> 收进卡顶的那条 (#28146); moved: 补充 -> 收进的那张回合卡 (#29821)
-export type ChatConvs = { threads: Map<number, BridgeThread[]>; hidden: Set<number>; roots: Map<number, RootReply[]>; asks: Map<number, number>; moved: Map<number, number> };
+// bursts: CLI 连发块 (锚 -> 块); discussions: 讨论块 (锚 -> 块); handled: 被巡群报告处理掉的 -> 报告 (run-stream)
+export type ChatConvs = { threads: Map<number, BridgeThread[]>; hidden: Set<number>; roots: Map<number, RootReply[]>; asks: Map<number, number>; moved: Map<number, number>; bursts: Map<number, RunBurst>; discussions: Map<number, RunDiscussion>; handled: Map<number, number> };
 export const rootReplyLine = (name: string, n: number, multi: boolean): string => `${multi ? `${name} ` : ""}已回复 ${n} 条`;
 
 /**
@@ -139,8 +145,9 @@ export function turnMoved(list: readonly ConvMsg[]): Map<number, number> {
  * - 桥接云 Agent (isBridge): 一回合的回复收成一个内嵌框, 框锚在首条回复的时间位置 (threads 的键与 root 都是它), 其余回复只在框里画 (hidden); 根留在原位, 补充没插进卡时也留原位
  * - 非桥接 Agent (CLI 直发): 不进框, 每条在自己的时间位置是普通消息 (#1056 #1059: 连发套框会画出框左边的贴边竖线), 同人连发靠消息行自己的头像分组
  * - 人: 不动; 只 @ 一个 Agent 的那条被它的回合卡引用时收进卡顶 (turnAsks, #28146); 补充插进了回合卡的只在卡里画 (turnMoved, #29821, 取代 #904 的 "补充留在原位")
+ * - 多条 Agent 消息 (runStreams): 只多给 bursts / discussions / handled, 上面几项照旧不变 (两端画块的那片再按 runHidden 收起块里的消息); me 是我的账号 id
  */
-export function chatConvs(list: readonly ConvMsg[], isBridge: (id: string) => boolean): ChatConvs {
+export function chatConvs(list: readonly ConvMsg[], isBridge: (id: string) => boolean, me?: string): ChatConvs {
   const bridged = (id: string) => isCtx(id) && isBridge(id);
   const { get, turns } = turnsOf(list, bridged);
   const threads = new Map<number, BridgeThread[]>();
@@ -160,7 +167,18 @@ export function chatConvs(list: readonly ConvMsg[], isBridge: (id: string) => bo
   for (const s of asks.values()) (hidden.add(s), roots.delete(s));
   const moved = turnMoved(list);
   for (const s of moved.keys()) (hidden.add(s), roots.delete(s));
-  return { threads, hidden, roots, asks, moved };
+  return { threads, hidden, roots, asks, moved, ...runStreams(list, { isBridge: bridged, ...(me ? { me } : {}) }) };
+}
+
+/** 画成讨论块 / CLI 连发块后不在原位单画的: 每块除锚 (首条) 以外的消息。 */
+export function runHidden(c: Pick<ChatConvs, "bursts" | "discussions">): Set<number> {
+  return new Set([...c.discussions.values(), ...c.bursts.values()].flatMap((b) => b.seqs.slice(1)));
+}
+
+/** 画讨论块时的卡顶收 @ (#28146): 卡在讨论块里的不收, 讨论里的人话永远露出; 其余同 asks。 */
+export function runAsks(c: Pick<ChatConvs, "asks" | "discussions">): Map<number, number> {
+  const inDisc = new Set([...c.discussions.values()].flatMap((d) => d.seqs));
+  return new Map([...c.asks].filter(([card]) => !inDisc.has(card)));
 }
 
 /** 收进回合卡的那几条 (卡顶的 @ 与插进卡的补充): 不按群流排的列表 (议题页) 也不再单画 (#28146, #29821)。 */

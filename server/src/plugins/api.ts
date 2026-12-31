@@ -38,6 +38,7 @@ import type { AllowRow } from "./allow-store";
 import { trustView } from "./trust-store";
 import { ASSET_ROUTES } from "./api-asset";
 import { galleryOf, showFields } from "./show";
+import { listedThemes } from "./themes";
 
 const param = (c: ReqCtx, i: number) => pathParam(c.params, i);
 const notFound = () => fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
@@ -152,10 +153,10 @@ async function detail(c: ReqCtx): Promise<Response> {
     ? undefined
     : installed
     ? c.core.plugins.promptFor(id, base, channel, title, c.core.l2a.grants(c.core.users.ownerId(), id, GH_SERVICE), c.core.prompts)
-    : renderTask(manifest.name, snap ? snap.prompt : await c.core.market.file(id, manifest.prompt), base, channel, title, false, c.core.prompts);
+    : renderTask(manifest.name, snap ? snap.prompt : manifest.prompt ? await c.core.market.file(id, manifest.prompt) : "", base, channel, title, false, c.core.prompts);
   // 展示 (#203): 图片只在市场里正好是这个版本时给 (sha256 登记在索引里); 快照与开发插件用兜底图标
   const at = devRow ? undefined : await c.core.market.located(id).catch(() => undefined);
-  const shown = at && at.entry.version === manifest.version ? { iconUrl: showFields(at).iconUrl, gallery: galleryOf(at, clientOfUrl(c.url).kind) } : {};
+  const shown = at && at.entry.version === manifest.version ? { iconUrl: showFields(at).iconUrl, gallery: galleryOf(at, clientOfUrl(c.url).kind), ...listedThemes(at) } : {};
   const body: PluginDetail = {
     manifest,
     ...shown,

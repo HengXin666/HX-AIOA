@@ -1,0 +1,46 @@
+{
+  "hxTheme": 1,
+  "id": "ocean",
+  "name": "Ocean Dusk",
+  "author": "HengXin666",
+  "description": "HX-AIOA 原创: Tailwind slate 深海底, violet 强调色。",
+  "material": "flat",
+  "dark": {
+    "seeds": {
+      "canvas": "#020617",
+      "sidebar": "#020617",
+      "sheet": "#0F172A",
+      "card": "#1E293B",
+      "border": "#334155",
+      "text": "#E2E8F0",
+      "textMuted": "#94A3B8",
+      "accent": "#A78BFA",
+      "accentText": "#0D0D0D",
+      "link": "#38BDF8",
+      "success": "#34D399",
+      "warning": "#FBBF24",
+      "danger": "#FB7185",
+      "codeBg": "#020617"
+    },
+    "syntax": {
+      "comment": "#64748B",
+      "keyword": "#A78BFA",
+      "function": "#38BDF8",
+      "string": "#34D399",
+      "number": "#FBBF24",
+      "constant": "#FBBF24",
+      "variable": "#E2E8F0",
+      "punctuation": "#94A3B8",
+      "operator": "#94A3B8",
+      "property": "#7DD3FC",
+      "className": "#F472B6",
+      "tag": "#FB7185",
+      "attrName": "#C4B5FD",
+      "attrValue": "#34D399",
+      "builtin": "#22D3EE",
+      "regex": "#FBBF24",
+      "inserted": "#34D399",
+      "deleted": "#FB7185"
+    }
+  }
+}

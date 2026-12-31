@@ -3,15 +3,44 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { assetError, assetPaths, checkPlugins, iconAssetPaths, cmpVer, parseVer, satisfies, type PluginManifest, type PluginShow } from "@hx-aioa/protocol";
+import { assetError, assetPaths, checkPlugins, iconAssetPaths, cmpVer, indexThemes, okThemes, parseVer, satisfies, themeFilesOf, themesAssetPaths, type IndexThemes, type PluginManifest, type PluginShow } from "@hx-aioa/protocol";
 
-export type IndexEntry = { id: string; version: string; name?: string; summary?: string; icon?: string; author?: string; clients?: unknown; engines?: unknown; manifest?: unknown; assets?: Record<string, string> };
+export type IndexEntry = { id: string; version: string; name?: string; summary?: string; icon?: string; author?: string; clients?: unknown; engines?: unknown; manifest?: unknown; assets?: Record<string, string>; themeFiles?: IndexThemes };
 
-/** 插件目录里清单用到的图片 -> sha256; 文件不存在的跳过 (由 checkAssets 报错)。 */
+/** 插件目录里的主题文件原文 (S1, 内嵌进索引); 不存在或不是 JSON 的跳过 (由 check-plugins 的 checkTheme 报错)。 */
+export function themeFiles(dir: string, m: PluginShow): IndexThemes {
+  const out: IndexThemes = {};
+  for (const f of themeFilesOf(m as Parameters<typeof themeFilesOf>[0])) {
+    try {
+      out[f] = JSON.parse(readFileSync(join(dir, f), "utf8")) as unknown;
+    } catch {
+      continue;
+    }
+  }
+  return out;
+}
+
+/** 清单与主题文件用到的图片: 图标, 截图, 主题预览图与壁纸。 */
+function allAssetPaths(dir: string, m: PluginShow): string[] {
+  const themes = okThemes(indexThemes(m as Parameters<typeof indexThemes>[0], themeFiles(dir, m)));
+  return [...new Set([...assetPaths(m), ...themesAssetPaths(themes)])];
+}
+
+const shaOf = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+
+/** 插件目录里清单与主题用到的图片 -> sha256; 文件不存在的跳过 (由 checkAssets 与 checkTheme 报错)。 */
 export function assetHashes(dir: string, m: PluginShow): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const p of assetPaths(m)) if (existsSync(join(dir, p))) out[p] = createHash("sha256").update(readFileSync(join(dir, p))).digest("hex");
+  for (const p of allAssetPaths(dir, m)) if (existsSync(join(dir, p))) out[p] = shaOf(readFileSync(join(dir, p)));
   return out;
+}
+
+/** 索引内嵌的主题文件与插件目录一致 (服务端列表与放行只读内嵌的那份)。 */
+export function checkThemeIndex(root: string, m: PluginManifest, entry: IndexEntry | undefined, errors: string[]): void {
+  if (!entry) return;
+  const want = themeFiles(join(root, m.id), m);
+  const has = entry.themeFiles ?? {};
+  if (JSON.stringify(has) !== JSON.stringify(want)) errors.push(`index.json: ${m.id} 内嵌的主题文件与 themes/ 目录不一致, 跑 pnpm run build:index`);
 }
 
 /** 图标与截图 (#203): 文件在插件目录里, 格式看文件头, 大小与尺寸在上限内, 索引里的 sha256 与文件一致。 */
@@ -28,8 +57,10 @@ export function checkAssets(root: string, m: PluginManifest, entry: IndexEntry |
     const bytes = readFileSync(f);
     const bad = assetError(p, new Uint8Array(bytes), icons.has(p) ? "icon" : "shot");
     if (bad) errors.push(`${m.id}: ${bad}`);
-    want[p] = createHash("sha256").update(bytes).digest("hex");
+    want[p] = shaOf(bytes);
   }
+  // 主题预览图与壁纸的格式与大小由 checkTheme 查, 这里只核 sha256 登记
+  for (const p of allAssetPaths(dir, m)) if (!(p in want) && existsSync(join(dir, p))) want[p] = shaOf(readFileSync(join(dir, p)));
   if (entry && JSON.stringify(entry.assets ?? {}) !== JSON.stringify(want)) errors.push(`index.json: ${m.id} 的 assets (图片 sha256) 与插件目录不一致, 跑 pnpm run build:index`);
 }
 const INDEX_FIELDS = ["name", "summary", "icon", "author"] as const;

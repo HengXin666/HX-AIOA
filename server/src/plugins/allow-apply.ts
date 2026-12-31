@@ -8,6 +8,7 @@ import { pushPlugin } from "./notify";
 import { privatePlugin } from "./private";
 import { relocateMoved } from "./relocate";
 import { autoUpgrade } from "./update";
+import { themeSnapshot } from "./themes";
 
 
 /** 放行失败且要带上冲突详情 (白名单冲突, 预算) 的错误。 */
@@ -52,7 +53,9 @@ export async function applyAllow(core: Core, id: string, who: AllowWho, body: Al
   if (body.version && body.version !== manifest.version) throw conflict(`市场当前是 ${manifest.version}, 只能放行这个版本`);
   const blocked = body.guard?.(prevRow, manifest);
   if (blocked) throw new ApiFail(409, CODE_TRUST_BLOCKED, blocked);
-  const prompt = await core.market.file(id, manifest.prompt, src.official);
+  // 纯主题插件可以没有提示词; 主题文件解析不过不放行
+  const prompt = manifest.prompt ? await core.market.file(id, manifest.prompt, src.official) : "";
+  const themes = await themeSnapshot(core, id, manifest, !!src.official);
   if (src.official) {
     // 两次拉取之间市场可能换了版本, 再核对一次, 免得存下 "旧清单配新提示词"
     if ((await core.market.manifest(id, "fresh")).version !== manifest.version) throw conflict("市场正在更新, 稍后再放行");
@@ -61,7 +64,7 @@ export async function applyAllow(core: Core, id: string, who: AllowWho, body: Al
   const bad = defaults.find((d) => badDefault(manifest, d));
   if (bad) throw new ApiFail(400, CODE_BAD_REQUEST, `${id} 不提供单选扩展点或服务 ${bad}`);
   const meta = { id, version: manifest.version, name: manifest.name, by: who.by, at: Date.now(), ...(defaults.length ? { defaults } : {}), ...(src.official ? {} : { source: src.id }), ...(src.private ? { private: true as const } : {}), ...(body.auto ? { auto: true as const } : {}) };
-  const row: AllowRow = { meta, manifest, prompt };
+  const row: AllowRow = { meta, manifest, prompt, ...themes };
   const result = core.kernel.check(row);
   if (result.conflicts.length) throw new AllowFail(409, CODE_PLUGIN_CONFLICT, `${id} 与白名单冲突, 没有放行`, { conflicts: result.conflicts, requests: result.requests, total: result.total });
   const prev = core.kernel.get(id)?.meta.version;

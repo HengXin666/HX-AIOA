@@ -1,0 +1,46 @@
+{
+  "hxTheme": 1,
+  "id": "gruvbox",
+  "name": "Gruvbox Material",
+  "author": "HengXin666",
+  "description": "gruvbox-material 深色 medium: 暖棕灰底, 柔和绿色强调。",
+  "material": "flat",
+  "dark": {
+    "seeds": {
+      "canvas": "#1B1B1B",
+      "sidebar": "#1B1B1B",
+      "sheet": "#282828",
+      "card": "#32302F",
+      "border": "#45403D",
+      "text": "#D4BE98",
+      "textMuted": "#A89984",
+      "accent": "#A9B665",
+      "accentText": "#0D0D0D",
+      "link": "#7DAEA3",
+      "success": "#A9B665",
+      "warning": "#D8A657",
+      "danger": "#EA6962",
+      "codeBg": "#1B1B1B"
+    },
+    "syntax": {
+      "comment": "#928374",
+      "keyword": "#EA6962",
+      "function": "#A9B665",
+      "string": "#D8A657",
+      "number": "#D3869B",
+      "constant": "#D3869B",
+      "variable": "#D4BE98",
+      "punctuation": "#D4BE98",
+      "operator": "#E78A4E",
+      "property": "#7DAEA3",
+      "className": "#D8A657",
+      "tag": "#E78A4E",
+      "attrName": "#A9B665",
+      "attrValue": "#D8A657",
+      "builtin": "#89B482",
+      "regex": "#89B482",
+      "inserted": "#A9B665",
+      "deleted": "#EA6962"
+    }
+  }
+}
