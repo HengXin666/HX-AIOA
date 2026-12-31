@@ -6,13 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import com.hengxin.aioa.proto.DomainView
 import com.hengxin.aioa.proto.landing
-import com.hengxin.aioa.proto.manageHere
-import com.hengxin.aioa.ui.bus.DomainIconSheet
 import com.hengxin.aioa.ui.bus.MoveChatSheet
-import com.hengxin.aioa.ui.bus.NewChatDialog
-import com.hengxin.aioa.ui.bus.NewDomainDialog
 import com.hengxin.aioa.proto.newGroupProject
 import com.hengxin.aioa.proto.NOTIFY_INHERIT_LABEL
 import com.hengxin.aioa.proto.notifyLabel
@@ -22,9 +17,7 @@ import com.hengxin.aioa.ui.chat.SheetAction
 import com.hengxin.aioa.proto.RowAct
 import com.hengxin.aioa.proto.menu
 import com.hengxin.aioa.ui.bus.copier
-import com.hengxin.aioa.ui.bus.domainFacts
 import com.hengxin.aioa.ui.bus.groupFacts
-import com.hengxin.aioa.ui.bus.runDomainAct
 import com.hengxin.aioa.ui.bus.runGroupAct
 import com.hengxin.aioa.ui.bus.sheetOf
 import androidx.compose.runtime.collectAsState
@@ -38,50 +31,32 @@ internal sealed interface ListDialog {
     data object NewGroup : ListDialog
     data object Join : ListDialog
     data object NewProject : ListDialog
-    // 域是群的文件夹 (#461): 新建域, 在域里建群, 挪群 (pick 预选群, into 预选目标域)
-    data object NewDomain : ListDialog
-    data class NewChatIn(val project: String, val domain: String) : ListDialog
+    // 挪群 (#461, pick 预选群); 域并入项目 (#2426), 列表不画域行, 域的新建与提醒只在项目设置里 (#2502 删掉了域行的弹层)
     data class Move(val project: String, val pick: String? = null, val into: String? = null) : ListDialog
     data class Actions(val group: String) : ListDialog
     data class Notify(val group: String) : ListDialog
-    data class DomainNotify(val domain: DomainView) : ListDialog
     data class Delete(val group: String) : ListDialog
     data class Leave(val group: String) : ListDialog
-    data class DomainActions(val domain: DomainView, val project: String, val chats: List<String>, val unread: Int) : ListDialog
-    data class DomainFace(val project: String, val domain: String) : ListDialog
     data class Tags(val group: String?) : ListDialog
     data class NewTag(val group: String?) : ListDialog
     data class DropTag(val name: String) : ListDialog
 }
 
 @Composable
-// openProject: 域长按里的 "域设置" 推入项目设置, 只有首页给
 internal fun ListDialogs(model: ChatModel, dialog: ListDialog?, openProject: (String) -> Unit = {}, set: (ListDialog?) -> Unit) {
     val g = model.groups
     val close = { set(null) }
     when (val d = dialog) {
         is ListDialog.Actions -> GroupActions(model, d.group, set)
         is ListDialog.Notify -> GroupNotifySheet(model, d.group, close)
-        is ListDialog.DomainNotify -> DomainNotifySheet(model, d.domain, close)
         is ListDialog.Delete -> DeleteGroupDialog(g, d.group, close)
         is ListDialog.Leave -> LeaveGroupDialog(g, d.group, close)
-        is ListDialog.DomainActions -> {
-            val facts = domainFacts(model, d.domain, d.unread, model.projects.view.collectAsState().value.project(d.project)?.manage == true)
-            val mode = d.domain.notify ?: model.notify.rules.global
-            ActionSheet(d.domain.name, sheetOf(facts.menu(), { if (it == RowAct.NOTIFY) notifyLabel(mode) else "" }) { act ->
-                runDomainAct(model, d.project, d.domain, d.chats, act, set) { set(null); openProject(d.project) }
-            }, close)
-        }
-        is ListDialog.DomainFace -> DomainIconSheet(model, d.project, d.domain, close)
         is ListDialog.Tags -> TagSheet(g, d.group, set)
         is ListDialog.NewTag -> KitNameDialog(true, "新建标签", { name ->
             if (!g.tags.add(name)) error("已有同名标签")
             if (d.group != null) g.tags.assign(d.group, g.tags.of(d.group).toSet() + name)
         }, { set(ListDialog.Tags(d.group)) }, placeholder = "例如 工作")
         ListDialog.NewProject -> NewProjectDialog(model, close)
-        ListDialog.NewDomain -> model.projects.view.collectAsState().value.let { v -> v.manageHere(v.landing(model.projects.entered.value)) }
-            ?.let { p -> NewDomainDialog(true, p, close) { model.projects.refresh() } }
-        is ListDialog.NewChatIn -> model.projects.view.collectAsState().value.project(d.project)?.let { p -> NewChatDialog(model, p, d.domain, close) { model.projects.refresh() } }
         is ListDialog.Move -> model.projects.view.collectAsState().value.project(d.project)?.let { p -> MoveChatSheet(model, p, { model.projects.refresh() }, close, d.pick, d.into) }
         ListDialog.NewGroup -> KitNameDialog(true, "新建群", { name ->
             val view = model.projects.view.value

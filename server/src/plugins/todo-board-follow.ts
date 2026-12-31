@@ -6,6 +6,7 @@ import type { GrantAdvices } from "../ctx/grant-points";
 import { syncTodos } from "./api-todos";
 import type { TodoSvc } from "./todo-svc";
 import { topicReconcileOnRead } from "./todo-topic";
+import { boardWritten } from "../converge/write";
 
 // 任务面板的对账与跟随 (#1358): 待办插件自己的事, 数据在插件自己的 pdata 集合; 内核只在回合落定与读面板时过通用切点, 不再替它读写
 const WHO_SPLIT = /[\s,，、;；/]+/;
@@ -48,6 +49,8 @@ function staleGroups(core: Core, uid: string, rows: TodoItem[], now: number, ski
   return [...groups.values()];
 }
 
+const FOLLOW_BY = "core:board-follow";
+
 /** 跟随与对账合成一次写: 各组过切点 todo.board.follow, 所有改动一批 upsert, 一次推同步; 返回改了的行 (跟随组的标题进回执)。 */
 async function settle(core: Core, svc: TodoSvc, uid: string, rows: TodoItem[], groups: Settle[], now: number): Promise<TodoItem[]> {
   const inputs: TodoInput[] = [];
@@ -56,6 +59,7 @@ async function settle(core: Core, svc: TodoSvc, uid: string, rows: TodoItem[], g
   const w = svc.todos.upsert(BOARD_GROUP, inputs, now, uid, rows);
   if (typeof w === "string") return (console.warn("任务面板跟随没写进去:", w), []);
   if (w.rev) syncTodos(core, BOARD_GROUP, w.rev, uid);
+  boardWritten(core, FOLLOW_BY, rows, w.todos);
   return w.todos;
 }
 

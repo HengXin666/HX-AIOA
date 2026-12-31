@@ -11,7 +11,7 @@ function ok(cond: unknown, what: string): void {
 const NONE: Filter = { unread: false, q: "" };
 const order = (c: ChatMeta) => c.updated;
 const lay = (scope: ReturnType<typeof scopeOf>, f: Filter = NONE, pinsOpen = false) => layoutList(scope, f, order, () => false, () => true, pinsOpen);
-const shape = (es: Entry[]) => es.map((e) => (e.kind === "conv" ? e.c.channel : e.kind === "domain" ? `${e.domain.name}[${e.rows.map((c) => c.channel).join()}]` : "fold")).join(" ");
+const shape = (es: Entry[]) => es.map((e) => (e.kind === "conv" ? e.c.channel : "fold")).join(" ");
 const channels = (s: ReturnType<typeof scopeOf>) => s.rows.map((c) => c.channel).sort().join();
 
 const product = scopeOf(MOCK_PROJECTS, "j:product", MOCK_CHATS);

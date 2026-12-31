@@ -305,6 +305,7 @@ object ApiPaths {
     const val PATH_JOIN = "api/v1/join"
     const val PATH_KEYS = "api/v1/keys"
     const val PATH_LEGACY_USE = "api/v1/chat-agent/legacy-use"
+    const val PATH_LOCAL_AGENTS = "api/v1/local-agents"
     const val PATH_MAIL = "api/v1/mail"
     const val PATH_MAIL_BODY = "api/v1/mail/{id}/body"
     const val PATH_MAIL_DESTS = "api/v1/mail/dests"

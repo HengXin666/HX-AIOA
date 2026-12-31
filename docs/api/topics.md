@@ -58,11 +58,12 @@ type TopicGate = { kind: "review"; state: "pending" | "approved" | "changes"; by
 
 - 写子项走切点 `topic.child.write` (`core:` 按 id 合并, `after` 只许指向本议题的子项且不成环, 违者 deny); 改关卡走 `topic.gate.set` (`core:` 只有主人能点头或要改, 只有待评审能走到点头 / 要改)。
 - 回合 (回合卡, 进度卡, 任务卡, 工作流运行) 挂议题走 `turn.attach`: 带了用带的, 没带挂本群 "未归类" 议题, 没有就新开。
-- 本期只登记切点与 `core:`; `hxaioa ctx board` 写入改写子项, 评审件流转迁到 `topic.gate.set`, 派活强制挂议题在后续 PR 接线。
+- 接线 (#2495, `server/src/converge/write.ts`): 看板写入方 (`POST /ctx/board`, 服务端写完成, 推进器, 回合落定跟随, 议题结单 / 点头跟随) 写完后, 写到的看板行按 `topic` 或标题 `议题#N` 落到议题, 每个议题一次过 `topic.child.write` (子项 id 用活 id, `after` 只留同一议题的, 换议题的从原议题摘掉); 评审件挂了议题时登记与每步流转后过 `topic.gate.set` (待出图 / 待评审 → pending, 点头 → approved, 驳回 → changes; 议题还没关卡时先补 pending); 桥接派活 (`bridgeCore`) 带议题时过 `turn.attach`, 插件改挂的议题须在本群。转写被拒或议题不在只记日志, 不挡看板与评审件; 存在议题行里, 不进改卡记录。
+- 还没做: 旧看板行 / 评审件 / 原话绑定回填与域迁移 (主人在 #2426 选方式后); 没带议题的派活自动挂 "未归类" (会把接入范围从整群收窄到议题, 待主人定)。
 
 ### 1.2 需要我 (#2426)
 
-`GET /api/v1/need-me` (仅主人): 回 `{ items: NeedMeItem[], total }`, `NeedMeItem = { id, kind: "gate" | "task" | "event" | "ask" | "mention", title, at, channel?, topic? }`, 经切点 `need_me.collect` (同 id 留最新, 去掉分诊藏起的, 按 关卡 → 任务 → 提问 → 事件 → @我 排)。分诊存账号设置 `needMeTriage` (`PATCH /api/v1/settings`, `{ [id]: { act: "done" | "later", at, until? } }`, 最多 300 项), 经 settings 帧推给各端; `done` 藏到这条有新动静, `later` 藏到 `until`。类型 `protocol/src/v1/need-me.ts`。
+`GET /api/v1/need-me` (仅主人): 回 `{ items: NeedMeItem[], total }`, `NeedMeItem = { id, kind: "gate" | "task" | "event" | "ask" | "mention", title, at, channel?, topic? }`, 经切点 `need_me.collect` (同 id 留最新, 去掉分诊藏起的, 按 关卡 → 任务 → 提问 → 事件 → @我 排); 事件只收成员发的 need_me (推送源的走铃铛数据道), 群里已读到的不算; @我未读由两端按已读位置补。Web 侧栏 "需要我" 与总览计数, 安卓底栏铃铛与总览入口都以它为成员表 (#2502), 按 id 用本机快照画行, 本机看到等我回答的任务 / 需要我事件 / 分诊变了才重拉。分诊存账号设置 `needMeTriage` (`PATCH /api/v1/settings`, `{ [id]: { act: "done" | "later", at, until? } }`, 最多 300 项), 经 settings 帧推给各端; `done` 藏到这条有新动静, `later` 藏到 `until`。类型 `protocol/src/v1/need-me.ts`。
 
 ## 2. 可见性与权限
 

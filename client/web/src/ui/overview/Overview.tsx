@@ -23,7 +23,7 @@ import { Hosts } from "./Hosts";
 import { Sources } from "./Insights";
 import { Layer } from "./Layers";
 import { openNeedMe } from "../shell/SidebarFly";
-import { useBell } from "../bell/use-bell";
+import { useNeedMe } from "../bell/use-need-me";
 import { TONE, tint } from "../kit";
 import { PluginCards } from "./PluginCards";
 import { Pulse } from "./Pulse";
@@ -100,7 +100,7 @@ function Daily() {
 function Stats() {
   const att = useAttention();
   // 数字与侧栏 "需要我" 同一份 (#2426): 两处红点不再各算一份
-  const need = useBell().collab.length;
+  const need = useNeedMe().length;
   const snap = useFeed();
   const { hosts, probes } = useResources();
   useChats();

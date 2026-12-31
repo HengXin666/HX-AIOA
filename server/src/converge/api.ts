@@ -29,12 +29,14 @@ async function inventory(c: ReqCtx): Promise<Response> {
   return json({ inventory: v, line: convergeInventoryLine(v), ...(plan ? { plan } : {}) });
 }
 
-/** "需要我" 列表 (#2426): 总览的需要我层与等我回答的任务, 过切点 need_me.collect 去重并按服务端分诊藏起来; @我未读由两端按已读位置补 (已读位置本就服务端同步)。 */
+/** "需要我" 列表 (#2426, 两端都读这一份 #2502): 总览的需要我层与等我回答的任务, 过切点 need_me.collect 去重并按服务端分诊藏起来; 群里已读到的事件不算; @我未读由两端按已读位置补 (已读位置本就服务端同步)。 */
 async function needMe(c: ReqCtx): Promise<Response> {
   const uid = uidOf(c);
   const now = Date.now();
   const o = buildOverview(ownerFeed(c.core, await c.core.store.latest(OVERVIEW_SCAN)), await c.core.agents.list(null, HISTORY_DEFAULT_LIMIT), now);
-  const items = [...o.tasks.flatMap((t) => needMeOfTask(t) ?? []), ...o.layers.need_me.flatMap((it) => needMeOfEvent(it) ?? [])];
+  const reads = c.core.chats.reads.all(uid);
+  const readOf = (ch?: string) => (ch ? Math.max(reads.get(ch) ?? 0, c.core.chats.chat(ch)?.read ?? 0) : 0);
+  const items = [...o.tasks.flatMap((t) => needMeOfTask(t) ?? []), ...o.layers.need_me.flatMap((it) => needMeOfEvent(it, readOf(it.ev.channel)) ?? [])];
   const t = parseNeedMeTriage((await c.core.config.settings())[NEED_ME_TRIAGE_SETTING] ?? {});
   const out = needMeCollect(c.core, { uid, now, triage: t.ok ? t.value : {}, items });
   return json({ items: out.items, total: out.items.length } satisfies NeedMeList);

@@ -125,7 +125,7 @@ internal fun hostRoute(subject: String, focus: AlertField? = null) = R_HOST + su
 // GitHub 里的 Actions 额度子页 (#780, 返回回 GitHub 页)
 private const val R_GH_QUOTA = "gh#quota"
 
-private enum class Part(val label: String) { PINNED("钉住"), HOSTS("主机"), STORAGE("存储"), CODE("代码"), BOARDS("看板"), SPACES("空间") }
+private enum class Part(val label: String) { PINNED("钉住"), HOSTS("主机"), STORAGE("存储"), CODE("代码"), BOARDS("总览"), SPACES("空间") }
 
 /**
  * 资源站 (S12, layouts-v2-screens-2.md): 钉住的工具, 主机砖, 存储 (网盘, CF 额度数据卡), 代码, 空间; 底部分区芯片点了滚到分区。
@@ -236,13 +236,13 @@ private fun driveSub(): String = when {
     else -> "文件, 传输与预览"
 }
 
-/** 看板: 旧总览的日常 (需要我, 正在发生, 值得一看) 与服务器看板, 推入看板页。 */
+/** 总览的分页 (#2426 起 "看板" 只指任务看板): 日常 (需要我, 正在发生, 值得一看) 与服务器, 推入总览页。 */
 @Composable
 private fun Boards(open: (String) -> Unit) {
     SectionTitle(Part.BOARDS.label)
     KitRowGroup {
-        KitRow("日常总览", "需要我, 正在发生, 值得一看", lead = { GlassGlyph("layout-dashboard") }, end = { Go() }, onClick = { open(BOARD_DAILY) })
-        KitRow("服务器看板", "设备与 CF 额度一览", lead = { GlassGlyph("chart-column") }, end = { Go() }, onClick = { open(BOARD_SERVERS) })
+        KitRow("日常", "需要我, 正在发生, 值得一看", lead = { GlassGlyph("layout-dashboard") }, end = { Go() }, onClick = { open(BOARD_DAILY) })
+        KitRow("服务器", "设备与 CF 额度一览", lead = { GlassGlyph("chart-column") }, end = { Go() }, onClick = { open(BOARD_SERVERS) })
     }
 }
 

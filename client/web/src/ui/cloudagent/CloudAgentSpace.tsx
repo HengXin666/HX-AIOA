@@ -19,6 +19,7 @@ import { KitNameDialog, KitOverlay } from "../kit";
 import { CA_HIDDEN_STATUS, CA_LABEL_MAX, CA_RUNS_POLL_MS, STORAGE_CA_ACCOUNT, STORAGE_CA_GATEWAY, TXT_CA_ADD, TXT_CA_EMPTY, TXT_CA_MANAGE, TXT_CA_NEW_GROUP, TXT_CA_PICK } from "./constants";
 import { Conversation } from "./Conversation";
 import { refusedAccounts, useDispatchFails } from "./DispatchFails";
+import { LocalAgentsSection, useLocalAgents } from "./LocalAgents";
 import { DispatchFailsShared, SpaceActions } from "../space/SpaceActions";
 import { useGated } from "./gate";
 import { Gateways } from "./Gateways";
@@ -68,6 +69,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     if (href) history.replaceState(history.state, "", href);
   };
   const fails = useDispatchFails();
+  const locals = useLocalAgents();
   const [proxyRev, setProxyRev] = useState(0);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -311,6 +313,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
           </SelectContent>
         </Select>
       )}
+      <LocalAgentsSection {...locals} />
       {list && (
         <CaBoundary title="最近的回复画不出来" resetKey={runs}>
           <RunList runs={runs} list={list} onOpen={openRun} />
