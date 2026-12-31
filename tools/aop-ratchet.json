@@ -1004,6 +1004,10 @@
     "server/src/ctx/turn-seg.ts": "ctx.stream.match",
     "protocol/src/v1/forward-told.ts": "agent.mention.forward",
     "server/src/ctx/forward-told.ts": "agent.mention.forward",
+    "protocol/src/v1/msg-card-run.ts": "agent.turn.steps",
+    "protocol/src/v1/turn-verbs.ts": "ui.chat.turn.verb",
+    "protocol/src/v1/turn-run.ts": "ui.message.card",
+    "protocol/src/v1/cloud-agent-tool.ts": "agent.turn.steps",
     "protocol/src/v1/run-digest.ts": "ui.chat.answer.digest",
     "protocol/src/v1/run-fold.ts": "ui.chat.turn.run",
     "protocol/src/v1/run-stream.ts": "ui.chat.message.fold-into-card"

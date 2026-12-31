@@ -209,8 +209,10 @@ export async function postTurn(core: CtxReq["core"], g: CtxReq["grant"], room: s
     if (!last || turnFits(next)) writes.push({ key: last?.key ?? key, card: next, ...(last ? { prev: last.ev } : {}) });
     else if (slots.length < TURN_CARDS_MAX) writes.push({ key: `${key}#${slots.length + 1}`, card: turnApply(turnCarry(last.card), step, h, now) });
   } else {
+    // 过程更新 (steps / plan / ask) 只改最后一张还在进行中的卡; 没有就不开张
+    const open = [...slots].reverse().find((s) => s.card.state === "going");
     for (const s of slots) {
-      const hit = step.op === "settle" ? s.card.state === "going" : step.op === "live" ? s === slots.at(-1) && s.card.state === "going" : s.card.parts.some((p) => p.type === "media" && p.media.some((m) => m.id === step.id));
+      const hit = step.op === "settle" ? s.card.state === "going" : step.op === "live" ? s === slots.at(-1) && s.card.state === "going" : step.op === "media" ? s.card.parts.some((p) => p.type === "media" && p.media.some((m) => m.id === step.id)) : s === open;
       if (hit) writes.push({ key: s.key, card: turnApply(s.card, step, h, now), prev: s.ev });
     }
   }

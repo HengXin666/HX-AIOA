@@ -1,0 +1,1548 @@
+[
+  {
+    "name": "queued",
+    "card": {
+      "state": "going",
+      "parts": [],
+      "face": {
+        "title": "核一下 BotArk 的事件接口, 出一张回合卡字段缺口表",
+        "state": {
+          "label": "工作中",
+          "tone": "primary"
+        },
+        "series": 0,
+        "at": 1798000000000,
+        "live": "排队中 第 1",
+        "liveAt": 1798000015000,
+        "src": 3301,
+        "facts": []
+      }
+    },
+    "view": {
+      "phase": "queued",
+      "status": "排队中",
+      "tone": "default",
+      "live": "排队中 第 1",
+      "lines": [],
+      "hidden": 0,
+      "nStep": 0,
+      "plan": null,
+      "ask": null,
+      "insBy": [],
+      "summary": "",
+      "collapsed": false
+    }
+  },
+  {
+    "name": "going",
+    "card": {
+      "state": "going",
+      "parts": [
+        {
+          "type": "markdown",
+          "text": "收到, 先看 BotArk 的事件接口, 再对协议字段。",
+          "at": 1798000015000
+        },
+        {
+          "type": "steps",
+          "steps": [
+            {
+              "id": "d1",
+              "name": "web_search",
+              "status": "done",
+              "summary": "BotArk message_delta tools",
+              "detail": [
+                "botark · deploy/API.md",
+                "botark · issue #212 webhook 只给工具个数"
+              ],
+              "at": 1798000045000
+            },
+            {
+              "id": "d2",
+              "name": "WebFetch",
+              "status": "done",
+              "summary": "botark/deploy/API.md",
+              "detail": [
+                "GET /api/v1/events SSE: snapshot, message_delta, activity, approvals"
+              ],
+              "at": 1798000060000
+            },
+            {
+              "id": "d3",
+              "name": "Read",
+              "status": "done",
+              "summary": "protocol/src/v1/chat-ext.ts",
+              "at": 1798000090000
+            },
+            {
+              "id": "d4",
+              "name": "Read",
+              "status": "done",
+              "summary": "protocol/src/v1/cloud-agent-msg.ts",
+              "at": 1798000090000
+            },
+            {
+              "id": "d5",
+              "name": "Read",
+              "status": "done",
+              "summary": "server/src/cloud-agent/render.ts",
+              "at": 1798000090000
+            },
+            {
+              "id": "d6",
+              "name": "Bash",
+              "status": "running",
+              "summary": "rg -n toolCalls src/main/hark",
+              "at": 1798000105000
+            }
+          ],
+          "at": 1798000045000,
+          "upd": 1798000105000
+        }
+      ],
+      "plan": {
+        "items": [
+          {
+            "text": "读 BotArk 事件接口文档",
+            "state": "done"
+          },
+          {
+            "text": "对照协议 MsgCard 字段",
+            "state": "now"
+          },
+          {
+            "text": "写缺口表 xlsx",
+            "state": "todo"
+          }
+        ],
+        "src": "todo"
+      },
+      "face": {
+        "title": "核一下 BotArk 的事件接口, 出一张回合卡字段缺口表",
+        "state": {
+          "label": "工作中",
+          "tone": "primary"
+        },
+        "series": 0,
+        "at": 1798000000000,
+        "upd": 1798000105000,
+        "live": "还在继续, 新内容会接在下面",
+        "src": 3301,
+        "facts": [
+          {
+            "label": "文字",
+            "value": "1 段"
+          },
+          {
+            "label": "操作",
+            "value": "6 步"
+          }
+        ]
+      }
+    },
+    "view": {
+      "phase": "going",
+      "status": "工作中",
+      "tone": "primary",
+      "live": "正在执行 rg -n toolCalls src/main/hark",
+      "lines": [
+        {
+          "kind": "search",
+          "verb": "搜索了",
+          "obj": "BotArk message_delta tools",
+          "mono": false,
+          "tail": "",
+          "status": "done",
+          "detail": [
+            "botark · deploy/API.md",
+            "botark · issue #212 webhook 只给工具个数"
+          ],
+          "n": 1,
+          "sub": false,
+          "id": "d1",
+          "at": 1798000045000
+        },
+        {
+          "kind": "browse",
+          "verb": "打开了",
+          "obj": "botark/deploy/API.md",
+          "mono": true,
+          "tail": "",
+          "status": "done",
+          "detail": [
+            "GET /api/v1/events SSE: snapshot, message_delta, activity, approvals"
+          ],
+          "n": 1,
+          "sub": false,
+          "id": "d2",
+          "at": 1798000060000
+        },
+        {
+          "kind": "read",
+          "verb": "读取了",
+          "obj": "3 个文件",
+          "mono": false,
+          "tail": "",
+          "status": "done",
+          "detail": [
+            "protocol/src/v1/chat-ext.ts",
+            "protocol/src/v1/cloud-agent-msg.ts",
+            "server/src/cloud-agent/render.ts"
+          ],
+          "n": 3,
+          "sub": false,
+          "at": 1798000090000
+        },
+        {
+          "kind": "run",
+          "verb": "运行了",
+          "obj": "rg -n toolCalls src/main/hark",
+          "mono": true,
+          "tail": "",
+          "status": "running",
+          "detail": [],
+          "n": 1,
+          "sub": false,
+          "id": "d6",
+          "at": 1798000105000
+        }
+      ],
+      "hidden": 0,
+      "nStep": 6,
+      "plan": {
+        "items": [
+          {
+            "text": "读 BotArk 事件接口文档",
+            "state": "done"
+          },
+          {
+            "text": "对照协议 MsgCard 字段",
+            "state": "now"
+          },
+          {
+            "text": "写缺口表 xlsx",
+            "state": "todo"
+          }
+        ],
+        "src": "todo",
+        "done": 1,
+        "total": 3,
+        "label": "1/3 项完成"
+      },
+      "ask": null,
+      "insBy": [],
+      "summary": "已处理 6 步 · 1/3 项",
+      "collapsed": false
+    }
+  },
+  {
+    "name": "ask",
+    "card": {
+      "state": "going",
+      "parts": [
+        {
+          "type": "markdown",
+          "text": "收到, 先看 BotArk 的事件接口, 再对协议字段。",
+          "at": 1798000015000
+        },
+        {
+          "type": "steps",
+          "steps": [
+            {
+              "id": "d1",
+              "name": "web_search",
+              "status": "done",
+              "summary": "BotArk message_delta tools",
+              "detail": [
+                "botark · deploy/API.md",
+                "botark · issue #212 webhook 只给工具个数"
+              ],
+              "at": 1798000045000
+            },
+            {
+              "id": "d2",
+              "name": "WebFetch",
+              "status": "done",
+              "summary": "botark/deploy/API.md",
+              "detail": [
+                "GET /api/v1/events SSE: snapshot, message_delta, activity, approvals"
+              ],
+              "at": 1798000060000
+            },
+            {
+              "id": "d3",
+              "name": "Read",
+              "status": "done",
+              "summary": "protocol/src/v1/chat-ext.ts",
+              "at": 1798000090000
+            },
+            {
+              "id": "d4",
+              "name": "Read",
+              "status": "done",
+              "summary": "protocol/src/v1/cloud-agent-msg.ts",
+              "at": 1798000090000
+            },
+            {
+              "id": "d5",
+              "name": "Read",
+              "status": "done",
+              "summary": "server/src/cloud-agent/render.ts",
+              "at": 1798000090000
+            },
+            {
+              "id": "d6",
+              "name": "Bash",
+              "status": "done",
+              "summary": "rg -n toolCalls src/main/hark",
+              "at": 1798000105000,
+              "detail": [
+                "harkClient.ts:741 toolCalls?: Array<{ dispatchId, name, status, detail, steps }>"
+              ],
+              "upd": 1798000120000,
+              "end": 1798000120000
+            }
+          ],
+          "at": 1798000045000,
+          "upd": 1798000120000
+        }
+      ],
+      "plan": {
+        "items": [
+          {
+            "text": "读 BotArk 事件接口文档",
+            "state": "done"
+          },
+          {
+            "text": "对照协议 MsgCard 字段",
+            "state": "now"
+          },
+          {
+            "text": "写缺口表 xlsx",
+            "state": "todo"
+          }
+        ],
+        "src": "todo"
+      },
+      "ask": {
+        "title": "连接 GitHub (只读)",
+        "who": "恒心",
+        "id": "ask-1",
+        "why": "要读 botark 私有仓库的源码"
+      },
+      "face": {
+        "title": "核一下 BotArk 的事件接口, 出一张回合卡字段缺口表",
+        "state": {
+          "label": "工作中",
+          "tone": "primary"
+        },
+        "series": 0,
+        "at": 1798000000000,
+        "upd": 1798000135000,
+        "live": "还在继续, 新内容会接在下面",
+        "src": 3301,
+        "facts": [
+          {
+            "label": "文字",
+            "value": "1 段"
+          },
+          {
+            "label": "操作",
+            "value": "6 步"
+          }
+        ]
+      }
+    },
+    "view": {
+      "phase": "ask",
+      "status": "等你批准",
+      "tone": "warning",
+      "live": "",
+      "lines": [
+        {
+          "kind": "search",
+          "verb": "搜索了",
+          "obj": "BotArk message_delta tools",
+          "mono": false,
+          "tail": "",
+          "status": "done",
+          "detail": [
+            "botark · deploy/API.md",
+            "botark · issue #212 webhook 只给工具个数"
+          ],
+          "n": 1,
+          "sub": false,
+          "id": "d1",
+          "at": 1798000045000
+        },
+        {
+          "kind": "browse",
+          "verb": "打开了",
+          "obj": "botark/deploy/API.md",
+          "mono": true,
+          "tail": "",
+          "status": "done",
+          "detail": [
+            "GET /api/v1/events SSE: snapshot, message_delta, activity, approvals"
+          ],
+          "n": 1,
+          "sub": false,
+          "id": "d2",
+          "at": 1798000060000
+        },
+        {
+          "kind": "read",
+          "verb": "读取了",
+          "obj": "3 个文件",
+          "mono": false,
+          "tail": "",
+          "status": "done",
+          "detail": [
+            "protocol/src/v1/chat-ext.ts",
+            "protocol/src/v1/cloud-agent-msg.ts",
+            "server/src/cloud-agent/render.ts"
+          ],
+          "n": 3,
+          "sub": false,
+          "at": 1798000090000
+        },
+        {
+          "kind": "run",
+          "verb": "运行了",
+          "obj": "rg -n toolCalls src/main/hark",
+          "mono": true,
+          "tail": "",
+          "status": "done",
+          "detail": [
+            "harkClient.ts:741 toolCalls?: Array<{ dispatchId, name, status, detail, steps }>"
+          ],
+          "n": 1,
+          "sub": false,
+          "id": "d6",
+          "at": 1798000105000,
+          "end": 1798000120000
+        }
+      ],
+      "hidden": 0,
+      "nStep": 6,
+      "plan": {
+        "items": [
+          {
+            "text": "读 BotArk 事件接口文档",
+            "state": "done"
+          },
+          {
+            "text": "对照协议 MsgCard 字段",
+            "state": "now"
+          },
+          {
+            "text": "写缺口表 xlsx",
+            "state": "todo"
+          }
+        ],
+        "src": "todo",
+        "done": 1,
+        "total": 3,
+        "label": "1/3 项完成"
+      },
+      "ask": {
+        "title": "连接 GitHub (只读)",
+        "who": "恒心",
+        "why": "要读 botark 私有仓库的源码",
+        "text": "需要你在 Hark 里批准",
+        "action": "看对话"
+      },
+      "insBy": [],
+      "summary": "已处理 6 步 · 1/3 项",
+      "collapsed": false
+    }
+  },
+  {
+    "name": "insert",
+    "card": {
+      "state": "going",
+      "parts": [
+        {
+          "type": "markdown",
+          "text": "收到, 先看 BotArk 的事件接口, 再对协议字段。",
+          "at": 1798000015000
+        },
+        {
+          "type": "steps",
+          "steps": [
+            {
+              "id": "d1",
+              "name": "web_search",
+              "status": "done",
+              "summary": "BotArk message_delta tools",
+              "detail": [
+                "botark · deploy/API.md",
+                "botark · issue #212 webhook 只给工具个数"
+              ],
+              "at": 1798000045000
+            },
+            {
+              "id": "d2",
+              "name": "WebFetch",
+              "status": "done",
+              "summary": "botark/deploy/API.md",
+              "detail": [
+                "GET /api/v1/events SSE: snapshot, message_delta, activity, approvals"
+              ],
+              "at": 1798000060000
+            },
+            {
+              "id": "d3",
+              "name": "Read",
+              "status": "done",
+              "summary": "protocol/src/v1/chat-ext.ts",
+              "at": 1798000090000
+            },
+            {
+              "id": "d4",
+              "name": "Read",
+              "status": "done",
+              "summary": "protocol/src/v1/cloud-agent-msg.ts",
+              "at": 1798000090000
+            },
+            {
+              "id": "d5",
+              "name": "Read",
+              "status": "done",
+              "summary": "server/src/cloud-agent/render.ts",
+              "at": 1798000090000
+            },
+            {
+              "id": "d6",
+              "name": "Bash",
+              "status": "done",
+              "summary": "rg -n toolCalls src/main/hark",
+              "at": 1798000105000,
+              "detail": [
+                "harkClient.ts:741 toolCalls?: Array<{ dispatchId, name, status, detail, steps }>"
+              ],
+              "upd": 1798000120000,
+              "end": 1798000120000
+            }
+          ],
+          "at": 1798000045000,
+          "upd": 1798000120000
+        },
+        {
+          "type": "note",
+          "tone": "info",
+          "text": "顺便把 Mmai 也对一下",
+          "ins": 3310,
+          "by": "林",
+          "uid": "u_lin",
+          "at": 1798000150000
+        },
+        {
+          "type": "steps",
+          "steps": [
+            {
+              "id": "d7",
+              "name": "web_fetch",
+              "status": "running",
+              "summary": "Mmai 网关文档",
+              "at": 1798000195000
+            }
+          ],
+          "at": 1798000195000
+        }
+      ],
+      "plan": {
+        "items": [
+          {
+            "text": "读 BotArk 事件接口文档",
+            "state": "done"
+          },
+          {
+            "text": "对照协议 MsgCard 字段",
+            "state": "done"
+          },
+          {
+            "text": "顺便对一下 Mmai",
+            "state": "now",
+            "added": true
+          },
+          {
+            "text": "写缺口表 xlsx",
+            "state": "todo"
+          }
+        ],
+        "src": "todo"
+      },
+      "face": {
+        "title": "核一下 BotArk 的事件接口, 出一张回合卡字段缺口表",
+        "state": {
+          "label": "工作中",
+          "tone": "primary"
+        },
+        "series": 0,
+        "at": 1798000000000,
+        "upd": 1798000195000,
+        "live": "还在继续, 新内容会接在下面",
+        "src": 3301,
+        "facts": [
+          {
+            "label": "文字",
+            "value": "1 段"
+          },
+          {
+            "label": "操作",
+            "value": "7 步"
+          }
+        ]
+      }
+    },
+    "view": {
+      "phase": "going",
+      "status": "工作中",
+      "tone": "primary",
+      "live": "正在打开 Mmai 网关文档",
+      "lines": [
+        {
+          "kind": "browse",
+          "verb": "打开了",
+          "obj": "botark/deploy/API.md",
+          "mono": true,
+          "tail": "",
+          "status": "done",
+          "detail": [
+            "GET /api/v1/events SSE: snapshot, message_delta, activity, approvals"
+          ],
+          "n": 1,
+          "sub": false,
+          "id": "d2",
+          "at": 1798000060000
+        },
+        {
+          "kind": "read",
+          "verb": "读取了",
+          "obj": "3 个文件",
+          "mono": false,
+          "tail": "",
+          "status": "done",
+          "detail": [
+            "protocol/src/v1/chat-ext.ts",
+            "protocol/src/v1/cloud-agent-msg.ts",
+            "server/src/cloud-agent/render.ts"
+          ],
+          "n": 3,
+          "sub": false,
+          "at": 1798000090000
+        },
+        {
+          "kind": "run",
+          "verb": "运行了",
+          "obj": "rg -n toolCalls src/main/hark",
+          "mono": true,
+          "tail": "",
+          "status": "done",
+          "detail": [
+            "harkClient.ts:741 toolCalls?: Array<{ dispatchId, name, status, detail, steps }>"
+          ],
+          "n": 1,
+          "sub": false,
+          "id": "d6",
+          "at": 1798000105000,
+          "end": 1798000120000
+        },
+        {
+          "kind": "browse",
+          "verb": "打开了",
+          "obj": "Mmai 网关文档",
+          "mono": true,
+          "tail": "",
+          "status": "running",
+          "detail": [],
+          "n": 1,
+          "sub": false,
+          "id": "d7",
+          "at": 1798000195000
+        }
+      ],
+      "hidden": 1,
+      "nStep": 7,
+      "plan": {
+        "items": [
+          {
+            "text": "读 BotArk 事件接口文档",
+            "state": "done"
+          },
+          {
+            "text": "对照协议 MsgCard 字段",
+            "state": "done"
+          },
+          {
+            "text": "顺便对一下 Mmai",
+            "state": "now",
+            "added": true
+          },
+          {
+            "text": "写缺口表 xlsx",
+            "state": "todo"
+          }
+        ],
+        "src": "todo",
+        "done": 2,
+        "total": 4,
+        "label": "2/4 项完成"
+      },
+      "ask": null,
+      "insBy": [
+        "林"
+      ],
+      "summary": "已处理 7 步 · 2/4 项 · 含 林 的补充",
+      "collapsed": false
+    }
+  },
+  {
+    "name": "done",
+    "card": {
+      "state": "done",
+      "parts": [
+        {
+          "type": "markdown",
+          "text": "收到, 先看 BotArk 的事件接口, 再对协议字段。",
+          "at": 1798000015000
+        },
+        {
+          "type": "steps",
+          "steps": [
+            {
+              "id": "d1",
+              "name": "web_search",
+              "status": "done",
+              "summary": "BotArk message_delta tools",
+              "detail": [
+                "botark · deploy/API.md",
+                "botark · issue #212 webhook 只给工具个数"
+              ],
+              "at": 1798000045000
+            },
+            {
+              "id": "d2",
+              "name": "WebFetch",
+              "status": "done",
+              "summary": "botark/deploy/API.md",
+              "detail": [
+                "GET /api/v1/events SSE: snapshot, message_delta, activity, approvals"
+              ],
+              "at": 1798000060000
+            },
+            {
+              "id": "d3",
+              "name": "Read",
+              "status": "done",
+              "summary": "protocol/src/v1/chat-ext.ts",
+              "at": 1798000090000
+            },
+            {
+              "id": "d4",
+              "name": "Read",
+              "status": "done",
+              "summary": "protocol/src/v1/cloud-agent-msg.ts",
+              "at": 1798000090000
+            },
+            {
+              "id": "d5",
+              "name": "Read",
+              "status": "done",
+              "summary": "server/src/cloud-agent/render.ts",
+              "at": 1798000090000
+            },
+            {
+              "id": "d6",
+              "name": "Bash",
+              "status": "done",
+              "summary": "rg -n toolCalls src/main/hark",
+              "at": 1798000105000,
+              "detail": [
+                "harkClient.ts:741 toolCalls?: Array<{ dispatchId, name, status, detail, steps }>"
+              ],
+              "upd": 1798000120000,
+              "end": 1798000120000
+            }
+          ],
+          "at": 1798000045000,
+          "upd": 1798000120000
+        },
+        {
+          "type": "note",
+          "tone": "info",
+          "text": "顺便把 Mmai 也对一下",
+          "ins": 3310,
+          "by": "林",
+          "uid": "u_lin",
+          "at": 1798000150000
+        },
+        {
+          "type": "steps",
+          "steps": [
+            {
+              "id": "d7",
+              "name": "web_fetch",
+              "status": "done",
+              "summary": "Mmai 网关文档",
+              "at": 1798000195000,
+              "upd": 1798000210000,
+              "end": 1798000210000
+            },
+            {
+              "id": "d8",
+              "name": "python3",
+              "status": "done",
+              "summary": "python3 gap_table.py",
+              "detail": [
+                "写出 回合卡字段对照.xlsx (14 行)"
+              ],
+              "at": 1798000240000
+            }
+          ],
+          "at": 1798000195000,
+          "upd": 1798000240000
+        },
+        {
+          "type": "markdown",
+          "text": "缺口表做好了: BotArk 的 REST 消息只给工具个数, 没有 dispatchId 与 detail; asks 只在 SSE 快照里。详见附件。",
+          "at": 1798000270000
+        },
+        {
+          "type": "media",
+          "media": [
+            {
+              "kind": "file",
+              "name": "回合卡字段对照.xlsx",
+              "id": "x1",
+              "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "size": 18432,
+              "at": 1798000270000
+            }
+          ],
+          "at": 1798000270000
+        }
+      ],
+      "plan": {
+        "items": [
+          {
+            "text": "读 BotArk 事件接口文档",
+            "state": "done"
+          },
+          {
+            "text": "对照协议 MsgCard 字段",
+            "state": "done"
+          },
+          {
+            "text": "顺便对一下 Mmai",
+            "state": "done",
+            "added": true
+          },
+          {
+            "text": "写缺口表 xlsx",
+            "state": "done"
+          }
+        ],
+        "src": "todo"
+      },
+      "face": {
+        "title": "核一下 BotArk 的事件接口, 出一张回合卡字段缺口表",
+        "state": {
+          "label": "已完成",
+          "tone": "success"
+        },
+        "series": 0,
+        "at": 1798000000000,
+        "end": 1798000285000,
+        "upd": 1798000285000,
+        "src": 3301,
+        "facts": [
+          {
+            "label": "文字",
+            "value": "2 段"
+          },
+          {
+            "label": "文件",
+            "value": "1 个"
+          },
+          {
+            "label": "操作",
+            "value": "8 步"
+          },
+          {
+            "label": "用时",
+            "value": "4 分 45 秒"
+          }
+        ]
+      }
+    },
+    "view": {
+      "phase": "done",
+      "status": "已完成",
+      "tone": "success",
+      "live": "",
+      "lines": [
+        {
+          "kind": "search",
+          "verb": "搜索了",
+          "obj": "BotArk message_delta tools",
+          "mono": false,
+          "tail": "",
+          "status": "done",
+          "detail": [
+            "botark · deploy/API.md",
+            "botark · issue #212 webhook 只给工具个数"
+          ],
+          "n": 1,
+          "sub": false,
+          "id": "d1",
+          "at": 1798000045000
+        },
+        {
+          "kind": "browse",
+          "verb": "打开了",
+          "obj": "botark/deploy/API.md",
+          "mono": true,
+          "tail": "",
+          "status": "done",
+          "detail": [
+            "GET /api/v1/events SSE: snapshot, message_delta, activity, approvals"
+          ],
+          "n": 1,
+          "sub": false,
+          "id": "d2",
+          "at": 1798000060000
+        },
+        {
+          "kind": "read",
+          "verb": "读取了",
+          "obj": "3 个文件",
+          "mono": false,
+          "tail": "",
+          "status": "done",
+          "detail": [
+            "protocol/src/v1/chat-ext.ts",
+            "protocol/src/v1/cloud-agent-msg.ts",
+            "server/src/cloud-agent/render.ts"
+          ],
+          "n": 3,
+          "sub": false,
+          "at": 1798000090000
+        },
+        {
+          "kind": "run",
+          "verb": "运行了",
+          "obj": "rg -n toolCalls src/main/hark",
+          "mono": true,
+          "tail": "",
+          "status": "done",
+          "detail": [
+            "harkClient.ts:741 toolCalls?: Array<{ dispatchId, name, status, detail, steps }>"
+          ],
+          "n": 1,
+          "sub": false,
+          "id": "d6",
+          "at": 1798000105000,
+          "end": 1798000120000
+        },
+        {
+          "kind": "browse",
+          "verb": "打开了",
+          "obj": "Mmai 网关文档",
+          "mono": true,
+          "tail": "",
+          "status": "done",
+          "detail": [],
+          "n": 1,
+          "sub": false,
+          "id": "d7",
+          "at": 1798000195000,
+          "end": 1798000210000
+        },
+        {
+          "kind": "run",
+          "verb": "运行了",
+          "obj": "python3 gap_table.py",
+          "mono": true,
+          "tail": "",
+          "status": "done",
+          "detail": [
+            "写出 回合卡字段对照.xlsx (14 行)"
+          ],
+          "n": 1,
+          "sub": false,
+          "id": "d8",
+          "at": 1798000240000
+        }
+      ],
+      "hidden": 0,
+      "nStep": 8,
+      "plan": {
+        "items": [
+          {
+            "text": "读 BotArk 事件接口文档",
+            "state": "done"
+          },
+          {
+            "text": "对照协议 MsgCard 字段",
+            "state": "done"
+          },
+          {
+            "text": "顺便对一下 Mmai",
+            "state": "done",
+            "added": true
+          },
+          {
+            "text": "写缺口表 xlsx",
+            "state": "done"
+          }
+        ],
+        "src": "todo",
+        "done": 4,
+        "total": 4,
+        "label": "4/4 项完成"
+      },
+      "ask": null,
+      "insBy": [
+        "林"
+      ],
+      "took": 285000,
+      "summary": "已处理 8 步 · 4/4 项 · 用时 4 分 45 秒 · 含 林 的补充",
+      "collapsed": true
+    }
+  },
+  {
+    "name": "error",
+    "card": {
+      "state": "error",
+      "parts": [
+        {
+          "type": "markdown",
+          "text": "收到, 先看 BotArk 的事件接口, 再对协议字段。",
+          "at": 1798000015000
+        },
+        {
+          "type": "steps",
+          "steps": [
+            {
+              "id": "d1",
+              "name": "web_search",
+              "status": "done",
+              "summary": "BotArk message_delta tools",
+              "detail": [
+                "botark · deploy/API.md",
+                "botark · issue #212 webhook 只给工具个数"
+              ],
+              "at": 1798000045000
+            },
+            {
+              "id": "d2",
+              "name": "WebFetch",
+              "status": "done",
+              "summary": "botark/deploy/API.md",
+              "detail": [
+                "GET /api/v1/events SSE: snapshot, message_delta, activity, approvals"
+              ],
+              "at": 1798000060000
+            },
+            {
+              "id": "d3",
+              "name": "Read",
+              "status": "done",
+              "summary": "protocol/src/v1/chat-ext.ts",
+              "at": 1798000090000
+            },
+            {
+              "id": "d4",
+              "name": "Read",
+              "status": "done",
+              "summary": "protocol/src/v1/cloud-agent-msg.ts",
+              "at": 1798000090000
+            },
+            {
+              "id": "d5",
+              "name": "Read",
+              "status": "done",
+              "summary": "server/src/cloud-agent/render.ts",
+              "at": 1798000090000
+            },
+            {
+              "id": "d6",
+              "name": "Bash",
+              "status": "error",
+              "summary": "rg -n toolCalls src/main/hark",
+              "at": 1798000105000,
+              "end": 1798000120000
+            }
+          ],
+          "at": 1798000045000,
+          "upd": 1798000105000
+        },
+        {
+          "type": "note",
+          "tone": "danger",
+          "text": "网关断开, 后面的内容没取到",
+          "at": 1798000120000
+        }
+      ],
+      "plan": {
+        "items": [
+          {
+            "text": "读 BotArk 事件接口文档",
+            "state": "done"
+          },
+          {
+            "text": "对照协议 MsgCard 字段",
+            "state": "err"
+          },
+          {
+            "text": "写缺口表 xlsx",
+            "state": "todo"
+          }
+        ],
+        "src": "todo"
+      },
+      "face": {
+        "title": "核一下 BotArk 的事件接口, 出一张回合卡字段缺口表",
+        "state": {
+          "label": "出错",
+          "tone": "danger"
+        },
+        "series": 0,
+        "at": 1798000000000,
+        "end": 1798000120000,
+        "upd": 1798000120000,
+        "src": 3301,
+        "facts": [
+          {
+            "label": "文字",
+            "value": "1 段"
+          },
+          {
+            "label": "操作",
+            "value": "6 步"
+          },
+          {
+            "label": "用时",
+            "value": "2 分"
+          }
+        ]
+      }
+    },
+    "view": {
+      "phase": "error",
+      "status": "出错",
+      "tone": "danger",
+      "live": "",
+      "lines": [
+        {
+          "kind": "search",
+          "verb": "搜索了",
+          "obj": "BotArk message_delta tools",
+          "mono": false,
+          "tail": "",
+          "status": "done",
+          "detail": [
+            "botark · deploy/API.md",
+            "botark · issue #212 webhook 只给工具个数"
+          ],
+          "n": 1,
+          "sub": false,
+          "id": "d1",
+          "at": 1798000045000
+        },
+        {
+          "kind": "browse",
+          "verb": "打开了",
+          "obj": "botark/deploy/API.md",
+          "mono": true,
+          "tail": "",
+          "status": "done",
+          "detail": [
+            "GET /api/v1/events SSE: snapshot, message_delta, activity, approvals"
+          ],
+          "n": 1,
+          "sub": false,
+          "id": "d2",
+          "at": 1798000060000
+        },
+        {
+          "kind": "read",
+          "verb": "读取了",
+          "obj": "3 个文件",
+          "mono": false,
+          "tail": "",
+          "status": "done",
+          "detail": [
+            "protocol/src/v1/chat-ext.ts",
+            "protocol/src/v1/cloud-agent-msg.ts",
+            "server/src/cloud-agent/render.ts"
+          ],
+          "n": 3,
+          "sub": false,
+          "at": 1798000090000
+        },
+        {
+          "kind": "run",
+          "verb": "运行了",
+          "obj": "rg -n toolCalls src/main/hark",
+          "mono": true,
+          "tail": "失败",
+          "status": "error",
+          "detail": [],
+          "n": 1,
+          "sub": false,
+          "id": "d6",
+          "at": 1798000105000,
+          "end": 1798000120000
+        }
+      ],
+      "hidden": 0,
+      "nStep": 6,
+      "plan": {
+        "items": [
+          {
+            "text": "读 BotArk 事件接口文档",
+            "state": "done"
+          },
+          {
+            "text": "对照协议 MsgCard 字段",
+            "state": "err"
+          },
+          {
+            "text": "写缺口表 xlsx",
+            "state": "todo"
+          }
+        ],
+        "src": "todo",
+        "done": 1,
+        "total": 3,
+        "label": "1/3 项完成"
+      },
+      "ask": null,
+      "insBy": [],
+      "took": 120000,
+      "summary": "已处理 6 步 · 1/3 项 · 用时 2 分",
+      "collapsed": false
+    }
+  },
+  {
+    "name": "split",
+    "card": {
+      "state": "going",
+      "parts": [
+        {
+          "type": "markdown",
+          "text": "接上一条, 继续写设计稿。",
+          "at": 15000
+        },
+        {
+          "type": "steps",
+          "steps": [
+            {
+              "id": "d9",
+              "name": "edit_file",
+              "status": "running",
+              "summary": "docs/design/turn.md",
+              "at": 1798000015000
+            }
+          ],
+          "at": 1798000015000
+        }
+      ],
+      "face": {
+        "title": "核一下 BotArk 的事件接口, 出一张回合卡字段缺口表",
+        "state": {
+          "label": "工作中",
+          "tone": "primary"
+        },
+        "series": 0,
+        "at": 1798000000000,
+        "upd": 1798000015000,
+        "live": "还在继续, 新内容会接在下面",
+        "src": 3301,
+        "facts": [
+          {
+            "label": "文字",
+            "value": "1 段"
+          },
+          {
+            "label": "操作",
+            "value": "1 步"
+          }
+        ]
+      },
+      "srcs": [
+        "m1",
+        "m2"
+      ]
+    },
+    "view": {
+      "phase": "going",
+      "status": "工作中",
+      "tone": "primary",
+      "live": "正在修改 docs/design/turn.md",
+      "lines": [
+        {
+          "kind": "edit",
+          "verb": "修改了",
+          "obj": "docs/design/turn.md",
+          "mono": true,
+          "tail": "",
+          "status": "running",
+          "detail": [],
+          "n": 1,
+          "sub": false,
+          "id": "d9",
+          "at": 1798000015000
+        }
+      ],
+      "hidden": 0,
+      "nStep": 1,
+      "plan": null,
+      "ask": null,
+      "insBy": [],
+      "summary": "已处理 1 步",
+      "collapsed": false
+    }
+  },
+  {
+    "name": "dispatch",
+    "card": {
+      "state": "going",
+      "parts": [
+        {
+          "type": "markdown",
+          "text": "拆成两个子任务并行做。",
+          "at": 1798000015000
+        },
+        {
+          "type": "steps",
+          "steps": [
+            {
+              "id": "c1",
+              "name": "dispatch_agent",
+              "status": "done",
+              "summary": "收集 #6976 的回合卡截图",
+              "kind": "agent",
+              "detail": [
+                "截了 3 张: 工作中, 已完成, 出错"
+              ],
+              "at": 1798000030000
+            },
+            {
+              "id": "c1a",
+              "name": "screenshot",
+              "status": "done",
+              "summary": "issue #6976",
+              "parent": "c1",
+              "at": 1798000030000
+            },
+            {
+              "id": "c2",
+              "name": "dispatch_agent",
+              "status": "running",
+              "summary": "核 Mmai 的回调字段",
+              "kind": "agent",
+              "at": 1798000030000
+            }
+          ],
+          "at": 1798000030000
+        }
+      ],
+      "face": {
+        "title": "核一下 BotArk 的事件接口, 出一张回合卡字段缺口表",
+        "state": {
+          "label": "工作中",
+          "tone": "primary"
+        },
+        "series": 0,
+        "at": 1798000000000,
+        "upd": 1798000030000,
+        "live": "还在继续, 新内容会接在下面",
+        "src": 3301,
+        "facts": [
+          {
+            "label": "文字",
+            "value": "1 段"
+          },
+          {
+            "label": "操作",
+            "value": "3 步"
+          }
+        ]
+      }
+    },
+    "view": {
+      "phase": "going",
+      "status": "工作中",
+      "tone": "primary",
+      "live": "子任务正在做 核 Mmai 的回调字段",
+      "lines": [
+        {
+          "kind": "agent",
+          "verb": "派了子任务",
+          "obj": "收集 #6976 的回合卡截图",
+          "mono": false,
+          "tail": "",
+          "status": "done",
+          "detail": [
+            "截了 3 张: 工作中, 已完成, 出错"
+          ],
+          "n": 1,
+          "sub": false,
+          "id": "c1",
+          "at": 1798000030000
+        },
+        {
+          "kind": "browse",
+          "verb": "打开了",
+          "obj": "issue #6976",
+          "mono": true,
+          "tail": "",
+          "status": "done",
+          "detail": [],
+          "n": 1,
+          "sub": true,
+          "id": "c1a",
+          "at": 1798000030000
+        },
+        {
+          "kind": "agent",
+          "verb": "派了子任务",
+          "obj": "核 Mmai 的回调字段",
+          "mono": false,
+          "tail": "",
+          "status": "running",
+          "detail": [],
+          "n": 1,
+          "sub": false,
+          "id": "c2",
+          "at": 1798000030000
+        }
+      ],
+      "hidden": 0,
+      "nStep": 3,
+      "plan": {
+        "src": "dispatch",
+        "items": [
+          {
+            "text": "收集 #6976 的回合卡截图",
+            "state": "done"
+          },
+          {
+            "text": "核 Mmai 的回调字段",
+            "state": "now"
+          }
+        ],
+        "done": 1,
+        "total": 2,
+        "label": "1/2 项完成"
+      },
+      "ask": null,
+      "insBy": [],
+      "summary": "已处理 3 步 · 1/2 项",
+      "collapsed": false
+    }
+  },
+  {
+    "name": "legacy",
+    "card": {
+      "state": "done",
+      "parts": [
+        {
+          "type": "steps",
+          "steps": [
+            {
+              "name": "generate_image",
+              "status": "done",
+              "summary": "1 张对比图",
+              "at": 1798000015000
+            },
+            {
+              "name": "mcp__weird_tool",
+              "status": "error",
+              "summary": "超时",
+              "at": 1798000015000
+            }
+          ],
+          "at": 1798000015000
+        },
+        {
+          "type": "markdown",
+          "text": "老卡: 步骤没有 id 与种类, 照工具名认。",
+          "at": 1798000015000
+        }
+      ],
+      "face": {
+        "title": "核一下 BotArk 的事件接口, 出一张回合卡字段缺口表",
+        "state": {
+          "label": "已完成",
+          "tone": "success"
+        },
+        "series": 0,
+        "at": 1798000000000,
+        "end": 1798000030000,
+        "upd": 1798000030000,
+        "src": 3301,
+        "facts": [
+          {
+            "label": "文字",
+            "value": "1 段"
+          },
+          {
+            "label": "操作",
+            "value": "2 步"
+          },
+          {
+            "label": "用时",
+            "value": "30 秒"
+          }
+        ]
+      }
+    },
+    "view": {
+      "phase": "done",
+      "status": "已完成",
+      "tone": "success",
+      "live": "",
+      "lines": [
+        {
+          "kind": "image",
+          "verb": "生成了",
+          "obj": "1 张对比图",
+          "mono": false,
+          "tail": "",
+          "status": "done",
+          "detail": [],
+          "n": 1,
+          "sub": false,
+          "at": 1798000015000
+        },
+        {
+          "kind": "other",
+          "verb": "调用了",
+          "obj": "mcp__weird_tool",
+          "mono": true,
+          "tail": "失败",
+          "status": "error",
+          "detail": [
+            "超时"
+          ],
+          "n": 1,
+          "sub": false,
+          "at": 1798000015000
+        }
+      ],
+      "hidden": 0,
+      "nStep": 2,
+      "plan": null,
+      "ask": null,
+      "insBy": [],
+      "took": 30000,
+      "summary": "已处理 2 步 · 用时 30 秒",
+      "collapsed": true
+    }
+  }
+]

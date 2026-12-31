@@ -55,6 +55,12 @@
       "when": ["^protocol/src/v1/plugin-theme(-color)?\\.ts$", "^protocol/fixtures/theme/(ok|bad)-[\\w-]+\\.json$"],
       "then": ["protocol/fixtures/theme/expect.json 与 seeds-from3.json (期望结果)", "安卓 ThemeFileTest 读同一批样例", "tools/check-plugins.ts 的主题文件检查", "docs/design/plugin-theme.md", "docs/api/plugins.md 主题插件一节", ".agents/skills/hx-aioa-plugin/references/ext-points.md", "templates/plugin-index/AGENTS.md"],
       "why": "主题插件契约 (hxTheme 1) 变了: 样例期望, 安卓解析, 市场 CI, 文档与插件 skill 要一起跟"
+    },
+    {
+      "id": "turn-run",
+      "when": ["^protocol/src/v1/(turn-run|turn-verbs|msg-card-run|cloud-agent-tool)\\.ts$", "^protocol/fixtures/msg-card/run\\.json$"],
+      "then": ["server/test/turn-run.test.ts 与样例 protocol/fixtures/msg-card/run.json (UPDATE_FIXTURES=1 重写)", "Web 回合块读同一份显示模型与样例 (client/web/src/ui/chat/MsgCard.tsx)", "安卓 proto 移植 turnRunView 与动词表, 读同一份 run.json (proto/MsgCard.kt)", "服务端网关映射 server/src/cloud-agent/render.ts bridge-watch.ts, ctx/send.ts 的过程更新路由", "client/web/AGENTS.md 回合卡一节"],
+      "why": "回合过程字段, 动词表或显示模型变了: 样例, 两端回合块, 服务端映射要一起跟"
     }
   ],
   "pairs": [
