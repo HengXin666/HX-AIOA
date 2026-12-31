@@ -124,9 +124,9 @@ test("影子换人: blocked{auth} 记本该换 (归 没登录), 有没回执的�
   const boss = await w.token(OWNER_UID, "总调度", ["read", "dispatch"]);
   await a.req("POST", "/status", { blocked: { reason: "auth", detail: "claude 要重新 /login" } });
   await boss.req("POST", "/ctl", { to: b.id, ctl: { op: "cancel" } });
-  assert.equal(await localSwapShadow(w.core, OWNER_UID), 2);
+  assert.equal((await localSwapShadow(w.core, OWNER_UID)).length, 2);
   const shadow = (await boss.req("GET", "/status")).body.localShadow as { gid: string; why: string; kind?: string; swap: boolean }[];
-  assert.deepEqual(shadow.map((s) => [s.gid, s.why, s.kind ?? null, s.swap]).sort(), [[a.id, "blocked_auth", "no_auth", false], [b.id, "no_ack", null, false]].sort());
+  assert.deepEqual(shadow.map((s) => [s.gid, s.why, s.kind ?? null, s.swap]).sort(), [[a.id, "blocked_auth", "no_auth", false], [b.id, "no_ack", "timeout", false]].sort(), "没回执的那把从没连上: 失联影子判定归 timeout (#2492)");
   assert.ok(w.ctx.store.grant(a.id), "影子期不收回令牌");
 });
 

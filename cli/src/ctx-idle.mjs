@@ -6,6 +6,7 @@ const out = (s) => process.stdout.write(`${s}\n`);
 const WHY = { dedupe: "3 小时内提醒过", no_dispatcher: "没有调度方可 @", failed: "没送出" };
 const STALE = { gone: "令牌已结束", superseded: "已换新令牌", deaf: "收不到 @", dormant: "一天没用过" };
 const ADV = { would: "本来会派", sent: "已派", no_agent: "没有可派的人", paused: "急停拦下", failed: "没派成" };
+const LOCAL_WHY = { blocked_auth: "没登录", blocked_quota: "没额度", no_ack: "指令没回执" };
 const at = (ms) => new Date(ms).toISOString().replace("T", " ").slice(0, 16) + " UTC";
 
 export function roundText(r) {
@@ -14,8 +15,10 @@ export function roundText(r) {
   const skip = r.skipped.map((s) => `  跳 群 ${s.room}${s.topic ? ` 议题 #${s.topic}` : ""} | ${WHY[s.why] ?? s.why}${s.err ? ` (${s.err})` : ""} | ${s.key}`);
   const stale = (r.stale ?? []).map((s) => `  不 @ ${s.from} | ${STALE[s.why] ?? s.why}${s.to ? `, 改 @ ${s.to}` : ""}`);
   const a = r.advance;
-  const adv = a ? [`  推进器 (${a.mode === "on" ? "生效" : "影子"}):`, ...a.advanced.map((x) => `    ${ADV[x.outcome] ?? x.outcome} 「${x.title}」${x.to ? ` → ${x.to}` : ""}${x.err ? ` (${x.err})` : ""}`), ...(a.stall ?? []).map((s) => `    停滞${s.stalled ? "" : "候选"} ${s.who}: 指纹连续 ${s.same} 次不变`)] : [];
-  return [head, ...sent, ...adv, ...stale, ...skip].join("\n");
+  const adv = a ? [`  推进器 (${a.mode === "on" ? "生效" : "影子"}):`, ...a.advanced.map((x) => `    ${ADV[x.outcome] ?? x.outcome} 「${x.title}」${x.to ? ` → ${x.to}` : ""}${x.local ? ` (本地影子 → ${x.local})` : ""}${x.err ? ` (${x.err})` : ""}`), ...(a.stall ?? []).map((s) => `    停滞${s.stalled ? "" : "候选"} ${s.who}: 指纹连续 ${s.same} 次不变`)] : [];
+  // 本地 Agent 影子换人 (#2492): 本该换的记录, 只记不换
+  const local = (r.localSwap ?? []).map((s) => `  本地本该换 ${s.name} | ${LOCAL_WHY[s.why] ?? s.why}, 已 ${Math.round(s.age / 60_000)} 分钟${s.kind ? ` (${s.kind})` : ""}`);
+  return [head, ...sent, ...adv, ...local, ...stale, ...skip].join("\n");
 }
 
 export const IDLE_USAGE = `  hxaioa ctx pause | hxaioa ctx resume   全局急停 (#2424): 暂停或恢复所有派活出口 (派活, 群里 @ 转发, 对账换人, 推进器), 被拦的各留一条 已暂停, 未投递; 要 dispatch, 只认主人颁发的令牌

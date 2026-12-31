@@ -997,7 +997,7 @@
       },
       "view": {
         "phase": "done",
-        "status": "已停下",
+        "status": "已停下 · 来了下一条消息",
         "tone": "success",
         "live": "",
         "lines": [

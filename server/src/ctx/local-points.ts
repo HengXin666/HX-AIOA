@@ -5,5 +5,5 @@ export type LocalPoints = {
   "agent.local.status": { in: { grant: CtxGrant; req: CtxStatusReq; prev: AgentLocalState }; out: { state: AgentLocalState } };
   "agent.local.pool": { in: { uid: string; grants: CtxGrant[] }; out: { rows: CtxLocalAgent[] } };
   "agent.local.ctl": { in: { by?: CtxGrant; to?: CtxGrant; ctl: AgentCtl }; out: { frame?: AgentCtlFrame; deny?: string; via?: string } };
-  "agent.local.swap": { in: { grant: CtxGrant; state: AgentLocalState; oldestUnacked?: number }; out: { shadow?: LocalSwapShadow } };
+  "agent.local.swap": { in: { grant: CtxGrant; state: AgentLocalState; oldestUnacked?: number; online?: boolean }; out: { shadow?: LocalSwapShadow } };
 };

@@ -88,3 +88,5 @@ export const ERR_CTX_NO_OWNER = "还没有主人账号, 发出的外接令牌用
 // #1636 调度接人默认带工作区: 只读要明说, 带不上当场拦
 export const ERR_BRIDGE_READONLY = "不带工作区接进来的人连不上工作区, 开不了单也推不了分支; 只想让它只读看看, 请求体写 readonly: true (命令行 --readonly) 明确确认";
 export const ERR_BRIDGE_NO_WS = "工作区没接上, 没接人: 接进来的人连不上工作区, 开不了单也推不了分支";
+// 无人干活对账的送达簿 (#1918) 在 DO KV 的键; 本地影子换人 (#2492) 冷启动从这里回填, 放这里免得人员池 (Worker 也打包) 引入对账模块
+export const IDLE_LOG_KEY = "idle_watch_log";
