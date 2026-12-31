@@ -107,7 +107,7 @@ import { WebPushStore } from "./webpush/store";
 import { SqlMeter, type SqlMeterReport, whoOfAttachment } from "./sql-meter";
 import { schemaVer, settleSchema } from "./schema-ver";
 import { ensureChannel } from "./chat-ids";
-import { runMigrations } from "./migrations";
+import { UpgradeGuard } from "./upgrade/guard";
 import { MIGRATIONS, initSchema } from "./startup-migrations";
 import { homeOrphans, wireHomes } from "./projects/home";
 import { projectParts, wireProjects } from "./projects/wire";
@@ -164,11 +164,11 @@ export class Hub extends DurableObject<Env> {
     pipeline.webpush = webpush;
     pipeline.channelOf = (name) => ensureChannel(chats, name);
     const agentGui = agentGuiOf(sql, all, (f) => sockets.toV1Clients(f), pipeline, metrics);
-    this.core = { env, store, presence, registry, config, prompts: config.prompts, pipeline, agents, metrics, sockets, spaces, chats, rooms, ...projectParts(sql, storage, () => this.core, () => users.ownerId(), pipeline), ...ctxParts(sql, ctx, () => this.core, pipeline, this.timers, () => this.acct(), isMainHub(ctx, env) ? env.WORKFLOW_DB : undefined), webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core, parts.pdata.booting()), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
+    this.core = { env, store, presence, registry, config, prompts: config.prompts, pipeline, agents, metrics, sockets, spaces, chats, rooms, ...projectParts(sql, storage, () => this.core, () => users.ownerId(), pipeline), ...ctxParts(sql, ctx, () => this.core, pipeline, this.timers, () => this.acct(), isMainHub(ctx, env) ? env.WORKFLOW_DB : undefined), webpush, files, migrator: new Migrator(storage, files, this.timers), upgrade: new UpgradeGuard(storage, env.CF_VERSION_METADATA?.id ?? "", () => every().length, (why) => ctx.abort(why)), ...parts, tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core, parts.pdata.booting()), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
     wireHomes(this.core);
     sockets.onTouched = (room, ev) => this.core.ctx.stream.touched(room, ev); // hxoad 读副本 (#1409, #1680): 已有消息的正文改了, 按 seq 与议题作废
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_TEXT, PONG_TEXT));
-    void ctx.blockConcurrencyWhile(() => Promise.all([parts.pdata.load().then(() => runMigrations(sql, MIGRATIONS(this.core, sql, (fn) => storage.transactionSync(fn), () => this.acct()))).then(() => this.core.prompts.load(this.core)).then(() => warmBridge(this.core)).then(() => (this.core.kernel.warm(), initSchema(this.core, sql, (fn) => storage.transactionSync(fn)))), this.core.ctx.store.warmLast(ctx.id.toString())]).then(() => settleSchema(storage))); // 插件数据先从 D1 装进内存 (#1438), 迁移与插件启动都在它之后, 桥接叠层 (#1648) 经插件从 VPS 拉回; init 跑完一次落库 schema_ver (#1598); 内核也在 init 里装好, 结果随这次落库, 冷唤醒不再懒加载读库 (#1656); 懒建的表也在这里第一次建 (#1751)
+    void ctx.blockConcurrencyWhile(() => Promise.all([parts.pdata.load().then(() => this.core.upgrade.boot(MIGRATIONS(this.core, sql, (fn) => storage.transactionSync(fn), () => this.acct()))).then(() => this.core.prompts.load(this.core)).then(() => warmBridge(this.core)).then(() => (this.core.kernel.warm(), this.core.upgrade.writable(() => initSchema(this.core, sql, (fn) => storage.transactionSync(fn))))), this.core.ctx.store.warmLast(ctx.id.toString())]).then(() => settleSchema(storage))); // 插件数据先从 D1 装进内存 (#1438), 书签, 数据版本闸门与迁移 (#2460) 与插件启动都在它之后, 桥接叠层 (#1648) 经插件从 VPS 拉回; init 跑完一次落库 schema_ver (#1598); 内核也在 init 里装好, 结果随这次落库, 冷唤醒不再懒加载读库 (#1656); 懒建的表也在这里第一次建 (#1751)
   }
 
   // 长连接上的人: 主人或子号; 子号查不到账号时当成没有任何群的成员

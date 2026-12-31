@@ -219,6 +219,8 @@ object ApiPaths {
     const val PATH_CTX_WORKSPACES_GRANT = "api/v1/ctx/workspaces/grant"
     const val PATH_CTX_WS_CHECK = "api/v1/ctx/workspaces/check"
     const val PATH_DEPLOY_CAPS = "api/v1/deploy/caps"
+    const val PATH_DEPLOY_MARKS = "api/v1/deploy/marks"
+    const val PATH_DEPLOY_RESTORE = "api/v1/deploy/restore"
     const val PATH_DEVICE_WEBPUSH = "api/v1/devices/{device}/webpush"
     const val PATH_DISPATCH_FAILS = "api/v1/dispatch/fails"
     const val PATH_DISPATCH_STATS = "api/v1/dispatch/stats"

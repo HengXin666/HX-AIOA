@@ -1,6 +1,7 @@
 import type { SqlMeter } from "./sql-meter";
 import type { AvatarStore } from "./avatar/store";
 import type { Migrator } from "./files/migrate";
+import type { UpgradeGuard } from "./upgrade/guard";
 import type { TranslateStore } from "./translate/store";
 import type { FileStore } from "./files/store";
 import type { Market } from "./plugins/market";
@@ -71,6 +72,7 @@ export type Core = {
   webpush: WebPush;
   files: FileStore;
   migrator: Migrator;
+  upgrade: UpgradeGuard; // 部署书签与数据版本闸门 (#2460)
   plugins: PluginStore;
   // 插件内核 (白名单, 账号启用, 扩展点, 事件) 与插件通用数据
   kernel: PluginKernel;

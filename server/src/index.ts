@@ -22,11 +22,14 @@ import { HxoaWatcher } from "./hxoa/watcher";
 import { HEADER_HXOA_NEXT } from "./hxoa/push-live";
 import { meterHub } from "./sql-meter";
 import { settleHub } from "./hub-settle";
+import { guardHub } from "./upgrade/readonly";
 
 // #1438: Hub 的每个入口出口等插件数据落 D1 (套在计量里面)
 settleHub(Hub);
 // #169: Hub 的每个入口都按 "入口 + 语句" 记 SQLite 行读写
 meterHub(Hub);
+// #2460: 数据比代码新 (代码回滚) 时 Hub 只读, 套在最外层
+guardHub(Hub);
 // #1165: HxoaWatcher 也记, ctx cf 合并
 meterHub(HxoaWatcher, ["alarm", "sync", "meterReport"]);
 export { Hub, HxoaWatcher };

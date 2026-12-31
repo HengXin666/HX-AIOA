@@ -6,6 +6,16 @@ export type DeployCap = { id: string; name: string; on: boolean; why: string };
 export type DeployCaps = { target: DeployTarget; caps: DeployCap[] };
 // GET: 只有部署主人能读
 export const PATH_DEPLOY_CAPS = `${API_V1}/deploy/caps`;
+// 升级书签与数据版本闸门 (#2460): GET 列每个部署版本迁移前记的 DO 书签与闸门状态; POST 按书签恢复本实例, 都只给部署主人
+export const PATH_DEPLOY_MARKS = `${API_V1}/deploy/marks`;
+export const PATH_DEPLOY_RESTORE = `${API_V1}/deploy/restore`;
+export type SchemaGate = "ok" | "newer" | "corrupt";
+export type DeployMark = { ver: string; bm: string; at: number; code: number; ws: number };
+export type DeployMarks = { gate: SchemaGate; code: number; minReader: number; data: { v: number; min: number } | null; marks: DeployMark[] };
+export type DeployRestoreRequest = { bookmark?: string; at?: number };
+export type DeployRestoreReply = { ok: true; bookmark: string; undo: string };
+// 数据比代码新时写入口返回的错误码
+export const CODE_SCHEMA_NEWER = "schema_newer";
 export const CAP_MAIL_INGRESS = "mail.ingress";
 export const CAP_CF_QUOTA = "cf.quota";
 // 能力表要看的环境绑定与变量 (只传有没有, 不传值)
