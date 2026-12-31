@@ -18,7 +18,7 @@ const STAMPS = new Set(["at", "upd", "liveAt", "end"]);
 const HARK: Who = { id: "ctx:ctx_hark", name: "Hark", type: "ctx", kind: "cloud-user", mode: "bridge" };
 const MMAI: Who = { id: "ctx:ctx_mmai", name: "Mmai", type: "ctx", kind: "cloud-user", mode: "bridge" };
 const FOLD = ["fold", "fold-ask", "fold-live"];
-const STATE: Record<string, { label: string; tone: string }> = { going: { label: "工作中", tone: "primary" }, done: { label: "已完成", tone: "success" }, error: { label: "出错", tone: "danger" } };
+const STATE: Record<string, { label: string; tone: string }> = { going: { label: "工作中", tone: "primary" }, done: { label: "已停下", tone: "default" }, error: { label: "出错", tone: "danger" } };
 const CONV = { grant: "ctx_hark", gateway: "gw", accountId: "acc", projectId: "p1" };
 
 /** 样例里的时间是一次真实回合, 平移到 "现在" 之前 ago 分钟开张; 缺的 face 字段补齐 (run-fold 样例只给 at / end / live)。 */
