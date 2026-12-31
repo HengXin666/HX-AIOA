@@ -6,6 +6,7 @@ import { checkBarsNode, type ViewBarsNode } from "./plugin-view-bars";
 import { checkHeatNode, type ViewHeatNode } from "./plugin-view-heat";
 import { checkKanbanNode, type ViewKanbanNode } from "./plugin-view-kanban";
 import { accentOk, checkActionExt, checkViewKeys, chipErr, gridExtOk, MAX_GRID_COUNT, MAX_VIEW_STARS, optimisticErr, rowExtErr, starsOk, type ViewChip, type ViewKeyed, type ViewPatch, type ViewRowExt } from "./plugin-view-ext";
+import { VIEW_V113_TYPES, checkActionV113, checkV113Ext, checkV113Node, rowV113Err, type V113Checker, type ViewActionV113, type ViewCellV113, type ViewEmptyV113, type ViewKvV113, type ViewReplyV113, type ViewRowV113, type ViewSectionV113, type ViewTabV113, type ViewV113Node } from "./plugin-view-v113";
 import { checkMediaNode, checkPoster, posterLayoutOk, type ViewHeroNode, type ViewPoster, type ViewPosterLayout, type ViewRatingNode, type ViewSheetNode } from "./plugin-view-media";
 
 // 插件界面 (plugin-view v1, #209): 服务端插件用自己的代码拼出一棵声明式组件树, 两端用同一套通用渲染器画;
@@ -49,7 +50,7 @@ export const VIEW_PEEK = 6;
 export type ViewScalar = string | number | boolean;
 export type ViewTime = { at: number; fmt: ViewTimeFmt };
 /** 动作: call 是插件自己定义的动作名; args 原样带回; confirm 给了先让用户确认; menu / alt / pending 见 plugin-view-ext.ts。 */
-export type ViewAction = { call: string; label: string; args?: Record<string, ViewScalar>; confirm?: string; tone?: ViewTone; icon?: string; menu?: ViewAction[]; alt?: ViewAction; yes?: string; pending?: string; optimistic?: ViewPatch[] };
+export type ViewAction = { call: string; label: string; args?: Record<string, ViewScalar>; confirm?: string; tone?: ViewTone; icon?: string; menu?: ViewAction[]; alt?: ViewAction; yes?: string; pending?: string; optimistic?: ViewPatch[] } & ViewActionV113;
 // url 是 http(s) 外链, 或 "#/" 开头的站内地址 (#1361, 同 Web 的 hash 路由, 如 #/res/gh/<仓库>, #/plugins/<插件>/<页面>): 两端在应用里跳转, 不开浏览器
 export type ViewLink = { label: string; url: string };
 export const VIEW_IN_APP = "#/";
@@ -58,7 +59,7 @@ export const isInAppHref = (url: string): boolean => url.startsWith(VIEW_IN_APP)
 // live: 圆点跳动, 表示 "正在进行" (如 Agent 正在干活); 不认识它的老客户端画成普通标签
 export type ViewBadge = { text: string; tone?: ViewTone; live?: boolean };
 /** 一格数据: 标签 + 值 (或一个时刻, 按 fmt 显示); stats 排成卡片, kv 排成一行行。 */
-export type ViewCell = { label: string; value?: string; time?: ViewTime; tone?: ViewTone; hint?: string };
+export type ViewCell = { label: string; value?: string; time?: ViewTime; tone?: ViewTone; hint?: string } & ViewCellV113;
 export type ViewField = {
   name: string;
   label: string;
@@ -71,7 +72,7 @@ export type ViewField = {
   hint?: string;
 };
 /** 列表的一行: 标题, 副标题, 右侧的值与变化, 标签, 时刻, 走势, 链接, 开关, 操作; detail 是点开后的内容, 走势 (spark) 也只在点开后画大图。 */
-export type ViewRow = ViewRowExt & {
+export type ViewRow = ViewRowExt & ViewRowV113 & {
   id: string;
   // 1.1: 独立的次要数据 (史低, 目标价, 来源), 两端用 Facts 横排; 不要拼进 note (#211, #214)
   facts?: ViewCell[];
@@ -97,10 +98,10 @@ export type ViewTreeNode = { id: string; title: string; summary?: ViewCell[]; ba
 export type ViewNode = ViewKeyed & (
   // fold: 默认收起, 只露标题与 summary 一行 (次要信息, 如账号详情), 点标题展开; 不认识它的老客户端照常全部展开
   // anchor (1.12, #1311): 锚点, 宿主按它把这一段放到对应位置 (chat.message 插槽: 消息 seq); 别的位置不看它
-  | { t: "section"; title?: string; summary?: string; fold?: boolean; anchor?: string; nodes: ViewNode[] }
+  | ({ t: "section"; title?: string; summary?: string; fold?: boolean; anchor?: string; nodes: ViewNode[] } & ViewSectionV113)
   | { t: "text"; text: string; tone?: ViewTone; size?: ViewTextSize }
   | { t: "stats"; items: ViewCell[] }
-  | { t: "kv"; items: ViewCell[] }
+  | ({ t: "kv"; items: ViewCell[] } & ViewKvV113)
   | { t: "list"; rows: ViewRow[]; empty?: string }
   | { t: "tree"; nodes: ViewTreeNode[]; empty?: string }
   | { t: "progress"; i: number; n: number; label?: string; tone?: ViewTone; live?: boolean }
@@ -112,7 +113,7 @@ export type ViewNode = ViewKeyed & (
   // 1.8 (#1160): quick 是 NextTodo 的快速添加栏: 只一个文字字段, 胶囊输入框钉在所在页底部, 回车用第一个动作提交并清空, 不画标签与按钮
   | { t: "form"; id: string; fields: ViewField[]; actions: ViewAction[]; auto?: boolean; quick?: boolean; sheet?: string }
   | { t: "banner"; text: string; tone: ViewTone; title?: string; action?: ViewAction }
-  | { t: "empty"; text: string; tone?: ViewTone }
+  | ({ t: "empty"; text: string; tone?: ViewTone } & ViewEmptyV113)
   // 1.1: 标签页 (页内导航), 每页一串节点; 选中哪页由客户端记
   | { t: "tabs"; items: ViewTab[] }
   // 1.3 (#612): Agent 卡片网格, 分组头, 时间线, 文件片, 需要你看, 自上次查看以来 (形状见下面 1.3 一节)
@@ -137,14 +138,15 @@ export type ViewNode = ViewKeyed & (
   // #2351: 条目头, 评分, 底部弹层; 形状见 plugin-view-media.ts, 老客户端由宿主按能力降级 (plugin-view-compat.ts)
   | ViewHeroNode
   | ViewRatingNode
-  | ViewSheetNode);
+  | ViewSheetNode
+  | ViewV113Node); // 1.13: 形状见 plugin-view-v113.ts, 老客户端降级见 plugin-view-v113-down.ts
 /** 自动提交的表单里打字的字段停顿多久才提交; 两端同值 (安卓 PluginViewForm.kt 的 AUTO_DEBOUNCE_MS)。 */
 export const VIEW_AUTO_DEBOUNCE_MS = 400;
 /** 打字的字段: 自动提交时防抖, 别的字段 (选择, 开关, 数字) 改了立刻提交。 */
 export const VIEW_TYPED_FIELDS: readonly string[] = ["text", "textarea"];
-export type ViewTab = { id: string; title: string; badge?: string; nodes: ViewNode[] };
+export type ViewTab = { id: string; title: string; badge?: string; nodes: ViewNode[] } & ViewTabV113;
 export type ViewNodeType = ViewNode["t"];
-export const VIEW_NODE_TYPES: readonly ViewNodeType[] = ["section", "text", "stats", "kv", "list", "tree", "progress", "table", "image", "link", "actions", "form", "banner", "empty", "tabs", "cards", "group", "rail", "chips", "attention", "digest", "posters", "grid", "flow", "bars", "heat", "kanban", "hero", "rating", "sheet"];
+export const VIEW_NODE_TYPES: readonly ViewNodeType[] = ["section", "text", "stats", "kv", "list", "tree", "progress", "table", "image", "link", "actions", "form", "banner", "empty", "tabs", "cards", "group", "rail", "chips", "attention", "digest", "posters", "grid", "flow", "bars", "heat", "kanban", "hero", "rating", "sheet", ...VIEW_V113_TYPES];
 
 // ---- 1.3 (#612): 一个干活的 Agent (或任何一条工作线) 一眼看全; 通用节点, 不点名哪个插件 ----
 // 状态词两端同一张表: 在做 (在跑或刚有操作) / 等待 (一阵没动) / 空闲 (很久没动) / 已结束 (计划做完)
@@ -204,7 +206,7 @@ export type PluginView = { v: typeof VIEW_VERSION; title?: string; nodes: ViewNo
 /** 动作的回包: 新界面 (view 与 patch 都不给就由宿主重取当前界面), 局部替换 (patch, 见 plugin-view-ext.ts) 与一句提示。 */
 // copy: 客户端放进剪贴板 (如新建令牌的连接提示, 只给这一次), 两端随后照常给 toast (#216)
 // go (#1311): 动作做完要去的地方 (站内地址 #/ 或 https), 两端照点链接那样跳 (如依赖流点行打开待办详情)
-export type ViewReply = { view?: PluginView; patch?: ViewPatch[]; toast?: string; copy?: string; go?: string };
+export type ViewReply = { view?: PluginView; patch?: ViewPatch[]; toast?: string; copy?: string; go?: string } & ViewReplyV113;
 export const MAX_VIEW_ANCHOR = 64;
 export type ViewActBody = { call: string; args?: Record<string, ViewScalar>; form?: Record<string, ViewScalar> };
 
@@ -230,6 +232,7 @@ function action(c: Ctx, at: string, a: unknown): void {
   if (!args(a.args)) fail(c, at, `args 只能是至多 ${MAX_VIEW_ARGS} 个字符串, 数字或布尔`);
   const ext = checkActionExt(a, (x, sub) => action(c, `${at}.${sub}`, x));
   if (ext) fail(c, at, ext);
+  checkActionV113(v113(c, MAX_VIEW_DEPTH - 2), at, a);
   const opt = a.optimistic === undefined ? null : optimisticErr(a.optimistic, c.opt, (x, sub) => { const was = c.sheet; c.sheet = false; node(c, `${at}.${sub}`, x, 1); c.sheet = was; });
   if (opt) fail(c, at, opt);
 }
@@ -281,7 +284,7 @@ function row(c: Ctx, at: string, r: unknown, depth: number): void {
     if (Array.isArray(r.facts) && r.facts.length > MAX_VIEW_FACTS) fail(c, at, `facts 最多 ${MAX_VIEW_FACTS} 格`);
     else cells(c, `${at}.facts`, r.facts);
   }
-  const ext = rowExtErr(r);
+  const ext = rowExtErr(r) ?? rowV113Err(r, text, tone);
   if (ext) fail(c, at, ext);
   if (r.detail !== undefined) nodes(c, `${at}.detail`, r.detail, depth + 1);
 }
@@ -349,6 +352,7 @@ function list(c: Ctx, at: string, v: unknown, each: (x: unknown, here: string) =
 function node(c: Ctx, at: string, n: unknown, depth: number): void {
   c.n += 1;
   if (!isObj(n) || !has(VIEW_NODE_TYPES, n.t)) return fail(c, at, `未知节点, 可用: ${VIEW_NODE_TYPES.join(", ")}`);
+  [checkV113Ext, checkV113Node].forEach((f) => f(v113(c, depth), at, n));
   switch (n.t) {
     case "section":
       if (!text(n.title, true) || !text(n.summary, true) || !(n.fold === undefined || typeof n.fold === "boolean")) fail(c, at, "title / summary 太长, fold 只能是布尔");
@@ -459,6 +463,7 @@ function node(c: Ctx, at: string, n: unknown, depth: number): void {
   }
 }
 
+const v113 = (c: Ctx, depth: number): V113Checker => ({ text, tone, badge, time, fail: (a, m) => fail(c, a, m), action: (a, v) => action(c, a, v), nodes: (a, v) => nodes(c, a, v, depth + 1), count: (k) => void (c.n += k), maxList: MAX_VIEW_LIST, maxSpark: MAX_VIEW_SPARK });
 const media = (c: Ctx, depth: number) => ({ text, tone, badge, fail: (a: string, m: string) => fail(c, a, m), action: (a: string, v: unknown) => action(c, a, v), cells: (a: string, v: unknown) => cells(c, a, v), nodes: (a: string, v: unknown) => ((c.sheet = true), nodes(c, a, v, depth + 1)), count: (k: number) => void (c.n += k) });
 
 function nodes(c: Ctx, at: string, v: unknown, depth: number): void {
