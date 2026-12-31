@@ -67,6 +67,15 @@ function fakeGateway() {
   return { fetch: fetch as typeof globalThis.fetch, messages, hooks, reply };
 }
 
+// 桥接转发是 onSaved 里 void 出去的, 网关收下才回填 mid; 等它回填, 不靠固定睡眠 (负载下 30ms 不够)
+async function sentMid(ctx: CtxService, ms = 5000): Promise<string> {
+  for (const end = Date.now() + ms; ; await new Promise((res) => setTimeout(res, 5))) {
+    const mid = ctx.store.openTurns().find((r) => r.mid)?.mid;
+    if (mid) return (await new Promise((res) => setTimeout(res, 0)), mid);
+    if (Date.now() > end) throw new Error(`${ms}ms 内桥接转发没回填 mid`);
+  }
+}
+
 async function setup() {
   webhook.resetDeliveries?.();
   runs?.resetBridgeRuns();
@@ -98,7 +107,7 @@ async function setup() {
     const input = messageInput({ text }) as EventInput;
     Object.assign(input, { channel: G1, mentions: [ctxMention(r.grant.id)] });
     await t.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, ROUTE_ROOM);
-    await new Promise((res) => setTimeout(res, 30));
+    return sentMid(ctx);
   };
   const hook = async (body: Record<string, unknown>, delivery: string) => {
     const raw = JSON.stringify({ id: `evt_${delivery}`, createdAt: 1, botId: "a1", accountId: "acc", projectId: "p1", ...body });
@@ -161,8 +170,7 @@ const evDel = (t: Tally) => Object.entries(t.stmt).filter(([k]) => k.startsWith(
 test("一回合 hook 计行: 开张不插 ev, 首段只插一次不删, 落定照旧; 打印满载前后口径", async () => {
   const s = await setup();
   const meter = tap(s.t.sql);
-  await s.say("@Hark 跑一遍单测");
-  const mid = s.ctx.store.openTurns()[0]!.mid;
+  const mid = await s.say("@Hark 跑一遍单测");
   const steps: [string, Tally][] = [];
   steps.push(["run.started", await meter(() => s.hook({ type: "run.started", replyTo: mid }, "d0"))]);
   const open = s.cards();
@@ -195,8 +203,7 @@ test("一回合 hook 计行: 开张不插 ev, 首段只插一次不删, 落定�
 
 test("开张卡没正文就落定 (超时): 按预留 seq 插一行, 位置与开张时相同", async () => {
   const s = await setup();
-  await s.say("@Hark 等很久");
-  const mid = s.ctx.store.openTurns()[0]!.mid;
+  const mid = await s.say("@Hark 等很久");
   await s.hook({ type: "run.started", replyTo: mid }, "d0");
   const open = s.cards();
   assert.equal(open.length, 1);
