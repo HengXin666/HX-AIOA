@@ -13,6 +13,7 @@ import { Timers } from "../src/timers";
 import { OWNER_UID, chatCore } from "./chat-core";
 import { memSql } from "./sql";
 import { meterWrites } from "./write-meter";
+import { forwarded } from "./bridge-wait";
 
 // #1367: 盯梢行, 游标, 排程只在 DO 内存; 闹钟是软定时 (不写定时表 KV), 一次闹钟只设一次; 实例回收后从开着的回合 (ctx_bridge) 与网关会话重建
 const WS = "w:team", G1 = "1001", ISSUER = "u_in", PEER = "u_two";
@@ -97,8 +98,8 @@ async function begin(env: Env, opt: { push?: boolean } = {}) {
   a.ctx.store.join(a.ctx.store.grant(r.grant.id)!);
   const input = messageInput({ text: "@Hark 跑个长任务" }) as EventInput;
   Object.assign(input, { channel: G1, mentions: [ctxMention(r.grant.id)] });
-  await a.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, { action: "push", channels: ["ws"], reason: "测试" } as never);
-  await new Promise((res) => setTimeout(res, 20));
+  const ev = await a.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, { action: "push", channels: ["ws"], reason: "测试" } as never);
+  await forwarded(a.ctx, r.grant.id, ev.seq);
   return { a, hark: r.grant.id };
 }
 

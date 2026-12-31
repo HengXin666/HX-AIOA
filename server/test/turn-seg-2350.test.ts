@@ -14,6 +14,7 @@ import { SenderStore } from "../src/senders";
 import { Timers } from "../src/timers";
 import { OWNER_UID, chatCore } from "./chat-core";
 import { memSql } from "./sql";
+import { forwarded } from "./bridge-wait";
 
 // #2350 P5: 多段回复按段号不丢; 假网关就是 env.msgs, 同一个 sql 与 storage 再建一次实例就是杀掉 DO 后恢复
 const WS = "w:team", G1 = "1001", ISSUER = "u_in", PEER = "u_two", BASE = "https://cloud.test";
@@ -77,8 +78,8 @@ async function begin(env: Env) {
   a.ctx.store.join(a.ctx.store.grant(r.grant.id)!);
   const input = messageInput({ text: "@Hark 跑个长任务" }) as EventInput;
   Object.assign(input, { channel: G1, mentions: [ctxMention(r.grant.id)] });
-  await a.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, { action: "push", channels: ["ws"], reason: "测试" } as never);
-  await new Promise((res) => setTimeout(res, 20));
+  const ev = await a.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, { action: "push", channels: ["ws"], reason: "测试" } as never);
+  await forwarded(a.ctx, r.grant.id, ev.seq);
   return { a, hark: r.grant.id };
 }
 

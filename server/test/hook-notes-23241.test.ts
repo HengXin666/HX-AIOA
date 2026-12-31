@@ -12,6 +12,7 @@ import { ApiFail } from "../src/http";
 import { LiveTurns, TURN_LIVE_ASPECTS } from "../src/cloud-agent/turn-live";
 import { OWNER_UID, chatCore } from "./chat-core";
 import { memSql } from "./sql";
+import { sentMid } from "./bridge-wait";
 
 const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual?: (a: ArrayBufferView, b: ArrayBufferView) => boolean };
 subtle.timingSafeEqual ??= (a, b) => Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) === 0;
@@ -76,15 +77,6 @@ function fakePstore() {
   return { st, aspect, live: () => [...(ns.get("cloud-agent.turns")?.values() ?? [])] };
 }
 
-// 桥接转发是 onSaved 里 void 出去的, 网关收下才回填 mid; 等它回填, 不靠固定睡眠 (负载下 30ms 不够)
-async function sentMid(ctx: CtxService, ms = 5000): Promise<string> {
-  for (const end = Date.now() + ms; ; await new Promise((res) => setTimeout(res, 5))) {
-    const mid = ctx.store.openTurns().find((r) => r.mid)?.mid;
-    if (mid) return (await new Promise((res) => setTimeout(res, 0)), mid);
-    if (Date.now() > end) throw new Error(`${ms}ms 内桥接转发没回填 mid`);
-  }
-}
-
 const WRITE = /^\s*(?:insert(?:\s+or\s+\w+)?\s+into|replace\s+into|update|delete\s+from)\s+/i;
 async function setup(plugin: boolean, vps?: ReturnType<typeof fakePstore>) {
   webhook.resetDeliveries?.(); runs.resetBridgeRuns();
@@ -119,8 +111,8 @@ async function setup(plugin: boolean, vps?: ReturnType<typeof fakePstore>) {
   const sayPm = async (text: string) => {
     const input = messageInput({ text }) as EventInput;
     Object.assign(input, { channel: G1, mentions: [ctxMention(r.grant.id)], hop: 1 });
-    await t.core.pipeline.fromInput(input, { source: { id: ctxMention(pm.grant.id), name: "PM", type: "ctx" } } as never, ROUTE_ROOM as never);
-    return sentMid(ctx);
+    const ev = await t.core.pipeline.fromInput(input, { source: { id: ctxMention(pm.grant.id), name: "PM", type: "ctx" } } as never, ROUTE_ROOM as never);
+    return sentMid(ctx, r.grant.id, ev.seq);
   };
   const hook = async (body: Record<string, unknown>, delivery: string) => {
     const rawb = JSON.stringify({ id: `evt_${delivery}`, createdAt: 1, botId: "a1", accountId: "acc", projectId: "p1", ...body });

@@ -9,6 +9,7 @@ import { WatchStore } from "../src/cloud-agent/watch";
 import { bridge as bridgeHook } from "../src/cloud-agent/webhook";
 import { CtxService } from "../src/ctx/service";
 import { OWNER_UID, chatCore } from "./chat-core";
+import { forwarded } from "./bridge-wait";
 
 // #2403 二 (群 100008 4B-Mmai 4 张卡 12 小时还写着工作中): 盯梢行只在内存, 回收后按开着的转发推成冷行; 会话是 Loai 的 loai_new_* 别名,
 // VPS 上的 BotArk 重启 (22:38 升 1.13.30) 后别名指向的真实会话丢了, 取历史出错, 列表里也没有它; 取不到的次数与起点也只在内存, 一直回收就永远到不了 31 分钟时限
@@ -53,8 +54,8 @@ function setup() {
   const say = async (id: string, text: string) => {
     const input = messageInput({ text }) as EventInput;
     Object.assign(input, { channel: G1, mentions: [ctxMention(id)] });
-    await t.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, ROUTE_ROOM);
-    await new Promise((r) => setTimeout(r, 20));
+    const ev = await t.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, ROUTE_ROOM);
+    await forwarded(ctx, id, ev.seq);
   };
   const sent = { messageId: "m1", agentId: "a1", accountId: "acc", projectId: ALIAS, text: "转发" };
   const first = new WatchStore<BridgeWatch>();

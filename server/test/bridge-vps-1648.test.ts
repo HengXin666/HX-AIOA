@@ -17,6 +17,7 @@ import { bridgeUnsure, syncBridge, warmBridge } from "../src/ctx/bridge-sync";
 import type { VpsStoreReq } from "../src/feed-store";
 import { meterWrites } from "./write-meter";
 import { NS_BRIDGE } from "../src/ctx/bridge-vps";
+import { forwarded } from "./bridge-wait";
 
 // #1648 (#22729 第二步): 桥接回合的 watching / replied 记叠层 + VPS pstore, hook 入口不写 ctx_bridge; VPS 不通照改前写库; 换实例从 VPS 拉回
 const WS = "w:team", G1 = "1001", ISSUER = "u_in", PEER = "u_two";
@@ -126,8 +127,8 @@ async function setupRoom(env: Env) {
 async function turn(env: Env, a: ReturnType<typeof instance>, gid: string, i: number, kind: Kind, T: number, stop?: "watching") {
   const input = messageInput({ text: `@Hark 第 ${i} 件` }) as EventInput;
   Object.assign(input, { channel: G1, mentions: [ctxMention(gid)] });
-  await at(T, () => a.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, { action: "push", channels: ["ws"], reason: "测试" } as never));
-  await new Promise((res) => setTimeout(res, 5));
+  const ev = await at(T, () => a.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, { action: "push", channels: ["ws"], reason: "测试" } as never));
+  await forwarded(a.ctx, gid, ev.seq);
   const mid = `m${i}`;
   await at(T + 50, () => preWatchBridge(a.store, a.pctx, { uid: ISSUER, gateway: "gw", mid, agentId: "a1", accountId: "acc", projectId: "p1" }));
   add(env, mid, "user", { text: "转发" });
@@ -279,8 +280,8 @@ test("#1648 开着的行只从库里读近一段: 叠层里早于窗口的落定
   const T2 = T + 10 * 3_600_000;
   const input = messageInput({ text: "@Hark 新的" }) as EventInput;
   Object.assign(input, { channel: G1, mentions: [ctxMention(gid)] });
-  await at(T2, () => a.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, { action: "push", channels: ["ws"], reason: "测试" } as never));
-  await new Promise((res) => setTimeout(res, 5));
+  const ev = await at(T2, () => a.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, { action: "push", channels: ["ws"], reason: "测试" } as never));
+  await forwarded(a.ctx, gid, ev.seq);
   const b = instance(env, true, true);
   await warmBridge(b.core as never, b.ctx.store);
   clock.t = T2 + 1000;
