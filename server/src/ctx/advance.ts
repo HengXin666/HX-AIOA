@@ -9,6 +9,7 @@ import { budgetOver } from "./budget";
 import { agentsCore, sendCore } from "./dispatch";
 import { passGate } from "./dispatch-gate";
 import { topicWaitOf } from "./idle-watch";
+import { boardWritten } from "../converge/write";
 
 // 推进器 (#2424 i1): 半小时对账先跑一轮, 前置都 done 的看板行挑空闲有额度的 Agent 自动派 (切点 ctx.advance.plan / pick / send); 默认影子只记 "本来会派给谁"
 // 只认带前置 (after) 的派活方看板行: 没前置的活还是派活的人自己点名; 生活类与周期待办 (没有 leadId) 不进
@@ -85,7 +86,8 @@ export const advSendCore =
     const stop = await passGate(core, { uid, exit: "advance.send", by: ctxMention(lead.id), room: r.room, ...(r.topic ? { topic: r.topic } : {}), to: order[0]!.name });
     if (stop) return { ...base, outcome: "paused", err: stop };
     const svc = todoSvc(core);
-    const row = svc.todos.list(BOARD_GROUP, uid).find((t) => t.id === r.id);
+    const all = svc.todos.list(BOARD_GROUP, uid);
+    const row = all.find((t) => t.id === r.id);
     const errs: string[] = [];
     for (const a of order) {
       try {
@@ -96,6 +98,7 @@ export const advSendCore =
       }
       const w = svc.todos.upsert(BOARD_GROUP, [{ id: r.id, who: a.name, state: "doing" }], Date.now(), uid);
       if (typeof w !== "string" && w.rev) syncTodos(core, BOARD_GROUP, w.rev, uid);
+      if (typeof w !== "string") boardWritten(core, ADVANCE_SOURCE.id, all, w.todos);
       await advNotice(core, r.room, advanceSentText(r.title, a.name, r.after)).catch((e: unknown) => console.warn("推进器说明没发出:", e));
       return { ...base, to: a.name, outcome: "sent" };
     }
