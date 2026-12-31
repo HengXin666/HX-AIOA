@@ -13,7 +13,7 @@
 | `push.route` | pipeline | server | `writes` | 与端无关 |
 | `message.beforeSend` | pipeline | server | `writes` | 与端无关 |
 | `core.theme.base` | single | client | `core.replace` (下个版本废弃, 改写 `themes`) | 安卓 125, Web 185 |
-| `themes` | multiple | client | `id` 写 `<插件 id>.<主题 id>`, `file` 写 `themes/<主题 id>.json`; 不要 `core.replace` | 两端还没接, 能力表未登记 |
+| `themes` | multiple | client | `id` 写 `<插件 id>.<主题 id>`, `file` 写 `themes/<主题 id>.json`; 不要 `core.replace` | 两端还没接, 能力表未登记 (市场 CI 只提示缺能力, 不拦) |
 | `core.chat.renderer` | single | client | `core.replace` | 安卓 167, Web 185 |
 | `core.push.transport` | single | server | `core.replace`, `"server": true` | 与端无关 |
 | `views` | multiple | server | `"server": true`; 代码 `views[<贡献 id>]` | 按组件 `plugin_view` 算 (能力表 `items`) |

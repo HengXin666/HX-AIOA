@@ -1,0 +1,41 @@
+{
+  "id": "hengxin666.theme-onedark",
+  "name": "One Dark Pro",
+  "summary": "Binaryify/OneDark-Pro 的经典 One Dark: 灰蓝底, 蓝色强调, Atom 原版语法色。",
+  "version": "1.0.0",
+  "icon": "palette",
+  "category": [
+    "外观"
+  ],
+  "tags": [
+    "主题",
+    "深色",
+    "One Dark Pro"
+  ],
+  "author": "HengXin666",
+  "readme": "README.md",
+  "api": "2",
+  "base": true,
+  "kind": "theme",
+  "tenancy": {
+    "audience": "all",
+    "data": "own"
+  },
+  "engines": {
+    "aioa": "^2",
+    "android": ">=1475",
+    "web": ">=1140"
+  },
+  "clients": [
+    "android",
+    "web"
+  ],
+  "contributes": {
+    "themes": [
+      {
+        "id": "hengxin666.theme-onedark.onedark",
+        "file": "themes/onedark.json"
+      }
+    ]
+  }
+}
