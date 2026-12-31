@@ -184,6 +184,7 @@ export * from "./v1/agent-pick";
 export * from "./v1/agent-pool";
 export * from "./v1/agent-swap";
 export * from "./v1/dispatch-fail";
+export * from "./v1/agent-local";
 export * from "./v1/turn-gate";
 export * from "./v1/ws-ready";
 export * from "./v1/idle-watch";

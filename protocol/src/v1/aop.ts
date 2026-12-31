@@ -6,6 +6,7 @@ import { AOP_POINTS_CONTEXT } from "./aop-points-context";
 import { AOP_POINTS_CORE } from "./aop-points-core";
 import { AOP_POINTS_FLOW } from "./aop-points-flow";
 import { AOP_POINTS_GRANT } from "./aop-points-grant";
+import { AOP_POINTS_LOCAL } from "./aop-points-local";
 import { AOP_POINTS_MENTION } from "./aop-points-mention";
 import { AOP_POINTS_MSG } from "./aop-points-msg";
 import { AOP_POINTS_PROMPT } from "./aop-points-prompt";
@@ -25,6 +26,7 @@ export const AOP_POINTS = {
   ...AOP_POINTS_CORE,
   ...AOP_POINTS_FLOW,
   ...AOP_POINTS_GRANT,
+  ...AOP_POINTS_LOCAL,
   ...AOP_POINTS_MENTION,
   ...AOP_POINTS_MSG,
   ...AOP_POINTS_PROMPT,

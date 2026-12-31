@@ -14,7 +14,7 @@ import { msgOf } from "./errors";
 export const POINT_FAILS_OVERVIEW = "ui.overview.dispatch-fails";
 export const POINT_FAILS_POOL = "ui.cloudagent.dispatch-fails";
 const EMPTY = "还没有派活没接成的记录。活没接成时按策略拒接, 工作区没开, 没额度, 超时没回应四类记在这里";
-const TONE_OF: Record<DispatchFailKind, KitTone> = { policy_refused: "danger", no_workspace: "danger", no_quota: "warning", timeout: "muted" };
+const TONE_OF: Record<DispatchFailKind, KitTone> = { policy_refused: "danger", no_workspace: "danger", no_quota: "warning", no_auth: "warning", timeout: "muted" };
 const SAID_MAX = 80;
 
 export function useDispatchFails() {
