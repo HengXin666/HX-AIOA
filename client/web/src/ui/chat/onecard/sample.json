@@ -485,7 +485,8 @@
        "id": "u_9a24e8dc4c",
        "name": "Heng_Xin"
       }
-     ]
+     ],
+     "state": "wait_owner"
     }
    },
    "synth": "议题卡快照: 卡内容取自 topics.json, 现在 一栏取同时刻群里原话"
@@ -1276,7 +1277,8 @@
        "id": "u_9a24e8dc4c",
        "name": "Heng_Xin"
       }
-     ]
+     ],
+     "state": "wait_owner"
     }
    },
    "synth": "议题卡快照: 卡内容取自 topics.json, 现在 一栏取同时刻群里原话"
@@ -2185,7 +2187,8 @@
      "id": "u_9a24e8dc4c",
      "name": "Heng_Xin"
     }
-   ]
+   ],
+   "state": "wait_owner"
   },
   {
    "id": 34269,
@@ -2286,7 +2289,8 @@
      "name": "4B-Muse之王",
      "agent": true
     }
-   ]
+   ],
+   "state": "wait_owner"
   },
   {
    "id": 34479,
@@ -2341,7 +2345,8 @@
      "name": "服务端开发-推送续答",
      "agent": true
     }
-   ]
+   ],
+   "state": "wait_owner"
   },
   {
    "id": 23915,
@@ -2426,7 +2431,8 @@
      "agent": true
     }
    ],
-   "peopleMore": 8
+   "peopleMore": 8,
+   "state": "wait_owner"
   },
   {
    "id": 25810,
@@ -2515,7 +2521,8 @@
      "name": "前端开发-信息流UI核验",
      "agent": true
     }
-   ]
+   ],
+   "state": "wait_owner"
   },
   {
    "id": 31332,
@@ -2614,7 +2621,8 @@
      "name": "议题管家"
     }
    ],
-   "peopleMore": 8
+   "peopleMore": 8,
+   "state": "wait_owner"
   },
   {
    "id": 24456,

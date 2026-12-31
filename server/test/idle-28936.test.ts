@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CtxIdleScan } from "@hx-aioa/protocol";
 import { idleRound } from "../src/ctx/idle-run";
-import { idleJudge, idleWaitOf, leadKey, staleOf, type IdleFacts, type IdleTopic } from "../src/ctx/idle-watch";
+import { idleJudge, leadKey, staleOf, type IdleFacts, type IdleTopic } from "../src/ctx/idle-watch";
 
 // #28936: 半小时对账还 @ 已失效的旧身份 NeKo-PM (现 NekoPM总监), 真负责的人收不到; 等主人看图点头 / 待评审的议题被报成没人干活
 const NOW = 100 * 3_600_000;
@@ -69,13 +69,22 @@ test("#28936 看板派活方失效: 换新令牌的 @ 新的, 丢掉的认本群
   assert.deepEqual(idleJudge(facts({ board, bridges, leadRoom: new Map([["old", "r9"]]), stale: gone, dispatchers: new Map([["r9", ["pm9"]]]) })).items[0]!.to, ["ctx:pm9"]);
 });
 
-test("#28936 等看图点头 / 待评审 不点名主人也算等主人, 不报停滞; 说不等的照常判", () => {
-  for (const now of ["PR #2001 已开, 待评审", "图已交, 等看图点头", "等 Heng_Xin 看图点头再实现", "【评审件·待主人看图】", "门禁绿, 待验收", "waiting: 待 review"]) {
-    assert.equal(idleWaitOf(now, OWNER), "review", now);
-    const r = idleJudge(facts({ topics: [topic(25768, { now, by: "ctx:pm" })] }));
-    assert.deepEqual(r.items.map((i) => [i.kind, i.to]), [["wait", []]], now);
+test("#28936 #2423 等主人只看 state: 卡上 \"现在\" 写待评审 / 等看图点头一律不认, wait_owner 才单列不报停滞", () => {
+  for (const now of ["PR #2001 已开, 待评审", "图已交, 等看图点头", "【评审件·待主人看图】", "门禁绿, 待验收"]) {
+    const r = idleJudge(facts({ topics: [topic(25768, { by: "ctx:pm", state: "doing" })] }));
+    assert.deepEqual(r.items.map((i) => i.kind), ["idle"], now);
   }
-  for (const now of ["不用等评审, 直接合", "无需评审", "【评审件·待出图】还没出图", "等 CI 跑完", "已点头, 开始实现"]) assert.equal(idleWaitOf(now, OWNER), null, now);
+  const r = idleJudge(facts({ topics: [topic(25768, { state: "wait_owner", by: "ctx:pm" })] }));
+  assert.deepEqual(r.items.map((i) => [i.kind, i.to]), [["wait", []]]);
+});
+
+test("#2423 卡上写了负责人就 @ 负责人, 租约过期 @ parent (只读, 不改卡); 没写负责人的照旧按派活人找", () => {
+  const leads = new Map([[leadKey("r1", 9), ["ctx:now"]]]);
+  const owner = { id: "ctx:own", name: "负责", lease: NOW + 60_000, parent: "ctx:boss" };
+  assert.deepEqual(idleJudge(facts({ topics: [topic(9, { owner })], leads })).items[0]!.to, ["ctx:own"]);
+  assert.deepEqual(idleJudge(facts({ topics: [topic(9, { owner: { ...owner, lease: NOW - 60_000 } })], leads })).items[0]!.to, ["ctx:boss"]);
+  assert.deepEqual(idleJudge(facts({ topics: [topic(9, { owner: { ...owner, lease: 0 } })], leads })).items[0]!.to, ["ctx:own"], "没设租约不过期");
+  assert.deepEqual(idleJudge(facts({ topics: [topic(9)], leads })).items[0]!.to, ["ctx:now"]);
 });
 
 test("#28936 一轮对账: 送达簿写明不 @ 的旧身份与改 @ 的新身份 (名字)", async () => {

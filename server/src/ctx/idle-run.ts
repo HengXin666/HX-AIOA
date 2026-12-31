@@ -1,4 +1,4 @@
-import { AGENT_KIND_CAPS, BOARD_GROUP, CTX_MENTION_PREFIX, IDLE_LOG_MAX, IDLE_SOURCE, TODO_PLUGIN, boardItemOf, ctxMention, type CtxIdleItem, type CtxIdleRound, type CtxIdleScan, type CtxIdleSent, type CtxIdleStale, type HubShadowHit, type HubSnapshot } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, BOARD_GROUP, CTX_MENTION_PREFIX, IDLE_LOG_MAX, IDLE_SOURCE, TODO_PLUGIN, boardItemOf, ctxMention, type CtxIdleItem, type CtxIdleRound, type CtxIdleScan, type CtxIdleSent, type CtxIdleShadow, type CtxIdleStale, type HubShadowHit, type HubSnapshot } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { MAX_TEXT_LENGTH } from "../constants";
 import { aop } from "../aop/run";
@@ -8,6 +8,7 @@ import { ghOf as ghHub, ghUsers } from "../gh/gate";
 import { todoSvc } from "../plugins/todo-svc";
 import { hintRoute } from "../rules/engine";
 import { listTopics } from "../topic/service";
+import { leaseShadow } from "../topic/track";
 import { swapLate } from "./auto-swap";
 import { replaceSweep } from "./replace";
 import { failRows } from "./dispatch-fail";
@@ -97,7 +98,7 @@ export const scanCore =
     }
     const rooms = [...new Set([...bridges.map((b) => b.room), ...dispatchers.keys()])];
     const topics: IdleTopic[] = [];
-    for (const room of rooms) for (const t of (await listTopics(core, room, uid, false, undefined, false)).topics) if (t.status === "open") topics.push({ id: t.id, room: t.room, title: t.title, by: worker.has(t.by) ? "" : t.by, last: t.last, links: t.links, ...(t.card.now ? { now: t.card.now } : {}) });
+    for (const room of rooms) for (const t of (await listTopics(core, room, uid, false, undefined, false)).topics) if (t.status === "open") topics.push({ id: t.id, room: t.room, title: t.title, by: worker.has(t.by) ? "" : t.by, last: t.last, links: t.links, ...(t.state ? { state: t.state } : {}), ...(t.owner ? { owner: t.owner } : {}), ...(t.delivery ? { delivery: t.delivery } : {}) });
     let board: IdleBoard[] = [];
     if (core.kernel.isEnabled(uid, TODO_PLUGIN)) {
       const rows = todoSvc(core).todos.list(BOARD_GROUP, uid);
@@ -107,7 +108,8 @@ export const scanCore =
     const keys = [...new Set(topics.flatMap((t) => t.links.flatMap((l) => ghKey(l.url) ?? [])))];
     const ids = [...topics.map((t) => t.by), ...[...leads.values()].flat(), ...[...dispatchers.values()].flat().map(ctxMention), ...board.flatMap((r) => (r.leadId ? [ctxMention(r.leadId)] : []))];
     const stale = staleOf(all, ids, uid, now);
-    const scan = idleJudge({ now, topics, bridges, fails: failRows(core, uid), board, closed: await ghClosed(core, keys), dispatchers, leadRoom, leads, owner: ownerNameOf(core), stale });
+    const waitOf = (id: number) => topicWaitOf(core, id);
+    const scan = idleJudge({ now, topics, bridges, fails: failRows(core, uid), board, closed: await ghClosed(core, keys), dispatchers, leadRoom, leads, owner: ownerNameOf(core), stale, waitOf });
     const hub = await hubScan(core, uid, now, (room) => (dispatchers.get(room) ?? []).map(ctxMention).flatMap((m) => current(stale, m)));
     const to = (i: CtxIdleItem) => i.to.length > 0 || i.hub?.level === 2;
     return { ...scan, items: [...scan.items, ...hub.items.filter(to)], noTo: [...(scan.noTo ?? []), ...hub.items.filter((i) => !to(i))], ...(hub.shadow.length ? { shadow: hub.shadow } : {}) };
@@ -148,13 +150,26 @@ export const alertCore =
 
 export type IdleOpt = { by?: string; force?: boolean };
 
+/** 影子事件 (#2423): 负责人租约本该到期交回的议题 (切点 topic.owner.lease, apply 恒假不改卡), 每个进行中议题距上次真进展多久; 跟着送达簿一起存, 不另写库。 */
+function shadowOf(core: Core, uid: string, now: number): CtxIdleShadow {
+  const rooms = new Set(core.ctx.store.grants(uid).flatMap((g) => (g.scope.kind === "room" ? [g.scope.channel] : [])));
+  const out: CtxIdleShadow = { lease: [], progress: [] };
+  for (const room of rooms)
+    for (const t of core.chats.topics.list(room, ["open"])) {
+      const l = t.owner ? leaseShadow(core, t, now) : null;
+      if (l?.expired && t.owner) out.lease.push({ topic: t.id, owner: t.owner.id, over: l.over, ...(l.to ? { to: l.to } : {}) });
+      if (t.lastProgressAt) out.progress.push({ topic: t.id, age: now - t.lastProgressAt });
+    }
+  return out;
+}
+
 /** 跑一轮对账: 判卡点, 去重 (force 跳过), 按群各送一条, 这一轮写进送达簿并返回。 */
 export async function idleRound(core: Core, storage: DurableObjectStorage, now = Date.now(), opt: IdleOpt = {}): Promise<CtxIdleRound> {
   const uid = core.users.ownerId();
   // 先自动换掉没报到超时与没开工的 (#1853), 换完再判卡点, 提醒里就是换过之后的样子
   // 卡上写明等主人评审 / 本人动作的议题不自动换人 (#27783: 点头前不占人)
   const owner = ownerNameOf(core);
-  await swapLate(core, uid, now, (topic) => topicWaitOf(core, topic, owner) !== null).catch((e: unknown) => console.warn("对账自动换人失败:", e));
+  await swapLate(core, uid, now, (topic) => topicWaitOf(core, topic) !== null).catch((e: unknown) => console.warn("对账自动换人失败:", e));
   await replaceSweep(core, uid, now).catch((e: unknown) => console.warn("对账替换收尾失败:", e)); // 无损替换 (#2153): 没报到超时回滚, 宽限到点收尾, 出错不挡这一轮
   const scan = await aop.run(core, "ctx.idle.scan", { uid, now }, scanCore(core));
   const before = (await storage.get<Record<string, number>>(KEY_SENT)) ?? {};
@@ -175,6 +190,15 @@ export async function idleRound(core: Core, storage: DurableObjectStorage, now =
   for (const i of due) byRoom.set(i.room, [...(byRoom.get(i.room) ?? []), i]);
   const ok = new Set<string>();
   const nameOf = (m: string) => core.ctx.store.grant(m.slice(m.indexOf(":") + 1))?.name ?? m;
+  const shadow = (() => {
+    try {
+      return shadowOf(core, uid, now);
+    } catch (e) {
+      console.warn("对账影子事件没记上:", e); // 只记不判, 出错不挡这一轮
+      return null;
+    }
+  })();
+  if (shadow && (shadow.lease.length || shadow.progress.length)) round.topicShadow = shadow;
   if (scan.shadow?.length) round.shadow = scan.shadow;
   if (scan.stale?.length) round.stale = scan.stale.map((s) => ({ from: nameOf(s.from), why: s.why, ...(s.to ? { to: nameOf(s.to) } : {}) }));
   // 等主人的 (#27783) 不 @ 人: to 只来自卡点

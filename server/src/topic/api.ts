@@ -153,7 +153,7 @@ function chatDoor(c: ReqCtx): Door {
     const room = reader();
     const uid = ownAccount(c);
     if (!uid) throw forbidden();
-    return (w = { room, who: { by: uid, name: nameOf(c.core, uid) } });
+    return (w = { room, who: { by: uid, name: nameOf(c.core, uid), writer: uid === c.core.users.ownerId() ? "owner" : "member" } });
   };
   const shown: Shown = { viewer: ownAccount(c) ?? "", list: (r) => json(r), page: async (p) => json({ ...p, head: await c.core.store.head() }) };
   return {
@@ -219,7 +219,7 @@ function ctxDoor(c: CtxReq): Door {
     const x = { grant: c.grant, room, op, mine, ...(t ? { topic: t } : {}), ...(patch ? { patch } : {}) };
     const out = await aop.run(c.core, "agent.topic.write", x, async (y) => ({ allow: ctxTopicWriteCore({ perms: y.grant.perms, op: y.op, mine: y.mine, ...(y.patch ? { patch: y.patch } : {}) }) }));
     if (!out.allow) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("send"));
-    return { by: me, name: c.grant.name };
+    return { by: me, name: c.grant.name, writer: "agent" };
   };
   const opener = async (room: string, op: TopicWriteOp) => {
     const r = await topicReach(c.core, c.grant);
