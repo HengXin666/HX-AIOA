@@ -442,7 +442,7 @@ pdata 接口 (下文) 的读写都可以带 `?owner=<所有者账号 id>`:
 
 ## 主题插件 (themes, hxTheme 1)
 
-新主题写 `contributes.themes[]`: 每项 `{ "id": "<插件 id>.<主题 id>", "file": "themes/<主题 id>.json" }`, 主题文件是 14 个 seed (深色必填, 浅色可选), 材质预设, 数值令牌, 派生令牌覆盖, 代码高亮与可选壁纸, 只收 hex, 枚举, 钳制过的数字与插件目录 `assets/` 下的位图, 不要 `core.replace`。纯主题插件写 `"kind": "theme"`, 只能贡献 `themes`。校验 `parseThemeFile`, 对比度 `themeContrast`, 三色扩展 `seedsFrom3` 都在 `protocol/src/v1/plugin-theme.ts`; 字段表与规则见 [docs/design/plugin-theme.md](../design/plugin-theme.md)。两端渲染与服务端分发接上前, 能力表不登记 `themes`, 声明了主题的插件按 "缺能力" 显示。
+新主题写 `contributes.themes[]`: 每项 `{ "id": "<插件 id>.<主题 id>", "file": "themes/<主题 id>.json" }`, 主题文件是 14 个 seed (深色必填, 浅色可选), 材质预设, 数值令牌, 派生令牌覆盖, 代码高亮与可选壁纸, 只收 hex, 枚举, 钳制过的数字与插件目录 `assets/` 下的位图, 不要 `core.replace`。纯主题插件写 `"kind": "theme"`, 只能贡献 `themes`。校验 `parseThemeFile`, 对比度 `themeContrast`, 三色扩展 `seedsFrom3` 都在 `protocol/src/v1/plugin-theme.ts`; 字段表与规则见 [docs/design/plugin-theme.md](../design/plugin-theme.md)。纯主题插件可以不写 `prompt`。服务端分发: 建索引把主题文件内嵌进 `index.json` (`themeFiles`), 市场列表与详情带 `themes` 预览 (seed 与预览图代理地址), 启用后 `GET /api/v1/plugin-contrib/themes` 每项补 `runtimeId` `theme` `assets` (预览图与壁纸经 `/plugin-asset` 代理) `ignored`, 见设计第 5 节。两端渲染接上前, 能力表不登记 `themes`, 声明了主题的插件按 "缺能力" 显示。
 
 ## 旧主题插件 (core.theme.base, 下个版本废弃)
 

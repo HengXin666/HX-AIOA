@@ -4,7 +4,7 @@
 // --all: 每个插件都按严格规则查端声明与 tenancy (官方源与主人私有源的 CI, #198)
 import { existsSync, readdirSync, readFileSync, appendFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { bumpedSince, checkAssets, checkBumps, checkClosures, checkCycles, checkIndex, depTable, type IndexEntry } from "./plugin-index";
+import { bumpedSince, checkAssets, checkThemeIndex, checkBumps, checkClosures, checkCycles, checkIndex, depTable, type IndexEntry } from "./plugin-index";
 import { releasedLookup } from "./client-builds";
 import { checkSkillBumps, checkSkills } from "./skill-check";
 import { CLIENT_KINDS, THEMES_POINT, assetError, parseThemeFile, themeContrast, themeModes, wallAssetError, OFFICIAL_MIN_VIEW_POLL_S, PERM_WEBVIEW, PLUGIN_DAILY_BUDGET, PROTOCOL_VERSION, checkManifest, checkPlugins, dailyRequests, isL2a, matrixCell, pluginNamespace, type PluginManifest, tenancyLabel } from "@hx-aioa/protocol";
@@ -40,8 +40,9 @@ for (const dir of dirs) {
   if (!m) continue;
   if (m.id !== dir.name) errors.push(`${dir.name}: 目录名与 id ${m.id} 不一致`);
   if (listed.get(m.id) !== m.version) errors.push(`${m.id}: index.json 里的版本 ${listed.get(m.id) ?? "缺失"} 与清单 ${m.version} 不一致`);
-  for (const f of [m.readme, m.prompt]) if (!existsSync(join(root, dir.name, f))) errors.push(`${m.id}: 缺少文件 ${f}`);
+  for (const f of [m.readme, m.prompt]) if (f && !existsSync(join(root, dir.name, f))) errors.push(`${m.id}: 缺少文件 ${f}`);
   checkAssets(root, m, index.plugins.find((p) => p.id === m.id), errors);
+  checkThemeIndex(root, m, index.plugins.find((p) => p.id === m.id), errors);
   for (const c of m.contributes?.[THEMES_POINT] ?? []) checkTheme(join(root, dir.name), m.id, String(c.file));
   if (author && changed.has(dir.name) && !maintainer) {
     const ns = pluginNamespace(m.id);
