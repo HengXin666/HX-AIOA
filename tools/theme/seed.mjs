@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
-export const SEED_FORMULA = "hx-ui-seed/1";
+export const SEED_FORMULA = "hx-ui-seed/2";
 export const SEED_TS = "protocol/src/v1/theme-seed.gen.ts";
 export const SEED_FIXTURE = "protocol/fixtures/theme/derive.json";
 const HX_SEED_FN = "client/web/node_modules/@hx/ui/dist/hooks/seed-theme.js";
@@ -32,7 +32,7 @@ export function seedInputVars(tokens) {
 export function seedErrors(theme, tokens, webVars, fileExists = (p) => existsSync(join(ROOT, p))) {
   const errs = [];
   const s = tokens.seed;
-  if (!s) return [`HX-UI ${tokens.version} 没有 seed 段, seed 主题要 HX-UI 2.32.0 起`];
+  if (!s) return [`HX-UI ${tokens.version} 没有 seed 段, seed 主题要 HX-UI 2.33.0 起`];
   if (s.formula !== SEED_FORMULA) errs.push(`HX-UI seed 公式是 ${s.formula}, 这里只认 ${SEED_FORMULA}`);
   const seed = theme.seed;
   const semantic = new Set(entries(theme.tokens).map(([t]) => t));
@@ -101,7 +101,7 @@ export function seedTs(theme, tokens, header) {
   ].join("\n");
 }
 
-/** 推导样例: HX-UI 自带的两组 (tokens.json 的 defaults -> derived) 加 AIOA 默认主题各档对比度, 两端实现推导时逐项核 (ΔE < 1)。 */
+/** 推导样例: HX-UI 自带的两组 (tokens.json 的 defaults -> derived) 加 AIOA 默认主题各档对比度, 两端实现推导时逐项核 (ΔE < 1); 带上 seed.chart (强调色近灰时的固定图表色板)。 */
 export function deriveFixture(theme, tokens) {
   const s = tokens.seed;
   const cases = MODES.map((mode) => ({ name: `HX-UI 默认 ${mode}`, mode, contrast: s.contrast, seeds: s.defaults[mode], tokens: s.derived[mode] }));
@@ -113,7 +113,7 @@ export function deriveFixture(theme, tokens) {
       }
     }
   }
-  const doc = { $comment: `由 tools/gen-theme.mjs 从 HX-UI ${tokens.version} 的 seed 段 (${s.formula}) 与 design/theme.json seed.default 生成, 请勿手改; 协议 (server/test/theme-resolve.test.ts) 与安卓推导读同一份`, formula: s.formula, hxUi: tokens.version, cases };
+  const doc = { $comment: `由 tools/gen-theme.mjs 从 HX-UI ${tokens.version} 的 seed 段 (${s.formula}) 与 design/theme.json seed.default 生成, 请勿手改; 协议 (server/test/theme-resolve.test.ts) 与安卓推导读同一份`, formula: s.formula, hxUi: tokens.version, ...(s.chart ? { chart: s.chart } : {}), cases };
   return `${JSON.stringify(doc, null, 2)}\n`;
 }
 

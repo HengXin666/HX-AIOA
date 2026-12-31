@@ -1,6 +1,6 @@
 # 主题令牌与主题插件契约
 
-> 由 `tools/gen-theme.mjs` 从 `design/theme.json` 生成, 请勿手改; `pnpm run check:theme` 核对是否最新。HX-UI 2.32.0, 皮肤 `ink` (`design/hx-ui.lock.json`; 安卓经 HX-UI-KT 读 2.29.0, 已有令牌两端同值)
+> 由 `tools/gen-theme.mjs` 从 `design/theme.json` 生成, 请勿手改; `pnpm run check:theme` 核对是否最新。HX-UI 2.33.0, 皮肤 `ink` (`design/hx-ui.lock.json`; 安卓经 HX-UI-KT 读 2.29.0, 已有令牌两端同值)
 
 ## 规则
 
@@ -99,7 +99,7 @@
 
 ## seed 主题 (hxTheme 1)
 
-主题插件只写 14 个 seed, 其余令牌由 HX-UI seed 皮肤 (`data-skin="seed"`, 公式 `hx-ui-seed/1`) 推导; 宿主只写下表的输入变量与 `--hx-contrast` (0..1, 默认 0.5), 写入点只有 `client/web/src/ui/ThemeHost.tsx`
+主题插件只写 14 个 seed, 其余令牌由 HX-UI seed 皮肤 (`data-skin="seed"`, 公式 `hx-ui-seed/2`) 推导; 宿主只写下表的输入变量与 `--hx-contrast` (0..1, 默认 0.5), 写入点只有 `client/web/src/ui/ThemeHost.tsx`
 
 合成顺序两端相同 (切点 `ui.theme.resolve`, 协议 `resolveTheme`): HX-UI seed 皮肤 -> `core:` 默认 seed -> 选中主题 (含 `extends` 链, 父在内层) -> 用户层 -> 无障碍保护 (减少透明度时面不透明, blur 0; 减少动效时 motionScale 0); 结果经 `ui.theme.apply` (协议 `applyTheme`) 落成根元素的变量与属性
 
@@ -112,8 +112,8 @@
 | `border` | `--hx-seed-border` | `border` | #363940 | #E4E4E4 |
 | `text` | `--hx-seed-text` | `text` | #EDEEF2 | #0D0D0D |
 | `textMuted` | `--hx-seed-text-muted` | `textMuted` | #ACB1BA | #6B6B70 |
-| `accent` | `--hx-seed-accent` | `accent` | #FFFFFF | #0D0D0D |
-| `accentText` | `--hx-seed-accent-text` | `onAccent` | #0D0D0D | #FFFFFF |
+| `accent` | `--hx-seed-accent` | `accent` | #E4E4E7 | #0D0D0D |
+| `accentText` | `--hx-seed-accent-text` | `onAccent` | #18181B | #FFFFFF |
 | `link` | `--hx-seed-link` | `info` | #4BA3F7 | #1289E7 |
 | `success` | `--hx-seed-success` | `success` | #42C070 | #16A356 |
 | `warning` | `--hx-seed-warning` | `warning` | #F5AE39 | #BB7400 |
