@@ -4,6 +4,10 @@ import type { Envelope } from "./event";
 import type { FileRef } from "./files";
 import { VIEW_TONES, viewSeriesOf, type ViewTone } from "./plugin-view";
 import { parseCardTail, type MsgCardTail } from "./turn-layout";
+import { turnTook } from "./turn-time";
+// 用时与卡上相对时间 (#712) 在 turn-time.ts, 这里转出保持原导入路径
+export { TURN_JUST, TURN_UPDATED, turnAgo, turnEdited, turnStamp, turnTook } from "./turn-time";
+import { cardRunOf, isTurnRunStep, runFieldsApply, runSettle, runStepsMerge, stepRunOf, type MsgCardRun, type MsgCardStepRun, type TurnRunStep } from "./msg-card-run";
 
 // @ 提醒 (#131): 账号 id, "agent:<keyId>" 或 "all"; 默认档提醒被 @ 的人, 免打扰时 @ 也不提醒 (notifyOf)
 export const MENTION_ALL = "all";
@@ -93,7 +97,8 @@ export type MsgCardState = (typeof MSG_CARD_STATES)[number];
 export const MSG_CARD_STEP_STATUSES = ["running", "done", "error"] as const;
 // 时间 (#712): at 是这一项第一次出现在卡上的时间, upd 是之后原地改动 (步骤状态变, 占位换成文件, 组里接了新项) 的最近时间; 都由服务端 turnApply 盖, 两端只读
 export type MsgCardTimes = { at?: number; upd?: number };
-export type MsgCardStep = { name: string; status: (typeof MSG_CARD_STEP_STATUSES)[number]; summary?: string } & MsgCardTimes;
+// 过程字段 (id / kind / detail / parent / end) 与卡上的 plan / ask 见 msg-card-run.ts
+export type MsgCardStep = { name: string; status: (typeof MSG_CARD_STEP_STATUSES)[number]; summary?: string } & MsgCardTimes & MsgCardStepRun;
 // url: 别处能直接打开的 http(s), 或以 "/" 开头的 Hub 地址 (两端带登录凭据取); 没有地址只画名字
 // 回合卡 (#687) 另有: id 是来源里这个附件的键 (占位换成文件时按它找), file 是存进本群的文件 (两端照群图片画), wait 是还在取, caption 是紧挨在图前的一行短说明 (宫格里写在缩略图下)
 export type MsgCardMedia = { kind: "image" | "file"; name?: string; url?: string; mime?: string; size?: number; id?: string; file?: FileRef; wait?: boolean; caption?: string } & MsgCardTimes;
@@ -118,7 +123,7 @@ export type MsgCardSeg = { id: string; role: (typeof MSG_CARD_ROLES)[number]; wh
 // tail (#1835): 卡尾小字, 原来单发的通知 (已回复 / 出错 / 收到补充) 续在这里
 // srcs (#2350): 回合卡已接上的上游消息 id, 按到达顺序 (下标 + 1 是段号), 接回同一条不再接; 一回合的下一张卡接着上一张的
 // cause (#2422): 落定原因, 只在落定 (done / error) 的卡上
-export type MsgCard = { state: MsgCardState; parts: MsgCardPart[]; face?: MsgCardFace; segs?: MsgCardSeg[]; tail?: MsgCardTail[]; srcs?: string[]; cause?: TurnSettleCause };
+export type MsgCard = { state: MsgCardState; parts: MsgCardPart[]; face?: MsgCardFace; segs?: MsgCardSeg[]; tail?: MsgCardTail[]; srcs?: string[]; cause?: TurnSettleCause } & MsgCardRun;
 export const MAX_CARD_PARTS = 40;
 export const MAX_CARD_SEGS = 40;
 export const MAX_CARD_ITEMS = 50;
@@ -195,7 +200,7 @@ function partOf(p: Record<string, unknown>): MsgCardPart | null {
       const name = short(s?.name);
       if (!s || !name) return [];
       const summary = short(s.summary);
-      return [{ name, status: among(MSG_CARD_STEP_STATUSES, s.status) ? s.status : "done", ...(summary ? { summary } : {}), ...timesOf(s) }];
+      return [{ name, status: among(MSG_CARD_STEP_STATUSES, s.status) ? s.status : "done", ...(summary ? { summary } : {}), ...timesOf(s), ...stepRunOf(s) }];
     });
     return steps.length ? { type: "steps", steps } : null;
   }
@@ -228,7 +233,7 @@ export function parseMsgCard(v: unknown): MsgCard | string {
   const tail = parseCardTail(c.tail);
   const srcs = Array.isArray(c.srcs) ? c.srcs.flatMap((x) => short(x) ?? []).slice(-MAX_CARD_SRCS) : [];
   const cause = isTurnSettleCause(c.cause) && c.state !== "going" ? c.cause : undefined;
-  const card: MsgCard = { state: c.state, parts: cardParts(c.parts), ...(face ? { face } : {}), ...(segs?.length ? { segs } : {}), ...(tail ? { tail } : {}), ...(srcs.length ? { srcs } : {}), ...(cause ? { cause } : {}) };
+  const card: MsgCard = { state: c.state, parts: cardParts(c.parts), ...(face ? { face } : {}), ...(segs?.length ? { segs } : {}), ...(tail ? { tail } : {}), ...(srcs.length ? { srcs } : {}), ...(cause ? { cause } : {}), ...cardRunOf(c) };
   return JSON.stringify(card).length > MAX_CARD_BYTES ? "card 过大 (上限 64KB)" : card;
 }
 
@@ -265,7 +270,7 @@ export const turnStateText = (card: Pick<MsgCard, "state" | "parts" | "cause">):
 // 上游此刻在做什么 (#712) 最多这么长; 落定后不再显示
 export const TURN_LIVE_MAX = 120;
 /** 改卡的一步: append 按来源顺序接部件 (附件按 id 去重; ids 是这些部件来自的上游消息, 都接过的整步不接, #2350), media 把占位换成存好的文件 (没 file 表示取不到), live 写上游此刻在做什么 (空串回到默认一句), settle 落定。 */
-export type TurnStep = { op: "append"; parts: MsgCardPart[]; ids?: string[] } | { op: "insert"; seq: number; by: string; uid?: string; text: string; at: number; hold?: boolean } | { op: "media"; id: string; file?: FileRef } | { op: "live"; text: string } | { op: "settle"; state: MsgCardState; note?: string; cause?: TurnSettleCause };
+export type TurnStep = { op: "append"; parts: MsgCardPart[]; ids?: string[] } | { op: "insert"; seq: number; by: string; uid?: string; text: string; at: number; hold?: boolean } | { op: "media"; id: string; file?: FileRef } | { op: "live"; text: string } | { op: "settle"; state: MsgCardState; note?: string; cause?: TurnSettleCause } | TurnRunStep;
 /** 卡头: 标题 (这回合回的是哪句), 谁 (色条按它), 开始时间; src 是发起这回合的那条 @ 的 seq (#712, 两端按它取完整执行记录)。 */
 export type TurnHead = { title: string; who: string; at: number; src?: number; conv?: MsgCardConv };
 
@@ -312,35 +317,6 @@ function textParts(text: string): MsgCardPart[] {
   return out;
 }
 
-const TOOK_UNITS: [number, string][] = [[3_600_000, "小时"], [60_000, "分"], [1000, "秒"]];
-/** 用时: "2 分 39 秒", 不到 1 秒写 "1 秒"。 */
-export function turnTook(ms: number): string {
-  let rest = Math.max(1000, ms);
-  const out: string[] = [];
-  for (const [unit, name] of TOOK_UNITS) {
-    const n = Math.floor(rest / unit);
-    if (n || out.length) out.push(`${n} ${name}`);
-    rest -= n * unit;
-    if (out.length === 2) break;
-  }
-  return out.filter((x) => !x.startsWith("0 ")).join(" ");
-}
-
-// 卡上的时间 (#712): 卡头 "更新于 <时间>", 每段左上角一个淡色时间; 1 分钟内写刚刚, 1 小时内写几分钟前, 再久由两端按本地时区写 HH:mm (同消息时间)
-export const TURN_UPDATED = "更新于";
-export const TURN_JUST = "刚刚";
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-/** 相对时间: 1 分钟内 "刚刚", 1 小时内 "N 分钟前"; 更久返回空串, 调用方写钟点。 */
-export function turnAgo(at: number, now: number): string {
-  const d = Math.max(0, now - at);
-  return d < MINUTE ? TURN_JUST : d < HOUR ? `${Math.floor(d / MINUTE)} 分钟前` : "";
-}
-/** 写不写 "更新 X": 改动与出现不在同一分钟才写 (同一分钟里的 "更新" 是噪音); 两端每段左上角的时间都按它。 */
-export const turnEdited = (t: MsgCardTimes): boolean => !!t.at && !!t.upd && Math.floor(t.upd / MINUTE) !== Math.floor(t.at / MINUTE);
-/** 一项的时间: 改过的取 upd, 否则 at。 */
-export const turnStamp = (t: MsgCardTimes): number | undefined => t.upd ?? t.at;
-
 /** 卡的显示模型: 状态词与语气, 色条, 进行中一行, 小事实 (几段文字, 几张图, 几个文件, 几步操作, 落定后的用时)。 */
 export type TurnLive = { upd?: number; live?: string; liveAt?: number };
 export function turnFace(card: MsgCard, head: TurnHead, end?: number, t: TurnLive = {}): MsgCardFace {
@@ -378,6 +354,7 @@ export function turnApply(prev: MsgCard | null, step: TurnStep, head: TurnHead, 
   // 内容变了才记 upd (#712); live 只改 live 与 liveAt
   const live: TurnLive = { ...(prev?.face?.upd ? { upd: prev.face.upd } : {}), ...(prev?.face?.live && prev.face.live !== TURN_LIVE ? { live: prev.face.live, ...(prev.face.liveAt ? { liveAt: prev.face.liveAt } : {}) } : {}) };
   let srcs = prev?.srcs;
+  const run: MsgCardRun = { ...(prev?.plan ? { plan: prev.plan } : {}), ...(prev?.ask ? { ask: prev.ask } : {}) };
   let cause = prev?.cause;
   if (turnDup(prev, step)) return { ...prev!, parts };
   if (step.op === "append") {
@@ -389,6 +366,9 @@ export function turnApply(prev: MsgCard | null, step: TurnStep, head: TurnHead, 
       else if (p.type === "media") {
         const fresh = p.media.filter((m) => (m.id ? !seen.has(m.id) && !!seen.add(m.id) : true));
         if (fresh.length) pushPart(parts, stamped({ type: "media", media: fresh }, now), from, now);
+      } else if (p.type === "steps") {
+        const rest = runStepsMerge(parts, p.steps, now);
+        if (rest.length) pushPart(parts, stamped({ ...p, steps: rest }, now), parts.length, now);
       } else pushPart(parts, stamped(p, now), parts.length, now);
     }
     if (step.parts.length) live.upd = now;
@@ -420,16 +400,26 @@ export function turnApply(prev: MsgCard | null, step: TurnStep, head: TurnHead, 
       delete live.liveAt;
       if (text) Object.assign(live, { live: text, liveAt: now });
     }
+  } else if (isTurnRunStep(step)) {
+    // 过程更新 (#687 续): 步骤按 id 增改, 计划与等批准整份换; 只改内容不改状态
+    if (step.op !== "steps") {
+      if (runFieldsApply(run, step)) live.upd = now;
+    } else {
+      const rest = runStepsMerge(parts, step.steps, now);
+      if (rest.length) pushPart(parts, stamped({ type: "steps", steps: rest }, now), parts.length, now);
+      if (step.steps.length) live.upd = now;
+    }
   } else {
     state = step.state;
     cause = step.cause;
     end = now;
+    runSettle(parts, run, state, now);
     for (const p of parts) if (p.type === "media") p.media = p.media.map(noWait);
     if (step.note) parts.push({ type: "note", tone: step.state === "error" ? "danger" : "info", text: step.note.slice(0, MAX_CARD_SHORT), at: now });
     live.upd = now;
   }
   const card: MsgCard = { state, parts, ...(cause && state !== "going" ? { cause } : {}) };
-  return { ...card, face: turnFace(card, { ...head, at }, end, live), ...(srcs?.length ? { srcs } : {}) };
+  return { ...card, ...run, face: turnFace(card, { ...head, at }, end, live), ...(srcs?.length ? { srcs } : {}) };
 }
 
 /** 卡的纯文字 (通知, 会话列表, 复制, 搜索用): 正文按顺序, 附件写 "[图片] 名字"。 */

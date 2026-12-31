@@ -2182,6 +2182,930 @@
           }
         ]
       }
+    },
+    {
+      "id": "hengxin666.theme-default",
+      "name": "默认",
+      "summary": "HX-AIOA 自带的冷调深灰配色加青绿强调色, 做成主题插件, 换过别的主题后一键回到它。",
+      "version": "1.0.0",
+      "icon": "palette",
+      "author": "HengXin666",
+      "tags": [
+        "主题",
+        "深色",
+        "HX 原创"
+      ],
+      "category": [
+        "外观"
+      ],
+      "clients": [
+        "android",
+        "web"
+      ],
+      "engines": {
+        "aioa": "^2",
+        "android": ">=1475",
+        "web": ">=1140"
+      },
+      "tenancy": {
+        "audience": "all",
+        "data": "own"
+      },
+      "manifest": {
+        "id": "hengxin666.theme-default",
+        "name": "默认",
+        "summary": "HX-AIOA 自带的冷调深灰配色加青绿强调色, 做成主题插件, 换过别的主题后一键回到它。",
+        "version": "1.0.0",
+        "icon": "palette",
+        "category": [
+          "外观"
+        ],
+        "tags": [
+          "主题",
+          "深色",
+          "HX 原创"
+        ],
+        "author": "HengXin666",
+        "readme": "README.md",
+        "api": "2",
+        "base": true,
+        "kind": "theme",
+        "tenancy": {
+          "audience": "all",
+          "data": "own"
+        },
+        "engines": {
+          "aioa": "^2",
+          "android": ">=1475",
+          "web": ">=1140"
+        },
+        "clients": [
+          "android",
+          "web"
+        ],
+        "contributes": {
+          "themes": [
+            {
+              "id": "hengxin666.theme-default.default",
+              "file": "themes/default.json"
+            }
+          ]
+        }
+      },
+      "themeFiles": {
+        "themes/default.json": {
+          "hxTheme": 1,
+          "id": "default",
+          "name": "默认",
+          "author": "HengXin666",
+          "description": "HX-AIOA 原创: 中性深灰底, 青绿强调色。",
+          "material": "flat",
+          "dark": {
+            "seeds": {
+              "canvas": "#101113",
+              "sidebar": "#101113",
+              "sheet": "#17181A",
+              "card": "#1F2022",
+              "border": "#E6E6E31F",
+              "text": "#E6E6E3",
+              "textMuted": "#8B8C8B",
+              "accent": "#5ED3C3",
+              "accentText": "#0D0D0D",
+              "link": "#5BCEE6",
+              "success": "#6ECA73",
+              "warning": "#E2A520",
+              "danger": "#FF8A83",
+              "codeBg": "#141517"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "hengxin666.theme-gruvbox",
+      "name": "Gruvbox Material",
+      "summary": "sainnhe/gruvbox-material 深色 medium + material 前景: 暖棕灰底, 柔和绿色强调。",
+      "version": "1.0.0",
+      "icon": "palette",
+      "author": "HengXin666",
+      "tags": [
+        "主题",
+        "深色",
+        "Gruvbox"
+      ],
+      "category": [
+        "外观"
+      ],
+      "clients": [
+        "android",
+        "web"
+      ],
+      "engines": {
+        "aioa": "^2",
+        "android": ">=1475",
+        "web": ">=1140"
+      },
+      "tenancy": {
+        "audience": "all",
+        "data": "own"
+      },
+      "manifest": {
+        "id": "hengxin666.theme-gruvbox",
+        "name": "Gruvbox Material",
+        "summary": "sainnhe/gruvbox-material 深色 medium + material 前景: 暖棕灰底, 柔和绿色强调。",
+        "version": "1.0.0",
+        "icon": "palette",
+        "category": [
+          "外观"
+        ],
+        "tags": [
+          "主题",
+          "深色",
+          "Gruvbox"
+        ],
+        "author": "HengXin666",
+        "readme": "README.md",
+        "api": "2",
+        "base": true,
+        "kind": "theme",
+        "tenancy": {
+          "audience": "all",
+          "data": "own"
+        },
+        "engines": {
+          "aioa": "^2",
+          "android": ">=1475",
+          "web": ">=1140"
+        },
+        "clients": [
+          "android",
+          "web"
+        ],
+        "contributes": {
+          "themes": [
+            {
+              "id": "hengxin666.theme-gruvbox.gruvbox",
+              "file": "themes/gruvbox.json"
+            }
+          ]
+        }
+      },
+      "themeFiles": {
+        "themes/gruvbox.json": {
+          "hxTheme": 1,
+          "id": "gruvbox",
+          "name": "Gruvbox Material",
+          "author": "HengXin666",
+          "description": "gruvbox-material 深色 medium: 暖棕灰底, 柔和绿色强调。",
+          "material": "flat",
+          "dark": {
+            "seeds": {
+              "canvas": "#1B1B1B",
+              "sidebar": "#1B1B1B",
+              "sheet": "#282828",
+              "card": "#32302F",
+              "border": "#45403D",
+              "text": "#D4BE98",
+              "textMuted": "#A89984",
+              "accent": "#A9B665",
+              "accentText": "#0D0D0D",
+              "link": "#7DAEA3",
+              "success": "#A9B665",
+              "warning": "#D8A657",
+              "danger": "#EA6962",
+              "codeBg": "#1B1B1B"
+            },
+            "syntax": {
+              "comment": "#928374",
+              "keyword": "#EA6962",
+              "function": "#A9B665",
+              "string": "#D8A657",
+              "number": "#D3869B",
+              "constant": "#D3869B",
+              "variable": "#D4BE98",
+              "punctuation": "#D4BE98",
+              "operator": "#E78A4E",
+              "property": "#7DAEA3",
+              "className": "#D8A657",
+              "tag": "#E78A4E",
+              "attrName": "#A9B665",
+              "attrValue": "#D8A657",
+              "builtin": "#89B482",
+              "regex": "#89B482",
+              "inserted": "#A9B665",
+              "deleted": "#EA6962"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "hengxin666.theme-monokai",
+      "name": "Monokai",
+      "summary": "经典 Monokai (VS Code 内置版): 橄榄黑底, 绿色强调, 粉红关键字。",
+      "version": "1.0.0",
+      "icon": "palette",
+      "author": "HengXin666",
+      "tags": [
+        "主题",
+        "深色",
+        "Monokai"
+      ],
+      "category": [
+        "外观"
+      ],
+      "clients": [
+        "android",
+        "web"
+      ],
+      "engines": {
+        "aioa": "^2",
+        "android": ">=1475",
+        "web": ">=1140"
+      },
+      "tenancy": {
+        "audience": "all",
+        "data": "own"
+      },
+      "manifest": {
+        "id": "hengxin666.theme-monokai",
+        "name": "Monokai",
+        "summary": "经典 Monokai (VS Code 内置版): 橄榄黑底, 绿色强调, 粉红关键字。",
+        "version": "1.0.0",
+        "icon": "palette",
+        "category": [
+          "外观"
+        ],
+        "tags": [
+          "主题",
+          "深色",
+          "Monokai"
+        ],
+        "author": "HengXin666",
+        "readme": "README.md",
+        "api": "2",
+        "base": true,
+        "kind": "theme",
+        "tenancy": {
+          "audience": "all",
+          "data": "own"
+        },
+        "engines": {
+          "aioa": "^2",
+          "android": ">=1475",
+          "web": ">=1140"
+        },
+        "clients": [
+          "android",
+          "web"
+        ],
+        "contributes": {
+          "themes": [
+            {
+              "id": "hengxin666.theme-monokai.monokai",
+              "file": "themes/monokai.json"
+            }
+          ]
+        }
+      },
+      "themeFiles": {
+        "themes/monokai.json": {
+          "hxTheme": 1,
+          "id": "monokai",
+          "name": "Monokai",
+          "author": "HengXin666",
+          "description": "经典 Monokai: 橄榄黑底, 绿色强调, 粉红关键字。",
+          "material": "flat",
+          "dark": {
+            "seeds": {
+              "canvas": "#1E1F1C",
+              "sidebar": "#1E1F1C",
+              "sheet": "#272822",
+              "card": "#3E3D32",
+              "border": "#414339",
+              "text": "#F8F8F2",
+              "textMuted": "#CCCCC7",
+              "accent": "#A6E22E",
+              "accentText": "#0D0D0D",
+              "link": "#66D9EF",
+              "success": "#A6E22E",
+              "warning": "#FD971F",
+              "danger": "#F92672",
+              "codeBg": "#1E1F1C"
+            },
+            "syntax": {
+              "comment": "#88846F",
+              "keyword": "#F92672",
+              "function": "#A6E22E",
+              "string": "#E6DB74",
+              "number": "#AE81FF",
+              "constant": "#AE81FF",
+              "variable": "#F8F8F2",
+              "punctuation": "#F8F8F2",
+              "operator": "#F92672",
+              "property": "#F8F8F2",
+              "className": "#A6E22E",
+              "tag": "#F92672",
+              "attrName": "#A6E22E",
+              "attrValue": "#E6DB74",
+              "builtin": "#66D9EF",
+              "regex": "#E6DB74",
+              "inserted": "#A6E22E",
+              "deleted": "#F92672"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "hengxin666.theme-nord",
+      "name": "Nord",
+      "summary": "Nord 官方 16 色调色板 (Polar Night 底, Frost 强调色 nord8), 北极冷色深色主题。",
+      "version": "1.0.0",
+      "icon": "palette",
+      "author": "HengXin666",
+      "tags": [
+        "主题",
+        "深色",
+        "Nord"
+      ],
+      "category": [
+        "外观"
+      ],
+      "clients": [
+        "android",
+        "web"
+      ],
+      "engines": {
+        "aioa": "^2",
+        "android": ">=1475",
+        "web": ">=1140"
+      },
+      "tenancy": {
+        "audience": "all",
+        "data": "own"
+      },
+      "manifest": {
+        "id": "hengxin666.theme-nord",
+        "name": "Nord",
+        "summary": "Nord 官方 16 色调色板 (Polar Night 底, Frost 强调色 nord8), 北极冷色深色主题。",
+        "version": "1.0.0",
+        "icon": "palette",
+        "category": [
+          "外观"
+        ],
+        "tags": [
+          "主题",
+          "深色",
+          "Nord"
+        ],
+        "author": "HengXin666",
+        "readme": "README.md",
+        "api": "2",
+        "base": true,
+        "kind": "theme",
+        "tenancy": {
+          "audience": "all",
+          "data": "own"
+        },
+        "engines": {
+          "aioa": "^2",
+          "android": ">=1475",
+          "web": ">=1140"
+        },
+        "clients": [
+          "android",
+          "web"
+        ],
+        "contributes": {
+          "themes": [
+            {
+              "id": "hengxin666.theme-nord.nord",
+              "file": "themes/nord.json"
+            }
+          ]
+        }
+      },
+      "themeFiles": {
+        "themes/nord.json": {
+          "hxTheme": 1,
+          "id": "nord",
+          "name": "Nord",
+          "author": "HengXin666",
+          "description": "Nord 官方调色板: Polar Night 底, Frost 强调色。",
+          "material": "flat",
+          "dark": {
+            "seeds": {
+              "canvas": "#242933",
+              "sidebar": "#2E3440",
+              "sheet": "#2E3440",
+              "card": "#3B4252",
+              "border": "#434C5E",
+              "text": "#D8DEE9",
+              "textMuted": "#A8AEBA",
+              "accent": "#88C0D0",
+              "accentText": "#2E3440",
+              "link": "#81A1C1",
+              "success": "#A3BE8C",
+              "warning": "#EBCB8B",
+              "danger": "#BF616A",
+              "codeBg": "#2A303C"
+            },
+            "syntax": {
+              "comment": "#4C566A",
+              "keyword": "#81A1C1",
+              "function": "#88C0D0",
+              "string": "#A3BE8C",
+              "number": "#B48EAD",
+              "constant": "#81A1C1",
+              "variable": "#D8DEE9",
+              "punctuation": "#ECEFF4",
+              "operator": "#81A1C1",
+              "property": "#D8DEE9",
+              "className": "#8FBCBB",
+              "tag": "#81A1C1",
+              "attrName": "#8FBCBB",
+              "attrValue": "#A3BE8C",
+              "builtin": "#81A1C1",
+              "regex": "#EBCB8B",
+              "inserted": "#A3BE8C",
+              "deleted": "#BF616A"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "hengxin666.theme-ocean",
+      "name": "Ocean Dusk",
+      "summary": "HX-AIOA 原创的深海暮色: Tailwind slate 灰阶底, violet 强调色, sky 链接。",
+      "version": "1.0.0",
+      "icon": "palette",
+      "author": "HengXin666",
+      "tags": [
+        "主题",
+        "深色",
+        "HX 原创"
+      ],
+      "category": [
+        "外观"
+      ],
+      "clients": [
+        "android",
+        "web"
+      ],
+      "engines": {
+        "aioa": "^2",
+        "android": ">=1475",
+        "web": ">=1140"
+      },
+      "tenancy": {
+        "audience": "all",
+        "data": "own"
+      },
+      "manifest": {
+        "id": "hengxin666.theme-ocean",
+        "name": "Ocean Dusk",
+        "summary": "HX-AIOA 原创的深海暮色: Tailwind slate 灰阶底, violet 强调色, sky 链接。",
+        "version": "1.0.0",
+        "icon": "palette",
+        "category": [
+          "外观"
+        ],
+        "tags": [
+          "主题",
+          "深色",
+          "HX 原创"
+        ],
+        "author": "HengXin666",
+        "readme": "README.md",
+        "api": "2",
+        "base": true,
+        "kind": "theme",
+        "tenancy": {
+          "audience": "all",
+          "data": "own"
+        },
+        "engines": {
+          "aioa": "^2",
+          "android": ">=1475",
+          "web": ">=1140"
+        },
+        "clients": [
+          "android",
+          "web"
+        ],
+        "contributes": {
+          "themes": [
+            {
+              "id": "hengxin666.theme-ocean.ocean",
+              "file": "themes/ocean.json"
+            }
+          ]
+        }
+      },
+      "themeFiles": {
+        "themes/ocean.json": {
+          "hxTheme": 1,
+          "id": "ocean",
+          "name": "Ocean Dusk",
+          "author": "HengXin666",
+          "description": "HX-AIOA 原创: Tailwind slate 深海底, violet 强调色。",
+          "material": "flat",
+          "dark": {
+            "seeds": {
+              "canvas": "#020617",
+              "sidebar": "#020617",
+              "sheet": "#0F172A",
+              "card": "#1E293B",
+              "border": "#334155",
+              "text": "#E2E8F0",
+              "textMuted": "#94A3B8",
+              "accent": "#A78BFA",
+              "accentText": "#0D0D0D",
+              "link": "#38BDF8",
+              "success": "#34D399",
+              "warning": "#FBBF24",
+              "danger": "#FB7185",
+              "codeBg": "#020617"
+            },
+            "syntax": {
+              "comment": "#64748B",
+              "keyword": "#A78BFA",
+              "function": "#38BDF8",
+              "string": "#34D399",
+              "number": "#FBBF24",
+              "constant": "#FBBF24",
+              "variable": "#E2E8F0",
+              "punctuation": "#94A3B8",
+              "operator": "#94A3B8",
+              "property": "#7DD3FC",
+              "className": "#F472B6",
+              "tag": "#FB7185",
+              "attrName": "#C4B5FD",
+              "attrValue": "#34D399",
+              "builtin": "#22D3EE",
+              "regex": "#FBBF24",
+              "inserted": "#34D399",
+              "deleted": "#FB7185"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "hengxin666.theme-onedark",
+      "name": "One Dark Pro",
+      "summary": "Binaryify/OneDark-Pro 的经典 One Dark: 灰蓝底, 蓝色强调, Atom 原版语法色。",
+      "version": "1.0.0",
+      "icon": "palette",
+      "author": "HengXin666",
+      "tags": [
+        "主题",
+        "深色",
+        "One Dark Pro"
+      ],
+      "category": [
+        "外观"
+      ],
+      "clients": [
+        "android",
+        "web"
+      ],
+      "engines": {
+        "aioa": "^2",
+        "android": ">=1475",
+        "web": ">=1140"
+      },
+      "tenancy": {
+        "audience": "all",
+        "data": "own"
+      },
+      "manifest": {
+        "id": "hengxin666.theme-onedark",
+        "name": "One Dark Pro",
+        "summary": "Binaryify/OneDark-Pro 的经典 One Dark: 灰蓝底, 蓝色强调, Atom 原版语法色。",
+        "version": "1.0.0",
+        "icon": "palette",
+        "category": [
+          "外观"
+        ],
+        "tags": [
+          "主题",
+          "深色",
+          "One Dark Pro"
+        ],
+        "author": "HengXin666",
+        "readme": "README.md",
+        "api": "2",
+        "base": true,
+        "kind": "theme",
+        "tenancy": {
+          "audience": "all",
+          "data": "own"
+        },
+        "engines": {
+          "aioa": "^2",
+          "android": ">=1475",
+          "web": ">=1140"
+        },
+        "clients": [
+          "android",
+          "web"
+        ],
+        "contributes": {
+          "themes": [
+            {
+              "id": "hengxin666.theme-onedark.onedark",
+              "file": "themes/onedark.json"
+            }
+          ]
+        }
+      },
+      "themeFiles": {
+        "themes/onedark.json": {
+          "hxTheme": 1,
+          "id": "onedark",
+          "name": "One Dark Pro",
+          "author": "HengXin666",
+          "description": "One Dark Pro 经典版: 灰蓝底, 蓝色强调。",
+          "material": "flat",
+          "dark": {
+            "seeds": {
+              "canvas": "#21252B",
+              "sidebar": "#21252B",
+              "sheet": "#282C34",
+              "card": "#2C313C",
+              "border": "#3E4452",
+              "text": "#ABB2BF",
+              "textMuted": "#9DA5B4",
+              "accent": "#61AFEF",
+              "accentText": "#0D0D0D",
+              "link": "#61AFEF",
+              "success": "#98C379",
+              "warning": "#E5C07B",
+              "danger": "#E06C75",
+              "codeBg": "#21252B"
+            },
+            "syntax": {
+              "comment": "#7F848E",
+              "keyword": "#C678DD",
+              "function": "#61AFEF",
+              "string": "#98C379",
+              "number": "#D19A66",
+              "constant": "#D19A66",
+              "variable": "#E06C75",
+              "punctuation": "#ABB2BF",
+              "operator": "#56B6C2",
+              "property": "#E06C75",
+              "className": "#E5C07B",
+              "tag": "#E06C75",
+              "attrName": "#D19A66",
+              "attrValue": "#98C379",
+              "builtin": "#56B6C2",
+              "regex": "#56B6C2",
+              "inserted": "#98C379",
+              "deleted": "#E06C75"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "hengxin666.theme-tokyo",
+      "name": "Tokyo Night",
+      "summary": "folke/tokyonight.nvim 的 Night 配色: 深蓝紫底, 蓝色强调, 青色链接。",
+      "version": "1.0.0",
+      "icon": "palette",
+      "author": "HengXin666",
+      "tags": [
+        "主题",
+        "深色",
+        "Tokyo Night"
+      ],
+      "category": [
+        "外观"
+      ],
+      "clients": [
+        "android",
+        "web"
+      ],
+      "engines": {
+        "aioa": "^2",
+        "android": ">=1475",
+        "web": ">=1140"
+      },
+      "tenancy": {
+        "audience": "all",
+        "data": "own"
+      },
+      "manifest": {
+        "id": "hengxin666.theme-tokyo",
+        "name": "Tokyo Night",
+        "summary": "folke/tokyonight.nvim 的 Night 配色: 深蓝紫底, 蓝色强调, 青色链接。",
+        "version": "1.0.0",
+        "icon": "palette",
+        "category": [
+          "外观"
+        ],
+        "tags": [
+          "主题",
+          "深色",
+          "Tokyo Night"
+        ],
+        "author": "HengXin666",
+        "readme": "README.md",
+        "api": "2",
+        "base": true,
+        "kind": "theme",
+        "tenancy": {
+          "audience": "all",
+          "data": "own"
+        },
+        "engines": {
+          "aioa": "^2",
+          "android": ">=1475",
+          "web": ">=1140"
+        },
+        "clients": [
+          "android",
+          "web"
+        ],
+        "contributes": {
+          "themes": [
+            {
+              "id": "hengxin666.theme-tokyo.tokyo",
+              "file": "themes/tokyo.json"
+            }
+          ]
+        }
+      },
+      "themeFiles": {
+        "themes/tokyo.json": {
+          "hxTheme": 1,
+          "id": "tokyo",
+          "name": "Tokyo Night",
+          "author": "HengXin666",
+          "description": "tokyonight.nvim Night 风格: 深蓝紫底, 蓝色强调。",
+          "material": "flat",
+          "dark": {
+            "seeds": {
+              "canvas": "#0C0E14",
+              "sidebar": "#16161E",
+              "sheet": "#1A1B26",
+              "card": "#292E42",
+              "border": "#3B4261",
+              "text": "#C0CAF5",
+              "textMuted": "#A9B1D6",
+              "accent": "#7AA2F7",
+              "accentText": "#0D0D0D",
+              "link": "#7DCFFF",
+              "success": "#9ECE6A",
+              "warning": "#E0AF68",
+              "danger": "#F7768E",
+              "codeBg": "#16161E"
+            },
+            "syntax": {
+              "comment": "#565F89",
+              "keyword": "#BB9AF7",
+              "function": "#7AA2F7",
+              "string": "#9ECE6A",
+              "number": "#FF9E64",
+              "constant": "#FF9E64",
+              "variable": "#C0CAF5",
+              "punctuation": "#89DDFF",
+              "operator": "#89DDFF",
+              "property": "#73DACA",
+              "className": "#2AC3DE",
+              "tag": "#F7768E",
+              "attrName": "#BB9AF7",
+              "attrValue": "#9ECE6A",
+              "builtin": "#2AC3DE",
+              "regex": "#B4F9F8",
+              "inserted": "#9ECE6A",
+              "deleted": "#F7768E"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "hengxin666.theme-vesper",
+      "name": "Vesper",
+      "summary": "Rauno Freiberg 的 Vesper: 近黑底, 白字, 桃橙强调与薄荷绿字符串。",
+      "version": "1.0.0",
+      "icon": "palette",
+      "author": "HengXin666",
+      "tags": [
+        "主题",
+        "深色",
+        "Vesper"
+      ],
+      "category": [
+        "外观"
+      ],
+      "clients": [
+        "android",
+        "web"
+      ],
+      "engines": {
+        "aioa": "^2",
+        "android": ">=1475",
+        "web": ">=1140"
+      },
+      "tenancy": {
+        "audience": "all",
+        "data": "own"
+      },
+      "manifest": {
+        "id": "hengxin666.theme-vesper",
+        "name": "Vesper",
+        "summary": "Rauno Freiberg 的 Vesper: 近黑底, 白字, 桃橙强调与薄荷绿字符串。",
+        "version": "1.0.0",
+        "icon": "palette",
+        "category": [
+          "外观"
+        ],
+        "tags": [
+          "主题",
+          "深色",
+          "Vesper"
+        ],
+        "author": "HengXin666",
+        "readme": "README.md",
+        "api": "2",
+        "base": true,
+        "kind": "theme",
+        "tenancy": {
+          "audience": "all",
+          "data": "own"
+        },
+        "engines": {
+          "aioa": "^2",
+          "android": ">=1475",
+          "web": ">=1140"
+        },
+        "clients": [
+          "android",
+          "web"
+        ],
+        "contributes": {
+          "themes": [
+            {
+              "id": "hengxin666.theme-vesper.vesper",
+              "file": "themes/vesper.json"
+            }
+          ]
+        }
+      },
+      "themeFiles": {
+        "themes/vesper.json": {
+          "hxTheme": 1,
+          "id": "vesper",
+          "name": "Vesper",
+          "author": "HengXin666",
+          "description": "Vesper: 近黑底, 桃橙强调, 薄荷绿点缀。",
+          "material": "flat",
+          "dark": {
+            "seeds": {
+              "canvas": "#101010",
+              "sidebar": "#101010",
+              "sheet": "#101010",
+              "card": "#1C1C1C",
+              "border": "#282828",
+              "text": "#FFFFFF",
+              "textMuted": "#A0A0A0",
+              "accent": "#FFC799",
+              "accentText": "#000000",
+              "link": "#FFC799",
+              "success": "#99FFE4",
+              "warning": "#FFC799",
+              "danger": "#FF8080",
+              "codeBg": "#161616"
+            },
+            "syntax": {
+              "comment": "#8B8B8B94",
+              "keyword": "#A0A0A0",
+              "function": "#FFC799",
+              "string": "#99FFE4",
+              "number": "#FFC799",
+              "constant": "#FFC799",
+              "variable": "#FFFFFF",
+              "punctuation": "#A0A0A0",
+              "operator": "#A0A0A0",
+              "property": "#FFFFFF",
+              "className": "#FFC799",
+              "tag": "#FFC799",
+              "attrName": "#A0A0A0",
+              "attrValue": "#99FFE4",
+              "builtin": "#A0A0A0",
+              "regex": "#A0A0A0",
+              "inserted": "#99FFE4",
+              "deleted": "#FF8080"
+            }
+          }
+        }
+      }
     }
   ]
 }
