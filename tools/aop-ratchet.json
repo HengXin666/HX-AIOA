@@ -1049,6 +1049,7 @@
     "protocol/src/v1/aop-points-thread.ts": "thread.deliver",
     "server/src/ctx/thread-store.ts": "写死: #2425 线程, 消息, 送达游标与升级账本的读写表, 不含行为",
     "server/src/ctx/thread-points.ts": "thread.deliver",
+    "protocol/src/v1/thread-writeback.ts": "thread.result.writeback",
     "server/src/ctx/thread.ts": "thread.open.allow",
     "server/src/ctx/thread-api.ts": "thread.open.allow",
     "cli/src/ctx-thread.mjs": "写死: #2425 CLI 只拼请求与打印, 规则在服务端 thread.* 切点",
