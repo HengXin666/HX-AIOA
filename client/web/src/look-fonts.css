@@ -1,0 +1,13 @@
+/* 外观 → 文字 (方案 v5 W2): 根元素的 data-font-ui / data-font-code 由 ThemeHost 按切点 ui.theme.resolve 的 fonts 写; 只选内置字族, 中文都回落到思源黑体 */
+:root[data-font-ui="noto"][data-skin][data-skin] {
+  --font-sans: "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+}
+:root[data-font-ui="system"][data-skin][data-skin] {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC Variable", sans-serif;
+}
+:root[data-font-ui="mono"][data-skin][data-skin] {
+  --font-sans: "Geist Mono Variable", "Noto Sans SC Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+:root[data-font-code="system"][data-skin][data-skin] {
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans SC Variable", monospace;
+}

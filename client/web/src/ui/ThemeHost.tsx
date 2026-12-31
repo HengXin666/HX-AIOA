@@ -1,7 +1,8 @@
 import { SEED_SKIN, type ThemeA11y, type ThemeApplied } from "@hx-aioa/protocol";
 import { useTheme } from "@hx/ui/theme";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useAppearance, useThemeCatalog } from "../core/appearance";
+import { shellLookState, useAppearance, useThemeCatalog } from "../core/appearance";
+import { LOOK_ATTR, SHELL_LOOK_IDS, type ShellLook } from "../core/theme-look";
 import { STORAGE_THEME } from "../core/constants";
 import { themeCacheOf } from "../core/theme-root";
 import { HX_ACCENT } from "../core/theme.gen";
@@ -56,6 +57,8 @@ export function ThemeHost() {
     for (const [name, value] of Object.entries(next.vars)) root.style.setProperty(name, value);
     for (const [name, value] of Object.entries(next.attrs)) root.setAttribute(name, value);
     prev.current = next;
+    const look = next.attrs[LOOK_ATTR];
+    if (SHELL_LOOK_IDS.includes(look as ShellLook)) shellLookState.set(look as ShellLook);
     try {
       localStorage.setItem(STORAGE_THEME, JSON.stringify(cache));
     } catch {

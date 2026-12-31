@@ -2,6 +2,7 @@
 import { applyTheme, composeTheme, resolveTheme, THEME_MODES, UI_THEME_APPLY, UI_THEME_RESOLVE, type HxTheme, type ThemeA11y, type ThemeApplied, type ThemeMode, type ThemeServed } from "@hx-aioa/protocol";
 import type { Appearance } from "./appearance-model";
 import { APPEARANCE } from "./theme.gen";
+import { fontAttrs, LOOK_ATTR, shellLookOf, shellLookVars } from "./theme-look";
 
 /** 已启用的主题: 运行时 id -> 服务端解析过的主题。 */
 export type ThemeCatalog = Readonly<Record<string, HxTheme>>;
@@ -20,7 +21,7 @@ export function catalogOf(items: readonly object[]): ThemeCatalog {
   return out;
 }
 
-/** 根元素要写的 seed 输入变量与属性; 外观里的强调色盖 seed 的 accent (字色同安卓 contrastOn), 圆角与紧凑照旧。 */
+/** 根元素要写的 seed 输入变量与属性; 外观里的强调色盖 seed 的 accent (字色同安卓 contrastOn), 圆角与紧凑照旧; 三档材质 (HX-UI SHELL_LOOKS) 与字体跟着合成结果走。 */
 export function themeRoot({ mode, catalog, user, a11y }: ThemeRootIn): ThemeApplied {
   const r = THEME_POINTS[UI_THEME_RESOLVE]({ mode, catalog, pick: user.theme ?? undefined, tweak: user.tweak ?? undefined, a11y });
   if (user.accent) {
@@ -28,10 +29,11 @@ export function themeRoot({ mode, catalog, user, a11y }: ThemeRootIn): ThemeAppl
     r.seeds = { ...r.seeds, accent: user.accent, ...(on ? { accentText: on } : {}) };
   }
   const { vars, attrs } = THEME_POINTS[UI_THEME_APPLY](r);
-  const out = { ...vars };
+  const look = shellLookOf(r);
+  const out = { ...vars, ...shellLookVars(look) };
   if (user.radius !== null) out["--radius"] = `${user.radius}px`;
   if (user.compact) out["--spacing"] = APPEARANCE.compactSpacing;
-  return { vars: out, attrs };
+  return { vars: out, attrs: { ...attrs, [LOOK_ATTR]: look, ...fontAttrs(r.fonts) } };
 }
 
 export const themeCacheOf = (i: Omit<ThemeRootIn, "mode">): ThemeCache => Object.fromEntries(THEME_MODES.map((mode) => [mode, themeRoot({ ...i, mode })])) as ThemeCache;

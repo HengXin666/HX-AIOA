@@ -21,7 +21,7 @@ const seedsOf = (vars: Record<string, string>) => Object.fromEntries(THEME_SEEDS
 const base = themeRoot({ mode: "dark", catalog: {}, user: APPEARANCE_DEFAULT });
 
 ok(same(Object.keys(catalog), [NORD]), "主题目录只收服务端解析好的项");
-ok(same(base.attrs, { "data-skin": "seed", "data-material": "flat", "data-hx-mode": "dark" }), "默认: seed 皮肤, 平面材质, 深色");
+ok(same(base.attrs, { "data-skin": "seed", "data-material": "flat", "data-hx-mode": "dark", "data-hx-look": "inset", "data-font-ui": "inter", "data-font-code": "mono" }), "默认: seed 皮肤, 平面材质 (嵌板), 深色, Inter + 等宽");
 ok(same(seedsOf(base.vars), THEME_SEED_DEFAULT.dark), "默认写 core: 默认主题的 14 个 seed");
 ok(base.vars["--hx-contrast"] === "0.5" && base.vars["--hx-font-size"] === "14px", "默认对比度与字号");
 ok(!("--radius" in base.vars) && !("--spacing" in base.vars), "没调圆角与紧凑不写");
