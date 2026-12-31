@@ -85,6 +85,8 @@ fun OverviewPage(chat: ChatModel, openGithub: () -> Unit, openNeedMe: (() -> Uni
         com.hengxin.aioa.ui.chat.MailSpace(chat.groups, Modifier.weight(1f))
     }
     PageColumn("总览") {
+        // 派活急停着 (#2491): 常驻提示, 右侧恢复; 只有主人读得到设置, 子号恒为没暂停
+        DispatchPausedNotice(chat.pause)
         if (!feed.v1) Status(chat.online, chat.metrics.probes.size, feed.v1)
         // 新外壳里看板在顶栏标题的空间切换里选 (#138), 这排 Chip 只留给旧外壳与平板
         if (!LocalShellBar.current) BoardChips(chat, spaces, board)

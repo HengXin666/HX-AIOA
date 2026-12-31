@@ -75,6 +75,8 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     val spaces = SpacesState(app, viewModelScope, metrics)
     val views = com.hengxin.aioa.ui.pview.PluginViews(app, viewModelScope)
     val seen = SeenStore(app, viewModelScope)
+    /** 全局急停开关 (#2491): 跟 settings 帧, 外接令牌页的开关与总览提示条读它。 */
+    val pause = DispatchPauseState(app, viewModelScope)
     // 先拉一次来源列表: 聊天里按来源 id 显示最新名字要用
     val sources = SourcesState(app, viewModelScope).also { it.refresh() }
     val github = GithubState(app, viewModelScope)
@@ -85,6 +87,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
             spaces.tabs.apply(s)
             notify.onSettings(s)
             seen.onSettings(s)
+            pause.onSettings(s)
         }
         g.onCleared = { key, upTo -> messages.removeAll { it.seq <= upTo && it.groupKey() == key } }
     }

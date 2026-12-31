@@ -18,6 +18,7 @@ import { useNotifyView } from "../../core/notify";
 import { Agents } from "./Agents";
 import { BotBoard } from "./BotBoard";
 import { DispatchFailsBlock } from "../cloudagent/DispatchFails";
+import { DispatchPausedNotice } from "./DispatchPause";
 import { Hosts } from "./Hosts";
 import { Sources } from "./Insights";
 import { Layer } from "./Layers";
@@ -45,6 +46,8 @@ export default function Overview({ board }: { board: "daily" | "server" }) {
             weekday: "long",
           })}
         </p>
+        {/* 派活急停着 (#2491): 常驻提示, 右侧恢复; 没暂停不画 */}
+        <DispatchPausedNotice />
         <Stats />
         {board === "server" && owner ? <ServerBoard /> : <Daily />}
         {board === "daily" && <PluginCards />}

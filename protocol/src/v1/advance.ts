@@ -13,6 +13,20 @@ export const SETTING_DISPATCH_PAUSED = "dispatch.paused";
 export const PATH_CTX_PAUSE = "/api/v1/ctx/pause";
 export const DISPATCH_PAUSED_TEXT = "已暂停, 未投递";
 export const DISPATCH_GATE_SOURCE = { id: "system:dispatch-gate", name: "派活急停" } as const;
+// 两端急停开关与总览提示条 (#2491): Web 与安卓逐字同一份 (安卓 proto/DispatchPause.kt 同文移植); 账号登录进不了 /ctx/*, 两端写主人设置, 与 PATH_CTX_PAUSE 同一个键, 同样推 settings 帧
+export const DISPATCH_PAUSE_GROUP = "派活";
+export const DISPATCH_PAUSE_LABEL = "暂停所有派活";
+export const DISPATCH_PAUSE_HINT = `派活, 群里 @ 转发, 对账换人, 推进器都不投递, 被拦的各留一条 ${DISPATCH_PAUSED_TEXT}; 与 hxaioa ctx pause 同一个开关`;
+export const DISPATCH_PAUSED_TITLE = "派活已暂停";
+export const DISPATCH_PAUSED_NOTE = `Agent 收不到新活: 派活, 群里 @ 转发, 对账换人, 推进器都不投递, 被拦的各留一条 ${DISPATCH_PAUSED_TEXT}`;
+export const DISPATCH_RESUME_LABEL = "恢复派活";
+/** 切点: 总览顶部的暂停提示条, 外接令牌页的开关行。 */
+export const POINT_DISPATCH_PAUSED = "ui.overview.dispatch-paused";
+export const POINT_DISPATCH_PAUSE_ROW = "ui.settings.dispatch-pause";
+/** 账号设置 → 是否暂停着; 只认 true (同服务端 dispatchPaused)。 */
+export const dispatchPausedOf = (s: Readonly<Record<string, unknown>> | null | undefined): boolean => s?.[SETTING_DISPATCH_PAUSED] === true;
+/** 开关写回设置的补丁: 关掉写 null 删键 (同 pauseSet)。 */
+export const dispatchPausePatch = (on: boolean): Record<string, true | null> => ({ [SETTING_DISPATCH_PAUSED]: on ? true : null });
 /** 往 Agent 发东西的出口; thread 留给协作线程 (#2425)。 */
 export const DISPATCH_EXITS = ["dispatch.send", "dispatch.bridge", "mention.forward", "auto.swap", "advance.send", "thread"] as const;
 export type DispatchExit = (typeof DISPATCH_EXITS)[number];

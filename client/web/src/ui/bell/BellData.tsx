@@ -21,6 +21,7 @@ import { useMounts } from "../../core/slots";
 import { ago } from "../chat/agent-status";
 import { KIT_TEXT, KitBlock, KitChevron, KitQuiet, KitRow, KitRowGroup, KitSection, type KitTone } from "../kit";
 import { BotBoard } from "../overview/BotBoard";
+import { DispatchPausedNotice } from "../overview/DispatchPause";
 import { Heat } from "../overview/gh/Heat";
 import { Today } from "../overview/gh/Today";
 import { CARD_SLOT, PluginCards } from "../overview/PluginCards";
@@ -44,6 +45,7 @@ export function BellData({ lane, onDone }: { lane: DataLane; onDone: () => void 
   if (!overview && !alerts.length)
     return (
       <div className="flex flex-col gap-3 [&>*]:shrink-0 [&>.contents>*]:h-auto [&>.contents>*]:shrink-0">
+        <DispatchPausedNotice />
         <BotBoard />
         <KitQuiet icon={<CircleCheck />} tone="success">
           本项目没有未处理的告警
@@ -52,6 +54,8 @@ export function BellData({ lane, onDone }: { lane: DataLane; onDone: () => void 
     );
   return (
     <div className="flex flex-col gap-3 [&>*]:shrink-0 [&>.contents>*]:h-auto [&>.contents>*]:shrink-0">
+      {/* 派活急停着 (#2491): 同总览顶部, 手机外壳的总览在这里 */}
+      <DispatchPausedNotice />
       <BotBoard />
       {alerts.length > 0 && (
         <KitBlock title="未处理告警" icon={<AlertTriangle />} count={alerts.length} danger={lane.badge > 0}>
