@@ -187,6 +187,7 @@ export * from "./v1/dispatch-fail";
 export * from "./v1/turn-gate";
 export * from "./v1/ws-ready";
 export * from "./v1/idle-watch";
+export * from "./v1/hub-detect";
 export * from "./v1/reaction";
 export * from "./v1/poll";
 export * from "./v1/edit";

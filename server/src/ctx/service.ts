@@ -10,6 +10,7 @@ import { handoffRetire } from "./handoff-vps";
 import { mediaOf } from "../files/store";
 import { groupOf } from "../store";
 import { CTX_HOP_MAX, CTX_RATE_PER_MIN, SECOND_MS } from "./constants";
+import { hopNote } from "./hub-hop";
 import { botName, mentionAllowed } from "./mention";
 import { scopeText } from "./access";
 import { chainOf } from "./read";
@@ -33,7 +34,6 @@ import { listenDeliver, listenTag } from "./listen";
 import { ctxStatus, pushMention } from "./mention-status";
 import { OpSending, opFail, opOf, type OpExtra } from "./op-state";
 import type { RotateSwitch } from "../cloud-agent/rotate";
-
 export type { WsHost } from "../bus/hub-bus";
 import type { WsHost } from "../bus/hub-bus";
 import { ReadLog } from "./read-log";
@@ -48,7 +48,7 @@ export function firesCore(rd: CtxReader, ev: Envelope): boolean {
   if (ev.deleted || !ctxHearsMention(g)) return false;
   if (!ctxTriggered(ev, g.id)) return false;
   const core = rd.core;
-  if (hopOf(ev) > CTX_HOP_MAX) return false;
+  if (hopOf(ev) > CTX_HOP_MAX) return hopNote(core, ev, ctxMention(g.id)); // 超限不触发, 记一条交对账判 over_rounds (#2421)
   if (!mentionAllowed(core, g, ev)) return false;
   return rd.sees(groupOf(ev) ?? undefined) && rd.shows(ev);
 }
