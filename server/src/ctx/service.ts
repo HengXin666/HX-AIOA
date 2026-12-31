@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, CTX_BRIDGE_SLOTS, bridgeLastAt, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, type TurnLiveRun, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, gatewayHopOf, quotaErrorLike, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, type TurnSettleCause, topicReleasedScene } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, AGENT_LOCAL_GUARD, agentGuardLine, CTX_BRIDGE_SLOTS, bridgeLastAt, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, type TurnLiveRun, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, gatewayHopOf, quotaErrorLike, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, type TurnSettleCause, topicReleasedScene } from "@hx-aioa/protocol";
 import { deltaLead, initLead, keyOf, noteInited, sentKey, withInit } from "./bridge-init";
 import { markTold, toldFacts } from "./forward-told";
 import { assertAnchored, offAnchorReason } from "./bridge-anchor";
@@ -53,13 +53,13 @@ export function firesCore(rd: CtxReader, ev: Envelope): boolean {
   return mentionAllowed(rd.core, g, ev) && rd.sees(groupOf(ev) ?? undefined) && rd.shows(ev);
 }
 
-/** 触发包: 触发消息 + 引用链 + 前文 30 条 (切点 agent.context.compose: 在议题里是议题卡与议题内的, #830), 显示名整包一致。 */
+/** 触发包: 触发消息 + 引用链 + 前文 30 条 (切点 agent.context.compose: 在议题里是议题卡与议题内的, #830), 显示名整包一致; 本地令牌带护栏一句 (#2492, 不许部署, 保护路径)。 */
 export async function packetOf(rd: CtxReader, ev: Envelope, gap: boolean): Promise<CtxTriggerPacket> {
   const room = groupOf(ev) ?? "";
   const d = (list: Awaited<ReturnType<CtxReader["all"]>>) => ctxDisplay(list, rd.names);
   const trigger = d(await rd.all([ev]))[0]!;
   const c = await packetContext(rd.core, rd.grant, ev, room, CTX_CONTEXT_COUNT);
-  return { trigger, chain: d(await chainOf(rd, ev, room)), context: d(await rd.all(c.context)), cursor: ev.seq, ...(gap ? { gap } : {}), ...(c.topic ? { topic: c.topic } : {}), ...(c.repo ? { repo: c.repo } : {}), ...(c.shared ? { shared: c.shared } : {}), ...(await packetPeers(rd.core, ev, rd.grant.id)) };
+  return { trigger, chain: d(await chainOf(rd, ev, room)), context: d(await rd.all(c.context)), cursor: ev.seq, ...(gap ? { gap } : {}), ...(c.topic ? { topic: c.topic } : {}), ...(c.repo ? { repo: c.repo } : {}), ...(c.shared ? { shared: c.shared } : {}), ...(rd.grant.kind === "local" ? { guard: agentGuardLine(AGENT_LOCAL_GUARD) } : {}), ...(await packetPeers(rd.core, ev, rd.grant.id)) };
 }
 
 // 外接令牌的运行态: 令牌表, 长轮询等待者 (内存), 休眠 WS 按 tag 找; 只有 @ 到 ctx:<id> 的消息才会碰这里

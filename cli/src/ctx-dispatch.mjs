@@ -152,15 +152,19 @@ export function pickLines(r) {
   const rows = pick.map((a, i) => `${i + 1}. [${TIER_TEXT[tierOf(a)]}] ${agentLine(a)}`);
   const ample = pick.filter(quotaAmple).length;
   const size = pick.length ? [`可派 ${pick.length}: 额度充足 ${ample}, 小额度或总量未知 ${pick.length - ample}${ample ? "" : `; ${SMALL_ONLY}`}`] : [];
-  return [...(rows.length ? rows : [`没有空闲且已用不超过 ${PICK_USED_MAX}% 的 Agent`]), ...size, ...(head ? [head] : [])].join("\n");
+  return [...(rows.length ? rows : [`没有空闲且已用不超过 ${PICK_USED_MAX}% 的 Agent`]), ...size, ...localPickLines(r), ...(head ? [head] : [])].join("\n");
 }
+
+// 本地 Agent 进候选 (#2492): 服务端 pickLocal 已按阻塞 / 离线过滤排好; 影子期只列, dispatch auto 不选
+const localPickLines = (r) => (r.pickLocal?.length ? [`本地 Agent 可派 ${r.pickLocal.length} (影子, 不自动派): ${r.pickLocal.map((l) => `${l.name} [${l.line}]`).join(", ")}`] : []);
 
 /** dispatch auto (#1158): 取服务端排序 (切点 ctx.dispatch.pick) 的第一个; 已接入空闲有额度的优先, 名字对不上不是新接的理由。 */
 export async function autoAgent(p) {
   const r = await listAgents(p, { pick: true });
   const a = r.pick?.[0];
-  if (!a) throw new ApiError(0, `没有空闲且已用不超过 ${PICK_USED_MAX}% 的 Agent 可派 (额度未知与总量太小的不自动派)${r.stats ? ` (共 ${r.stats.total} 个, 忙 ${r.stats.busy}, 额度用完 ${r.stats.quotaOut}${r.stats.quotaLow !== undefined ? `, 已用超过 ${PICK_USED_MAX}% ${r.stats.quotaLow}, 额度未知 ${r.stats.quotaUnknown}` : ""}${r.stats.quotaSmall !== undefined ? `, 总量太小或未知 ${r.stats.quotaSmall}` : ""})` : ""}; hxaioa ctx agents --pick 看现场`);
+  if (!a) throw new ApiError(0, `${localPickLines(r).map((s) => `${s}; `).join("")}没有空闲且已用不超过 ${PICK_USED_MAX}% 的 Agent 可派 (额度未知与总量太小的不自动派)${r.stats ? ` (共 ${r.stats.total} 个, 忙 ${r.stats.busy}, 额度用完 ${r.stats.quotaOut}${r.stats.quotaLow !== undefined ? `, 已用超过 ${PICK_USED_MAX}% ${r.stats.quotaLow}, 额度未知 ${r.stats.quotaUnknown}` : ""}${r.stats.quotaSmall !== undefined ? `, 总量太小或未知 ${r.stats.quotaSmall}` : ""})` : ""}; hxaioa ctx agents --pick 看现场`);
   if (!quotaAmple(a)) note(`${SMALL_ONLY}: 选了 ${a.name}${sizeTag(a)}`);
+  for (const s of localPickLines(r)) note(s);
   return a;
 }
 
