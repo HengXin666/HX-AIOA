@@ -1001,7 +1001,10 @@
     "server/src/cloud-agent/bridge-seg.ts": "cloud-agent.bridge.watch",
     "server/src/ctx/turn-seg.ts": "ctx.stream.match",
     "protocol/src/v1/forward-told.ts": "agent.mention.forward",
-    "server/src/ctx/forward-told.ts": "agent.mention.forward"
+    "server/src/ctx/forward-told.ts": "agent.mention.forward",
+    "protocol/src/v1/run-digest.ts": "ui.chat.answer.digest",
+    "protocol/src/v1/run-fold.ts": "ui.chat.turn.run",
+    "protocol/src/v1/run-stream.ts": "ui.chat.message.fold-into-card"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",
