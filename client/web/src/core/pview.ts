@@ -6,7 +6,7 @@ import { cacheGet, cachePut } from "./cache";
 import { link } from "./link";
 import { freshFetches, pullOne } from "./pview-net";
 import { optimisticStart, optimisticUndo, pviewKey, pviewMerge, pviewOpen, type PvCached, type PvStore } from "./pview-cache";
-import { SECOND, WEB_VF, type FormValues } from "./pview-fmt";
+import { SECOND, toastKind, WEB_VF, type FormValues } from "./pview-fmt";
 
 // 数据变化后等一下再重取: 采集一轮会连着写好几个集合
 const DATA_DEBOUNCE_MS = 600;
@@ -159,7 +159,8 @@ export function usePluginView(plugin: string, view: string, opts: ViewOpts = {})
         take(r);
         if (o && !r.view && !r.patch?.length && cur.current) keep(cur.current);
         if (r.copy) await kitCopy(r.copy);
-        if (r.toast) kitToast.success(r.toast);
+        // 1.13 toastx: 语气与一个撤销动作 (撤销照常经 act 执行)
+        if (r.toast) kitToast[toastKind(r)](r.toast, r.undo ? { undo: () => void actRef.current?.(r.undo!) } : undefined);
         if (r.go) goTo(r.go);
         return true;
       } catch (e) {

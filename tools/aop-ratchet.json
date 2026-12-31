@@ -302,6 +302,16 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "client/web/src/ui/kit/hx-next.tsx": "写死: HX-UI 2.32.0 Metric / Timeline / Toolbar 发版前的垫片, 纯展示件; 切点 ui.pview.node 的 core: 实现经 Kit 件调它, W0 升版后删",
+    "client/web/src/ui/kit/metric.tsx": "ui.pview.node",
+    "client/web/src/ui/kit/meter.tsx": "ui.pview.node",
+    "client/web/src/ui/kit/timeline.tsx": "ui.pview.node",
+    "client/web/src/ui/kit/toolbar.tsx": "ui.pview.node",
+    "client/web/src/ui/kit/code.tsx": "ui.pview.node",
+    "client/web/src/ui/kit/plot.tsx": "ui.pview.node",
+    "client/web/src/ui/kit/marks.tsx": "ui.pview.node",
+    "client/web/src/ui/pview/ViewV113.tsx": "ui.pview.node",
+    "client/web/src/ui/pview/v113.harness.tsx": "写死: dev 截图入口 (?pvmock&v113), 不进生产包",
     "protocol/src/v1/aop-points-avatar.ts": "avatar.resolve",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/Avatar.kt": "avatar.resolve",
     "client/web/src/core/avatar-state-model.ts": "avatar.resolve",
