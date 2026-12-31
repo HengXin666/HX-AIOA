@@ -5,29 +5,43 @@ import { Switch } from "@hx/ui/ui/switch";
 import { ToolbarButton } from "@hx/ui/ui/toolbar";
 import { ListFilter, PackageSearch, SearchX } from "lucide-react";
 import { useState, type MouseEvent, type ReactNode } from "react";
+import type { ThemeShown } from "@hx-aioa/protocol";
+import { appearance } from "../../../core/appearance";
 import { kitToast } from "../../kit/feedback";
 import * as plugins from "../../../core/plugins";
 import { errText } from "../parts";
 import { ADMIN_STATES, EMPTY_FILTER, FEATS, STATES, categoryCounts, facetsOf, filterPlugins, type Feat, type MarketFilter, type MarketState } from "./filter";
-import { MARKET_TABS, canToggle, isOn, toggleToast, type ListGroup, type MarketTab } from "./list-model";
+import { MARKET_TABS, canToggle, isOn, tabOf, toggleToast, type ListGroup, type MarketTab } from "./list-model";
 import { PluginMedia, facetBits, fitBadge, stateOf } from "./parts";
+import { ThemeGrid } from "./ThemeCards";
+import { ALL_FILTER_TEXT, THEME_FILTER_TEXT, applyOnEnable, isThemePlugin, undoText } from "./theme-market";
 import { KitChips, KitConfirm, KitQuiet, KitRow, KitRowGroup, KitSegment, KitToolbar } from "../../kit";
 
 // 插件页左列表 (切点 ui.plugins.list, W6; 对照 v4 原型 pages/plugins): 页签 已安装 / 发现, 工具条 (搜索 + 筛选), 按状态分组的行;
 // 行尾开关 (能拨的才有) 拨完给 "已停用 X · 撤销" 提示; 右键与详情页 ⋯ 同一份菜单 (PluginMenu)
-type OnMenu = (p: plugins.PluginItem) => (e: MouseEvent) => void;
-export type Toggle = (p: { id: string; name: string }, on: boolean, risky: readonly string[]) => void;
+export type OnMenu = (p: plugins.PluginItem) => (e: MouseEvent) => void;
+// themes: 主题插件的预览 (市场列表 / 详情带的), 拨开时一键套用 (W3)
+type Target = { id: string; name: string; themes?: readonly ThemeShown[] };
+export type Toggle = (p: Target, on: boolean, risky: readonly string[]) => void;
 
-/** 拨开关: 开高危的先确认, 拨完提示带撤销 (撤销 = 拨回去, 停用时数据保留所以可逆); 列表与详情页头共用 */
+/**
+ * 拨开关: 开高危的先确认, 拨完提示带撤销 (撤销 = 拨回去, 停用时数据保留所以可逆); 列表与详情页头共用。
+ * 这次拨开的是主题插件: 外观选中它的主题 (切点 ui.theme.resolve 的 pick), 提示里的撤销改成换回原来的主题, 插件保持启用 (W3)
+ */
 export function usePluginToggle({ onChanged, onSet }: { onChanged: () => void; onSet?: (id: string, on: boolean) => void }): { toggle: Toggle; node: ReactNode } {
-  const [ask, setAsk] = useState<{ p: { id: string; name: string }; risky: readonly string[] } | null>(null);
-  const set = (p: { id: string; name: string }, on: boolean, undoable = true): Promise<void> =>
+  const [ask, setAsk] = useState<{ p: Target; risky: readonly string[] } | null>(null);
+  const set = (p: Target, on: boolean, undoable = true): Promise<void> =>
     plugins.setEnabled(p.id, on).then(
       () => {
         onSet?.(p.id, on);
         onChanged();
         const t = toggleToast(p.name, on);
-        if (undoable) kitToast.success(t.text, { undo: () => void set(p, t.undoTo, false) });
+        // 撤销停用时的重新启用 (undoable 为 false) 算原本就开着, 不再套用
+        const look = applyOnEnable(p, on, !undoable, appearance.get());
+        if (look) {
+          appearance.set(look.patch);
+          kitToast.success(look.text, { undo: () => (appearance.set(look.undo), void kitToast.success(undoText(p.name))) });
+        } else if (undoable) kitToast.success(t.text, { undo: () => void set(p, t.undoTo, false) });
         else kitToast.success(t.text);
       },
       (e) => void kitToast.error(errText(e), { retry: () => void set(p, on, undoable) }),
@@ -61,6 +75,7 @@ type ListProps = {
   onOpen: (id: string) => void;
   onMenu?: OnMenu;
   onToggle: Toggle;
+  sticky: ReadonlySet<string>;
   footer?: ReactNode;
 };
 
@@ -71,12 +86,23 @@ export function MarketList(p: ListProps) {
   const tabs = (Object.keys(MARKET_TABS) as MarketTab[]).map((t) => ({ value: t, label: <TabLabel text={MARKET_TABS[t]} n={p.counts[t]} /> }));
   const empty = !p.groups.length;
   const filtered = JSON.stringify(f) !== JSON.stringify(EMPTY_FILTER);
+  const themeN = p.all.filter((it) => isThemePlugin(it) && tabOf(it, p.sticky) === p.tab).length;
   return (
     <section data-plugins-list="" className="flex min-w-0 flex-col gap-3">
       <KitSegment label="插件页签" fill options={tabs} value={p.tab} onChange={p.onTab} />
       <KitToolbar label="筛选插件" search={{ placeholder: "搜索名字, 简介, 标签", value: f.q, onChange: (q) => set({ q }), grow: true }} actions={<FilterButton {...p} set={set} />} />
+      {(themeN > 0 || f.theme) && <KitChips label="插件种类" all={ALL_FILTER_TEXT} value={f.theme ? "theme" : null} onChange={(v) => set({ theme: v === "theme" })} options={[{ value: "theme", label: THEME_FILTER_TEXT, count: themeN }]} />}
       {empty && <ListEmpty filtered={filtered} tab={p.tab} admin={p.admin} onClear={() => onFilter(EMPTY_FILTER)} onTab={p.onTab} />}
-      {p.groups.map((g) => (
+      {f.theme && p.groups.map((g) => (
+        <div key={g.key} data-plugins-group={g.key} className="flex flex-col gap-1">
+          <h3 className="flex items-baseline gap-1.5 px-1 text-xs text-muted-foreground">
+            {g.title}
+            <span className="tabular-nums">{g.items.length}</span>
+          </h3>
+          <ThemeGrid items={g.items} owner={p.owner} selected={p.selected} onOpen={p.onOpen} onMenu={p.onMenu} onToggle={p.onToggle} />
+        </div>
+      ))}
+      {!f.theme && p.groups.map((g) => (
         <div key={g.key} data-plugins-group={g.key} className="flex flex-col gap-1">
           <h3 className="flex items-baseline gap-1.5 px-1 text-xs text-muted-foreground">
             {g.title}
@@ -182,7 +208,7 @@ function FilterButton({ filter: f, all, admin, owner, set }: ListProps & { set: 
         <KitChips label="特性" wrap multiple value={f.feats} onChange={(feats) => set({ feats })} options={(Object.keys(FEATS) as Feat[]).map((k) => ({ value: k, label: FEATS[k] }))} />
         <KitChips label="状态" wrap all="全部状态" value={f.state} onChange={(state) => set({ state })} options={states.map((s) => ({ value: s, label: s === "mine" && owner ? "已安装 / 启用" : STATES[s] }))} />
         {n > 0 && (
-          <Button size="sm" variant="ghost" className="justify-self-start" onClick={() => set({ ...EMPTY_FILTER, q: f.q })}>
+          <Button size="sm" variant="ghost" className="justify-self-start" onClick={() => set({ ...EMPTY_FILTER, q: f.q, theme: f.theme })}>
             清除筛选
           </Button>
         )}

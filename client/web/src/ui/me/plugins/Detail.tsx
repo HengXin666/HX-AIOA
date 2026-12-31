@@ -86,7 +86,7 @@ export function Detail({ id, onBack, onChanged, toggle: outer, onMenu, tab: init
   const ver = plugins.outdated(item) ? `已装 v${installed?.version}, 已放行 v${allowed?.version}` : allowed ? `v${allowed.version}` : `v${e.version}, 待放行`;
   const allowAct = () => (d.risky.length ? setRisky(true) : void perform(() => plugins.allow(id, d.digest)));
   const counts = tabCounts(e, settings?.length ?? 0);
-  const onToggle = (on: boolean) => toggle({ id, name: e.name }, on, d.risky);
+  const onToggle = (on: boolean) => toggle({ id, name: e.name, themes: d.themes }, on, d.risky);
 
   return (
     <div data-plugin-detail={id} className="flex min-w-0 flex-col gap-5">

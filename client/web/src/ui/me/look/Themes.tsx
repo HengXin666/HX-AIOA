@@ -1,11 +1,14 @@
 import { Badge } from "@hx/ui/ui/badge";
+import { Button } from "@hx/ui/ui/button";
 import { RadioGroup, RadioGroupCard } from "@hx/ui/ui/radio-group";
 import { useTheme, type ThemeMode } from "@hx/ui/theme";
-import { Palette } from "lucide-react";
+import { Palette, Store } from "lucide-react";
+import { NavLink } from "../../../app/nav-link";
 import { appearance } from "../../../core/appearance";
 import { pickedPreset, presetsOf, themeWithPreset, tweakWithColors, type ThemePreset } from "../../../core/theme-look";
 import { KitBlock, KitNotice, KitRow, KitRowGroup, KitSegment } from "../../kit";
 import { CARD, MiniWindow } from "./MiniWindow";
+import { THEMES_HREF, previewLook } from "../plugins/theme-market";
 import { useLook } from "./use-look";
 
 const MODES: { value: ThemeMode; label: string }[] = [
@@ -19,7 +22,7 @@ const BUILTIN_NOTE = "深浅都有";
 
 function PresetCard({ p, preview }: { p: ThemePreset; preview: "dark" | "light" }) {
   const seeds = p.seeds[preview] ?? p.seeds.dark!;
-  const look = p.material === "glass" || p.material === "relief" ? "wallpaper" : "inset";
+  const look = previewLook(p.material);
   return (
     <RadioGroupCard
       value={p.id}
@@ -52,7 +55,17 @@ export function Themes() {
   const pickedP = presets.find((p) => p.id === picked);
   const pick = (id: string) => appearance.set({ theme: themeWithPreset(id), tweak: tweakWithColors(tweakWithColors(user.tweak, "dark", null), "light", null), accent: null });
   return (
-    <KitBlock title="主题" icon={<Palette />} count={presets.length} hint="内置主题与已启用的主题插件, 各层颜色都由主题推导">
+    <KitBlock title="主题" icon={<Palette />} count={presets.length} hint="内置主题与已启用的主题插件, 各层颜色都由主题推导"
+      action={
+        // 插件市场的主题筛选 (W3): 启用即套用, 提示里可撤销
+        <Button asChild size="sm" variant="ghost" data-themes-market="">
+          <NavLink href={THEMES_HREF}>
+            <Store />
+            去市场找主题
+          </NavLink>
+        </Button>
+      }
+    >
       <KitRowGroup inset={false}>
         <KitRow title="明暗" sub="深色优先, 主题没浅色时用内置" actions={<KitSegment label="明暗" value={themeMode} onChange={(v) => setMode(v as ThemeMode)} options={MODES} />} />
       </KitRowGroup>

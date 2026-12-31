@@ -56,3 +56,4 @@ jobs:
           node --import tsx src/ui/chat/topic-ref.check.tsx
           node --import tsx src/ui/chat/ext-link.check.tsx
           node --import tsx src/ui/me/plugins/list-model.check.ts
+          node --import tsx src/ui/me/plugins/theme-market.check.ts

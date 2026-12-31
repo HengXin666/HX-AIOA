@@ -9,6 +9,7 @@ import { MarketEmpty, MarketList, usePluginToggle } from "./plugins/Market";
 import { usePluginMenu } from "./plugins/PluginMenu";
 import { EMPTY_FILTER, filterPlugins, type MarketFilter } from "./plugins/filter";
 import { groupsOf, pickIn, tabCounts, tabOf, withEnabled, type MarketTab } from "./plugins/list-model";
+import { marketArg } from "./plugins/theme-market";
 import { errText } from "./parts";
 import { KitError, KitLoading, KitNotice, KitRow, KitRowGroup } from "../kit";
 
@@ -24,13 +25,15 @@ const subscribe = (fn: () => void) => {
 const useTwoPane = () => useSyncExternalStore(subscribe, () => matchMedia(TWO_PANE).matches);
 
 export default function Plugins({ arg }: { owner?: boolean; arg?: string }) {
-  const [open, setOpen] = useState<string | null>(arg ?? null);
+  // #/me/plugins/_themes: 外观页 "去市场找主题" 进来, 打开主题筛选并落在 发现 (W3)
+  const entry = marketArg(arg);
+  const [open, setOpen] = useState<string | null>(entry.open);
   const [sources, setSources] = useState(false);
   const [market, setMarket] = useState<Awaited<ReturnType<typeof plugins.list>> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dev, setDev] = useState<boolean | null>(null);
-  const [tab, setTab] = useState<MarketTab | null>(null);
-  const [filter, setFilter] = useState<MarketFilter>(EMPTY_FILTER);
+  const [tab, setTab] = useState<MarketTab | null>(entry.themes ? "discover" : null);
+  const [filter, setFilter] = useState<MarketFilter>(entry.themes ? { ...EMPTY_FILTER, theme: true } : EMPTY_FILTER);
   // 本次会话里拨过开关的: 停用后仍留在 已安装 (已停用 一组), 撤销找得到
   const [sticky, setSticky] = useState<ReadonlySet<string>>(new Set());
   const [rev, bump] = plugins.usePluginRev();
@@ -102,7 +105,7 @@ export default function Plugins({ arg }: { owner?: boolean; arg?: string }) {
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(17rem,22rem)_minmax(0,1fr)]">
           {/* 窄屏: 没点开时只有列表, 点开后只有详情 (详情页头有返回) */}
           <div className={`min-w-0 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto lg:pr-1 ${open ? "hidden lg:block" : ""}`}>
-            <MarketList groups={groups} tab={cur} counts={counts} onTab={switchTab} filter={filter} onFilter={setFilter} all={items} admin={admin} owner={owner} selected={wide || open ? selected : null} onOpen={pick} onMenu={menu.open} onToggle={toggle} footer={footer} />
+            <MarketList groups={groups} tab={cur} counts={counts} onTab={switchTab} filter={filter} onFilter={setFilter} all={items} admin={admin} owner={owner} selected={wide || open ? selected : null} onOpen={pick} onMenu={menu.open} onToggle={toggle} sticky={sticky} footer={footer} />
           </div>
           <div className={`min-w-0 lg:border-l lg:border-border lg:pl-6 ${open ? "" : "hidden lg:block"}`}>{selected && <Detail key={selected} id={selected} rev={rev} onBack={() => setOpen(null)} onChanged={bump} toggle={toggle} onMenu={menu.open} />}</div>
         </div>
