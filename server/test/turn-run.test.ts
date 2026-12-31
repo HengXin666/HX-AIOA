@@ -43,7 +43,7 @@ function scenarios(): { name: string; card: MsgCard }[] {
   const going = run(BASE);
   const asking = run([...BASE, steps(st("d6", "Bash", "done", "rg -n toolCalls src/main/hark", { detail: ["harkClient.ts:741 toolCalls?: Array<{ dispatchId, name, status, detail, steps }>"] })), { op: "ask", ask: { id: "ask-1", title: "连接 GitHub (只读)", who: "恒心", why: "要读 botark 私有仓库的源码" } }]);
   const insert = run([{ op: "ask", ask: null }, { op: "insert", seq: 3310, by: "林", uid: "u_lin", text: "顺便把 Mmai 也对一下", at: T0 + 150_000 }, PLAN(2, true), steps(st("d7", "web_fetch", "running", "Mmai 网关文档"))], asking);
-  const done = run([steps(st("d7", "web_fetch", "done", "Mmai 网关文档")), PLAN(3, true), steps(st("d8", "python3", "done", "python3 gap_table.py", { detail: ["写出 回合卡字段对照.xlsx (14 行)"] })), PLAN(4, true), { op: "append", parts: [md("缺口表做好了: BotArk 的 REST 消息只给工具个数, 没有 dispatchId 与 detail; asks 只在 SSE 快照里。详见附件。"), { type: "media", media: [{ kind: "file", name: "回合卡字段对照.xlsx", id: "x1", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", size: 18_432 }] }] }, { op: "settle", state: "done" }], insert);
+  const done = run([steps(st("d7", "web_fetch", "done", "Mmai 网关文档")), PLAN(3, true), steps(st("d8", "python3", "done", "python3 gap_table.py", { detail: ["写出 回合卡字段对照.xlsx (14 行)"] })), PLAN(4, true), { op: "append", parts: [md("缺口表做好了: BotArk 的 REST 消息只给工具个数, 没有 dispatchId 与 detail; asks 只在 SSE 快照里。详见附件。"), { type: "media", media: [{ kind: "file", name: "回合卡字段对照.xlsx", id: "x1", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", size: 18_432 }] }] }, { op: "settle", state: "done", cause: "idle2m" }], insert);
   const error = run([{ op: "settle", state: "error", note: "网关断开, 后面的内容没取到" }], going);
   const split = run([steps(st("d9", "edit_file", "running", "docs/design/turn.md"))], run([{ op: "append", parts: [md("接上一条, 继续写设计稿。")] }], turnCarry({ ...going, srcs: ["m1", "m2"] })));
   const dispatch = run([{ op: "append", parts: [md("拆成两个子任务并行做。")] }, steps(st("c1", "dispatch_agent", "done", "收集 #6976 的回合卡截图", { kind: "agent", detail: ["截了 3 张: 工作中, 已完成, 出错"] }), st("c1a", "screenshot", "done", "issue #6976", { parent: "c1" }), st("c2", "dispatch_agent", "running", "核 Mmai 的回调字段", { kind: "agent" }))]);
@@ -74,6 +74,8 @@ test("显示模型: 排队 / 工作中露最近 4 行 / 等批准只给一句加
   assert.equal(v.insert!.hidden, 1);
   assert.equal(v.insert!.plan!.items[2]!.added, true);
   assert.equal(v.done!.collapsed, true);
+  assert.equal(v.done!.status, "已停下 · 安静 2 分钟", "落定带原因 (#2422), 与卡头 turnStateText 同一句");
+  assert.equal(v.legacy!.status, "已停下", "没有原因的老卡只写已停下");
   assert.equal(v.done!.summary, "已处理 8 步 · 4/4 项 · 用时 4 分 45 秒 · 含 林 的补充");
   assert.equal(v.error!.phase, "error");
   assert.equal(v.error!.hidden, 0);

@@ -204,6 +204,21 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
     ),
   ],
   KitDigest: () => [{ t: "digest", title: "自上次查看以来", items: [ui.cell("个检查点", "4"), ui.cell("次失败", "1", "danger")], note: "来自 2 个 Agent", action: ui.action("demo", "全部标为已看", { args: { what: "已看" } }) }],
+  // 1.13 (P3, Web W4 / 安卓 A2): 样例同 protocol/fixtures/plugin-view/v113.json
+  KitMetric: () => [{ t: "metric", label: "CPU", value: "42", unit: "%", delta: ui.badge("↑ 5%", "warning"), spark: SPARK, hint: "近 1 小时均值" }],
+  KitMeter: () => [{ t: "meter", label: "磁盘", value: 71, tone: "warning", segments: [{ value: 50, label: "系统" }, { value: 21, tone: "warning", label: "日志" }] }],
+  KitBadge: () => [{ t: "status", text: "全部正常", tone: "success", live: true, hint: "30 秒前检查" }, { t: "badges", items: [ui.badge("生产"), ui.badge("告警 1", "danger")] }],
+  KitSegmentView: () => [{ t: "segmented", id: "sort", label: "排序", value: "name", items: [{ value: "name", label: "名称" }, { value: "load", label: "负载", count: "3" }], action: ui.action("demo", "排序", { args: { what: "分段" } }) }],
+  KitKbd: () => [{ t: "kbd", label: "搜索", keys: ["⌘", "K"] }],
+  KitCode: () => [{ t: "code", title: "最近错误", lang: "bash", code: "$ systemctl status nginx\nactive (running)", copy: true }],
+  KitCopyView: () => [{ t: "copy", label: "接入令牌", value: "hx_abcdefghijklmnop", mask: true }],
+  KitTimeline: (now) => [{ t: "timeline", items: [{ id: "e1", time: { at: now - MIN_MS, fmt: "ago" }, title: "部署完成", text: "v1.2.0", tone: "success", icon: "check", who: "CI" }, { id: "e2", time: { at: now - 60 * MIN_MS, fmt: "ago" }, title: "重启 nginx", who: "恒心" }] }],
+  KitStepList: () => [{ t: "steps", items: [{ id: "s1", title: "构建", status: "done" }, { id: "s2", title: "灰度", status: "current", note: "10%" }, { id: "s3", title: "全量", status: "todo" }, { id: "s4", title: "回滚预案", status: "error", note: "缺脚本" }] }],
+  KitAvatars: () => [{ t: "avatars", label: "值班的人", max: 2, items: [{ name: "恒心" }, { name: "小明" }, { name: "小红" }] }],
+  KitChart: () => [{ t: "chart", kind: "line", labels: ["一", "二", "三"], series: [{ name: "成功", values: [120, 180, 160] }, { name: "失败", values: [2, 5, 1], series: 3 }], unit: "次" }],
+  KitMarkdown: () => [{ t: "md", text: "## 说明\n\n主机每 30 秒上报一次。\n\n- 告警走推送\n- 详情点行" }],
+  KitToolbar: () => [{ t: "toolbar", search: { id: "q", placeholder: "搜主机", action: ui.action("demo", "搜索", { args: { what: "搜索" } }) }, actions: [ui.action("demo", "刷新", { icon: "refresh-cw", args: { what: "刷新" } })] }],
+  KitColumns: () => [{ t: "columns", cols: 2, nodes: [ui.text("左列"), ui.text("右列")] }],
 };
 
 // 已定契约还没实现的件 (planned, #535) 与只做了一端的 (todo, #2351) 等两端做出来再进画廊
