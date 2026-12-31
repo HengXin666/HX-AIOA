@@ -33,6 +33,7 @@ import { noteRenew } from "./renew-audit";
 import { bad, guardedReader, roomDenied } from "./read";
 import type { CtxReq } from "./route";
 import { askAnswered, askOpened } from "./thread";
+import { attachBridge } from "../converge/write";
 
 // 调度网关 Agent (#861): 外接令牌经颁发人的网关给云 Agent 发活, 相当于给颁发人加一个队友; 权限由颁发人勾 dispatch 控制
 const PERM = "dispatch";
@@ -349,8 +350,7 @@ const BRIDGE_PERMS = ["read", "send"];
 // 带工作区接入是要它干活 (#1484): 调度令牌自己有 dispatch 才一并给, 颁发时 hxoa 切面据此当场记直授
 const bridgePerms = (grant: CtxGrant, workspace?: boolean) => (workspace && grant.perms.includes(PERM) ? [...BRIDGE_PERMS, PERM] : BRIDGE_PERMS);
 const BRIDGE_TRIGGERS = ["mention"];
-const ERR_ROOM = "room 必填";
-const ERR_TOPIC = "topic 要是正整数";
+const ERR_ROOM = "room 必填", ERR_TOPIC = "topic 要是正整数";
 
 export function parseBridge(raw: unknown): CtxDispatchBridgeReq {
   const b = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
@@ -445,7 +445,7 @@ export function keepBase(core: Core, url: URL): void {
 export const bridgeCore =
   (core: Core, url: URL) =>
   async ({ grant, req }: P<"ctx.dispatch.bridge">["in"]): Promise<CtxDispatchBridged> => {
-    keepBase(core, url);
+    keepBase(core, url), (req = attachBridge(core, ctxSourceId(grant.id), req)); // 回合挂议题 (#2426 turn.attach)
     const svc = serviceOf(core, grant);
     await mineOf(svc, req.gateway);
     // #2040: 本地锁定检查与找人共用一次整份读, 移组改名第一次提交也拿它当基线 (带 rev, 落后照旧重读)

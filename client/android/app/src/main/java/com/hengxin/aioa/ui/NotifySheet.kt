@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.hengxin.aioa.data.MessageDb
-import com.hengxin.aioa.proto.DomainView
 import com.hengxin.aioa.proto.NOTIFY_INHERIT_LABEL
 import com.hengxin.aioa.proto.NotifyMode
 import com.hengxin.aioa.proto.canNotifyChat
@@ -42,10 +41,4 @@ fun canNotifyGroup(model: ChatModel, group: String): Boolean {
 fun GroupNotifySheet(model: ChatModel, group: String, close: () -> Unit) {
     val rules = model.notify.rules
     NotifySheet("\"${model.groups.directory.title(group)}\" 的提醒", model.groups.directory.metas[group]?.notify, rules.inherited(group), { model.notify.setChat(group, it) }, close)
-}
-
-/** 域的提醒: 作用于域下所有群, 群自己设的盖住它; 调用方先看 canNotifyDomain。 */
-@Composable
-fun DomainNotifySheet(model: ChatModel, domain: DomainView, close: () -> Unit) {
-    NotifySheet("域 \"${domain.name}\" 的提醒", domain.notify, model.notify.rules.global, { model.notify.setDomain(domain.id, it) }, close)
 }
