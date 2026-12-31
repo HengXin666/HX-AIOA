@@ -50,7 +50,6 @@
 | 对象 | Web | 安卓 |
 | --- | --- | --- |
 | 会话 (群 / 单聊) | `chat-list/rows.tsx` `useChatMenu` (消息列表与侧栏 "最近" 共用) | `proto/RowActions.kt` `GroupFacts.menu()` |
-| 域 | `chat-list/rows.tsx` `DomainRow` | `DomainFacts.menu()` |
 | 消息 | `ui/MessageItem.tsx` 按 `chat/msg-perms.ts` | kit `ChatThread` 按 `GroupHandler.actions` |
 | 群成员 | 群信息页成员段 | `chat/RoomMembers.kt` |
 | 工作区 / 项目成员 | `ui/project/*` | `settings/WorkspaceSettings.kt`, `bus/ProjectSettings.kt` |

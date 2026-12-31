@@ -261,7 +261,7 @@
 | 待办空间 `todo/TodoBoardSlot.kt` (插件界面, #1309) | | S11 插件界面 | L2 |
 | 云 Agent 空间 `cloudagent/CloudAgentBoard.kt` 等 | | 会话进总线 (S04, G11); 账号 / 额度 / 工作区 → S13 Agent 详情 | L4 / L5 |
 | 消息列表 `ChatGroupList.kt` `ChatListRows.kt` | | S01 主体 | L2 |
-| 域 `ChatDomain.kt` | | S01 里的一行, 点开推入子列表 | L2 |
+| 域 (原 `ChatDomain.kt`) | | 已下线 (#2426 域并入项目, 列表不画域行) | - |
 | 收藏 `FavoritesPage.kt` | | 指令面板空态 "收藏" 行 + 命令 "收藏" | L2 |
 | 会话 `ChatScreen.kt` `ChatThread.kt` `ChatComposer.kt` `ChatRoomBar.kt` | | S03 / S04 / S06, 输入坞 S08 | L4 |
 | 多选 `ChatSelect.kt`, 长按 `ChatMessageMenu.kt` `LongMenu.kt` | | S07 "手动选" 范围; 动作面板 | L4 + L7 |

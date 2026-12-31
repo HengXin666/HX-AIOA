@@ -15,22 +15,14 @@ import { carrierOf } from "../core/space-mounts";
 import { ListDialogs, type ListDialog } from "./chat-list/dialogs";
 import { layoutList, scopeOf, type Entry } from "./chat-list/layout";
 import { ProjectSwitch } from "./chat-list/ProjectSwitch";
-import { ConvRow, DomainRow, type RowCtx } from "./chat-list/rows";
+import { ConvRow, type RowCtx } from "./chat-list/rows";
 import { FrozenHint } from "./FrozenHint";
 import { KitChips, KitLoading } from "./kit";
 
 const Favorites = lazy(() => import("./chat/Favorites"));
 
 const STATE_TEXT = { idle: "", connecting: "连接中", online: "", offline: "重连中" } as const;
-const OPEN_KEY = "aioa.chatList.open";
 const UNREAD = "\u0000unread";
-const loadOpen = (): string[] => {
-  try {
-    return JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]") as string[];
-  } catch {
-    return [];
-  }
-};
 
 /**
  * 消息列表 (#347, 对照安卓 D3 #309 与隔离 #343): 页头是项目切换, 只列当前项目的群; 置顶超过 3 个折叠, 没有域的群平铺在前, 域是一行点开就地展开。
@@ -47,7 +39,6 @@ export function ChatList({ active }: { active: string | null }) {
   const [tag, setTag] = useState<string | null>(null);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [pinsOpen, setPinsOpen] = useState(false);
-  const [open, setOpen] = useState<string[]>(loadOpen);
   const [fav, setFav] = useState(false);
   const [dialog, setDialog] = useState<ListDialog | null>(null);
 
@@ -73,11 +64,6 @@ export function ChatList({ active }: { active: string | null }) {
   const readAll = () => unreadRows.forEach((c) => chats.markRead(c.channel));
   const ctx: RowCtx = { owner, joined: scope.joined, manage: scope.manage, nv, onDialog: setDialog, renaming: dialog?.kind === "rename" ? dialog.channel : null };
 
-  const toggleOpen = (id: string) => {
-    const next = open.includes(id) ? open.filter((x) => x !== id) : [...open, id];
-    setOpen(next);
-    localStorage.setItem(OPEN_KEY, JSON.stringify(next));
-  };
   const pick = (v: string | null) => {
     setUnreadOnly(v === UNREAD);
     setTag(v === UNREAD ? null : v);
@@ -157,7 +143,7 @@ export function ChatList({ active }: { active: string | null }) {
             <li className="p-6 text-center text-sm text-muted-foreground">{q || curTag || unreadOnly ? "这个项目里没有符合的会话。右键会话可以打标签。" : TXT_EMPTY_CHATS}</li>
           ))}
         {entries.map((e) => (
-          <EntryView key={keyOf(e)} e={e} expanded={e.kind === "domain" && open.includes(e.domain.id)} toggle={toggleOpen} pinsToggle={() => setPinsOpen(!pinsOpen)} row={row} ctx={ctx} />
+          <EntryView key={keyOf(e)} e={e} pinsToggle={() => setPinsOpen(!pinsOpen)} row={row} />
         ))}
       </ul>
       <ListDialogs d={dialog} active={active} close={() => setDialog(null)} />
@@ -165,16 +151,10 @@ export function ChatList({ active }: { active: string | null }) {
   );
 }
 
-const keyOf = (e: Entry) => (e.kind === "conv" ? `g:${e.c.channel}` : e.kind === "domain" ? `d:${e.domain.id}` : "fold");
+const keyOf = (e: Entry) => (e.kind === "conv" ? `g:${e.c.channel}` : "fold");
 
-function EntryView({ e, expanded, toggle, pinsToggle, row, ctx }: { e: Entry; expanded: boolean; toggle: (id: string) => void; pinsToggle: () => void; row: (c: ChatMeta, pinned: boolean) => ReactNode; ctx: RowCtx }) {
+function EntryView({ e, pinsToggle, row }: { e: Entry; pinsToggle: () => void; row: (c: ChatMeta, pinned: boolean) => ReactNode }) {
   if (e.kind === "conv") return row(e.c, e.pinned);
-  if (e.kind === "domain")
-    return (
-      <DomainRow domain={e.domain} rows={e.rows} expanded={expanded} toggle={() => toggle(e.domain.id)} ctx={ctx}>
-        {e.rows.map((c) => row(c, false))}
-      </DomainRow>
-    );
   return (
     <li>
       <Button variant="ghost" size="sm" onClick={pinsToggle} className="h-7 w-full justify-start gap-2 px-3 text-xs font-normal text-muted-foreground">
