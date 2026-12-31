@@ -3,6 +3,7 @@ import { PATH_AGENTS, quotaText, sizeTag } from "./ctx-dispatch.mjs";
 import { quotaAmple } from "./proto.mjs";
 import { call, quotaOpts } from "./http.mjs";
 import { ago, settledBusy } from "./ctx-bridges.mjs";
+export { LOCAL_SUB, LOCAL_USAGE } from "./ctx-local.mjs"; // 本地 Agent 进人员池 (#2419): 上报与 ctl 子命令经这里挂进 hxaioa ctx
 
 // 来源 protocol/src/v1/ctx-bridges.ts CTX_BRIDGE_STATE_LABEL 与 agent-pool.ts POOL_WORKING
 const LABEL = { pending: "待报到", working: "进行中", idle: "空闲", timeout: "超时未回复", error: "异常" };
@@ -11,8 +12,8 @@ const WORKING = ["working"];
 const working = (a) => WORKING.includes(a.bridge?.state) && !a.bridge?.wsBlock;
 const STUCK = ["timeout", "error"];
 const FRESH_MAX = 5;
-// 来源 protocol/src/v1/dispatch-fail.ts (#1294, #2234): 派活没接成四类, 拒接类冷却 30 分钟并已自动规范初始化重接
-const FAIL_LABEL = { policy_refused: "策略拒接", no_workspace: "工作区没开", no_quota: "没额度", timeout: "超时没回应" };
+// 来源 protocol/src/v1/dispatch-fail.ts (#1294, #2234): 派活没接成各类, 拒接类冷却 30 分钟并已自动规范初始化重接
+const FAIL_LABEL = { policy_refused: "策略拒接", no_workspace: "工作区没开", no_quota: "没额度", no_auth: "没登录", timeout: "超时没回应" };
 const REFUSED_MARK = "拒接 · 正在重接, 30 分钟内不另派";
 const SAID_CLIP = 40;
 const out = (s) => process.stdout.write(`${s}\n`);

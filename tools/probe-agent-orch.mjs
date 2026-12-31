@@ -8,9 +8,10 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { notReady, queuePush } from "./probe-agent-queue.mjs";
-import { ST, HANDOFF } from "./probe-agent-const.mjs";
+import { ST, HANDOFF, M, JSONRPC } from "./probe-agent-const.mjs";
 import { ORCH_ENV_TOKEN, ORCH_ENV_URL, ORCH_OP, ORCH_PATH, ORCH_TOKEN_HEADER } from "./probe-agent-orch-mcp.mjs";
 import { say } from "./probe-agent-prompts.mjs";
+import { ckptHx } from "./probe-agent-ckpt.mjs";
 
 const MCP_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), "probe-agent-orch-mcp.mjs");
 export const ORCH_SERVER = "hx-orch";
@@ -106,6 +107,8 @@ export async function createOrch(ctx, { enabled = process.env.AIOA_AGENT_ORCH !=
         return Promise.resolve(tools(sid));
       case ORCH_OP.call:
         return call(sid, String(body.name ?? ""), body.args && typeof body.args === "object" ? body.args : {});
+      case ORCH_OP.ctl:
+        return ctl(sid, body.ctl);
       default:
         return Promise.reject(new Error(`未知操作: ${body?.op}`));
     }
@@ -175,6 +178,30 @@ export async function createOrch(ctx, { enabled = process.env.AIOA_AGENT_ORCH !=
       default:
         throw new Error(`没有这个工具: ${name}`);
     }
+  }
+
+  // 取消 / 续跑 (#2419, 切点 agent.local.ctl 的探针一侧): cancel 停这个会话当前一轮 (同网页停止); resume 只认本会话或它派出的子会话, 先回到检查点 (ckpt/revert) 再 session/resume
+  async function ctl(sid, c) {
+    if (c?.op === "cancel") {
+      const s = ctx.sess(sid);
+      const running = !!s.turn;
+      // 同网页停止: 未决审批答 cancelled, 起停止超时, 再给 Agent 发 ACP session/cancel 通知
+      if (running) (s.cancelPerms(), s.startCancel(), s.live() && s.proc.write({ jsonrpc: JSONRPC, method: M.cancel, params: { sessionId: s.info.acpSid } }));
+      return { op: "cancel", sid, running };
+    }
+    if (c?.op !== "resume") throw new Error(`未知指令: ${c?.op}`);
+    const target = String(c.session ?? "");
+    if (target !== sid && kids.get(target)?.parent !== sid) throw new Error("只能续跑本会话或它派出的子会话");
+    const s = ctx.sess(target);
+    const reverted = c.checkpoint !== undefined ? await ckptHx(ctx, "ckpt/revert", { sid: target, seq: c.checkpoint }) : undefined;
+    await ctx.resume(s);
+    return { op: "resume", sid: target, ...(reverted ? { reverted: reverted.seq, files: reverted.files.length } : {}) };
+  }
+
+  /** 会话里 Agent 进程的环境 (#2419): 同 MCP 那份编排端点与会话令牌, 它跑的 hxaioa ctx listen 据此认出自己在 ACP 会话里。 */
+  function procEnv(s) {
+    const [srv] = servers(s);
+    return srv ? Object.fromEntries(srv.env.map((e) => [e.name, e.value])) : {};
   }
 
   function own(sid, id) {
@@ -338,6 +365,7 @@ export async function createOrch(ctx, { enabled = process.env.AIOA_AGENT_ORCH !=
   return {
     enabled,
     servers,
+    procEnv,
     turnEnd,
     exited,
     hx,

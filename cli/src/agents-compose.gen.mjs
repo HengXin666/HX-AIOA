@@ -776,7 +776,7 @@ var QUANT_PREV_FROM = QUANT_CLEAN_FROM + 6 * 864e5;
 var QUANT_NO_BASE = `上一期没有同口径记录 (每日汇总 ${new Date(QUANT_CLEAN_FROM).toISOString().slice(0, 10)} 起记), ${new Date(QUANT_PREV_FROM).toISOString().slice(0, 10)} 起有对照`;
 
 // protocol/src/v1/dispatch-fail.ts
-var DISPATCH_FAIL_LABEL = { policy_refused: "策略拒接", no_workspace: "工作区没开", no_quota: "没额度", timeout: "超时没回应" };
+var DISPATCH_FAIL_LABEL = { policy_refused: "策略拒接", no_workspace: "工作区没开", no_quota: "没额度", no_auth: "没登录", timeout: "超时没回应" };
 var DISPATCH_REFUSE_TTL_MS = 30 * 6e4;
 var refusedLive = (r, now) => now - r.at < DISPATCH_REFUSE_TTL_MS;
 var DISPATCH_REFUSED_MARK = `拒接 · 正在重接, ${DISPATCH_REFUSE_TTL_MS / 6e4} 分钟内不另派`;

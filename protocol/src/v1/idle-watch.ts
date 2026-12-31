@@ -1,11 +1,14 @@
 // 无人干活与假状态对账 (#1783): 半小时 cron 扫进行中议题, 桥接与看板, 卡点只静音 @ 调度方 (切点 ctx.idle.scan / ctx.idle.alert)
 // wait (#27783): 议题卡 "现在" 明写在等主人评审 / 决策 / 本人外部动作, 单列, 不算卡点, 不 @ 人, 不列可点名
-export const IDLE_KINDS = ["idle", "pending", "board", "close", "wait"] as const;
+import { HUB_KINDS, type HubEscalation, type HubShadowHit } from "./hub-detect";
+// Hub 检测 (#2421) 的五种卡点并进同一张表: 乒乓, 等待环, 超轮, 超 reply_by, 租约过期
+export const IDLE_KINDS = ["idle", "pending", "board", "close", "wait", ...HUB_KINDS] as const;
 export type CtxIdleKind = (typeof IDLE_KINDS)[number];
 // key: 去重键 (同一卡点同一原因); to: 要 @ 的调度方 (ctx:<令牌 id>), 空的不送
-export type CtxIdleItem = { key: string; kind: CtxIdleKind; room: string; topic?: number; to: string[]; text: string };
+// hub (#2421): Hub 检测的卡点带升级级别, 双方立场与推荐选项
+export type CtxIdleItem = { key: string; kind: CtxIdleKind; room: string; topic?: number; to: string[]; text: string; hub?: Omit<HubEscalation, "to" | "text"> };
 // noTo: 判出来但没有调度方可 @ 的卡点 (不送, 只进送达簿, #1918); stale: 这一轮没 @ 的失效身份 (#28936)
-export type CtxIdleScan = { items: CtxIdleItem[]; idleAll: boolean; noTo?: CtxIdleItem[]; stale?: CtxIdleStale[] };
+export type CtxIdleScan = { items: CtxIdleItem[]; idleAll: boolean; noTo?: CtxIdleItem[]; stale?: CtxIdleStale[]; shadow?: HubShadowHit[] };
 // 失效身份 (#28936): 要 @ 的调度方 gone 令牌过期或已收回, superseded 同一网关 Agent 已换新令牌 (改 @ 新的), deaf 收不到调度提醒的 @ (没报到, 只读, 不收主人的 @), dormant 一天没用过令牌
 export const IDLE_STALE_WHY = ["gone", "superseded", "deaf", "dormant"] as const;
 export type CtxIdleStaleWhy = (typeof IDLE_STALE_WHY)[number];
@@ -17,8 +20,8 @@ export const IDLE_DORMANT_MS = 24 * 3_600_000;
 export type CtxIdleSent = { room: string; seq: number; to: string[]; keys: string[] };
 export type CtxIdleSkip = { key: string; room: string; topic?: number; why: "dedupe" | "no_dispatcher" | "failed"; err?: string };
 // by: cron 或手动触发的令牌名; force: 手动触发跳过去重
-// stale (#28936): 这一轮因失效没 @ 的身份 (名字), 换成了谁
-export type CtxIdleRound = { at: number; by: string; force: boolean; items: number; sent: CtxIdleSent[]; skipped: CtxIdleSkip[]; stale?: CtxIdleStale[] };
+// stale (#28936): 这一轮因失效没 @ 的身份 (名字), 换成了谁; shadow (#2421): 影子期 Hub 检测的命中, 只记不送
+export type CtxIdleRound = { at: number; by: string; force: boolean; items: number; sent: CtxIdleSent[]; skipped: CtxIdleSkip[]; stale?: CtxIdleStale[]; shadow?: HubShadowHit[] };
 /** 送达簿留最近这么多轮 (半小时一轮, 约一天)。 */
 export const IDLE_LOG_MAX = 48;
 export const PATH_CTX_IDLE = "/api/v1/ctx/idle";

@@ -67,7 +67,7 @@ test("派活没接成: 近 3 天四类与调度统计同口径 (超时含落定�
   const r = DISPATCH_FAIL_ROUTES[0]!;
   const res = await r.handler({ core: t.core, who: { owner: true }, req: new Request(`${BASE}${r.path}`), url: new URL(`${BASE}${r.path}`), params: [] } as never);
   const out = JSON.parse(await res.text()) as DispatchFails;
-  assert.deepEqual(out.counts, { policy_refused: 0, no_workspace: 1, no_quota: 0, timeout: 1 });
+  assert.deepEqual(out.counts, { policy_refused: 0, no_workspace: 1, no_quota: 0, no_auth: 0, timeout: 1 });
   assert.equal(out.win!.total, 3);
   assert.equal(out.win!.other, 1);
   assert.equal(out.win!.sent, 4);

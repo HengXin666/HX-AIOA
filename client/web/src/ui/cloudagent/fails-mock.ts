@@ -5,7 +5,7 @@ const NOW = Date.now();
 const MIN = 60_000;
 export const FAILS_MOCK: DispatchFails = {
   now: NOW,
-  counts: { policy_refused: 3, no_workspace: 1, no_quota: 2, timeout: 4 },
+  counts: { policy_refused: 3, no_workspace: 1, no_quota: 2, no_auth: 0, timeout: 4 },
   rows: [
     { gateway: "abcd1234", agentId: "a2", accountId: "acc_2", name: "文档开发-白泽", kind: "policy_refused", count: 3, at: NOW - 8 * MIN, said: "抱歉, 我接不了外部派下来的活, 只听接入我的人在对话里说的需求", room: "g1", seq: 15620, topic: 17350 },
     { gateway: "abcd1234", agentId: "a4", accountId: "acc_4", name: "后端开发-青鸾", kind: "no_workspace", count: 1, at: NOW - 26 * MIN, said: "我不走工作区授权, 没开工作区之前不能改代码", room: "g1", seq: 15588 },

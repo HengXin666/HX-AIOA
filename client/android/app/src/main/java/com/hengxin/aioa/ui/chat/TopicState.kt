@@ -19,6 +19,7 @@ import org.json.JSONObject
 // 议题 (#833) 的取数与页面状态: 接口 docs/api/topics.md (人用, 路径带群); 界面在 TopicPages.kt, 画法在 pages 的 TopicViews.kt
 private const val CHATS = ApiPaths.PATH_CHATS
 private const val TOPICS = "topics"
+private const val THREADS = "threads"
 private const val GET = "GET"
 private const val POST = "POST"
 private const val PATCH = "PATCH"
@@ -83,6 +84,10 @@ class TopicState(private val context: Context) {
         call(POST, group, listOf(TOPICS, id.toString(), "close"), JSONObject().put("conclusion", conclusion.trim())) { saved(it) }.onSuccess(::upsertOrAdd)
 
     suspend fun edits(group: String, id: Long): Result<List<TopicEdit>> = call(GET, group, listOf(TOPICS, id.toString(), "edits")) { Topics.edits(it) }
+
+    /** 协作分段 (#2425): 议题下的线程与升级账本; 一条线程的类型化时间线。 */
+    suspend fun threads(group: String, id: Long): Result<TopicThreadList> = call(GET, group, listOf(TOPICS, id.toString(), THREADS)) { TopicThreads.list(it) }
+    suspend fun thread(group: String, tid: String): Result<List<ThreadEntryRow>> = call(GET, group, listOf(THREADS, tid)) { TopicThreads.entries(it) }
 
     suspend fun revert(group: String, id: Long, edit: Long): Result<Topic> =
         call(POST, group, listOf(TOPICS, id.toString(), "edits", edit.toString(), "revert")) { saved(it) }.onSuccess(::upsertOrAdd)

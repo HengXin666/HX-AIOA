@@ -15,7 +15,7 @@ import { link } from "../../core/link";
 import { presence } from "../../core/presence";
 import { liveTurns } from "../../core/live-turns";
 import { projects } from "../../core/projects";
-import { MOCK_BOTS, MOCK_PROJECTS } from "../../core/projects-mock";
+import { LOCAL_TYPING, MOCK_BOTS, MOCK_PROJECTS } from "../../core/projects-mock";
 import { Conversation } from "../Conversation";
 import { InspectorPane } from "../Inspector";
 import InfoPage from "../chat/info/InfoPage";
@@ -459,7 +459,7 @@ export default function ChatHarness() {
           setTimeout(() => link.frames.emit({ t: "reaction", channel: CH, seq: m.seq, reactions: [{ emoji: "👍", users: [{ id: "u2", name: "林" }] }] }), 2000);
         }
         // 云 Agent 在听, 小明的助手被 @ 后处理中 (服务端 /ctx/working 走 typing, 120 秒后自己消失)
-        link.frames.emit({ t: "presence", channel: CH, listening: [{ id: "agent:k1", name: "构建机器人" }, ...(MENTION ? [{ id: "ctx:ctx_grok", name: "Grok" }, { id: "ctx:ctx_codex", name: "Codex" }] : [])], typing: [{ id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, until: Date.now() + 120_000, ...(GLOBAL ? { work: { state: "working" as const, live: "正在执行 pnpm typecheck" } } : {}) }, ...(GLOBAL && TOPICS ? [{ id: TOPIC_AGENT.id, name: TOPIC_AGENT.name, until: Date.now() + 120_000, work: { state: "working" as const, live: "正在读议题卡" } }] : []), ...(Q.has("turn") ? [{ id: "ctx:ctx_hark", name: "Hark", until: Date.now() + 120_000, work: { state: "working" as const, live: "正在执行 generate_image" } }] : [])] });
+        link.frames.emit({ t: "presence", channel: CH, listening: [{ id: "agent:k1", name: "构建机器人" }, ...(MENTION ? [{ id: "ctx:ctx_grok", name: "Grok" }, { id: "ctx:ctx_codex", name: "Codex" }] : [])], typing: [{ id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, until: Date.now() + 120_000, ...(GLOBAL ? { work: { state: "working" as const, live: "正在执行 pnpm typecheck" } } : {}) }, ...(GLOBAL && TOPICS ? [{ id: TOPIC_AGENT.id, name: TOPIC_AGENT.name, until: Date.now() + 120_000, work: { state: "working" as const, live: "正在读议题卡" } }] : []), ...(Q.has("turn") ? [{ id: "ctx:ctx_hark", name: "Hark", until: Date.now() + 120_000, work: { state: "working" as const, live: "正在执行 generate_image" } }] : []), ...(Q.has("local") ? LOCAL_TYPING() : [])] });
         mockTasks();
         setReady(true);
         if (INCOMING) setTimeout(incoming, 800);
