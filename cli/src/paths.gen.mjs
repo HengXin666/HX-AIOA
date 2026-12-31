@@ -303,6 +303,7 @@ export const PATH_INVITES = "/api/v1/invites";
 export const PATH_JOIN = "/api/v1/join";
 export const PATH_KEYS = "/api/v1/keys";
 export const PATH_LEGACY_USE = "/api/v1/chat-agent/legacy-use";
+export const PATH_LOCAL_AGENTS = "/api/v1/local-agents";
 export const PATH_MAIL = "/api/v1/mail";
 export const PATH_MAIL_BODY = "/api/v1/mail/{id}/body";
 export const PATH_MAIL_DESTS = "/api/v1/mail/dests";

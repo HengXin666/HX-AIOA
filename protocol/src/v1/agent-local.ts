@@ -1,3 +1,4 @@
+import { API_V1 } from "./constants";
 import { PATH_CTX, type CtxWork } from "./ctx";
 import { isFamilyProduct } from "./agent-kinds";
 import type { DispatchFailKind } from "./dispatch-fail";
@@ -42,6 +43,12 @@ export const PATH_CTX_CTL = `${PATH_CTX}/ctl`;
 
 // 人员池里的本地 Agent 一行 (ctx agents --json 的 locals): online 是此刻有 ctx listen 长连; can / why 是选人判据 (localPickBlock)
 export type CtxLocalAgent = { id: string; name: string; kind: "local"; product?: string; online: boolean; seen?: number; working?: AgentWorking; blocked?: AgentBlocked; caps?: AgentCaps; quota?: AgentQuota; guard: AgentGuard; inbox: number; line: string; can: boolean; why?: string };
+// 账号登录的两端读人员池的本地行 (#2496): 两端进不了 /ctx/*, 这里回登录人名下的同一份 locals; 次行照画 line (localLine), 两端不另拼
+export const PATH_LOCAL_AGENTS = `${API_V1}/local-agents`;
+export type LocalAgents = { locals: CtxLocalAgent[]; now: number };
+export const LOCAL_POOL_TITLE = "本地 Agent";
+export const LOCAL_PICK_CAN = "可派";
+export const LOCAL_PICK_NO = "不派";
 // 影子换人 (#2419 第 5 点): 阈值取 L0 报告前只记不换; why 是本该换的原因, age 是从信号起算的毫秒 (L0 统计分布用)
 export const LOCAL_SWAP_WHY = ["blocked_auth", "blocked_quota", "no_ack"] as const;
 export type LocalSwapWhy = (typeof LOCAL_SWAP_WHY)[number];

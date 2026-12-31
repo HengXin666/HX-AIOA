@@ -1,6 +1,9 @@
-import { AGENT_LOCAL_GUARD, localLine, localPickBlock, type CtxGrant, type CtxLocalAgent, type LocalSwapShadow } from "@hx-aioa/protocol";
+import { AGENT_LOCAL_GUARD, PATH_LOCAL_AGENTS, localLine, localPickBlock, type CtxGrant, type CtxLocalAgent, type LocalAgents, type LocalSwapShadow } from "@hx-aioa/protocol";
+import { GET } from "../constants";
+import { type Core, ROOM, type Route, route } from "../core";
+import { json } from "../http";
+import { uidOf } from "../projects/access";
 import { aop } from "../aop/run";
-import type { Core } from "../core";
 import { localOnline, localState } from "./local-status";
 
 // 本地 Agent 进人员池 (#2419): 颁发人名下的本地令牌和网关 Agent 并排, 每行带状态句与可派判据; 影子换人只记 "本该换"
@@ -57,3 +60,6 @@ export const shadowsOf = (core: Core, uid: string): LocalSwapShadow[] => {
   const mine = new Set((core.ctx?.store.grants(uid) ?? []).map((g) => g.id));
   return (SHADOWS.get(core.ctx) ?? []).filter((s) => mine.has(s.gid));
 };
+
+/** GET /api/v1/local-agents (#2496): 账号登录的两端读人员池的本地行, 只回登录人颁发的本地令牌, 与 ctx agents 的 locals 同一份。 */
+export const LOCAL_POOL_ROUTES: Route[] = [route(GET, PATH_LOCAL_AGENTS, ROOM, async (c) => json({ locals: await localPool(c.core, uidOf(c)), now: Date.now() } satisfies LocalAgents))];

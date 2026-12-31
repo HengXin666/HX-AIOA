@@ -160,6 +160,7 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 - `POST /ctx/status` (要 `read`): 本地令牌上报 `CtxStatusReq {working?, blocked?, caps?, quota?, ack?}` (协议 `protocol/src/v1/agent-local.ts`), `working` / `blocked` 给 `null` 是清掉, `ack` 是收到的 ctl 帧 id。经切点 `agent.local.status`; 能力补上颁发默认护栏 `AGENT_LOCAL_GUARD` (不许部署, 不许改 `tests/` `.github/`, 上报里带了也以默认为准); 能力与阻塞变了才写令牌行 (`CtxGrant.local`), 在干活与额度只在内存, 并进在线状态的工作行。回 `CtxStatusResult {ok, state, inbox}`。命令行 `hxaioa ctx status`。
 - `POST /ctx/ctl` (要 `dispatch`): `CtxCtlReq {to, ctl}`, `ctl` 是 `{op: "cancel", thread?}` 或 `{op: "resume", session, checkpoint?}`, 只能发给同一颁发人的本地令牌。经切点 `agent.local.ctl`; 帧 `{t: "ctl", id, ctl, at, by}` 进目标令牌信箱 (最多 `AGENT_INBOX_MAX` 条) 并推给在线的 `ctx listen` WS, 离线的在 listen 连上时按 `at` 补投, ack 前一直留在信箱。回 `CtxCtlResult {id, to, delivered, inbox}`。命令行 `hxaioa ctx ctl <令牌> cancel|resume ...`; `ctx listen` 收帧在 ACP 会话里转 `session/cancel` 或 `ckpt/revert` + `session/resume`, 不是 ACP 会话就写进触发包交给 Agent。只走 WS, 长轮询不带 ctl 帧。
 - 人员池: `GET /ctx/agents` 多 `locals` (`CtxLocalAgent[]`, 切点 `agent.local.pool`, 按 blocked 与 caps 给 `can` / `why`) 与 `localShadow` (切点 `agent.local.swap`, `blocked{auth|quota}` 与久不 ack 只记本该换, 影子期不换); 派活没接成多一类 `no_auth` (没登录)。
+- 两端人员池 (#2496): 账号登录的 Web 与安卓进不了 `/ctx/*`, 改读 `GET /api/v1/local-agents` (主人或子号会话) → `LocalAgents {locals, now}`, 只回登录人颁发的本地令牌, 与 `ctx agents` 的 `locals` 同一份 (同经切点 `agent.local.pool`); 云 Agent 页 "最近的回复" 上方一组 "本地 Agent", 次行照画 `line` (协议 `localLine`), 标签写产品与 可派 / 不派; 打开与回前台各读一次, 不设定时器, 没有本地令牌不画。
 
 ### `POST /api/v1/ctx/send` (需 `send` 权限)
 
