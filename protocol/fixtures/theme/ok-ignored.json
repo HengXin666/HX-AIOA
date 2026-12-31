@@ -1,0 +1,49 @@
+{
+  "hxTheme": 1,
+  "id": "lenient",
+  "name": "  宽\u0007松  ",
+  "material": "glass",
+  "tokens": {
+    "radius": 99,
+    "density": 0.5,
+    "windowMaterial": "mica",
+    "shadowCard": "0 1px 2px #000"
+  },
+  "dark": {
+    "seeds": {
+      "canvas": "#0B0B0B",
+      "sidebar": "#101010CC",
+      "sheet": "#141414",
+      "card": "#1C1C1CCC",
+      "border": "#FFFFFF1A",
+      "text": "#E8E8E8",
+      "textMuted": "#A0A0A0",
+      "accent": "#FFC799",
+      "accentText": "#141414",
+      "link": "#99FFE4",
+      "success": "#99FFB0",
+      "warning": "#FFC799",
+      "danger": "#3366FF",
+      "codeBg": "#101010",
+      "homeGlow": "#00000000"
+    },
+    "wallpaper": {
+      "region": "window",
+      "src": "assets/vesper-wall.webp",
+      "fit": "cover",
+      "opacity": 3,
+      "blur": 4,
+      "overlay": "#0B0B0B",
+      "overlayOpacity": 0.4
+    },
+    "overrides": {
+      "hover": "#FFFFFF0F",
+      "sparkle": "#FFFFFF"
+    },
+    "syntax": {
+      "comment": "#666666",
+      "decorator": "#FF00FF"
+    }
+  },
+  "version": "1.0.0"
+}

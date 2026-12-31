@@ -10,6 +10,7 @@ import { isUiIcon } from "./ui-kit";
 import { PERM_LOCATION } from "./sense";
 import { THEME_LOCKED, THEME_TOKENS, isThemePalette } from "./theme";
 import { ACTIONS_POINT, actionError, type ActionCall, type ActionInput } from "./plugin-actions";
+import { MAX_THEMES, PLUGIN_KIND_THEME, THEME_FILE_RE, THEMES_POINT } from "./plugin-theme";
 
 // 清单 v2 (定稿见 docs/design/plugin-arch.md): 只在 v1 字段上加, 不写 api 的旧清单按 "1" 理解
 export const PLUGIN_API_LEGACY = "1";
@@ -47,7 +48,10 @@ export const EXT_POINTS = {
   collections: { card: "multiple", run: "data", scoped: true },
   "push.route": { card: "pipeline", run: "server", fields: ["action", "channels", "reason"] },
   "message.beforeSend": { card: "pipeline", run: "server", fields: ["data", "priority", "subject", "groupKey", "dedupeKey", "actions", "ttl"] },
+  // 旧主题扩展点 (#499): 保留一个版本, 新主题写 themes; 清单校验提示改写 (manifest-check.ts)
   "core.theme.base": { card: "single", run: "client" },
+  // 主题插件 (hxTheme 1, plugin-theme.ts): 每项指向插件目录 themes/<主题 id>.json, 多个插件各给一批, 用户在外观里挑, 不互斥, 不要 core.replace
+  themes: { card: "multiple", run: "client" },
   "core.chat.renderer": { card: "single", run: "client" },
   "core.push.transport": { card: "single", run: "server" },
   // 插件界面入口 (#209): 服务端插件代码拼出界面, 两端通用渲染; 工作台组件 plugin_view 指向这里的 id
@@ -92,6 +96,8 @@ export type Contribution = {
   index?: string[];
   // widgets: 工作台组件 schema 文件 (插件目录里的相对路径)
   schema?: string;
+  // themes: 主题文件 (themes/<主题 id>.json), id 写 <插件 id>.<主题 id>
+  file?: string;
   // core.theme.base: 亮色 / 暗色下覆盖的颜色令牌 (契约 1.1, THEME_TOKENS 里的名字 -> #RRGGBB 或 #RRGGBBAA), 没写的沿用默认主题
   light?: Record<string, string>;
   dark?: Record<string, string>;
@@ -198,6 +204,8 @@ export type PluginExtras = {
   tenancy?: PluginTenancy;
   // 可共享的资源类型 (#204, 见 plugin-share.ts)
   shares?: ShareDecl[];
+  // 纯主题插件: 只贡献 themes, 不带服务端代码与 Agent (plugin-theme.ts)
+  kind?: typeof PLUGIN_KIND_THEME;
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -247,6 +255,7 @@ function contribution(id: string, point: ExtPoint, c: unknown): string | null {
   const allowed = pipeFields(point);
   if (cardOf(point) === "pipeline" && !(c.writes as string[] | undefined)?.length) return `${where}: pipeline 贡献要写 writes (可写: ${allowed.join(", ")})`;
   if (c.writes !== undefined && !(c.writes as string[]).every((f) => allowed.includes(f))) return `${where}: writes 只能是 ${allowed.join(", ") || "(此扩展点不可写)"}`;
+  if (point === THEMES_POINT) return themeEntryError(id, where, c);
   if (point === THEME_POINT && !(isThemePalette(c.light) && isThemePalette(c.dark))) return `${where}: light / dark 只能写 ${THEME_TOKENS.join(", ")} (${THEME_LOCKED.join(", ")} 锁定), 值是 #RRGGBB 或 #RRGGBBAA`;
   if (cardOf(point) === "layered" && c.type !== undefined && !(FIELD_TYPES as readonly unknown[]).includes(c.type)) return `${where}: type 不合法`;
   if (point === "settings" && (typeof c.title !== "string" || !c.title.trim())) return `${where}: 设置项要写 title`;
@@ -289,7 +298,7 @@ export function checkExtras(raw: Record<string, unknown>): string | null {
   const api = raw.api ?? PLUGIN_API_LEGACY;
   if (!(PLUGIN_APIS as readonly unknown[]).includes(api)) return `api 只能是 ${PLUGIN_APIS.join(" / ")}`;
   if (api === PLUGIN_API_LEGACY) {
-    for (const k of ["engines", "requires", "optional", "provides", "conflicts", "contributes", "emits", "listens", "permissions", "budget", "server", "clients", "builtWith", TENANCY_FIELD, SHARES_FIELD]) if (raw[k] !== undefined) return `用 ${k} 需要 "api": "${PLUGIN_API}"`;
+    for (const k of ["engines", "requires", "optional", "provides", "conflicts", "contributes", "emits", "listens", "permissions", "budget", "server", "clients", "builtWith", "kind", TENANCY_FIELD, SHARES_FIELD]) if (raw[k] !== undefined) return `用 ${k} 需要 "api": "${PLUGIN_API}"`;
     return null;
   }
   if (!isObj(raw.engines) || !isRange(raw.engines.aioa)) return "api 2 需要 engines.aioa 版本范围";
@@ -326,7 +335,29 @@ export function checkExtras(raw: Record<string, unknown>): string | null {
   if (raw.server !== undefined && typeof raw.server !== "boolean") return "server 只能是 true / false";
   const net = ((raw.permissions as string[] | undefined) ?? []).find(isServerPerm);
   if (net && raw.server !== true) return `${net} 只给带服务端代码的插件 ("server": true)`;
-  return tenancyError(raw) ?? sharesError(raw) ?? shareRunError(raw) ?? viewRefError(raw) ?? mountRefError(raw) ?? budget(raw.budget);
+  return kindError(raw) ?? tenancyError(raw) ?? sharesError(raw) ?? shareRunError(raw) ?? viewRefError(raw) ?? mountRefError(raw) ?? budget(raw.budget);
+}
+
+/** themes 的一项: id 是 <插件 id>.<主题 id>, file 是 themes/<主题 id>.json; 文件内容由 parseThemeFile 查 (市场 CI 与服务端拉源)。 */
+function themeEntryError(id: string, where: string, c: Record<string, unknown>): string | null {
+  const m = typeof c.file === "string" ? THEME_FILE_RE.exec(c.file) : null;
+  if (!m) return `${where}: file 要写插件目录里的 themes/<主题 id>.json`;
+  if (c.id !== `${id}.${m[1]}`) return `${where}: id 要写 "${id}.${m[1]}" (与文件名对应)`;
+  return null;
+}
+
+/** 每个插件至多 MAX_THEMES 个主题; kind: "theme" 的纯主题插件至少一个, 不带服务端代码, Agent 与别的扩展点。 */
+function kindError(raw: Record<string, unknown>): string | null {
+  const contrib = (raw.contributes ?? {}) as Record<string, unknown[]>;
+  const n = contrib[THEMES_POINT]?.length ?? 0;
+  if (n > MAX_THEMES) return `contributes.${THEMES_POINT} 至多 ${MAX_THEMES} 个`;
+  if (raw.kind === undefined) return null;
+  if (raw.kind !== PLUGIN_KIND_THEME) return `kind 只能是 "${PLUGIN_KIND_THEME}"`;
+  if (n < 1) return `纯主题插件要有 1 到 ${MAX_THEMES} 个 contributes.${THEMES_POINT}`;
+  const other = Object.keys(contrib).find((p) => p !== THEMES_POINT);
+  if (other) return `纯主题插件只能贡献 ${THEMES_POINT}, 不能有 ${other}`;
+  if (raw.server === true || raw.agent !== undefined) return "纯主题插件不能带服务端代码或 Agent";
+  return null;
 }
 
 // 只挂宿主原生页的 mounts 不跑插件代码, 只有清单的插件也能声明
