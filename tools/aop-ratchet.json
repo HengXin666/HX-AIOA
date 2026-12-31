@@ -302,7 +302,6 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
-    "client/web/src/ui/kit/hx-next.tsx": "写死: HX-UI 2.32.0 Metric / Timeline / Toolbar 发版前的垫片, 纯展示件; 切点 ui.pview.node 的 core: 实现经 Kit 件调它, W0 升版后删",
     "client/web/src/ui/kit/metric.tsx": "ui.pview.node",
     "client/web/src/ui/kit/meter.tsx": "ui.pview.node",
     "client/web/src/ui/kit/timeline.tsx": "ui.pview.node",
@@ -706,6 +705,8 @@
     "protocol/src/v1/plugin-theme.ts": "写死: 主题插件契约 hxTheme 1 的类型, 校验 parseThemeFile, 资源与市场预览, 纯函数无行为; 解析结果是切点 ui.theme.resolve 的入参 catalog (P2 登记)",
     "protocol/src/v1/plugin-theme-color.ts": "写死: 主题颜色算法 (OKLCH 换算, 叠色, seedsFrom3, 对比度), 纯函数无行为; 由切点 ui.theme.resolve 的 core: 实现调用 (P2 登记)",
     "protocol/src/v1/plugin-theme-index.ts": "写死: 主题分发的索引内嵌与下发形状 (indexThemes, shownThemes, servedTheme, 资源上限档), 纯函数无行为; 下发结果是切点 ui.theme.resolve 的入参 catalog (P2 登记)",
+    "protocol/src/v1/aop-points-ui.ts": "ui.theme.resolve",
+    "protocol/src/v1/theme-resolve.ts": "ui.theme.resolve",
     "server/src/plugins/themes.ts": "写死: 主题插件分发 (市场预览, 放行快照, /plugin-contrib/themes 补主题, 资源代理按快照核对), 只是把契约数据送到端上; 用户挑哪套主题与怎么合成在切点 ui.theme.resolve / ui.theme.apply (P2 登记, W1 / A1 落地)",
     "client/web/src/core/pview-net.ts": "写死: 按服务端插件给的 fetch 用浏览器直连并原样交回的纯函数, 请求内容与取舍都由插件的 hengxin666.bgm.read 切点定",
     "client/web/src/core/feed-swipe.ts": "ui.feed.swipe",
@@ -1011,6 +1012,7 @@
     "server/src/codereview/view-repo.ts": "hengxin666.codereview.view",
     "client/web/src/core/pview-cache.ts": "ui.pview.cache",
     "server/src/cloud-agent/bridge-seg.ts": "cloud-agent.bridge.watch",
+    "server/src/cloud-agent/turn-run-map.ts": "agent.turn.steps",
     "server/src/ctx/turn-seg.ts": "ctx.stream.match",
     "protocol/src/v1/forward-told.ts": "agent.mention.forward",
     "server/src/ctx/forward-told.ts": "agent.mention.forward",
@@ -1021,7 +1023,12 @@
     "protocol/src/v1/cloud-agent-tool.ts": "agent.turn.steps",
     "protocol/src/v1/run-digest.ts": "ui.chat.answer.digest",
     "protocol/src/v1/run-fold.ts": "ui.chat.turn.run",
-    "protocol/src/v1/run-stream.ts": "ui.chat.message.fold-into-card"
+    "protocol/src/v1/run-stream.ts": "ui.chat.message.fold-into-card",
+    "client/web/src/ui/chat/run-block.ts": "ui.chat.turn.run",
+    "client/web/src/ui/chat/RunBlock.tsx": "ui.chat.turn.run",
+    "client/web/src/ui/chat/turn-parts.tsx": "ui.message.card",
+    "client/web/src/ui/chat/DiscussBlock.tsx": "ui.chat.message.fold-into-card",
+    "client/web/src/ui/chat-view/run-mock.ts": "写死: dev 截图假数据 (?chatmock&run=<场景>), 只读协议样例, 不进生产包"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",

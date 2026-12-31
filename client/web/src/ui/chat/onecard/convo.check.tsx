@@ -28,7 +28,11 @@ const html = renderToStaticMarkup(<BubbleView e={e} avatar={<span data-avatar=""
 const lines = md.join("\n").split("\n").filter((l) => l.trim()).length;
 ok(lines > 20, `样例够长 (${lines} 行)`);
 // 胶囊 (@ 提及, PR / issue 链接) 自己的名字可以省略, 不算正文; 其余元素 (气泡, 段落, 列表) 不许截
-const body = html.replace(/<a [^>]*>.*?<\/a>/g, "").replace(/<[^>]*data-conv-mention[^>]*>/g, "");
+// 回合卡画成回合块 (切点 ui.chat.turn.run): 过程行 (步骤, 清单, 收起行) 是状态不是聊天内容, 附件宫格是图; 只核答案那段
+const answerAt = html.indexOf('data-slot="run-answer"');
+ok(html.includes('data-slot="run-block"') && answerAt > 0 && !html.includes('data-slot="run-digest"'), "回合卡在气泡里画成回合块, 答案全文不收成摘要");
+const answerEnd = html.indexOf('data-slot="run-media"', answerAt);
+const body = html.slice(answerAt, answerEnd > 0 ? answerEnd : undefined).replace(/<a [^>]*>.*?<\/a>/g, "").replace(/<[^>]*data-conv-mention[^>]*>/g, "");
 ok(!CLAMP.test(body), "气泡里没有行数截断 / 省略号 / 展开收起");
 // 每一行正文都在画出来的气泡里: 取每行最长的一段中文 (Markdown 记号, 链接与 #号胶囊之外的字) 去找
 const words = md.join("\n").split("\n").flatMap((l) => {

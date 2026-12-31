@@ -1,0 +1,459 @@
+{
+  "$comment": "切点 ui.theme.resolve 的 core: 实现 resolveTheme 两端同输入同结果: 协议 server/test/theme-resolve.test.ts 与安卓读同一份; themes 是原样主题文件 (键是运行时 id), want 里对象只核写出的键, seedsFrom=default 表示 seed 等于 core: 默认 (THEME_SEED_DEFAULT)",
+  "themes": {
+    "a.base--base": {
+      "hxTheme": 1,
+      "id": "base",
+      "name": "底主题",
+      "material": "flat",
+      "tokens": {
+        "radiusCard": 12
+      },
+      "dark": {
+        "seeds": {
+          "canvas": "#242933",
+          "sidebar": "#272C36",
+          "sheet": "#2E3440",
+          "card": "#3B4252",
+          "border": "#ECEFF41F",
+          "text": "#ECEFF4",
+          "textMuted": "#AEB6C4",
+          "accent": "#88C0D0",
+          "accentText": "#2E3440",
+          "link": "#81A1C1",
+          "success": "#A3BE8C",
+          "warning": "#EBCB8B",
+          "danger": "#BF616A",
+          "codeBg": "#2B303B"
+        },
+        "overrides": {
+          "selected": "#3B4252"
+        }
+      }
+    },
+    "a.child--child": {
+      "hxTheme": 1,
+      "id": "child",
+      "name": "子主题",
+      "extends": "a.base--base",
+      "material": "glass",
+      "tokens": {
+        "blurSidebar": 20
+      },
+      "dark": {
+        "seeds": {
+          "canvas": "#242933",
+          "sidebar": "#272C36",
+          "sheet": "#2E3440",
+          "card": "#3B4252",
+          "border": "#ECEFF41F",
+          "text": "#ECEFF4",
+          "textMuted": "#AEB6C4",
+          "accent": "#B48EAD",
+          "accentText": "#2E3440",
+          "link": "#81A1C1",
+          "success": "#A3BE8C",
+          "warning": "#EBCB8B",
+          "danger": "#BF616A",
+          "codeBg": "#2B303B"
+        },
+        "syntax": {
+          "keyword": "#81A1C1"
+        },
+        "wallpaper": {
+          "region": "window",
+          "src": "assets/w.webp",
+          "overlay": "#000000",
+          "overlayOpacity": 0.4
+        }
+      }
+    },
+    "a.loop1--x": {
+      "hxTheme": 1,
+      "id": "x",
+      "name": "环 1",
+      "extends": "a.loop2--y",
+      "dark": {
+        "seeds": {
+          "canvas": "#242933",
+          "sidebar": "#272C36",
+          "sheet": "#2E3440",
+          "card": "#3B4252",
+          "border": "#ECEFF41F",
+          "text": "#ECEFF4",
+          "textMuted": "#AEB6C4",
+          "accent": "#88C0D0",
+          "accentText": "#2E3440",
+          "link": "#81A1C1",
+          "success": "#A3BE8C",
+          "warning": "#EBCB8B",
+          "danger": "#BF616A",
+          "codeBg": "#2B303B"
+        }
+      }
+    },
+    "a.loop2--y": {
+      "hxTheme": 1,
+      "id": "y",
+      "name": "环 2",
+      "extends": "a.loop1--x",
+      "dark": {
+        "seeds": {
+          "canvas": "#242933",
+          "sidebar": "#272C36",
+          "sheet": "#2E3440",
+          "card": "#3B4252",
+          "border": "#ECEFF41F",
+          "text": "#ECEFF4",
+          "textMuted": "#AEB6C4",
+          "accent": "#B48EAD",
+          "accentText": "#2E3440",
+          "link": "#81A1C1",
+          "success": "#A3BE8C",
+          "warning": "#EBCB8B",
+          "danger": "#BF616A",
+          "codeBg": "#2B303B"
+        }
+      }
+    },
+    "a.glass--glass": {
+      "hxTheme": 1,
+      "id": "glass",
+      "name": "半透明",
+      "material": "glass",
+      "tokens": {
+        "blurSurface": 12,
+        "noise": 0.05
+      },
+      "dark": {
+        "seeds": {
+          "canvas": "#24293380",
+          "sidebar": "#272C36",
+          "sheet": "#2E3440",
+          "card": "#3B4252",
+          "border": "#ECEFF41F",
+          "text": "#ECEFF4",
+          "textMuted": "#AEB6C4",
+          "accent": "#88C0D0",
+          "accentText": "#2E3440",
+          "link": "#81A1C1",
+          "success": "#A3BE8C",
+          "warning": "#EBCB8B",
+          "danger": "#BF616A",
+          "codeBg": "#2B303B"
+        },
+        "wallpaper": {
+          "region": "window",
+          "src": "assets/w.webp"
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "没选主题: core: 默认盖在 HX-UI 默认上",
+      "input": {
+        "mode": "dark"
+      },
+      "want": {
+        "chain": [
+          "hx-ui:seed",
+          "core:default"
+        ],
+        "ignored": [],
+        "material": "flat",
+        "contrast": 0.5,
+        "size": 14,
+        "tokens": {},
+        "wallpaper": null,
+        "contrastFails": 0,
+        "seedsFrom": "default"
+      }
+    },
+    {
+      "name": "浅色没选主题",
+      "input": {
+        "mode": "light"
+      },
+      "want": {
+        "chain": [
+          "hx-ui:seed",
+          "core:default"
+        ],
+        "ignored": [],
+        "contrastFails": 0,
+        "seedsFrom": "default"
+      }
+    },
+    {
+      "name": "选中主题: seed, 覆盖, 材质令牌都来自它",
+      "input": {
+        "mode": "dark",
+        "pick": {
+          "dark": "a.base--base"
+        }
+      },
+      "want": {
+        "chain": [
+          "hx-ui:seed",
+          "core:default",
+          "theme:a.base--base"
+        ],
+        "ignored": [],
+        "seeds": {
+          "sheet": "#2E3440",
+          "accent": "#88C0D0",
+          "codeBg": "#2B303B"
+        },
+        "overrides": {
+          "selected": "#3B4252"
+        },
+        "tokens": {
+          "radiusCard": 12
+        },
+        "material": "flat"
+      }
+    },
+    {
+      "name": "extends: 父主题在内层, 子主题盖在外面, 没写的沿用父主题",
+      "input": {
+        "mode": "dark",
+        "pick": {
+          "dark": "a.child--child"
+        }
+      },
+      "want": {
+        "chain": [
+          "hx-ui:seed",
+          "core:default",
+          "theme:a.base--base",
+          "theme:a.child--child"
+        ],
+        "ignored": [],
+        "seeds": {
+          "accent": "#B48EAD"
+        },
+        "overrides": {
+          "selected": "#3B4252"
+        },
+        "syntax": {
+          "keyword": "#81A1C1"
+        },
+        "tokens": {
+          "radiusCard": 12,
+          "blurSidebar": 20
+        },
+        "material": "glass",
+        "wallpaper": {
+          "region": "window",
+          "src": "assets/w.webp",
+          "fit": "cover",
+          "position": "center",
+          "opacity": 1,
+          "blur": 0,
+          "overlay": "#000000",
+          "overlayOpacity": 0.4
+        }
+      }
+    },
+    {
+      "name": "只有深色的主题在浅色下这一层用默认",
+      "input": {
+        "mode": "light",
+        "pick": {
+          "light": "a.base--base"
+        }
+      },
+      "want": {
+        "chain": [
+          "hx-ui:seed",
+          "core:default"
+        ],
+        "ignored": [
+          "主题 a.base--base 没有浅色, 这一层用默认"
+        ],
+        "seedsFrom": "default"
+      }
+    },
+    {
+      "name": "选的主题没启用就回到默认",
+      "input": {
+        "mode": "dark",
+        "pick": {
+          "dark": "b.gone--gone"
+        }
+      },
+      "want": {
+        "chain": [
+          "hx-ui:seed",
+          "core:default"
+        ],
+        "ignored": [
+          "主题 b.gone--gone 没启用, 回到默认"
+        ],
+        "seedsFrom": "default"
+      }
+    },
+    {
+      "name": "extends 成环时停下, 已走过的照用",
+      "input": {
+        "mode": "dark",
+        "pick": {
+          "dark": "a.loop1--x"
+        }
+      },
+      "want": {
+        "chain": [
+          "hx-ui:seed",
+          "core:default",
+          "theme:a.loop2--y",
+          "theme:a.loop1--x"
+        ],
+        "ignored": [
+          "主题 a.loop1--x 的 extends 成环, 停在这里"
+        ],
+        "seeds": {
+          "accent": "#88C0D0"
+        }
+      }
+    },
+    {
+      "name": "用户层: 三色, 对比度, 字号, 圆角钳制, 认不出的键",
+      "input": {
+        "mode": "dark",
+        "pick": {
+          "dark": "a.base--base"
+        },
+        "tweak": {
+          "colors": {
+            "dark": {
+              "bg": "#1E1E2E",
+              "fg": "#CDD6F4",
+              "accent": "#F5C2E7"
+            }
+          },
+          "contrast": 0.8,
+          "size": 15,
+          "tokens": {
+            "radius": 99
+          },
+          "foo": 1
+        }
+      },
+      "want": {
+        "chain": [
+          "hx-ui:seed",
+          "core:default",
+          "theme:a.base--base",
+          "user"
+        ],
+        "ignored": [
+          "tweak.foo"
+        ],
+        "seeds": {
+          "sheet": "#1E1E2E",
+          "text": "#CDD6F4",
+          "accent": "#F5C2E7"
+        },
+        "contrast": 0.8,
+        "size": 15,
+        "tokens": {
+          "radiusCard": 12,
+          "radius": 24
+        },
+        "overrides": {
+          "selected": "#3B4252"
+        },
+        "contrastFails": 0
+      }
+    },
+    {
+      "name": "用户层三色对比度不够就不采用",
+      "input": {
+        "mode": "dark",
+        "tweak": {
+          "colors": {
+            "dark": {
+              "bg": "#202020",
+              "fg": "#303030",
+              "accent": "#404040"
+            }
+          }
+        }
+      },
+      "want": {
+        "chain": [
+          "hx-ui:seed",
+          "core:default",
+          "user"
+        ],
+        "ignored": [
+          "tweak.colors.dark (对比度不够, 没采用)"
+        ],
+        "seedsFrom": "default"
+      }
+    },
+    {
+      "name": "用户层关掉壁纸, 字号不在档位里不收",
+      "input": {
+        "mode": "dark",
+        "pick": {
+          "dark": "a.child--child"
+        },
+        "tweak": {
+          "wallpaper": false,
+          "size": 16,
+          "material": "paper"
+        }
+      },
+      "want": {
+        "wallpaper": null,
+        "size": 14,
+        "material": "paper",
+        "ignored": [
+          "tweak.size"
+        ]
+      }
+    },
+    {
+      "name": "无障碍保护永远最外层: 面不透明, blur 与噪点 0, 不画壁纸, 动效 0",
+      "input": {
+        "mode": "dark",
+        "pick": {
+          "dark": "a.glass--glass"
+        },
+        "tweak": {
+          "tokens": {
+            "blurSidebar": 30
+          }
+        },
+        "a11y": {
+          "reduceTransparency": true,
+          "reduceMotion": true
+        }
+      },
+      "want": {
+        "chain": [
+          "hx-ui:seed",
+          "core:default",
+          "theme:a.glass--glass",
+          "user",
+          "a11y"
+        ],
+        "ignored": [],
+        "seeds": {
+          "canvas": "#12151A"
+        },
+        "tokens": {
+          "blurSurface": 0,
+          "noise": 0,
+          "blurSidebar": 0,
+          "blurOverlay": 0,
+          "motionScale": 0
+        },
+        "wallpaper": null,
+        "material": "glass"
+      }
+    }
+  ]
+}

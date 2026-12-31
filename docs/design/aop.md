@@ -341,6 +341,7 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 | `agent.replace.apply` | (原授权, 操作人, `{action, target?, product?, wait?}`) → `CtxReplaced` (当前步与状态) | 否 | `ctx/replace.ts` 的 core: 七步 (预检, 影子颁发, 送达接入语与续接摘要, 等报到, 原子切换, 宽限 10 分钟可撤回, 收尾吊销) 与每步失败回滚; 插件可收紧预检, 改结果或整个替换 | #2153 |
 | `agent.turn.load` | (颁发人令牌, 群, 来源 id, `bridge:<seq>`) → 这一回合还在的卡 `TurnSlot[]` (每张带消息, 在 ev 里 (插件路径: 首段插过) 的 seq > 0, 还只在插件后端的 seq 为 0, `lost` 休眠前开的) | 否 | `core:turn-load-ev`: 按去重键从 ev 读 (`ctx/send.ts` `turnSlots`); 云 Agent 插件: DO 内存 (醒来先从插件后端拉回) 里有这一回合就给它, 没有交给 core (`cloud-agent/turn-live.ts`) | #22166 |
 | `agent.turn.store` | (颁发人令牌, 群, 去重键, 来源, 这一步改了的卡 `TurnWrite[]`, 引用 seq, `durable`, `settle`) → 写了几张 | 否 | `core:turn-store-ev`: 经 pipeline 按去重键写 ev (开张插, 首段删旧插新, 中间版只发实时帧, 落定原地写记 rev, #1350 #1463; `ctx/send.ts` `writeTurn`); 云 Agent 插件: 进行中的存主人 VPS (`store.vps.call` 命名空间 `cloud-agent.turns`) + DO 内存 + 临时帧 `turn`; 第一张首段那一刻插一行 ev 把位置定住 (只插, 不发 DELETE, 同 id 同去重键), 之后只改 VPS 与临时帧; 落定经 pipeline `settle` 原地写那一行 (记 rev, 回执的 @ 带在它上面 `data.rcpt`), 拆出的 `#2..` 落定时各插一行, 再删 VPS 副本发 `turn_gone`; VPS 写不进时这一回合整份退回 core (首段那一行原地写, `durable`) | #22166 |
+| `agent.turn.steps` | (颁发人, 网关, 那次转发, 盯梢游标, 此刻的会话 `CloudMessage[]`) → 步骤 `MsgCardStep[]`, 计划, 等批准 | 否 | `core:turn-steps`: 本回合带 id 的工具调用成步骤 (按 id 原地改), 最后一次待办类工具输入成计划, 游标后还在生成那条的 asks / 等输入成等批准 (`cloud-agent/turn-run-map.ts`); 结果随这一轮的 live 步经 `agent.mention.reply` 改卡, 只发实时帧不落库, 指纹没变或 2 秒内不推 | #2444 |
 | `agent.turn.replay` | (看的人, 群?) → 进行中的卡 `LiveTurn[]` | 否 | `core:turn-replay-none`: 空 (进行中的卡就是 ev 消息); 云 Agent 插件: DO 内存里的 (醒来先从 VPS 拉回); `GET /chats/{channel}/turns` 与长连接连上时的整份 `turn` 帧用它 (`ctx/turn-store.ts`) | #22166 |
 | `agent.turn.receipt.post` | (颁发人令牌, 群, 起回合那条的 seq, 状态, 收件人, 正文) → 发没发 | 否 | `core:receipt-message`: 有落定的回合卡就并进它的尾部 (卡 @ 收件人, `data.rcpt`, 正文末尾接回执, 换新 seq 顶到群里最新, #1784), 没有才单发一条引用起回合那条, @ 收件人的消息 (去重键 `rcpt:<状态>:<seq>`, #1209, `ctx/receipt.ts` `postReceipt`) | #22166 #1784 |
 | `agent.turn.gate` | (颁发人令牌, 群, 起回合那条的 seq, 起回合的人, 回合最后一段回复, 已退回次数, 实例设置 turnGate 开没开) → 放不放行 `pass`, 退回的话 `ask`, 放行时回执加的一行 `mark` | 否 | `core:turn-gate`: 没开或不是 Agent 派的活放行; 回复带 工作区 + 分支 或 PR / issue 链接之一放行; 都没有时退回 (经 `agent.mention.forward` 送回同一 seq), 退满 2 次放行并标未带证据 (`ctx/receipt.ts` `coreGate`, 协议 `turn-gate.ts`) | #2310 |
@@ -376,7 +377,8 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 
 ### 5.1 切点
 
-- 登记在 `protocol/src/v1/ui-kit.ts` 旁边的 `UI_POINTS`, id 形如 `ui.<界面>.<部位>` (`ui.chat.message`, `ui.chat.composer`, `ui.group.header`, `ui.theme`); 一组操作用列表型切点 (第 3.6 节)
+- 登记在 `protocol/src/v1/ui-kit.ts` 旁边的 `UI_POINTS`, id 形如 `ui.<界面>.<部位>` (`ui.chat.message`, `ui.chat.composer`, `ui.group.header`, `ui.theme.resolve`); 一组操作用列表型切点 (第 3.6 节)
+- 主题 (已登记, #2452, `protocol/src/v1/aop-points-ui.ts`, `run: "client"`, 主体 `viewer`, `subjectAt: "uid"`, `reach: deploy-owner`): `ui.theme.resolve` (入参: 模式, 已启用主题 `catalog` (来自 `/plugin-contrib/themes`), 深浅各选的主题 `pick`, 用户层 `tweak`, 无障碍 `a11y`; 结果: 14 个 seed, 对比度, 材质, 数值令牌, 派生覆盖, 代码高亮, 字体, 字号, 壁纸, 对比度不达标数, 合成链 `chain`, `ignored`; `core:` 是协议纯函数 `resolveTheme`: HX-UI seed 皮肤 -> `core:` 默认 seed (`design/theme.json` 的 `seed.default`) -> 选中主题 (`extends` 父主题在内层, 皮上盖皮) -> 用户层 -> 无障碍保护永远最外层) 与 `ui.theme.apply` (入参: resolve 的结果与端; 结果: seed 输入变量 `--hx-seed-*` `--hx-contrast` `--hx-font-size` 与根元素属性 `data-skin="seed"` `data-material` `data-hx-mode`; `core:` 是协议 `applyTheme`, Web `ThemeHost` 写根元素, 安卓给 `HxTheme`); 两端调同一份纯函数, 插件在 P4 声明式皮落地前只能经主题文件 (`contributes.themes`, `extends`) 改它, 不在客户端跑代码
 - 两端每个 Kit 件与页面的关键部位用同一个 id 包一层: Web `withPoint("ui.chat.message", Bubble)`, 安卓 `Point("ui.chat.message") { Bubble(..) }`; 不包的部位就是写死, 按第 7 节查
 - 插件界面节点的件 (#2351 计划登记): `ui.pview.hero` `ui.pview.rating` `ui.pview.sheet` `ui.pview.posters.rail` `ui.pview.posters.rows` (入参: 节点 JSON 与外框, 结果: 画出的件, `core:` 是两端 Kit 实现); 宿主行为 `ui.pview.cache` (入参: 账号, 插件, 界面, ctx, 结果: 先画哪份界面, `core:` 本机缓存 + ETag 校对, 界面 `cache: false` 短路) 与 `ui.pview.optimistic` (入参: 动作与它的 `optimistic` 补丁, 结果: 点下先显示的界面, `core:` 按 key 套补丁, 回包覆盖, 失败退回); 旧端降级由宿主按 `?vf=` 做 (`protocol/src/v1/plugin-view-compat.ts`), 不是切点
 - 现有插槽 `mounts` 是 "往空位放内容", 皮是 "包住已有的东西", 两者并存
@@ -392,7 +394,7 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 - `props`: 改这个件登记过的属性 (现在 `core.chat.renderer` 的 4 个旋钮变成它)
 - `wrap`: 用一棵皮节点树包一层。皮节点是 `plugin-view` 的 `ViewNode` (字段 `t` / `nodes`) 加一种新节点 `{ "t": "slot" }`, 代表里面那层; 它不是现在的 `plugin-view` 契约, P4 先在 `protocol/src/v1/plugin-view.ts` 登记带版本的皮节点 (`SkinNode`, `ViewNode | { t: "slot" }`, 一棵树里正好一个 `slot`), 同一个 PR 改 `plugin-view-lint.ts` 校验与两端渲染器, 再开放
 - `replace`: 换成一棵节点树; `hide`: 不画; 带 `when` 的都只对匹配的那部分生效, 可叠
-- 主题令牌 (`core.theme.base`) 变成 `ui.theme` 上的皮
+- 主题令牌 (`core.theme.base`) 变成 `ui.theme.resolve` 上的皮 (P4 前主题插件先走 `contributes.themes`, 见第 5.1 节)
 
 服务端按看界面的账号把每个切点的皮排好 (同第 3.3 节), 随 `plugin-contrib` 一起下发 (`GET /api/v1/ui-skins?client=`, 带 ETag); 客户端从里往外套: 先画 Kit 件, 再套第一层, 再套第二层
 
