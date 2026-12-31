@@ -2,7 +2,7 @@
   "id": "hengxin666.theme-nord",
   "name": "Nord",
   "summary": "Nord 官方 16 色调色板 (Polar Night 底, Frost 强调色 nord8), 北极冷色深色主题。",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "icon": "palette",
   "category": [
     "外观"
@@ -24,7 +24,7 @@
   "engines": {
     "aioa": "^2",
     "android": ">=1475",
-    "web": ">=1140"
+    "web": ">=1254"
   },
   "clients": [
     "android",

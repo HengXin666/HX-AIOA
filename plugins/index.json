@@ -2187,7 +2187,7 @@
       "id": "hengxin666.theme-default",
       "name": "默认",
       "summary": "HX-AIOA 自带的冷调深灰配色加青绿强调色, 做成主题插件, 换过别的主题后一键回到它。",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "icon": "palette",
       "author": "HengXin666",
       "tags": [
@@ -2205,7 +2205,7 @@
       "engines": {
         "aioa": "^2",
         "android": ">=1475",
-        "web": ">=1140"
+        "web": ">=1254"
       },
       "tenancy": {
         "audience": "all",
@@ -2215,7 +2215,7 @@
         "id": "hengxin666.theme-default",
         "name": "默认",
         "summary": "HX-AIOA 自带的冷调深灰配色加青绿强调色, 做成主题插件, 换过别的主题后一键回到它。",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "icon": "palette",
         "category": [
           "外观"
@@ -2237,7 +2237,7 @@
         "engines": {
           "aioa": "^2",
           "android": ">=1475",
-          "web": ">=1140"
+          "web": ">=1254"
         },
         "clients": [
           "android",
@@ -2285,7 +2285,7 @@
       "id": "hengxin666.theme-gruvbox",
       "name": "Gruvbox Material",
       "summary": "sainnhe/gruvbox-material 深色 medium + material 前景: 暖棕灰底, 柔和绿色强调。",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "icon": "palette",
       "author": "HengXin666",
       "tags": [
@@ -2303,7 +2303,7 @@
       "engines": {
         "aioa": "^2",
         "android": ">=1475",
-        "web": ">=1140"
+        "web": ">=1254"
       },
       "tenancy": {
         "audience": "all",
@@ -2313,7 +2313,7 @@
         "id": "hengxin666.theme-gruvbox",
         "name": "Gruvbox Material",
         "summary": "sainnhe/gruvbox-material 深色 medium + material 前景: 暖棕灰底, 柔和绿色强调。",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "icon": "palette",
         "category": [
           "外观"
@@ -2335,7 +2335,7 @@
         "engines": {
           "aioa": "^2",
           "android": ">=1475",
-          "web": ">=1140"
+          "web": ">=1254"
         },
         "clients": [
           "android",
@@ -2403,7 +2403,7 @@
       "id": "hengxin666.theme-monokai",
       "name": "Monokai",
       "summary": "经典 Monokai (VS Code 内置版): 橄榄黑底, 绿色强调, 粉红关键字。",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "icon": "palette",
       "author": "HengXin666",
       "tags": [
@@ -2421,7 +2421,7 @@
       "engines": {
         "aioa": "^2",
         "android": ">=1475",
-        "web": ">=1140"
+        "web": ">=1254"
       },
       "tenancy": {
         "audience": "all",
@@ -2431,7 +2431,7 @@
         "id": "hengxin666.theme-monokai",
         "name": "Monokai",
         "summary": "经典 Monokai (VS Code 内置版): 橄榄黑底, 绿色强调, 粉红关键字。",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "icon": "palette",
         "category": [
           "外观"
@@ -2453,7 +2453,7 @@
         "engines": {
           "aioa": "^2",
           "android": ">=1475",
-          "web": ">=1140"
+          "web": ">=1254"
         },
         "clients": [
           "android",
@@ -2521,7 +2521,7 @@
       "id": "hengxin666.theme-nord",
       "name": "Nord",
       "summary": "Nord 官方 16 色调色板 (Polar Night 底, Frost 强调色 nord8), 北极冷色深色主题。",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "icon": "palette",
       "author": "HengXin666",
       "tags": [
@@ -2539,7 +2539,7 @@
       "engines": {
         "aioa": "^2",
         "android": ">=1475",
-        "web": ">=1140"
+        "web": ">=1254"
       },
       "tenancy": {
         "audience": "all",
@@ -2549,7 +2549,7 @@
         "id": "hengxin666.theme-nord",
         "name": "Nord",
         "summary": "Nord 官方 16 色调色板 (Polar Night 底, Frost 强调色 nord8), 北极冷色深色主题。",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "icon": "palette",
         "category": [
           "外观"
@@ -2571,7 +2571,7 @@
         "engines": {
           "aioa": "^2",
           "android": ">=1475",
-          "web": ">=1140"
+          "web": ">=1254"
         },
         "clients": [
           "android",
@@ -2639,7 +2639,7 @@
       "id": "hengxin666.theme-ocean",
       "name": "Ocean Dusk",
       "summary": "HX-AIOA 原创的深海暮色: Tailwind slate 灰阶底, violet 强调色, sky 链接。",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "icon": "palette",
       "author": "HengXin666",
       "tags": [
@@ -2657,7 +2657,7 @@
       "engines": {
         "aioa": "^2",
         "android": ">=1475",
-        "web": ">=1140"
+        "web": ">=1254"
       },
       "tenancy": {
         "audience": "all",
@@ -2667,7 +2667,7 @@
         "id": "hengxin666.theme-ocean",
         "name": "Ocean Dusk",
         "summary": "HX-AIOA 原创的深海暮色: Tailwind slate 灰阶底, violet 强调色, sky 链接。",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "icon": "palette",
         "category": [
           "外观"
@@ -2689,7 +2689,7 @@
         "engines": {
           "aioa": "^2",
           "android": ">=1475",
-          "web": ">=1140"
+          "web": ">=1254"
         },
         "clients": [
           "android",
@@ -2757,7 +2757,7 @@
       "id": "hengxin666.theme-onedark",
       "name": "One Dark Pro",
       "summary": "Binaryify/OneDark-Pro 的经典 One Dark: 灰蓝底, 蓝色强调, Atom 原版语法色。",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "icon": "palette",
       "author": "HengXin666",
       "tags": [
@@ -2775,7 +2775,7 @@
       "engines": {
         "aioa": "^2",
         "android": ">=1475",
-        "web": ">=1140"
+        "web": ">=1254"
       },
       "tenancy": {
         "audience": "all",
@@ -2785,7 +2785,7 @@
         "id": "hengxin666.theme-onedark",
         "name": "One Dark Pro",
         "summary": "Binaryify/OneDark-Pro 的经典 One Dark: 灰蓝底, 蓝色强调, Atom 原版语法色。",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "icon": "palette",
         "category": [
           "外观"
@@ -2807,7 +2807,7 @@
         "engines": {
           "aioa": "^2",
           "android": ">=1475",
-          "web": ">=1140"
+          "web": ">=1254"
         },
         "clients": [
           "android",
@@ -2875,7 +2875,7 @@
       "id": "hengxin666.theme-tokyo",
       "name": "Tokyo Night",
       "summary": "folke/tokyonight.nvim 的 Night 配色: 深蓝紫底, 蓝色强调, 青色链接。",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "icon": "palette",
       "author": "HengXin666",
       "tags": [
@@ -2893,7 +2893,7 @@
       "engines": {
         "aioa": "^2",
         "android": ">=1475",
-        "web": ">=1140"
+        "web": ">=1254"
       },
       "tenancy": {
         "audience": "all",
@@ -2903,7 +2903,7 @@
         "id": "hengxin666.theme-tokyo",
         "name": "Tokyo Night",
         "summary": "folke/tokyonight.nvim 的 Night 配色: 深蓝紫底, 蓝色强调, 青色链接。",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "icon": "palette",
         "category": [
           "外观"
@@ -2925,7 +2925,7 @@
         "engines": {
           "aioa": "^2",
           "android": ">=1475",
-          "web": ">=1140"
+          "web": ">=1254"
         },
         "clients": [
           "android",
@@ -2993,7 +2993,7 @@
       "id": "hengxin666.theme-vesper",
       "name": "Vesper",
       "summary": "Rauno Freiberg 的 Vesper: 近黑底, 白字, 桃橙强调与薄荷绿字符串。",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "icon": "palette",
       "author": "HengXin666",
       "tags": [
@@ -3011,7 +3011,7 @@
       "engines": {
         "aioa": "^2",
         "android": ">=1475",
-        "web": ">=1140"
+        "web": ">=1254"
       },
       "tenancy": {
         "audience": "all",
@@ -3021,7 +3021,7 @@
         "id": "hengxin666.theme-vesper",
         "name": "Vesper",
         "summary": "Rauno Freiberg 的 Vesper: 近黑底, 白字, 桃橙强调与薄荷绿字符串。",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "icon": "palette",
         "category": [
           "外观"
@@ -3043,7 +3043,7 @@
         "engines": {
           "aioa": "^2",
           "android": ">=1475",
-          "web": ">=1140"
+          "web": ">=1254"
         },
         "clients": [
           "android",

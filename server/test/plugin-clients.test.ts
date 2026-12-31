@@ -168,14 +168,20 @@ test("只挂宿主原生页的 mounts 不算插槽需求, 旧端照常 (#1359)",
   assert.ok(missingCaps(v, "web", 1).some((n) => n.kind === "slot" && n.name === "app.page"), "挂 view 的照样算");
 });
 
-test("端还没接上的扩展点 (能力表没登记, 如 themes) 只提示缺能力, 不拦; 别的缺口照拦", () => {
-  const th = base({ base: true, kind: "theme", clients: ["android", "web"], engines: { aioa: "^2", android: ">=201", web: ">=258" }, contributes: { themes: [{ id: "alice.notes.t", file: "themes/t.json" }] } });
+test("端还没接上的扩展点 (能力表没登记, 如安卓的 themes) 只提示缺能力, 不拦; 别的缺口照拦", () => {
+  const th = base({ base: true, kind: "theme", clients: ["android", "web"], engines: { aioa: "^2", android: ">=201", web: ">=1254" }, contributes: { themes: [{ id: "alice.notes.t", file: "themes/t.json" }] } });
   const r = checkManifest(th);
   assert.deepEqual(r.errors, []);
   assert.match(r.warns.join(), /android 还没接上: 扩展点 themes/);
-  assert.equal(matrixCell(ok(th), "web"), "缺能力");
-  const both = base({ clients: ["web"], engines: { aioa: "^2", web: ">=100" }, space: todoSpace([{ id: "t", type: "cloud_agent" }]), contributes: { themes: [{ id: "alice.notes.t", file: "themes/t.json" }] } });
+  assert.equal(matrixCell(ok(th), "android"), "缺能力");
+  assert.equal(matrixCell(ok(th), "web"), "支持 (≥1254)", "Web 自 web-1254 起接上 themes (W1)");
+  const both = base({ clients: ["android"], engines: { aioa: "^2", android: ">=100" }, space: todoSpace([{ id: "t", type: "cloud_agent" }]), contributes: { themes: [{ id: "alice.notes.t", file: "themes/t.json" }] } });
   const e = checkManifest(both).errors.join();
-  assert.match(e, /web 构建号 100 不支持: 工作台, 组件 cloud_agent/);
+  assert.match(e, /android 构建号 100 不支持: 组件 cloud_agent/);
   assert.doesNotMatch(e, /themes/);
+});
+
+test("Web 登记了 themes 后, engines.web 低于 1254 的主题插件照拦 (W1)", () => {
+  const th = base({ base: true, kind: "theme", clients: ["web"], engines: { aioa: "^2", web: ">=258" }, contributes: { themes: [{ id: "alice.notes.t", file: "themes/t.json" }] } });
+  assert.match(checkManifest(th).errors.join(), /web 构建号 258 不支持: 扩展点 themes/);
 });
