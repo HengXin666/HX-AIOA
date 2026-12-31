@@ -1,5 +1,6 @@
 // gen-theme 的一部分: design/theme.json -> docs/api/theme.md (主题契约, tone 表, 两端色值, 给插件作者与两端)
 import { MODES, compareRows } from "./compare.mjs";
+import { seedDoc } from "./seed.mjs";
 
 const entries = (o) => Object.entries(o).filter(([k]) => !k.startsWith("$"));
 const code = (xs) => xs.map((x) => `\`${x}\``).join(" ");
@@ -15,7 +16,7 @@ export function themeDoc(theme, hx) {
   return [
     "# 主题令牌与主题插件契约",
     "",
-    `> 由 \`tools/gen-theme.mjs\` 从 \`design/theme.json\` 生成, 请勿手改; \`pnpm run check:theme\` 核对是否最新。HX-UI ${hx.tokens.version}, 皮肤 \`${hx.lock.skin}\` (两端同一版本, \`design/hx-ui.lock.json\`)`,
+    `> 由 \`tools/gen-theme.mjs\` 从 \`design/theme.json\` 生成, 请勿手改; \`pnpm run check:theme\` 核对是否最新。HX-UI ${hx.tokens.version}, 皮肤 \`${hx.lock.skin}\` (\`design/hx-ui.lock.json\`; ${hx.kt.tokens.version === hx.tokens.version ? "两端同一版本" : `安卓经 HX-UI-KT 读 ${hx.kt.tokens.version}, 已有令牌两端同值`})`,
     "",
     "## 规则",
     "",
@@ -69,6 +70,7 @@ export function themeDoc(theme, hx) {
       ]),
     ),
     "",
+    ...seedDoc(theme, hx.tokens),
     "## 用户外观",
     "",
     `- 强调色可选: ${code(theme.appearance.accents)}, 不选用皮肤自己的`,

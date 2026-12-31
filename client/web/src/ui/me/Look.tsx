@@ -20,8 +20,9 @@ const MODES: { value: ThemeMode; label: string }[] = [
   { value: "system", label: "跟随系统" },
 ];
 // 皮肤按这里的顺序列, multica 是默认放第一个; Record 保证 HX-UI 每个皮肤都有名字
-const SKIN_TEXT: Record<ThemeSkin, string> = { multica: "Multica", quiet: "安静", default: "原样" };
-const SKINS = Object.keys(SKIN_TEXT) as ThemeSkin[];
+// HX-UI 2.32 的 seed 皮肤要按主题写种子色, 等外观改成按主题合成时再列
+const SKIN_TEXT: Record<Exclude<ThemeSkin, "seed">, string> = { multica: "Multica", quiet: "安静", default: "原样" };
+const SKINS = Object.keys(SKIN_TEXT) as (keyof typeof SKIN_TEXT)[];
 const DEFAULT = "default";
 // 消息行排法: QQ 左右气泡是默认 (#803), 时间线 (Multica: 头像 + 名字与时间一行, 正文不套气泡) 可选
 const CHAT_LOOK_TEXT: Record<ChatLook, string> = { qq: "QQ 气泡", multica: "时间线" };

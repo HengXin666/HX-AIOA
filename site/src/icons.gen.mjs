@@ -1,6 +1,6 @@
 // 由 site/scripts/sync-hxui.mjs 生成, 请勿手改 (#2220)
-// 来源: lucide-react 1.88.0 (与 Web 同版本), protocol/src/v1/ui-kit.ts FN_ICON 与 CUSTOM_GLYPHS, client/web/src/agentgui/brands.ts, protocol/src/v1/agent-kinds.ts, plugins/index.json, @hx/ui 2.29.0 components.json
-export const SOURCE = {"lucide":"1.88.0","hxui":"2.29.0"};
+// 来源: lucide-react 1.88.0 (与 Web 同版本), protocol/src/v1/ui-kit.ts FN_ICON 与 CUSTOM_GLYPHS, client/web/src/agentgui/brands.ts, protocol/src/v1/agent-kinds.ts, plugins/index.json, @hx/ui 2.32.0 components.json
+export const SOURCE = {"lucide":"1.88.0","hxui":"2.32.0"};
 export const FN = {
  "group": "messages-square",
  "dm": "message-circle",
