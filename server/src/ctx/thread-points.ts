@@ -1,9 +1,8 @@
-import { ctxHearsMention, ctxMentionAllows, ctxSourceId, ctxAgentMode, threadWritebackLine, TOPIC_TEXT_MAX, type CtxGrant, type Envelope, type EventInput, type HandoffPacket, type SourceRef, type Thread, type ThreadEntry, type ThreadEscalateWhy, type ThreadMode, type Topic } from "@hx-aioa/protocol";
+import { ctxHearsMention, ctxMentionAllows, ctxSourceId, ctxAgentMode, threadTransferOwner, threadWriteback, type CtxGrant, type Envelope, type EventInput, type HandoffPacket, type SourceRef, type Thread, type ThreadEntry, type ThreadEscalateWhy, type ThreadMode, type ThreadWriteback, type ThreadWritebackCtx, type Topic, type TopicOwner } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import type { Core } from "../core";
 import { joinOnSend } from "../projects/sync";
 import { hintRoute } from "../rules/engine";
-import { patchTopic } from "../topic/service";
 import { CTX_TEXT_MAX } from "./constants";
 import { ctxSource } from "./mention";
 import { ROUTE_ROOM, ROUTE_SELF } from "./send";
@@ -16,7 +15,8 @@ export type ThreadPoints = {
   "thread.deliver": { in: { thread: Thread; entry: ThreadEntry; from: CtxGrant | null; to?: CtxGrant; mention?: string; room: string; text: string }; out: { via: "listen" | "bridge" | "none"; ev?: number } };
   "thread.ack.check": { in: { thread: Thread; by: CtxGrant; packet: HandoffPacket; restate: string }; out: { ok: boolean; why?: string } };
   "thread.escalate.route": { in: { uid: string; thread: Thread; why: ThreadEscalateWhy; parent?: Thread; owner?: string }; out: { to: string } };
-  "thread.result.writeback": { in: { uid: string; thread: Thread; result: ThreadEntry; topic: Topic }; out: { story?: string } };
+  "thread.result.writeback": { in: { uid: string; thread: Thread; result?: ThreadEntry; accept: ThreadEntry; topic: Topic }; out: ThreadWriteback };
+  "thread.transfer.owner": { in: { uid: string; thread: Thread; topic: Topic; owner?: TopicOwner; from: string; to: string; toName: string; now: number }; out: { owner?: TopicOwner; why?: string } };
   "ctx.hop.overflow": { in: { grant: CtxGrant; ev: Envelope; hop: number; max: number; thread?: Thread }; out: { escalate: boolean; notice?: string; mentions: string[] } };
 };
 type P<K extends keyof ThreadPoints> = ThreadPoints[K];
@@ -80,13 +80,11 @@ export const escalateRouteCore = async (x: P<"thread.escalate.route">["in"]): Pr
   to: x.parent ? ctxSourceId(x.parent.from) : x.owner || x.uid,
 });
 
-/** thread.result.writeback 的 core: 结论一行追加进来龙去脉 (超长从头截掉旧的)。 */
+/** thread.result.writeback 的 core: 协议 threadWriteback 算议题卡改动 (delivery / acceptance / 来龙去脉), 写卡在 thread.ts (#2501)。 */
 export const writebackCore =
-  (core: Core, names: { from: string; to: string }) =>
-  async (x: P<"thread.result.writeback">["in"]): Promise<P<"thread.result.writeback">["out"]> => {
-    if (x.result.kind !== "result") return {};
-    const line = threadWritebackLine(x.thread, names, x.result);
-    const story = [x.topic.card.story, line].filter(Boolean).join("\n").slice(-TOPIC_TEXT_MAX);
-    await patchTopic(core, x.topic, { story }, { by: ctxSourceId(x.thread.from), name: names.from });
-    return { story };
-  };
+  (c: ThreadWritebackCtx) =>
+  async (x: P<"thread.result.writeback">["in"]): Promise<P<"thread.result.writeback">["out"]> =>
+    threadWriteback(x, c);
+
+/** thread.transfer.owner 的 core: 协议 threadTransferOwner, 移交 ack 后负责人换成接收方 (#2501)。 */
+export const transferOwnerCore = async (x: P<"thread.transfer.owner">["in"]): Promise<P<"thread.transfer.owner">["out"]> => threadTransferOwner(x);

@@ -1,4 +1,4 @@
-import type { CtxDispatchAgent, DispatchFailCause, QuotaCandidate, CtxAgentPatchReq, CtxAgentPlaced, CtxAgents, CtxDispatchBridgeReq, CtxDispatchBridged, CtxDispatchReply, CtxDispatchReq, CtxDispatched, CtxGatewayAgent, CtxGrant, DispatchStats } from "@hx-aioa/protocol";
+import type { CtxDispatchAgent, DispatchFailCause, QuotaCandidate, CtxAgentPatchReq, CtxAgentPlaced, CtxAgents, CtxDispatchBridgeReq, CtxDispatchBridged, CtxDispatchReply, CtxDispatchReq, CtxDispatched, CtxGatewayAgent, CtxGrant, CtxLocalAgent, DispatchStats } from "@hx-aioa/protocol";
 
 // 调度网关 Agent 的切点类型 (并进 GrantPoints, 契约在协议 AOP_POINTS)
 export type DispatchPoints = {
@@ -6,7 +6,8 @@ export type DispatchPoints = {
   // group: 只列这个分组 (名或 id); full: 只列额度满的 (#877)
   "ctx.dispatch.agents": { in: { grant: CtxGrant; quota: boolean; group?: string; full?: boolean; platform?: string; pick?: boolean }; out: CtxAgents };
   // 派活选人 (#1158): agents 是带额度的列表; core 按协议 dispatchPickCore 分档 (已接入空闲有额度的在前, 名字不参与) 并给统计
-  "ctx.dispatch.pick": { in: { grant: CtxGrant; agents: CtxGatewayAgent[] }; out: { pick: CtxGatewayAgent[]; stats: DispatchStats } };
+  // locals (#2492): 颁发人名下的本地行, core 按 localPickCore 过滤排进 local (影子期只列, 不进 pick)
+  "ctx.dispatch.pick": { in: { grant: CtxGrant; agents: CtxGatewayAgent[]; locals?: CtxLocalAgent[] }; out: { pick: CtxGatewayAgent[]; stats: DispatchStats; local?: CtxLocalAgent[] } };
   "ctx.dispatch.send": { in: { grant: CtxGrant; req: CtxDispatchReq }; out: CtxDispatched };
   "ctx.dispatch.reply": { in: { grant: CtxGrant; messageId: string }; out: CtxDispatchReply };
   "ctx.dispatch.bridge": { in: { grant: CtxGrant; req: CtxDispatchBridgeReq }; out: CtxDispatchBridged };

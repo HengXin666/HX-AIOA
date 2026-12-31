@@ -16,7 +16,8 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-// 切点 ui.topic.threads 的 core (#2425, 同 Web TopicThreads.tsx): 议题卡里的 "协作" 分段, 每条协作线程一行, 点一行就地展开类型化时间线
+// 切点 ui.topic.threads (#2425, 登记 #2507, 同 Web TopicThreads.tsx): 议题卡里的 "协作" 分段, 每条协作线程一行, 点一行就地展开类型化时间线
+// core 是协议 thread-view.ts topicThreadsView; 这里 title / escTitle / escSub / summary 逐字移植它的 threadTitle / threadEscTitle / threadEscSub / summary
 
 data class ThreadRow(val id: String, val fromName: String, val toName: String, val mode: String, val state: String, val round: Int, val goal: String, val seq: Long)
 data class ThreadEsc(val id: Long, val why: String, val seq: Long, val hop: Int, val thread: String?, val shadow: Boolean, val at: Long)

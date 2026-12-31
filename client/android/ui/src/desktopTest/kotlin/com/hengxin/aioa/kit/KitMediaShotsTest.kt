@@ -112,7 +112,8 @@ class KitMediaShotsTest {
         assertTrue(all.none { it is PvNode.Hero || it is PvNode.Rating || it is PvNode.Sheet })
         assertTrue(all.filterIsInstance<PvNode.Posters>().all { it.layout == PV_LAYOUT_WALL })
         val feats = FIXTURE.getJSONArray("feats").let { a -> (0 until a.length()).map { a.getString(it) } }
-        assertEquals(feats, PvFeats.ALL)
+        // 1.13 的标记另由 PluginViewV113Test 对 v113.json 核
+        assertEquals(feats, PvFeats.ALL - PvFeats.V113.toSet())
     }
 
     @Test

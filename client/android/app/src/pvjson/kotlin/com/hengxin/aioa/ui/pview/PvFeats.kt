@@ -4,7 +4,9 @@ package com.hengxin.aioa.ui.pview
 // 与协议 VIEW_FEATS 一一对应; 乐观补丁 optimistic 随 #2351 u4 落地一起报上, 不报宿主就把它剥掉
 object PvFeats {
     const val QUERY = "vf"
-    val ALL = listOf("hero", "rating", "sheet", "rail", "rows", "aux", "chip", "cover", "stars", "block", "optimistic")
+    // 1.13 (协议 VIEW_FEATS_V113, 画法 kit/PluginViewV113.kt): 15 种新节点与 head lead tabx emptyx facts pop ask; toastx (回执语气与撤销) 还没接, 不报, 宿主剥掉
+    val V113 = listOf("metric", "meter", "status", "badges", "segmented", "kbd", "code", "copy", "timeline", "steps", "avatars", "chart", "md", "toolbar", "columns", "head", "lead", "tabx", "emptyx", "facts", "pop", "ask")
+    val ALL = listOf("hero", "rating", "sheet", "rail", "rows", "aux", "chip", "cover", "stars", "block", "optimistic") + V113
 
     /** 拼进请求查询串的一项。 */
     val query: Pair<String, String> = QUERY to ALL.joinToString(",")
