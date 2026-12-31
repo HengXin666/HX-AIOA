@@ -89,6 +89,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa ctx board [--mine] [--all] | board set <id> [标题] [--state doing|done] [--who 谁] [--link url] [--topic 议题id] [--parent id]   任务看板 (#1062): 读整块板 (默认只列顶层), 写自己那组, 可挂到父项下, 已完成的主人勾选清除
   hxaioa ctx todos <群> [--topic 议题id]   本群待办 (#2149, 要 read): 本群待办加看板上关联本群议题的活, --topic 只看关联这个议题的
   hxaioa ctx cf [--prev] [--top n] [--entry 关键词] [--json]   CF 计量 (#1106): 行读写, 请求, DO 时长与 "入口 + 语句" 明细, --prev 前一天; 跑一次查一次
+  hxaioa ctx pause | hxaioa ctx resume   全局急停 (#2424, 要 dispatch): 暂停或恢复所有派活出口, 被拦的各留一条 已暂停, 未投递
   hxaioa ctx idle [--run [--force]] [--json]   无人干活对账送达簿 (#1918, 要 dispatch): 每轮送了哪个群, 消息 seq, @ 了谁, 没送的原因; --run 当场跑一轮
   hxaioa ctx legacy [--json]   旧收消息入口近 14 天调用与连续为 0 天数 (#1195, 要 read): role=chat 满 14 天为 0 可下线; 不用主人令牌
   hxaioa ctx file <seq|文件 id> [-o 路径|目录] [--force] [--json]   取群里的图片与文件到本地 (读到 [图片 ... file:<id>] 时用), 打印保存的路径; 发用 ctx send --file

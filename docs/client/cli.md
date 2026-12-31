@@ -96,6 +96,7 @@
 | `hxaioa ctx bridges` | 桥接 Agent 监控 |
 | `hxaioa ctx pool` | 人员池一处看清: 在干活 (议题, 在做什么), 可复用, 未接入可派, 额度用完或卡住, 拒接过 (不再派, 写最后一次原话, #1294), 次行派活没接成四类次数, 末行下一个派活会选谁 (#1251, 0.9.39 起) |
 | `hxaioa ctx receipts` | 回执监听观测: 谁在听, 回执数, 省下的等待 |
+| `hxaioa ctx pause` / `hxaioa ctx resume` | 全局急停: 暂停或恢复所有派活出口 (派活, 群里 @ 转发, 对账换人, 推进器), 被拦的各留一条已暂停 |
 | `hxaioa ctx idle` | 无人干活对账送达簿: 每轮送了哪个群, 消息 seq, @ 了谁, 没送的原因; --run 当场跑一轮 |
 | `hxaioa ctx swap` | 超时或异常时换人 |
 | `hxaioa ctx ask` | 探活 / 问额度 (不用来派活) |
