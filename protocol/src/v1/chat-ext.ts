@@ -7,7 +7,7 @@ import { parseCardTail, type MsgCardTail } from "./turn-layout";
 import { turnTook } from "./turn-time";
 // 用时与卡上相对时间 (#712) 在 turn-time.ts, 这里转出保持原导入路径
 export { TURN_JUST, TURN_UPDATED, turnAgo, turnEdited, turnStamp, turnTook } from "./turn-time";
-import { cardRunOf, isTurnRunStep, runFieldsApply, runSettle, runStepsMerge, stepRunOf, type MsgCardRun, type MsgCardStepRun, type TurnRunStep } from "./msg-card-run";
+import { cardRunOf, isTurnRunStep, liveRunSteps, runFieldsApply, runSettle, runStepsMerge, stepRunOf, type MsgCardRun, type MsgCardStepRun, type TurnLiveRun, type TurnRunStep } from "./msg-card-run";
 
 // @ 提醒 (#131): 账号 id, "agent:<keyId>" 或 "all"; 默认档提醒被 @ 的人, 免打扰时 @ 也不提醒 (notifyOf)
 export const MENTION_ALL = "all";
@@ -269,8 +269,8 @@ export const turnStateText = (card: Pick<MsgCard, "state" | "parts" | "cause">):
 
 // 上游此刻在做什么 (#712) 最多这么长; 落定后不再显示
 export const TURN_LIVE_MAX = 120;
-/** 改卡的一步: append 按来源顺序接部件 (附件按 id 去重; ids 是这些部件来自的上游消息, 都接过的整步不接, #2350), media 把占位换成存好的文件 (没 file 表示取不到), live 写上游此刻在做什么 (空串回到默认一句), settle 落定。 */
-export type TurnStep = { op: "append"; parts: MsgCardPart[]; ids?: string[] } | { op: "insert"; seq: number; by: string; uid?: string; text: string; at: number; hold?: boolean } | { op: "media"; id: string; file?: FileRef } | { op: "live"; text: string } | { op: "settle"; state: MsgCardState; note?: string; cause?: TurnSettleCause } | TurnRunStep;
+/** 改卡的一步: append 按来源顺序接部件 (附件按 id 去重; ids 是这些部件来自的上游消息, 都接过的整步不接, #2350), media 把占位换成存好的文件 (没 file 表示取不到), live 写上游此刻在做什么 (空串回到默认一句, run 是同一轮的过程, 见 TurnLiveRun), settle 落定。 */
+export type TurnStep = { op: "append"; parts: MsgCardPart[]; ids?: string[] } | { op: "insert"; seq: number; by: string; uid?: string; text: string; at: number; hold?: boolean } | { op: "media"; id: string; file?: FileRef } | { op: "live"; text: string; run?: TurnLiveRun } | { op: "settle"; state: MsgCardState; note?: string; cause?: TurnSettleCause } | TurnRunStep;
 /** 卡头: 标题 (这回合回的是哪句), 谁 (色条按它), 开始时间; src 是发起这回合的那条 @ 的 seq (#712, 两端按它取完整执行记录)。 */
 export type TurnHead = { title: string; who: string; at: number; src?: number; conv?: MsgCardConv };
 
@@ -357,6 +357,16 @@ export function turnApply(prev: MsgCard | null, step: TurnStep, head: TurnHead, 
   const run: MsgCardRun = { ...(prev?.plan ? { plan: prev.plan } : {}), ...(prev?.ask ? { ask: prev.ask } : {}) };
   let cause = prev?.cause;
   if (turnDup(prev, step)) return { ...prev!, parts };
+  // 过程更新 (#687 续): 步骤按 id 增改, 计划与等批准整份换; 只改内容不改状态
+  const runStep = (s: TurnRunStep) => {
+    if (s.op !== "steps") {
+      if (runFieldsApply(run, s)) live.upd = now;
+      return;
+    }
+    const rest = runStepsMerge(parts, s.steps, now);
+    if (rest.length) pushPart(parts, stamped({ type: "steps", steps: rest }, now), parts.length, now);
+    if (s.steps.length) live.upd = now;
+  };
   if (step.op === "append") {
     if (step.ids?.length) srcs = [...(srcs ?? []), ...step.ids.filter((id) => !srcs?.includes(id))].slice(-MAX_CARD_SRCS);
     const seen = mediaIds(parts);
@@ -400,16 +410,9 @@ export function turnApply(prev: MsgCard | null, step: TurnStep, head: TurnHead, 
       delete live.liveAt;
       if (text) Object.assign(live, { live: text, liveAt: now });
     }
-  } else if (isTurnRunStep(step)) {
-    // 过程更新 (#687 续): 步骤按 id 增改, 计划与等批准整份换; 只改内容不改状态
-    if (step.op !== "steps") {
-      if (runFieldsApply(run, step)) live.upd = now;
-    } else {
-      const rest = runStepsMerge(parts, step.steps, now);
-      if (rest.length) pushPart(parts, stamped({ type: "steps", steps: rest }, now), parts.length, now);
-      if (step.steps.length) live.upd = now;
-    }
-  } else {
+    if (step.run) liveRunSteps(step.run).forEach(runStep);
+  } else if (isTurnRunStep(step)) runStep(step);
+  else {
     state = step.state;
     cause = step.cause;
     end = now;

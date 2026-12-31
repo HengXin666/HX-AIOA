@@ -29,7 +29,7 @@
 | H8 | 云 Agent 回复的提醒路由 | `server/src/cloud-agent/notify.ts:9` `CLOUD_AGENT_ROUTE` (#1168 第 3 块起由 `push.decide` 的 core:rules 档位 `hintRoute("loud")` 给出) | 改源码 | 不能; 仍以固定路由写入, 不进 `push.decide` 的链 (见 H23), 文案与时机也改不了 |
 | H9 | 定时任务的内容与顺序 | `server/src/cron.ts:46` `halfHourly`, `:37` `heatmapDaily` | 改源码 | 插件只能加自己的 `cron`, 不能跳过或改内置的 |
 | H10 | 权限判定 | 已迁 `perm.check` (#1168 第 3 块, 同步, 插件只能收紧): 业务代码只经 `server/src/perm.ts` (`seesRoom` `ownerSeesRoom` `ctxCanSee` `kindPermsOk`), `core:` 是 `perm.ts:13` `permCore`, 判定本身仍是 `server/src/room-access.ts:43` `ownerSees`, `server/src/ctx/access.ts:86` `ctxSees`, `protocol/src/v1/agent-kinds.ts:55` `permsAllowed`; 还没迁的: `room-access.ts:26` `authorOf` (取操作人账号), 插件门控 `server/src/plugins/sdk/gate.ts`, 撤回与信息流写入 (H16) | 改源码 | 看得到群, 外接令牌读得到群, 颁发权限上限能收紧 (不能放宽, deny-wins); 其余不能 |
-| H11 | 界面: Kit 件, 页面, 宿主外框 | `protocol/src/v1/ui-kit.ts`, Web `client/web/src/ui/kit`, 安卓 `kit` 包; 插槽外框 `SLOT_FRAMES` | 改源码 | 只能换主题令牌与 4 个渲染旋钮, 不能给任何件套一层皮, 更不能在别人的皮上再套 |
+| H11 | 界面: Kit 件, 页面, 宿主外框 | `protocol/src/v1/ui-kit.ts`, Web `client/web/src/ui/kit`, 安卓 `kit` 包; 插槽外框 `SLOT_FRAMES` | 改源码 | 主题已登记切点 `ui.theme.resolve` / `ui.theme.apply` (#2452, `core:` 是协议 `resolveTheme` / `applyTheme`, 主题之间用 `extends` 叠加; 两端接入在 W1 / A1); 件与页面仍只有 4 个渲染旋钮, 不能给任何件套一层皮, 更不能在别人的皮上再套 (P4) |
 | H12 | @ 选择器分组与备注 | Web `client/web/src/ui/chat/mention-groups.ts:26` `groupCandidates`, 安卓 `proto/MentionGroups.kt` | 改源码 | 不能 |
 | H13 | 绕开 `push.route` 的推送: Agent GUI 审批推送, 云 Agent 回复与超时提醒的文案与时机, hxoa Agent 动态提醒 | `server/src/agent-gui.ts:67` `pushOf` (审批推送 #1194 起经 `Pipeline.push` 走 `push.deliver`, 切面能改标题正文或短路, 但不进 `push.decide`); `server/src/cloud-agent/notify.ts:27` `notifyPluginGroup` (回复预览; 超时 `cloud-agent/watch.ts:59` `FOLLOW_MAX_MS` 30 分钟); `server/src/hxoa/watch.ts:52-62` 提醒标题 (`定了新计划` `在验证` `要交付` `一条命令跑了 N 分钟`) 与 `:7` `WATCH_EVERY_MS` `:13` `STUCK_MS` | 改源码 | 不能; 连 `push.decide` 都不经过 |
 | H14 | 推送标题, 正文与时机 | 标题 `server/src/constants.ts:90` `PUSH_TITLE` (兜底推送经 `push.deliver` 入参 `title`, #1168 第 3 块起小米推送按它出标题; Web Push 仍按发送者名, 没有时用 `PUSH_TITLE`); 正文 `server/src/notify.ts:37` (`N 条新消息: ...`); 兜底通道表 `server/src/pipeline.ts:56` `FALLBACK`, 渠道实现注册表 `server/src/notify.ts` `DELIVERY_CHANNELS` (#1194) 与 `constants.ts:5` `FALLBACK_DELAY_MS`, 聚合窗口 `rules/engine.ts:110` `aggregateWindowSec`; 安卓 `:link` 通知正文 `client/android/app/src/main/java/com/hengxin/aioa/proto/NotifyText.kt`; Web 页内提醒 `client/web/src/core/page-alert-model.ts`, 安卓 `ui/MessageBanner.kt` | 规则里的聚合窗口 | `push.deliver` 能改兜底推送的标题与正文; 判定时的正文与时机 (`push.decide` 结果) 还不能 |
@@ -56,7 +56,7 @@
 | #116 | 关 | `push.route` 是什么, 要不要留; 本设计把它并进 `push.decide` |
 | #176 | 关 | 插件体系 v1 补齐; 正文第 4 节 "核心即插件没有落地" 至今没兑现 |
 | #207 #209 #214 | 关 | 私有源服务端代码, 服务端驱动界面, 插槽; UI 切点在其上加 "皮" |
-| #230 | 开 | 主题令牌; 主题插件将成为 `ui.theme` 切点上的一层皮 |
+| #230 | 开 | 主题令牌; 主题合成已登记切点 `ui.theme.resolve` / `ui.theme.apply`, 主题插件是它入参里的一层 (P4 起可声明式皮) |
 | #259 | 开 | 项目模型与提醒设置; `notifyOf` 的来源 |
 | #313 | 关 | 提示词统一管理; 主人改正文成为 `prompt.render` 最外层 |
 | #534 | 关 | 三种 Agent; `AGENT_KINDS` 的来源, 正文 "不把细节写死成无法再改的结构" |

@@ -24,6 +24,10 @@ export type MsgCardAsk = { title: string; who?: string; id?: string; why?: strin
 export type TurnRunStep = { op: "steps"; steps: MsgCardStep[] } | { op: "plan"; plan: MsgCardPlan | null } | { op: "ask"; ask: MsgCardAsk | null };
 export const TURN_RUN_OPS: readonly TurnRunStep["op"][] = ["steps", "plan", "ask"];
 export const isTurnRunStep = (s: { op: string }): s is TurnRunStep => (TURN_RUN_OPS as readonly string[]).includes(s.op);
+/** 并进动态那一步的过程 (#2444 续): 盯梢每轮把进行中那条的步骤, 计划, 等批准随 live 一起写, 一轮只改一次卡; 没给的键不动, null 清掉。 */
+export type TurnLiveRun = { steps?: MsgCardStep[]; plan?: MsgCardPlan | null; ask?: MsgCardAsk | null };
+/** 动态里带的过程拆成过程更新 (turnApply 逐条走, 同单发)。 */
+export const liveRunSteps = (r: TurnLiveRun): TurnRunStep[] => [...(r.steps?.length ? [{ op: "steps" as const, steps: r.steps }] : []), ...(r.plan !== undefined ? [{ op: "plan" as const, plan: r.plan }] : []), ...(r.ask !== undefined ? [{ op: "ask" as const, ask: r.ask }] : [])];
 /** 卡上的过程字段 (turnApply 原样带到下一版)。 */
 export type MsgCardRun = { plan?: MsgCardPlan; ask?: MsgCardAsk };
 

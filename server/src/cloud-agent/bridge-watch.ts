@@ -17,6 +17,7 @@ import { listId, liveOf, mediaKey, repliesAfter, stillRunning, turnParts, turnRe
 import { PREFIX, type CloudAgentService } from "./service";
 import { WAKE_GRID_MS, WatchStore, alignWake, rearm, stepOf } from "./watch";
 import { stable } from "../schema-ver";
+import { pushDoing, type RunMark } from "./turn-run-map";
 
 // 盯梢闹钟是软定时 (#1367): 盯梢行, 游标, 排程都只在内存, 回收后从开着的回合 (ctx_bridge) 与网关会话重建
 export const TIMER_BRIDGE = "cloud-agent:bridge";
@@ -45,10 +46,10 @@ const VPS_UNTIL_MS = Math.min(CTX_BRIDGE_PUSH_QUIET_MS, 6 * 60 * 60_000);
 // start (#1266): 开工确认截止, 到点还没听到网关回音就问一次会话, 上游不在跑判失败; 听到 run.started 或问到在跑就去掉
 // cold (#1367): 回收后从 ctx_bridge 推出来的盯梢行, 游标还不知道: 下一轮取会话时按本回合已写完的回复重画卡并定游标
 // vps (#1407): 接手盯会话的 hxoad 连接, 有变化才回调叫醒; vpsUntil 是 CF 自己的兜底取一次的时刻 (hxoad 最后一次回音后 31 分钟, #1974); 回收后推出的冷行第一轮重建后再交一次 (#1974), 没人接回到轮询
-// kick (#1974 计量): CF 自己盯的行被回调叫醒 (next = 此刻), 只用来给这次闹钟记原因
+// kick (#1974 计量): CF 自己盯的行被回调叫醒 (next = 此刻), 只用来给这次闹钟记原因; run (#2444 续) 是上次随动态推上卡的过程 (turn-run-map.ts)
 type PendingMedia = CloudMedia & { since?: number };
-export type BridgeWatch = { id: string; next: number; uid: string; gid?: string; gateway: string; mid: string; agentId: string; accountId?: string; projectId?: string; cur: string; seen: number; tries: number; errors: number; media?: PendingMedia[]; mediaAt?: number; mediaTries?: number; poll?: number; done?: boolean; pre?: boolean; doing?: string; push?: boolean; final?: boolean; ack?: number; acked?: boolean; start?: number; cold?: boolean; vps?: string; vpsUntil?: number; recheck?: boolean; kick?: boolean; failAt?: number; unsure?: number; stop?: string; cause?: TurnSettleCause };
-export type BridgeWatchInput = Omit<BridgeWatch, "id" | "next" | "tries" | "errors" | "pre" | "doing" | "ack" | "acked" | "start" | "cold" | "vps" | "vpsUntil" | "recheck" | "kick" | "failAt" | "unsure" | "stop">;
+export type BridgeWatch = { id: string; next: number; uid: string; gid?: string; gateway: string; mid: string; agentId: string; accountId?: string; projectId?: string; cur: string; seen: number; tries: number; errors: number; media?: PendingMedia[]; mediaAt?: number; mediaTries?: number; poll?: number; done?: boolean; pre?: boolean; doing?: string; push?: boolean; final?: boolean; ack?: number; acked?: boolean; start?: number; cold?: boolean; vps?: string; vpsUntil?: number; recheck?: boolean; kick?: boolean; failAt?: number; unsure?: number; stop?: string; run?: RunMark; cause?: TurnSettleCause };
+export type BridgeWatchInput = Omit<BridgeWatch, "id" | "next" | "tries" | "errors" | "pre" | "doing" | "run" | "ack" | "acked" | "start" | "cold" | "vps" | "vpsUntil" | "recheck" | "kick" | "failAt" | "unsure" | "stop">;
 // 会话里这条之后已有写完的回复, 回调却没来 (#25885 追问被网关并进前一件的回合, 回调记在前一条上): 按迟到的回调把回复接回群里并开始盯梢; 接上返回 true
 export type BridgeLate = (w: BridgeWatch) => Promise<boolean>;
 // 回收后推盯梢行要的发送信息: 归哪个账号, 哪个网关 Agent, 会话在哪; push 是这条接入逐条回调 (推断: 订了运行事件的新网关)
@@ -317,7 +318,7 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
       await end("done", undefined, "lost");
       return;
     }
-    let doing = "";
+    let doing = "", list: CloudMessage[] | null = null;
     const pollDue = !w.done && (w.poll ?? w.next) <= now;
     const mediaDue = pending.length > 0 && (w.mediaAt ?? w.next) <= now;
     let mediaTries = w.mediaTries ?? 0;
@@ -337,13 +338,11 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
       cur = { ...cur, media: pending };
       store.put(cur);
     }
-    let done = !!w.done;
-    let cause = w.cause;
-    let tries = w.tries;
+    let done = !!w.done, cause = w.cause, tries = w.tries;
     let soonAt: number | undefined;
     let unsure = w.unsure ?? 0;
     if (pollDue && !gone) {
-      const list = await svc.messages(w.gateway, w.agentId, scope);
+      list = await svc.messages(w.gateway, w.agentId, scope);
       if (w.cold) {
         const { cold: _c, ...warm } = cur;
         const got = await resumeCold(svc, core, w, list, now);
@@ -376,12 +375,13 @@ async function stepTurn(svc: Svc, store: WatchStore<BridgeWatch>, core: Core, w:
       } else if (!!w.push && !live && !quiet) soonAt = cur.seen + CTX_BRIDGE_IDLE_MS;
       tries = r.replies.length ? 0 : w.tries + 1;
     }
-    if (gone || (done && !pending.length)) {
+    if (!pollDue && !done) doing = w.doing ?? "";
+    const over = gone || (done && !pending.length);
+    if (!gone) cur = await pushDoing(core, w, cur, doing, list, now, over);
+    if (over) {
       await (cur.stop ? end("error", { text: cur.stop }, cause) : end("done", undefined, cause));
       return;
     }
-    if (!pollDue && !done) doing = w.doing ?? "";
-    if (doing !== (w.doing ?? "") && (await core.ctx.bridgeDoing(w.gateway, w.mid, doing))) cur = { ...cur, doing };
     if (!pending.length) {
       mediaAt = undefined;
       mediaTries = 0;

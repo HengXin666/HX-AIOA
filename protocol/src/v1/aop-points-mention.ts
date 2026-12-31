@@ -218,6 +218,18 @@ export const AOP_POINTS_MENTION = {
     core: "core:turn-store-ev (server/src/ctx/turn-store.ts)",
     issue: "#22166",
   },
+  // 回合过程 (#2444): 盯梢每轮把网关会话里这一回合映射成卡上的步骤 / 计划 / 等批准, 结果随这一轮的 live 步经 agent.mention.reply 改卡; list 是此刻取到的会话, mid 是那次转发, cur 是盯梢游标
+  // core: 本回合带 id 的工具调用成步骤, 最后一次待办类工具 (TodoWrite / update_plan) 输入成计划, 游标后还在生成那条的 asks 或等输入成等批准; 插件可改映射, 加子任务派生清单, 或清空不画
+  "agent.turn.steps": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), gateway: ctx("string"), mid: ctx("string"), cur: ctx("string"), list: list("CloudMessage[]") },
+    output: { steps: list("MsgCardStep[]"), plan: scalar("MsgCardPlan | null"), ask: scalar("MsgCardAsk | null") },
+    core: "core:turn-steps (server/src/cloud-agent/turn-run-map.ts turnRunNow)",
+    issue: "#2444",
+  },
   // 回合回放 (#22166): 刷新 (GET /chats/{channel}/turns) 与长连接连上时补回进行中的卡; room 不给是这个人看得到的全部群
   // core: 空 (进行中的卡就是 ev 消息, 客户端照常补拉); 云 Agent 插件: DO 内存里的, 醒来先从插件后端拉回
   "agent.turn.replay": {

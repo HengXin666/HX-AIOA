@@ -117,7 +117,7 @@ function tokensCss(tokens, theme, version) {
   for (const [k, v] of Object.entries(tokens.motion.duration)) lines.push(`  --dur-${k}: ${v}ms;`);
   for (const [k, v] of Object.entries(tokens.motion.easing)) lines.push(`  --ease-${k}: ${bez(v)};`);
   for (const [k, v] of Object.entries(tokens.font)) lines.push(`  --font-${k}: ${v};`);
-  // 字号阶, 字距, 毛玻璃, 投影从 @hx/ui 2.29.0 起进 tokens.json; 锁定的版本没有时不输出, 由 tokens.site.css 补
+  // 字号阶, 字距, 毛玻璃, 投影 (#2266) 随 @hx/ui 的 tokens.json 一起出
   for (const [k, v] of Object.entries(tokens.type?.size ?? {})) lines.push(`  --text-${k}: ${v};`);
   for (const [k, v] of Object.entries(tokens.type?.tracking ?? {})) lines.push(`  --tracking-${k}: ${v};`);
   for (const [k, v] of Object.entries(tokens.blur ?? {})) lines.push(`  --blur-${k}: ${v}px;`);

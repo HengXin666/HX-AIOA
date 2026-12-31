@@ -1,6 +1,6 @@
 // 由 site/scripts/sync-hxui.mjs 生成, 请勿手改 (#2220)
-// 来源: lucide-react 1.88.0 (与 Web 同版本), protocol/src/v1/ui-kit.ts FN_ICON 与 CUSTOM_GLYPHS, client/web/src/agentgui/brands.ts, protocol/src/v1/agent-kinds.ts, plugins/index.json, @hx/ui 2.29.0 components.json
-export const SOURCE = {"lucide":"1.88.0","hxui":"2.29.0"};
+// 来源: lucide-react 1.88.0 (与 Web 同版本), protocol/src/v1/ui-kit.ts FN_ICON 与 CUSTOM_GLYPHS, client/web/src/agentgui/brands.ts, protocol/src/v1/agent-kinds.ts, plugins/index.json, @hx/ui 2.32.0 components.json
+export const SOURCE = {"lucide":"1.88.0","hxui":"2.32.0"};
 export const FN = {
  "group": "messages-square",
  "dm": "message-circle",
@@ -39,7 +39,15 @@ export const PLUGIN_ICON = {
  "hengxin666.drive": "hard-drive",
  "hengxin666.mail": "mail",
  "hengxin666.codereview": "git-branch",
- "hengxin666.avatars": "image"
+ "hengxin666.avatars": "image",
+ "hengxin666.theme-default": "palette",
+ "hengxin666.theme-gruvbox": "palette",
+ "hengxin666.theme-monokai": "palette",
+ "hengxin666.theme-nord": "palette",
+ "hengxin666.theme-ocean": "palette",
+ "hengxin666.theme-onedark": "palette",
+ "hengxin666.theme-tokyo": "palette",
+ "hengxin666.theme-vesper": "palette"
 };
 export const AGENT_KINDS = [
  {

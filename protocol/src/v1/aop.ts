@@ -13,6 +13,7 @@ import { AOP_POINTS_PROMPT } from "./aop-points-prompt";
 import { AOP_POINTS_REGISTER } from "./aop-points-register";
 import { AOP_POINTS_REVIEW } from "./aop-points-review";
 import { AOP_POINTS_STORE } from "./aop-points-store";
+import { AOP_POINTS_UI } from "./aop-points-ui";
 import type { AopPointDef } from "./aop-def";
 
 export { AOP_OP_POINTS, aopOpDef, type AopOpPoint, type AopOpStage } from "./aop-points-op";
@@ -32,8 +33,12 @@ export const AOP_POINTS = {
   ...AOP_POINTS_REGISTER,
   ...AOP_POINTS_REVIEW,
   ...AOP_POINTS_STORE,
+  ...AOP_POINTS_UI,
 } as const satisfies Record<string, AopPointDef>;
 export type AopPointId = keyof typeof AOP_POINTS;
 export const AOP_POINT_IDS = Object.keys(AOP_POINTS) as AopPointId[];
-// 同步切点 (sync 为真): 服务端经 aop.runSync 调, 切面与 next 都同步返回
-export type AopSyncPointId = { [K in AopPointId]: (typeof AOP_POINTS)[K]["sync"] extends true ? K : never }[AopPointId];
+// 只在客户端跑的切点 (ui.theme.*) 不进服务端 GrantPoints, 服务端与登记表对键时只看其余的
+type NotClient<K extends AopPointId> = (typeof AOP_POINTS)[K]["run"] extends "client" ? never : K;
+export type AopServerPointId = { [K in AopPointId]: NotClient<K> }[AopPointId];
+// 同步切点 (sync 为真, 不只在客户端): 服务端经 aop.runSync 调, 切面与 next 都同步返回
+export type AopSyncPointId = { [K in AopServerPointId]: (typeof AOP_POINTS)[K]["sync"] extends true ? K : never }[AopServerPointId];

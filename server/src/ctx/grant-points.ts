@@ -303,6 +303,7 @@ const MIRROR_FRESH = "vcs.mirror.fresh";
 const RETRY = "cloud-agent.forbidden.retry";
 const RUN_FAIL = "cloud-agent.run.fail";
 const BRIDGE_WATCH = "cloud-agent.bridge.watch";
+const TURN_STEPS = "agent.turn.steps";
 const RUNS_STORE = "cloud-agent.runs.store";
 const WS_CTX = "workspace.context";
 const AGENT_WS = "agent.workspaces";
@@ -497,3 +498,5 @@ export const runFail = (core: Core, x: In<typeof RUN_FAIL>) => aop.run(core, RUN
 export const bridgeWatch = (core: Core, x: In<typeof BRIDGE_WATCH>) => aop.run(core, BRIDGE_WATCH, x, async () => ({}));
 /** 回合派生态的读写 (#1439): core 由云 Agent 插件给 (Hub 发送表)。 */
 export const runsStore = (core: Core, x: In<typeof RUNS_STORE>, inner: (y: In<typeof RUNS_STORE>) => Promise<Out<typeof RUNS_STORE>>) => aop.run(core, RUNS_STORE, x, inner);
+/** 网关会话里这一回合 -> 卡上的过程 (#2444): core 由云 Agent 插件给 (turn-run-map.ts turnRunNow)。 */
+export const turnSteps = (core: Core, x: In<typeof TURN_STEPS>, inner: (y: In<typeof TURN_STEPS>) => Promise<Out<typeof TURN_STEPS>>) => aop.run(core, TURN_STEPS, x, inner);

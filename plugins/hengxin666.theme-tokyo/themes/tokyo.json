@@ -1,0 +1,46 @@
+{
+  "hxTheme": 1,
+  "id": "tokyo",
+  "name": "Tokyo Night",
+  "author": "HengXin666",
+  "description": "tokyonight.nvim Night 风格: 深蓝紫底, 蓝色强调。",
+  "material": "flat",
+  "dark": {
+    "seeds": {
+      "canvas": "#0C0E14",
+      "sidebar": "#16161E",
+      "sheet": "#1A1B26",
+      "card": "#292E42",
+      "border": "#3B4261",
+      "text": "#C0CAF5",
+      "textMuted": "#A9B1D6",
+      "accent": "#7AA2F7",
+      "accentText": "#0D0D0D",
+      "link": "#7DCFFF",
+      "success": "#9ECE6A",
+      "warning": "#E0AF68",
+      "danger": "#F7768E",
+      "codeBg": "#16161E"
+    },
+    "syntax": {
+      "comment": "#565F89",
+      "keyword": "#BB9AF7",
+      "function": "#7AA2F7",
+      "string": "#9ECE6A",
+      "number": "#FF9E64",
+      "constant": "#FF9E64",
+      "variable": "#C0CAF5",
+      "punctuation": "#89DDFF",
+      "operator": "#89DDFF",
+      "property": "#73DACA",
+      "className": "#2AC3DE",
+      "tag": "#F7768E",
+      "attrName": "#BB9AF7",
+      "attrValue": "#9ECE6A",
+      "builtin": "#2AC3DE",
+      "regex": "#B4F9F8",
+      "inserted": "#9ECE6A",
+      "deleted": "#F7768E"
+    }
+  }
+}

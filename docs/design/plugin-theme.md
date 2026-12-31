@@ -18,6 +18,8 @@
 - 主题运行时 id 是 `<插件 id>--<主题 id>` (`themeRuntimeId`), 所以主题 id 不能含 `--`; 插件停用即移除, 当前主题没了回到默认并提示一句。
 - 旧扩展点 `core.theme.base` 保留一个版本, 清单校验提示改写成 `themes`; 之后删 (方案 R1)。
 - 纯主题插件可以不写 `prompt` (没有 Agent, 放行时不读提示词); 写了照样校验是 `.md`。
+- 端还没接上 (能力表 `points` 没登记 `themes`) 时, 市场 CI 对它只提示 "还没接上", 市场按缺能力显示; 端登记构建号后照常按 `engines.<端>` 拦, 主题插件要把下界升到它。
+- 官方主题插件 (T1): `plugins/hengxin666.theme-{default,nord,tokyo,ocean,gruvbox,onedark,vesper,monokai}`, 每个一份深色主题, 不带 `prompt`, 颜色取各主题官方仓库的调色板 (出处写在各自 README), 默认与 Ocean Dusk 是 HX 原创。
 
 ## 2. 主题文件
 
