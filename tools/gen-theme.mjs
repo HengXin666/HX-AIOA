@@ -10,6 +10,7 @@ import { compareErrors, compareRows } from "./theme/compare.mjs";
 import { themeDoc } from "./theme/doc.mjs";
 import { ktHxVersion, ktLagErrors, lockErrors, tokensKt, variantsKt } from "./theme/hx-ui-kt.mjs";
 import { hxUiDist, hxUiKtSrc, hxUiKtVersion } from "./hx-ui-kt-src.mjs";
+import { SEED_FIXTURE, SEED_TS, deriveFixture, seedErrors, seedInputVars, seedTs } from "./theme/seed.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 // HX-UI 生成物与通用令牌在 HX-UI-KT (独立仓 HengXin666/HX-UI-KT, 包 com.hengxin.hxui, #1107), 默认皮肤只取 HX-UI;
@@ -28,6 +29,8 @@ const P = {
   kitTs: "client/web/src/ui/kit/tone.gen.ts",
   webKit: "client/web/src/ui/kit/",
   protoTs: "protocol/src/v1/theme.gen.ts",
+  seedTs: SEED_TS,
+  seedFixture: SEED_FIXTURE,
   kt: `${KIT}/ThemeTokens.kt`,
   aioaKt: `${BIZ}/AioaThemeTokens.kt`,
   hxKt: `${KIT}/HxUiTokens.kt`,
@@ -122,6 +125,7 @@ export function validate(theme, ctx) {
       }
     }
   }
+  errs.push(...seedErrors(theme, ctx.hx.tokens, ctx.webVars));
   return errs;
 }
 
@@ -326,6 +330,7 @@ export const render = (theme, hx) => ({
   [P.webTs]: webTs(theme),
   [P.kitTs]: kitTs(theme),
   [P.protoTs]: protoTs(theme),
+  ...(hx.tokens.seed ? { [P.seedTs]: seedTs(theme, hx.tokens, HEADER), [P.seedFixture]: deriveFixture(theme, hx.tokens) } : {}),
   [P.kt]: kotlin(theme),
   [P.aioaKt]: kotlinAioa(theme),
   [P.hxKt]: tokensKt(hx.kt.tokens, hx.lock.skin),
@@ -339,13 +344,15 @@ const KIT_CLASS = /(?<![\w-])(?:[\w-]+:)*(?:text|bg|border(?:-[trblxyse])?|ring|
 const DECL = [/(?<![\w-])--([a-z][a-z0-9-]*)\s*:/g, /["'`]--([a-z][a-z0-9-]*)["'`]\s*:/g, /setProperty\(\s*["'`]--([a-z][a-z0-9-]*)/g];
 
 /** 端内: Web 不手写 HX-UI 主题变量, 安卓默认主题不写死颜色, 色板与默认主题只在生成物里。 */
-export function lint(files, webVars) {
+export function lint(files, webVars, seedVars = new Set(), seedWriters = []) {
   const errs = [];
   for (const [path, text] of files) {
     if (path === P.css) continue;
     if (path.startsWith(P.webSrc)) {
-      const hit = new Set(DECL.flatMap((re) => [...text.matchAll(re)].map((m) => m[1])).filter((n) => webVars.has(n)));
-      for (const n of hit) errs.push(`${path}: 手写了 HX-UI 主题变量 --${n}, 改 design/theme.json`);
+      const decl = new Set(DECL.flatMap((re) => [...text.matchAll(re)].map((m) => m[1])));
+      for (const n of [...decl].filter((n) => webVars.has(n) && !seedVars.has(n))) errs.push(`${path}: 手写了 HX-UI 主题变量 --${n}, 改 design/theme.json`);
+      // seed 输入变量只许切点 ui.theme.apply 的宿主写 (web.seedVars.writers)
+      if (!seedWriters.includes(path)) for (const n of [...decl].filter((n) => seedVars.has(n))) errs.push(`${path}: 写了 seed 输入变量 --${n}, 只许 ${seedWriters.join(" ")} 写`);
       if (path.startsWith(P.webKit)) {
         const hx = (n) => webVars.has(n) || (n.endsWith("-") && [...webVars].some((v) => v.startsWith(n)));
         for (const n of new Set([...text.matchAll(KIT_VAR)].map((m) => m[1]).filter(hx))) errs.push(`${path}: Kit 引用了 HX-UI 变量 --${n}, 改用 --sem-* 或 TONE`);
@@ -382,6 +389,7 @@ function context() {
   return {
     hx: { tokens, components, lock, webPkg: JSON.parse(read(P.webPkg)), kt },
     webVars: hxNames(tokens),
+    seedVars: seedInputVars(tokens),
     webSkins: new Set(Object.keys(tokens.skins)),
     androidHx: new Set([...Object.keys(skin.light), ...Object.keys(skin.dark)]),
     aioaFields: colorFields(read(P.tokensKt)),
@@ -394,11 +402,11 @@ function check(theme, ctx, files) {
   for (const [p, text] of Object.entries(render(theme, ctx.hx)))
     if (files.get(p) !== text) errs.push(p.startsWith(KIT) ? `${p.slice(p.lastIndexOf("/") + 1)} 不是最新: HX-UI-KT ${hxUiKtVersion()} 里的这份与 design/theme.json 对不上, 去 HengXin666/HX-UI-KT 改并发版, 再改 hxUiKt 版本` : `${p} 不是最新, 运行 pnpm run gen:theme`);
   errs.push(...compareErrors(compareRows(theme, ctx.hx.tokens, ctx.hx.lock.skin)));
-  return [...errs, ...lint(files, ctx.webVars)];
+  return [...errs, ...lint(files, ctx.webVars, ctx.seedVars, theme.web.seedVars.writers)];
 }
 
 function repoFiles() {
-  const paths = [...walk(P.webSrc, [".css", ".ts", ".tsx"]), ...walk(KIT, [".kt"]), ...walk(BIZ, [".kt"]), P.protoTs, P.doc].filter((p) => p !== P.doc || existsSync(join(ROOT, p)));
+  const paths = [...walk(P.webSrc, [".css", ".ts", ".tsx"]), ...walk(KIT, [".kt"]), ...walk(BIZ, [".kt"]), P.protoTs, P.doc, P.seedTs, P.seedFixture].filter((p) => p === P.protoTs || existsSync(join(ROOT, p)));
   return new Map(paths.map((p) => [p, read(p)]));
 }
 
@@ -434,6 +442,11 @@ function selfTest(theme, ctx, files) {
     ["端内另写 tone 表", (t, f) => f.set(`${KIT}/KitTypes.kt`, "enum class KitTone { Default }"), "KitTone 只能由 design/theme.json 生成"],
     ["锁定的不是语义令牌", (t) => t.locked.tokens.push("succes"), "locked 里的 succes 不是语义令牌"],
     ["契约文档过期", (t, f) => f.set(P.doc, ""), "docs/api/theme.md 不是最新"],
+    ["seed 生成物过期", (t, f) => f.set(P.seedTs, ""), "theme-seed.gen.ts 不是最新"],
+    ["seed 默认少写一个", (t) => delete t.seed.default.dark.codeBg, "seed.default.dark 要按 HX-UI 的顺序写齐"],
+    ["seed 指向不存在的令牌", (t) => (t.seed.map.link = ["infoo"]), "seed.map.link 指向不存在的令牌 infoo"],
+    ["宿主以外写 seed 输入变量", (t, f) => f.set(`${P.webSrc}/z.tsx`, 'el.style.setProperty("--hx-seed-accent", c);'), "z.tsx: 写了 seed 输入变量 --hx-seed-accent"],
+    ["HX-UI 没有 seed 段", withHx((hx) => delete hx.tokens.seed), "没有 seed 段"],
     ["两端色值不同没写原因", (t) => (t.android.light.background = "#123456"), "compare: background light 两端不同"],
     ["两端已一致还留着原因", (t) => (t.compare.reasons.info = { light: "x" }), "compare.reasons.info.light: 两端已一致"],
   ];

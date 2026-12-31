@@ -1,5 +1,6 @@
 // gen-theme 的一部分: design/theme.json -> docs/api/theme.md (主题契约, tone 表, 两端色值, 给插件作者与两端)
 import { MODES, compareRows } from "./compare.mjs";
+import { seedDoc } from "./seed.mjs";
 
 const entries = (o) => Object.entries(o).filter(([k]) => !k.startsWith("$"));
 const code = (xs) => xs.map((x) => `\`${x}\``).join(" ");
@@ -69,6 +70,7 @@ export function themeDoc(theme, hx) {
       ]),
     ),
     "",
+    ...seedDoc(theme, hx.tokens),
     "## 用户外观",
     "",
     `- 强调色可选: ${code(theme.appearance.accents)}, 不选用皮肤自己的`,
