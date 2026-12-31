@@ -2,7 +2,7 @@
   "id": "hengxin666.theme-default",
   "name": "默认",
   "summary": "HX-AIOA 自带的冷调深灰配色加青绿强调色, 做成主题插件, 换过别的主题后一键回到它。",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "icon": "palette",
   "category": [
     "外观"
@@ -24,7 +24,7 @@
   "engines": {
     "aioa": "^2",
     "android": ">=1475",
-    "web": ">=1140"
+    "web": ">=1254"
   },
   "clients": [
     "android",

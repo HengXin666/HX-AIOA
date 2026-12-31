@@ -2,7 +2,7 @@
   "id": "hengxin666.theme-onedark",
   "name": "One Dark Pro",
   "summary": "Binaryify/OneDark-Pro 的经典 One Dark: 灰蓝底, 蓝色强调, Atom 原版语法色。",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "icon": "palette",
   "category": [
     "外观"
@@ -24,7 +24,7 @@
   "engines": {
     "aioa": "^2",
     "android": ">=1475",
-    "web": ">=1140"
+    "web": ">=1254"
   },
   "clients": [
     "android",
