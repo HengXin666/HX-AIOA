@@ -20,7 +20,7 @@ private const val PATCH = "PATCH"
 
 /**
  * 全局急停 (#2424) 的两端开关 (#2491, 同 Web core/dispatch-pause.ts): 主人账号设置 dispatch.paused, 跟 settings 帧 (CLI ctx pause / Web 改了这里跟上);
- * 账号登录进不了 /ctx/*, 写主人设置, 与 PATH_CTX_PAUSE 同一个键; 子号读不到设置, 恒为没暂停。画法在 pages 的 DispatchPauseViews.kt。
+ * 账号登录进不了 /ctx/ 下的接口, 写主人设置, 与 PATH_CTX_PAUSE 同一个键; 子号读不到设置, 恒为没暂停。画法在 pages 的 DispatchPauseViews.kt。
  */
 class DispatchPauseState(private val context: Context, private val scope: CoroutineScope) {
     var paused by mutableStateOf(false)
