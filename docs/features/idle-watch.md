@@ -1,4 +1,4 @@
-# 无人干活对账与额度回填 (#1783)
+# Hub 检测与升级 (含无人干活对账) 与额度回填 (#1783, #2421)
 
 主人原话 (2026-12-26 MuseFlash 总群 #24887): "现在怎么又没有任何 Agent 在工作了? 你能不能搞个提醒或者什么的, 反正你自己想办法。" "为什么现在开了那么多议题, 他完成了你又不结, 还是说根本就没完成"
 
@@ -20,6 +20,36 @@
 - 去重 (#2299, 调研 D26 "巡检结果没变就不叫醒, 6 小时保底"): 同一卡点同一原因一直没变就不再 @ 调度方 (不起回合), 过 6 小时 (`IDLE_REPEAT_MS`) 保底再送一次; 这一轮已经没有的卡点当场清掉它的记录, 之后再出现算变了, 下一轮马上送。记录是一条 DO KV `idle_watch_sent`, 发了提醒或有键清掉时才写。#1918 起 idle 卡点的键带上有没有 "空闲可点名" (`:可点名`, 名单本身不进键): #1905 部署前提醒过的同一卡点键与部署后一样, 当时 3 小时去重窗内带可点名的新提醒被吞掉, 是 08:00 那轮搜不到 "空闲可点名" 的原因之一。
 - 送达簿 (#1918): 每轮 (cron 或手动) 写一条进 DO KV `idle_watch_log` (最近 `IDLE_LOG_MAX` 48 轮, 新的在前): 卡点几个, 送了哪个群, 消息 seq, @ 了谁 (名字), 含哪些卡点; 没送的写原因 (`dedupe` 3 小时内提醒过, `no_dispatcher` 没有调度方可 @, 原来这类直接滤掉不留痕)。
 - 手动触发 (#1918): `hxaioa ctx idle` 读送达簿, `hxaioa ctx idle --run [--force]` 当场跑一轮 (经同一 idleRound, 记成令牌名), `--force` 跳过去重但照样记进去重; 接口 GET / POST `/api/v1/ctx/idle`, 要 dispatch 且只认主人颁发的令牌, 每分钟最多跑 2 次。
+
+## Hub 检测与升级 (#2421)
+
+主人原话 (2026-12-30, #2417): "目前你的架构还是扁平的啊. 没有考虑到 [本地/云agent] <-> [另一个, 本地/云agent] 之间的交接(甚至双向多轮)" "来回交接多少次, 我们是需要实际证据的吧? 没有实际数据啊"
+
+- 同一轮, 同一张表: 不另起 cron, 不另起去重表。`ctx.idle.scan` 的 core (`scanCore`) 判完无人干活后调 `hubScan` (`server/src/ctx/idle-run.ts`), 线程与账本快照经切点 `hub.detect` (core `server/src/ctx/hub-detect.ts` `hubDetect`) 判, 命中经 `hub.shadow` 定只记还是放行, 放行的经 `hub.escalate` (core `server/src/ctx/escalate.ts`) 折成 `CtxIdleItem`, 和无人干活卡点一起走 `idle_watch_sent` 去重, `ctx.idle.alert` 送, `idle_watch_log` 记。
+- 五种检测 (纯函数, 单测 `server/test/hub-detect-2421.test.ts` 各合成一次):
+  - `pingpong` 乒乓: 同一线程里同一问题 (`question` 正文去空白标点转小写后的哈希) 被问了不止一次; 或连续几条 `progress` / `answer` 落库时议题账本 (L2 `state` + `delivery[]` + `acceptance[].passes` 压成的 sig) 没变。
+  - `wait_cycle` 等待环: 没回的 `request` / `question` 是 发问方 → 被问方 的边, 本地 Agent 上报的 `blocked{dep}` (L4) 同样算边; wait-for 图里每个环报一次。
+  - `over_rounds` 超轮: 线程轮数超上限 (上限没定时不判); 机器人接力超过 `CTX_HOP_MAX` 的 @ 照旧不触发, 但 `firesCore` 经 `server/src/ctx/hub-hop.ts` 记一条进 DO KV `hub_hop_over` (只在超限时写), 下一轮对账取走判成 `over_rounds`, 不再静默断链。
+  - `reply_late` 超 `reply_by`: 请求或问题过了最晚回复时间, 对方还没回。
+  - `lease_expired` 租约过期: 议题负责人 (L2 `owner`) 租约到期没续。
+- 阈值: 乒乓次数, 账本不变轮数, 线程轮数, 第二级时限一律取 L0 (#2420) 的分布报告, 写进 `protocol/src/v1/hub-detect.ts` 的 `HUB_LIMITS` 并在 `HUB_LIMITS_REPORT` 写报告路径; 报告前两者为空, 是影子期: 命中只进送达簿 (`CtxIdleRound.shadow`, `hxaioa ctx idle --json` 可见), 不发提醒, 不升级。原来的 "30 分钟没动静" (`IDLE_AFTER_MS`) 作为检测之一保留, 报告出来后一并改取 L0。
+- 升级链 (影子期之后): 第一级 @ 总调度 (取法同无人干活: 这个群的调度令牌, 失效的按 `staleOf` 换人或不 @); 第一级送出后过了 `escalateAfter` 命中还在, 第二级 "需要你看" (键加 `:need`, 不 @ 调度方), 卡点带 `hub: {level, stances, options}`: 双方各自最后一条 `answer` / `result` 的摘要与 2 到 3 个推荐选项 (按 X 的结论拍板, 拆开, 改派, 交回上级等)。插件在 `hub.escalate` 上可改收件人, 正文, 立场与选项。
+- 前置: 线程 (L3 #2425), 账本与租约 (L2 #2423), 本地阻塞 (L4 #2419) 合入后在 `hubScan` 里取快照; 在那之前快照只有 hop 超限, 插件可在 `hub.detect` 上补。
+
+旧提醒怎么映射到新卡点:
+
+| 旧提醒 | 新卡点种类 | 变化 |
+|---|---|---|
+| 议题 30 分钟没人干活 | `idle` | 不变, 阈值待 L0 |
+| 桥接待报到超时 | `pending` | 不变 |
+| 看板进行中负责人空闲 | `board` | 不变 |
+| 关联全关可结单 | `close` | 不变 |
+| 等主人评审 / 本人动作 | `wait` | 不变 (L2 合入后改读 `state`) |
+| 机器人接力超过 4 层静默断链 | `over_rounds` (键 `over_rounds:hop:<议题或群#seq>`) | 新: 不再无痕 |
+| (无) Agent 之间来回问同一件事 | `pingpong` | 新 |
+| (无) A 等 B, B 等 A | `wait_cycle` | 新 |
+| (无) 过了最晚回复时间 | `reply_late` | 新 |
+| (无) 负责人租约过期 | `lease_expired` | 新 |
 
 ## 同类提醒入口 (#1918 扫过)
 

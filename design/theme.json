@@ -74,6 +74,37 @@
     "radius": [8, 12, 16, 20, 24],
     "compactSpacing": "0.21875rem"
   },
+  "seed": {
+    "$comment": "seed 主题 (hxTheme 1, HX-UI data-skin=seed): 14 个 seed 推导全部令牌, 名字, 输入变量与推导系数取锁定 HX-UI tokens.json 的 seed 段; 这里只写 AIOA 自己的: default 是 core: 默认主题 (冷调深灰 + 黑白强调, 深色优先), 装不装主题插件画面都对; 生成协议 theme-seed.gen.ts 与样例 protocol/fixtures/theme/derive.json",
+    "default": {
+      "dark": { "canvas": "#181C22", "sidebar": "#181C22", "sheet": "#1D2127", "card": "#25292F", "border": "#363940", "text": "#EDEEF2", "textMuted": "#ACB1BA", "accent": "#FFFFFF", "accentText": "#0D0D0D", "link": "#4BA3F7", "success": "#42C070", "warning": "#F5AE39", "danger": "#FC5855", "codeBg": "#181C22" },
+      "light": { "canvas": "#F9F9F9", "sidebar": "#F9F9F9", "sheet": "#FFFFFF", "card": "#FFFFFF", "border": "#E4E4E4", "text": "#0D0D0D", "textMuted": "#6B6B70", "accent": "#0D0D0D", "accentText": "#FFFFFF", "link": "#1289E7", "success": "#16A356", "warning": "#BB7400", "danger": "#DF2225", "codeBg": "#F4F4F4" }
+    },
+    "tokens": {
+      "$comment": "只在 seed 主题里有的令牌: 外壳底与代码底 (旧语义令牌表没有, 安卓 AioaColors 等 HX-UI-KT 跟进); 值是 HX-UI 变量",
+      "canvas": { "zh": "外壳底", "var": "--canvas" },
+      "codeBg": { "zh": "代码底", "var": "--code-bg" }
+    },
+    "map": {
+      "$comment": "seed -> 语义令牌 (或上面 seed 专有令牌), 两端同一张表",
+      "canvas": ["canvas"],
+      "sidebar": ["sidebar"],
+      "sheet": ["background"],
+      "card": ["card", "popover"],
+      "border": ["border"],
+      "text": ["text"],
+      "textMuted": ["textMuted"],
+      "accent": ["accent"],
+      "accentText": ["onAccent"],
+      "link": ["info"],
+      "success": ["success"],
+      "warning": ["warning"],
+      "danger": ["danger"],
+      "codeBg": ["codeBg"]
+    },
+    "sizes": [12, 13, 14, 15],
+    "size": 14
+  },
   "web": {
     "vars": {
       "$comment": "语义令牌 -> HX-UI CSS 变量; 第一个是 --sem-* 的来源, 主题插件覆盖时全都写",
@@ -96,6 +127,10 @@
       "chart3": ["--chart-3"],
       "chart4": ["--chart-4"],
       "chart5": ["--chart-5"]
+    },
+    "seedVars": {
+      "$comment": "seed 皮肤的输入变量 (HX-UI tokens.json 的 seed.vars, contrastVar 与 material.fontSizeVar): 只许 writers 里的文件写 (切点 ui.theme.apply 的宿主), 其余 HX-UI 变量照旧不许手写",
+      "writers": ["client/web/src/ui/ThemeHost.tsx"]
     },
     "root": {
       "$comment": "AIOA 自己的变量 (--aioa-*) 的默认值; 琉璃主色同安卓 Aioa.colors.accent",

@@ -203,6 +203,39 @@ export const AOP_POINTS_MSG = {
     core: "core:receipt-window (server/src/ctx/receipt-stats.ts)",
     issue: "#1209",
   },
+  // 交接观测 (#2420): 派活, 交接, 断链, 落定, 主人追问各过一次; core 按 (群, 触发 seq, 接活方) 写一行 handoff_obs, 切面可改列或给 null 丢掉
+  "handoff.observe": {
+    run: "server",
+    sync: false,
+    subject: "deploy",
+    reach: REACH_DEPLOY,
+    input: { obs: scalar("HandoffObs") },
+    output: { obs: scalar("HandoffObs | null") },
+    core: "core:handoff-log (server/src/ctx/handoff-quant.ts)",
+    issue: "#2420",
+  },
+  // 交接检测器 (#2420): 每日汇总时每件事过一次, hits 只记进汇总不改任何派活行为 (影子模式); core 报转手, 乒乓, 超深, 空转四条的值
+  "handoff.detect": {
+    run: "server",
+    sync: false,
+    subject: "deploy",
+    reach: REACH_DEPLOY,
+    input: { day: scalar("string"), topic: ctx("HandoffTopicDay"), rows: list("HandoffObs[]") },
+    output: { hits: list("HandoffHit[]") },
+    core: "core:shadow (protocol handoffShadowCore)",
+    issue: "#2420",
+  },
+  // 交接量化读 (#2420): 近 days 天每天的样本 (归档的取归档, 还没归档的现算), 出口按看的人收窄群后算分位与影子命中
+  "handoff.quant.read": {
+    run: "server",
+    sync: false,
+    subject: "viewer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), days: scalar("number"), now: scalar("number") },
+    output: { since: scalar("number"), now: scalar("number"), days: list("HandoffDay[]"), missing: list("string[]") },
+    core: "core:handoff-days (server/src/ctx/handoff-day.ts)",
+    issue: "#2420",
+  },
   // 任务看板读 (#1062): 外接令牌读颁发人的看板, items 是各派活方的活; core: 原样给 (要 read 权限, 服务端先判), 插件可过滤或改写
   "todo.board.read": {
     run: "server",

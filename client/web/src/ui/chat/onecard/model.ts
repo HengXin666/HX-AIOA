@@ -249,18 +249,19 @@ export function cardView(g: OneCardGroup, deliveries: readonly MentionDelivery[]
       add({ key: `m${f.seq}`, at: f.ts, who: f.source.name, kind: "echo", text: `转发 ${firstLine(t)}`, seq: f.seq, tone: "muted" });
       continue;
     }
-    // 回合卡里插的补充: 原消息在卡里就画原消息, 不在 (议题里, 没读到) 时按卡上记的画一条; 操作步数与提示是系统
+    // 回合卡里插的补充: 原消息在卡里就画原消息, 不在 (议题里, 没读到) 时按卡上记的画一条; 提示与旧卡 (没 face) 的操作步数是系统
     for (const p of cardOf(f)?.parts ?? []) {
       if (p.type === "note" && typeof p.ins === "number" && !inCard.has(p.ins)) {
         convo.push({ key: `n${p.ins}`, seq: p.ins, at: p.at ?? f.ts, id: p.uid ?? "", who: p.by ?? "补充", human: true, add: true, to: [], blocks: [{ t: "md", text: p.text }], ...(p.uid ? { uid: p.uid } : {}) });
         lastHuman = Math.max(lastHuman, p.at ?? f.ts);
       } else if (p.type === "note" && typeof p.ins !== "number") add({ key: `m${f.seq}n${system.length}`, at: p.at ?? f.ts, who: f.source.name, kind: "note", text: p.text, seq: f.seq, ...(p.tone === "danger" ? { tone: "danger" as const } : {}) });
-      else if (p.type === "steps") add({ key: `m${f.seq}s${system.length}`, at: p.at ?? f.ts, who: f.source.name, kind: "steps", text: `${p.steps.length} 步操作`, seq: f.seq, tone: "muted" });
+      else if (p.type === "steps" && !cardOf(f)?.face) add({ key: `m${f.seq}s${system.length}`, at: p.at ?? f.ts, who: f.source.name, kind: "steps", text: `${p.steps.length} 步操作`, seq: f.seq, tone: "muted" });
     }
     const blocks = blocksOf(f);
     const body = mdOf(blocks);
     const to = agentMentionsOf(f).map((id) => ({ id, name: nameOf(id) })).filter((x) => !body.includes(`@${x.name}`));
-    if (blocks.length || f.data && (f.data as Data & { file?: unknown }).file) convo.push({ key: `m${f.seq}`, ...head, human: isHuman(f), add: isHuman(f), to, blocks, m: f });
+    // 带 face 的回合卡 (还没说话只有步骤也算): 对话里画成回合块, 操作步数在块里, 不再进系统一栏
+    if (blocks.length || cardOf(f)?.face || f.data && (f.data as Data & { file?: unknown }).file) convo.push({ key: `m${f.seq}`, ...head, human: isHuman(f), add: isHuman(f), to, blocks, m: f });
     if (isHuman(f)) {
       if (f.source.id === human) lastHuman = Math.max(lastHuman, f.ts);
       continue;
