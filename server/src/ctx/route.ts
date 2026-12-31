@@ -56,6 +56,7 @@ import { CTX_MSG_PIN_ROUTES } from "../msg-pin/api";
 import { CTX_CONTEXT_ROUTES } from "../context/api";
 import { CTX_SCOPED_FILE_ROUTES } from "../space/api";
 import { CTX_TOPIC_ROUTES } from "../topic/api";
+import { CTX_THREAD_ROUTES } from "./thread-api";
 import { RouteTable, compilePath } from "../route-table";
 import { adoptNewFace } from "../avatar/legacy";
 
@@ -98,7 +99,7 @@ const ROUTES: CtxRoute[] = [
   r(POST, PATH_CTX_PLUGIN_ACTION, "patrol.plugin", ctxActionRun),
   r(GET, PATH_CTX_OVERVIEW_TOKEN, "read.overview-token", overviewToken),
   r(GET, PATH_CTX_RELAY, "read.relay", relay),
-  ...CTX_TOPIC_ROUTES.map((x) => r(x.method, x.path, x.op, x.run)),
+  ...[...CTX_TOPIC_ROUTES, ...CTX_THREAD_ROUTES].map((x) => r(x.method, x.path, x.op, x.run)),
   r(GET, PATH_CTX_AGENTS, "gateway.agents", agentsRoute),
   r(GET, PATH_CTX_STATUS, "gateway.agents", localsRoute),
   r(POST, PATH_CTX_CTL, "gateway.ctl", ctlRoute),

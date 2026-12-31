@@ -31,6 +31,7 @@ import {
 import type { ProgressCard } from "./progress-card";
 import type { TaskSnapshot } from "./task";
 import type { Topic } from "./topic";
+import type { ThreadKind } from "./thread";
 
 // kind: 外接令牌发的消息由服务端盖上 Agent 种类 (#586), 读法见 agent-kinds 的 sourceAgentKind
 // mode: 同时盖上接入方式 (#904, CtxAgentMode: bridge / readwrite / readonly), 群流按它分桥接与非桥接排法, 不再靠 ctx: 前缀猜
@@ -85,6 +86,8 @@ export type EventData = {
   kb?: KbRef[];
   // 回执并进回合卡 (#22166 #1784): 回合落定后把回执的 @ 带在这一回合那张卡上 (不再另发一条), seq 是起回合那条 @ 的 seq, to 是派活的 Agent, state 是并进时的状态; 只由服务端填写
   rcpt?: { seq: number; to: string; state?: "done" | "error" };
+  // 协作线程消息 (#2425, thread.ts): 这条群消息是哪条线程的第几条, 两端按它画进议题的协作分段; 只由服务端填写
+  thread?: { id: string; seq: number; kind: ThreadKind };
 };
 // confirm (#819): 等我确认节点在群里那张卡, 放行后同 id 重发换状态
 export type FlowMark = { run: string; node: string; fresh?: boolean; confirm?: FlowConfirm };
