@@ -66,7 +66,7 @@ private const val K_ICON = "icon"
 private const val K_FACTS = "facts"
 private const val K_ON = "on"
 
-/** 插件界面 JSON (protocol/src/v1/plugin-view.ts, 1.1 含行 facts 与 tabs, 1.3 含 Agent 节点) 转成共享组件库的模型; 认不出的节点跳过, 不让整页挂掉。 */
+/** 插件界面 JSON (protocol/src/v1/plugin-view.ts, 1.1 含行 facts 与 tabs, 1.3 含 Agent 节点, 1.13 新节点见 PvJsonV113) 转成共享组件库的模型; 认不出的节点跳过, 不让整页挂掉。 */
 object PvJson {
     fun view(o: JSONObject): PluginView {
         val r = o.optJSONObject("refresh")
@@ -131,15 +131,20 @@ object PvJson {
 
     private fun scalars(o: JSONObject?): Map<String, Any> = o?.keys()?.asSequence()?.associateWith { o.get(it) } ?: emptyMap()
 
-    private fun time(o: JSONObject?): PvTime? = o?.let { PvTime(it.optLong("at"), it.optString("fmt"), it.str(K_LABEL)) }
+    internal fun time(o: JSONObject?): PvTime? = o?.let { PvTime(it.optLong("at"), it.optString("fmt"), it.str(K_LABEL)) }
 
-    private fun action(o: JSONObject?): PvAction? = o?.let {
-        PvAction(it.optString("call"), it.optString(K_LABEL), scalars(it.optJSONObject("args")), it.str("confirm"), it.str(K_TONE), it.str(K_ICON), it.optJSONArray(K_MENU).map(::action), it.str("yes"), action(it.optJSONObject("alt")), it.str("pending"), it.optJSONArray("optimistic")?.toString())
+    // 1.13: ask (对象形确认) 折成 confirm + yes + tone, 同协议 downAsk, 确认框照旧; pop 是点了弹出的只读节点
+    internal fun action(o: JSONObject?): PvAction? = o?.let {
+        val ask = PvJsonV113.ask(it)
+        PvAction(
+            it.optString("call"), it.optString(K_LABEL), scalars(it.optJSONObject("args")), ask?.confirm ?: it.str("confirm"), it.str(K_TONE) ?: ask?.tone, it.str(K_ICON), it.optJSONArray(K_MENU).map(::action),
+            it.str("yes") ?: ask?.yes, action(it.optJSONObject("alt")), it.str("pending"), it.optJSONArray("optimistic")?.toString(), nodes(it.optJSONArray("pop")),
+        )
     }
 
-    private fun badge(o: JSONObject) = PvBadge(o.optString(K_TEXT), o.str(K_TONE), o.optBoolean("live"))
+    internal fun badge(o: JSONObject) = PvBadge(o.optString(K_TEXT), o.str(K_TONE), o.optBoolean("live"))
 
-    private fun cell(o: JSONObject) = PvCell(o.optString(K_LABEL), o.str(K_VALUE), time(o.optJSONObject(K_TIME)), o.str(K_TONE))
+    private fun cell(o: JSONObject) = PvCell(o.optString(K_LABEL), o.str(K_VALUE), time(o.optJSONObject(K_TIME)), o.str(K_TONE), o.optBoolean("copy"))
 
     private fun field(o: JSONObject) = PvField(
         o.optString("name"), o.optString(K_LABEL), o.optString("type"), if (o.has(K_VALUE)) o.get(K_VALUE) else null, o.str("placeholder"),
@@ -157,6 +162,7 @@ object PvJson {
             o.optJSONArray(K_ACTIONS).map(::action), nodes(o.optJSONArray("detail")), o.optJSONArray(K_FACTS).map(::cell), o.optBoolean("pin"),
             o.optJSONObject(K_COVER)?.let { c -> c.str(K_URL)?.let { PvRowCover(it, c.str("shape") ?: PV_COVER_THUMB) } },
             o.optJSONObject("stars")?.let { PvStars(it.optDouble(K_VALUE).toFloat(), it.optMax()) },
+            PvJsonV113.lead(o.optJSONObject("lead")), o.str("meta"), strings(o.optJSONArray("kbd")),
         )
     }
 
@@ -214,10 +220,13 @@ object PvJson {
     fun nodes(a: JSONArray?): List<PvNode> = a.map(::node)
 
     private fun node(o: JSONObject): PvNode? = when (o.optString("t")) {
-        "section" -> PvNode.Section(o.str(K_TITLE), nodes(o.optJSONArray(K_NODES)), o.str("summary"), o.optBoolean("fold"), o.str("anchor"))
+        "section" -> PvNode.Section(
+            o.str(K_TITLE), nodes(o.optJSONArray(K_NODES)), o.str("summary"), o.optBoolean("fold"), o.str("anchor"),
+            o.str(K_ICON), o.optJSONObject("badge")?.let(::badge), o.str(K_COUNT), o.optJSONArray(K_ACTIONS).map(::action), o.optJSONArray(K_MENU).map(::action),
+        )
         "text" -> PvNode.Text(o.optString(K_TEXT), o.str(K_TONE), o.str("size"))
         "stats" -> PvNode.Stats(o.optJSONArray(K_ITEMS).map(::cell))
-        "kv" -> PvNode.Kv(o.optJSONArray(K_ITEMS).map(::cell))
+        "kv" -> PvNode.Kv(o.optJSONArray(K_ITEMS).map(::cell), o.str("layout"))
         "list" -> PvNode.Rows(o.optJSONArray(K_ROWS).map(::row), o.str(K_EMPTY))
         "tree" -> PvNode.Tree(o.optJSONArray(K_NODES).map(::tree), o.str(K_EMPTY))
         "progress" -> PvNode.Progress(o.optInt("i"), o.optInt("n"), o.str(K_LABEL), o.str(K_TONE), o.optBoolean("live"))
@@ -227,9 +236,9 @@ object PvJson {
         "actions" -> PvNode.Actions(o.optJSONArray(K_ITEMS).map(::action), o.optBoolean("block"))
         "form" -> PvNode.Form(o.optString("id"), o.optJSONArray("fields").map(::field), o.optJSONArray(K_ACTIONS).map(::action), o.optBoolean("auto"), o.optBoolean("quick"), o.str("sheet"))
         "banner" -> PvNode.Banner(o.optString(K_TEXT), o.optString(K_TONE), o.str(K_TITLE), action(o.optJSONObject(K_ACTION)))
-        "empty" -> PvNode.Empty(o.optString(K_TEXT), o.str(K_TONE))
+        "empty" -> PvNode.Empty(o.optString(K_TEXT), o.str(K_TONE), o.str(K_TITLE), o.str(K_ICON), action(o.optJSONObject(K_ACTION)))
         // 1.1: 标签页, 每页一串节点
-        "tabs" -> PvNode.Tabs(o.optJSONArray(K_ITEMS).map { PvTab(it.optString("id"), it.optString(K_TITLE), it.str("badge"), nodes(it.optJSONArray(K_NODES))) })
+        "tabs" -> PvNode.Tabs(o.optJSONArray(K_ITEMS).map { PvTab(it.optString("id"), it.optString(K_TITLE), it.str("badge"), nodes(it.optJSONArray(K_NODES)), it.str(K_ICON), it.str(K_COUNT)) })
         "cards" -> PvNode.Cards(o.optJSONArray(K_ITEMS).map(::card), o.str(K_EMPTY))
         "group" -> PvNode.Group(o.optString(K_TITLE), nodes(o.optJSONArray(K_NODES)), o.str(K_ICON), o.optJSONObject("badge")?.let(::badge), o.str(K_COUNT))
         "rail" -> PvNode.Rail(o.optJSONArray(K_ITEMS).map(::rail), o.peek(), o.str(K_EMPTY))
@@ -268,7 +277,8 @@ object PvJson {
             o.optJSONArray("columns").map(::kanbanColumn), o.str(K_TITLE),
             action(o.optJSONObject("check")), action(o.optJSONObject("open")), action(o.optJSONObject("move")), o.str(K_EMPTY),
         )
-        else -> null
+        // 1.13 (P3): 新节点在 PvJsonV113.kt
+        else -> PvJsonV113.node(o)
     }
 
     private fun kanbanColumn(o: JSONObject) = PvKanbanColumn(

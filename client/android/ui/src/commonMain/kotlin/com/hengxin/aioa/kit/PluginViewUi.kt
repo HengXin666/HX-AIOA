@@ -88,13 +88,15 @@ internal fun PvNodes(nodes: List<PvNode>) {
 private fun PvNodeView(n: PvNode) {
     val host = LocalPvHost.current
     when (n) {
-        is PvNode.Section -> if (n.fold && n.title != null) KitFold(n.title, n.summary) { PvNodes(n.nodes) }
+        is PvNode.Section -> if (n.fold && n.title != null) KitFold(n.title, n.summary) { PvInCard { PvNodes(n.nodes) } }
+        // 1.13 head: 头部图标, 标签, 计数与右上动作 (PluginViewV113.kt)
+        else if (n.title != null && n.hasHead()) PvHeadSection(n)
         // 只装列表的段: 行直接贴在块里, 不在卡片里再套一层板 (与 Web 同)
         else if (n.title != null && n.nodes.isNotEmpty() && n.nodes.all { it is PvNode.Rows && it.rows.isNotEmpty() }) KitBlock(n.title, flush = true) { n.nodes.forEach { PvRows((it as PvNode.Rows).rows, it.empty, flat = true) } }
-        else KitBlock(n.title) { PvNodes(n.nodes) }
+        else KitBlock(n.title) { PvInCard { PvNodes(n.nodes) } }
         is PvNode.Text -> KitText(n.text, size = textSize(n.size), color = kitTone(n.tone).color())
         is PvNode.Stats -> KitStats(n.items.map { KitStat(cellText(it), it.label, kitTone(it.tone)) })
-        is PvNode.Kv -> KitFacts(facts(n.items))
+        is PvNode.Kv -> PvKv(n)
         is PvNode.Rows -> PvRows(n.rows, n.empty)
         is PvNode.Tree -> PvTree(n.nodes, n.empty)
         is PvNode.Progress -> KitSteps(n.i, n.n, label = n.label, tone = kitTone(n.tone).takeIf { it != KitTone.Default } ?: KitTone.Primary, live = n.live)
@@ -104,7 +106,7 @@ private fun PvNodeView(n: PvNode) {
         is PvNode.Actions -> if (n.block) PvBlockActions(n.items, host) else PvActions(n.items, host)
         is PvNode.Form -> PvForm(n)
         is PvNode.Banner -> KitNotice(n.text, kitTone(n.tone), title = n.title, action = n.action?.let { a -> { KitActions(listOf(pvButton(a, host)), small = true) } })
-        is PvNode.Empty -> KitQuiet(n.text, tone = kitTone(n.tone).takeIf { it != KitTone.Default } ?: KitTone.Muted)
+        is PvNode.Empty -> PvEmpty(n)
         is PvNode.Tabs -> PvTabs(n)
         is PvNode.Cards -> PvCards(n)
         is PvNode.Group -> PvGroup(n)
@@ -122,6 +124,8 @@ private fun PvNodeView(n: PvNode) {
         is PvNode.Hero -> PvHero(n)
         is PvNode.Rating -> PvRatingView(n.body)
         is PvNode.Sheet -> PvSheet(n)
+        // 1.13 (P3): 指标, 计量, 状态, 分段, 代码, 时间线等 (PluginViewV113.kt)
+        is PvV113 -> PvV113View(n)
     }
 }
 
@@ -136,7 +140,7 @@ private fun textSize(s: String?) = when (s) {
 private fun PvTabs(n: PvNode.Tabs) {
     if (n.items.isEmpty()) return
     var sel by rememberSaveable(n.items.joinToString { it.id }) { mutableStateOf(n.items.first().id) }
-    KitTabs(n.items.map { KitTab(it.id, it.title, it.badge) }, sel, { sel = it }) { id ->
+    KitTabs(n.items.map { KitTab(it.id, it.title, it.count ?: it.badge) }, sel, { sel = it }) { id ->
         n.items.firstOrNull { it.id == id }?.let { PvNodes(it.nodes) }
     }
 }

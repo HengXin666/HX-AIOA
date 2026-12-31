@@ -38,7 +38,7 @@ test("版本: 大版本仍是 1, 小版本 1.13; 新节点都进了 VIEW_NODE_TY
     assert.ok(VIEW_NODE_TYPES.includes(t), t);
     assert.ok((VIEW_FEATS as readonly string[]).includes(t), t);
     const kit = UI_KIT.find((k) => k.nodes.includes(t));
-    assert.ok(kit && kitBuiltOn(kit, "web") && !kitBuiltOn(kit, "android"), `${t} 的 Kit 件要 Web 已做, 安卓记 todo`);
+    assert.ok(kit && kitBuiltOn(kit, "web") && !kitBuiltOn(kit, "android"), `${t} 的 Kit 件要 Web 已做, 安卓已画但截图未重截前记 todo`);
   }
   assert.deepEqual(kitGaps(VIEW_NODE_TYPES), []);
   assert.deepEqual(FX.feats, [...VIEW_FEATS_V113]);
