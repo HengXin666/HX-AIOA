@@ -1,6 +1,9 @@
-import { AGENT_LOCAL_GUARD, dispatchPickCore, localLine, localPickBlock, localPickCore, type CtxIdleRound, type CtxGrant, type CtxLocalAgent, type LocalSwapShadow } from "@hx-aioa/protocol";
+import { AGENT_LOCAL_GUARD, PATH_LOCAL_AGENTS, dispatchPickCore, localLine, localPickBlock, localPickCore, type CtxIdleRound, type CtxGrant, type CtxLocalAgent, type LocalAgents, type LocalSwapShadow } from "@hx-aioa/protocol";
+import { GET } from "../constants";
+import { type Core, ROOM, type Route, route } from "../core";
+import { json } from "../http";
+import { uidOf } from "../projects/access";
 import { aop } from "../aop/run";
-import type { Core } from "../core";
 import { localOnline, localState } from "./local-status";
 import { IDLE_LOG_KEY } from "./constants";
 import type { DispatchPoints } from "./dispatch-points";
@@ -80,3 +83,6 @@ export const dispatchPickLocal = async (x: PickPoint["in"]): Promise<PickPoint["
   const local = x.locals?.length ? localPickCore(x.locals) : [];
   return { ...dispatchPickCore(x.agents), ...(local.length ? { local } : {}) };
 };
+
+/** GET /api/v1/local-agents (#2496): 账号登录的两端读人员池的本地行, 只回登录人颁发的本地令牌, 与 ctx agents 的 locals 同一份。 */
+export const LOCAL_POOL_ROUTES: Route[] = [route(GET, PATH_LOCAL_AGENTS, ROOM, async (c) => json({ locals: await localPool(c.core, uidOf(c)), now: Date.now() } satisfies LocalAgents))];

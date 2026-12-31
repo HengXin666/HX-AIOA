@@ -8,6 +8,7 @@ import { STORAGE_CA_ACCOUNT } from "./constants";
 import { CloudAgentSpace } from "./CloudAgentSpace";
 import { KitImagePicker } from "../kit/image-picker";
 import { FAILS_MOCK } from "./fails-mock";
+import { LOCALS_MOCK } from "./locals-mock";
 import { avatarMock, avatarMockMode, MOCK_HARK_ACCT, MOCK_HARK_NAME } from "../../core/avatar-state-mock";
 
 // 只在 vite dev 且地址带 ?camock 时由 main.tsx 加载: 不登录, 用内存假数据看云 Agent 整页 (截图自检用), 生产包里剔除
@@ -167,6 +168,8 @@ function route(path: string, method: string, body?: unknown, search = ""): unkno
   // 回执监听 (#1209) 的假数据: 两个桥接 Agent, 一个有挂着的订阅
   // 派活没接成 (#1294): 写作 (acc_2) 策略拒接, 备用号 (acc_4) 工作区没开, 账号行标拒接
   if (path.endsWith("/dispatch/fails")) return { ...FAILS_MOCK, rows: many(FAILS_MOCK.rows, "agentId") };
+  // 人员池本地 Agent (#2496): 在干活, 没额度到点恢复, 要人, 在听, 离线各一
+  if (path.endsWith("/local-agents")) return LOCALS_MOCK;
   if (path.endsWith("/receipts/stats")) return { since: NOW - 3 * 86_400_000, now: NOW, windowMs: 3 * 86_400_000, agents: many(RECEIPTS, "agent") };
   const p = path.replace(/^.*\/cloud-agent/, "");
   // lab 账号模拟 Hark 的 403 (出口 IP 被拦)

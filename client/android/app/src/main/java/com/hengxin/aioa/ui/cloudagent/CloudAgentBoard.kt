@@ -54,9 +54,13 @@ import com.hengxin.aioa.ui.pview.SlotMount
 import com.hengxin.hxui.Text
 import com.hengxin.hxui.pressable
 import com.hengxin.aioa.link.registerNavHandler
+import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.proto.DispatchStats
+import com.hengxin.aioa.proto.LocalAgentRow
+import com.hengxin.aioa.proto.LocalAgents
 import com.hengxin.aioa.proto.ReceiptStats
 import com.hengxin.aioa.ui.chat.ChatPresence
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -85,6 +89,8 @@ private const val WATCH_BATCH = 6
 fun isCloudAgentSpace(s: Space, mounts: List<SlotMount> = PluginMounts.cache.flow.value): Boolean = hostPageOf(s, mounts) == HOST_CLOUD_AGENT_SPACE
 
 private fun prefs(context: Context) = context.getSharedPreferences(CA_PREFS, Context.MODE_PRIVATE)
+// 人员池的本地 Agent (#2496, 同 Web useLocalAgents): 回到前台与点刷新各读一次, 取不到就不画, 不设定时器
+private suspend fun loadLocals(context: Context): List<LocalAgentRow>? = withContext(Dispatchers.IO) { Api.call(context, "GET", listOf(LocalAgents.PATH)).body?.let(LocalAgents::parse) }
 
 /** 页面在前台 (至少 STARTED) 才轮询, 退到后台就停, 不在后台耗电。 */
 @Composable
@@ -128,6 +134,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
     var renaming by remember { mutableStateOf<String?>(null) }
     var stats by remember { mutableStateOf(false) }
     var receipts by remember { mutableStateOf(false) }
+    var locals by remember { mutableStateOf<List<LocalAgentRow>>(emptyList()) }
     val queue = remember(gw) { CaQuotaQueue({ api.quota(gw, it) }, initial = CaQuotaQueue.restore(gw)) }
     DisposableEffect(queue) { onDispose { CaQuotaQueue.keep(gw, queue) } }
 
@@ -201,6 +208,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
     }
 
     LaunchedEffect(Unit) { loadGws() }
+    LaunchedEffect(visible) { if (visible) loadLocals(context)?.let { locals = it } }
     // 提醒直达: 处理器在页面组合时注册, 离开时注销; 没就绪时 NavRouter 先挂着
     DisposableEffect(Unit) {
         val off = registerNavHandler(CA_PLUGIN) { p -> navPath = p }
@@ -307,7 +315,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
                             HOST_DISPATCH_STATS -> TopBarRound(a.icon ?: "chart-column", false, a.title) { stats = true }
                             HOST_RECEIPT_STATS -> TopBarRound(a.icon ?: "bell-ring", false, a.title) { receipts = true }
                         }
-                        TopBarRound("refresh-cw", false) { scope.launch { loadGws(force = true); loadList(); loadRuns() } }
+                        TopBarRound("refresh-cw", false) { scope.launch { loadGws(force = true); loadList(); loadRuns(); loadLocals(context)?.let { locals = it } } }
                         HxButton("管理接入", { manage = true }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "settings")
                     }
                     val l = list
@@ -317,6 +325,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
                             SearchBox(query, "搜索 ${l.accounts.size} 个账号", { query = it }, Modifier.weight(1f))
                             TopBarRound("folder", false, "新建分组") { sheet = BoardSheet.AddGroup(newGroupParent(l.groups)) }
                         }
+                        if (query.isEmpty()) LocalAgentsSection(locals)
                         if (query.isEmpty()) RecentRuns(runs, l, openRun)
                         AccountGroups(
                             CaListState(l, queue.entries, runs, live), gw, query, onPick = { pick(it.id) }, onMenu = { sheet = BoardSheet.Account(it) },
