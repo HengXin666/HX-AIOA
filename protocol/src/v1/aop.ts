@@ -14,6 +14,7 @@ import { AOP_POINTS_PROMPT } from "./aop-points-prompt";
 import { AOP_POINTS_REGISTER } from "./aop-points-register";
 import { AOP_POINTS_REVIEW } from "./aop-points-review";
 import { AOP_POINTS_STORE } from "./aop-points-store";
+import { AOP_POINTS_TOPIC } from "./aop-points-topic";
 import { AOP_POINTS_THREAD } from "./aop-points-thread";
 import { AOP_POINTS_UI } from "./aop-points-ui";
 import type { AopPointDef } from "./aop-def";
@@ -36,6 +37,7 @@ export const AOP_POINTS = {
   ...AOP_POINTS_REGISTER,
   ...AOP_POINTS_REVIEW,
   ...AOP_POINTS_STORE,
+  ...AOP_POINTS_TOPIC,
   ...AOP_POINTS_THREAD,
   ...AOP_POINTS_UI,
 } as const satisfies Record<string, AopPointDef>;

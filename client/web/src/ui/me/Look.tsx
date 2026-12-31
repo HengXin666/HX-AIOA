@@ -1,9 +1,9 @@
 import { Button } from "@hx/ui/ui/button";
-import { useTheme, type ThemeMode, type ThemeSkin } from "@hx/ui/theme";
+import { useTheme, type ThemeMode } from "@hx/ui/theme";
 import type { ReactNode } from "react";
 import { EXT_LINK_LOOK_DEFAULT, EXT_LINK_LOOK_TEXT, EXT_LINK_LOOKS, EXT_LINK_SWITCH_TEXT, type ExtLinkLook, TOPIC_REF_BODIES, TOPIC_REF_BODY_DEFAULT, TOPIC_REF_BODY_TEXT, TOPIC_REF_LOOK_DEFAULT, TOPIC_REF_LOOK_TEXT, TOPIC_REF_LOOKS, TURN_LAYOUT_DEFAULT, TURN_LAYOUT_PREF_POINT, TURN_LAYOUT_TEXT, TURN_LAYOUT_TITLE, TURN_LAYOUTS, type TopicRefBody, type TopicRefLook, type TurnLayout } from "@hx-aioa/protocol";
 import { HostLookPreview } from "../resources/HostLookPreview";
-import { appearance, CHAT_LOOK_DEFAULT, CHAT_LOOKS, chatLookOf, HOST_LOOK_DEFAULT, HOST_LOOKS, hostLookOf, type HostLook, extLinkPrefsOf, topicRefBodyOf, topicRefLookOf, turnLayoutPref, useAppearance, type ChatLook } from "../../core/appearance";
+import { appearance, useThemeCatalog, CHAT_LOOK_DEFAULT, CHAT_LOOKS, chatLookOf, HOST_LOOK_DEFAULT, HOST_LOOKS, hostLookOf, type HostLook, extLinkPrefsOf, topicRefBodyOf, topicRefLookOf, turnLayoutPref, useAppearance, type ChatLook } from "../../core/appearance";
 import { APPEARANCE } from "../../core/theme.gen";
 import { Group } from "./parts";
 import { KitSegment } from "../kit";
@@ -19,11 +19,9 @@ const MODES: { value: ThemeMode; label: string }[] = [
   { value: "dark", label: "深色" },
   { value: "system", label: "跟随系统" },
 ];
-// 皮肤按这里的顺序列, multica 是默认放第一个; Record 保证 HX-UI 每个皮肤都有名字
-// HX-UI 2.32 的 seed 皮肤要按主题写种子色, 等外观改成按主题合成时再列
-const SKIN_TEXT: Record<Exclude<ThemeSkin, "seed">, string> = { multica: "Multica", quiet: "安静", default: "原样" };
-const SKINS = Object.keys(SKIN_TEXT) as (keyof typeof SKIN_TEXT)[];
+// 主题: 内置默认 (core: 默认主题) + 已启用主题插件给的; 选一个深浅两边同用 (外观页重做前的最小入口)
 const DEFAULT = "default";
+const DEFAULT_THEME_TEXT = "内置";
 // 消息行排法: QQ 左右气泡是默认 (#803), 时间线 (Multica: 头像 + 名字与时间一行, 正文不套气泡) 可选
 const CHAT_LOOK_TEXT: Record<ChatLook, string> = { qq: "QQ 气泡", multica: "时间线" };
 // 主机墙排法 (#34257): 行 (哪吒式) 是默认, 卡片 (原探针卡), 表格 (Beszel 式)
@@ -38,19 +36,25 @@ function Choice({ value, set, items }: { value: string; set: (v: string) => void
 // 默认是前景色 (黑 / 白), 不写死色值
 const Swatch = ({ color }: { color?: string }) => <span aria-hidden className="size-3 rounded-full bg-foreground" style={color ? { background: color } : undefined} />;
 
-// 外观 (对照安卓 AppearancePage): 合成顺序 HX-UI 皮肤 (默认 multica) -> 主题插件 -> 这里的强调色 / 圆角 / 紧凑 (#230);
-// 颜色只在 "强调色" 一处选 (#780): HX-UI 的配色预设在 multica 下只改得到 --brand, 又会被强调色盖掉, 已删, data-theme 由 ThemeHost 固定
+// 外观 (对照安卓 AppearancePage): 合成顺序 HX-UI seed 皮肤 -> core: 默认主题 -> 选中的主题 -> 这里的强调色 / 圆角 / 紧凑 (#230, 切点 ui.theme.resolve);
+// HX-UI 的配色预设已删 (#780), data-theme 与皮肤由 ThemeHost 固定
 export default function Look() {
-  const { mode, setMode, skin, setSkin } = useTheme();
+  const { mode, setMode } = useTheme();
   const user = useAppearance();
+  const catalog = useThemeCatalog();
+  const themeId = user.theme?.dark ?? user.theme?.light;
   const infoV = chatInfoLookOf(user);
   return (
     <>
       <Group title="明暗">
         <Choice value={mode} set={(v) => setMode(v as ThemeMode)} items={MODES} />
       </Group>
-      <Group title="皮肤">
-        <Choice value={skin} set={(v) => setSkin(v as ThemeSkin)} items={SKINS.map((k) => ({ value: k, label: SKIN_TEXT[k] }))} />
+      <Group title="主题">
+        <Choice
+          value={themeId && catalog[themeId] ? themeId : DEFAULT}
+          set={(v) => appearance.set({ theme: v === DEFAULT ? null : { dark: v, light: v } })}
+          items={[{ value: DEFAULT, label: DEFAULT_THEME_TEXT }, ...Object.entries(catalog).map(([id, t]) => ({ value: id, label: t.name }))]}
+        />
       </Group>
       <Group title="聊天样式">
         <Choice

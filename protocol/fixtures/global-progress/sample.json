@@ -14,6 +14,16 @@
 "kind": "pr",
 "url": "https://github.com/HengXin666/HX-AIOA/pull/2203"
 }
+],
+"state": "doing",
+"delivery": [
+{
+"kind": "pr",
+"ref": "#2203",
+"state": "merged",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2203",
+"at": 1766880000000
+}
 ]
 },
 {
@@ -22,7 +32,8 @@
 "who": "前端开发-截图续3",
 "run": true,
 "now": "卡在未见 issue / PR · 下一步 摆 PR + 截图证据",
-"links": []
+"links": [],
+"state": "doing"
 },
 {
 "id": 29479,
@@ -34,6 +45,16 @@
 {
 "kind": "pr",
 "url": "https://github.com/HengXin666/HX-Jungle/pull/143"
+}
+],
+"state": "wait_external",
+"delivery": [
+{
+"kind": "pr",
+"ref": "#143",
+"state": "open",
+"url": "https://github.com/HengXin666/HX-Jungle/pull/143",
+"at": 1766880000000
 }
 ]
 },
@@ -47,6 +68,16 @@
 {
 "kind": "pr",
 "url": "https://github.com/HengXin666/HX-AIOA/pull/2162"
+}
+],
+"state": "doing",
+"delivery": [
+{
+"kind": "pr",
+"ref": "#2162",
+"state": "merged",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2162",
+"at": 1766880000000
 }
 ]
 },
@@ -73,6 +104,22 @@
 "kind": "pr",
 "url": "https://github.com/HengXin666/HX-AIOA/pull/2208"
 }
+],
+"state": "doing",
+"delivery": [
+{
+"kind": "pr",
+"ref": "#2208",
+"state": "merged",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2208",
+"at": 1766880000000
+},
+{
+"kind": "test",
+"ref": "线上",
+"state": "passed",
+"at": 1766880000000
+}
 ]
 },
 {
@@ -98,7 +145,8 @@
 "kind": "pr",
 "url": "https://github.com/HengXin666/HX-AIOA/pull/2180"
 }
-]
+],
+"state": "wait_owner"
 },
 {
 "id": 29480,
@@ -118,6 +166,16 @@
 {
 "kind": "issue",
 "url": "https://github.com/HengXin666/HX-AIOA/issues/2155"
+}
+],
+"state": "wait_owner",
+"delivery": [
+{
+"kind": "pr",
+"ref": "#2158",
+"state": "merged",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2158",
+"at": 1766880000000
 }
 ]
 },
@@ -144,6 +202,16 @@
 "kind": "issue",
 "url": "https://github.com/HengXin666/HX-AIOA/issues/2124"
 }
+],
+"state": "doing",
+"delivery": [
+{
+"kind": "pr",
+"ref": "#2150",
+"state": "merged",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2150",
+"at": 1766880000000
+}
 ]
 },
 {
@@ -168,6 +236,16 @@
 {
 "kind": "issue",
 "url": "https://github.com/HengXin666/HX-AIOA/issues/2120"
+}
+],
+"state": "doing",
+"delivery": [
+{
+"kind": "pr",
+"ref": "#2175",
+"state": "merged",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2175",
+"at": 1766880000000
 }
 ]
 },
@@ -194,6 +272,22 @@
 "kind": "pr",
 "url": "https://github.com/HengXin666/HX-AIOA/pull/2206"
 }
+],
+"state": "doing",
+"delivery": [
+{
+"kind": "pr",
+"ref": "#2206",
+"state": "merged",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2206",
+"at": 1766880000000
+},
+{
+"kind": "deploy",
+"ref": "prod",
+"state": "done",
+"at": 1766880000000
+}
 ]
 },
 {
@@ -202,7 +296,8 @@
 "who": "服务端开发-重新接入查修",
 "run": true,
 "now": "卡在未见 issue / PR · 下一步 根因 + PR",
-"links": []
+"links": [],
+"state": "doing"
 },
 {
 "id": 31165,
@@ -214,6 +309,16 @@
 {
 "kind": "pr",
 "url": "https://github.com/HengXin666/HX-AIOA/pull/2185"
+}
+],
+"state": "doing",
+"delivery": [
+{
+"kind": "pr",
+"ref": "#2185",
+"state": "merged",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2185",
+"at": 1766880000000
 }
 ]
 },
@@ -232,6 +337,16 @@
 "kind": "pr",
 "url": "https://github.com/HengXin666/HX-AIOA/pull/2188"
 }
+],
+"state": "doing",
+"delivery": [
+{
+"kind": "pr",
+"ref": "#2188",
+"state": "merged",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2188",
+"at": 1766880000000
+}
 ]
 },
 {
@@ -240,7 +355,8 @@
 "who": "最新两位均空闲",
 "run": false,
 "now": "卡在没人在跑 · 下一步 同 accountId 覆盖修复验证",
-"links": []
+"links": [],
+"state": "doing"
 },
 {
 "id": 23111,
@@ -257,7 +373,8 @@
 "kind": "pr",
 "url": "https://github.com/HengXin666/HX-AIOA/pull/2148"
 }
-]
+],
+"state": "doing"
 },
 {
 "id": 31334,
@@ -270,7 +387,8 @@
 "kind": "issue",
 "url": "https://github.com/HengXin666/HX-AIOA/issues/2189"
 }
-]
+],
+"state": "wait_owner"
 },
 {
 "id": 29355,
@@ -295,6 +413,16 @@
 "kind": "issue",
 "url": "https://github.com/HengXin666/HX-AIOA/issues/2194"
 }
+],
+"state": "doing",
+"delivery": [
+{
+"kind": "pr",
+"ref": "#2121",
+"state": "merged",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2121",
+"at": 1766880000000
+}
 ]
 },
 {
@@ -307,6 +435,16 @@
 {
 "kind": "pr",
 "url": "https://github.com/HengXin666/HX-AIOA/pull/2166"
+}
+],
+"state": "doing",
+"delivery": [
+{
+"kind": "pr",
+"ref": "#2166",
+"state": "merged",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2166",
+"at": 1766880000000
 }
 ]
 },
@@ -321,7 +459,8 @@
 "kind": "issue",
 "url": "https://github.com/HengXin666/HX-AIOA/issues/1846"
 }
-]
+],
+"state": "doing"
 },
 {
 "id": 30999,
@@ -338,6 +477,16 @@
 "kind": "pr",
 "url": "https://github.com/HengXin666/HX-AIOA/pull/2199"
 }
+],
+"state": "verify",
+"delivery": [
+{
+"kind": "pr",
+"ref": "#2199",
+"state": "merged",
+"url": "https://github.com/HengXin666/HX-AIOA/pull/2199",
+"at": 1766880000000
+}
 ]
 },
 {
@@ -346,7 +495,16 @@
 "who": "产品调研-全局进展3",
 "run": false,
 "now": "已合, 待实测 · 下一步 你确认图例后落实",
-"links": []
+"links": [],
+"state": "verify",
+"delivery": [
+{
+"kind": "pr",
+"ref": "main",
+"state": "merged",
+"at": 1766880000000
+}
+]
 },
 {
 "id": 29128,
@@ -354,7 +512,8 @@
 "who": "拒接暂停",
 "run": false,
 "now": "暂停 · 等你拒接 · 下一步 等你口径",
-"links": []
+"links": [],
+"state": "wait_owner"
 },
 {
 "id": 29497,
@@ -362,7 +521,8 @@
 "who": "拒接暂停",
 "run": false,
 "now": "暂停 · 等单账号口径或你亲测 VPS · 下一步 等你口径",
-"links": []
+"links": [],
+"state": "wait_owner"
 },
 {
 "id": 29871,
@@ -370,7 +530,8 @@
 "who": "拒接暂停",
 "run": false,
 "now": "暂停 · 等你拒接 · 下一步 等你口径",
-"links": []
+"links": [],
+"state": "wait_owner"
 },
 {
 "id": 24451,
@@ -383,6 +544,7 @@
 "kind": "issue",
 "url": "https://github.com/HengXin666/HX-AIOA/issues/1737"
 }
-]
+],
+"state": "wait_owner"
 }
 ]

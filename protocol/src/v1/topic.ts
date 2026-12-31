@@ -1,5 +1,6 @@
 import { API_V1 } from "./constants";
 import type { Envelope, Parsed } from "./event";
+import { parseTrackPatch, renderTrack, TOPIC_TRACK_FIELDS, type TopicTrack, type TopicTrackField, type TopicTrackPatch, type TopicTrackValue } from "./topic-fields";
 
 // 议题 (#829 #830, 设计 docs/design/product/topic.md 第 5 节): 群下面的一级线程; id 是议题根 seq (群流里议题卡第一次落库的 seq)
 export const TOPIC_STATUSES = ["open", "done", "dropped"] as const;
@@ -14,8 +15,9 @@ export type TopicCard = { goal: string; now?: string; story?: string; conclusion
 // collected: 开议题时从群流收进来的消息 seq, 群流里折进议题卡, 不删; closedBy: 结论消息的 seq
 // people: 参与者 (开议题的人, 收进来与发进来的消息的发送者), 按第一次出现排, 读时现算, 最多 TOPIC_PEOPLE_MAX 个, 其余计入 peopleMore
 // mine: 只在外接令牌读时给, 议题里有消息 @ 了这个令牌
+// 结构化字段 (#2423, TopicTrack): state owner acceptance delivery source lastProgressAt budget, 都可选, 老议题没有时两端显示 "未填"
 export type TopicPerson = { id: string; name: string; agent?: boolean };
-export type Topic = {
+export type Topic = TopicTrack & {
   id: number;
   room: string;
   title: string;
@@ -34,9 +36,9 @@ export type Topic = {
   // 主分类 (#1838, 议题 #25914): 一个短词, 预设 新增 / 改进 / 修复 / 调研, 也可自己写; 没有时两端按标题前缀推断 (topic-ref.ts topicTagOf)
   tag?: string;
 };
-export const TOPIC_FIELDS = ["title", "tag", "goal", "now", "story", "conclusion", "refs", "links", "status"] as const;
+export const TOPIC_FIELDS = ["title", "tag", "goal", "now", "story", "conclusion", "refs", "links", "status", ...TOPIC_TRACK_FIELDS] as const;
 export type TopicField = (typeof TOPIC_FIELDS)[number];
-export type TopicValue = string | number[] | TopicLink[] | null;
+export type TopicValue = string | number[] | TopicLink[] | TopicTrackValue | null;
 // 改卡留痕: 每次改一个字段一行, 可回退 (回退本身也是一行, reverted 指向被回退的那行)
 export type TopicEdit = { id: number; topic: number; by: string; name: string; at: number; field: TopicField; before: TopicValue; after: TopicValue; reverted?: number };
 
@@ -79,10 +81,11 @@ export const TOPIC_Q = { room: "room", all: "all", before: "before", limit: "lim
 // 请求: 新建 (人用时 room 取路径); anchor / quote / seqs 任一给了就从群流收消息 (切点 topic.anchor.collect)
 export type TopicCreate = { room?: string; title: string; tag?: string; goal?: string; links?: TopicLink[]; anchor?: number; quote?: number; seqs?: number[] };
 // 改卡: 给了哪些字段改哪些; now / story / conclusion 给 null 或空串是清掉; status 只能 open (重开) 或 dropped (放弃)
-export type TopicPatch = { title?: string; tag?: string | null; goal?: string; now?: string | null; story?: string | null; conclusion?: string | null; refs?: number[]; links?: TopicLink[]; status?: "open" | "dropped" };
+// 结构化字段 (#2423) 见 TopicTrackPatch: 数组整份替换, owner / budget 给 null 清掉, heartbeat 是负责人续租
+export type TopicPatch = TopicTrackPatch & { title?: string; tag?: string | null; goal?: string; now?: string | null; story?: string | null; conclusion?: string | null; refs?: number[]; links?: TopicLink[]; status?: "open" | "dropped" };
 export type TopicClose = { conclusion: string; status: "done" | "dropped" };
 // 服务端内部的改动 (改卡, 结议题, 回退都经它): 比 TopicPatch 多了任意状态
-export type TopicChange = Omit<TopicPatch, "status"> & { status?: TopicStatus };
+export type TopicChange = Omit<TopicPatch, "status" | "heartbeat"> & { status?: TopicStatus };
 // 回应
 export type TopicList = { topics: Topic[]; hidden: number };
 export type TopicSaved = { topic: Topic; edits?: TopicEdit[]; conclusion?: number };
@@ -207,6 +210,9 @@ export function parseTopicPatch(raw: unknown): Parsed<TopicPatch> {
     if (raw.status !== "open" && raw.status !== "dropped") return fail("status 只能改成 open 或 dropped, 结议题用 close");
     out.status = raw.status;
   }
+  const track = parseTrackPatch(raw);
+  if (!track.ok) return track;
+  Object.assign(out, track.value);
   if (!Object.keys(out).length) return fail("没有要改的字段");
   return { ok: true, value: out };
 }
@@ -224,8 +230,11 @@ export function parseRepo(v: unknown): Parsed<string> {
   return { ok: true, value: v };
 }
 
+const isTrack = (f: TopicField): f is TopicTrackField => (TOPIC_TRACK_FIELDS as readonly string[]).includes(f);
+
 const valueOf = (t: Topic, f: TopicField): TopicValue => {
   if (f === "title" || f === "status") return t[f];
+  if (isTrack(f)) return t[f] ?? null;
   if (f === "tag") return t.tag ?? null;
   if (f === "links") return t.links;
   return t.card[f] ?? null;
@@ -234,6 +243,10 @@ const valueOf = (t: Topic, f: TopicField): TopicValue => {
 function withValue(t: Topic, f: TopicField, v: TopicValue): Topic {
   if (f === "title") return { ...t, title: v as string };
   if (f === "status") return { ...t, status: v as TopicStatus };
+  if (isTrack(f)) {
+    const { [f]: _old, ...rest } = t;
+    return v === null || (Array.isArray(v) && !v.length) ? rest : { ...rest, [f]: v };
+  }
   if (f === "tag") {
     const { tag: _old, ...rest } = t;
     return v ? { ...rest, tag: v as string } : rest;
@@ -319,6 +332,7 @@ export function topicCardText(t: Topic): { title: string; summary: string } {
 export function renderTopicCard(t: Topic): string {
   const lines = [`## 议题 #${t.id} [${TOPIC_STATUS_TEXT[t.status]}]${t.tag ? ` [${t.tag}]` : ""} ${t.title}`, `目标: ${t.card.goal}`];
   if (t.card.now) lines.push(`现在: ${t.card.now}`);
+  lines.push(...renderTrack(t));
   if (t.card.story) lines.push(`来龙去脉: ${t.card.story}`);
   if (t.card.conclusion) lines.push(`结论: ${t.card.conclusion}`);
   if (t.card.refs.length) lines.push(`引用: ${t.card.refs.map((s) => `#${s}`).join(" ")}`);
@@ -342,9 +356,9 @@ export const topicForwardLine = (id: number, title?: string): string => `(这句
 /** 外接令牌对议题的写操作 (#862, 切点 agent.topic.write)。 */
 export type TopicWriteOp = "create" | "anchor" | "patch" | "close" | "revert";
 
-/** 切点 agent.topic.write 的 core (#862): 有 send 都放行; 只读令牌只能改 @ 过它的议题 (mine) 的卡, 不改状态。 */
+/** 切点 agent.topic.write 的 core (#862): 有 send 都放行; 只读令牌只能改 @ 过它的议题 (mine) 的卡, 不改状态 (status 与 state)。 */
 export const ctxTopicWriteCore = (x: { perms: readonly string[]; op: TopicWriteOp; patch?: TopicPatch; mine: boolean }): boolean =>
-  x.perms.includes("send") || (x.op === "patch" && x.mine && x.patch?.status === undefined);
+  x.perms.includes("send") || (x.op === "patch" && x.mine && x.patch?.status === undefined && x.patch?.state === undefined);
 
 /** 结议题时议题里接入的 Agent 怎么办 (#881): revoke 一起删除; room 回到群里 (同一令牌, 范围放宽到群, 下一次群里 @ 时新开对话初始化)。 */
 export type TopicAgentRelease = "revoke" | "room";

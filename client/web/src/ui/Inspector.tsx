@@ -17,6 +17,7 @@ import { KitAvatar, KitLoading, KitEntityHead, KitRow, KitRowGroup, KIT_ENTITY_F
 import { TopicRail } from "./chat/topic/TopicRail";
 import { setRailTab, useRailTab, type RailTab } from "./chat/topic/parts";
 import { topics, useTopics } from "../core/topics";
+import { hxRegion } from "../core/constants";
 
 // 右栏页签 (#832, 样图 docs/design/mockups/topic.html 第 2 帧): 群里分 议题 / 成员 / 公告 / 文件, 每个页签放哪些插槽; 单聊不分页签
 const RAIL_TABS: { value: RailTab; label: string; slots: RailSlot[] }[] = [
@@ -44,7 +45,7 @@ function More({ channel }: { channel: string }) {
 export function InspectorPane({ channel, onClose }: { channel: string; onClose: () => void }) {
   const who = useInfoWho(channel);
   return (
-    <aside className="flex w-[320px] shrink-0 flex-col border-l border-border" data-chat-rail="">
+    <aside className="flex w-[320px] shrink-0 flex-col border-l border-border" data-chat-rail="" {...hxRegion("rail")}>
       <header className="flex min-h-12 items-center gap-1 border-b border-border py-2 pr-2 pl-4">
         <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-foreground">{railTitle(who)}</h2>
         <More channel={channel} />

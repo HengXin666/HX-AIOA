@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, TURN_UNSURE_CAP_MS, TURN_UNSURE_LABEL, MENTION_AGENT_PREFIX, PROGRESS_LANE_LABEL, ctxWorkOf, globalProgress, messageText, topicMsgKind, type Envelope, type MentionDelivery, type MsgCardConv, type MsgCardMedia, type MsgCardPart, type PresenceEntry, type Topic } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, TOPIC_STATE_TEXT, TURN_UNSURE_CAP_MS, TURN_UNSURE_LABEL, MENTION_AGENT_PREFIX, PROGRESS_LANE_LABEL, ctxWorkOf, globalProgress, messageText, topicMsgKind, type Envelope, type MentionDelivery, type MsgCardConv, type MsgCardMedia, type MsgCardPart, type PresenceEntry, type Topic } from "@hx-aioa/protocol";
 
 // #2340 群流 "一件事一张卡" 的分组层 (纯函数, 自测 model.check.ts): 群流消息 -> 画什么。
 // 人 (或 Agent) @ Agent 的那条是锚, 之后回它的回复, 回执, 送达出错, 引用它的补充, 回合里 Agent 再 @ Agent 的转派与它的回复 (@ 链) 都收进锚下的一张卡;
@@ -154,8 +154,9 @@ export function topicState(t: Topic, working: ReadonlySet<number> = new Set()): 
   const row = globalProgress({ topics: [t], board: [] }).rows[0];
   if (working.has(t.id)) return "在干";
   if (!row) return TOPIC_OPEN_WORD;
-  if (row.lane === "hold") return "暂停";
+  // #2423 分道只读 state: 等主人写 "等你确认", 等外部写 "等外部"
   if (row.waitMe) return "等你确认";
+  if (row.lane === "hold") return TOPIC_STATE_TEXT.wait_external;
   return row.lane === "verify" ? "待实测" : PROGRESS_LANE_LABEL[row.lane].split(" · ")[0]!;
 }
 

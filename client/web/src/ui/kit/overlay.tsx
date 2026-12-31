@@ -2,6 +2,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@hx/ui/ui/sheet";
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { hxRegion } from "../../core/constants";
 
 // 弹窗与抽屉 (#535 #536, docs/design/ui-spec/patterns/overlay-nav.md): 全站唯一的叠加层, 与安卓 KitOverlay 同参数。
 // 关闭一律四条路 (右上 X, 点遮罩, Esc, 底部 取消); xOnly 只给误触代价高的流程 (#534 接入 Agent), 只剩 X。
@@ -142,7 +143,7 @@ export function KitOverlay({ open, onClose, title, description, kind = "dialog",
   if (drawer)
     return (
       <Sheet open={open} onOpenChange={change}>
-        <SheetContent side="right" className={`flex flex-col gap-0 ${DRAWER_W[size]}`} data-testid={testId} {...keep} {...desc}>
+        <SheetContent side="right" className={`flex flex-col gap-0 ${DRAWER_W[size]}`} data-testid={testId} {...keep} {...desc} {...hxRegion("dialog")}>
           <SheetHeader>
             <SheetTitle>{title}</SheetTitle>
             {description && <SheetDescription>{description}</SheetDescription>}
@@ -153,7 +154,7 @@ export function KitOverlay({ open, onClose, title, description, kind = "dialog",
     );
   return (
     <Dialog open={open} onOpenChange={change}>
-      <DialogContent ref={lock.ref} style={lock.style} className={`flex max-h-[90vh] flex-col ${DIALOG_W[size]}`} data-testid={testId} {...keep} {...desc}>
+      <DialogContent ref={lock.ref} style={lock.style} className={`flex max-h-[90vh] flex-col ${DIALOG_W[size]}`} data-testid={testId} {...keep} {...desc} {...hxRegion("dialog")}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
