@@ -112,8 +112,8 @@
 | `border` | `--hx-seed-border` | `border` | #363940 | #E4E4E4 |
 | `text` | `--hx-seed-text` | `text` | #EDEEF2 | #0D0D0D |
 | `textMuted` | `--hx-seed-text-muted` | `textMuted` | #ACB1BA | #6B6B70 |
-| `accent` | `--hx-seed-accent` | `accent` | #FFFFFF | #0D0D0D |
-| `accentText` | `--hx-seed-accent-text` | `onAccent` | #0D0D0D | #FFFFFF |
+| `accent` | `--hx-seed-accent` | `accent` | #E4E4E7 | #0D0D0D |
+| `accentText` | `--hx-seed-accent-text` | `onAccent` | #18181B | #FFFFFF |
 | `link` | `--hx-seed-link` | `info` | #4BA3F7 | #1289E7 |
 | `success` | `--hx-seed-success` | `success` | #42C070 | #16A356 |
 | `warning` | `--hx-seed-warning` | `warning` | #F5AE39 | #BB7400 |

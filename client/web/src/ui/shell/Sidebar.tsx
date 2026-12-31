@@ -46,6 +46,7 @@ import { Bell } from "../bell/Bell";
 import { UpdatesItem } from "../updates/UpdatesItem";
 import { UPDATES_TITLE } from "../updates/parts";
 import { OP_PAGE_TITLE, pageEntries } from "@hx-aioa/protocol";
+import { hxRegion } from "../../core/constants";
 
 const LINK_TEXT: Record<string, string> = {
   idle: "准备连接",
@@ -178,7 +179,7 @@ export function AppSidebar({ area, resize }: { area: AreaId; resize?: SidebarRes
     });
   useNavKeys();
   return (
-    <Sidebar collapsible="icon" variant="inset" className={SKIN}>
+    <Sidebar collapsible="icon" variant="inset" className={SKIN} {...hxRegion("sidebar")}>
       <SidebarHeader className="px-2 pt-2 pb-1">
         <WorkspaceSwitcher />
       </SidebarHeader>
@@ -356,7 +357,7 @@ export function TopBar({ area, onSearch, extra }: { area: AreaId; onSearch: () =
   const own = useTopBar();
   const slot = useCallback((el: HTMLDivElement | null) => topBar.set({ node: el }), []);
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
+    <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3" {...hxRegion("topbar")}>
       <SidebarTrigger className="-ml-1" />
       <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
       <h1 className="shrink-0 whitespace-nowrap text-sm font-medium">{label}</h1>

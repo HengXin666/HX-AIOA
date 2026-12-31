@@ -19,8 +19,8 @@
   --font-mono: "Geist Mono Variable", "Noto Sans SC Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
   --breakpoint-3xl: 120rem;
 }
-/* 皮肤的 Inter 字体栈里插上思源黑体, 中文不落到系统字体; 写在皮肤令牌之后, 主题插件仍可在根元素上改 */
-:root {
+/* 皮肤的 Inter 字体栈里插上思源黑体, 中文不落到系统字体; 写在皮肤令牌之后, 主题插件仍可在根元素上改. seed 皮肤在根元素上是 (0,3,0), 这里同级靠后才压得住 */
+:root, :root[data-skin][data-skin] {
   --font-sans: "Inter Variable", "Inter", "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
 }
 
