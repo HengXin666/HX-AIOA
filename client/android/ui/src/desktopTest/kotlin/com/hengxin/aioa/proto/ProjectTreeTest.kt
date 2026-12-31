@@ -100,13 +100,12 @@ class ProjectTreeTest {
     }
 
     @Test
-    fun 首页范围与分段_先平铺再按域序() {
+    fun 首页范围与分段_域并入项目只有一段() {
         assertTrue(view.inScope(DM_PROJECT_ID, "dm:x"))
         assertFalse(view.inScope("NAS", "c1"))
         val secs = view.project("开发组")!!.sections()
-        assertEquals(listOf(null, "后端", "前端"), secs.map { it.domain?.name })
-        assertEquals(listOf("c2"), secs[0].chats.map { it.channel })
-        assertEquals(listOf("c1"), secs[2].chats.map { it.channel })
+        assertEquals(listOf<String?>(null), secs.map { it.domain?.name })
+        assertEquals(listOf("c2", "c1"), secs[0].chats.map { it.channel })
         assertEquals("开发组", view.titleOf("开发组"))
         assertEquals(DM_PROJECT_NAME, view.titleOf("gone"))
     }

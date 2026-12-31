@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { Button } from "@hx/ui/ui/button";
 import { TONE } from "../kit";
 import { clock, ledger, span, type Cluster } from "./bot-timeline";
+import { openNeedMe } from "../shell/SidebarFly";
 
 // Agent 看板 #2181 照 Bot 工作面板 v1.5.6 加的两张小卡: 分段卡里的账 (有效 / 空档 / 并发), 点「等我确认」琥珀轨出的卡 (打开 / 忽略)。
 export const WAIT_COLOR = TONE.amber;
@@ -36,6 +37,10 @@ export function WaitCard({ items, now, left, top, onIgnore, onClose }: { items: 
       <div className="mb-1 flex items-center gap-1.5">
         <span className="size-2 rounded-full" style={{ background: WAIT_COLOR }} />
         <strong className="min-w-0 flex-1 truncate text-sm">等我确认 {items.length}</strong>
+        {/* 处理在 "需要我" 一处做 (#2426), 这里只看时间轴上哪段在等 */}
+        <Button size="xs" variant="ghost" onClick={() => (onClose(), openNeedMe())}>
+          去需要我
+        </Button>
         <Button size="icon-xs" variant="ghost" aria-label="关闭" onClick={onClose} className="text-sem-text-muted">
           <X />
         </Button>

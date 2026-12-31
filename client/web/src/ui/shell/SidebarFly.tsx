@@ -4,7 +4,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@hx/ui/ui/sidebar";
 import { Activity, AtSign, BellRing, CheckCheck, Inbox, ListChecks, ScrollText, type LucideIcon } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAttention, useChats, useFeed, useWorkingAgents } from "../../app/hooks";
 import { link, nav } from "../../app/router";
 import { chats, textOf, titleOf } from "../../core/chats";
@@ -40,6 +40,9 @@ const keepOn = (id: string) => (e: { target: EventTarget | null; preventDefault:
 const capped = (n: number) => (n > MAX_SHOWN ? `${MAX_SHOWN}+` : String(n));
 
 type Fly = "need" | "run" | null;
+// "需要我" 只有这一个入口 (#2426): 总览的需要我数, 任务看板的等我确认都经它打开这里
+const OPEN_NEED_ME = "aioa:need-me";
+export const openNeedMe = () => window.dispatchEvent(new Event(OPEN_NEED_ME));
 
 // 进行中 = Agent 任务里在跑的, 与总览 "任务在跑" 同一份 (feed 快照, 有本机缓存)
 function useRunning(): TaskSnapshot[] {
@@ -87,6 +90,11 @@ export function StatusPair() {
   // 进行中 = 在跑的 Agent 任务 + 各群此刻在工作的 Agent (#773), 与左下角同一份, 两处数字一致
   const working = useWorkingAgents();
   const toggle = (f: Exclude<Fly, null>) => setFly(fly === f ? null : f);
+  useEffect(() => {
+    const on = () => setFly("need");
+    window.addEventListener(OPEN_NEED_ME, on);
+    return () => window.removeEventListener(OPEN_NEED_ME, on);
+  }, []);
   // 和它的窗口挂在弹层外: 点一行先收起弹层, 窗口还在
   const [withTalk, talkDialog] = useAgentTalk();
   return (
@@ -260,7 +268,7 @@ export function useInbox(): Mail[] {
 }
 
 /** 工作台第一行: 收件箱 (角标 = 提醒数), 点开右侧弹层, 每行可单独标为已读。 */
-/** 工作台第二项 (#17938): Agent 看板整页入口, 一眼看得到, 不再藏在总览与铃铛里。 */
+/** 工作台第二项 (#17938): 任务看板整页入口, 一眼看得到, 不再藏在总览与铃铛里。 */
 export function BotBoardItem({ active }: { active: boolean }) {
   return (
     <SidebarMenuItem>

@@ -114,7 +114,7 @@ fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActi
                         // 推入页与首页同一张壁纸上的琉璃件 (#281)
                         CompositionLocalProvider(LocalLiuli provides true) {
                             KeepState("bus:${l.page.kind.name}:${l.page.arg}") {
-                                Page(chat, l.page, push, back, goTab, system, MeDeps(chat, settings, actions, prefs, setPrefs) { push(BusPage.Resources) }) { sheet = Island.Bell }
+                                Page(chat, l.page, push, back, goTab, system, MeDeps(chat, settings, actions, prefs, setPrefs) { push(BusPage.Resources) }, { nav = nav.root(); sheet = Island.Bell }) { sheet = Island.Bell }
                             }
                         }
                     }
@@ -131,7 +131,8 @@ fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActi
 
 /** 一页推入的内容; 每页的返回键: 页内子页自己先退, 退到页根后由 BusShell 退一层。 */
 @Composable
-private fun Page(chat: ChatModel, page: BusPage, push: (BusPage) -> Unit, back: () -> Unit, goTab: (Tab) -> Unit, system: List<SystemItem>, me: MeDeps, reopenBell: () -> Unit) {
+// toBell: 回首页并打开铃铛 (需要我的唯一入口, #2426)
+private fun Page(chat: ChatModel, page: BusPage, push: (BusPage) -> Unit, back: () -> Unit, goTab: (Tab) -> Unit, system: List<SystemItem>, me: MeDeps, toBell: () -> Unit, reopenBell: () -> Unit) {
     val openGithub = { push(BusPage(BusPage.Kind.GITHUB)) }
     when (page.kind) {
         BusPage.Kind.PEOPLE -> PeopleStation(chat, push, back)
@@ -142,7 +143,7 @@ private fun Page(chat: ChatModel, page: BusPage, push: (BusPage) -> Unit, back: 
             MeHost(me, start, if (start != SettingsPage.ROOT) back else null, back)
         }
         BusPage.Kind.AGENTS -> AgentsStation(chat, back)
-        BusPage.Kind.BOARD -> BoardStation(chat, page.arg, openGithub, goTab, back)
+        BusPage.Kind.BOARD -> BoardStation(chat, page.arg, openGithub, goTab, toBell, back)
         BusPage.Kind.GITHUB -> GithubStation(chat, page.arg, push, back)
         BusPage.Kind.TRAY -> {
             // 全屏逐条返回回铃铛弹层

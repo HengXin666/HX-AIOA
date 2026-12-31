@@ -109,7 +109,6 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
     val g = chat.groups
     var pinsOpen by rememberSaveable { mutableStateOf(false) }
     var activityOpen by rememberSaveable { mutableStateOf(false) }
-    var closedDomains by remember { mutableStateOf(emptySet<String>()) }
     var dialog by remember { mutableStateOf<ListDialog?>(null) }
     LaunchedEffect(g.pendingInvite) { if (g.pendingInvite != null) dialog = ListDialog.Join }
     LaunchedEffect(g.pendingNewGroup) { if (g.pendingNewGroup) { g.pendingNewGroup = false; dialog = ListDialog.NewGroup } }
@@ -165,13 +164,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
                     if (pinsOpen) pinned.forEachIndexed { i, r -> item(key = r.key) { Box(Modifier.animateItem(liuliToggle(), liuliToggle(), liuliToggle())) { conv(r, i, pinPos(i, pinned.size)) } } }
                 }
                 if (entered != null) {
-                    projectSections(entered, rows.associateBy { it.key }, g.directory.metas, closedDomains, carriedChannels(g.directory.metas.values, mounts), { d ->
-                        closedDomains = if (d in closedDomains) closedDomains - d else closedDomains + d
-                    }, conv) { d ->
-                        val chats = entered.chats.filter { it.domain == d.id }.map { it.channel }
-                        val unread = chats.sumOf { c -> rows.firstOrNull { it.key == c }?.unread ?: 0 }
-                        if (unread > 0 || entered.manage || view.canNotifyDomain(d.id)) dialog = ListDialog.DomainActions(d, entered.id, chats, unread)
-                    }
+                    projectSections(entered, rows.associateBy { it.key }, g.directory.metas, carriedChannels(g.directory.metas.values, mounts), conv)
                 }
                 rest.forEachIndexed { i, e -> item(key = e.key) { Box(hxItem()) { conv(e.row, i, null) } } }
                 when {

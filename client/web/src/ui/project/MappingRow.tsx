@@ -1,4 +1,4 @@
-import { MAPPING_BINDS_MAX, MAPPING_LEVEL_LABEL, WS_BIND_NOTE_MAX, type HxoaConn, type HxoaWorkspace, type Mapping, type MappingRead, type MappingScope, type WsBind, type WsBindInput } from "@hx-aioa/protocol";
+import { CODE_SITE_TEXT, MAPPING_BINDS_MAX, MAPPING_LEVEL_LABEL, WS_BIND_NOTE_MAX, type HxoaConn, type HxoaWorkspace, type Mapping, type MappingRead, type MappingScope, type WsBind, type WsBindInput } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
@@ -13,7 +13,7 @@ import { errText, SettingsGroup } from "./parts";
 // 一层可绑多个工作区 (#700); 只能选自己的 hxoa 接入 (管理令牌) 与其中开了 workers 的工作区 (同服务端 PUT /mappings/{scope} 的校验); home 库是共享契约不给映射, 只在界面去掉
 const WORD: Record<MappingScope["kind"], string> = { project: "项目", domain: "本域", room: "本群" };
 const UNMAPPED = "未映射";
-export const MAPPING_TITLE = "工作区映射";
+export const MAPPING_TITLE = "代码位置映射";
 // 继承只按当前层说一句; 项目是最上层不用说
 const RULE: Record<MappingScope["kind"], string> = { project: "", domain: "本域设置会覆盖项目设置", room: "本群设置会覆盖域与项目设置" };
 
@@ -188,11 +188,11 @@ export function MappingEditor({ scope, title, open, onClose, onChanged }: { scop
           ) : !adding ? (
             <Button type="button" variant="outline" className="self-start" data-mapping-add onClick={() => setAdding(true)}>
               <Plus />
-              添加工作区
+              添加代码位置
             </Button>
           ) : (
             <section className="flex flex-col gap-2" data-mapping-adding>
-              <h3 className="text-sm font-medium">添加工作区</h3>
+              <h3 className="text-sm font-medium">添加代码位置</h3>
               <KitForm
                 stack
                 fields={
@@ -258,7 +258,7 @@ export function MappingRow({ scope, title = MAPPING_TITLE, editable, onChanged }
   const value = <span className="max-w-56 truncate text-sm text-muted-foreground">{read ? mappingLine(scope, read) : ""}</span>;
   return (
     <SettingsGroup title={title} icon={<FolderGit2 />}>
-      <KitRow size="sm" lines={1} mark="ws-project-map" title="hxoa 工作区" sub={editable ? "可绑多个, 来自你的 hxoa 接入" : "群主与管理员可改"} value={value} onOpen={editable ? () => setOpen(true) : undefined} />
+      <KitRow size="sm" lines={1} mark="ws-project-map" title={CODE_SITE_TEXT} sub={editable ? "可绑多个, 来自你的 hxoa 接入" : "群主与管理员可改"} value={value} onOpen={editable ? () => setOpen(true) : undefined} />
       {editable && <MappingEditor scope={scope} title={title} open={open} onClose={() => setOpen(false)} onChanged={changed} />}
     </SettingsGroup>
   );
