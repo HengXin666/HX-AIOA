@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PLUGIN_INDEX_FILE, PLUGIN_MANIFEST_FILE } from "@hx-aioa/protocol";
-import { assetHashes } from "./plugin-index";
+import { assetHashes, themeFiles } from "./plugin-index";
 
 const root = process.argv[2] ?? "plugins";
 const file = join(root, PLUGIN_INDEX_FILE);
@@ -17,6 +17,10 @@ for (const e of index.plugins) {
   const assets = assetHashes(join(root, String(e.id)), m);
   if (Object.keys(assets).length) e.assets = assets;
   else delete e.assets;
+  // 主题文件 (S1): 原样内嵌, 服务端列表算预览, 放行时存快照, 不再单独拉
+  const themes = themeFiles(join(root, String(e.id)), m);
+  if (Object.keys(themes).length) e.themeFiles = themes;
+  else delete e.themeFiles;
   e.manifest = m;
 }
 writeFileSync(file, `${JSON.stringify(index, null, 2)}\n`);

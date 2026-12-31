@@ -6,6 +6,7 @@ import {
   confirmParts,
   downgradeReply,
   downgradeView,
+  kitBuiltOn,
   kitGaps,
   lintPluginView,
   parseViewFeats,
@@ -30,14 +31,14 @@ const NONE = parseViewFeats(null);
 const one = (n: object) => checkPluginView({ v: 1, nodes: [n] }).join("; ");
 const act = { call: "go", label: "去" };
 
-test("版本: 大版本仍是 1, 小版本 1.13; 新节点都进了 VIEW_NODE_TYPES 与能力标记, 都登记了 Kit 件 (两端没做的标 planned)", () => {
+test("版本: 大版本仍是 1, 小版本 1.13; 新节点都进了 VIEW_NODE_TYPES 与能力标记, 都登记了 Kit 件 (Web 已做, 安卓记在 todo)", () => {
   assert.equal(VIEW_VERSION, 1);
   assert.equal(VIEW_SCHEMA, "1.13");
   for (const t of VIEW_V113_TYPES) {
     assert.ok(VIEW_NODE_TYPES.includes(t), t);
     assert.ok((VIEW_FEATS as readonly string[]).includes(t), t);
     const kit = UI_KIT.find((k) => k.nodes.includes(t));
-    assert.ok(kit?.planned, `${t} 的 Kit 件要标 planned`);
+    assert.ok(kit && kitBuiltOn(kit, "web") && !kitBuiltOn(kit, "android"), `${t} 的 Kit 件要 Web 已做, 安卓记 todo`);
   }
   assert.deepEqual(kitGaps(VIEW_NODE_TYPES), []);
   assert.deepEqual(FX.feats, [...VIEW_FEATS_V113]);

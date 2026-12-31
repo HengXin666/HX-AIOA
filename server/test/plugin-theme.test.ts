@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   MAX_THEMES,
@@ -178,4 +178,24 @@ test("core.theme.base 照常可用, 但提示改写成 themes", () => {
   assert.ok(r.manifest, r.errors.join("; "));
   assert.ok(r.warns.some((w) => w.includes("改写成 contributes.themes")));
   assert.ok(!checkManifest(manifest()).warns.some((w) => w.includes("改写成")));
+});
+
+test("官方主题插件 (T1): 每个都是纯主题插件, 不带 prompt, 严格校验无错, 主题只给深色 14 seed 且对比度全达标", () => {
+  const root = new URL("../../plugins/", import.meta.url);
+  const dirs = readdirSync(root).filter((d) => d.startsWith("hengxin666.theme-"));
+  assert.equal(dirs.length, 8);
+  for (const d of dirs) {
+    const raw = JSON.parse(readFileSync(new URL(`${d}/plugin.json`, root), "utf8")) as { kind: string; prompt?: string; contributes: { themes: { file: string }[] } };
+    const r = checkManifest(raw, { all: true, released: () => true });
+    assert.deepEqual(r.errors, [], d);
+    assert.equal(raw.kind, "theme", d);
+    assert.equal(raw.prompt, undefined, d);
+    for (const { file } of raw.contributes.themes) {
+      const p = parseThemeFile(JSON.parse(readFileSync(new URL(`${d}/${file}`, root), "utf8")));
+      if ("error" in p) throw new Error(`${d}: ${p.error}`);
+      assert.deepEqual(Object.keys(p.theme.dark.seeds).sort(), [...THEME_SEEDS].sort(), d);
+      assert.equal(p.theme.light, undefined, d);
+      assert.equal(themeContrast(p.theme, "dark")!.fails, 0, d);
+    }
+  }
 });

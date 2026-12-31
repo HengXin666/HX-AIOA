@@ -13,7 +13,7 @@
 | `push.route` | pipeline | server | `writes` | 与端无关 |
 | `message.beforeSend` | pipeline | server | `writes` | 与端无关 |
 | `core.theme.base` | single | client | `core.replace` (下个版本废弃, 改写 `themes`) | 安卓 125, Web 185 |
-| `themes` | multiple | client | `id` 写 `<插件 id>.<主题 id>`, `file` 写 `themes/<主题 id>.json`; 不要 `core.replace` | 两端还没接, 能力表未登记 |
+| `themes` | multiple | client | `id` 写 `<插件 id>.<主题 id>`, `file` 写 `themes/<主题 id>.json`; 不要 `core.replace` | 两端还没接, 能力表未登记 (市场 CI 只提示缺能力, 不拦) |
 | `core.chat.renderer` | single | client | `core.replace` | 安卓 167, Web 185 |
 | `core.push.transport` | single | server | `core.replace`, `"server": true` | 与端无关 |
 | `views` | multiple | server | `"server": true`; 代码 `views[<贡献 id>]` | 按组件 `plugin_view` 算 (能力表 `items`) |
@@ -80,7 +80,8 @@
 ## themes
 
 - 主题文件 hxTheme 1: 14 个 seed (深色必填, 浅色可选), `material`, `tokens`, `overrides`, `syntax`, 可选壁纸; 只收 hex, 枚举, 钳制过的数字, `assets/` 下的位图; 校验 `parseThemeFile` (`protocol/src/v1/plugin-theme.ts`), 市场 CI 还查对比度与图片。字段表见 `docs/design/plugin-theme.md`。
-- 纯主题插件写 `"kind": "theme"`, 只能贡献 `themes`, 不带服务端代码与 Agent; 每个插件至多 16 个主题。
+- 纯主题插件写 `"kind": "theme"`, 只能贡献 `themes`, 不带服务端代码与 Agent, 可以不写 `prompt`; 每个插件至多 16 个主题。
+- 分发: 改了主题文件跑 `pnpm run build:index` (主题原文内嵌进 `index.json` 的 `themeFiles`, 预览图与壁纸进 `assets`), 市场 CI 核一致; 端上从 `/api/v1/plugin-contrib/themes` 拿解析好的主题与图片代理地址, 不自己拉主题文件。
 
 ## core.chat.renderer
 

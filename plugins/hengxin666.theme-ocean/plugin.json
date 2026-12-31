@@ -1,0 +1,41 @@
+{
+  "id": "hengxin666.theme-ocean",
+  "name": "Ocean Dusk",
+  "summary": "HX-AIOA 原创的深海暮色: Tailwind slate 灰阶底, violet 强调色, sky 链接。",
+  "version": "1.0.0",
+  "icon": "palette",
+  "category": [
+    "外观"
+  ],
+  "tags": [
+    "主题",
+    "深色",
+    "HX 原创"
+  ],
+  "author": "HengXin666",
+  "readme": "README.md",
+  "api": "2",
+  "base": true,
+  "kind": "theme",
+  "tenancy": {
+    "audience": "all",
+    "data": "own"
+  },
+  "engines": {
+    "aioa": "^2",
+    "android": ">=1475",
+    "web": ">=1140"
+  },
+  "clients": [
+    "android",
+    "web"
+  ],
+  "contributes": {
+    "themes": [
+      {
+        "id": "hengxin666.theme-ocean.ocean",
+        "file": "themes/ocean.json"
+      }
+    ]
+  }
+}

@@ -1,5 +1,7 @@
 import {
+  VIEW_FEATS_V113,
   viewFeatsQuery,
+  type ViewReply,
   type ViewFeat,
   type ViewField,
   ViewRow,
@@ -12,7 +14,8 @@ import {
 // 插件界面 (#209) 的纯逻辑: 时刻怎么显示, 语义色映射, 表单初值与提交值; 与安卓 kit/PluginViewFmt.kt 同一套规则
 export const SECOND = 1000;
 // Web 画得了的新节点与字段 (#2351, ?vf=): 界面, 动作, 插槽请求都带, 没列的由宿主降级成老节点; 新接上一样加一样
-export const WEB_VIEW_FEATS: readonly ViewFeat[] = ["hero", "rating", "sheet", "rail", "rows", "aux", "chip", "cover", "stars", "block", "optimistic"];
+// 1.13 (P3, W4): 15 种新节点与 head lead tabx emptyx facts pop ask toastx 全部画得了 (ui/pview/ViewV113.tsx)
+export const WEB_VIEW_FEATS: readonly ViewFeat[] = ["hero", "rating", "sheet", "rail", "rows", "aux", "chip", "cover", "stars", "block", "optimistic", ...VIEW_FEATS_V113];
 export const WEB_VF = viewFeatsQuery(WEB_VIEW_FEATS);
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
@@ -155,4 +158,19 @@ export function sparkShape(v: number[]): number[] {
   if (!amp) return v;
   const base = lo - amp * SPARK_PAD;
   return v.map((x) => x - base);
+}
+
+/** 回包 toast 的语气 (1.13 toastx): 危险是出错样式, 警告, 主色是提示, 其余照旧是成功。 */
+export function toastKind(r: Pick<ViewReply, "tone">): "success" | "error" | "warning" | "info" {
+  switch (r.tone) {
+    case "danger":
+      return "error";
+    case "warning":
+      return "warning";
+    case "primary":
+    case "muted":
+      return "info";
+    default:
+      return "success";
+  }
 }

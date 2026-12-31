@@ -302,6 +302,16 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "client/web/src/ui/kit/hx-next.tsx": "写死: HX-UI 2.32.0 Metric / Timeline / Toolbar 发版前的垫片, 纯展示件; 切点 ui.pview.node 的 core: 实现经 Kit 件调它, W0 升版后删",
+    "client/web/src/ui/kit/metric.tsx": "ui.pview.node",
+    "client/web/src/ui/kit/meter.tsx": "ui.pview.node",
+    "client/web/src/ui/kit/timeline.tsx": "ui.pview.node",
+    "client/web/src/ui/kit/toolbar.tsx": "ui.pview.node",
+    "client/web/src/ui/kit/code.tsx": "ui.pview.node",
+    "client/web/src/ui/kit/plot.tsx": "ui.pview.node",
+    "client/web/src/ui/kit/marks.tsx": "ui.pview.node",
+    "client/web/src/ui/pview/ViewV113.tsx": "ui.pview.node",
+    "client/web/src/ui/pview/v113.harness.tsx": "写死: dev 截图入口 (?pvmock&v113), 不进生产包",
     "protocol/src/v1/aop-points-avatar.ts": "avatar.resolve",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/Avatar.kt": "avatar.resolve",
     "client/web/src/core/avatar-state-model.ts": "avatar.resolve",
@@ -695,6 +705,8 @@
     "protocol/src/v1/plugin-view-compat.ts": "写死: 按客户端能力标记 ?vf= 把新节点降级成老节点, 缓存键与 ETag 算法, 纯函数无行为 (#2351)",
     "protocol/src/v1/plugin-theme.ts": "写死: 主题插件契约 hxTheme 1 的类型, 校验 parseThemeFile, 资源与市场预览, 纯函数无行为; 解析结果是切点 ui.theme.resolve 的入参 catalog (P2 登记)",
     "protocol/src/v1/plugin-theme-color.ts": "写死: 主题颜色算法 (OKLCH 换算, 叠色, seedsFrom3, 对比度), 纯函数无行为; 由切点 ui.theme.resolve 的 core: 实现调用 (P2 登记)",
+    "protocol/src/v1/plugin-theme-index.ts": "写死: 主题分发的索引内嵌与下发形状 (indexThemes, shownThemes, servedTheme, 资源上限档), 纯函数无行为; 下发结果是切点 ui.theme.resolve 的入参 catalog (P2 登记)",
+    "server/src/plugins/themes.ts": "写死: 主题插件分发 (市场预览, 放行快照, /plugin-contrib/themes 补主题, 资源代理按快照核对), 只是把契约数据送到端上; 用户挑哪套主题与怎么合成在切点 ui.theme.resolve / ui.theme.apply (P2 登记, W1 / A1 落地)",
     "client/web/src/core/pview-net.ts": "写死: 按服务端插件给的 fetch 用浏览器直连并原样交回的纯函数, 请求内容与取舍都由插件的 hengxin666.bgm.read 切点定",
     "client/web/src/core/feed-swipe.ts": "ui.feed.swipe",
     "protocol/src/v1/feed-flow.ts": "feed.item.admit",
@@ -1009,7 +1021,14 @@
     "server/src/ctx/thread-points.ts": "thread.deliver",
     "server/src/ctx/thread.ts": "thread.open.allow",
     "server/src/ctx/thread-api.ts": "thread.open.allow",
-    "cli/src/ctx-thread.mjs": "写死: #2425 CLI 只拼请求与打印, 规则在服务端 thread.* 切点"
+    "cli/src/ctx-thread.mjs": "写死: #2425 CLI 只拼请求与打印, 规则在服务端 thread.* 切点",
+    "protocol/src/v1/msg-card-run.ts": "agent.turn.steps",
+    "protocol/src/v1/turn-verbs.ts": "ui.chat.turn.verb",
+    "protocol/src/v1/turn-run.ts": "ui.message.card",
+    "protocol/src/v1/cloud-agent-tool.ts": "agent.turn.steps",
+    "protocol/src/v1/run-digest.ts": "ui.chat.answer.digest",
+    "protocol/src/v1/run-fold.ts": "ui.chat.turn.run",
+    "protocol/src/v1/run-stream.ts": "ui.chat.message.fold-into-card"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",
