@@ -15,6 +15,7 @@ import { failRows } from "./dispatch-fail";
 import { escalateCore, itemOf, levelOf, shadowCore } from "./escalate";
 import { hubDetect } from "./hub-detect";
 import { hopTake } from "./hub-hop";
+import { hubSnap } from "./hub-snap";
 import type { GrantPoints } from "./grant-points";
 import { ghKey, idleChunks, idleDue, idleJudge, idleText, leadKey, ownerNameOf, staleOf, topicWaitOf, type IdleBoard, type IdleTopic } from "./idle-watch";
 import { liveBridges } from "./pool";
@@ -127,8 +128,8 @@ const current = (stale: ReadonlyMap<string, CtxIdleStale>, m: string): string[] 
 
 /** Hub 检测 (#2421) 与无人干活同一轮: 线程与账本快照经 hub.detect 判, hub.shadow 定只记还是放行, 放行的经 hub.escalate 折成卡点; 第二级看第一级送出多久 (同一份去重记录)。 */
 export async function hubScan(core: Core, uid: string, now: number, toOf: (room: string) => string[]): Promise<{ items: CtxIdleItem[]; shadow: HubShadowHit[] }> {
-  // 线程 (L3 #2425), 账本与租约 (L2 #2423), 本地阻塞 (L4 #2419) 合入后在这里取; 现在只有 hop 超限, 插件可在 hub.detect 上补快照
-  const snap: HubSnapshot = { threads: [], ledgers: [], blocked: [], hops: await hopTake(core.config?.storage) };
+  // 线程 (L3 #2425), 账本与租约 (L2 #2423), 本地阻塞 (L4 #2419) 由 hub-snap.ts 现取, hop 超限另取; 取快照出错只记日志, 退回空快照, 不挡这一轮; 插件可在 hub.detect 上改快照
+  const snap: HubSnapshot = { ...snapOf(core, uid, now), hops: await hopTake(core.config?.storage) };
   const { hits } = await aop.run(core, "hub.detect", { uid, snap, now }, async (x) => ({ hits: hubDetect(x.snap, x.now) }));
   if (!hits.length) return { items: [], shadow: [] };
   const { shadow, pass } = await aop.run(core, "hub.shadow", { uid, hits }, shadowCore());
@@ -140,6 +141,16 @@ export async function hubScan(core: Core, uid: string, now: number, toOf: (room:
     items.push(itemOf(hit, level, out));
   }
   return { items, shadow };
+}
+
+const EMPTY_SNAP = { threads: [], ledgers: [], blocked: [] };
+function snapOf(core: Core, uid: string, now: number): Omit<HubSnapshot, "hops"> {
+  try {
+    return hubSnap(core, uid, now);
+  } catch (e) {
+    console.warn("Hub 检测快照没取到:", e);
+    return EMPTY_SNAP;
+  }
 }
 
 /** ctx.idle.alert 的 core: 以 "调度提醒" 的系统身份在群里发一条静音消息, 只 @ 调度方 (不推送, 不私聊主人); 不带主人的 by, 免得两端画成主人本人发的 (#2053); 回消息 seq 进送达簿。 */
