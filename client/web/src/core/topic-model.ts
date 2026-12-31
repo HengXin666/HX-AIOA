@@ -1,4 +1,4 @@
-import { TOPIC_STATUS_TEXT, topicMsgKind, type Envelope, type Topic, type TopicEdit, type TopicField, type TopicLink, type TopicLinkKind, type TopicStatus, type TopicValue } from "@hx-aioa/protocol";
+import { TOPIC_STATUS_TEXT, TOPIC_TRACK_FIELDS, TOPIC_TRACK_FIELD_TEXT, topicMsgKind, trackValueText, type Envelope, type Topic, type TopicEdit, type TopicField, type TopicLink, type TopicLinkKind, type TopicStatus, type TopicTrackField, type TopicTrackValue, type TopicValue } from "@hx-aioa/protocol";
 
 // 议题 (#832, 设计 docs/design/product/topic.md 第 7 节): 群流怎么排, 卡上写什么, 开成议题的起点与勾选; 纯函数, 自测 topic-model.check.ts
 type Msg = Exclude<Envelope, { kind: "metric" }>;
@@ -178,7 +178,7 @@ export function participants(t: Topic, msgs: readonly Msg[], nameOf: (id: string
 export const topicCount = (people: number, count: number): string => [people ? `${people} 人参与` : "", `${count} 条`].filter(Boolean).join(" · ");
 
 // 改卡留痕 (切点 ui.chat.topic.view): "小明的助手 更新了议题卡: 现在", 回退写 "回退了"
-export const FIELD_TEXT: Record<TopicField, string> = { title: "标题", tag: "分类", goal: "目标", now: "现在", story: "来龙去脉", conclusion: "结论", refs: "引用", links: "关联", status: "状态" };
+export const FIELD_TEXT: Record<TopicField, string> = { title: "标题", tag: "分类", goal: "目标", now: "现在", story: "来龙去脉", conclusion: "结论", refs: "引用", links: "关联", status: "状态", ...TOPIC_TRACK_FIELD_TEXT };
 export const topicEditLine = (e: TopicEdit): string => `${e.name} ${e.reverted ? "回退了" : "更新了"}议题卡: ${FIELD_TEXT[e.field]}`;
 
 /** 改前改后的一句话 (空写 "无")。 */
@@ -187,6 +187,7 @@ export function editValueText(field: TopicField, v: TopicValue): string {
   if (field === "status" && typeof v === "string") return TOPIC_STATUS_TEXT[v as TopicStatus] ?? v;
   if (field === "refs" && Array.isArray(v)) return (v as number[]).map((s) => `#${s}`).join(" ");
   if (field === "links" && Array.isArray(v)) return (v as TopicLink[]).map(linkLabel).join(", ");
+  if ((TOPIC_TRACK_FIELDS as readonly string[]).includes(field)) return trackValueText(field as TopicTrackField, v as TopicTrackValue);
   return String(v);
 }
 
