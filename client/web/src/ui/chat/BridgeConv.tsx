@@ -1,6 +1,7 @@
-import { CARD_FOLD_POINT, FOLD_INTO_CARD_POINT, POINT_THREAD_MULTI, chatConvs, rootReplyLine, threadBlock, threadBlockKey, type BridgeThread, type ChatConvs, type CtxChatBot, type RootReply } from "@hx-aioa/protocol";
+import { CARD_FOLD_POINT, FOLD_INTO_CARD_POINT, POINT_THREAD_MULTI, cardAtMe, chatConvs, rootReplyLine, runAsks, runHidden, threadBlock, threadBlockKey, type BridgeThread, type ChatConvs, type CtxChatBot, type MsgCard, type RootReply } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { currentUser } from "../../core/auth";
 import type { Message } from "../../core/chats";
 import { KitChevron } from "../kit";
 
@@ -10,18 +11,55 @@ const FIND_FRAMES = 8;
 
 const BRIDGE_MODE = "bridge";
 // 回合卡 (#687): 卡上带 face
-type TurnCardLike = { face?: unknown; parts?: { type?: string; ins?: number }[] };
+type TurnCardLike = Partial<Pick<MsgCard, "state" | "parts" | "face">>;
 const cardOf = (m: Message): TurnCardLike | undefined => (m.kind === "event" ? (m.data?.card as TurnCardLike | undefined) : undefined);
+export const DISC_KEY = (anchor: number): string => `disc${anchor}`;
+// 讨论块 (协议 runStreams) 要的: 接力深度, 回合卡进行中, 正文 @ 了我 (按显示名, 协议 cardAtMe), 最后动静, 巡群报告处理掉的 seq
+function runFields(m: Message, meName: string | undefined) {
+  const c = cardOf(m);
+  const raw = m.kind === "event" ? (m.data as { covers?: unknown }).covers : undefined;
+  const covers = Array.isArray(raw) ? raw.filter((x): x is number => typeof x === "number") : undefined;
+  const face = c?.face;
+  return {
+    ...(m.hop !== undefined ? { hop: m.hop } : {}),
+    ...(covers ? { covers } : {}),
+    ...(face ? { going: c.state === "going", atMe: !!meName && cardAtMe({ parts: c.parts ?? [] }, meName), end: face.end ?? face.upd ?? face.at } : {}),
+  };
+}
 const isTurn = (m: Message): boolean => Boolean(cardOf(m)?.face);
 // 卡时间线上插过的补充 (#805 note.ins): 协议 turnMoved 据此把补充只画在卡里 (#29821)
 const insOf = (m: Message): number[] => (isTurn(m) ? (cardOf(m)?.parts ?? []).flatMap((p) => (p.type === "note" && typeof p.ins === "number" ? [p.ins] : [])) : []);
 /** 本群已加载消息的群流框 (#904, 协议 chatConvs): 桥接与否看服务端盖在消息来源上的 mode, 旧消息再看在读名单的 mode; 都没有按非桥接。 */
-export function threadConvs(items: readonly Message[], me: string | undefined, bots?: readonly CtxChatBot[]): ChatConvs {
+export function threadConvs(items: readonly Message[], me: string | undefined, bots?: readonly CtxChatBot[], meName?: string): ChatConvs {
   const bridged = new Set([...(bots ?? []).filter((b) => b.mode === BRIDGE_MODE).map((b) => b.id), ...items.filter((m) => m.source.mode === BRIDGE_MODE).map((m) => m.source.id)]);
   return chatConvs(
-    items.map((m) => ({ seq: m.seq, ts: m.ts, mine: Boolean(me && m.by === me), from: m.source.id, ...(m.mentions ? { mentions: m.mentions } : {}), ...(m.reply ? { replySeq: m.reply.seq } : {}), ...(m.deleted ? { deleted: true } : {}), ...(isTurn(m) ? { turn: true, ins: insOf(m) } : {}) })),
+    items.map((m) => ({ seq: m.seq, ts: m.ts, mine: Boolean(me && m.by === me), from: m.source.id, ...(m.mentions ? { mentions: m.mentions } : {}), ...(m.reply ? { replySeq: m.reply.seq } : {}), ...(m.deleted ? { deleted: true } : {}), ...(isTurn(m) ? { turn: true, ins: insOf(m) } : {}), ...runFields(m, meName) })),
     (id) => bridged.has(id),
+    me,
   );
+}
+
+/**
+ * 讨论块 (切点 ui.chat.message.fold-into-card 的扩展, 协议 runStreams) 盖过同一批消息的桥接框 (#904): 讨论里的消息只在讨论块里画, 碰到讨论的框与它的 "已回复 N 条" 不画,
+ * 框里不在讨论里的回复回到原位; 块里除锚以外不在原位画, 块里的回合卡不收卡顶 (协议 runHidden / runAsks); CLI 连发还不画块, 不收。
+ */
+export function withDiscussions(c: ChatConvs): ChatConvs {
+  if (!c.discussions.size) return c;
+  const inDisc = new Set([...c.discussions.values()].flatMap((d) => d.seqs));
+  const threads = new Map<number, BridgeThread[]>();
+  const freed = new Set<number>();
+  for (const [k, list] of c.threads) {
+    const keep = list.filter((t) => !t.replies.some((s) => inDisc.has(s)));
+    list.filter((t) => !keep.includes(t)).forEach((t) => t.replies.forEach((s) => freed.add(s)));
+    if (keep.length) threads.set(k, keep);
+  }
+  const anchors = new Set([...threads.values()].flat().map((t) => t.root));
+  const roots = new Map([...c.roots].map(([k, rs]) => [k, rs.filter((r) => anchors.has(r.anchor))] as const).filter(([, rs]) => rs.length));
+  const asks = runAsks(c);
+  const kept = new Set([...asks.values(), ...c.moved.keys()]);
+  const back = new Set([...[...c.asks].filter(([card]) => inDisc.has(card)).map(([, s]) => s), ...[...freed].filter((s) => !kept.has(s))]);
+  const hidden = new Set([...[...c.hidden].filter((s) => !back.has(s)), ...runHidden({ bursts: new Map(), discussions: c.discussions })]);
+  return { ...c, threads, roots, asks, hidden };
 }
 
 function flash(el: HTMLElement): void {
@@ -50,7 +88,8 @@ export function goToMsg(seq: number): boolean {
 
 /** 群流的桥接线程与各串的开合 (本机状态, 不落库); 跳转目标收在某串里时 (goToMsg) 展开那串。 */
 export function useBridge(items: readonly Message[] | undefined, me: string | undefined, bots?: readonly CtxChatBot[]) {
-  const b = useMemo(() => threadConvs(items ?? [], me, bots), [items, me, bots]);
+  const meName = currentUser()?.display;
+  const b = useMemo(() => withDiscussions(threadConvs(items ?? [], me, bots, meName)), [items, me, bots, meName]);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => {
     const on = (e: Event) => {
@@ -59,10 +98,12 @@ export function useBridge(items: readonly Message[] | undefined, me: string | un
       const card = [...b.asks].find(([, a]) => a === seq)?.[0];
       const el = card === undefined ? null : document.getElementById(`m-${card}`);
       if (el) return (e.preventDefault(), flash(el));
+      // 收在讨论块里的 (含收起的往来): 展开那块
+      const d = [...b.discussions.values()].find((x) => x.seqs.includes(seq));
       const t = [...b.threads.values()].flat().find((x) => x.replies.includes(seq));
-      if (!t) return;
+      if (!t && !d) return;
       e.preventDefault();
-      setOpen((o) => new Set([...o, threadBlockKey(t.root)]));
+      setOpen((o) => new Set([...o, d ? DISC_KEY(d.seqs[0]!) : threadBlockKey(t!.root)]));
     };
     window.addEventListener(REVEAL, on);
     return () => window.removeEventListener(REVEAL, on);
