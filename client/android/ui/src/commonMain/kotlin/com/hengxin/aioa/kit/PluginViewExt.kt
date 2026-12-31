@@ -51,10 +51,9 @@ internal fun PvAccent(hex: String?, content: @Composable () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PvActions(items: List<PvAction>, host: PvHost) {
-    if (items.none { it.menu.isNotEmpty() || it.alt != null || it.yes != null }) return KitActions(items.map { pvButton(it, host) })
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items.forEach { a -> if (a.menu.isNotEmpty() || a.alt != null || a.yes != null) PvMenuButton(a, host) else KitButtonView(pvButton(a, host)) }
-    }
+    if (items.none { it.menu.isNotEmpty() || it.alt != null || it.yes != null || it.pop.isNotEmpty() }) return KitActions(items.map { pvButton(it, host) })
+    // 1.13 pop 弹只读底部弹层 (PvActionOne)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { items.forEach { a -> PvActionOne(a, host) } }
 }
 
 /** 下拉按钮 (如 "● 在看 ▾"): 点开列 menu, 选一项执行那一项, 写了 confirm 先问 (PvAsk)。 */
