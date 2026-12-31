@@ -229,7 +229,7 @@ export const hxoaCandLine = (cands: readonly WsCandidate[]): string => cands.map
 export const HXOA_GRANT_TEXT = {
   button: "工作区",
   title: (agent: string) => `给 ${agent} 授权工作区`,
-  sectionTitle: "工作区",
+  sectionTitle: "代码位置",
   sectionSub: "给这个 Agent 补授你机器上的工作区, 不用重新接入; 它下一次 hxaioa workspaces 就能连上",
   noGrantTitle: "这个账号还没有接入",
   noGrant: "先在群里点 + → 接入 Agent, 选这个账号接入一次, 再回来勾工作区。",

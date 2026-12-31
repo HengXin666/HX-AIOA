@@ -21,7 +21,6 @@ import com.hengxin.aioa.ui.people.AgentFace
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
-import com.hengxin.hxui.AnimatedItems
 import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.AreaChart
 import com.hengxin.hxui.CardState
@@ -31,7 +30,10 @@ import com.hengxin.hxui.Panel
 import com.hengxin.hxui.Ring
 import com.hengxin.hxui.SectionTitle
 import com.hengxin.hxui.SoftTag
-import com.hengxin.aioa.kit.TaskCard
+import com.hengxin.hxui.GlassGlyph
+import com.hengxin.hxui.KitRow
+import com.hengxin.hxui.KitRowGroup
+import com.hengxin.hxui.MetaChevron
 import com.hengxin.hxui.Text
 import com.hengxin.hxui.enter
 import com.hengxin.hxui.chartPalette
@@ -55,7 +57,10 @@ private const val HOSTS_SHOWN = 3
 private const val TREND_POINTS = 30
 private const val KEY_MEMORY = "mem"
 private const val HOST_SEGMENTS = 16
-private const val NEED_SHOWN = 5
+// 需要我入口行 (#2426, 同 Web 侧栏 "需要我")
+private const val NEED_ME_TITLE = "需要我"
+private const val NEED_ME_EMPTY = "一切正常, 没有需要处理的事"
+private const val NEED_ME_GO = "去处理"
 private const val LAYER_SHOWN = 3
 // Agent 小卡与主机走势的几何: 集中在这里, 不在排版里散写数字
 private val TILE_W = 160.dp
@@ -66,12 +71,12 @@ private val TREND_W = 88.dp
 private val TREND_H = 56.dp
 
 @Composable
-internal fun OverviewV2(chat: ChatModel, state: CardState, open: (Tab) -> Unit, openGithub: () -> Unit, show: (String) -> Unit) {
+internal fun OverviewV2(chat: ChatModel, state: CardState, open: (Tab) -> Unit, openGithub: () -> Unit, openNeedMe: () -> Unit, show: (String) -> Unit) {
     val c = Aioa.colors
     val feed = chat.feed
-    val waiting = feed.tasks.values.filter { it.state == Constants.TASK_WAITING }.sortedByDescending { it.updated }
     val running = feed.tasks.values.count { it.state == Constants.TASK_RUNNING }
-    val needMe = items(feed, Constants.PRIORITY_NEED_ME).count { !chat.seen.has(it.id) } + waiting.size
+    // 需要我只在底栏铃铛一处 (#2426): 数字与铃铛同一份 (rememberNeeds), 这里只留一行入口
+    val needMe = com.hengxin.aioa.ui.bus.rememberNeeds(chat).size
     val agents = chat.groups.directory.metas.values.filter { it.deleted == 0L }.flatMap { m -> m.agents.map { m to it } }
     // 周报 (#140): 从下面 "你和 Agent 一起" 的右上角进入, 整页叠在上面
     var report by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
@@ -86,12 +91,15 @@ internal fun OverviewV2(chat: ChatModel, state: CardState, open: (Tab) -> Unit, 
         }
     }
     Pulse(chat, agents.mapNotNull { it.second.sourceId }.toSet(), needMe, Modifier.enter(1)) { report = true }
-    Column(Modifier.enter(2), verticalArrangement = Arrangement.spacedBy(Aioa.metrics.gap)) {
-        val answer = rememberAnswer(chat)
-        AnimatedItems(waiting, { it.id }) { task ->
-            TaskCard(task.toCard(feed.pending[task.id]), onOption = { answer(task, it) }) { open(Tab.AGENT) }
-        }
-        Layer(chat, "需要我", "少而重要", Constants.PRIORITY_NEED_ME, state, "一切正常, 没有需要处理的事", NEED_SHOWN, show)
+    KitRowGroup(Modifier.enter(2)) {
+        KitRow(
+            NEED_ME_TITLE,
+            if (needMe > 0) "$needMe 件等你处理" else NEED_ME_EMPTY,
+            status = NEED_ME_GO,
+            lead = { GlassGlyph("bell", if (needMe > 0) c.danger else c.success) },
+            end = { MetaChevron() },
+            onClick = openNeedMe,
+        )
     }
     if (agents.isNotEmpty()) {
         Column(Modifier.enter(3)) {

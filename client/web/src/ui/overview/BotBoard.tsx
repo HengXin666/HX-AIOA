@@ -72,8 +72,8 @@ export function dur(ms: number): string {
 
 const hhmm = (t: number) => new Date(t).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit", hour12: false });
 
-/** 两端同名; #1667 起叫 "Agent 看板", 不再叫 Bot。 */
-export const BOT_BOARD_TITLE = "Agent 看板";
+/** 两端同名; #2426 起叫 "任务看板" (议题与子项的看板视图, 原 Agent 看板与看板行并到这里), 全站 "看板" 只指它。 */
+export const BOT_BOARD_TITLE = "任务看板";
 /** 看板入口与块的图标 (#1667): 时间轴, 不用机器人。 */
 export const BoardIcon = ChartGantt;
 /** 看板这一块的切点 (#1146): 总览与铃铛数据道都挂它, 插件的皮按 id 包住或换掉。 */

@@ -26,7 +26,7 @@ test("生效值: 本群填的优先, 没填用继承的; 来源一句与短名�
   assert.deepEqual(chatRepo({ repoInherit: inherit }), inherit);
   assert.equal(chatRepo({}), null);
   assert.equal(chatRepo(null), null);
-  assert.equal(repoSourceLine(inherit), "来自 hxoa 工作区 b (项目)");
+  assert.equal(repoSourceLine(inherit), "来自代码位置 b (项目)");
   assert.equal(repoSourceLine({ url: "u", from: "group" }), "本群设置");
   assert.equal(repoLabel("https://github.com/a/b"), "a/b");
   assert.equal(repoLabel("https://gitea.me/a/b/"), "gitea.me/a/b");

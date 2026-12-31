@@ -8,7 +8,7 @@ import { hintRoute } from "../rules/engine";
 import { budgetOver } from "./budget";
 import { agentsCore, sendCore } from "./dispatch";
 import { passGate } from "./dispatch-gate";
-import { ownerNameOf, topicWaitOf } from "./idle-watch";
+import { topicWaitOf } from "./idle-watch";
 
 // 推进器 (#2424 i1): 半小时对账先跑一轮, 前置都 done 的看板行挑空闲有额度的 Agent 自动派 (切点 ctx.advance.plan / pick / send); 默认影子只记 "本来会派给谁"
 // 只认带前置 (after) 的派活方看板行: 没前置的活还是派活的人自己点名; 生活类与周期待办 (没有 leadId) 不进
@@ -53,7 +53,6 @@ export const planCore =
   async ({ uid, now }: { uid: string; now: number }): Promise<CtxAdvancePlan> => {
     if (!core.kernel.isEnabled(uid, TODO_PLUGIN)) return { ready: [], held: [] };
     const rows = todoSvc(core).todos.list(BOARD_GROUP, uid);
-    const owner = ownerNameOf(core);
     const topics = [...new Set(rows.flatMap((t) => (t.topic ? [t.topic] : [])))];
     const over = new Set<number>();
     for (const id of topics) if (await budgetOver(core, id)) over.add(id);
@@ -65,7 +64,7 @@ export const planCore =
       const t = core.chats.topics.get(id) as ({ state?: string; owner?: { id: string; lease: number } } & object) | undefined;
       if (!t) return undefined;
       // 卡上有结构化 state (#2423) 就只认它, 没有时沿用对账的等主人判定
-      const wait = t.state ? WAIT_STATES.includes(t.state) : topicWaitOf(core, id, owner) !== null;
+      const wait = t.state ? WAIT_STATES.includes(t.state) : topicWaitOf(core, id) !== null;
       return { id, ...(t.state ? { state: t.state } : {}), ...(t.owner ? { owner: t.owner } : {}), wait };
     };
     return advanceReady({ now, rows, roomOf, topicOf, over });

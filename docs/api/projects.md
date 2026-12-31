@@ -210,6 +210,13 @@ type ProjectView = { id; workspace; name; access; status; createdBy; created; or
 - `notify_v1`: 子号成员行与 `chat_pref` 的 `prefs.muted`, 母号群资料里的 `muted`, 为 `true` 的迁成 `notify_pref` 的 `mute`, 三处的 `muted` 字段都删掉。群资料与 `PATCH /chats` 不再有 `muted`。
 - 只经项目进群的人没有 `room_member` 行, 他们的置顶落 `chat_pref (grp, uid, prefs)`; 已读照旧在已读表。
 
+### 7.1 域并入项目 (#2426, 未写库)
+
+域将并入项目 (迁成项目, 或项目内标签, 由主人在 #2426 选), 导航已不画域。写库前只读出清单:
+
+- `GET /api/v1/converge/inventory` (仅主人): 回 `{ inventory: ConvergeInventory, line, plan? }`。`inventory` 数 域, 挂在域下的群, 星标 (`k: "domain"`), 提醒目标 (`d:<域 id>`), 看板行 (`b.` 开头且有 `leadId` 的待办) 与其中能匹配议题的 (有 `topic` 或标题写 `议题#N` 且议题在), 评审件, 另有 `byDomain` 每域一行; `line` 是与 issue 验收同格式的一句。带 `?mode=project|tag` 时多给 `plan` (按这种方式迁的计划, 经切点 `migrate.domain`), 不写库; 其他 `mode` 回 400。类型 `protocol/src/v1/converge.ts`。
+- 回填与回滚在主人选定方式后另开 PR。
+
 ## 8. 还没定或没做
 
 - 待审批项目给工作区管理员的铃铛卡随 #270 做; 之前客户端按 `status: "pending"` 自己数。

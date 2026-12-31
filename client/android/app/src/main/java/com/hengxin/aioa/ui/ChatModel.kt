@@ -74,7 +74,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     }
     val spaces = SpacesState(app, viewModelScope, metrics)
     val views = com.hengxin.aioa.ui.pview.PluginViews(app, viewModelScope)
-    val seen = SeenStore(app)
+    val seen = SeenStore(app, viewModelScope)
     // 先拉一次来源列表: 聊天里按来源 id 显示最新名字要用
     val sources = SourcesState(app, viewModelScope).also { it.refresh() }
     val github = GithubState(app, viewModelScope)
@@ -84,6 +84,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         g.onSettings = { s ->
             spaces.tabs.apply(s)
             notify.onSettings(s)
+            seen.onSettings(s)
         }
         g.onCleared = { key, upTo -> messages.removeAll { it.seq <= upTo && it.groupKey() == key } }
     }

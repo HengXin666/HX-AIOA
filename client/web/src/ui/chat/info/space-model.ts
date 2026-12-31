@@ -8,7 +8,7 @@ export const SPACE_TAB_LABEL: Record<SpaceTab, string> = {
   room: "本群",
   project: "项目",
   domain: "域",
-  workspace: "工作区",
+  workspace: "代码位置",
   all: "合成",
 };
 export const levelName = (l: FileLevel): string => `${SPACE_TAB_LABEL[l]}层`;
@@ -18,14 +18,14 @@ export const LEVEL_EMPTY: Record<SpaceTab, string> = {
   room: "本群层还没有文件。放只给这个群用的记忆, 交接文档与 skill, 群成员都能写",
   project: "项目层还没有文件。放整个项目通用的 skill 与规章, 项目里每个群都会收到",
   domain: "域层还没有文件。放这个域里几个群共用的 skill 与文档",
-  workspace: "工作区层还没有文件。放映射的 hxoa 工作区专用的说明与记忆",
+  workspace: "代码位置层还没有文件。放映射的代码位置专用的说明与记忆",
   all: "还没有作用域文件。新建一份记忆或文档, 群里的 Agent 下次收活自动同步",
 };
 export const LEVEL_NONE: Record<FileLevel, string> = {
   room: "这里不是群聊, 没有本群层",
   project: "本群不在任何项目里",
   domain: "本群不在任何域里",
-  workspace: "本群没有映射 hxoa 工作区",
+  workspace: "本群没有映射代码位置",
 };
 
 /** 一行: entry 是这一层 (或合成后生效) 的那一版; coveredBy 是在分层视图里它被哪个近层盖住 (这时只知道路径)。 */
