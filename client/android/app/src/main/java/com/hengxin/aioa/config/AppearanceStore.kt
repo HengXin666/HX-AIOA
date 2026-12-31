@@ -10,7 +10,11 @@ import com.hengxin.aioa.kit.TopicRefLook
 import com.hengxin.aioa.kit.TurnLayout
 import com.hengxin.hxui.ChatLook
 import com.hengxin.hxui.DEFAULT_RADIUS
-import com.hengxin.hxui.HxKtSkin
+import com.hengxin.aioa.proto.ThemeDef
+import com.hengxin.aioa.proto.ThemeModel
+import com.hengxin.aioa.proto.ThemeTweak
+import com.hengxin.aioa.ui.settings.ThemeInput
+import com.hengxin.aioa.ui.settings.withTheme
 import org.json.JSONObject
 import java.io.File
 
@@ -48,20 +52,25 @@ data class AppearancePrefs(
     val extLinkSite: Boolean = true,
     // 群流排法 (#2340, 与 Web 外观的 chatFlow 同名同值 event / card): card 一件事一张卡 (默认, 主人定版), event 逐条; null = 默认一件事一张卡
     val chatFlow: String? = null,
+    // 主题 (方案 v5 A1, 与 Web 外观的 theme / tweak 同名同形): 深浅各选的主题运行时 id (<插件 id>--<主题 id>, 来自 /plugin-contrib/themes), null = core: 默认主题;
+    // tweak = 基于当前主题的用户层 (三色, 对比度, 材质, 字号), 切点 ui.theme.resolve 的 tweak 入参, 主题升级不丢
+    val theme: Map<String, String>? = null,
+    val tweak: ThemeTweak? = null,
 ) {
     /** 生效的外链版式与开关, App 根上给 LocalExtLinkPrefs。 */
     fun extLinkPrefs() = com.hengxin.aioa.kit.ExtLinkPrefs(com.hengxin.aioa.kit.ExtLinkLook.of(extLink), extLinkTitle, extLinkCard, extLinkSite)
 
-    // 只有深色一套 (#230)
-    fun resolve() = Appearance(
+    /** 主题的三样输入 (切点 ui.theme.resolve), catalog 是已启用的主题插件。 */
+    fun themeInput(catalog: Map<String, ThemeDef>) = ThemeInput(theme, tweak, catalog)
+
+    // 只有深色一套 (#230); 颜色由 seed 主题合成 (A1, 同 Web 默认深色), 强调色叠在 seed 上
+    fun resolve(catalog: Map<String, ThemeDef> = emptyMap()) = Appearance(
         dark = true,
         accent = accent?.let { Color(it) },
         radius = radius.dp,
         compact = compact,
         chat = ChatLook.of(chat),
-        // HX-UI-KT 靛蓝 (#1107, 主人 2026-12-24 定)
-        kt = HxKtSkin.Indigo,
-    )
+    ).withTheme(themeInput(catalog))
 
     fun with(a: Appearance) = copy(
         accent = a.accent?.toArgb(), radius = a.radius.value.toInt(), compact = a.compact,
@@ -87,6 +96,8 @@ object AppearanceStore {
     private const val KEY_EXT_LINK_CARD = "extLinkCard"
     private const val KEY_EXT_LINK_SITE = "extLinkSite"
     private const val KEY_CHAT_FLOW = "chatFlow"
+    private const val KEY_THEME = "theme"
+    private const val KEY_TWEAK = "tweak"
     // HX-UI-KT 迁移标记 (#1107): 没有它的旧文件里那张默认琉璃壁纸换成不铺, 自己选过的壁纸保留
     private const val KEY_HXKT = "hxkt"
 
@@ -110,6 +121,8 @@ object AppearanceStore {
             extLinkCard = o.optBoolean(KEY_EXT_LINK_CARD, true),
             extLinkSite = o.optBoolean(KEY_EXT_LINK_SITE, true),
             chatFlow = o.optString(KEY_CHAT_FLOW).takeIf { it in com.hengxin.aioa.ui.chat.OneCards.FLOWS && it != com.hengxin.aioa.ui.chat.OneCards.FLOW_DEFAULT },
+            theme = ThemeModel.pick(o.optJSONObject(KEY_THEME)),
+            tweak = ThemeModel.tweak(o.optJSONObject(KEY_TWEAK)).first.takeUnless { it.empty },
         )
     }
 
@@ -126,6 +139,8 @@ object AppearanceStore {
         if (!p.extLinkCard) o.put(KEY_EXT_LINK_CARD, false)
         if (!p.extLinkSite) o.put(KEY_EXT_LINK_SITE, false)
         p.chatFlow?.let { o.put(KEY_CHAT_FLOW, it) }
+        p.theme?.let { o.put(KEY_THEME, ThemeModel.pickJson(it)) }
+        p.tweak?.let { o.put(KEY_TWEAK, ThemeModel.tweakJson(it)) }
         JsonFile.write(file(context), o)
     }
 

@@ -10,7 +10,7 @@ import { compareErrors, compareRows } from "./theme/compare.mjs";
 import { themeDoc } from "./theme/doc.mjs";
 import { ktHxVersion, ktLagErrors, lockErrors, tokensKt, variantsKt } from "./theme/hx-ui-kt.mjs";
 import { hxUiDist, hxUiKtSrc, hxUiKtVersion } from "./hx-ui-kt-src.mjs";
-import { SEED_FIXTURE, SEED_TS, deriveFixture, seedErrors, seedInputVars, seedTs } from "./theme/seed.mjs";
+import { SEED_FIXTURE, SEED_KT, SEED_TS, deriveFixture, seedErrors, seedInputVars, seedKt, seedTs } from "./theme/seed.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 // HX-UI 生成物与通用令牌在 HX-UI-KT (独立仓 HengXin666/HX-UI-KT, 包 com.hengxin.hxui, #1107), 默认皮肤只取 HX-UI;
@@ -31,6 +31,7 @@ const P = {
   protoTs: "protocol/src/v1/theme.gen.ts",
   seedTs: SEED_TS,
   seedFixture: SEED_FIXTURE,
+  seedKt: SEED_KT,
   kt: `${KIT}/ThemeTokens.kt`,
   aioaKt: `${BIZ}/AioaThemeTokens.kt`,
   hxKt: `${KIT}/HxUiTokens.kt`,
@@ -47,7 +48,7 @@ const HEX = /^#[0-9A-Fa-f]{6}$/;
 const AIOA_VAR = /^--aioa-/;
 // 只该出现在生成物里的默认主题, 色板与 tone 表
 const KT_OWNED = ["Graphite", "MatColor", "LiuliColor", "Minimal", "KitTone", "ThemeDarkArgb"];
-const KT_GENERATED = () => [P.kt, P.aioaKt];
+const KT_GENERATED = () => [P.kt, P.aioaKt, P.seedKt];
 // 组合默认主题的文件: 色值只从生成物取, 不写死, 不直接取 HX-UI 变量
 const KT_GUARDED = [P.tokensKt, P.liuliKt, P.chartKt, P.controlsKt];
 
@@ -330,7 +331,7 @@ export const render = (theme, hx) => ({
   [P.webTs]: webTs(theme),
   [P.kitTs]: kitTs(theme),
   [P.protoTs]: protoTs(theme),
-  ...(hx.tokens.seed ? { [P.seedTs]: seedTs(theme, hx.tokens, HEADER), [P.seedFixture]: deriveFixture(theme, hx.tokens) } : {}),
+  ...(hx.tokens.seed ? { [P.seedTs]: seedTs(theme, hx.tokens, HEADER), [P.seedFixture]: deriveFixture(theme, hx.tokens), [P.seedKt]: seedKt(theme, hx.tokens, HEADER) } : {}),
   [P.kt]: kotlin(theme),
   [P.aioaKt]: kotlinAioa(theme),
   [P.hxKt]: tokensKt(hx.kt.tokens, hx.lock.skin),
@@ -406,7 +407,7 @@ function check(theme, ctx, files) {
 }
 
 function repoFiles() {
-  const paths = [...walk(P.webSrc, [".css", ".ts", ".tsx"]), ...walk(KIT, [".kt"]), ...walk(BIZ, [".kt"]), P.protoTs, P.doc, P.seedTs, P.seedFixture].filter((p) => p === P.protoTs || existsSync(join(ROOT, p)));
+  const paths = [...walk(P.webSrc, [".css", ".ts", ".tsx"]), ...walk(KIT, [".kt"]), ...walk(BIZ, [".kt"]), P.protoTs, P.doc, P.seedTs, P.seedFixture, P.seedKt].filter((p) => p === P.protoTs || existsSync(join(ROOT, p)));
   return new Map(paths.map((p) => [p, read(p)]));
 }
 

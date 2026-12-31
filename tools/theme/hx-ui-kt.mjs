@@ -45,6 +45,7 @@ export function tokensKt(t, skin) {
     `    const val SKIN = "${skin}"`,
     palette("light", s.light),
     palette("dark", s.dark),
+    ...(t.skins.seed ? ["    /** seed 皮肤按 HX-UI 默认 seed 推出的一套 (HxSeed.palette 在它上面换掉推导出的令牌)。 */", palette("seedLight", t.skins.seed.light), palette("seedDark", t.skins.seed.dark)] : []),
     "    object Radius {",
     ...radius,
     "    }",
@@ -54,9 +55,33 @@ export function tokensKt(t, skin) {
     "    object Easing {",
     ...ease,
     "    }",
+    ...typeRows(t),
     "}",
     "",
+    "/** 按 HX-UI 变量名 (不带 --) 换掉对应字段, 没给的沿用。 */",
+    "fun HxPalette.withVars(v: Map<String, Color>): HxPalette = copy(",
+    ...Object.keys(s.light).map((k) => `    ${camel(k)} = v["${k}"] ?: ${camel(k)},`),
+    ")",
+    "",
   ].join("\n");
+}
+
+const rem = (v) => {
+  const m = /^(-?[\d.]+)(rem|px)?$/.exec(String(v).trim());
+  if (!m) throw new Error(`不是长度: ${v}`);
+  return +m[1] * (m[2] === "rem" ? 16 : 1);
+};
+const num = (x) => (Number.isInteger(x) ? `${x}` : `${+x.toFixed(4)}`);
+
+function typeRows(t) {
+  if (!t.type) return [];
+  return [
+    "    /** 字号阶 (sp, 16px = 1rem) 与字距 (em); 基准字号另见 HxType。 */",
+    "    object Type {",
+    ...Object.entries(t.type.size).map(([k, v]) => `        const val ${ident(k).toUpperCase()} = ${num(rem(v))}f`),
+    ...Object.entries(t.type.tracking).map(([k, v]) => `        const val TRACKING_${ident(k).toUpperCase()} = ${num(parseFloat(v))}f`),
+    "    }",
+  ];
 }
 
 export function variantsKt(c) {

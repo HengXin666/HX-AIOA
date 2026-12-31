@@ -62,9 +62,14 @@ export function checkManifest(raw: unknown, opts: ManifestCheckOptions = {}): Ma
       errors.push(`engines.${k} 要写下界, 如 ">=${CLIENT_CAPS[k].known}"`);
       continue;
     }
-    // 这端还没接上的扩展点 (能力表没登记, 如两端渲染前的 themes) 没有可写的下界: 只提示, 市场按缺能力显示; 端登记后照常拦
+    // 这端还没接上的扩展点 (能力表没登记, 或登记的构建号还没发布, 即大于 known, 如安卓 A1 的 themes) 没有可写的下界: 只提示, 市场按缺能力显示; 发布后照常拦
     const miss = missingCaps(m, k, floor);
-    const unshipped = miss.filter((n) => n.kind === "point" && CLIENT_CAPS[k].points[n.name as keyof ClientCaps["points"]] === undefined && CLIENT_CAPS[k].native[m.id] === undefined);
+    const caps = CLIENT_CAPS[k];
+    const unshippedPoint = (name: string) => {
+      const since = caps.points[name as keyof ClientCaps["points"]];
+      return since === undefined || since > caps.known;
+    };
+    const unshipped = miss.filter((n) => n.kind === "point" && unshippedPoint(n.name) && caps.native[m.id] === undefined);
     const lacking = miss.filter((n) => !unshipped.includes(n));
     if (lacking.length) errors.push(`${k} 构建号 ${floor} 不支持: ${lacking.map(needLabel).join(", ")}`);
     if (unshipped.length) warns.push(`${k} 还没接上: ${unshipped.map(needLabel).join(", ")} (市场按缺能力显示; 端在能力表登记构建号后, engines.${k} 要升到它)`);

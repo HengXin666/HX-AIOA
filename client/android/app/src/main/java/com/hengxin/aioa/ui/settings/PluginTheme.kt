@@ -1,30 +1,32 @@
 package com.hengxin.aioa.ui.settings
 
 import android.content.Context
-import androidx.compose.ui.graphics.Color
 import com.hengxin.aioa.config.JsonFile
-import com.hengxin.aioa.kit.of
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.proto.ApiPaths
-import com.hengxin.hxui.ThemeOverride
+import com.hengxin.aioa.proto.ThemeDef
+import com.hengxin.aioa.proto.ThemeModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
 /**
- * 主题插件: 默认主题内置, 启用了提供 core.theme.base 的插件时用它的颜色覆盖。
- * 上次的结果存在本地, 启动时直接用, 不等网络; 连上后与收到 plugin_update 时重拉。
+ * 主题插件 (扩展点 themes, 可多个插件各给一批, 同 Web PluginExtHost): 已启用的主题进主题目录, 外观里选哪套由 AppearancePrefs.theme 定,
+ * 合成走切点 ui.theme.resolve (ThemeResolve)。服务端已把主题文件解析好 (ThemeServed), 端上不再拉主题文件;
+ * 上次的目录存在本地, 启动时直接用, 不等网络; 连上后与收到 plugin_update 时重拉。
  */
 object PluginTheme {
-    private const val FILE = "plugin-theme.json"
-    private const val PATH = "${ApiPaths.PATH_PLUGIN_CONTRIB_ROOT}/core.theme.base"
-    private const val KEY_LIGHT = "light"
-    private const val KEY_DARK = "dark"
-    private val _flow = MutableStateFlow<ThemeOverride?>(null)
-    val flow: StateFlow<ThemeOverride?> = _flow
+    private const val FILE = "plugin-themes.json"
+    // 旧版只读 core.theme.base 时的缓存, 换成 themes 后删掉
+    private const val LEGACY_FILE = "plugin-theme.json"
+    private const val PATH = "${ApiPaths.PATH_PLUGIN_CONTRIB_ROOT}/themes"
+    private const val KEY_ITEMS = "items"
+    private val _flow = MutableStateFlow<Map<String, ThemeDef>>(emptyMap())
+    val flow: StateFlow<Map<String, ThemeDef>> = _flow
     private var loaded = false
 
     private fun file(context: Context) = File(context.filesDir, FILE)
@@ -32,36 +34,22 @@ object PluginTheme {
     /** 退出登录或换服务端时丢掉缓存, 免得沿用上一个账号的主题。 */
     fun clear(context: Context) {
         file(context).delete()
-        _flow.value = null
+        _flow.value = emptyMap()
     }
 
     /** 读本地缓存 (只读一次)。 */
     fun load(context: Context) {
         if (loaded) return
         loaded = true
-        _flow.value = JsonFile.read(file(context))?.let(::parse)
+        File(context.filesDir, LEGACY_FILE).delete()
+        _flow.value = ThemeModel.catalog(JsonFile.read(file(context))?.optJSONArray(KEY_ITEMS))
     }
 
-    /** 向服务端要本账号生效的主题; 没有主题插件就清掉覆盖。失败保持原样。 */
+    /** 向服务端要本账号已启用的主题; 没有主题插件就是空目录 (内置主题)。失败保持原样。 */
     suspend fun refresh(context: Context) = withContext(Dispatchers.IO) {
         val body = Api.call(context, "GET", listOf(PATH)).body ?: return@withContext
-        val item = body.optJSONArray("items")?.optJSONObject(0)
-        val saved = JSONObject().put(KEY_LIGHT, item?.optJSONObject(KEY_LIGHT) ?: JSONObject()).put(KEY_DARK, item?.optJSONObject(KEY_DARK) ?: JSONObject())
-        JsonFile.write(file(context), saved)
-        _flow.value = parse(saved)
-    }
-
-    private fun parse(o: JSONObject): ThemeOverride? =
-        ThemeOverride.of(colors(o.optJSONObject(KEY_LIGHT)), colors(o.optJSONObject(KEY_DARK)))
-
-    private fun colors(o: JSONObject?): Map<String, Color> =
-        o?.keys()?.asSequence()?.mapNotNull { k -> hex(o.optString(k))?.let { k to it } }?.toMap().orEmpty()
-
-    // #RRGGBB 或 #RRGGBBAA (协议格式, 透明度在最后)
-    private fun hex(s: String): Color? {
-        if (!Regex("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$").matches(s)) return null
-        val rgb = s.substring(1, 7).toLong(16)
-        val a = if (s.length == 9) s.substring(7, 9).toLong(16) else 0xFFL
-        return Color(((a shl 24) or rgb).toInt())
+        val items = body.optJSONArray(KEY_ITEMS) ?: JSONArray()
+        JsonFile.write(file(context), JSONObject().put(KEY_ITEMS, items))
+        _flow.value = ThemeModel.catalog(items)
     }
 }

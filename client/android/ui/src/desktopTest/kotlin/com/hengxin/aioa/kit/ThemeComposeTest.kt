@@ -66,7 +66,8 @@ class ThemeComposeTest {
             assertEquals(listOf(hx.background, hx.card, hx.mutedForeground, hx.destructive), listOf(c.background, c.surface, c.textSecondary, c.danger))
             assertEquals(if (dark) Minimal.dark.background else Minimal.light.background, aioaTokensOf(Appearance(dark = dark)).colors.background)
         }
-        assertEquals("2.29.0", HxUi.VERSION)
+        // 钉 HX-UI-KT 所跟的 HX-UI 版本, 与 Web 锁定的 @hx/ui 一致 (#498): HX-UI-KT 0.5.0 跟 HX-UI 2.33.0
+        assertEquals("2.33.0", HxUi.VERSION)
     }
 
     @Test
