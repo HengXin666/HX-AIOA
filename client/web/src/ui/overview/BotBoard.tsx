@@ -101,7 +101,7 @@ export function useBoardView(): [View, (v: View) => void] {
   return [view, (v) => (setView(v), localStorage.setItem(VIEW_KEY, v))];
 }
 /** 右上角切换 (#2215) */
-export const ViewSwitch = ({ view, onChange }: { view: View; onChange: (v: View) => void }) => <KitSegment label="看板视图" options={VIEWS} value={view} onChange={onChange} />;
+export const ViewSwitch = ({ view, onChange }: { view: View; onChange: (v: View) => void }) => <KitSegment label="任务看板视图" options={VIEWS} value={view} onChange={onChange} />;
 const readIgnored = (): string[] => {
   try {
     const v = JSON.parse(localStorage.getItem(IGNORE_KEY) ?? "[]");
