@@ -97,6 +97,31 @@
 | `chart4` | #CF57C8 | 同 | #CF57C8 | 同 |  |
 | `chart5` | #439458 | 同 | #439458 | 同 |  |
 
+## seed 主题 (hxTheme 1)
+
+主题插件只写 14 个 seed, 其余令牌由 HX-UI seed 皮肤 (`data-skin="seed"`, 公式 `hx-ui-seed/1`) 推导; 宿主只写下表的输入变量与 `--hx-contrast` (0..1, 默认 0.5), 写入点只有 `client/web/src/ui/ThemeHost.tsx`
+
+合成顺序两端相同 (切点 `ui.theme.resolve`, 协议 `resolveTheme`): HX-UI seed 皮肤 -> `core:` 默认 seed -> 选中主题 (含 `extends` 链, 父在内层) -> 用户层 -> 无障碍保护 (减少透明度时面不透明, blur 0; 减少动效时 motionScale 0); 结果经 `ui.theme.apply` (协议 `applyTheme`) 落成根元素的变量与属性
+
+| seed | 输入变量 | 落到的令牌 | 默认深 | 默认浅 |
+| --- | --- | --- | --- | --- |
+| `canvas` | `--hx-seed-canvas` | `canvas` (外壳底, `--canvas`) | #181C22 | #F9F9F9 |
+| `sidebar` | `--hx-seed-sidebar` | `sidebar` | #181C22 | #F9F9F9 |
+| `sheet` | `--hx-seed-sheet` | `background` | #1D2127 | #FFFFFF |
+| `card` | `--hx-seed-card` | `card` `popover` | #25292F | #FFFFFF |
+| `border` | `--hx-seed-border` | `border` | #363940 | #E4E4E4 |
+| `text` | `--hx-seed-text` | `text` | #EDEEF2 | #0D0D0D |
+| `textMuted` | `--hx-seed-text-muted` | `textMuted` | #ACB1BA | #6B6B70 |
+| `accent` | `--hx-seed-accent` | `accent` | #FFFFFF | #0D0D0D |
+| `accentText` | `--hx-seed-accent-text` | `onAccent` | #0D0D0D | #FFFFFF |
+| `link` | `--hx-seed-link` | `info` | #4BA3F7 | #1289E7 |
+| `success` | `--hx-seed-success` | `success` | #42C070 | #16A356 |
+| `warning` | `--hx-seed-warning` | `warning` | #F5AE39 | #BB7400 |
+| `danger` | `--hx-seed-danger` | `danger` | #FC5855 | #DF2225 |
+| `codeBg` | `--hx-seed-code-bg` | `codeBg` (代码底, `--code-bg`) | #181C22 | #F4F4F4 |
+
+用户层字号可选 12 / 13 / 14 / 15, 默认 14, 写 `--hx-font-size`
+
 ## 用户外观
 
 - 强调色可选: `#10A37F` `#3A7BF6` `#D97757` `#A86BFF`, 不选用皮肤自己的
