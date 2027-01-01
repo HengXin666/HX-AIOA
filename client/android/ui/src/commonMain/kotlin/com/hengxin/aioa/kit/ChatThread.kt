@@ -14,7 +14,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,6 +68,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.kitClickable
 import com.hengxin.hxui.*
 import kotlinx.coroutines.launch
 
@@ -267,7 +267,7 @@ private fun NoticeLine(text: String, onClick: (() -> Unit)? = null) {
     // 系统行可能较长 (额度切换, #894): 换行显示, 不截掉 "交接包已保存" 这类结尾; 多行时圆角块而不是胶囊
     val c = Aioa.colors
     Box(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 24.dp), contentAlignment = Alignment.Center) {
-        val tap = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+        val tap = if (onClick != null) Modifier.kitClickable(onClick = onClick) else Modifier
         Box(Modifier.clip(RoundedCornerShape(10.dp)).background(c.surfaceHigh).then(tap).padding(horizontal = 8.dp, vertical = 2.dp)) { Text(text, if (onClick != null) c.accent else c.textSecondary, NOTICE_SP, maxLines = NOTICE_LINES) }
     }
 }
