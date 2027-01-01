@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.hxui.KitTone
 import org.json.JSONObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -130,5 +131,26 @@ class TopicModelTest {
         assertEquals("PR 1", TopicTrack.chain(full, now)[3].text)
         assertEquals("等主人", Topics.valueText(TopicField.State, "wait_owner"))
         assertNull(Topics.parse(JSONObject("""{"id":1,"status":"open","card":{"goal":"x"}}"""))!!.track.state, "老议题没有 state")
+    }
+
+    // #2543 子项与关卡: 解码与显示行照协议 topicTreeView (server/test/topic-tree-rows.test.ts 同一组例子)
+    @Test fun 子项与关卡() {
+        val o = JSONObject("""{"id":9,"room":"g","title":"导出账单","status":"open","card":{"goal":"x"},
+            "children":[{"id":"a","title":"协议加字段","state":"done","who":"甲"},{"id":"b","title":"服务端接线","state":"doing","who":"乙","issue":2495,"after":["a"]},
+              {"id":"c","title":"两端界面","state":"open","after":["a","b"]},{"id":"d","title":"截图","state":"needs_verify","who":"丙"},{"id":"e","title":"文档","state":"hold"}],
+            "gate":{"kind":"review","state":"approved","by":"HX","at":5}}""")
+        val v = TopicTree.view(Topics.parse(o)!!.tree)
+        assertEquals("子项 1/5 完成", v.summary)
+        assertEquals(
+            listOf(
+                listOf("b", "进行中", "乙 · issue #2495"), listOf("d", "待验收", "丙"), listOf("e", "挂起", ""),
+                listOf("c", "待进行", "等 服务端接线"), listOf("a", "已完成", "甲"),
+            ),
+            v.rows.map { listOf(it.id, it.state, it.sub) },
+        )
+        assertEquals(listOf(KitTone.Primary, KitTone.Default, KitTone.Warning, KitTone.Muted, KitTone.Success), v.rows.map { it.tone })
+        assertEquals(TopicGateView("已点头", KitTone.Success, "HX", 5), v.gate)
+        val none = TopicTree.view(Topics.parse(JSONObject("""{"id":1,"status":"open","card":{"goal":"x"}}"""))!!.tree)
+        assertTrue(none.rows.isEmpty() && none.gate == null && none.summary.isEmpty(), "没子项没关卡两行都不出")
     }
 }

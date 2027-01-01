@@ -83,6 +83,9 @@ fun TopicPanelView(
                     PanelTag(t, canEdit) { onSave(TopicField.Tag, it) }
                     PanelRow("状态") { TopicStateChips(t, canEdit, onSave) }
                     PanelRow("证据链") { TopicChainView(t, now, onRef) { u -> onLink(TopicLink(Topics.KIND_URL, u)) } }
+                    val tree = TopicTree.view(t.tree)
+                    tree.gate?.let { g -> PanelRow("关卡") { TopicGateLine(g, now) } }
+                    if (tree.rows.isNotEmpty()) PanelRow("子项") { TopicChildrenView(tree) }
                     PanelEdit("目标", t.card.goal, canEdit, false) { onSave(TopicField.Goal, it) }
                     PanelEdit("现在", t.card.now.orEmpty(), canEdit && t.open, true) { onSave(TopicField.Now, it) }
                     PanelEdit("来龙去脉", t.card.story.orEmpty(), canEdit, true) { onSave(TopicField.Story, it) }
