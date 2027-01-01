@@ -41,6 +41,7 @@ import com.hengxin.aioa.ui.chat.ReactionRow
 import com.hengxin.aioa.ui.chat.Topic
 import com.hengxin.aioa.ui.chat.TopicCard
 import com.hengxin.aioa.ui.chat.TopicCardView
+import com.hengxin.aioa.ui.chat.TopicChild
 import com.hengxin.aioa.ui.chat.TopicChooseBody
 import com.hengxin.aioa.ui.chat.TopicCreateBody
 import com.hengxin.aioa.ui.chat.TopicEdit
@@ -48,6 +49,7 @@ import com.hengxin.aioa.ui.chat.TopicEntry
 import com.hengxin.aioa.ui.chat.TopicFace
 import com.hengxin.aioa.ui.chat.TopicField
 import com.hengxin.aioa.ui.chat.TopicFilter
+import com.hengxin.aioa.ui.chat.TopicGate
 import com.hengxin.aioa.ui.chat.TopicLink
 import com.hengxin.aioa.ui.chat.TopicListView
 import com.hengxin.aioa.ui.chat.TopicPanelView
@@ -58,6 +60,7 @@ import com.hengxin.aioa.ui.chat.TopicSendLabel
 import com.hengxin.aioa.ui.chat.TopicSlot
 import com.hengxin.aioa.ui.chat.TopicStatus
 import com.hengxin.aioa.ui.chat.TopicSwitchRow
+import com.hengxin.aioa.ui.chat.TopicTreeData
 import com.hengxin.aioa.ui.chat.TopicUnsorted
 import com.hengxin.aioa.ui.chat.Topics
 import com.hengxin.hxui.*
@@ -90,6 +93,18 @@ private val WHITE = Topic(
     TopicCard("找到登录页白屏的原因并修掉, 刷新不再需要", now = "小明的助手 定位到 Service Worker 缓存了旧 index.html", story = "小红 12:31 报告, 小明复现", refs = listOf(4512, 4380)),
     links = listOf(TopicLink(Topics.KIND_ISSUE, "https://github.com/HengXin666/HX-AIOA/issues/831", "登录页白屏")),
     by = "hong", at = NOW - 8 * MIN, last = NOW - 2 * MIN, count = 14, collected = listOf(4513, 4514), people = TOPIC_PEOPLE,
+)
+// 子项与关卡 (#2543): 白屏议题挂了看板四行与一个待评审的关卡
+private val TREE = WHITE.copy(
+    tree = TopicTreeData(
+        listOf(
+            TopicChild("repro", "复现白屏", "done", who = "小红"),
+            TopicChild("fix", "SW 缓存改按构建号", "doing", who = "小明的助手", issue = 831, after = listOf("repro")),
+            TopicChild("test", "回归登录页", "open", after = listOf("fix")),
+            TopicChild("doc", "写进发版清单", "hold"),
+        ),
+        TopicGate("pending"),
+    ),
 )
 private val BUILD = Topic(
     4400, "g1", "构建慢了一分钟", TopicStatus.Done,
@@ -163,7 +178,7 @@ private val TOPIC_RX = mapOf(
 
 /** 议题内页: 顶上议题卡 (展开, 带改动记录), 议题里的消息, 输入框上方 "发到议题"。 */
 @Composable
-private fun TopicRoom(plus: Boolean = false, react: Boolean = false, open: Boolean = false) {
+private fun TopicRoom(plus: Boolean = false, react: Boolean = false, open: Boolean = false, topic: Topic = WHITE) {
     val room = remember {
         ChatRoomState(ME) { "12:40" }.apply {
             listOf(
@@ -193,7 +208,7 @@ private fun TopicRoom(plus: Boolean = false, react: Boolean = false, open: Boole
     }
     ChatRoom(
         room, handler, WHITE.title,
-        banner = { TopicPanelView(WHITE, open, {}, true, { _, _ -> }, {}, {}, face, edits, NOW, {}) },
+        banner = { TopicPanelView(topic, open, {}, true, { _, _ -> }, {}, {}, face, edits, NOW, {}) },
         composerTop = { TopicSendLabel(WHITE.title) },
         actions = { HxButton("结议题", {}, Modifier.padding(end = 4.dp), variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "topic-done") },
     )
@@ -364,6 +379,15 @@ class TopicShotTest {
     }) { TopicRoom(open = true) }
 
     @Test fun 议题内页_亮色() = shot("07-room-light", dark = false) { TopicRoom() }
+
+    // 子项与关卡 (#2543, 同 Web TopicTreeRows): 议题页 (窗口层) 证据链下面 关卡 chip 与 子项一组, 不收进 卡片, 在做的排前, 做完的沉底
+    @Test fun 议题内页_子项关卡_暗色() = shot("13-room-tree-dark", last = true, test = {
+        onNodeWithText("子项 1/4 完成").assertExists()
+        onNodeWithText("待评审").assertExists()
+        onNodeWithText("小明的助手 · issue #831").assertExists()
+    }) { TopicRoom(open = true, topic = TREE) }
+
+    @Test fun 议题内页_子项关卡_亮色() = shot("13-room-tree-light", dark = false, last = true) { TopicRoom(open = true, topic = TREE) }
 
     // 议题里的消息也有表情条 (#999): 我贴过的 👍 高亮, 两条各一个 谁贴了
     private fun roomReact(dark: Boolean, name: String) = shot(name, dark = dark, test = {

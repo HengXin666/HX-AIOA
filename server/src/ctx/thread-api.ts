@@ -1,11 +1,11 @@
-import { PATH_CHAT_THREAD, PATH_CHAT_THREAD_ESCALATE, PATH_CHAT_TOPIC_THREADS, PATH_CTX_THREAD_ESCALATE, PATH_CTX_THREAD_INBOX, PATH_CTX_THREAD_MSGS, PATH_CTX_THREAD_ONE, PATH_CTX_TOPIC_THREADS, THREAD_ESCALATE_WHYS, THREAD_Q, THREAD_SAY_KINDS, THREAD_TEXT_MAX, parseThreadMsg, parseThreadOpen, threadCidOf, type Parsed, type Thread, type ThreadEscalateWhy, type Topic } from "@hx-aioa/protocol";
+import { PATH_CHAT_THREAD, PATH_CHAT_THREAD_ESCALATE, PATH_CHAT_TOPIC_THREADS, PATH_CTX_THREAD_CLAIM, PATH_CTX_THREAD_ESCALATE, PATH_CTX_THREAD_INBOX, PATH_CTX_THREAD_MSGS, PATH_CTX_THREAD_ONE, PATH_CTX_TOPIC_THREADS, THREAD_ESCALATE_WHYS, THREAD_Q, THREAD_SAY_KINDS, THREAD_TEXT_MAX, parseThreadMsg, parseThreadOpen, threadCidOf, type Parsed, type Thread, type ThreadEscalateWhy, type Topic } from "@hx-aioa/protocol";
 import { canRead, ownAccount } from "../api-chats";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN, GET, POST } from "../constants";
 import { ROOM, route, type Core, type ReqCtx, type Route } from "../core";
 import { ApiFail, clampInt, json, pathParam, readJson } from "../http";
 import { errCtxPermMissing } from "./constants";
 import type { CtxReq, CtxRouteDef } from "./route";
-import { listThreads, openThread, readThread, sayThread, takeInbox, threadById, threadFor, userThreadEscalate } from "./thread";
+import { claimThread, listThreads, openThread, readThread, sayThread, takeInbox, threadById, threadFor, userThreadEscalate } from "./thread";
 import { seesTopic } from "./thread-points";
 
 // 协作线程接口 (#2425): Agent 走 /ctx (开, 发, 升级, 信箱, 读), 人走群路径 (读, 两端议题页的协作分段; 主人与子号能 "升级给我", #2567); 读的两扇门挂同一个处理函数
@@ -23,18 +23,20 @@ const needSend = (c: CtxReq) => {
   if (!c.grant.perms.includes("send")) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing("send"));
 };
 
-type Door = { core: Core; url: URL; topic(): Promise<Topic>; thread(): Promise<Thread> };
+// who: 经令牌读的那把令牌 (升级收件人读过记已读, #2545); 人的门没有
+type Door = { core: Core; url: URL; who?: string; topic(): Promise<Topic>; thread(): Promise<Thread> };
 
-/** 令牌的门: 议题要在它读得到的范围里; 线程只给它是一方的。 */
+/** 令牌的门: 议题要在它读得到的范围里; 线程给它是一方的, 或发给它的升级 (#2545)。 */
 const ctxDoor = (c: CtxReq): Door => ({
   core: c.core,
   url: c.url,
+  who: c.grant.id,
   topic: async () => {
     const t = c.core.chats.topics.get(Number(pathParam(c.params, 0)));
     if (!t || !(await seesTopic(c.core, c.grant, t))) throw new ApiFail(404, CODE_NOT_FOUND, ERR_TOPIC_GONE);
     return t;
   },
-  thread: async () => threadFor(c.core, decodeURIComponent(pathParam(c.params, 0)), c.grant.id),
+  thread: async () => threadFor(c.core, decodeURIComponent(pathParam(c.params, 0)), c.grant.id, true),
 });
 
 /** 人的门: 看得到路径里的群, 议题与线程都在这个群。 */
@@ -68,7 +70,7 @@ async function list(d: Door): Promise<Response> {
 
 async function read(d: Door): Promise<Response> {
   const after = clampInt(d.url.searchParams.get(THREAD_Q.after), 0, MAX_SEQ);
-  return json(readThread(d.core, await d.thread(), after));
+  return json(readThread(d.core, await d.thread(), after, d.who));
 }
 
 async function open(c: CtxReq): Promise<Response> {
@@ -94,6 +96,11 @@ async function escalate(c: CtxReq): Promise<Response> {
   return json(await sayThread(c.core, c.grant, decodeURIComponent(pathParam(c.params, 0)), { kind: "escalate", why, to: "", text }, threadCidOf(b)));
 }
 
+async function claim(c: CtxReq): Promise<Response> {
+  needSend(c);
+  return json(await claimThread(c.core, c.grant, decodeURIComponent(pathParam(c.params, 0))));
+}
+
 /** 人点 "升级给我" (#2567): 主人与子号 (接入 key 不行), 线程在路径里的群。 */
 async function escalateMine(c: ReqCtx): Promise<Response> {
   const uid = ownAccount(c);
@@ -116,6 +123,7 @@ export const CTX_THREAD_ROUTES: CtxRouteDef[] = [
   { method: GET, path: PATH_CTX_THREAD_ONE, op: "thread.read", run: viaCtx(read) },
   { method: POST, path: PATH_CTX_THREAD_MSGS, op: "thread.say", run: say },
   { method: POST, path: PATH_CTX_THREAD_ESCALATE, op: "thread.escalate", run: escalate },
+  { method: POST, path: PATH_CTX_THREAD_CLAIM, op: "thread.claim", run: claim },
 ];
 
 export const THREAD_ROUTES: Route[] = [route(GET, PATH_CHAT_TOPIC_THREADS, ROOM, viaChat(list)), route(GET, PATH_CHAT_THREAD, ROOM, viaChat(read)), route(POST, PATH_CHAT_THREAD_ESCALATE, ROOM, escalateMine)];

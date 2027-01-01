@@ -41,7 +41,7 @@ export type ThreadMsg =
   | { kind: "result"; text: string; evidence: ThreadEvidence[] }
   | { kind: "accept"; re: number }
   | { kind: "reject"; re: number; why: string }
-  | { kind: "escalate"; why: ThreadEscalateWhy; to: string; text: string };
+  | { kind: "escalate"; why: ThreadEscalateWhy; to: string; text: string; rcpts?: string[] };
 export type ThreadKind = ThreadMsg["kind"];
 export const THREAD_KINDS: readonly ThreadKind[] = ["request", "ack", "question", "answer", "progress", "result", "accept", "reject", "escalate"];
 export const THREAD_KIND_LABEL: Record<ThreadKind, string> = { request: "请求", ack: "复述", question: "追问", answer: "回答", progress: "进展", result: "结果", accept: "接受", reject: "驳回", escalate: "升级" };
@@ -53,7 +53,10 @@ export type Thread = { id: string; topic: number; mode: ThreadMode; from: string
 // 每条消息: seq 在线程内单调, cid 是发送方给的幂等键; ev 是它在议题里落成的那条群消息
 export type ThreadEntry = ThreadMsg & { thread: string; seq: number; from: string; at: number; cid?: string; ev?: number };
 // 账本里的升级事件; shadow 是影子期只记 "本该升级", 没真升级 (阈值等 #2420 的分布)
-export type ThreadEscalation = { id: number; why: ThreadEscalateWhy; at: number; room: string; topic: number; seq: number; hop: number; thread?: string; to?: string; shadow: boolean };
+// 多收件人 (#2545): rcpts 是全部收件人 (多于一个时写, 第一个同 to), tseq 是线程里那条的 seq; 读出时带 reads (各收件人已读没有) 与 claim (谁接手)
+export type ThreadEscRead = { id: string; name: string; read: boolean };
+export type ThreadEscClaim = { by: string; name: string; at: number };
+export type ThreadEscalation = { id: number; why: ThreadEscalateWhy; at: number; room: string; topic: number; seq: number; hop: number; thread?: string; to?: string; rcpts?: string[]; tseq?: number; shadow: boolean; reads?: ThreadEscRead[]; claim?: ThreadEscClaim };
 export type ThreadView = Thread & { fromName: string; toName: string };
 
 export const THREAD_GOAL_MAX = 2000;
@@ -76,6 +79,7 @@ export const PATH_CTX_THREADS = `${API_V1}/ctx/threads`;
 export const PATH_CTX_THREAD_ONE = `${PATH_CTX_THREADS}/{id}`;
 export const PATH_CTX_THREAD_MSGS = `${PATH_CTX_THREAD_ONE}/msgs`;
 export const PATH_CTX_THREAD_ESCALATE = `${PATH_CTX_THREAD_ONE}/escalate`;
+export const PATH_CTX_THREAD_CLAIM = `${PATH_CTX_THREAD_ONE}/claim`;
 export const PATH_CTX_THREAD_INBOX = `${PATH_CTX_THREADS}/inbox`;
 export const THREAD_Q = { after: "after" } as const;
 
@@ -84,6 +88,8 @@ export type ThreadOpenReq = { to: string; mode: ThreadMode; packet: HandoffPacke
 export type ThreadSayReq = { msg: ThreadMsg; cid?: string };
 export type ThreadEscalateReq = { why: ThreadEscalateWhy; text: string; cid?: string };
 export type ThreadSaid = { thread: ThreadView; entry: ThreadEntry; dup?: true };
+// 接手 (#2545): 升级收件人之一认领这次升级, 先到先得; dup 是自己早已接手过
+export type ThreadClaimed = { escalation: ThreadEscalation; dup?: true };
 export type ThreadList = { threads: ThreadView[]; escalations: ThreadEscalation[] };
 export type ThreadRead = { thread: ThreadView; entries: ThreadEntry[] };
 // 信箱: 发给我的还没送达的; request 回 ack 前一直在, 别的取过一次算送达
@@ -93,6 +99,11 @@ export const ERR_THREAD_NOT_FOUND = "没有这条线程, 或你不是它的一�
 export const ERR_THREAD_TO = "--to 要写本议题里能被 @ 的 Agent 名字或令牌 id";
 export const ERR_THREAD_SELF = "不能和自己开线程";
 export const ERR_THREAD_DENY = "线程被拒: ";
+export const ERR_THREAD_NO_ESC = "这条线程没有发给你的升级";
+export const ERR_THREAD_CLAIMED = (name: string) => `这次升级已由 ${name} 接手`;
+
+/** 一次升级的全部收件人: 有 rcpts 用它, 否则只有 to (旧数据与单收件人)。 */
+export const escalateRcpts = (m: { to?: string; rcpts?: readonly string[] }): string[] => (m.rcpts?.length ? [...m.rcpts] : m.to ? [m.to] : []);
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const txt = (v: unknown, max: number): string | undefined => (typeof v === "string" && v.trim() && v.length <= max ? v.trim() : undefined);
@@ -195,7 +206,8 @@ export function parseThreadMsg(raw: unknown): Parsed<ThreadMsg> {
       return t("why") ? { ok: true, value: { kind: "reject", re: posInt(raw.re)!, why: t("why")! } } : need("why");
     case "escalate": {
       if (!THREAD_ESCALATE_WHYS.includes(raw.why as ThreadEscalateWhy)) return fail(`why 只能是 ${THREAD_ESCALATE_WHYS.join(" / ")}`);
-      return { ok: true, value: { kind: "escalate", why: raw.why as ThreadEscalateWhy, to: typeof raw.to === "string" ? raw.to : "", text: t("text") ?? "" } };
+      const rcpts = Array.isArray(raw.rcpts) ? raw.rcpts.filter((x): x is string => typeof x === "string" && !!x).slice(0, THREAD_LIST_MAX) : [];
+      return { ok: true, value: { kind: "escalate", why: raw.why as ThreadEscalateWhy, to: typeof raw.to === "string" ? raw.to : rcpts[0] ?? "", text: t("text") ?? "", ...(rcpts.length > 1 ? { rcpts } : {}) } };
     }
   }
 }

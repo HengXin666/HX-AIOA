@@ -28,7 +28,7 @@ export function whenOf(s, now = new Date()) {
 }
 
 /** 命令行参数拼成上报体 (同协议 CtxStatusReq); 什么都没给时报用法。 */
-export function statusBody(v, now = Date.now()) {
+export function statusBody(v, now = Date.now(), env = process.env) {
   const body = {};
   if (v.idle) body.working = null;
   else if (v.phase) {
@@ -49,6 +49,9 @@ export function statusBody(v, now = Date.now()) {
   }
   if (v.ack) body.ack = String(v.ack).split(",").filter(Boolean);
   if (!Object.keys(body).length) throw bad("ctx status 至少给一项: --phase / --idle / --blocked / --unblock / --product / --quota-left / --ack");
+  // 带群 (#2544): 那个群的成员栏跟着亮, 要人时 "需要我" 点开去那里; 不写时取 ctx listen 触发时给的群 (AIOA_CTX_ROOM)
+  const room = v.room ?? env.AIOA_CTX_ROOM;
+  if (room) body.room = String(room);
   return body;
 }
 
@@ -97,9 +100,9 @@ export async function ctlAck(cfg, id) {
 }
 
 // ctx 用法里本地 Agent 两条 (接在 hxaioa ctx 用法末尾)
-export const LOCAL_USAGE = `  hxaioa ctx status [--phase 阶段 [--task 文字] [--progress 3/5] | --idle] [--blocked auth|quota|need_human|dep [--detail 文字] [--until HH:MM|时间] | --unblock]
+export const LOCAL_USAGE = `  hxaioa ctx status [--room 群] [--phase 阶段 [--task 文字] [--progress 3/5] | --idle] [--blocked auth|quota|need_human|dep [--detail 文字] [--until HH:MM|时间] | --unblock]
                     [--product 产品 [--models a,b] [--run-tests] [--write-repo]] [--quota-left n|unknown [--quota-reset 时间]] [--ack 指令id,...]
-                                   本地 Agent 上报状态 (#2419): 在做哪一步, 卡在哪 (没登录, 没额度, 要人, 等依赖), 能做什么, 额度; 人员池与两端成员栏按它显示, 阻塞的不派活
+                                   本地 Agent 上报状态 (#2419): 在做哪一步, 卡在哪 (没登录, 没额度, 要人, 等依赖), 能做什么, 额度; 人员池与 --room 那个群的成员栏按它显示, 阻塞的不派活, 要人进 "需要我"
   hxaioa ctx ctl <令牌 id|名字> cancel [--thread id] | resume <会话> [--checkpoint seq]
                                    给同一接入人的本地 Agent 发取消 / 续跑 (#2419, 要 dispatch 权限): 在线的 ctx listen 马上收到, 离线的上线补投;
                                    它在 Agent GUI 的 ACP 会话里时 listen 转 session/cancel 或 回到检查点 + session/resume, 否则把指令当触发包交给它, 处理完 ctx status --ack 回执`;

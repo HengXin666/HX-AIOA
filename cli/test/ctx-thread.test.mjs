@@ -43,3 +43,27 @@ test("thread <seq> 交回旧的看上下文; inbox 空时挂全局流等 @ 我, 
   assert.ok(waited.pick({ mentionsMe: true }) && !waited.pick({ mentionsMe: false }));
   assert.match(outs.join(""), /\[t1 · consult · 议题 #7\] #3 question g2 \(Hark\): 在吗/);
 });
+
+test("多收件人升级 (#2545): escalate 回显全部收件人, claim 打接手, list 升级行带收件人已读与接手", async () => {
+  const esc = { id: 3, why: "pingpong", seq: 40, hop: 1, thread: "t1", shadow: false, to: "ctx:a", rcpts: ["ctx:a", "ctx:b"], reads: [{ id: "ctx:a", name: "PM-A", read: true }, { id: "ctx:b", name: "PM-B", read: false }], claim: { by: "a", name: "PM-A", at: 1 } };
+  const thread = { id: "t1", fromName: "甲", toName: "乙", mode: "consult", state: "escalated", round: 2 };
+  const replies = { "POST /api/v1/ctx/threads/t1/escalate": { thread, entry: { kind: "escalate", to: "ctx:a", rcpts: ["ctx:a", "ctx:b"], seq: 3 } }, "POST /api/v1/ctx/threads/t1/claim": { escalation: esc }, "GET /api/v1/ctx/topics/7/threads": { threads: [], escalations: [esc] } };
+  const calls = [];
+  const io = { call: async (_p, m, path, body) => (calls.push([`${m} ${path}`, body]), replies[`${m} ${path}`]) };
+  const outs = [];
+  const write = process.stdout.write;
+  process.stdout.write = (s) => (outs.push(s), true);
+  try {
+    await threadCmd(P, { why: "manual" }, ["escalate", "t1", "拿不准"], null, io);
+    await threadCmd(P, {}, ["claim", "t1"], null, io);
+    await threadCmd(P, {}, ["list", "7"], null, io);
+  } finally {
+    process.stdout.write = write;
+  }
+  assert.deepEqual(calls.map((c) => c[0]), ["POST /api/v1/ctx/threads/t1/escalate", "POST /api/v1/ctx/threads/t1/claim", "GET /api/v1/ctx/topics/7/threads"]);
+  const o = outs.join("");
+  assert.match(o, /已升级给 ctx:a, ctx:b;/);
+  assert.match(o, /已接手 线程 t1 的升级 pingpong 收件人 PM-A\(已读\), PM-B\(未读\) · PM-A 接手/);
+  assert.match(o, /升级 pingpong #40 hop 1 线程 t1 收件人 PM-A\(已读\), PM-B\(未读\) · PM-A 接手/);
+  await assert.rejects(() => threadCmd(P, {}, ["claim"], null, io), /缺线程 id/);
+});

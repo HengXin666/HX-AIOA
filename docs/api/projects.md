@@ -210,12 +210,16 @@ type ProjectView = { id; workspace; name; access; status; createdBy; created; or
 - `notify_v1`: 子号成员行与 `chat_pref` 的 `prefs.muted`, 母号群资料里的 `muted`, 为 `true` 的迁成 `notify_pref` 的 `mute`, 三处的 `muted` 字段都删掉。群资料与 `PATCH /chats` 不再有 `muted`。
 - 只经项目进群的人没有 `room_member` 行, 他们的置顶落 `chat_pref (grp, uid, prefs)`; 已读照旧在已读表。
 
-### 7.1 域并入项目 (#2426, 未写库)
+### 7.1 域并入项目 (#2426 清单, #2541 写库)
 
 域将并入项目 (迁成项目, 或项目内标签, 由主人在 #2426 选), 导航已不画域。写库前只读出清单:
 
 - `GET /api/v1/converge/inventory` (仅主人): 回 `{ inventory: ConvergeInventory, line, plan? }`。`inventory` 数 域, 挂在域下的群, 星标 (`k: "domain"`), 提醒目标 (`d:<域 id>`), 看板行 (`b.` 开头且有 `leadId` 的待办) 与其中能匹配议题的 (有 `topic` 或标题写 `议题#N` 且议题在), 评审件, 另有 `byDomain` 每域一行; `line` 是与 issue 验收同格式的一句。带 `?mode=project|tag` 时多给 `plan` (按这种方式迁的计划, 经切点 `migrate.domain`), 不写库; 其他 `mode` 回 400。类型 `protocol/src/v1/converge.ts`。
-- 回填与回滚在主人选定方式后另开 PR。
+- 写库 (#2541, 迁成项目): 每个域建一个同名项目 (同工作区, 沿用原项目的可见性, 创建人与成员), 域里的群按原顺序搬过去, 提醒没有项目一级, 域上的提醒 (`d:<域 id>`) 下放到搬走的每个群 (群自己设过的不盖) 后删掉, 星标 `k: "domain"` 改指新项目, 最后删域。类型与纯函数 `protocol/src/v1/converge-migrate.ts` (`domainMigrationPlan` 出步骤, `rollbackOf` 出倒序反向步骤), 写库 `server/src/converge/migrate.ts`。
+  - `GET /api/v1/converge/migrate` (仅主人): 回 `{ plan, line, runs }`, `plan` 是 dry-run 步骤, 回滚步骤, 数量 (`counts`: 域, 项目, 群, 提醒, 星标) 与每域一行 (`byDomain`) 及跳过的域 (`skipped`), 不写库; `runs` 是最近 5 次执行记录 (存 DO KV `converge_migrate_runs`, 不含回滚步骤正文, 只给 `undoSteps` 步数)。
+  - `POST /api/v1/converge/migrate` (仅主人) `{ apply: true, steps }`: `steps` 写主人刚看到的步数, 与现在的计划不等回 409 (先刷新); 没有要迁的域 400。步骤先过切点 `migrate.domain.apply` (core 原样放行, 插件可删步或 `deny`, deny 回 409), 再逐步写; 某步失败就把已写的按倒序反向还原, 记录状态 `failed`。回 `{ run }` (`state`: `applying` / `applied` / `failed` / `rolled_back`)。
+  - `POST /api/v1/converge/migrate/rollback` (仅主人): 回滚最近一次还有回滚步骤的执行 (已迁, 或写库中途实例没了; 执行前先记一条 `applying` 带整份回滚步骤), 没有 400; 回滚某步失败就停, 剩下的留在记录里可再点一次; 同一实例里迁移与回滚一次只跑一个, 撞上回 409。回滚只还原迁移写过的东西: 迁移后对新项目做的设置 (改名, 加成员) 随项目删除丢掉。
+  - 两端入口: Web 我的 → 管理 → 域迁成项目, 安卓 我 → 管理 → 域迁成项目 (切点 `ui.settings.converge`): 计划数量与每域一行, 执行 (二次确认), 最近的执行结果与回滚。脚本 `tools/converge-migrate.mjs` 走同一组接口, 默认 dry-run, `--apply` 才写, `--rollback` 回滚。
 
 ## 8. 还没定或没做
 
