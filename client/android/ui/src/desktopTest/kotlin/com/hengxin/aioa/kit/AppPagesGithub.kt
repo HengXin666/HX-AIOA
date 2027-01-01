@@ -63,10 +63,10 @@ fun GithubListTopPage() {
                 SoftTag("连续 6 天", c.success)
             }
             Text("最高 11-18 · 31 次 · 近 140 天 亮了 87 天, 共 642 次", c.textSecondary, META_SP)
-            HeatCells(GH_HEAT, 7, p.green, Modifier.padding(top = 8.dp), highlight = 136)
+            HeatCells(GH_HEAT, 7, Modifier.padding(top = 8.dp), highlight = 136)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("历史提交已覆盖到 2021-03-02", c.textSecondary, 11, Modifier.weight(1f))
-                HeatScale(p.green)
+                HeatScale()
             }
         }
         CiCard(5, 1, "各仓库最新一次", "6 个仓库 · 开放 4 PR · 7 Issue")
@@ -78,7 +78,7 @@ fun GithubListTopPage() {
             }
             BigNumber("7", "条", modifier = Modifier.padding(top = 6.dp))
             val parts = listOf(TickPart(3 / 7f, c.success, "3 天内"), TickPart(2 / 7f, c.warning, "3-14 天"), TickPart(2 / 7f, c.textSecondary, "更久"))
-            TickMeter(parts, ticks = 28)
+            TickMeter(parts)
             TickLegend(parts)
         }
         Head("走势") { Chip("14 天", true) {}; Chip("12 周", false) {}; Chip("详细", false) {} }

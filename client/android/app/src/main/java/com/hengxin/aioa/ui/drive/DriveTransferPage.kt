@@ -98,7 +98,7 @@ private fun UploadRow(t: Transfer) {
 @Composable
 private fun Progress(p: Float, paused: Boolean) {
     val c = Aioa.colors
-    TickMeter(listOf(TickPart(p.coerceIn(0f, 1f), if (paused) c.textSecondary else c.accent)), Modifier.padding(start = PROGRESS_START, end = 16.dp, bottom = 8.dp), ticks = PROGRESS_TICKS, height = 8.dp)
+    TickMeter(listOf(TickPart(p.coerceIn(0f, 1f), if (paused) c.textSecondary else c.accent)), Modifier.padding(start = PROGRESS_START, end = 16.dp, bottom = 8.dp), height = 8.dp)
 }
 
 private val PROGRESS_START = 68.dp

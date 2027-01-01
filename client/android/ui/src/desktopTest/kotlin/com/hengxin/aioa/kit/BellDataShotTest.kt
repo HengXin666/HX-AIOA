@@ -3,6 +3,8 @@ package com.hengxin.aioa.kit
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -21,8 +23,9 @@ class BellDataShotTest {
         val out = File(OUT).apply { mkdirs() }
         for (warm in listOf(false, true)) {
             val scene = appLiuliScene(warm) {
+                // 数据道比一屏高, 同 App 铃铛弹层可滚动, 截图停在顶部
                 CompositionLocalProvider(LocalLiuli provides true) {
-                    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 48.dp)) { body() }
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 48.dp)) { body() }
                 }
             }
             var t = 0L

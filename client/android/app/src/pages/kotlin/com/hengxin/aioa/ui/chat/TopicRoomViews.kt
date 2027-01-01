@@ -5,10 +5,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,16 +22,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hengxin.aioa.kit.StillChat
 import com.hengxin.hxui.Aioa
-import com.hengxin.hxui.Card
 import com.hengxin.hxui.Field
 import com.hengxin.hxui.FlatSwitch
 import com.hengxin.hxui.HxButton
 import com.hengxin.hxui.HxButtonSize
 import com.hengxin.hxui.HxButtonVariant
+import com.hengxin.hxui.HxContextBar
+import com.hengxin.hxui.HxPageHeader
+import com.hengxin.hxui.HxRisePage
 import com.hengxin.hxui.Icon
 import com.hengxin.hxui.KitFold
 import com.hengxin.hxui.KitInlineEdit
@@ -36,11 +43,13 @@ import com.hengxin.hxui.KitRowGroup
 import com.hengxin.hxui.KitTag
 import com.hengxin.hxui.KitTagChip
 import com.hengxin.hxui.KitTone
+import com.hengxin.hxui.MessageMetrics
 import com.hengxin.hxui.Point
 import com.hengxin.hxui.SheetHeader
 import com.hengxin.hxui.Text
 import com.hengxin.hxui.kitToast
 import com.hengxin.hxui.pointerTap
+import com.hengxin.hxui.rememberRiseAnchor
 import kotlinx.coroutines.launch
 
 // 议题内页与 @ 开成议题的画法 (#833, 同 Web 样图 f3 f4), 只依赖 kit 与 TopicModel: App 与截图测试画同一份
@@ -49,8 +58,9 @@ private val LABEL_W = 64.dp
 private const val PLACEHOLDER = "点了写"
 
 /**
- * 切点 ui.chat.topic.panel 的 core: 议题内页顶部的议题卡, 点卡头收起成一行。目标 / 现在 / 来龙去脉 点了就地改 (KitInlineEdit, 失败留在框里),
- * 引用 #seq 点了回群流定位, 关联点了打开, 参与者; 下面 "改动记录" 折叠段, 每行可回退 (回退本身也记一行, 不弹确认)。
+ * 切点 ui.chat.topic.panel 的 core (新稿 v5 静): 议题内页顶上一条议题条 (编号, 标题, 状态, 验收进度), 点开从这一条长成议题页:
+ * 证据链 (阶段, 负责人, 原话, 验收, 交付, 协作), 下面 "卡片" 折叠段是原有的改字段 (分类, 状态, 目标, 现在, 来龙去脉, 结论, 引用, 关联, 参与)
+ * 与改动记录 (每行可回退)。open 是议题页开没开, onToggle 开关它 (返回键与页头返回都关)。
  */
 @Composable
 fun TopicPanelView(
@@ -68,48 +78,80 @@ fun TopicPanelView(
     people: String = "",
     threads: TopicThreadList? = null,
     loadThread: (suspend (String) -> List<ThreadEntryRow>)? = null,
+    escalateThread: (suspend (String) -> Unit)? = null,
 ) = Point(Topics.POINT_PANEL) {
+    StillChat {
+        val bar = rememberRiseAnchor()
+        HxContextBar("#${t.id}", t.title, TopicStill.status(t), progress = TopicStill.progress(t), anchor = bar, onClick = onToggle)
+        RiseLayer(open, onToggle) {
+            HxRisePage(open, anchor = bar) {
+                TopicPage(t, now, canEdit, onSave, onRef, onLink, face, edits, onRevert, people, threads, loadThread, onBack = onToggle, escalateThread = escalateThread)
+            }
+        }
+    }
+}
+
+/** 议题页 (新稿 v5 议题页 · 证据链): 页头 "#编号 标题", 证据链, 协作, 下面 "卡片" 折叠段与改动记录; 铺满, 由 TopicPanelView 从议题条长出来。 */
+@Composable
+fun TopicPage(
+    t: Topic,
+    now: Long,
+    canEdit: Boolean,
+    onSave: suspend (TopicField, String) -> Unit,
+    onRef: (Long) -> Unit,
+    onLink: (TopicLink) -> Unit,
+    face: TopicFace,
+    edits: List<TopicEdit>?,
+    onRevert: suspend (TopicEdit) -> Unit,
+    people: String,
+    threads: TopicThreadList?,
+    loadThread: (suspend (String) -> List<ThreadEntryRow>)?,
+    onBack: () -> Unit,
+    escalateThread: (suspend (String) -> Unit)? = null,
+) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    HxPageHeader("#${t.id} ${t.title}", sub = "${TopicStill.status(t)} · 开于 ${Topics.ago(t.at, now)}", onBack = onBack)
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = MessageMetrics.PAGE)) {
+        val collab: (@Composable ColumnScope.() -> Unit)? = if (threads != null && !threads.empty && loadThread != null) ({ TopicThreadsView(threads, t.id, now, loadThread, escalateThread) }) else null
+        TopicEvidence(t, now, onRef, { u -> onLink(TopicLink(Topics.KIND_URL, u)) }, face, collab)
+        TopicCardFold(t, now, canEdit, onSave, onRef, onLink, face, people)
+        if (!edits.isNullOrEmpty()) TopicEditsView(edits, now, canEdit, onRevert)
+        Spacer(Modifier.height(PAGE_END))
+    }
+}
+
+private val PAGE_END = 24.dp
+
+/** 原有的改字段, 收在证据链下面一段; 分类, 状态, 目标, 现在, 来龙去脉点了就地改, 引用点了回群流定位, 关联点了打开。 */
+@Composable
+private fun TopicCardFold(t: Topic, now: Long, canEdit: Boolean, onSave: suspend (TopicField, String) -> Unit, onRef: (Long) -> Unit, onLink: (TopicLink) -> Unit, face: TopicFace, people: String) {
     val c = Aioa.colors
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Card(Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth().pointerTap(onToggle), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("议题卡", c.text, 15, weight = FontWeight.SemiBold)
-                    Text(Topics.PANEL_NOTE, c.textSecondary, 11, Modifier.weight(1f))
-                    Icon(if (open) "chevron-up" else "chevron-down", c.textSecondary, 16.dp)
+    KitFold("卡片", Topics.PANEL_NOTE, Modifier.padding(top = 16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PanelTag(t, canEdit) { onSave(TopicField.Tag, it) }
+            PanelRow("状态") { TopicStateChips(t, canEdit, onSave) }
+            val tree = TopicTree.view(t.tree)
+            tree.gate?.let { g -> PanelRow("关卡") { TopicGateLine(g, now) } }
+            if (tree.rows.isNotEmpty()) PanelRow("子项") { TopicChildrenView(tree) }
+            PanelEdit("目标", t.card.goal, canEdit, false) { onSave(TopicField.Goal, it) }
+            PanelEdit("现在", t.card.now.orEmpty(), canEdit && t.open, true) { onSave(TopicField.Now, it) }
+            PanelEdit("来龙去脉", t.card.story.orEmpty(), canEdit, true) { onSave(TopicField.Story, it) }
+            t.card.conclusion?.let { PanelRow("结论") { Text(it, c.text, 13, maxLines = Int.MAX_VALUE) } }
+            if (t.card.refs.isNotEmpty()) PanelRow("引用") {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    t.card.refs.forEach { s -> Text("#$s", c.accent, 13, Modifier.pointerTap { onRef(s) }) }
                 }
-                if (!open) Text("${if (t.open) "现在" else "结论"}: ${Topics.line(t)}", c.textSecondary, 13)
-                else {
-                    PanelTag(t, canEdit) { onSave(TopicField.Tag, it) }
-                    PanelRow("状态") { TopicStateChips(t, canEdit, onSave) }
-                    PanelRow("证据链") { TopicChainView(t, now, onRef) { u -> onLink(TopicLink(Topics.KIND_URL, u)) } }
-                    val tree = TopicTree.view(t.tree)
-                    tree.gate?.let { g -> PanelRow("关卡") { TopicGateLine(g, now) } }
-                    if (tree.rows.isNotEmpty()) PanelRow("子项") { TopicChildrenView(tree) }
-                    PanelEdit("目标", t.card.goal, canEdit, false) { onSave(TopicField.Goal, it) }
-                    PanelEdit("现在", t.card.now.orEmpty(), canEdit && t.open, true) { onSave(TopicField.Now, it) }
-                    PanelEdit("来龙去脉", t.card.story.orEmpty(), canEdit, true) { onSave(TopicField.Story, it) }
-                    t.card.conclusion?.let { PanelRow("结论") { Text(it, c.text, 13, maxLines = Int.MAX_VALUE) } }
-                    if (t.card.refs.isNotEmpty()) PanelRow("引用") {
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            t.card.refs.forEach { s -> Text("#$s", c.accent, 13, Modifier.pointerTap { onRef(s) }) }
-                        }
-                    }
-                    if (t.links.isNotEmpty()) PanelRow("关联") {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { t.links.forEach { l -> Text(l.label, c.accent, 13, Modifier.pointerTap { onLink(l) }) } }
-                    }
-                    val names = if (t.people.isNotEmpty()) Topics.peopleText(t) else people
-                    if (names.isNotEmpty()) PanelRow("参与") {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TopicFaces(t, face)
-                            Text(names, c.textSecondary, 13, Modifier.weight(1f), maxLines = 2)
-                        }
-                    }
+            }
+            if (t.links.isNotEmpty()) PanelRow("关联") {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { t.links.forEach { l -> Text(l.label, c.accent, 13, Modifier.pointerTap { onLink(l) }) } }
+            }
+            val names = if (t.people.isNotEmpty()) Topics.peopleText(t) else people
+            if (names.isNotEmpty()) PanelRow("参与") {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TopicFaces(t, face)
+                    Text(names, c.textSecondary, 13, Modifier.weight(1f), maxLines = 2)
                 }
             }
         }
-        if (open && threads != null && !threads.empty && loadThread != null) TopicThreadsView(threads, now, loadThread)
-        if (open && !edits.isNullOrEmpty()) TopicEditsView(edits, now, canEdit, onRevert)
     }
 }
 

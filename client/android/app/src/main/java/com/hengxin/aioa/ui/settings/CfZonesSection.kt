@@ -27,12 +27,12 @@ import com.hengxin.hxui.KitRow
 import com.hengxin.hxui.KitSegment
 import com.hengxin.hxui.Readout
 import com.hengxin.hxui.Readouts
-import com.hengxin.hxui.StackBars
+import com.hengxin.hxui.StatTrendCard
+import com.hengxin.hxui.DataTone
 import com.hengxin.hxui.Text
 import com.hengxin.hxui.TickLegend
 import com.hengxin.hxui.TickMeter
 import com.hengxin.hxui.TickPart
-import com.hengxin.hxui.chartPalette
 import com.hengxin.aioa.net.Api
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -164,37 +164,46 @@ private fun Totals(zones: List<Zone>) {
 }
 
 /**
- * 一个根域名 (数据卡, refs/grok-cards.png): 大数字是请求数, 胶囊是缓存命中, 右边堆叠柱 (缓存命中 / 回源) 只亮当前时段;
- * 下面状态码刻度条; 点卡片展开主机名与来源国家 (KitRow, 行尾小刻度条是占最大值的比例)。
+ * 一个根域名 (库件走势卡, 静 #2478): 大数字是请求数, 走势是每个时段的请求, 铺满卡宽, 按住读那一格;
+ * 说明是流量 · 威胁 · 缓存命中 (· Worker 占额度), 占额度过半走严重色; 下面状态码刻度条; 点卡片展开主机名与来源国家。
+ * 不再是 "数字在左, 右边小柱" (主人 2027-01-01 不要这种排法); 版式跟 外观 → 数据图表 的布局。
  */
 @Composable
 private fun ZoneCard(z: Zone, range: String, workerLimit: Long) {
     val c = Aioa.colors
-    val pal = chartPalette()
     var open by remember { mutableStateOf(false) }
     val share = z.workerReq?.takeIf { it > 0 && workerLimit > 0 }?.let { it.toFloat() / workerLimit }
-    DataCard(
-        "globe", z.name, count(z.req), unit = "请求", meta = if (range == RANGE_DAY) "24 小时 · 每小时" else "7 天 · 每天",
-        delta = "缓存 ${pct(z.cached, z.req)}", deltaTone = c.textSecondary,
-        caption = listOfNotNull(
-            "${size(z.bytes)} · 威胁 ${count(z.threats)}",
-            share?.let { "Worker 占额度 ${String.format(Locale.US, "%.1f", it * PCT_SCALE)}%" },
-        ).joinToString(" · "),
-        accent = if (share != null && share >= QUOTA_WARN) c.danger else pal.primary, onClick = { open = !open },
-    ) { tint ->
-        StackBars(z.series.map { listOf(it.cached.toFloat(), (it.req - it.cached).coerceAtLeast(0L).toFloat()) }, listOf(tint, tint.copy(alpha = HALF)), fmt = { count(it.toLong()) })
+    val day = range == RANGE_DAY
+    val caption = listOfNotNull(
+        "${size(z.bytes)} · 威胁 ${count(z.threats)} · 缓存 ${pct(z.cached, z.req)}",
+        share?.let { "Worker 占额度 ${String.format(Locale.US, "%.1f", it * PCT_SCALE)}%" },
+    ).joinToString(" · ")
+    val values = z.series.map { it.req.toFloat() }
+    val n = values.size
+    if (n < 2) {
+        DataCard("globe", z.name, count(z.req), unit = "请求", meta = if (day) "24 小时" else "7 天", caption = caption, onClick = { open = !open })
+    } else {
+        StatTrendCard(
+            values, count(z.req), label = z.name, unit = "请求", caption = caption,
+            axis = if (day) listOf("24 小时前", "12 小时前", "现在") else listOf("7 天前", "现在"),
+            range = if (day) "24 小时" else "7 天", fmt = { count(it.toLong()) }, yFmt = { count(it.toLong()) },
+            // 峰值 / 均值不带 "请求" 两字, 免得右上挤成 "3.2k请求"
+            side = listOf("峰值" to count(values.max().toLong()), "均值" to count(values.average().toLong())),
+            at = { i -> (n - 1 - i).let { k -> if (k == 0) "现在" else if (day) "$k 小时前" else "$k 天前" } },
+            tone = if (share != null && share >= QUOTA_WARN) DataTone.Critical else DataTone.Neutral,
+            onTap = { open = !open },
+        )
     }
     StatusMeter(z.status)
     if (open) {
         HostList(z.hosts)
         if (z.countries.isNotEmpty()) SettingsGroup("来源国家/地区") {
             val top = z.countries.first().second.coerceAtLeast(1)
-            z.countries.forEach { (name, n) -> BarRow(name, n.toFloat() / top, count(n), c.accent, icon = "globe") }
+            z.countries.forEach { (name, cnt) -> BarRow(name, cnt.toFloat() / top, count(cnt), c.accent, icon = "globe") }
         }
     }
 }
 
-private const val HALF = 0.45f
 private const val STATUS_TICKS = 48
 
 /** 状态码占比: 分段刻度条 + 图例 (活动卡排法)。 */
@@ -205,7 +214,7 @@ private fun StatusMeter(status: Map<String, Long>) {
     val parts = keys.mapNotNull { k -> status[k]?.takeIf { it > 0 }?.let { TickPart(it / all, statusColor(k), k) } }
     if (parts.isEmpty()) return
     Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        TickMeter(parts, ticks = STATUS_TICKS, height = 12.dp)
+        TickMeter(parts, height = 12.dp)
         TickLegend(parts)
     }
 }
@@ -217,7 +226,7 @@ private fun BarRow(label: String, ratio: Float, value: String, color: Color, sub
     KitRow(
         label, sub.orEmpty(), value = value, valueColor = subColor ?: c.text, subColor = subColor ?: c.textSecondary,
         lead = { GlassGlyph(icon, subColor ?: c.text) },
-        end = { TickMeter(listOf(TickPart(ratio.coerceIn(0.02f, 1f), color)), Modifier.width(BAR_W), ticks = BAR_TICKS, height = 12.dp) },
+        end = { TickMeter(listOf(TickPart(ratio.coerceIn(0.02f, 1f), color)), Modifier.width(BAR_W), height = 12.dp) },
     )
 }
 

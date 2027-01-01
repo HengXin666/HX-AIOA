@@ -141,6 +141,23 @@ check("重新接入换 key", rotated.status === 200 && newKey && newKey !== writ
 check("旧 key 作废", (await api(POST, `${V1}/messages`, { text: "x" }, writerKey)).status === 401);
 const viaNew = await api(POST, `${V1}/messages`, { text: "又来了" }, newKey);
 check("新 key 可用", viaNew.data?.channel === GROUP, [viaNew.status, viaNew.data]);
+// 重连补拉截断 (#531): 断线后来了 BACKLOG_MAX+1 条, 带 since 重连的 welcome 带 trunc; 恰好补得完的不带
+const BACKLOG_MAX = 500;
+const headOf = async (device) => {
+  const s = stream({ token, device });
+  const w = await s.next((f) => f.t === "welcome");
+  s.ws.close();
+  return w?.head ?? 0;
+};
+const since0 = await headOf(`web-trunc-${RUN}`);
+for (let i = 0; i < BACKLOG_MAX + 1; i += 25) await Promise.all(Array.from({ length: Math.min(25, BACKLOG_MAX + 1 - i) }, (_, k) => api(POST, `${V1}/messages`, { text: `补拉 ${i + k}` }, newKey)));
+const back = stream({ token, device: `web-trunc-${RUN}`, since: String(since0) });
+const w1 = await back.next((f) => f.t === "welcome");
+back.ws.close();
+const recent = stream({ token, device: `web-trunc2-${RUN}`, since: String((w1?.head ?? 0) - 1) });
+const w2 = await recent.next((f) => f.t === "welcome");
+recent.ws.close();
+check("重连补拉超 500 条 welcome 带 trunc, 补得完的不带", w1?.trunc === true && w2 && w2.trunc === undefined, [w1?.trunc, w2?.trunc]);
 const saved = await api(GET, `${V1}/chats/${enc(GROUP)}/agents/${rotated.data.agent.keyId}/prompt`);
 check("查看的指令不含密钥", saved.data.prompt.includes("hxaioa guide --ack") && !saved.data.prompt.includes(newKey), saved.data);
 const removed = await api(DELETE, `${V1}/chats/${enc(GROUP)}/agents/${rotated.data.agent.keyId}`);

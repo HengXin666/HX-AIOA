@@ -17,16 +17,11 @@ object Unread {
     // 点 "n 条未读" 时最多往前取几页
     const val REACH_PAGES = 10
 
-    fun isUnread(m: SeenItem, after: Long): Boolean = m.seq > after && !m.mine && !m.gone
+    // 判定照协议 chat-rules (#528), 见 ChatRules
+    fun isUnread(m: SeenItem, after: Long): Boolean = ChatRules.isUnread(m, after)
 
     /** read: 打开前的已读 seq; more: 还有更早的页; gap: 页前未读, 只认按同一个已读位置数的。 */
-    fun state(items: List<SeenItem>, read: Long, more: Boolean, gap: UnreadGap? = null): UnreadState {
-        val fresh = items.filter { isUnread(it, read) }
-        val loaded = !more || (items.firstOrNull()?.seq ?: Long.MAX_VALUE) <= read
-        if (loaded) return UnreadState(fresh.size, fresh.firstOrNull()?.seq, loaded = true, exact = true)
-        val known = gap?.takeIf { it.after == read }?.n
-        return UnreadState(fresh.size + (known ?: 0), null, loaded = false, exact = known != null && known < COUNT_MAX)
-    }
+    fun state(items: List<SeenItem>, read: Long, more: Boolean, gap: UnreadGap? = null): UnreadState = ChatRules.unreadState(items, read, more, gap)
 
     /** 本地库数出的 read 之后的未读总数 total 换成页前未读: 减去已在本页的。 */
     fun gapOf(items: List<SeenItem>, read: Long, total: Int): UnreadGap =

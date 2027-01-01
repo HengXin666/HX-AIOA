@@ -4,11 +4,12 @@ import { POINT_MESSAGE_SWIPE } from "@hx-aioa/protocol";
 import { Ellipsis, Reply } from "lucide-react";
 import { useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
 import { useChatLook } from "../../core/appearance";
-import { KitMenu, KitMenuItems, type Point } from "../kit/KitMenu";
+import { KitMenu, KitMenuItems, type KitMenuItem, type Point } from "../kit/KitMenu";
 import { useSwipe } from "./useSwipe";
 
-// 一条消息行的一个操作: 悬停快捷条与右键 / ⋯ 菜单共用
-export type RowAction = { id: string; label: string; icon: ReactElement; run: () => void; destructive?: boolean };
+// 一条消息行的一个操作: 悬停快捷条与右键 / ⋯ 菜单共用; items 是子菜单 (群聊的 "更多")
+export type RowAction = { id: string; label: string; icon: ReactElement; run: () => void; destructive?: boolean; items?: RowAction[] };
+const menuItems = (list: RowAction[]): KitMenuItem[] => list.map((a) => (a.items ? { label: a.label, icon: a.icon, items: menuItems(a.items) } : { label: a.label, icon: a.icon, danger: a.destructive, onSelect: a.run }));
 
 type Props = {
   // DOM id, 引用跳转用 (群聊 m-<seq>)
@@ -153,7 +154,7 @@ export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, pl
         </span>
       )}
       <KitMenu at={open} onClose={() => setOpen(null)}>
-        <KitMenuItems items={menu.map((a) => ({ label: a.label, icon: a.icon, danger: a.destructive, onSelect: a.run }))} />
+        <KitMenuItems items={menuItems(menu)} />
       </KitMenu>
       <div className={`aioa-msg-av flex ${flat ? "w-7" : "w-9"} shrink-0 items-start justify-center self-start ${follow}`} style={shift}>
         {head && avatar}

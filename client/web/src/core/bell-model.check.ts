@@ -2,7 +2,8 @@
 import { DM_PROJECT_ID, navHref, type Envelope, type NavTarget, type TaskSnapshot } from "@hx-aioa/protocol";
 import { waitingOf } from "../ui/chat/chat-tasks";
 import { bellModel, bellTotal, dataLane, type ChatAlert } from "./bell-model";
-import { MOCK_BELL, MOCK_CI_CHANNEL, NOISE_AT, NOISE_APPROVAL, NOISE_BELL, NOISE_NV, NOISE_SOURCES, NOISE_WAITING } from "./bell-mock";
+import { badgeFor } from "./badge";
+import { MOCK_BELL, MOCK_CI_CHANNEL, NOISE_AT, NOISE_APPROVAL, NOISE_BELL, NOISE_ME, NOISE_NV, NOISE_SOURCES, NOISE_WAITING } from "./bell-mock";
 
 function ok(cond: unknown, what: string): void {
   if (!cond) throw new Error(`失败: ${what}`);
@@ -37,7 +38,7 @@ const probeInDev = (ch: string) => (ch === "主机探针" ? DEV : projectOf(ch))
 ok(same(ids(dataLane(g.events, DEV, probeInDev)), ["e1", "e2"]) && same(ids(dataLane(g.events, DM_PROJECT_ID, probeInDev)), ["e4"]), "来源群放进了项目就只在那个项目里");
 
 // #1149 噪音: 改前 use-bell 只看 badge().alerts > 0, 9 条; 改后会话行只收真 @我, 3 条
-const before: ChatAlert[] = NOISE_SOURCES.filter((s) => NOISE_NV.badge(s.chat, s.msgs).alerts > 0).map((s) => ({ channel: s.chat.channel, title: s.title, preview: s.preview, ts: s.ts }));
+const before: ChatAlert[] = NOISE_SOURCES.filter((s) => badgeFor(s.chat, s.msgs, NOISE_NV, NOISE_ME).alerts > 0).map((s) => ({ channel: s.chat.channel, title: s.title, preview: s.preview, ts: s.ts }));
 const was = bellModel({ ...NOISE_BELL, chats: before });
 const now = bellModel(NOISE_BELL);
 const kinds = (l: { kind: string }[]) => l.map((c) => c.kind).sort().join();

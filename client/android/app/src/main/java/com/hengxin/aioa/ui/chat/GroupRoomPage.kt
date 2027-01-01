@@ -95,7 +95,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val isOwner = remember { Auth.load(context)?.role == ROLE_OWNER }
     val me = Who(ME_ID, Me.label, WhoKind.Me, c.accent)
     // 群流的会话状态 (消息, 滚动位置, 展开的框) 这次打开内一直留着: 进议题, 议题列表, 群设置再回来停在原处 (#1088)
-    val gr = remember(open, g.visit) { g.streamOf(g.visit) { GroupRoom(ChatRoomState(me) { hhmm(System.currentTimeMillis()) }) } }
+    // 上屏即读先关着, 打开时停在哪定下来 (UnreadLanding) 再开, 第一帧贴底不算读过 (#530)
+    val gr = remember(open, g.visit) { g.streamOf(g.visit) { GroupRoom(ChatRoomState(me) { hhmm(System.currentTimeMillis()) }.apply { reads = false }) } }
     val room = gr.room
     // 草稿跟着群存在 ChatGroups 里: 进群设置 / 收藏再回来不丢 (#139); 选过的 @ 也在那里
     val composer = remember(open) { g.composerOf(open) }
@@ -364,8 +365,13 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         })
         else -> null
     }
+    // 邮件, 信息流, 待办看法没有逐条上屏的线程: 打开与新消息都算整群读过 (同 Web markRead, #530)
+    val whole = other != null
+    LaunchedEffect(whole, g.messages.lastOrNull()?.seq) { if (whole) g.messages.maxOfOrNull { it.seq }?.let(g::seen) }
     val picked = room.picked
-    CompositionLocalProvider(LocalFeedTags provides (meta?.tags ?: com.hengxin.aioa.ui.feed.DEFAULT_TAGS)) {
+    // 外观 → 聊天样式选 静 时群聊整页套静皮, 消息行换静排法 (#2559, 新稿 v5); QQ / Multica 照原排法; 邮件, 信息流, 待办看法照旧
+    val still = other == null && com.hengxin.hxui.LocalChatLook.current == com.hengxin.hxui.ChatLook.Still
+    CompositionLocalProvider(LocalFeedTags provides (meta?.tags ?: com.hengxin.aioa.ui.feed.DEFAULT_TAGS)) { com.hengxin.aioa.kit.StillChat(room = true, on = still) {
         ChatRoom(
             room, handler, title, modifier = Modifier.imePadding(),
             banner = {
@@ -378,6 +384,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
                 if (meta?.isFeed == true && picked == null) com.hengxin.aioa.ui.feed.FeedModeTabs(feedChat) { feedChat = it }
                 // 装了待办插件的群: 顶上切 聊天 / 待办
                 if (todoGroup && meta?.isMail != true && meta?.isFeed != true) com.hengxin.aioa.ui.todo.ChatTodoTabs(todo) { todo = it }
+                // 群里有进行中的议题时顶栏下常驻议题条 (#2534, 新稿 v5), 点开进议题页
+                if (tp.enabled && picked == null && other == null) g.topics.lists[open]?.firstOrNull { it.open }?.let { t -> TopicBarView(t) { g.topics.show(open, t.id) } }
                 if (picked == null && other == null && ctxItems.isNotEmpty()) {
                     ChatContextBar(ctxItems, { ctxOpen = true })
                     // 点工作轨: 有任务进工作台, 否则是 Agent 资料 (同一张可读范围表)
@@ -417,18 +425,16 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             // 群的 Git 仓库 (#845, 切点 ui.chat.header.repo): 本群填的 > 映射的 hxoa 工作区继承的, 排在副行前, 点了用浏览器打开
             subLead = meta?.effectiveRepo?.takeIf { picked == null && !dm }?.let { r -> @Composable { com.hengxin.hxui.Point(com.hengxin.aioa.proto.Repo.POINT_HEADER) { com.hengxin.hxui.KitRepoChip(com.hengxin.aioa.proto.Repo.label(r.url), { com.hengxin.aioa.browser.Browser.open(context, r.url) }) } } },
         )
-    }
+    } }
     tp.Overlays(meta?.effectiveRepo?.url, candidates)
     if (ctxOpen) ContextSheet(model, open, agentsHere, ctxItems, meta?.canTune != false) { ctxOpen = false }
-    if (pillOpen && pill.isNotEmpty()) com.hengxin.hxui.KitOverlay({ pillOpen = false }, com.hengxin.hxui.KitOverlayKind.Sheet) {
-        WorkPillView(pill, { r -> owners[r.id]?.let { b -> pillOpen = false; talkWith = b } }, { pillOpen = false }, photo = { rememberAvatarBitmap(it) })
-    }
+    // 在干活 (#2559, 新稿 v5): 从下升起的静弹层, 点一行开和它的临时对话
+    WorkSheet(pillOpen && pill.isNotEmpty(), pill, { r -> owners[r.id]?.let { b -> pillOpen = false; talkWith = b } }, { pillOpen = false }, photo = { rememberAvatarBitmap(it) })
     talkWith?.let { b -> AgentChatSheet(b, b.name, null) { talkWith = null } }
     if (moreOpen) ActionSheet(
         meta?.title ?: open,
         listOfNotNull(
             SheetAction("users", if (dm) "聊天信息" else "群信息") { moreOpen = false; g.page = ChatPage.SETTINGS },
-            SheetAction("star", "收藏") { moreOpen = false; g.favoritesOpen = true },
             model.notify.rules.mode(open).takeIf { canNotify }?.let { m -> SheetAction(notifyIcon(m), "提醒", notifyLabel(m)) { moreOpen = false; notifyOpen = true } },
         ),
         { moreOpen = false },

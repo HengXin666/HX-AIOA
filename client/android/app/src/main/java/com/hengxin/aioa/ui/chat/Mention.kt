@@ -69,11 +69,9 @@ object MentionOps {
     fun filter(list: List<MentionTarget>, q: String): List<MentionTarget> =
         if (q.isEmpty()) list else list.filter { it.label.contains(q, ignoreCase = true) }
 
-    /** 发送时: 选过且 "@名字" 还在正文里的才算。 */
-    fun tokens(text: String, picked: List<MentionTarget>): List<String> {
-        val present = com.hengxin.aioa.kit.mentionRanges(text, picked.map { "@${it.label}" }).map { text.substring(it.first + 1, it.last + 1) }.toSet()
-        return picked.filter { it.label in present }.map { it.token }.distinct()
-    }
+    /** 发送时: 选过且 "@名字" 还在正文里 (后面是空白或结尾, @小明的助手 不算 @小明) 的才算; 照协议 sentMentions (#528)。 */
+    fun tokens(text: String, picked: List<MentionTarget>): List<String> =
+        com.hengxin.aioa.proto.ChatRules.sentMentions(text, picked.map { "@${it.label}" to it.token })
 
     /** 一条消息里要整段高亮的名字 (#661): 按它的 mentions 对上候选名 (含带空格的), 再加全体; 没有 mentions 或一个都对不上时按全部候选名。 */
     fun namesOf(mentions: List<String>, candidates: List<MentionTarget>, all: List<String>): List<String> {

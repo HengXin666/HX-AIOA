@@ -2,6 +2,7 @@ import type { Envelope, Kind } from "@hx-aioa/protocol";
 import { aop } from "./aop/run";
 import type { Core } from "./core";
 import type { EventStore } from "./store";
+import type { UnreadSum } from "./store-row";
 import { EV_CORE } from "./store-ev-core";
 import { replayStat, type StatOp } from "./store-stat";
 import type { CardOverlay } from "./store-rev";
@@ -33,6 +34,7 @@ export type EvPoints = {
   "store.ev.groupBefore": { in: { key: string; before: number; limit: number; groupOnly: boolean }; out: Evs };
   "store.ev.scanBefore": { in: { key: string; before: number; limit: number }; out: Evs };
   "store.ev.unreadBetween": { in: { key: string; after: number; before: number; me: string; cap: number; groupOnly: boolean }; out: Num };
+  "store.ev.unreadSum": { in: { key: string; after: number; me: string; cap: number; since: number }; out: UnreadSum };
   "store.ev.floor": { in: Record<string, never>; out: { seq: number } };
   "store.ev.withCards": { in: { evs: Envelope[]; since: number; grps?: readonly string[] | undefined }; out: Evs };
   "store.ev.bySeq": { in: { seq: number }; out: One };
@@ -240,6 +242,9 @@ export class EvStore {
   }
   async unreadBetween(key: string, after: number, before: number, me: string, cap: number, groupOnly = false): Promise<number> {
     return (await this.run("store.ev.unreadBetween", { key, after, before, me, cap, groupOnly })).n;
+  }
+  async unreadSum(key: string, after: number, me: string, cap: number, since = 0): Promise<UnreadSum> {
+    return this.run("store.ev.unreadSum", { key, after, me, cap, since });
   }
   async floor(): Promise<number> {
     return (await this.run("store.ev.floor", NONE)).seq;

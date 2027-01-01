@@ -32,6 +32,23 @@ export function localOnline(core: Core, gid: string): boolean {
   return (core.ctx.host?.getWebSockets(listenTag(gid)) ?? []).some((ws) => attOf(ws).relay !== true && attOf(ws).held !== true);
 }
 
+// DO 自动回 pong 的时刻 (ctx listen 每 25 秒 ping 一次, 不唤醒 DO); 测试桩与读副本没有这个方法
+type BeatHost = { getWebSocketAutoResponseTimestamp?: (ws: WebSocket) => Date | null };
+
+/** 最近一次心跳 (失联判定): listen 长连最近一次 ping, 连上的时刻与状态上报 (都记在内存 seen) 取最新; 一次都没有给 undefined。 */
+export function localBeat(core: Core, gid: string): number | undefined {
+  const host = core.ctx.host as (NonNullable<Core["ctx"]["host"]> & BeatHost) | null | undefined;
+  const pings = (host?.getWebSockets(listenTag(gid)) ?? []).filter((ws) => attOf(ws).relay !== true && attOf(ws).held !== true).map((ws) => host?.getWebSocketAutoResponseTimestamp?.(ws)?.getTime() ?? 0);
+  const at = Math.max(memOf(core).get(gid)?.seen ?? 0, ...pings);
+  return at > 0 ? at : undefined;
+}
+
+/** listen 长连连上算一次心跳 (只改内存 seen)。 */
+export function touchBeat(core: Core, gid: string, now = Date.now()): void {
+  const m = memOf(core);
+  m.set(gid, { ...(m.get(gid) ?? {}), seen: now });
+}
+
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** 状态写回: 内存那份直接换; 能力, 阻塞或信箱变了才写一次令牌行。 */

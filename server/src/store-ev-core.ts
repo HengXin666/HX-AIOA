@@ -25,6 +25,7 @@ export const EV_CORE: Core = {
   "store.ev.groupBefore": async (s, x) => (x.groupOnly && (await s.warmPage(pageRoom(x.key))), { evs: s.groupBefore(x.key, x.before, x.limit, x.groupOnly) }),
   "store.ev.scanBefore": async (s, x) => (await s.warmRuns(x.key), { evs: s.scanBefore(x.key, x.before, x.limit) }), // 冷实例先接上边缘存的段 (#1687)
   "store.ev.unreadBetween": (s, x) => ({ n: s.unreadBetween(x.key, x.after, x.before, x.me, x.cap, x.groupOnly) }),
+  "store.ev.unreadSum": (s, x) => s.unreadSum(x.key, x.after, x.me, x.cap, x.since),
   "store.ev.floor": (s) => ({ seq: s.floor() }),
   "store.ev.withCards": (s, x) => ({ evs: s.withCards(x.evs, x.since, x.grps) }),
   "store.ev.bySeq": (s, x) => ({ ev: s.bySeq(x.seq) }),

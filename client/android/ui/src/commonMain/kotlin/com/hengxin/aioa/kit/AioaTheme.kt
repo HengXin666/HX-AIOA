@@ -2,11 +2,16 @@ package com.hengxin.aioa.kit
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.*
 
 /** AIOA 的主题入口: HX-UI-KT 的 [HxTheme] 换上 AIOA 皮肤 ([AioaSkin], design/theme.json 生成), 库本身只认 HX-UI。 */
 @Composable
 fun AioaTheme(appearance: Appearance, content: @Composable () -> Unit) = HxTheme(appearance, overrides = AioaSkin, content = content)
+
+/** AIOA 的默认圆角 (#533, 同 Web HX-UI --radius): App 没改过外观时用它; 库 [Appearance] 的默认 (DEFAULT_RADIUS) 不是 AIOA 的, 截图与画廊照 App 要写 radius = AIOA_RADIUS。 */
+val AIOA_RADIUS: Dp = APPEARANCE_RADIUS_DEFAULT.dp
 
 /** 由外观算 AIOA 皮肤下的令牌, 给不在 Compose 里取令牌的地方 (单测, 固定深色的侧栏)。 */
 fun aioaTokensOf(a: Appearance): AioaTokens = tokensOf(a, AioaSkin)

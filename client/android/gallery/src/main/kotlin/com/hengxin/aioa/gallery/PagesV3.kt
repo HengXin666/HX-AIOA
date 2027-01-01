@@ -130,8 +130,8 @@ private fun HostBlock(name: String, os: String, cpu: Float, cores: Float, mem: F
         }
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                UsageBar("CPU", cpu, cores, "核", tone, segments = 16)
-                UsageBar("内存", mem, memTotal, "GB", tone, segments = 16)
+                UsageBar("CPU", cpu, cores, "核")
+                UsageBar("内存", mem, memTotal, "GB")
             }
             AreaChart(trend, tone, Modifier.width(88.dp).height(56.dp), grid = false)
         }
@@ -156,9 +156,9 @@ fun PgResources() {
             }
             Text("192.168.1.20 · Debian 12 · x86_64 · 探针 v7", c.textSecondary, 12)
             Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                UsageBar("CPU", 1.6f, 4f, "核", pal.primary, segments = 24)
-                UsageBar("内存", 5.7f, 15.6f, "GB", pal.amber, segments = 24)
-                UsageBar("磁盘", 312f, 931.5f, "GB", pal.teal, segments = 24)
+                UsageBar("CPU", 1.6f, 4f, "核")
+                UsageBar("内存", 5.7f, 15.6f, "GB")
+                UsageBar("磁盘", 312f, 931.5f, "GB")
             }
             KitFacts(listOf(KitFact("网速", "↓1.2 MB/s ↑86 KB/s"), KitFact("负载", "0.42"), KitFact("在线率 24h", "99.8%"), KitFact("已运行", "12 天 4 小时")), Modifier.padding(top = 4.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

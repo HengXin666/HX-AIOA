@@ -74,7 +74,7 @@ export function themeDoc(theme, hx) {
     "## 用户外观",
     "",
     `- 强调色可选: ${code(theme.appearance.accents)}, 不选用皮肤自己的`,
-    `- 圆角可选: ${theme.appearance.radius.join(", ")}`,
+    `- 圆角可选: ${theme.appearance.radius.join(", ")}; 默认 ${theme.appearance.radiusDefault} (两端同值: Web 取 HX-UI \`--radius\`, 安卓 \`APPEARANCE_RADIUS_DEFAULT\`; 不同要写 \`compare.reasons.radius.default\`, \`check:theme\` 核对)`,
     `- 紧凑: Web 间距 \`${theme.appearance.compactSpacing}\``,
     "",
   ].join("\n");

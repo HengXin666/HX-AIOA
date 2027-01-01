@@ -19,7 +19,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -276,7 +278,7 @@ private fun ListPage(filter: TopicFilter, railOpen: Set<Long> = emptySet()) = Pa
 
 @OptIn(ExperimentalTestApi::class)
 class TopicShotTest {
-    private fun shot(name: String, dark: Boolean = true, look: ChatLook = ChatLook.Qq, test: DesktopComposeUiTest.() -> Unit = {}, content: @Composable () -> Unit) =
+    private fun shot(name: String, dark: Boolean = true, look: ChatLook = ChatLook.Qq, last: Boolean = false, test: DesktopComposeUiTest.() -> Unit = {}, content: @Composable () -> Unit) =
         runDesktopComposeUiTest((W * SCALE).toInt(), (H * SCALE).toInt()) {
             val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
             setContent {
@@ -292,7 +294,8 @@ class TopicShotTest {
             }
             mainClock.advanceTimeBy(SETTLE_MS)
             test()
-            onRoot().captureRoboImage("$OUT/$name.png")
+            // 议题页画在窗口层 (Popup), 拍最上面那一层
+            (if (last) onAllNodes(isRoot()).onLast() else onRoot()).captureRoboImage("$OUT/$name.png")
         }
 
     // 卡在自己最新的 seq (#904 主流按时间, 结论卡之后), 只留最新一版; 收进的两条与发进议题的那条都不在群流; 结论卡在原位
@@ -345,10 +348,12 @@ class TopicShotTest {
         onAllNodesWithText("目标").assertCountEquals(0)
     }) { TopicRoom() }
 
-    // 点开议题卡: 分类, 目标, 现在, 来龙去脉, 引用, 关联, 参与, 下面改动记录
-    @Test fun 议题内页_展开_暗色() = shot("06-room-open-dark", test = {
+    // 点开议题条 (#2534): 从条长成议题页 (窗口层), 证据链在上, 原有改字段收进 "卡片", 下面改动记录
+    @Test fun 议题内页_展开_暗色() = shot("06-room-open-dark", last = true, test = {
+        onNodeWithText("验收").assertExists()
+        onNodeWithText("卡片").assertExists()
         onNodeWithText("改动记录").assertExists()
-        onNodeWithText("目标").assertExists()
+        onAllNodesWithText("来龙去脉").assertCountEquals(0)
     }) { TopicRoom(open = true) }
 
     @Test fun 议题内页_亮色() = shot("07-room-light", dark = false) { TopicRoom() }

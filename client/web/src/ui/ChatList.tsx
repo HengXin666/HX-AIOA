@@ -1,10 +1,11 @@
-import type { ChatMeta } from "@hx-aioa/protocol";
+import { badgeTotal, type ChatMeta } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
 import { CheckCheck, ChevronDown, ChevronRight, CircleDot, LogIn, MessageSquarePlus, Pin, Plus, Search, Star, Tag, Tags } from "lucide-react";
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import { useChats, useLinkState, useUser } from "../app/hooks";
+import { totalOf } from "../core/badge";
 import { chats, textOf, titleOf } from "../core/chats";
 import { TXT_EMPTY_CHATS, LOCALE } from "../core/constants";
 import { useChatOrg } from "../core/chat-org";
@@ -49,7 +50,8 @@ export function ChatList({ active }: { active: string | null }) {
     return { ...s, rows: s.rows.filter((c) => !carrierOf(c.view, pages)) };
   }, [view, current, metas, pages]);
   const order = (c: ChatMeta) => last[c.channel]?.ts ?? c.updated;
-  const counts = (c: ChatMeta) => chats.unread(c) !== 0 && nv.modeOf(c.channel) !== "mute";
+  // 角标只读 chats.badge (#527); "未读" 标签与总数只算进总数的 (免打扰灰色数字不算, 规则 6)
+  const counts = (c: ChatMeta) => totalOf(chats.badge(c.channel, nv)).unread > 0;
   const tags = Object.keys(org.tags);
   const curTag = tag && tag in org.tags ? tag : null;
   const entries = useMemo(() => {
@@ -57,10 +59,10 @@ export function ChatList({ active }: { active: string | null }) {
     const match = (c: ChatMeta) => titleOf(c).toLowerCase().includes(k) || (last[c.channel] ? textOf(last[c.channel]!).toLowerCase().includes(k) : false);
     return layoutList(scope, { channels: curTag ? new Set(org.tags[curTag]) : undefined, unread: unreadOnly, q: k }, order, counts, match, pinsOpen);
   }, [last, version, q, org, curTag, unreadOnly, pinsOpen, scope, nv]);
-  const unreadTotal = scope.rows.reduce((n, c) => n + (counts(c) ? Math.max(1, chats.unread(c)) : 0), 0);
+  const unreadTotal = badgeTotal(scope.rows.map((c) => chats.badge(c.channel, nv)));
   const inScope = (t: string) => org.tags[t]!.filter((ch) => scope.rows.some((c) => c.channel === ch)).length;
   // 全部标为已读: 只管当前项目里有未读的会话 (对照安卓 ChatListSheets)
-  const unreadRows = scope.rows.filter((c) => chats.unread(c) !== 0);
+  const unreadRows = scope.rows.filter((c) => chats.badge(c.channel, nv).unread > 0);
   const readAll = () => unreadRows.forEach((c) => chats.markRead(c.channel));
   const ctx: RowCtx = { owner, joined: scope.joined, manage: scope.manage, nv, onDialog: setDialog, renaming: dialog?.kind === "rename" ? dialog.channel : null };
 

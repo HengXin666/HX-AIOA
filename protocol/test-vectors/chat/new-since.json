@@ -1,0 +1,74 @@
+{
+  "fn": "newSince",
+  "说明": "往上翻时 \"n 条新消息\": 离开底部时看到的最新 seq 之后别人发的, 撤回的不算 (规则 3)",
+  "cases": [
+    {
+      "name": "只数别人的, 撤回的不算",
+      "in": {
+        "items": [
+          {
+            "seq": 10,
+            "mine": false
+          },
+          {
+            "seq": 11,
+            "mine": true
+          },
+          {
+            "seq": 12,
+            "mine": false
+          },
+          {
+            "seq": 13,
+            "mine": false,
+            "gone": true
+          },
+          {
+            "seq": 14,
+            "mine": true
+          },
+          {
+            "seq": 15,
+            "mine": false
+          }
+        ],
+        "seen": 11
+      },
+      "out": 2
+    },
+    {
+      "name": "没有新的",
+      "in": {
+        "items": [
+          {
+            "seq": 10,
+            "mine": false
+          },
+          {
+            "seq": 11,
+            "mine": true
+          },
+          {
+            "seq": 12,
+            "mine": false
+          },
+          {
+            "seq": 13,
+            "mine": false,
+            "gone": true
+          },
+          {
+            "seq": 14,
+            "mine": true
+          },
+          {
+            "seq": 15,
+            "mine": false
+          }
+        ],
+        "seen": 15
+      },
+      "out": 0
+    }
+  ]
+}

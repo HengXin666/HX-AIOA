@@ -1,4 +1,4 @@
-import type { Envelope } from "@hx-aioa/protocol";
+import { MENTION_ALL, type Envelope } from "@hx-aioa/protocol";
 import { DEVICE_PREFIX, MEMO_GROUP, USER_SOURCE_PREFIX } from "./constants";
 
 // ev 行与信封互转 (从 store.ts 挪出, 规范 4.1 行数): 库里 body 不存 seq, 读回时用行的 seq
@@ -67,4 +67,19 @@ export function withMoved(sql: SqlStorage, seqs: number[], rows: Row[], cols: st
   const marks = miss.map(() => "?").join(", ");
   const moved = sql.exec<Row>(`SELECT ${cols} FROM ev WHERE id IN (SELECT id FROM ev_moved WHERE seq IN (${marks}))`, ...miss).toArray();
   return moved.length ? [...rows, ...moved.filter((r) => !hit.has(r.seq))].sort((a, b) => a.seq - b.seq) : rows;
+}
+
+// 会话列表角标 (#529): 一个群群流里 after 之后 (给了 since 只数 since 之后的增量) 别人发的, 没撤回的, 从新往旧最多数 cap 条;
+// 一次读出条数, 其中有没有 @我 (含 @所有人) 与最早一条的 seq。stale: 增量里有撤回 / 删除墓碑指向 (after, since] 的旧消息, 或换号覆盖了那段里的消息, 之前数的作废要重数
+export type UnreadSum = { n: number; mention: boolean; first: number | null; stale: boolean };
+const UNREAD_SUM =
+  "SELECT COUNT(*) AS n, MIN(seq) AS first, MAX(m) AS m FROM (SELECT seq, EXISTS (SELECT 1 FROM json_each(body, '$.mentions') WHERE value IN (?3, ?5)) AS m FROM ev INDEXED BY ev_stream WHERE grp = ?1 AND seq > ?2 AND topic IS NULL AND gone IS NULL AND COALESCE(json_extract(body, '$.by'), '') <> ?3 ORDER BY seq DESC LIMIT ?4)";
+const UNREAD_STALE = "SELECT 1 FROM ev INDEXED BY ev_stream WHERE grp = ?1 AND seq > ?2 AND topic IS NULL AND gone IS NOT NULL AND json_extract(body, '$.deleted.seq') > ?3 AND json_extract(body, '$.deleted.seq') <= ?2 LIMIT 1";
+// 覆盖 put 换了新号 (#2214, 回合卡落定, 改消息): 旧号在 (after, since] 里已数过, 新号又在增量里, 也要整群重数; 只在增量里有行时查
+const UNREAD_MOVED = "SELECT 1 FROM ev_moved WHERE seq > ?3 AND seq <= ?2 AND id IN (SELECT id FROM ev INDEXED BY ev_stream WHERE grp = ?1 AND seq > ?2 AND topic IS NULL) LIMIT 1";
+export function unreadSum(sql: SqlStorage, key: string, after: number, me: string, cap: number, since = 0): UnreadSum {
+  const from = Math.max(after, since);
+  const r = sql.exec<{ n: number; first: number | null; m: number | null }>(UNREAD_SUM, key, from, me, cap, MENTION_ALL).one();
+  const stale = since > after && (sql.exec(UNREAD_STALE, key, since, after).toArray().length > 0 || (r.n > 0 && sql.exec(UNREAD_MOVED, key, since, after).toArray().length > 0));
+  return { n: r.n, mention: Boolean(r.m), first: r.n ? r.first : null, stale };
 }

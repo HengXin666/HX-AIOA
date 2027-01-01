@@ -20,6 +20,7 @@ import org.json.JSONObject
 private const val CHATS = ApiPaths.PATH_CHATS
 private const val TOPICS = "topics"
 private const val THREADS = "threads"
+private const val ESCALATE = "escalate"
 private const val GET = "GET"
 private const val POST = "POST"
 private const val PATCH = "PATCH"
@@ -88,6 +89,8 @@ class TopicState(private val context: Context) {
     /** 协作分段 (#2425): 议题下的线程与升级账本; 一条线程的类型化时间线。 */
     suspend fun threads(group: String, id: Long): Result<TopicThreadList> = call(GET, group, listOf(TOPICS, id.toString(), THREADS)) { TopicThreads.list(it) }
     suspend fun thread(group: String, tid: String): Result<List<ThreadEntryRow>> = call(GET, group, listOf(THREADS, tid)) { TopicThreads.entries(it) }
+    /** 升级给我 (#2567): 把线程升级给自己。 */
+    suspend fun escalate(group: String, tid: String): Result<Unit> = call(POST, group, listOf(THREADS, tid, ESCALATE), JSONObject()) { }
 
     suspend fun revert(group: String, id: Long, edit: Long): Result<Topic> =
         call(POST, group, listOf(TOPICS, id.toString(), "edits", edit.toString(), "revert")) { saved(it) }.onSuccess(::upsertOrAdd)

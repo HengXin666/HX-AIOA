@@ -1,0 +1,299 @@
+{
+  "fn": "badgeOf",
+  "说明": "会话角标 (规则 6): 未读条数, 准不准, 有没有未读的 @ 我 / @全体, 提醒条数, 是否免打扰; alerting 列出 alert 判定为真的 seq",
+  "cases": [
+    {
+      "name": "默认: 两条未读, 一条 @ 我",
+      "in": {
+        "msgs": [
+          {
+            "seq": 10,
+            "by": "u2"
+          },
+          {
+            "seq": 11,
+            "by": "u1"
+          },
+          {
+            "seq": 12,
+            "by": "u2",
+            "mentions": [
+              "u1"
+            ]
+          },
+          {
+            "seq": 13,
+            "by": "u3",
+            "deleted": {
+              "mode": "recall"
+            },
+            "mentions": [
+              "all"
+            ]
+          },
+          {
+            "seq": 14,
+            "by": "u3"
+          }
+        ],
+        "read": 11,
+        "me": "u1",
+        "mode": "default",
+        "alerting": [
+          12
+        ]
+      },
+      "out": {
+        "unread": 2,
+        "exact": true,
+        "mention": true,
+        "alerts": 1,
+        "muted": false
+      }
+    },
+    {
+      "name": "免打扰也数未读, 标 muted",
+      "in": {
+        "msgs": [
+          {
+            "seq": 10,
+            "by": "u2"
+          },
+          {
+            "seq": 11,
+            "by": "u1"
+          },
+          {
+            "seq": 12,
+            "by": "u2",
+            "mentions": [
+              "u1"
+            ]
+          },
+          {
+            "seq": 13,
+            "by": "u3",
+            "deleted": {
+              "mode": "recall"
+            },
+            "mentions": [
+              "all"
+            ]
+          },
+          {
+            "seq": 14,
+            "by": "u3"
+          }
+        ],
+        "read": 11,
+        "me": "u1",
+        "mode": "mute",
+        "alerting": []
+      },
+      "out": {
+        "unread": 2,
+        "exact": true,
+        "mention": true,
+        "alerts": 0,
+        "muted": true
+      }
+    },
+    {
+      "name": "撤回的 @全体 不算 @",
+      "in": {
+        "msgs": [
+          {
+            "seq": 10,
+            "by": "u2"
+          },
+          {
+            "seq": 11,
+            "by": "u1"
+          },
+          {
+            "seq": 12,
+            "by": "u2",
+            "mentions": [
+              "u1"
+            ]
+          },
+          {
+            "seq": 13,
+            "by": "u3",
+            "deleted": {
+              "mode": "recall"
+            },
+            "mentions": [
+              "all"
+            ]
+          },
+          {
+            "seq": 14,
+            "by": "u3"
+          }
+        ],
+        "read": 12,
+        "me": "u1",
+        "mode": "default",
+        "alerting": []
+      },
+      "out": {
+        "unread": 1,
+        "exact": true,
+        "mention": false,
+        "alerts": 0,
+        "muted": false
+      }
+    },
+    {
+      "name": "提醒只数未读里的",
+      "in": {
+        "msgs": [
+          {
+            "seq": 10,
+            "by": "u2"
+          },
+          {
+            "seq": 11,
+            "by": "u1"
+          },
+          {
+            "seq": 12,
+            "by": "u2",
+            "mentions": [
+              "u1"
+            ]
+          },
+          {
+            "seq": 13,
+            "by": "u3",
+            "deleted": {
+              "mode": "recall"
+            },
+            "mentions": [
+              "all"
+            ]
+          },
+          {
+            "seq": 14,
+            "by": "u3"
+          }
+        ],
+        "read": 12,
+        "me": "u1",
+        "mode": "all",
+        "alerting": [
+          10,
+          12,
+          14
+        ]
+      },
+      "out": {
+        "unread": 1,
+        "exact": true,
+        "mention": false,
+        "alerts": 1,
+        "muted": false
+      }
+    },
+    {
+      "name": "全读过",
+      "in": {
+        "msgs": [
+          {
+            "seq": 10,
+            "by": "u2"
+          },
+          {
+            "seq": 11,
+            "by": "u1"
+          },
+          {
+            "seq": 12,
+            "by": "u2",
+            "mentions": [
+              "u1"
+            ]
+          },
+          {
+            "seq": 13,
+            "by": "u3",
+            "deleted": {
+              "mode": "recall"
+            },
+            "mentions": [
+              "all"
+            ]
+          },
+          {
+            "seq": 14,
+            "by": "u3"
+          }
+        ],
+        "read": 14,
+        "me": "u1",
+        "mode": "default",
+        "alerting": []
+      },
+      "out": {
+        "unread": 0,
+        "exact": true,
+        "mention": false,
+        "alerts": 0,
+        "muted": false
+      }
+    },
+    {
+      "name": "本地不够早带服务端页前未读",
+      "in": {
+        "msgs": [
+          {
+            "seq": 10,
+            "by": "u2"
+          },
+          {
+            "seq": 11,
+            "by": "u1"
+          },
+          {
+            "seq": 12,
+            "by": "u2",
+            "mentions": [
+              "u1"
+            ]
+          },
+          {
+            "seq": 13,
+            "by": "u3",
+            "deleted": {
+              "mode": "recall"
+            },
+            "mentions": [
+              "all"
+            ]
+          },
+          {
+            "seq": 14,
+            "by": "u3"
+          }
+        ],
+        "read": 5,
+        "me": "u1",
+        "mode": "default",
+        "alerting": [],
+        "more": true,
+        "gap": {
+          "after": 5,
+          "n": 4
+        }
+      },
+      "out": {
+        "unread": 7,
+        "exact": true,
+        "mention": true,
+        "alerts": 0,
+        "muted": false
+      }
+    }
+  ]
+}

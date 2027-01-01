@@ -60,7 +60,7 @@ import com.hengxin.hxui.KitInlineEdit
 internal const val ICON_NEXT = "chevron-right"
 private val TILE = 52.dp
 
-/** 群聊设置里叠的子页: 成员与 Agent, Agent 设置, 查找记录, 群文件, 群相册 (#691), 精选, 接入 Agent (#534)。 */
+/** 群聊设置里叠的子页: 成员与 Agent, Agent 设置, 查找记录, 群文件, 群相册 (#691), 接入 Agent (#534); 精选子页已去掉 (#533)。 */
 sealed interface GsPage {
     data class Members(val agents: Boolean = false) : GsPage
     data class Agent(val keyId: String) : GsPage
@@ -69,7 +69,6 @@ sealed interface GsPage {
     data object Album : GsPage
     // 共享上下文 (#2127): 群文件顶部置顶的 共享上下文/ 点进来
     data object Context : GsPage
-    data object Picks : GsPage
     data object Connect : GsPage
     // 议题列表 (#833), 与群顶栏 "议题 N" 同一页
     data object Topics : GsPage

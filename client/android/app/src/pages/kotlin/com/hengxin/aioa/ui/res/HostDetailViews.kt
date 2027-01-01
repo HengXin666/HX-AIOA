@@ -21,8 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.AreaSeries
-import com.hengxin.aioa.kit.AreaTrend
 import com.hengxin.aioa.proto.AlertField
 import com.hengxin.aioa.proto.BeatCount
 import com.hengxin.aioa.proto.HOST_DASH
@@ -45,6 +43,11 @@ import com.hengxin.aioa.proto.spanText
 import com.hengxin.aioa.proto.trendOf
 import com.hengxin.aioa.proto.unreportedOf
 import com.hengxin.hxui.AdaptiveGrid
+import com.hengxin.hxui.AreaSeries
+import com.hengxin.hxui.AreaTrend
+import com.hengxin.hxui.DataTone
+import com.hengxin.hxui.StatTrendCard
+import com.hengxin.hxui.stillInk
 import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.AioaShape
 import com.hengxin.hxui.CellStatus
@@ -66,7 +69,6 @@ import com.hengxin.hxui.SoftTag
 import com.hengxin.hxui.StatusCells
 import com.hengxin.hxui.StatusLegend
 import com.hengxin.hxui.Text
-import com.hengxin.hxui.chartPalette
 import com.hengxin.hxui.focusRing
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -187,9 +189,10 @@ data class HostBuffer(val ts: List<Long>, val fields: Map<String, List<Double?>>
 }
 
 private data class Ref(val value: Double, val label: String, val color: Color)
-private data class Series(val label: String, val field: String, val color: Color)
+private data class Series(val label: String, val field: String, val color: Color = Color.Unspecified)
 private data class Scale(val div: Double, val fmt: (Double) -> String)
-private data class ChartDef(val id: String, val focus: AlertField?, val title: String, val icon: String, val series: List<Series>, val fmt: (Double) -> String, val top: (Double) -> Double, val refs: List<Ref>, val scaleOf: ((Double) -> Scale)? = null)
+// num / unit: 走势卡的大数字与单位分开写 (36.4 + %); fmt 是带单位的整句 (多系列的摘要与纵轴)
+private data class ChartDef(val id: String, val focus: AlertField?, val title: String, val icon: String, val series: List<Series>, val fmt: (Double) -> String, val top: (Double) -> Double, val refs: List<Ref>, val scaleOf: ((Double) -> Scale)? = null, val num: (Double) -> String = ::f1, val unit: String = "")
 
 private fun pct(v: Double) = "${f1(v)}%"
 private fun up10(v: Double) = max(TEN, ceil(v / TEN) * TEN)
@@ -197,19 +200,26 @@ private fun up10(v: Double) = max(TEN, ceil(v / TEN) * TEN)
 @Composable
 private fun chartsOf(cores: Int?, hasTemp: Boolean): List<ChartDef> {
     val c = Aioa.colors
-    val pal = chartPalette()
-    // 先 90 后 80: 第二条的标签写在线下面, 两条挨得近也不叠
+    // 先 90 后 80: 第二条的标签写在线下面, 两条挨得近也不叠; 线本身不着色 (静), 过线由走势卡的 tone 给
     val usage = listOf(Ref(USAGE_HOT, "90%", c.danger), Ref(USAGE_WARN, "80%", c.warning))
     val load = cores?.let { listOf(Ref(it.toDouble(), "$it 核", c.warning)) }.orEmpty()
     val net: (Double) -> Scale = { p -> if (p >= KIB_D) Scale(KIB_D) { "${f1(it)}M/s" } else Scale(1.0) { "${f1(it)}K/s" } }
+    val two: (Double) -> String = { String.format(Locale.US, "%.2f", it) }
     return listOfNotNull(
-        ChartDef("cpu", AlertField.CPU, "CPU", "cpu", listOf(Series("CPU", "cpu", pal.teal)), ::pct, { PCT_TOP.toDouble() }, usage),
-        ChartDef("mem", AlertField.MEM, "内存", "memory-stick", listOf(Series("内存", "mem", pal.amber)), ::pct, { PCT_TOP.toDouble() }, usage),
-        ChartDef("disk", AlertField.DISK, "磁盘", "hard-drive", listOf(Series("磁盘", "disk", pal.of(3))), ::pct, { PCT_TOP.toDouble() }, usage),
-        ChartDef("net", null, "网速", "arrow-left-right", listOf(Series("下行", "rx", pal.teal), Series("上行", "tx", pal.primary)), { rateShort(it) }, ::niceTop, emptyList(), net),
-        ChartDef("load", null, "负载", "gauge", listOf(Series("负载", "load", pal.green)), { String.format(Locale.US, "%.2f", it) }, { p -> niceTop(max(p, (cores ?: 0) * LOAD_HEAD)) }, load),
-        if (hasTemp) ChartDef("temp", AlertField.TEMP, "温度", "thermometer", listOf(Series("温度", "temp", c.danger)), { "${f1(it)}°C" }, { p -> up10(max(TEMP_FLOOR, p)) }, listOf(Ref(TEMP_HOT, "${TEMP_HOT.toInt()}°C", c.danger))) else null,
+        ChartDef("cpu", AlertField.CPU, "CPU", "cpu", listOf(Series("CPU", "cpu")), ::pct, { PCT_TOP.toDouble() }, usage, unit = "%"),
+        ChartDef("mem", AlertField.MEM, "内存", "memory-stick", listOf(Series("内存", "mem")), ::pct, { PCT_TOP.toDouble() }, usage, unit = "%"),
+        ChartDef("disk", AlertField.DISK, "磁盘", "hard-drive", listOf(Series("磁盘", "disk")), ::pct, { PCT_TOP.toDouble() }, usage, unit = "%"),
+        ChartDef("net", null, "网速", "arrow-left-right", listOf(Series("下行", "rx"), Series("上行", "tx")), { rateShort(it) }, ::niceTop, emptyList(), net),
+        ChartDef("load", null, "负载", "gauge", listOf(Series("负载", "load")), two, { p -> niceTop(max(p, (cores ?: 0) * LOAD_HEAD)) }, load, num = two),
+        if (hasTemp) ChartDef("temp", AlertField.TEMP, "温度", "thermometer", listOf(Series("温度", "temp")), { "${f1(it)}°C" }, { p -> up10(max(TEMP_FLOOR, p)) }, listOf(Ref(TEMP_HOT, "${TEMP_HOT.toInt()}°C", c.danger)), unit = "°C") else null,
     )
+}
+
+/** 读数过了哪条参考线: 过严重色那条是严重, 过别的是警告, 都没过不着色。 */
+@Composable
+private fun toneOf(def: ChartDef, now: Double?): DataTone {
+    val hit = now?.let { v -> def.refs.filter { v >= it.value }.maxByOrNull { it.value } } ?: return DataTone.Neutral
+    return if (hit.color == Aioa.colors.danger) DataTone.Critical else DataTone.Warn
 }
 
 /**
@@ -245,48 +255,65 @@ fun HostTrendBlock(buf: HostBuffer, cores: Int?, online: Boolean, lastTemp: Doub
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun Chart(def: ChartDef, buf: HostBuffer, range: TrendRange, focused: Boolean) {
-    val c = Aioa.colors
     val near = remember { BringIntoViewRequester() }
     LaunchedEffect(focused) { if (focused) near.bringIntoView() }
+    val shape = RoundedCornerShape(AioaShape.control)
+    Column(Modifier.fillMaxWidth().bringIntoViewRequester(near).focusRing(shape, focused).padding(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (def.series.size == 1) StatChart(def, buf, range) else AreaChartOf(def, buf, range)
+    }
+}
+
+/** 单系列 (切点 ui.res.hosts.trends 的一张): 库件走势卡, 布局跟设置 (默认 A), 线断开的格不画, 按住读那一格的时刻。 */
+@Composable
+private fun StatChart(def: ChartDef, buf: HostBuffer, range: TrendRange) {
+    val c = Aioa.colors
+    val s = def.series.first()
+    val pts = sliceRange(buf.ts, buf.values(s.field), range.ms).filter { it.v != null }
+    // 现在 = 缓冲里最后一个真实读数 (格里取的是峰值, 不当现在用)
+    val now = buf.values(s.field).lastOrNull { it != null }
+    if (pts.size < 2) {
+        Text(def.title, c.text, 14, weight = FontWeight.Medium)
+        Text("探针没报这一项", c.textSecondary, 12, Modifier.padding(vertical = 24.dp))
+        return
+    }
+    val times = pts.map { fmt("HH:mm", it.t) }
+    StatTrendCard(
+        pts.map { it.v!!.toFloat() }, now?.let(def.num) ?: HOST_DASH,
+        label = def.title, unit = def.unit, axis = listOf(times.first(), times[times.size / 2], "现在"), range = "近 ${range.label}",
+        fmt = { def.num(it.toDouble()) }, at = { times.getOrElse(it) { "" } }, tone = toneOf(def, now),
+    )
+}
+
+/** 多系列 (网速: 下行 + 上行): 库件面积走势, 灰阶由亮到暗区分系列, 图例同色。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AreaChartOf(def: ChartDef, buf: HostBuffer, range: TrendRange) {
+    val c = Aioa.colors
+    val st = stillInk()
     val raw = def.series.map { s -> s to sliceRange(buf.ts, buf.values(s.field), range.ms) }
     val rawPeak = raw.flatMap { (_, pts) -> pts.mapNotNull { it.v } }.maxOrNull() ?: 0.0
     val scale = def.scaleOf?.invoke(rawPeak) ?: Scale(1.0, def.fmt)
     val top = def.top(maxOf(rawPeak / scale.div, def.refs.maxOfOrNull { it.value } ?: 0.0))
     val labels = raw.firstOrNull()?.second?.map { fmt("HH:mm", it.t) }.orEmpty()
-    // 现在 = 缓冲里最后一个真实读数 (格里取的是峰值, 不当现在用)
-    val summary = raw.joinToString(" · ") { (s, pts) ->
-        val sum = trendOf(pts.map { it.v })
-        val now = buf.values(s.field).lastOrNull { it != null }
-        when {
-            sum == null || now == null -> "${s.label} $HOST_DASH"
-            def.series.size > 1 -> "${s.label} ${def.fmt(now)}"
-            else -> "现在 ${def.fmt(now)} · 峰值 ${def.fmt(sum.peak)}"
-        }
+    val summary = raw.joinToString(" · ") { (s, _) -> "${s.label} ${buf.values(s.field).lastOrNull { it != null }?.let(def.fmt) ?: HOST_DASH}" }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(def.icon, c.textSecondary, 14.dp)
+        Text(def.title, c.text, 14, weight = FontWeight.Medium)
+        Text(summary, c.textSecondary, 12, Modifier.weight(1f).padding(start = 8.dp), maxLines = 1)
     }
-    val shape = RoundedCornerShape(AioaShape.control)
-    Column(
-        Modifier.fillMaxWidth().bringIntoViewRequester(near).focusRing(shape, focused).padding(4.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(def.icon, c.textSecondary, 14.dp)
-            Text(def.title, c.text, 14, weight = FontWeight.Medium)
-            Text(summary, c.textSecondary, 12, Modifier.weight(1f).padding(start = 8.dp), maxLines = 1)
-        }
-        if (labels.size >= 2) AreaTrend(
-            labels,
-            raw.map { (s, pts) -> AreaSeries(s.label, pts.map { p -> p.v?.let { (it / scale.div).toFloat() } }, s.color) },
-            top.toFloat(),
-            refs = def.refs.map { ChartRef(it.value.toFloat(), it.label, it.color) },
-            fmt = { scale.fmt(it.toDouble()) },
-            height = CHART_H,
-        ) else Text("探针没报这一项", c.textSecondary, 12, Modifier.padding(vertical = 24.dp))
-        if (def.series.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            def.series.forEach { s ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LegendLine(s.color)
-                    Text(s.label, c.textSecondary, 12)
-                }
+    if (labels.size >= 2) AreaTrend(
+        labels,
+        raw.map { (s, pts) -> AreaSeries(s.label, pts.map { p -> p.v?.let { (it / scale.div).toFloat() } }, s.color) },
+        top.toFloat(),
+        refs = def.refs.map { ChartRef(it.value.toFloat(), it.label, it.color) },
+        fmt = { scale.fmt(it.toDouble()) },
+        height = CHART_H,
+    ) else Text("探针没报这一项", c.textSecondary, 12, Modifier.padding(vertical = 24.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        def.series.forEachIndexed { i, s ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LegendLine(if (i == 0) st.trendOf(s.color) else st.part(i - 1, s.color))
+                Text(s.label, c.textSecondary, 12)
             }
         }
     }
@@ -294,3 +321,18 @@ private fun Chart(def: ChartDef, buf: HostBuffer, range: TrendRange, focused: Bo
 
 @Composable
 private fun LegendLine(color: Color) = androidx.compose.foundation.Canvas(Modifier.width(LEGEND_W).height(2.dp)) { drawRect(color) }
+
+/** 活动卡的 CPU 走势: 最近 1 小时的真实读数 (断开的格不画); 不够两个点时为 null, 调用方退回大数字。 */
+fun hostCpuPoints(buf: HostBuffer) = sliceRange(buf.ts, buf.values("cpu"), TrendRange.H1.ms).filter { it.v != null }.takeIf { it.size >= 2 }
+
+/** 活动卡顶上的 CPU (同 v4 展板主机详情): 走势卡 (布局跟设置, 默认 A), 大数字是现在, 说明写状态 · 核数 · 负载, 按住读那一分钟。 */
+@Composable
+fun HostCpuStat(buf: HostBuffer, cpu: Double?, note: String, tone: DataTone, modifier: Modifier = Modifier) {
+    val pts = hostCpuPoints(buf) ?: return
+    val times = pts.map { fmt("HH:mm", it.t) }
+    StatTrendCard(
+        pts.map { it.v!!.toFloat() }, cpu?.let(::f1) ?: HOST_DASH, modifier,
+        label = "CPU", unit = "%", caption = note, axis = listOf("1 小时前", "30 分", "现在"), range = "近 1 小时",
+        fmt = { f1(it.toDouble()) }, at = { times.getOrElse(it) { "" } }, tone = tone,
+    )
+}

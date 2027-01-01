@@ -59,6 +59,14 @@ class ThemeComposeTest {
     }
 
     @Test
+    fun 默认圆角同Web12且在可选里() {
+        // #533: 安卓默认圆角同 Web HX-UI --radius (12, check:theme 核对 design/theme.json appearance.radiusDefault)
+        assertEquals(12.dp, AIOA_RADIUS)
+        assertEquals(true, APPEARANCE_RADIUS_DEFAULT in APPEARANCE_RADIUS)
+        assertEquals(12.dp, aioaTokensOf(Appearance(dark = true, radius = AIOA_RADIUS)).metrics.radius)
+    }
+
+    @Test
     fun 库默认皮肤只取HXUI_AIOA经overrides注入() {
         for (dark in listOf(false, true)) {
             val hx = if (dark) HxUi.dark else HxUi.light

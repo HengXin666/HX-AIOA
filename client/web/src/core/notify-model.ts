@@ -1,10 +1,7 @@
-import { CTX_SOURCE_TYPE, domainTarget, effectiveNotify, notifyOf, pushNotifies, SOURCE_TYPE_USER, type ChatMeta, type Envelope, type NotifyMode, type ProjectsView } from "@hx-aioa/protocol";
-import { domainOfChat, findProject, NO_BADGE, projectKeyOf, type ProjectBadge } from "./projects-model";
+import { alertOf, domainTarget, effectiveNotify, type ChatMeta, type Envelope, type NotifyMode, type ProjectsView } from "@hx-aioa/protocol";
+import { domainOfChat, findProject, projectKeyOf } from "./projects-model";
 
-// 提醒 (#259) 的纯逻辑: 判定只用协议的 effectiveNotify / notifyOf / pushNotifies, 这里只把群资料与项目视图接上去; 自测 notify.check.ts
-const AGENT_SOURCE_TYPE = "agent";
-// 与服务端 projects/push.ts 同: 人, Agent 与外接机器人在群里说的话按 notifyOf, 其余 (告警, 数据, 邮件) 按 pushNotifies
-const CHAT_SOURCES: ReadonlySet<string> = new Set([SOURCE_TYPE_USER, AGENT_SOURCE_TYPE, CTX_SOURCE_TYPE]);
+// 提醒 (#259) 的纯逻辑: 判定只用协议的 effectiveNotify / alertOf (与服务端 projects/push.ts 同一份, #526), 这里只把群资料与项目视图接上去; 角标只有 chats.badge (#527, core/badge.ts); 自测 notify.check.ts
 
 // 群里的一条消息 (同 core/chats.ts 的 Message)
 export type Message = Exclude<Envelope, { kind: "metric" }>;
@@ -16,8 +13,6 @@ export type NotifyView = {
   modeOf(channel: string): NotifyMode;
   /** 这条消息要不要提醒我。 */
   alerts(channel: string, m: Message): boolean;
-  /** 一个群的角标: 免打扰的不计未读, 提醒数照算。 */
-  badge(c: ChatMeta, msgs: readonly Message[]): ProjectBadge;
 };
 
 export function notifyView({ view, chats: list, all, me }: NotifyInput): NotifyView {
@@ -44,23 +39,12 @@ export function notifyView({ view, chats: list, all, me }: NotifyInput): NotifyV
   const alerts = (channel: string, m: Message): boolean => {
     if (!member(channel)) return false;
     const domain = domainOfChat(view, channel);
-    if (!CHAT_SOURCES.has(m.source.type ?? "")) {
-      const remind = m.kind === "event" && m.data.remind !== undefined;
-      return pushNotifies({ channel, priority: m.priority, remind, ...(domain ? { domain } : {}) }, { all, modes: modes(channel) });
-    }
-    const agents = new Set(me.owner && m.source.type === AGENT_SOURCE_TYPE ? [m.source.id] : []);
-    const msg = { channel, src: m.source.id, ...(domain ? { domain } : {}), ...(m.by ? { by: m.by } : {}), ...(m.mentions ? { mentions: m.mentions } : {}) };
-    return notifyOf(msg, { uid: me.uid, agents }, { all, modes: modes(channel) });
+    return alertOf(m, { channel, uid: me.uid, owner: me.owner, prefs: { all, modes: modes(channel) }, ...(domain ? { domain } : {}) });
   };
   const modeOf = (channel: string): NotifyMode => effectiveNotify(metas.get(channel)?.notify, domainMode(channel), all);
   return {
     explicitOf: (channel) => metas.get(channel)?.notify,
     modeOf,
     alerts,
-    badge(c, msgs) {
-      const fresh = msgs.filter((m) => m.seq > (c.read ?? 0) && !m.deleted && m.by !== me.uid);
-      if (!fresh.length) return NO_BADGE;
-      return { unread: modeOf(c.channel) === "mute" ? 0 : fresh.length, alerts: fresh.filter((m) => alerts(c.channel, m)).length };
-    },
   };
 }
