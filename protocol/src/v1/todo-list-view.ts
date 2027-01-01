@@ -48,7 +48,7 @@ function listFlow(rows: readonly BoardRow[], pick: BoardRow[], now: number, limi
   return more > 0 ? [flow, { t: "text", text: `还有 ${more} 条, 打开看板看全部`, tone: "muted", size: "s" }] : [flow];
 }
 
-/** 精简列表: 本账号全部群里没完成的, 截止近的在前, 不止一个分区时按分区分页, 次行写群名; 底部 "打开看板 (N)" 进整页看板。 */
+/** 精简列表: 本账号全部群里没完成的, 截止近的在前, 不止一个分区时按分区分页 (页签计数用 1.13 的 count, 老端宿主并回 badge), 次行写群名; 底部 "打开看板 (N)" 进整页看板。 */
 export function todoListView(rows: readonly BoardRow[], now: number, group?: GroupName, limit = TODO_LIST_LIMIT): PluginView {
   const live = rows.filter((r) => !boardEnded(r.t)).sort(listOrder);
   const areas = [...new Set(live.map((r) => boardArea(r.t)))].sort((a, b) => areaRank(a) - areaRank(b) || a.localeCompare(b)).slice(0, MAX_VIEW_TABS - 1);
@@ -56,7 +56,7 @@ export function todoListView(rows: readonly BoardRow[], now: number, group?: Gro
     { id: ALL_TAB, title: "全部", nodes: listFlow(rows, live, now, limit, group) },
     ...areas.map((a, i): ViewTab => {
       const own = live.filter((r) => boardArea(r.t) === a);
-      return { id: `a${i}`, title: a, badge: String(own.length), nodes: listFlow(rows, own, now, limit, group) };
+      return { id: `a${i}`, title: a, count: String(own.length), nodes: listFlow(rows, own, now, limit, group) };
     }),
   ];
   const body: ViewNode[] = areas.length > 1 ? [{ t: "tabs", items: tabs }] : tabs[0]!.nodes;

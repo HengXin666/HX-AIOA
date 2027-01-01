@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
-import { TODO_SHARE_AREA, type PluginView, type TodoInput, type ViewFlowNode, type ViewKanbanNode, type ViewNode } from "@hx-aioa/protocol";
+import { downgradeView, TODO_SHARE_AREA, type PluginView, type TodoInput, type ViewFlowNode, type ViewKanbanNode, type ViewNode } from "@hx-aioa/protocol";
 import { expectView } from "./expect-view";
 import { memSql } from "./sql";
 
@@ -59,6 +59,14 @@ function sample(put: ReturnType<typeof setup>["put"]) {
 const flows = (nodes: ViewNode[]): ViewFlowNode[] => nodes.flatMap((n) => (n.t === "flow" ? [n] : n.t === "section" ? flows(n.nodes) : []));
 const kanban = (v: PluginView) => v.nodes.find((n): n is ViewKanbanNode => n.t === "kanban");
 const titles = (v: PluginView) => flows(v.nodes).flatMap((f) => f.items.map((i) => i.title));
+const form = (v: PluginView) => v.nodes.find((n): n is Extract<ViewNode, { t: "form" }> => n.t === "form")!;
+// 范围 / 来源在顶上工具条的分段 (1.13)
+function seg(v: PluginView) {
+  const bar = v.nodes[0] as Extract<ViewNode, { t: "toolbar" }>;
+  assert.equal(bar.t, "toolbar");
+  const s = bar.segmented!;
+  return { id: s.id, value: s.value, items: s.items.map((i) => i.value) };
+}
 const page = (channel?: string) => ({ slot: "app.page" as const, ctx: channel ? { path: `chat/${channel}` } : {} });
 
 test("默认 接下来: 只列能做的, 等前置 / 已完成折起; 顶上是自动提交的看法表单与折起的筛选", async () => {
@@ -111,12 +119,27 @@ test("群里: 范围 本群 / 全部, 各位置的视图状态分开存", async 
   const { svc, ctx, put } = setup();
   sample(put);
   const v = await actBoard(svc, ME, "pick", { axis: "date", scope: "chat" }, ctx, page(DEV), NOW);
-  assert.deepEqual((v.view!.nodes[0] as Extract<ViewNode, { t: "form" }>).fields.map((f) => f.name), ["axis", "scope"]);
+  assert.deepEqual(form(v.view!).fields.map((f) => f.name), ["axis"]);
+  assert.deepEqual(seg(v.view!), { id: "scope", value: "chat", items: ["chat", "all"] });
   assert.deepEqual(titles(v.view!), ["截图基线重拍"]);
   const all = await actBoard(svc, ME, "pick", { axis: "date", scope: "all" }, ctx, page(DEV), NOW);
   assert.ok(titles(all.view!).length > 3);
   const home = await renderBoard(svc, ME, ctx, page(), NOW);
   assert.equal(flows(home.nodes)[0]!.title, "接下来");
+});
+
+test("分段只提交自己那个字段: 切范围不动看法; 老端 (没带 vf) 降级成自动提交的下拉, 字段名同分段 id", async () => {
+  const { svc, ctx, put } = setup();
+  sample(put);
+  await actBoard(svc, ME, "pick", { axis: "area" }, ctx, page(DEV), NOW);
+  const v = await actBoard(svc, ME, "pick", { scope: "all" }, ctx, page(DEV), NOW);
+  assert.equal(form(v.view!).fields[0]!.value, "area");
+  assert.equal(seg(v.view!).value, "all");
+  const old = downgradeView(v.view!, new Set());
+  const f = old.nodes[0] as Extract<ViewNode, { t: "section" }>;
+  const sel = f.nodes.find((n): n is Extract<ViewNode, { t: "form" }> => n.t === "form")!;
+  assert.deepEqual([sel.auto, sel.fields[0]!.name, sel.fields[0]!.value, sel.actions[0]!.call], [true, "scope", "all", "pick"]);
+  expectView(old, { slot: "app.page" });
 });
 
 test("派活方: 每个派活方一节, 已完成的勾选是清除", async () => {
@@ -137,7 +160,8 @@ test("来源: 共享给我的分区可以切过去看; 只读的不给勾选, �
   put(CH, { id: "x", title: "洗碗", area: "家务" }, ALICE);
   put(CH, { id: "y", title: "私事", area: "生活" }, ALICE);
   const v = await actBoard(svc, ME, "pick", { axis: "area", src: ALICE }, ctx, page(), NOW);
-  assert.deepEqual((v.view!.nodes[0] as Extract<ViewNode, { t: "form" }>).fields.map((f) => f.name), ["axis", "src"]);
+  assert.deepEqual(form(v.view!).fields.map((f) => f.name), ["axis"]);
+  assert.deepEqual(seg(v.view!), { id: "src", value: ALICE, items: ["mine", ALICE] });
   assert.deepEqual(titles(v.view!), ["洗碗"]);
   assert.ok(flows(v.view!.nodes).every((f) => !f.check));
   await assert.rejects(actBoard(svc, ME, "check", { id: `${CH}:x` }, ctx, page(), NOW), /只读/);

@@ -56,7 +56,7 @@ test("精简列表: 只列没完成的, 截止近的在前, 按分区分页, 父
   expectView(v, { slot: "space.panel" });
   const tabs = v.nodes[0] as Extract<ViewNode, { t: "tabs" }>;
   assert.equal(tabs.t, "tabs");
-  assert.deepEqual(tabs.items.map((p) => [p.title, p.badge]), [["全部", undefined], ["生活", "2"], ["开发", "3"], ["工作", "1"]]);
+  assert.deepEqual(tabs.items.map((p) => [p.title, p.count]), [["全部", undefined], ["生活", "2"], ["开发", "3"], ["工作", "1"]]);
   const all = flowsIn(tabs.items[0]!.nodes)[0]!;
   assert.equal(all.items.some((i) => i.title === "已经做完的"), false);
   // 重点与逾期在前; 上级 a 后面紧跟子项 b, c
