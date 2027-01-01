@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.pview
 
 import androidx.compose.runtime.Composable
+import com.hengxin.aioa.kit.PvAction
 import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.KitLoading
 import com.hengxin.hxui.Text
@@ -25,3 +26,6 @@ fun PvErrorLine(err: String) = Text(err, if (err.startsWith(TXT_STALE)) Aioa.col
 
 /** 撤销: 乐观动作没写上, 界面已退回; 底部 toast 带重试 (同 Web kitToast.error(..., { retry })), 不在界面顶上占一张卡。 */
 fun pvUndoneToast(reason: String, retry: () -> Unit) = kitToast("$TXT_UNDONE: $reason", error = true, retry = retry)
+
+/** 1.13 回执 (toastx): 底部 toast 带语气, 有撤销动作时给撤销键, 点了照常经 act 执行 (同 Web kitToast[toastKind](..., { undo }))。 */
+fun pvReplyToast(t: PvToast, undo: (PvAction) -> Unit) = kitToast(t.text, error = t.error, undo = t.undo?.let { u -> { undo(u) } })

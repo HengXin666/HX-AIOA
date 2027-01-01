@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.pview
 
+import com.hengxin.aioa.kit.PvAction
 import com.hengxin.aioa.kit.PvAvatarRef
 import com.hengxin.aioa.kit.PvChartSeries
 import com.hengxin.aioa.kit.PvLead
@@ -32,7 +33,20 @@ private fun <T> JSONArray?.objs(fn: (JSONObject) -> T?): List<T> = if (this == n
 private fun JSONArray?.strs(): List<String> = if (this == null) emptyList() else (0 until length()).map { optString(it) }
 private fun JSONArray?.floats(): List<Float> = if (this == null) emptyList() else (0 until length()).map { optDouble(it).toFloat() }
 
+/** 动作回包的提示 (1.13 toastx, 协议 ViewReplyV113): 一句话, 语气, 一个撤销动作; rich 为真才算 1.13 回执。 */
+data class PvToast(val text: String, val tone: String? = null, val undo: PvAction? = null) {
+    val rich get() = tone != null || undo != null
+    // 同 Web toastKind: 只有危险是出错样式; 安卓 kitToast 没有警告与提示两档, 其余照成功画
+    val error get() = tone == "danger"
+}
+
 object PvJsonV113 {
+    /** 回包里的 toast; 没有或是空串回 null。 */
+    fun toast(body: JSONObject?): PvToast? {
+        val text = body?.str("toast")?.ifEmpty { null } ?: return null
+        return PvToast(text, body.str(K_TONE), PvJson.action(body.optJSONObject("undo")))
+    }
+
     /** ask 折成的字符串确认 (同协议 downAsk: 问句在前, confirmParts 拆得回标题与说明)。 */
     data class Ask(val confirm: String, val yes: String?, val tone: String?)
 
