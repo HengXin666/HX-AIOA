@@ -6,9 +6,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.*
 
-/** AIOA 的主题入口: HX-UI-KT 的 [HxTheme] 换上 AIOA 皮肤 ([AioaSkin], design/theme.json 生成), 库本身只认 HX-UI。 */
+/** AIOA 的主题入口: HX-UI-KT 的 [HxTheme] 换上 AIOA 皮肤 ([AioaSkin], design/theme.json 生成), 库本身只认 HX-UI; 聊天样式为静时页底换成静页底 ([StillPage], #2578)。 */
 @Composable
-fun AioaTheme(appearance: Appearance, content: @Composable () -> Unit) = HxTheme(appearance, overrides = AioaSkin, content = content)
+fun AioaTheme(appearance: Appearance, content: @Composable () -> Unit) = HxTheme(appearance, overrides = AioaSkin) {
+    if (appearance.chat == ChatLook.Still) StillPage(content) else content()
+}
 
 /** AIOA 的默认圆角 (#533, 同 Web HX-UI --radius): App 没改过外观时用它; 库 [Appearance] 的默认 (DEFAULT_RADIUS) 不是 AIOA 的, 截图与画廊照 App 要写 radius = AIOA_RADIUS。 */
 val AIOA_RADIUS: Dp = APPEARANCE_RADIUS_DEFAULT.dp
