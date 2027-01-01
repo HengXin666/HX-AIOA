@@ -1,10 +1,10 @@
-import { AGENT_LOCAL_GUARD, PATH_LOCAL_AGENTS, dispatchPickCore, localLine, localPickBlock, localPickCore, type CtxIdleRound, type CtxGrant, type CtxLocalAgent, type LocalAgents, type LocalSwapShadow } from "@hx-aioa/protocol";
+import { AGENT_LOCAL_GUARD, PATH_LOCAL_AGENTS, SETTING_LOCAL_LOST_AFTER, dispatchPickCore, localLine, localLostAfterOf, localLostOf, localPickBlock, localPickCore, type CtxIdleRound, type CtxGrant, type CtxLocalAgent, type LocalAgents, type LocalSwapShadow } from "@hx-aioa/protocol";
 import { GET } from "../constants";
 import { type Core, ROOM, type Route, route } from "../core";
 import { json } from "../http";
 import { uidOf } from "../projects/access";
 import { aop } from "../aop/run";
-import { localOnline, localState } from "./local-status";
+import { localBeat, localOnline, localState } from "./local-status";
 import { IDLE_LOG_KEY } from "./constants";
 import type { DispatchPoints } from "./dispatch-points";
 
@@ -19,12 +19,19 @@ export function liveLocals(core: Core, uid: string, now = Date.now()): CtxGrant[
   return (core.ctx?.store.grants(uid) ?? []).filter((g) => g.kind === "local" && !!g.joined && g.expires > now && !g.shadowOf && !g.target);
 }
 
-/** 切点 agent.local.pool 的 core: 每把令牌一行, 状态句同两端 (localLine), 可派判据同选人 (localPickBlock)。 */
-export function localRows(core: Core, grants: readonly CtxGrant[], now = Date.now()): CtxLocalAgent[] {
+/** 主人设置里的失联阈值 (ctx.local.lost.after, 毫秒); 没配 (影子) 或读不到给 undefined, 不判失联。 */
+export async function localLostAfter(core: Core): Promise<number | undefined> {
+  return localLostAfterOf((await core.config?.settings?.().catch(() => undefined))?.[SETTING_LOCAL_LOST_AFTER]);
+}
+
+/** 切点 agent.local.pool 的 core: 每把令牌一行, 状态句同两端 (localLine), 可派判据同选人 (localPickBlock); 配了失联阈值且心跳超时的带 lost, 不派。 */
+export function localRows(core: Core, grants: readonly CtxGrant[], now = Date.now(), lostAfter?: number): CtxLocalAgent[] {
   return grants.map((g) => {
     const s = localState(core, g);
     const online = localOnline(core, g.id);
-    const why = localPickBlock({ online, ...(s.blocked ? { blocked: s.blocked } : {}), ...(s.caps ? { caps: s.caps } : {}) }, {}, now);
+    const beat = localBeat(core, g.id);
+    const lost = localLostOf(beat, now, lostAfter);
+    const why = localPickBlock({ online, lost, ...(s.blocked ? { blocked: s.blocked } : {}), ...(s.caps ? { caps: s.caps } : {}) }, {}, now);
     return {
       id: g.id,
       name: g.name,
@@ -32,13 +39,15 @@ export function localRows(core: Core, grants: readonly CtxGrant[], now = Date.no
       ...(g.product ? { product: g.product } : {}),
       online,
       ...(s.seen ? { seen: s.seen } : {}),
+      ...(beat ? { beat } : {}),
+      ...(lost ? { lost } : {}),
       ...(s.working ? { working: s.working } : {}),
       ...(s.blocked ? { blocked: s.blocked } : {}),
       ...(s.caps ? { caps: s.caps } : {}),
       ...(s.quota ? { quota: s.quota } : {}),
       guard: AGENT_LOCAL_GUARD,
       inbox: g.local?.inbox?.length ?? 0,
-      line: localLine(s, online),
+      line: lost ? localLine(s, online, undefined, beat) : localLine(s, online),
       can: !why,
       ...(why ? { why } : {}),
     };
@@ -49,7 +58,8 @@ export function localRows(core: Core, grants: readonly CtxGrant[], now = Date.no
 export async function localPool(core: Core, uid: string, now = Date.now()): Promise<CtxLocalAgent[]> {
   const grants = liveLocals(core, uid, now);
   if (!grants.length) return [];
-  return (await aop.run(core, "agent.local.pool", { uid, grants }, async (x) => ({ rows: localRows(core, x.grants, now) }))).rows;
+  const after = await localLostAfter(core);
+  return (await aop.run(core, "agent.local.pool", { uid, grants }, async (x) => ({ rows: localRows(core, x.grants, now, after) }))).rows;
 }
 
 /** 影子期记一条 "本该换" (只在内存, 最多 SHADOW_MAX 条, 新的在后); 同一把同一原因只留最新一条。 */

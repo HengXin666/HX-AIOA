@@ -36,14 +36,14 @@ export const AOP_POINTS_LOCAL = {
     core: "core:local-ctl (server/src/ctx/local-ctl.ts 入信箱与推送; cli/src/ctx-local.mjs 转 ACP 或写触发包)",
     issue: "#2419",
   },
-  // 本地 Agent 该不该换人 (影子期): core 是协议 localSwapCore, blocked{auth|quota} 记本该换, 有没 ack 的指令记等了多久, 离线又有没 ack 的归失联 (timeout, #2492); 影子期只记不换, 记录随对账轮进送达簿, 阈值等 L0 报告
+  // 本地 Agent 该不该换人 (影子期): core 是协议 localSwapCore, blocked{auth|quota} 记本该换, 有没 ack 的指令记等了多久, 离线又有没 ack 的归失联 (timeout, #2492), 心跳超时 (配了 ctx.local.lost.after, lost / beat) 记 why lost 归 timeout; 影子期只记不换, 记录随对账轮进送达簿, 阈值等 L0 报告
   "agent.local.swap": {
     run: "server",
     sync: false,
     subject: "issuer",
     subjectAt: "grant.uid",
     reach: REACH_ROOM,
-    input: { grant: ctx("CtxGrant"), state: ctx("AgentLocalState"), oldestUnacked: scalar("number?"), online: scalar("boolean?") },
+    input: { grant: ctx("CtxGrant"), state: ctx("AgentLocalState"), oldestUnacked: scalar("number?"), online: scalar("boolean?"), lost: scalar("boolean?"), beat: scalar("number?") },
     output: { shadow: scalar("LocalSwapShadow?") },
     core: "core:local-swap-shadow (server/src/ctx/local-swap.ts, 协议 localSwapCore)",
     issue: "#2419",

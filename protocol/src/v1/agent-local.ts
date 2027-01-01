@@ -42,15 +42,26 @@ export const PATH_CTX_STATUS = `${PATH_CTX}/status`;
 export const PATH_CTX_CTL = `${PATH_CTX}/ctl`;
 
 // 人员池里的本地 Agent 一行 (ctx agents --json 的 locals): online 是此刻有 ctx listen 长连; can / why 是选人判据 (localPickBlock)
-export type CtxLocalAgent = { id: string; name: string; kind: "local"; product?: string; online: boolean; seen?: number; working?: AgentWorking; blocked?: AgentBlocked; caps?: AgentCaps; quota?: AgentQuota; guard: AgentGuard; inbox: number; line: string; can: boolean; why?: string };
+// beat / lost (失联判定): 最近一次心跳 (listen 长连的 ping 或状态上报), 配了阈值且超时才带 lost
+export type CtxLocalAgent = { id: string; name: string; kind: "local"; product?: string; online: boolean; seen?: number; beat?: number; lost?: boolean; working?: AgentWorking; blocked?: AgentBlocked; caps?: AgentCaps; quota?: AgentQuota; guard: AgentGuard; inbox: number; line: string; can: boolean; why?: string };
 // 账号登录的两端读人员池的本地行 (#2496): 两端进不了 /ctx/*, 这里回登录人名下的同一份 locals; 次行照画 line (localLine), 两端不另拼
 export const PATH_LOCAL_AGENTS = `${API_V1}/local-agents`;
 export type LocalAgents = { locals: CtxLocalAgent[]; now: number };
 export const LOCAL_POOL_TITLE = "本地 Agent";
 export const LOCAL_PICK_CAN = "可派";
 export const LOCAL_PICK_NO = "不派";
+export const LOCAL_LOST_LABEL = "失联";
+// 失联判定 (#2430 遗留, 接心跳超时): 心跳取 ctx listen 长连的 ping (DO 自动回 pong 的时刻), 连上的时刻与 POST /ctx/status 上报里最近的一次;
+// 多久没心跳算失联取 L0 (#2420) 报告, 报告前不拍数: 主人设置 ctx.local.lost.after (毫秒) 没配就是影子, 只把各自静默多久记进送达簿, 不判失联
+export const SETTING_LOCAL_LOST_AFTER = "ctx.local.lost.after";
+/** 配了的失联阈值 (正整数毫秒), 没配或不合法给 undefined (影子)。 */
+export const localLostAfterOf = (v: unknown): number | undefined => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : undefined);
+/** 失联: 配了阈值, 有过心跳, 且最近一次心跳离现在超过阈值; 没心跳记录的判不了, 不算。 */
+export const localLostOf = (beat: number | undefined, now: number, after: number | undefined): boolean => after !== undefined && beat !== undefined && now - beat > after;
+// 每轮对账记一份各本地令牌静默多久 (影子, 给 L0 统计分布定阈值): silent 是离最近一次心跳的毫秒
+export type LocalBeat = { gid: string; name: string; online: boolean; silent: number; lost?: boolean };
 // 影子换人 (#2419 第 5 点): 阈值取 L0 报告前只记不换; why 是本该换的原因, age 是从信号起算的毫秒 (L0 统计分布用)
-export const LOCAL_SWAP_WHY = ["blocked_auth", "blocked_quota", "no_ack"] as const;
+export const LOCAL_SWAP_WHY = ["blocked_auth", "blocked_quota", "no_ack", "lost"] as const;
 export type LocalSwapWhy = (typeof LOCAL_SWAP_WHY)[number];
 // kind: 按派活没接成的分类归 (dispatchFailOfLocal), 要人 / 等依赖 / 在线只是没 ack 的没有, 离线又没 ack 的归 timeout (失联)
 export type LocalSwapShadow = { gid: string; name: string; why: LocalSwapWhy; age: number; at: number; swap: boolean; kind?: DispatchFailKind };
@@ -158,8 +169,9 @@ export function applyStatus(cur: AgentLocalState, req: CtxStatusReq, now: number
 const UNTIL_FMT = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit", hour12: false });
 export const localClock = (at: number): string => UNTIL_FMT.format(at);
 
-/** 两端与 CLI 同一句状态: "工作中 · 写测试 · 3/5", "阻塞 · 没额度 · 18:00 恢复", "阻塞 · 要人: <一句话>", 在线没报状态是 "在听", 离线是 "离线"。 */
-export function localLine(s: AgentLocalState, online: boolean, clock: (at: number) => string = localClock): string {
+/** 两端与 CLI 同一句状态: "工作中 · 写测试 · 3/5", "阻塞 · 没额度 · 18:00 恢复", "阻塞 · 要人: <一句话>", 在线没报状态是 "在听", 离线是 "离线"; 失联 (lost 给最近心跳时刻) 压过其余: "失联 · 最后心跳 18:00"。 */
+export function localLine(s: AgentLocalState, online: boolean, clock: (at: number) => string = localClock, lost?: number): string {
+  if (lost !== undefined) return `${LOCAL_LOST_LABEL} · 最后心跳 ${clock(lost)}`;
   const b = s.blocked;
   if (b) {
     const label = AGENT_BLOCKED_LABEL[b.reason];
@@ -174,8 +186,9 @@ export function localLine(s: AgentLocalState, online: boolean, clock: (at: numbe
 // 派活要的能力: 要跑测试的活不派给 runTests:false 的, 要写仓库的不派给 writeRepo:false 的
 export type LocalNeed = { runTests?: boolean; writeRepo?: boolean };
 
-/** 选人判据: 离线, 阻塞 (到恢复时刻前), 能力不够都不派; 可派给空串。 */
-export function localPickBlock(r: Pick<CtxLocalAgent, "online" | "blocked" | "caps">, need: LocalNeed = {}, now = Date.now()): string {
+/** 选人判据: 失联 (心跳超时), 离线, 阻塞 (到恢复时刻前), 能力不够都不派; 可派给空串。 */
+export function localPickBlock(r: Pick<CtxLocalAgent, "online" | "blocked" | "caps"> & { lost?: boolean }, need: LocalNeed = {}, now = Date.now()): string {
+  if (r.lost) return "失联 (心跳超时)";
   if (!r.online) return "离线 (没有 ctx listen 长连)";
   if (r.blocked && !(r.blocked.until !== undefined && r.blocked.until <= now)) return `阻塞 · ${AGENT_BLOCKED_LABEL[r.blocked.reason]}`;
   if (need.runTests && !r.caps?.runTests) return "不能跑测试";
@@ -184,7 +197,7 @@ export function localPickBlock(r: Pick<CtxLocalAgent, "online" | "blocked" | "ca
 }
 
 /** 派活候选的本地一侧 (切点 ctx.dispatch.pick / ctx.advance.pick, 影子期只列不派): localPickBlock 放行的; 没在干活的在前, 剩余额度多的在前 (不知道的排后), 再按名字。 */
-export function localPickCore<T extends Pick<CtxLocalAgent, "name" | "online" | "blocked" | "caps" | "working" | "quota">>(rows: readonly T[], need: LocalNeed = {}, now = Date.now()): T[] {
+export function localPickCore<T extends Pick<CtxLocalAgent, "name" | "online" | "blocked" | "caps" | "working" | "quota"> & { lost?: boolean }>(rows: readonly T[], need: LocalNeed = {}, now = Date.now()): T[] {
   const left = (r: T) => r.quota?.left ?? -1;
   return rows.filter((r) => !localPickBlock(r, need, now)).sort((a, b) => Number(!!a.working) - Number(!!b.working) || left(b) - left(a) || a.name.localeCompare(b.name));
 }
@@ -213,12 +226,14 @@ export function localFailCounts(list: readonly Pick<LocalSwapShadow, "kind">[]):
 /**
  * 切点 agent.local.swap 的 core (影子期): 上报 blocked{auth|quota} 判为本该换; 信箱里有没 ack 的指令只记它等了多久 (age), 不下结论, 等 L0 报告给出时限;
  * 失联 (影子判定, #2492): 离线 (online 为 false, 没有 ctx listen 长连) 且有没 ack 的指令, 归 timeout; 影子期 swap 恒为 false, 只记不换。没有信号给 null。
+ * 心跳超时 (lost, 配了 ctx.local.lost.after 才有): 记 why lost, age 是离最近心跳多久, 归 timeout; 阻塞 (没额度 / 没登录) 优先。
  */
-export function localSwapCore(x: { gid: string; name: string; state: AgentLocalState; oldestUnacked?: number; online?: boolean; now: number }): LocalSwapShadow | null {
+export function localSwapCore(x: { gid: string; name: string; state: AgentLocalState; oldestUnacked?: number; online?: boolean; lost?: boolean; beat?: number; now: number }): LocalSwapShadow | null {
   const b = x.state.blocked;
   const base = { gid: x.gid, name: x.name, at: x.now, swap: false };
   const kind = dispatchFailOfLocal({ ...(b ? { blocked: b } : {}) });
   if (b && kind) return { ...base, why: b.reason === "quota" ? "blocked_quota" : "blocked_auth", age: Math.max(0, x.now - (x.state.blockedAt ?? x.now)), kind };
+  if (x.lost) return { ...base, why: "lost", age: Math.max(0, x.now - (x.beat ?? x.now)), kind: "timeout" };
   if (x.oldestUnacked === undefined) return null;
   const lost = dispatchFailOfLocal({ lost: x.online === false });
   return { ...base, why: "no_ack", age: Math.max(0, x.now - x.oldestUnacked), ...(lost ? { kind: lost } : {}) };
