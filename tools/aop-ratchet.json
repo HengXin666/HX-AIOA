@@ -1115,7 +1115,8 @@
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ThemeModel.kt": "ui.theme.resolve",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ThemeResolve.kt": "ui.theme.resolve",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ThemeLook.kt": "ui.settings.appearance",
-    "server/src/backlog.ts": "写死: 重连补拉取 HISTORY_MAX_LIMIT+1 条判 welcome.trunc, 从 hub.ts 搬出的主人/子号两条补拉路径, 不是新行为 (#531)"
+    "server/src/backlog.ts": "写死: 重连补拉取 HISTORY_MAX_LIMIT+1 条判 welcome.trunc, 从 hub.ts 搬出的主人/子号两条补拉路径, 不是新行为 (#531)",
+    "server/src/chat-unread.ts": "store.ev.unreadSum"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",

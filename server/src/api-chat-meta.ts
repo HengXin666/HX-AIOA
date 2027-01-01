@@ -11,6 +11,7 @@ import {
   dmPeers,
   isGroupId,
   parseFeedTags,
+  type ChatList,
   type ChatMeta,
   type ChatPatch,
   type DmCreated,
@@ -21,7 +22,8 @@ import { pushRead, syncChat, syncSelf } from "./chat-sync";
 import { createGroup } from "./chat-ids";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_BAD_CHANNEL, ERR_DM, ERR_FORBIDDEN, GET, PATCH, POST } from "./constants";
 import { type Core, ROOM, type ReqCtx, type Route, route } from "./core";
-import { etagged, fail, json, readJson } from "./http";
+import { etagged, etaggedAsync, fail, json, readJson } from "./http";
+import { withUnreads } from "./chat-unread";
 import { newChatPlace, placeNewChat } from "./projects/api-places";
 import { refreshChatRepo } from "./repo/points";
 import { ownerSeesRoom } from "./perm";
@@ -72,7 +74,11 @@ function chatsTag(c: ReqCtx): string {
 async function listChats(c: ReqCtx): Promise<Response> {
   if (!c.who.owner && !c.who.member && !c.who.key.scopes.includes(READ_SCOPE)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
   await c.core.chats.feed.load(c.core);
-  return etagged(c.req, chatsTag(c), () => ({ chats: visibleChats(c) }));
+  const uid = uidOf(c);
+  if (!uid) return etagged(c.req, chatsTag(c), () => ({ chats: visibleChats(c) }) satisfies ChatList);
+  // 人带未读基线 (#529): ETag 加上 head, 有新消息才重算, 没变照旧 304 不读
+  const head = await c.core.store.head();
+  return etaggedAsync(c.req, `${chatsTag(c)}-h${head}`, async () => ({ chats: await withUnreads(c.core, visibleChats(c), uid, head), head }) satisfies ChatList);
 }
 
 function parsePatch(raw: unknown): ChatPatch | string {

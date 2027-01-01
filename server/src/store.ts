@@ -1,7 +1,7 @@
 import { evCursor, type Envelope, type Kind } from "@hx-aioa/protocol";
 import { CardOverlay, GRP_REV_INDEX, insertEv, maxRev, mergeCursor, REV_INDEX, RevLog, revRows, revRowsIn, ScanRuns, settleRow, LateSettles, type RevPage, tailAt, tailBefore, tailSince, tailSinceIn, tailTopicBefore, EdgePages, PageMemo, pageRoom, pageTopic, type PagesEdge } from "./store-rev";
 import { cardParts, cardState, PendingCards, progressHolds, reserveSeq, settleAt, snapPatch } from "./store-pending";
-import { cidHits, first, groupOf, MOVED_SCHEMA, noteMoved, olderRows, parse, strip, withMoved, type Row } from "./store-row";
+import { cidHits, first, groupOf, MOVED_SCHEMA, noteMoved, olderRows, parse, strip, unreadSum, withMoved, type Row, type UnreadSum } from "./store-row";
 import { CID_BACKFILL, DEVICE_PREFIX, MEMO_GROUP, RECENT_SCAN } from "./constants";
 import { migrateLegacy } from "./event-text";
 import { EdgeRuns, type RunsEdge } from "./store-runs";
@@ -319,12 +319,11 @@ export class EventStore {
     return this.over(tailBefore(this.tail, key, before, limit, true, groupOf) ?? this.runs.read(key, before, limit, (g, from, to, n, why) => this.sql.exec<Row>(`SELECT ${COLS} FROM ${evOf(true)} WHERE grp = ? AND seq >= ? AND seq < ?${STREAM_ONLY} ORDER BY seq DESC LIMIT ? /* scan ${why} */`, g, from, to, n).toArray().map(parse).reverse()));
   }
 
-  // 群里 after < seq < before 之间不是 me 发的, 没撤回的消息条数, 最多数到 cap; groupOnly 同 inChannel
+  // 群里 after < seq < before 之间不是 me 发的, 没撤回的消息条数, 最多数到 cap; groupOnly 同 inChannel。unreadSum: 会话列表角标 (#529, 只数群流, 带 @我)
   unreadBetween(key: string, after: number, before: number, me: string, cap: number, groupOnly = false): number {
-    return this.sql
-      .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM (${groupOnly ? `SELECT 1 FROM ${evOf(true)} WHERE grp = ?1 AND seq > ?2 AND seq < ?3${STREAM_ONLY}${UNREAD}` : bothRoutes("seq", ` AND seq > ?2 AND seq < ?3${UNREAD}`)} LIMIT ?5)`, key, after, before, me, cap)
-      .one().n;
+    return this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM (${groupOnly ? `SELECT 1 FROM ${evOf(true)} WHERE grp = ?1 AND seq > ?2 AND seq < ?3${STREAM_ONLY}${UNREAD}` : bothRoutes("seq", ` AND seq > ?2 AND seq < ?3${UNREAD}`)} LIMIT ?5)`, key, after, before, me, cap).one().n;
   }
+  unreadSum = (key: string, after: number, me: string, cap: number, since = 0): UnreadSum => unreadSum(this.sql, key, after, me, cap, since);
 
   // 清掉过期墓碑; floor 记下被清掉的最大 seq, since 早于它的设备需要整体重拉
   pruneTombstones(cutoff: number): number {

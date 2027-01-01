@@ -11,6 +11,8 @@ import {
   QUERY_UNREAD_AFTER,
   USER_SOURCE_PREFIX,
   messageText,
+  UNREAD_COUNT_MAX,
+  type ChatList,
   type ChatMeta,
   type ChatPage,
   type ChatPatch,
@@ -34,7 +36,9 @@ export type Message = Exclude<Envelope, { kind: "metric" }>;
 // synced: 已和服务端最新一页对过; 之前显示的是本地缓存; gap: 服务端报的本地最早一条之前的未读; cursor: 已取到的原始最早 seq (含议题内消息), 往前翻从它开始
 export type Thread = { items: Message[]; loaded: boolean; more: boolean; synced: boolean; gap?: UnreadGap; cursor?: number };
 type Snapshot = { chats: ChatMeta[]; last: Record<string, Message | undefined>; version: number };
-type CachedList = { chats: ChatMeta[]; etag: string | null; last: Record<string, Message | undefined> };
+// base: 服务端未读基线 (#529) 按的已读位置与 head, 随列表一起缓存 (ETag 含 head, 304 时缓存的基线仍准)
+type Base = { read: number; head: number };
+type CachedList = { chats: ChatMeta[]; etag: string | null; last: Record<string, Message | undefined>; base?: Record<string, Base> };
 
 // 与服务端 store.groupOf 同一规则: 没写 channel 的按来源名, 本机或本人发出的归备忘
 export function groupOf(ev: Envelope): string | null {
@@ -63,6 +67,8 @@ class ChatStore {
   // 没有线程的群收到的最近几条 (#17754), 只在内存; 角标与需要我按它数, 不再只看最后一条
   private tails = new Map<string, Message[]>();
   private etag: string | null = null;
+  // 每群服务端未读基线 (ChatMeta.unread) 是按哪个已读位置, 算到哪个 head 的; 已读变了就不再用
+  private base = new Map<string, Base>();
   private head = 0;
   private ready: Promise<void> = Promise.resolve();
   private uid = "";
@@ -108,11 +114,19 @@ class ChatStore {
   }
 
   // 未读条数, 与会话内浮条同一算法; 没缓存但有新消息时返回 -1 只显示圆点
+  // 打开过 (已同步) 的群按本地算; 否则以服务端基线为准 (#529), 加上基线之后收到的; 已读变了退回本地
   unread(c: ChatMeta): number {
     const read = c.read ?? 0;
     const t = this.threads.get(c.channel);
     const me = currentUser()?.id;
-    if (t?.items.length) return unreadState(t.items.map((m) => seenOf(m, me)), read, t.more, t.gap).count;
+    const b = this.base.get(c.channel);
+    const viaBase = b && b.read === read && !(t?.synced && t.items.length) ? b : undefined;
+    if (viaBase || t?.items.length) {
+      // 基线之后收到的 (线程或尾巴里 seq > 基线 head 的) 与本地线程同一算法数
+      const src = viaBase ? (t?.items ?? this.tails.get(c.channel) ?? []).filter((m) => m.seq > viaBase.head) : t!.items;
+      const n = unreadState(src.map((m) => seenOf(m, me)), read, viaBase ? false : t!.more, viaBase ? undefined : t!.gap).count;
+      return viaBase ? Math.min(UNREAD_COUNT_MAX, (c.unread ?? 0) + n) : n;
+    }
     const n = (this.tails.get(c.channel) ?? []).filter((m) => m.seq > read && m.by !== me && !m.deleted).length;
     if (n) return n;
     const last = this.snap.last[c.channel];
@@ -122,9 +136,12 @@ class ChatStore {
   // 会话列表带 ETag, 没变时 304 不读全表; 只在连上与收到 chat_sync 时拉
   async loadChats(): Promise<void> {
     await this.ready;
-    const r = await apiRaw<{ chats: ChatMeta[] }>(PATH_CHATS, { headers: this.etag ? { "if-none-match": this.etag } : {} });
+    const r = await apiRaw<ChatList>(PATH_CHATS, { headers: this.etag ? { "if-none-match": this.etag } : {} });
     if (r.status === 304 || !r.data) return;
     this.etag = r.etag;
+    const head = r.data.head;
+    this.base.clear();
+    if (head !== undefined) for (const c of r.data.chats) this.base.set(c.channel, { read: c.read ?? 0, head });
     this.publish(r.data.chats.filter((c) => !c.deleted));
   }
 
@@ -254,7 +271,12 @@ class ChatStore {
         return this.outbox.sent(String(f.cid));
       case "chat_sync":
         if (f.topic !== "chats") return;
-        if (f.chat) return this.upsert(f.chat as ChatMeta);
+        if (f.chat) {
+          // chat_sync 不带未读基线 (#529): 沿用 GET /chats 给的, 基线按的已读位置变了 unread() 自己退回本地算
+          const c = f.chat as ChatMeta;
+          const old = this.meta(c.channel);
+          return this.upsert(old?.unread === undefined ? c : { ...c, unread: old.unread, ...(old.mention ? { mention: old.mention } : {}), ...(old.unreadAt !== undefined ? { unreadAt: old.unreadAt } : {}) });
+        }
         return void this.loadChats().catch(() => undefined);
       case "chat_read": {
         const c = this.meta(String(f.channel));
@@ -336,6 +358,7 @@ class ChatStore {
     const list = await cacheGet<CachedList>(this.key("chats"));
     if (!list) return;
     this.etag = list.etag;
+    for (const [ch, b] of Object.entries(list.base ?? {})) this.base.set(ch, b);
     const last = streamLasts(list.last);
     await Promise.all(
       list.chats.map(async (c) => {
@@ -364,7 +387,7 @@ class ChatStore {
 
   private saveList(): void {
     if (!this.uid) return;
-    this.later("list", () => void cachePut(this.key("chats"), { chats: this.snap.chats, etag: this.etag, last: this.snap.last } satisfies CachedList));
+    this.later("list", () => void cachePut(this.key("chats"), { chats: this.snap.chats, etag: this.etag, last: this.snap.last, base: Object.fromEntries(this.base) } satisfies CachedList));
   }
 
   private saveThread(channel: string): void {
@@ -400,6 +423,7 @@ class ChatStore {
     this.outbox.clear();
     this.snap = { chats: [], last: {}, version: this.snap.version + 1 };
     this.etag = null;
+    this.base.clear();
     this.head = 0;
     this.uid = "";
   }
