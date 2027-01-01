@@ -204,6 +204,7 @@ object ApiPaths {
     const val PATH_CTX_STREAM = "api/v1/ctx/stream"
     const val PATH_CTX_THREAD = "api/v1/ctx/thread/{seq}"
     const val PATH_CTX_THREADS = "api/v1/ctx/threads"
+    const val PATH_CTX_THREAD_CLAIM = "api/v1/ctx/threads/{id}/claim"
     const val PATH_CTX_THREAD_ESCALATE = "api/v1/ctx/threads/{id}/escalate"
     const val PATH_CTX_THREAD_INBOX = "api/v1/ctx/threads/inbox"
     const val PATH_CTX_THREAD_MSGS = "api/v1/ctx/threads/{id}/msgs"

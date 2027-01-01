@@ -37,14 +37,16 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 // 切点 ui.topic.threads (#2425, 登记 #2507, 同 Web TopicThreads.tsx): 议题页的 "协作" 分段, 每条协作线程一行, 点一行升起弹层看类型化时间线 (#2534)
-// core 是协议 thread-view.ts topicThreadsView; 这里 title / escTitle / escSub / summary 逐字移植它的 threadTitle / threadEscTitle / threadEscSub / summary
+// core 是协议 thread-view.ts topicThreadsView; 这里 title / escTitle / escSub / escRcpts / escClaim / summary 逐字移植它的 threadTitle / threadEscTitle / threadEscSub / threadEscRcpts / threadEscClaim / summary
 
 /** 线程一行; accept / constraints / turns / until 读自交接包 (acceptance 条数, 约束, budget.turns 轮数上限, budget.until 或 reply_by 截止), 没写的为空。 */
 data class ThreadRow(
     val id: String, val fromName: String, val toName: String, val mode: String, val state: String, val round: Int, val goal: String, val seq: Long,
     val accept: Int = 0, val constraints: List<String> = emptyList(), val turns: Int? = null, val until: Long? = null,
 )
-data class ThreadEsc(val id: Long, val why: String, val seq: Long, val hop: Int, val thread: String?, val shadow: Boolean, val at: Long)
+// reads: 各收件人 (名字, 已读), claim: 接手人名字 (#2545); 旧的单收件人记录两者都空
+data class ThreadEscRead(val name: String, val read: Boolean)
+data class ThreadEsc(val id: Long, val why: String, val seq: Long, val hop: Int, val thread: String?, val shadow: Boolean, val at: Long, val reads: List<ThreadEscRead> = emptyList(), val claim: String? = null)
 data class ThreadEntryRow(val seq: Long, val kind: String, val from: String, val text: String, val at: Long)
 data class TopicThreadList(val threads: List<ThreadRow>, val escalations: List<ThreadEsc>) {
     val empty: Boolean get() = threads.isEmpty() && escalations.isEmpty()
@@ -75,7 +77,10 @@ object TopicThreads {
             )
         },
         objs(o.optJSONArray("escalations")).map {
-            ThreadEsc(it.optLong("id"), it.optString("why"), it.optLong("seq"), it.optInt("hop"), it.optString("thread").ifBlank { null }, it.optBoolean("shadow"), it.optLong("at"))
+            ThreadEsc(
+                it.optLong("id"), it.optString("why"), it.optLong("seq"), it.optInt("hop"), it.optString("thread").ifBlank { null }, it.optBoolean("shadow"), it.optLong("at"),
+                objs(it.optJSONArray("reads")).map { r -> ThreadEscRead(r.optString("name"), r.optBoolean("read")) }, it.optJSONObject("claim")?.optString("name")?.ifBlank { null },
+            )
         },
     )
 
@@ -102,6 +107,9 @@ object TopicThreads {
     fun tags(t: ThreadRow): List<KitTag> = TONE[t.state]?.let { listOf(KitTag(STATE[t.state] ?: t.state, it)) } ?: emptyList()
     fun escTitle(e: ThreadEsc): String = "升级 · ${WHY[e.why] ?: e.why}${if (e.shadow) " (影子期, 只记不拦)" else ""}"
     fun escSub(e: ThreadEsc): String = "#${e.seq} 接力第 ${e.hop} 层${e.thread?.let { " · 线程 $it" }.orEmpty()}"
+    fun escRcpts(e: ThreadEsc): String = if (e.reads.isEmpty()) "" else "收件人: " + e.reads.joinToString(" · ") { "${it.name} ${if (it.read) "已读" else "未读"}" }
+    fun escClaim(e: ThreadEsc): String = e.claim?.let { "$it 接手" } ?: if (e.reads.isNotEmpty() && !e.shadow) "待接手" else ""
+    fun escSubFull(e: ThreadEsc): String = listOf(escSub(e), escRcpts(e)).filter { it.isNotBlank() }.joinToString(" · ")
     const val ESC = "升级"
     const val FAILED = "线程没取到"
     fun summary(l: TopicThreadList): String = "${l.threads.size} 条线程${if (l.escalations.isNotEmpty()) " · ${l.escalations.size} 次升级" else ""}"
@@ -154,7 +162,7 @@ fun TopicThreadsView(list: TopicThreadList, topic: Long, now: Long, load: suspen
         HxResult(TopicThreads.MODE[t.mode] ?: t.mode, t.toName, TopicThreads.STATE[t.state] ?: t.state, detail = t.goal.ifEmpty { null }, onClick = {
             pick = t; entries = null; open = true; fetch(t)
         })
-    } + list.escalations.map { e -> HxResult(TopicThreads.ESC, TopicThreads.WHY[e.why] ?: e.why, Topics.ago(e.at, now), detail = TopicThreads.escSub(e)) }
+    } + list.escalations.map { e -> HxResult(TopicThreads.ESC, TopicThreads.WHY[e.why] ?: e.why, Topics.ago(e.at, now), detail = listOf(TopicThreads.escSubFull(e), TopicThreads.escClaim(e)).filter { it.isNotBlank() }.joinToString(" · ")) }
     HxSection("协作", meta = TopicThreads.summary(list), last = true) { HxResultList(rows, framed = false) }
     pick?.let { t ->
         // 弹层就开在议题页上: 打开议题即收起弹层回到议题; 升级给我 (#2567) 升给自己, 成了就重取时间线
