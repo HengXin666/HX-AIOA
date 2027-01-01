@@ -11,11 +11,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
@@ -130,18 +132,20 @@ fun TopicEvidence(t: Topic, now: Long, onRef: (Long) -> Unit, onUrl: (String) ->
 private val OWNER_FACE = 36.dp
 
 /**
- * 铺满窗口的一层, 给从某一行升起的弹层 (HxRiseSheet) 用: 页面里的件被父布局裁着, 弹层要画在窗口根上;
+ * 铺满窗口的一层, 给从某一行升起的弹层 (HxRiseSheet / HxRisePage) 用: 页面里的件被父布局裁着, 弹层要画在窗口根上;
  * open 变假后留到退场动画放完再拆。返回键与点遮罩都交给 onDismiss。
+ * cover 为真时是单独的 Dialog 窗口层 (同库 Sheet), 遮罩盖满整窗含状态栏 (底部弹层, #2559); 否则是窗口根上的 Popup (议题页从议题条长出来, 锚点坐标同页面)。
  */
 @Composable
-fun RiseLayer(open: Boolean, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+fun RiseLayer(open: Boolean, onDismiss: () -> Unit, cover: Boolean = false, content: @Composable () -> Unit) {
     var shown by remember { mutableStateOf(open) }
     LaunchedEffect(open) {
         if (open) shown = true
         else { delay(LEAVE_MS); shown = false }
     }
     if (!shown && !open) return
-    Popup(popupPositionProvider = WindowRoot, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) { content() }
+    if (cover) Dialog(onDismiss, DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false)) { content() }
+    else Popup(popupPositionProvider = WindowRoot, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) { content() }
 }
 
 private object WindowRoot : PopupPositionProvider {

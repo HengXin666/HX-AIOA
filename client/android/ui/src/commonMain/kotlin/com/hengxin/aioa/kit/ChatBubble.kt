@@ -165,6 +165,8 @@ fun ChatMessage(
     face: (@Composable (Dp) -> Unit)? = null,
 ) {
     // Multica 排法 (#797, 外观 → 聊天样式, 可选; 默认 QQ 见下): 不套气泡, 所有人靠左, 画法在 ChatFlat.kt
+    // 静排法 (#2559, 新稿 v5): 群聊套静皮时, 人是气泡, Agent 的回答不套气泡, 画法在 ChatStillRow.kt
+    if (LocalStillRoom.current) return StillMessage(msg, group.showsName, me, quote, status, onLongPress, onPlaced, onQuote, onAvatar, onRetry, content, onAvatarLong, face)
     if (LocalChatLook.current == ChatLook.Multica) {
         FlatMessage(msg, group.showsName, enter, me, quote, status, flash, held, onLongPress, onPlaced, onQuote, onAvatar, onRetry, content, onAvatarLong, face)
         return
@@ -451,6 +453,8 @@ internal fun TypingFace(who: Who, face: (@Composable (Dp) -> Unit)?, size: Dp) {
 /** 时间分隔: 居中 surface-high 胶囊 + on-glass-2 字 (liuli.css 342-347 .babble), 间隔超过 5 分钟才出现。 */
 @Composable
 fun TimeDivider(text: String) {
+    // 静排法 (#2559): 居中小灰字, 不套胶囊
+    if (LocalStillRoom.current) return HxDayStamp(text, Modifier.padding(top = 14.dp))
     Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), contentAlignment = Alignment.Center) { Babble(text, TIME_SP) }
 }
 

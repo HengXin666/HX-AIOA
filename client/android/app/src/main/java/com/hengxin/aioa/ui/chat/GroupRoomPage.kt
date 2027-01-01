@@ -365,7 +365,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         else -> null
     }
     val picked = room.picked
-    CompositionLocalProvider(LocalFeedTags provides (meta?.tags ?: com.hengxin.aioa.ui.feed.DEFAULT_TAGS)) {
+    // 群聊整页套静皮, 消息行换静排法 (#2559, 新稿 v5); 邮件, 信息流, 待办看法照旧
+    CompositionLocalProvider(LocalFeedTags provides (meta?.tags ?: com.hengxin.aioa.ui.feed.DEFAULT_TAGS)) { com.hengxin.aioa.kit.StillChat(room = true, on = other == null) {
         ChatRoom(
             room, handler, title, modifier = Modifier.imePadding(),
             banner = {
@@ -419,12 +420,11 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             // 群的 Git 仓库 (#845, 切点 ui.chat.header.repo): 本群填的 > 映射的 hxoa 工作区继承的, 排在副行前, 点了用浏览器打开
             subLead = meta?.effectiveRepo?.takeIf { picked == null && !dm }?.let { r -> @Composable { com.hengxin.hxui.Point(com.hengxin.aioa.proto.Repo.POINT_HEADER) { com.hengxin.hxui.KitRepoChip(com.hengxin.aioa.proto.Repo.label(r.url), { com.hengxin.aioa.browser.Browser.open(context, r.url) }) } } },
         )
-    }
+    } }
     tp.Overlays(meta?.effectiveRepo?.url, candidates)
     if (ctxOpen) ContextSheet(model, open, agentsHere, ctxItems, meta?.canTune != false) { ctxOpen = false }
-    if (pillOpen && pill.isNotEmpty()) com.hengxin.hxui.KitOverlay({ pillOpen = false }, com.hengxin.hxui.KitOverlayKind.Sheet) {
-        WorkPillView(pill, { r -> owners[r.id]?.let { b -> pillOpen = false; talkWith = b } }, { pillOpen = false }, photo = { rememberAvatarBitmap(it) })
-    }
+    // 在干活 (#2559, 新稿 v5): 从下升起的静弹层, 点一行开和它的临时对话
+    WorkSheet(pillOpen && pill.isNotEmpty(), pill, { r -> owners[r.id]?.let { b -> pillOpen = false; talkWith = b } }, { pillOpen = false }, photo = { rememberAvatarBitmap(it) })
     talkWith?.let { b -> AgentChatSheet(b, b.name, null) { talkWith = null } }
     if (moreOpen) ActionSheet(
         meta?.title ?: open,
