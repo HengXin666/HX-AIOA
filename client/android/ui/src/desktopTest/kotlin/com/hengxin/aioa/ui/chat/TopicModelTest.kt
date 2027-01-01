@@ -133,6 +133,20 @@ class TopicModelTest {
         assertNull(Topics.parse(JSONObject("""{"id":1,"status":"open","card":{"goal":"x"}}"""))!!.track.state, "老议题没有 state")
     }
 
+    // #2548 评审通过标验收: 来源一句与线程标过的验收照协议 acceptanceSource / threadAccepts (server/test/thread-accept-via-2548.test.ts 同一组例子)
+    @Test fun 验收来源与线程标过的验收() {
+        val o = JSONObject("""{"id":9,"room":"g","title":"t","status":"open","card":{"goal":"x"},
+            "acceptance":[{"id":"a1","text":"给出根因","passes":"yes","by":"ctx:b","at":9,"via":{"thread":"t7","seq":4,"name":"Hark"}},
+            {"id":"a3","text":"两端截图","passes":"yes","by":"user:owner","at":5},{"id":"a4","text":"单测","passes":"unknown","via":{"thread":"t7","seq":0}}]}""")
+        val acc = Topics.parse(o)!!.track.acceptance
+        assertEquals(TopicAcceptVia("t7", 4, "Hark"), acc[0].via)
+        assertEquals(9L, acc[0].at)
+        assertEquals("验证: Hark · 来自协作 t7 接受 #4", TopicTrack.acceptSource(acc[0]))
+        assertEquals("验证: user:owner", TopicTrack.acceptSource(acc[1]))
+        assertNull(acc[2].via, "seq 不是正整数的 via 不认")
+        assertEquals(listOf("a1"), TopicThreads.accepts(acc, "t7").map { it.id })
+    }
+
     // #2543 子项与关卡: 解码与显示行照协议 topicTreeView (server/test/topic-tree-rows.test.ts 同一组例子)
     @Test fun 子项与关卡() {
         val o = JSONObject("""{"id":9,"room":"g","title":"导出账单","status":"open","card":{"goal":"x"},

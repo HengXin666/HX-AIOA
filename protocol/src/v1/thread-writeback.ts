@@ -51,15 +51,16 @@ function mergeAcceptance(had: readonly TopicAcceptance[], texts: readonly string
 const changed = (a: readonly TopicAcceptance[] | undefined, b: readonly TopicAcceptance[]) => JSON.stringify(a ?? []) !== JSON.stringify(b);
 
 /** 切点 thread.result.writeback 的 core。委派 / 移交 / 会诊: 证据进 delivery, 交接包验收进 acceptance (只附证据, 不改 passes, 同 topic.acceptance.judge), 来龙去脉加一行;
- *  评审: 交接包列的验收 (没列就是议题卡上全部未通过的) 写 passes=yes, by 是评审方, 服务端以 writer=review 写 (验收路径)。 */
+ *  评审: 交接包列的验收 (没列就是议题卡上全部未通过的) 写 passes=yes, by / at 是评审方与此刻, via 记线程与 accept 的 seq, 服务端以 writer=review 写 (验收路径)。 */
 export function threadWriteback(x: ThreadWritebackIn, c: ThreadWritebackCtx): ThreadWriteback {
   const { thread: t, topic } = x;
   const had = topic.acceptance ?? [];
   const story = (line: string) => [topic.card.story, line].filter(Boolean).join("\n").slice(-TOPIC_TEXT_MAX);
   if (t.mode === "review") {
     const texts = t.packet.acceptance.length ? t.packet.acceptance : had.filter((a) => a.passes !== "yes").map((a) => a.text);
-    const note = `评审 ${t.id} 接受 #${x.accept.seq}`;
-    const acceptance = mergeAcceptance(had, texts, t.id, (a) => ({ ...a, passes: "yes", by: c.by, at: c.now, evidence: withEvidence(a.evidence, note) }), "yes");
+    // 谁 (by, 显示名进 via.name), 何时 (at), 来自哪个线程结论 (via: 线程 + 这条 accept 的 seq, #2548); 证据原样不动
+    const via = { thread: t.id, seq: x.accept.seq, name: clip(c.names.to, TOPIC_TRACK_ID_MAX) };
+    const acceptance = mergeAcceptance(had, texts, t.id, (a) => ({ ...a, passes: "yes", by: c.by, at: c.now, via }), "yes");
     const line = `协作 ${t.id} (评审 ${c.names.from} → ${c.names.to}) 接受${texts.length ? `: ${texts.join("; ")}` : ""}`;
     return { story: story(line), ...(changed(topic.acceptance, acceptance) ? { acceptance } : {}) };
   }

@@ -1,4 +1,4 @@
-import { POINT_TOPIC_CHAIN, TOPIC_DELIVERY_TEXT, TOPIC_PASSES_TEXT, TOPIC_STATES, TOPIC_STATE_TEXT, topicChain, topicTreeView, type Topic, type TopicAcceptance, type TopicChainKey, type TopicDelivery, type TopicPatch, type TopicState } from "@hx-aioa/protocol";
+import { POINT_TOPIC_CHAIN, TOPIC_DELIVERY_TEXT, acceptanceSource, TOPIC_PASSES_TEXT, TOPIC_STATES, TOPIC_STATE_TEXT, topicChain, topicTreeView, type Topic, type TopicAcceptance, type TopicChainKey, type TopicDelivery, type TopicPatch, type TopicState } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { ChevronRight } from "lucide-react";
@@ -64,7 +64,7 @@ function ChainDetail({ topic: t, k, now }: { topic: Topic; k: TopicChainKey; now
   if (k === "acceptance")
     return (
       <KitRowGroup empty={!t.acceptance?.length && empty}>
-        {t.acceptance?.map((a) => <KitRow key={a.id} size="sm" title={a.text} sub={[a.by && `验证: ${a.by}`, a.evidence && `证据: ${a.evidence}`].filter(Boolean).join(" · ") || undefined} badges={[{ text: TOPIC_PASSES_TEXT[a.passes], tone: PASS_TONE[a.passes] }]} arrow={false} attrs={{ "data-chain-accept": a.id }} />)}
+        {t.acceptance?.map((a) => <KitRow key={a.id} size="sm" title={a.text} sub={[acceptanceSource(a), a.at && topicWhen(a.at), a.evidence && `证据: ${a.evidence}`].filter(Boolean).join(" · ") || undefined} lines={2} badges={[{ text: TOPIC_PASSES_TEXT[a.passes], tone: PASS_TONE[a.passes] }]} arrow={false} attrs={{ "data-chain-accept": a.id, ...(a.via ? { "data-accept-via": `${a.via.thread}#${a.via.seq}` } : {}) }} />)}
       </KitRowGroup>
     );
   if (k === "owner") {

@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.HxBrief
+import com.hengxin.hxui.HxChecklist
 import com.hengxin.hxui.HxDialogue
 import com.hengxin.hxui.HxEntry
 import com.hengxin.hxui.HxPill
@@ -107,6 +108,8 @@ object TopicThreads {
     fun tags(t: ThreadRow): List<KitTag> = TONE[t.state]?.let { listOf(KitTag(STATE[t.state] ?: t.state, it)) } ?: emptyList()
     fun escTitle(e: ThreadEsc): String = "升级 · ${WHY[e.why] ?: e.why}${if (e.shadow) " (影子期, 只记不拦)" else ""}"
     fun escSub(e: ThreadEsc): String = "#${e.seq} 接力第 ${e.hop} 层${e.thread?.let { " · 线程 $it" }.orEmpty()}"
+    /** 一条线程标过的验收 (同协议 threadAccepts, #2548): 议题卡验收里 via.thread 是这条线程的, 按卡上顺序。 */
+    fun accepts(acceptance: List<TopicAccept>, thread: String): List<TopicAccept> = acceptance.filter { it.via?.thread == thread }
     fun escRcpts(e: ThreadEsc): String = if (e.reads.isEmpty()) "" else "收件人: " + e.reads.joinToString(" · ") { "${it.name} ${if (it.read) "已读" else "未读"}" }
     fun escClaim(e: ThreadEsc): String = e.claim?.let { "$it 接手" } ?: if (e.reads.isNotEmpty() && !e.shadow) "待接手" else ""
     fun escSubFull(e: ThreadEsc): String = listOf(escSub(e), escRcpts(e)).filter { it.isNotBlank() }.joinToString(" · ")
@@ -148,7 +151,7 @@ object TopicThreads {
  * 点一行从下升起弹层: 标题 "甲 → 乙", 副行 模式 · #议题 · 第 n 轮, 要做包裹块, 类型化对话; load 点开时才取时间线。
  */
 @Composable
-fun TopicThreadsView(list: TopicThreadList, topic: Long, now: Long, load: suspend (String) -> List<ThreadEntryRow>, escalate: (suspend (String) -> Unit)? = null) = Point(TopicThreads.POINT) {
+fun TopicThreadsView(list: TopicThreadList, topic: Long, now: Long, load: suspend (String) -> List<ThreadEntryRow>, escalate: (suspend (String) -> Unit)? = null, acceptance: List<TopicAccept> = emptyList()) = Point(TopicThreads.POINT) {
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     var pick by remember { mutableStateOf<ThreadRow?>(null) }
@@ -174,7 +177,7 @@ fun TopicThreadsView(list: TopicThreadList, topic: Long, now: Long, load: suspen
                 Unit
             }
         }
-        StillSheet(open, { open = false }) { TopicThreadSheet(t, topic, entries, failed, now, onOpenTopic = { open = false }, onEscalate = up) { fetch(t) } }
+        StillSheet(open, { open = false }) { TopicThreadSheet(t, topic, entries, failed, now, accepts = TopicThreads.accepts(acceptance, t.id), onOpenTopic = { open = false }, onEscalate = up) { fetch(t) } }
     }
 }
 
@@ -185,10 +188,12 @@ fun TopicThreadsView(list: TopicThreadList, topic: Long, now: Long, load: suspen
 @Composable
 fun ColumnScope.TopicThreadSheet(
     t: ThreadRow, topic: Long, entries: List<ThreadEntryRow>?, failed: String?, now: Long,
-    onOpenTopic: (() -> Unit)? = null, onEscalate: (() -> Unit)? = null, onRetry: () -> Unit,
+    accepts: List<TopicAccept> = emptyList(), onOpenTopic: (() -> Unit)? = null, onEscalate: (() -> Unit)? = null, onRetry: () -> Unit,
 ) {
     HxSheetHeader("${t.fromName} → ${t.toName}", sub = TopicThreads.sheetSub(t, topic))
     if (t.goal.isNotEmpty()) HxBrief(t.goal, chips = TopicThreads.chips(t, now))
+    // 这条线程标过的验收 (#2548): 状态 + 来源 + 何时
+    if (accepts.isNotEmpty()) HxChecklist(accepts.map { TopicStill.check(it, now, "验收 · ${it.text}") })
     when {
         failed != null -> KitError(failed, title = TopicThreads.FAILED, onRetry = onRetry)
         entries == null -> KitLoading(rows = 3)

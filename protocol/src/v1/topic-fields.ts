@@ -13,7 +13,9 @@ export type TopicOwner = { id: string; name: string; lease: number; parent?: str
 export const TOPIC_PASSES = ["yes", "no", "unknown"] as const;
 export type TopicPasses = (typeof TOPIC_PASSES)[number];
 export const TOPIC_PASSES_TEXT: Record<TopicPasses, string> = { yes: "通过", no: "未过", unknown: "未验" };
-export type TopicAcceptance = { id: string; text: string; passes: TopicPasses; by?: string; at?: number; evidence?: string };
+// via: 这条的结果来自哪个协作线程结论 (#2548): 线程 id, 那条 accept 的 seq, 写的人的显示名; by / at 是谁, 何时写的 passes
+export type TopicAcceptVia = { thread: string; seq: number; name?: string };
+export type TopicAcceptance = { id: string; text: string; passes: TopicPasses; by?: string; at?: number; evidence?: string; via?: TopicAcceptVia };
 export const TOPIC_DELIVERY_KINDS = ["pr", "commit", "deploy", "test"] as const;
 export type TopicDeliveryKind = (typeof TOPIC_DELIVERY_KINDS)[number];
 export const TOPIC_DELIVERY_TEXT: Record<TopicDeliveryKind, string> = { pr: "PR", commit: "提交", deploy: "部署", test: "实测" };
@@ -78,7 +80,14 @@ function acceptOf(v: unknown): TopicAcceptance | string {
   if (!isObj(v) || !str(v.id, TOPIC_TRACK_ID_MAX) || !str(v.text, TOPIC_TRACK_TEXT_MAX)) return "每条要有 id 与 text";
   if (!has(TOPIC_PASSES, v.passes)) return "passes 只能是 yes / no / unknown";
   if (!optStr(v.by, TOPIC_TRACK_ID_MAX) || !optTime(v.at) || !optStr(v.evidence, TOPIC_TRACK_TEXT_MAX)) return "by, at 或 evidence 不对";
-  return pick<TopicAcceptance>(v, ["id", "text", "passes", "by", "at", "evidence"]);
+  if (v.via !== undefined && !viaOf(v.via)) return "via 要有 thread 与 seq (正整数), name 可选";
+  const out = pick<TopicAcceptance>(v, ["id", "text", "passes", "by", "at", "evidence"]);
+  return v.via === undefined ? out : { ...out, via: viaOf(v.via)! };
+}
+
+function viaOf(v: unknown): TopicAcceptVia | undefined {
+  if (!isObj(v) || !str(v.thread, TOPIC_TRACK_ID_MAX) || !(typeof v.seq === "number" && Number.isSafeInteger(v.seq) && v.seq > 0) || !optStr(v.name, TOPIC_TRACK_ID_MAX)) return undefined;
+  return pick<TopicAcceptVia>(v, ["thread", "seq", "name"]);
 }
 
 function deliverOf(v: unknown): TopicDelivery | string {
@@ -137,15 +146,22 @@ export function parseTrackPatch(raw: Record<string, unknown>): Parsed<TopicTrack
   return { ok: true, value: out };
 }
 
+/** 一条验收的来源一句 (两端同名: 安卓 TopicTrack.acceptSource; 时间由各端按自己的格式接在后面): 谁验的, 来自哪个协作线程结论。 */
+export function acceptanceSource(a: Pick<TopicAcceptance, "by" | "via">): string {
+  const who = a.via?.name || a.by;
+  return [who && `验证: ${who}`, a.via && `来自协作 ${a.via.thread} 接受 #${a.via.seq}`].filter(Boolean).join(" · ");
+}
+
 /** 验收几条, 通过几条。 */
 export const acceptanceCount = (list: readonly TopicAcceptance[] | undefined): { yes: number; total: number } => ({ yes: (list ?? []).filter((a) => a.passes === "yes").length, total: (list ?? []).length });
 
 export type TopicVerdict = { allow: boolean; why?: string };
 
-/** 切点 topic.acceptance.judge 的 core: 验收结果 (passes) 只认验收路径 (评审, CI, 服务端, 主人); 干活的 Agent 只能提 evidence。 */
+/** 切点 topic.acceptance.judge 的 core: 验收结果 (passes) 与它的来源 (via) 只认验收路径 (评审, CI, 服务端, 主人); 干活的 Agent 只能提 evidence。 */
 export function acceptanceJudgeCore(x: { item: TopicAcceptance; before?: TopicAcceptance; writer: TopicWriter }): TopicVerdict {
   const was = x.before?.passes ?? "unknown";
-  if (x.item.passes === was || TOPIC_VERIFY_WRITERS.includes(x.writer)) return { allow: true };
+  const sameVia = JSON.stringify(x.item.via ?? null) === JSON.stringify(x.before?.via ?? null);
+  if ((x.item.passes === was && sameVia) || TOPIC_VERIFY_WRITERS.includes(x.writer)) return { allow: true };
   return { allow: false, why: `验收「${x.item.text}」的结果只能由验收路径写 (评审, CI, 服务端或主人), 你可以附 evidence` };
 }
 

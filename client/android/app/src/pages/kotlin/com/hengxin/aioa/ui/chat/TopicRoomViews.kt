@@ -111,7 +111,7 @@ fun TopicPage(
 ) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
     HxPageHeader("#${t.id} ${t.title}", sub = "${TopicStill.status(t)} · 开于 ${Topics.ago(t.at, now)}", onBack = onBack)
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = MessageMetrics.PAGE)) {
-        val collab: (@Composable ColumnScope.() -> Unit)? = if (threads != null && !threads.empty && loadThread != null) ({ TopicThreadsView(threads, t.id, now, loadThread, escalateThread) }) else null
+        val collab: (@Composable ColumnScope.() -> Unit)? = if (threads != null && !threads.empty && loadThread != null) ({ TopicThreadsView(threads, t.id, now, loadThread, escalateThread, t.track.acceptance) }) else null
         TopicEvidence(t, now, onRef, { u -> onLink(TopicLink(Topics.KIND_URL, u)) }, face, collab)
         TopicTreeBlock(t, now)
         TopicCardFold(t, canEdit, onSave, onRef, onLink, face, people)

@@ -406,7 +406,7 @@ function PinnedCard({ topic: t, edits, people, channel, save }: { topic: Topic; 
           </span>
         </Line>
       </dl>
-      <TopicThreads channel={channel} topic={t.id} last={t.last} />
+      <TopicThreads channel={channel} topic={t.id} last={t.last} acceptance={t.acceptance} />
       {log.length > 0 && (
         <KitFold title="改卡记录" summary={`${log.length} 次 · 最近 ${topicEditLine(log[0]!)}`}>
           <KitRowGroup empty={false}>

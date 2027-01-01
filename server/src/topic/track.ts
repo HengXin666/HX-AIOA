@@ -1,4 +1,4 @@
-import { TOPIC_QUOTE_MAX, acceptanceJudgeCore, leaseCheck, ownerRenew, progressMarkCore, stateTransitionCore, topicWaitCore, type CtxIdleWait, type Topic, type TopicAcceptance, type TopicChange, type TopicPatch, type TopicSource, type TopicWriter, type SourceRef } from "@hx-aioa/protocol";
+import { TOPIC_QUOTE_MAX, acceptanceJudgeCore, leaseCheck, ownerRenew, progressMarkCore, stateTransitionCore, topicWaitCore, type CtxIdleWait, type Topic, type TopicAcceptance, type TopicAcceptVia, type TopicChange, type TopicPatch, type TopicSource, type TopicWriter, type SourceRef } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
@@ -11,12 +11,20 @@ export type TrackWho = { by: string; writer: TopicWriter };
 const ERR_NO_OWNER = "议题还没有负责人, 先指派负责人再续租";
 const deny = (why: string) => new ApiFail(403, CODE_FORBIDDEN, why);
 
-/** 验收结果变了的条目逐条过 topic.acceptance.judge; 放行的补上 by 与 at。 */
+const sameVia = (a?: TopicAcceptVia, b?: TopicAcceptVia) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** 验收结果或来源 (via, #2548) 变了的条目逐条过 topic.acceptance.judge; 放行的补上 by 与 at。
+ *  没带 via 的原样留着旧的 (回读再写不丢来源); 结果改了却还带着旧 via 的, 来源不再是那个线程, 去掉。 */
 function judged(core: Core, t: Topic, list: TopicAcceptance[], who: TrackWho, now: number): TopicAcceptance[] {
   const old = new Map((t.acceptance ?? []).map((a) => [a.id, a]));
-  return list.map((item) => {
-    const before = old.get(item.id);
-    if (item.passes === (before?.passes ?? "unknown")) return before && !item.by ? { ...item, ...(before.by ? { by: before.by } : {}), ...(before.at ? { at: before.at } : {}) } : item;
+  return list.map((raw) => {
+    const before = old.get(raw.id);
+    if (raw.passes === (before?.passes ?? "unknown") && (!raw.via || sameVia(raw.via, before?.via))) {
+      const by = before && !raw.by ? { ...(before.by ? { by: before.by } : {}), ...(before.at ? { at: before.at } : {}) } : {};
+      return { ...raw, ...by, ...(before?.via && !raw.via ? { via: before.via } : {}) };
+    }
+    const { via, ...rest } = raw;
+    const item = via && before?.via && sameVia(via, before.via) ? rest : raw;
     const v = aop.runSync(core, "topic.acceptance.judge", { topic: t, item, ...(before ? { before } : {}), by: who.by, writer: who.writer }, acceptanceJudgeCore);
     if (!v.allow) throw deny(v.why ?? "验收结果不能这样改");
     return { ...item, by: item.by ?? who.by, at: item.at ?? now };

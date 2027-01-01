@@ -14,7 +14,11 @@ enum class TopicStage(val wire: String, val text: String) {
 /** lease 是租约到期时刻 (0 没设租约); parent 是过期后交回给谁。 */
 data class TopicOwner(val id: String, val name: String, val lease: Long, val parent: String? = null)
 
-data class TopicAccept(val id: String, val text: String, val passes: String, val by: String? = null, val evidence: String? = null) {
+/** 验收的结果来自哪个协作线程结论 (#2548, 同协议 TopicAcceptVia): 线程 id, 那条 accept 的 seq, 写的人的显示名。 */
+data class TopicAcceptVia(val thread: String, val seq: Long, val name: String? = null)
+
+/** by / at: 谁, 何时写的 passes; via: 来自哪个协作线程结论。 */
+data class TopicAccept(val id: String, val text: String, val passes: String, val by: String? = null, val evidence: String? = null, val at: Long = 0, val via: TopicAcceptVia? = null) {
     val passText: String get() = TopicTrack.PASS_TEXT[passes] ?: passes
 }
 
@@ -50,11 +54,19 @@ object TopicTrack {
     fun parse(o: JSONObject): TopicTrackData = TopicTrackData(
         state = TopicStage.of(o.optString("state")),
         owner = o.optJSONObject("owner")?.let { w -> w.optString("id").ifEmpty { null }?.let { TopicOwner(it, w.optString("name").ifEmpty { it }, w.optLong("lease"), w.optString("parent").ifEmpty { null }) } },
-        acceptance = objs(o.optJSONArray("acceptance")) { a -> a.optString("id").ifEmpty { null }?.let { TopicAccept(it, a.optString("text"), a.optString("passes", "unknown"), a.optString("by").ifEmpty { null }, a.optString("evidence").ifEmpty { null }) } },
+        acceptance = objs(o.optJSONArray("acceptance")) { a -> a.optString("id").ifEmpty { null }?.let { TopicAccept(it, a.optString("text"), a.optString("passes", "unknown"), a.optString("by").ifEmpty { null }, a.optString("evidence").ifEmpty { null }, a.optLong("at"), via(a.optJSONObject("via"))) } },
         delivery = objs(o.optJSONArray("delivery")) { d -> d.optString("ref").ifEmpty { null }?.let { TopicDelivery(d.optString("kind"), it, d.optString("state"), d.optLong("at"), d.optString("url").ifEmpty { null }) } },
         source = objs(o.optJSONArray("source")) { s -> s.optLong("seq").takeIf { it > 0 }?.let { TopicSource(s.optString("room"), it, s.optString("quote"), s.optString("by")) } },
         lastProgressAt = o.optLong("lastProgressAt"),
     )
+
+    private fun via(v: JSONObject?): TopicAcceptVia? = v?.optString("thread")?.ifEmpty { null }?.let { t -> v.optLong("seq").takeIf { it > 0 }?.let { TopicAcceptVia(t, it, v.optString("name").ifEmpty { null }) } }
+
+    /** 一条验收的来源一句 (同协议 acceptanceSource; 时间由调用方接在后面): 谁验的, 来自哪个协作线程结论。 */
+    fun acceptSource(a: TopicAccept): String {
+        val who = a.via?.name?.ifEmpty { null } ?: a.by
+        return listOfNotNull(who?.let { "验证: $it" }, a.via?.let { "来自协作 ${it.thread} 接受 #${it.seq}" }).joinToString(" · ")
+    }
 
     /** 证据链 (同协议 topicChain): 原话 → 验收 → 负责人 → 交付 → 实测。 */
     fun chain(t: TopicTrackData, now: Long): List<TopicChainLink> {

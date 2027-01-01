@@ -85,10 +85,14 @@ object TopicStill {
         return listOfNotNull(lease, last).joinToString(" · ")
     }
 
-    fun checks(t: Topic): List<HxCheckItem> = t.track.acceptance.map { a ->
+    /** 一条验收 (#2548): 状态, 来源一句 (验证: 名 · 来自协作 线程 接受 #seq), 何时, 证据。 */
+    fun check(a: TopicAccept, now: Long, label: String = a.text): HxCheckItem {
         val state = when (a.passes) { TopicTrack.PASS_YES -> HxCheck.Pass; NO -> HxCheck.Fail; else -> HxCheck.Pending }
-        HxCheckItem(a.text, state, listOfNotNull(a.by, a.evidence).joinToString(" · ").ifEmpty { null })
+        val at = a.at.takeIf { it > 0 && now > 0 }?.let { Topics.ago(it, now) }
+        return HxCheckItem(label, state, listOfNotNull(TopicTrack.acceptSource(a).ifEmpty { null }, at, a.evidence).joinToString(" · ").ifEmpty { null })
     }
+
+    fun checks(t: Topic, now: Long = 0L): List<HxCheckItem> = t.track.acceptance.map { check(it, now) }
 
     /** 交付按 PR, 提交, 部署, 实测排; 没实测时补一行淡的 "实测 — 没做" (证据链缺这一环)。 */
     fun deliveries(t: Topic, onUrl: (String) -> Unit): List<HxResult> {
@@ -122,7 +126,7 @@ fun TopicEvidence(t: Topic, now: Long, onRef: (Long) -> Unit, onUrl: (String) ->
             t.track.source.firstOrNull()?.let { s ->
                 HxQuote("“${s.quote.ifEmpty { "#${s.seq}" }}”", Modifier.padding(bottom = 6.dp).pointerTap { onRef(s.seq) }, cite = listOf(s.by, "#${s.seq}").filter { it.isNotEmpty() }.joinToString(" · "))
             }
-            val checks = TopicStill.checks(t)
+            val checks = TopicStill.checks(t, now)
             HxSection("验收", meta = if (checks.isEmpty()) TopicTrack.UNSET else "${checks.count { it.state == HxCheck.Pass }} / ${checks.size} 通过") {
                 if (checks.isNotEmpty()) HxChecklist(checks)
             }

@@ -90,7 +90,7 @@ export const AOP_POINTS_THREAD = {
     sync: true,
     subject: "viewer",
     subjectAt: "uid", reach: REACH_ROOM,
-    input: { uid: ctx("string?"), topic: ctx("number"), list: ctx("ThreadList") },
+    input: { uid: ctx("string?"), topic: ctx("number"), list: ctx("ThreadList"), acceptance: ctx("TopicAcceptance[]?") },
     output: { summary: scalar("string"), rows: list("TopicThreadRow[]"), escalations: list("TopicThreadEscRow[]"), empty: scalar("boolean") },
     core: "core:topic-threads (protocol/src/v1/thread-view.ts topicThreadsView)",
     issue: ISSUE,
