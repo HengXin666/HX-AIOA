@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.TaskOption
-import com.hengxin.aioa.proto.NEED_ME_KIND_TASK
 import com.hengxin.aioa.proto.TaskSnapshot
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ago
@@ -25,7 +24,7 @@ private const val SEP = " · "
 
 /**
  * 一件需要我的决策卡; 审批 (命令, 范围, 风险, 更大范围二次确认) 与过期 / 已提交的任务不在这里拍板, 仍画原来的 NeedCard。
- * 任务: 选项就是按钮; 事件: 看会话 / 忽略; @我: 看会话; 服务端列了本机还没到的: 看会话 / 忽略。
+ * 任务: 选项就是按钮; 事件: 看会话 / 忽略; @我: 看会话; 服务端列了本机还没到的: 事件 看会话 / 忽略, 提问 看会话, 议题关卡 看议题 (NeedMeView.remote)。
  */
 @Composable
 fun NeedDecision(chat: ChatModel, need: Need, answer: (TaskSnapshot, TaskOption) -> Unit, after: () -> Unit) = Point(POINT_NEED_DECISION) {
@@ -45,13 +44,15 @@ fun NeedDecision(chat: ChatModel, need: Need, answer: (TaskSnapshot, TaskOption)
             actions = listOf(HxAction(LOOK) { openNeed(chat, need); after() }, HxAction(IGNORE) { dismissNeed(chat, need); after() }),
         )
         is Need.AtMe -> HxDecisionCard(need.name, need.title, body = need.meta.ifEmpty { null }, actions = listOf(HxAction(LOOK) { openNeed(chat, need); after() }))
-        is Need.Remote -> HxDecisionCard(
-            ago(need.item.at), need.title,
-            actions = listOfNotNull(
-                need.channel?.let { HxAction(LOOK) { openNeed(chat, need); after() } },
-                HxAction(IGNORE) { dismissNeed(chat, need); after() }.takeIf { need.item.kind != NEED_ME_KIND_TASK },
-            ),
-        )
+        is Need.Remote -> need.view.let { v ->
+            HxDecisionCard(
+                ago(need.item.at), need.title,
+                actions = listOfNotNull(
+                    v.look?.let { HxAction(it) { openNeed(chat, need); after() } },
+                    HxAction(IGNORE) { dismissNeed(chat, need); after() }.takeIf { v.ignore },
+                ),
+            )
+        }
     }
 }
 

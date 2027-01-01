@@ -37,6 +37,7 @@ const parseMents = (raw: string | null): string[] => {
 
 // 改过卡的议题 (#1794) 按标记列 hc 建部分索引 (#1989): 原来按 card IS NOT NULL, 每次改卡 SET card 都连带重写一个索引行; hc 只在有无卡翻转时进 SET
 const CARD_INDEX = "CREATE INDEX IF NOT EXISTS topic_hc ON topic (id) WHERE hc IS NOT NULL";
+const GATE_PENDING = "json_extract(body, '$.gate.state') = 'pending'"; // 关卡待主人评审 (needMeOfGate): 部分索引只收这几行, "需要我" 不扫议题表
 
 /** 上线前建的库还挂着旧 ev 触发器, Hub 启动迁移删一次 (#1435)。 */
 export function dropStatTriggers(sql: SqlStorage): void {
@@ -50,6 +51,7 @@ export function topicSchema(sql: SqlStorage): void {
     sql.exec("CREATE INDEX IF NOT EXISTS topic_room ON topic (room, status)");
   } else if (ensureColumns(sql, "topic", [["edits", "TEXT"], ["card", "TEXT"], ["hc", "INTEGER"]]).has("hc")) sql.exec("UPDATE topic SET hc = 1 WHERE card IS NOT NULL");
   sql.exec(CARD_INDEX); // 改过卡的议题 (#1794): 议题卡叠加只查到改过的
+  sql.exec(`CREATE INDEX IF NOT EXISTS topic_gate_pending ON topic (id) WHERE ${GATE_PENDING}`);
   sql.exec("DROP INDEX IF EXISTS topic_card");
   sql.exec(LOG_DDL);
   ensureSum(sql);
@@ -100,8 +102,7 @@ export class TopicStore {
   async warm(room: string): Promise<void> {
     if (!this.statReady) (this.per.clear(), this.lists.clear(), this.tried.clear()); // 唤醒后的第一次: 内存都不信 (单测模拟唤醒只改 statReady)
     this.stat();
-    const edge = this.edge;
-    const eq = this.eq;
+    const { edge, eq } = this;
     if (!edge || !eq || this.tried.has(room)) return;
     this.tried.add(room);
     const epoch = eq.epoch;
@@ -133,8 +134,7 @@ export class TopicStore {
 
   // 群 room 的内存一份排队回存边缘 (只在接过边缘之后, 免得半份盖掉整份); 排着的合成一次
   private save(room: string): void {
-    const edge = this.edge;
-    const eq = this.eq;
+    const { edge, eq } = this;
     if (!edge || !eq || !this.tried.has(room) || this.stale.has(room) || this.saving.has(room)) return;
     this.saving.add(room);
     const epoch = eq.epoch;
@@ -171,8 +171,7 @@ export class TopicStore {
   private db(): SqlStorage {
     if (this.ready) return this.sql;
     topicSchema(this.sql);
-    this.legacy = hasTable(this.sql, "topic_edit");
-    this.parts = hasTable(this.sql, "topic_log");
+    [this.legacy, this.parts] = [hasTable(this.sql, "topic_edit"), hasTable(this.sql, "topic_log")];
     this.ready = true;
     return this.sql;
   }
@@ -180,9 +179,7 @@ export class TopicStore {
   // 汇总表由 topicSchema 在 init 里建好并回填 (#1751); 这里兜底, 建过的经 SchemaVer 判表 0 读
   private stat(): SqlStorage {
     const db = this.db();
-    if (this.statReady) return db;
-    ensureSum(db);
-    this.statReady = true;
+    if (!this.statReady) (ensureSum(db), (this.statReady = true));
     return db;
   }
 
@@ -367,6 +364,9 @@ export class TopicStore {
     // 给拷贝, 调用方改不到缓存
     return got.map((t) => structuredClone(t));
   }
+
+  /** 全部群里关卡待主人评审且还开着的议题 ("需要我" 的关卡类); 走部分索引 topic_gate_pending, 只读这几行。 */
+  gatesPending = (): Topic[] => this.db().exec<TopicRow>(`SELECT body FROM topic WHERE ${GATE_PENDING} AND status = 'open'`).toArray().map((r) => JSON.parse(r.body) as Topic);
 
   /** 本群不在 statuses 里的议题有几个 (列表底部 "已结 N 个")。 */
   countOther(room: string, statuses: readonly TopicStatus[]): number {

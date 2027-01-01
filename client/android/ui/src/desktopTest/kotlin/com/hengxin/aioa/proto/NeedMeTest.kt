@@ -39,4 +39,24 @@ class NeedMeTest {
         assertFalse(t.containsKey("e:0"))
         assertTrue(t.containsKey("e:309"))
     }
+
+    @Test
+    fun 关卡与提问的画法同Web() {
+        val src = protocol()
+        assertTrue(src.contains("gate: \"g:\"") && src.contains("\"$NEED_ME_KIND_GATE\"") && src.contains("\"$NEED_ME_KIND_ASK\""))
+        val gate = NeedMeView.remote(NeedMeItem("g:42", NEED_ME_KIND_GATE, "发布 v2", 1L, "g1", 42))
+        assertEquals(NeedMeRemoteView("待评审: 发布 v2", NeedMeView.LOOK_TOPIC, 42L, false), gate)
+        val ask = NeedMeView.remote(NeedMeItem("a:l:k1", NEED_ME_KIND_ASK, "反重力 要人: 删表", 1L, "g2"))
+        assertEquals(NeedMeRemoteView("反重力 要人: 删表", NeedMeView.LOOK_CHAT, null, false), ask)
+        assertEquals(null, NeedMeView.remote(NeedMeItem("a:l:k2", NEED_ME_KIND_ASK, "x", 1L)).look)
+        assertTrue(NeedMeView.remote(NeedMeItem("e:e1", NEED_ME_KIND_EVENT, "x", 1L, "g3")).ignore)
+    }
+
+    @Test
+    fun 回合blocked的Agent并进签名() {
+        fun e(id: String, turn: String?) = PresenceEntry(id, id, 0L, turn?.let { CtxWork("working", turn = it) })
+        val keys = NeedMeView.blocked(mapOf("g1" to listOf(e("ctx:k1", "blocked"), e("ctx:k2", "working"), e("user:u", null)), "g2" to listOf(e("ctx:k1", "blocked"))))
+        assertEquals(listOf("g1:ctx:k1", "g2:ctx:k1"), keys)
+        assertTrue(File(root(), "client/web/src/core/need-me-model.ts").readText().contains("e.work?.turn === \"blocked\""))
+    }
 }

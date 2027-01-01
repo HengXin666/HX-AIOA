@@ -8,6 +8,11 @@ const val NEED_ME_TRIAGE_MAX = 300
 const val NEED_ME_EVENT_PREFIX = "e:"
 const val NEED_ME_KIND_TASK = "task"
 const val NEED_ME_KIND_EVENT = "event"
+const val NEED_ME_KIND_GATE = "gate"
+const val NEED_ME_KIND_ASK = "ask"
+// 在线状态里回合落在 blocked 的 Agent (本地 Agent ctx status --blocked 上报后服务端在它带的群推的那一帧)
+private const val TURN_BLOCKED = "blocked"
+private const val GATE_TITLE = "待评审: "
 private const val ACT_DONE = "done"
 private const val ACT_LATER = "later"
 
@@ -61,4 +66,27 @@ object NeedMeList {
             NeedMeItem(id, kind, o.optString("title"), o.optLong("at"), o.optString("channel").ifEmpty { null }, if (o.has("topic")) o.optInt("topic") else null)
         }
     }
+}
+
+/** 服务端列了, 本机没快照的一件怎么画 (同 Web need-me-model remoteRow): look 是按钮字 (没地方可去为 null), topic 给了点开进议题, ignore 只给事件。 */
+data class NeedMeRemoteView(val title: String, val look: String?, val topic: Long?, val ignore: Boolean)
+
+object NeedMeView {
+    const val LOOK_CHAT = "看会话"
+    const val LOOK_TOPIC = "看议题"
+
+    /** 关卡 (needMeOfGate) 标题前加 "待评审: ", 点开进议题, 不能忽略 (要主人拍板); 提问与事件点开去群; 任务与提问没群时无处可去。 */
+    fun remote(it: NeedMeItem): NeedMeRemoteView {
+        val topic = it.topic?.takeIf { _ -> it.kind == NEED_ME_KIND_GATE && it.channel != null }?.toLong()
+        val look = when {
+            topic != null -> LOOK_TOPIC
+            it.channel != null -> LOOK_CHAT
+            else -> null
+        }
+        return NeedMeRemoteView(if (topic != null) GATE_TITLE + it.title else it.title, look, topic, it.kind == NEED_ME_KIND_EVENT)
+    }
+
+    /** 在线状态里回合 blocked 的 Agent, 键 群:id (同 Web need-me-model blockedKeys); 并进需要我签名, 本地 Agent 要人时立即重拉。 */
+    fun blocked(typing: Map<String, List<PresenceEntry>>): List<String> =
+        typing.flatMap { (ch, list) -> list.filter { it.work?.turn == TURN_BLOCKED }.map { "$ch:${it.id}" } }
 }

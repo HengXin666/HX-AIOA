@@ -16,6 +16,7 @@ import com.hengxin.aioa.proto.NEED_ME_KIND_EVENT
 import com.hengxin.aioa.proto.NEED_ME_KIND_TASK
 import com.hengxin.aioa.proto.NeedMeItem
 import com.hengxin.aioa.proto.NeedMeList
+import com.hengxin.aioa.proto.NeedMeView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -76,11 +77,12 @@ sealed interface Need {
         override val channel: String get() = row.key
     }
 
-    /** 服务端列了, 本机快照还没到的一件: 只画标题, 点开去它的群。 */
+    /** 服务端列了, 本机快照还没到的一件 (含议题关卡, 本地 Agent 要人): 只画标题, 点开去它的群, 关卡进议题 (NeedMeView.remote)。 */
     data class Remote(val item: NeedMeItem) : Need {
+        val view get() = NeedMeView.remote(item)
         override val id get() = item.id
-        override val icon get() = if (item.kind == NEED_ME_KIND_TASK) "list-checks" else "bell"
-        override val title get() = item.title
+        override val icon get() = if (item.kind == NEED_ME_KIND_TASK || view.topic != null) "list-checks" else "bell"
+        override val title get() = view.title
         override val meta get() = ""
         override val channel: String? get() = item.channel
     }
@@ -132,7 +134,9 @@ fun rememberNeeds(chat: ChatModel): List<Need> {
     val mentions = g.rows().filter { it.atMe && it.alerts > 0 }.sortedByDescending { it.order }
         .map { Need.AtMe(it, g.directory.title(it.key)) }
     val context = LocalContext.current
-    val sig = (tasks.map { "${it.id}@${it.task.updated}" } + layer.map { "e${it.ev.id}@${it.ev.ts}" } + events.map { it.id }).sorted().joinToString("|")
+    // 本地 Agent 要人 (在线状态里回合 blocked) 也并进签名, 角标立即刷新 (同 Web needMeSig)
+    val blocked = chat.groups.presence.blocked().map { "b$it" }
+    val sig = (tasks.map { "${it.id}@${it.task.updated}" } + layer.map { "e${it.ev.id}@${it.ev.ts}" } + events.map { it.id } + blocked).sorted().joinToString("|")
     LaunchedEffect(sig) { NeedMeRemote.sync(context, sig) }
     val server = NeedMeRemote.items
     val all = if (server == null) tasks + events + mentions else {
@@ -163,7 +167,16 @@ fun openNeed(chat: ChatModel, need: Need): Boolean = when (need) {
     is Need.AtMe -> { chat.groups.openGroup(need.row.key); true }
     is Need.Remote -> {
         dismissNeed(chat, need)
-        need.channel?.let { chat.groups.openGroup(it); true } ?: false
+        val topic = need.view.topic
+        need.channel?.let { ch ->
+            // 关卡: 打开群再弹出那个议题 (同正文 议题#号 胶囊)
+            if (topic == null) chat.groups.openGroup(ch)
+            else {
+                chat.groups.openAt(ch, 0)
+                chat.groups.topics.show(ch, topic)
+            }
+            true
+        } ?: false
     }
     is Need.Task -> false
 }
