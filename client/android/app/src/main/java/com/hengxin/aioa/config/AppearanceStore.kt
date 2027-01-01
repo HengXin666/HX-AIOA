@@ -22,6 +22,8 @@ import java.io.File
 // 默认不铺壁纸: HX-UI-KT 实色皮 (#1107), 壁纸改为设置里的可选项
 const val WALL_DEFAULT = "none"
 const val WALL_DIM_DEFAULT = 35
+// 安卓没选过聊天样式时的默认: 静 v5 (#2574); 库 ChatLook.DEFAULT 与 Web 默认仍是 QQ (#803)
+val CHAT_LOOK_APP = ChatLook.Still
 // HX-UI-KT 之前的默认壁纸 (琉璃内置渐变)
 private const val LEGACY_WALL = "liuli"
 // #533 之前的默认圆角 (库 DEFAULT_RADIUS): 没有 KEY_RADIUS_V 标记的旧文件里存的 16 当作没改过, 换成现在的默认
@@ -40,7 +42,7 @@ data class AppearancePrefs(
     val wallpaper: String = WALL_DEFAULT,
     val wallDim: Int = WALL_DIM_DEFAULT,
     val wallBlur: Int = 0,
-    // 聊天消息行排法 (#797, 与 Web 外观的 chat 同名同值 qq / multica); null = 默认 (QQ, #803)
+    // 聊天消息行排法 (#797, 与 Web 外观的 chat 同名同值 qq / multica / still); null = 没选过, 按 App 默认 CHAT_LOOK_APP (静, #2574)
     val chat: String? = null,
     // 正文里 议题#号 的版式 (#1782, 与 Web 外观的 topicRef 同名同值 tag / dot / pill / compact / link); null = 默认 (#1838 起 分类 + 短标题)
     val topicRef: String? = null,
@@ -75,13 +77,17 @@ data class AppearancePrefs(
         accent = accent?.let { Color(it) },
         radius = radius.dp,
         compact = compact,
-        chat = ChatLook.of(chat),
+        chat = chatLook(),
         hxLook = HxLook.decode(hxLook),
     ).withTheme(themeInput(catalog))
 
+    /** 生效的聊天样式: 选过的照用, 没选过是 App 默认 (静), 不是库的 ChatLook.DEFAULT (QQ, 库与 Web 的默认)。 */
+    fun chatLook(): ChatLook = chat?.let { ChatLook.of(it) } ?: CHAT_LOOK_APP
+
+    // 选的等于 App 默认 (静) 不存, 以后默认变了跟着变; QQ / Multica 明确存下
     fun with(a: Appearance) = copy(
         accent = a.accent?.toArgb(), radius = a.radius.value.toInt(), compact = a.compact,
-        chat = a.chat.takeIf { it != ChatLook.DEFAULT }?.key,
+        chat = a.chat.takeIf { it != CHAT_LOOK_APP }?.key,
     )
 }
 
