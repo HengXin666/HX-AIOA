@@ -157,7 +157,7 @@ object TopicThreads {
  * 点一行从下升起弹层: 标题 "甲 → 乙", 副行 模式 · #议题 · 第 n 轮, 要做包裹块, 类型化对话; load 点开时才取时间线。
  */
 @Composable
-fun TopicThreadsView(list: TopicThreadList, topic: Long, now: Long, load: suspend (String) -> List<ThreadEntryRow>, escalate: (suspend (String) -> Unit)? = null, acceptance: List<TopicAccept> = emptyList()) = Point(TopicThreads.POINT) {
+fun TopicThreadsView(list: TopicThreadList, topic: Long, now: Long, load: suspend (String) -> List<ThreadEntryRow>, escalate: (suspend (String) -> Unit)? = null, acceptance: List<TopicAccept> = emptyList(), rounds: String? = null) = Point(TopicThreads.POINT) {
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     var pick by remember { mutableStateOf<ThreadRow?>(null) }
@@ -172,7 +172,7 @@ fun TopicThreadsView(list: TopicThreadList, topic: Long, now: Long, load: suspen
             pick = t; entries = null; open = true; fetch(t)
         })
     }
-    HxSection("协作", meta = TopicThreads.summary(list), last = true) {
+    HxSection("协作", meta = listOfNotNull(TopicThreads.summary(list), rounds).joinToString(" · "), last = true) {
         Column {
             if (rows.isNotEmpty()) HxResultList(rows, framed = false)
             list.escalations.forEachIndexed { i, e -> TopicEscRow(e, now, divider = i > 0 || rows.isNotEmpty()) }

@@ -63,7 +63,7 @@ data class AppearancePrefs(
     val extLinkTitle: Boolean = true,
     val extLinkCard: Boolean = true,
     val extLinkSite: Boolean = true,
-    // 群流排法 (#2340, 与 Web 外观的 chatFlow 同名同值 event / card): card 一件事一张卡 (默认, 主人定版), event 逐条; null = 默认一件事一张卡
+    // 群流排法 (#2340, 与 Web 外观的 chatFlow 同名同值 event / card): 选过的都存; null = 没选过, 按聊天样式给默认 (OneCards.flowOf)
     val chatFlow: String? = null,
     // 主题 (方案 v5 A1, 与 Web 外观的 theme / tweak 同名同形): 深浅各选的主题运行时 id (<插件 id>--<主题 id>, 来自 /plugin-contrib/themes), null = core: 默认主题;
     // tweak = 基于当前主题的用户层 (三色, 对比度, 材质, 字号), 切点 ui.theme.resolve 的 tweak 入参, 主题升级不丢
@@ -149,7 +149,7 @@ object AppearanceStore {
             extLinkTitle = o.optBoolean(KEY_EXT_LINK_TITLE, true),
             extLinkCard = o.optBoolean(KEY_EXT_LINK_CARD, true),
             extLinkSite = o.optBoolean(KEY_EXT_LINK_SITE, true),
-            chatFlow = o.optString(KEY_CHAT_FLOW).takeIf { it in com.hengxin.aioa.ui.chat.OneCards.FLOWS && it != com.hengxin.aioa.ui.chat.OneCards.FLOW_DEFAULT },
+            chatFlow = o.optString(KEY_CHAT_FLOW).takeIf { it in com.hengxin.aioa.ui.chat.OneCards.FLOWS },
             theme = ThemeModel.pick(o.optJSONObject(KEY_THEME)),
             tweak = ThemeModel.tweak(o.optJSONObject(KEY_TWEAK)).first.takeUnless { it.empty },
             hxLook = o.optString(KEY_HX_LOOK).ifEmpty { null },

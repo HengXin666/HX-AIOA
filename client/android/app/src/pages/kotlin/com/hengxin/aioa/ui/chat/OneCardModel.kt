@@ -6,6 +6,7 @@ import com.hengxin.aioa.proto.TurnState
 import com.hengxin.aioa.proto.MentionDelivery
 import com.hengxin.aioa.proto.MentionState
 import com.hengxin.aioa.proto.Mentions
+import com.hengxin.hxui.ChatLook
 import org.json.JSONObject
 
 // #2340 群流 "一件事一张卡" 的分组层 (纯函数, 照 Web client/web/src/ui/chat/onecard/model.ts 移植, 单测 OneCardModelTest 与 Web model.check.ts 读同一份样例 sample.json):
@@ -80,14 +81,13 @@ data class ProcEntry(val key: String, val at: Long?, val who: String, val kind: 
 data class CardView(val lines: List<CardLine>, val conversation: List<ConvEntry>, val system: List<ProcEntry>, val wait: CardWait?, val error: CardErr?, val refs: String)
 
 object OneCards {
-    /** 外观里的值 (与 Web 外观 chatFlow 同名同值): card 一件事一张卡 (默认, #2340 主人定版) / event 逐条。 */
+    /** 外观里的值 (与 Web 外观 chatFlow 同名同值): card 一件事一张卡 / event 逐条。 */
     const val FLOW_EVENT = "event"
     const val FLOW_CARD = "card"
     val FLOWS = listOf(FLOW_EVENT, FLOW_CARD)
-    const val FLOW_DEFAULT = FLOW_CARD
-    val FLOW_TEXT = mapOf(FLOW_EVENT to "逐条", FLOW_CARD to "一件事一张卡 (推荐)")
-    /** 外观里存的值 -> 生效值 (不认识的按默认)。 */
-    fun flowOf(v: String?): String = v?.takeIf { it in FLOWS } ?: FLOW_DEFAULT
+    val FLOW_TEXT = mapOf(FLOW_EVENT to "逐条", FLOW_CARD to "一件事一张卡")
+    /** 外观里存的值 -> 生效值: 选过的照用; 没选过时 静 逐条 (一回合一行, 同 v5), QQ / Multica 一件事一张卡 (#2340)。 */
+    fun flowOf(v: String?, look: ChatLook): String = v?.takeIf { it in FLOWS } ?: if (look == ChatLook.Still) FLOW_EVENT else FLOW_CARD
     // 定版时登记的切点 (预览期不挂, 见文件头)
     const val POINT = "ui.chat.flow.card"
 
