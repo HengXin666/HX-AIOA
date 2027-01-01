@@ -145,6 +145,8 @@ interface ChatRoomHandler {
     fun after(msg: ChatMsg): (@Composable () -> Unit)? = null
     /** 某条上方的一行 (同一 Agent 更早回合收起的那一行, #827); null 不画。 */
     fun before(msg: ChatMsg): (@Composable () -> Unit)? = null
+    /** 系统提示行点了做什么 (#2595 议题线程折叠行); null 不可点。 */
+    fun onNotice(msg: ChatMsg): (() -> Unit)? = null
     /** 这条挂在桥接线程里 (#861, 切点 ui.chat.message.fold-into-card): 缩进并画从根引下来的竖线, 与群流分开。 */
     fun inThread(msg: ChatMsg): Boolean = false
     /** 同一个根下前面已有别的 Agent 的一串时, 这串第一条为真: 上方留空, 竖线断开 (#867 评审 r3)。 */
@@ -284,6 +286,7 @@ fun ChatRoom(
                     content = handler::content,
                     after = handler::after,
                     before = handler::before,
+                    onNotice = handler::onNotice,
                     inThread = handler::inThread,
                     threadGap = handler::threadGap,
                     turnLink = handler::turnLink,

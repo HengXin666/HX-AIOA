@@ -72,6 +72,8 @@ sealed interface ServerFrame {
         val srcType: String? = null,
         // 系统提示行 (#894): 群里居中小字一行, 不画头像与气泡
         val systemLine: Boolean = false,
+        // 属于哪条协作线程 (#2595, proto/ThreadFold): 议题流里收成一行 "t7 新回复 · 打开线程"
+        val thread: String? = null,
         // 知识库引用 (#953): data.kb 原文 (JSON 数组), 群聊气泡下一行按 proto/KbRefs.kt 画
         val kb: String? = null,
         // 表情反应 (#999): reactions 原文, 气泡下一行按 proto/Reactions.kt 画
