@@ -226,13 +226,14 @@ fun MarkdownText(text: String, colors: MdColors, modifier: Modifier = Modifier, 
     val self = LocalExtLinks.current?.self ?: emptyList()
     val hits = remember(text, prefs, self) { prefs?.let { extHits(text, it, self) } ?: emptyList() }
     val c = colors.copy(refs = refs.ifEmpty { colors.refs }, ext = prefs, self = self)
-    val style = TextStyle(fontSize = BODY_SP.sp, lineHeight = LINE_SP.sp)
+    val body = com.hengxin.aioa.kit.LocalMessageBody.current
+    val style = TextStyle(fontSize = body.sp.sp, lineHeight = body.line.sp)
     val inline = rememberTopicRefInline(refs, style, colors.text) + rememberExtLinkInline(hits, style, colors.text, mine = colors.link == colors.text)
     // 纯文本消息最常见, 直接一个 Text, 少一层布局
     val single = blocks.singleOrNull() as? MdBlock.Para
     if (single != null) {
         val s = remember(text, c) { inlineMarkdown(single.text, c) }
-        Text(s, modifier, color = colors.text, fontSize = BODY_SP.sp, lineHeight = LINE_SP.sp, inlineContent = inline)
+        Text(s, modifier, color = colors.text, fontSize = body.sp.sp, lineHeight = body.line.sp, inlineContent = inline)
         return
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -240,18 +241,17 @@ fun MarkdownText(text: String, colors: MdColors, modifier: Modifier = Modifier, 
     }
 }
 
-private const val BODY_SP = 15
-private const val LINE_SP = 21
 
 @Composable
 private fun Block(b: MdBlock, c: MdColors, inline: Map<String, InlineTextContent>) {
+    val body = com.hengxin.aioa.kit.LocalMessageBody.current
     when (b) {
-        is MdBlock.Para -> Text(inlineMarkdown(b.text, c), color = c.text, fontSize = BODY_SP.sp, lineHeight = LINE_SP.sp, inlineContent = inline)
+        is MdBlock.Para -> Text(inlineMarkdown(b.text, c), color = c.text, fontSize = body.sp.sp, lineHeight = body.line.sp, inlineContent = inline)
         is MdBlock.Heading -> Text(
             inlineMarkdown(b.text, c),
             color = c.text,
             fontWeight = FontWeight.SemiBold,
-            fontSize = (BODY_SP + (MAX_HEADING - b.level).coerceAtMost(4)).sp,
+            fontSize = (body.sp + (MAX_HEADING - b.level).coerceAtMost(4)).sp,
             inlineContent = inline,
         )
         is MdBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min)) {
@@ -263,8 +263,8 @@ private fun Block(b: MdBlock, c: MdColors, inline: Map<String, InlineTextContent
         is MdBlock.Bullets -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             b.items.forEach { (mark, t) ->
                 Row {
-                    Text(mark, Modifier.padding(end = 6.dp), color = c.muted, fontSize = BODY_SP.sp)
-                    Text(inlineMarkdown(t, c), color = c.text, fontSize = BODY_SP.sp, lineHeight = LINE_SP.sp, inlineContent = inline)
+                    Text(mark, Modifier.padding(end = 6.dp), color = c.muted, fontSize = body.sp.sp)
+                    Text(inlineMarkdown(t, c), color = c.text, fontSize = body.sp.sp, lineHeight = body.line.sp, inlineContent = inline)
                 }
             }
         }

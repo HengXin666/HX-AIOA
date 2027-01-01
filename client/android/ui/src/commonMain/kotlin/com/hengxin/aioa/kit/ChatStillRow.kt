@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +43,11 @@ const val POINT_MESSAGE_STILL = "ui.chat.message.still"
 
 /** 静排法开关: StillChat(room = true) 里为真, ChatMessage 改走 StillMessage; 议题页与弹层只换皮, 不碰消息行。 */
 val LocalStillRoom = staticCompositionLocalOf { false }
+
+/** 消息正文的字号与行高 (sp): StillMessage 按 v5 给 (回答 15.5 / 25.1, 气泡 15 / 22.5), App 的 MarkdownText 照它画; 默认 15 / 21。 */
+@Immutable
+data class MessageBody(val sp: Float, val line: Float)
+val LocalMessageBody = staticCompositionLocalOf { MessageBody(15f, 21f) }
 
 // 新稿 v5 的消息尺寸 (同 HX-UI-KT MessageMetrics): 回答 15.5 / 1.62 最宽 308, 气泡 15 / 1.5 圆角 18 最宽 282, 名字 12.5, 头像 32 与正文隔 10, 消息之间 22
 private const val ANSWER_SP = 15.5f
@@ -102,7 +108,7 @@ internal fun StillMessage(
     val press = Modifier.onGloballyPositioned(onPlaced).pointerInput(msg.id) { detectTapGestures(onLongPress = { onLongPress() }) }
     val size = if (agent) ANSWER_SP else BUBBLE_SP
     val lh = if (agent) ANSWER_LH else BUBBLE_LH
-    val body: @Composable () -> Unit = {
+    val body: @Composable () -> Unit = { CompositionLocalProvider(LocalMessageBody provides MessageBody(size, size * lh)) {
         when {
             content != null && msg.card -> CompositionLocalProvider(LocalChatQuote provides quote?.let { q -> @Composable { FlatQuote(q.copy(text = ""), onQuote, onLongPress) } }) { content(k.ink) }
             content != null -> content(k.ink)
@@ -111,7 +117,7 @@ internal fun StillMessage(
             msg.at.isNotEmpty() -> Point(POINT_MESSAGE_MENTION) { LiuliText(msg.text, stillStyle(k.ink, size, lh), k.ink, k.ink2, k.ink, me, WIDE_MAX, msg.at) }
             else -> LiuliText(msg.text, stillStyle(k.ink, size, lh), k.ink, k.ink2, k.ink, me, WIDE_MAX)
         }
-    }
+    } }
     val top = if (head) GAP else ROW_GAP
     if (mine) {
         Row(Modifier.fillMaxWidth().padding(top = top, start = SIDE, end = SIDE), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {

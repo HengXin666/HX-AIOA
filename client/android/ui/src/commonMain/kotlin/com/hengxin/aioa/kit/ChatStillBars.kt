@@ -115,8 +115,8 @@ internal fun StillHeader(title: String, sub: String, live: Boolean, onBack: () -
 }
 
 /**
- * 静排法的输入胶囊 (新稿 v5): 56 高玻璃胶囊 (库的 floatGlass), 左 + (展开时转 45 度) 与 @, 中间输入 (小灰占位字), 右发送键:
- * 有字时朱色实心圆 + 上箭头 (这一屏唯一的朱色), 空时灰箭头不可点; 有回复在跑且没字时是停止钮。芯片与说明在输入行上方, 胶囊随之长高。
+ * 静排法的输入胶囊 (新稿 v5): 56 高玻璃胶囊 (库的 floatGlass), 左 + (展开时转 45 度), 中间输入 (小灰占位字), 右发送键 (同 HxComposer):
+ * 有字时主字色实心圆 + 底色上箭头, 空时在 v5 话筒的位置画次字色箭头不可点 (App 没有语音输入); 有回复在跑且没字时是停止钮。@ 靠输入 @ 叫出; 芯片与说明在输入行上方, 胶囊随之长高。
  */
 @Composable
 internal fun StillComposerCard(
@@ -128,7 +128,6 @@ internal fun StillComposerCard(
     onStop: () -> Unit,
     plusOpen: Boolean,
     onPlus: () -> Unit,
-    onMention: (() -> Unit)?,
     chips: @Composable () -> Unit,
     marked: VisualTransformation,
 ) {
@@ -141,7 +140,6 @@ internal fun StillComposerCard(
             val turn by animateFloatAsState(if (plusOpen) PLUS_TURN else 0f, HxMotion.snappy(), label = "plus")
             Row(Modifier.padding(vertical = pad)) {
                 HeadKey("更多", onPlus) { MessageIcon(MessageGlyph.Plus, k.ink2, 22.dp, 1.7f, Modifier.graphicsLayer { rotationZ = turn }) }
-                onMention?.let { m -> HeadKey("提及", m) { Icon("at-sign", k.ink2, 20.dp) } }
             }
             Box(Modifier.weight(1f).padding(start = 4.dp, end = 4.dp, top = 17.dp, bottom = 17.dp)) {
                 val style = TextStyle(color = k.ink, fontSize = FIELD_SP.sp, lineHeight = (FIELD_SP * 1.45f).sp, fontFamily = font)
@@ -156,10 +154,10 @@ internal fun StillComposerCard(
                         s -> Box(Modifier.size(SEND).clip(CircleShape).background(k.fill).semantics { role = Role.Button; contentDescription = "停止"; onClick { onStop(); true } }.kitClickable(scale = HxMotion.ICON_SCALE, onClick = onStop), contentAlignment = Alignment.Center) {
                             Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(k.ink))
                         }
-                        r -> Box(Modifier.size(SEND).clip(CircleShape).background(Aioa.colors.accent).semantics { role = Role.Button; contentDescription = "发送"; onClick { onSend(); true } }.kitClickable(scale = HxMotion.ICON_SCALE, onClick = onSend), contentAlignment = Alignment.Center) {
-                            MessageIcon(MessageGlyph.ArrowUp, Aioa.colors.onAccent, 20.dp, 2f)
+                        r -> Box(Modifier.size(SEND).clip(CircleShape).background(k.ink).semantics { role = Role.Button; contentDescription = "发送"; onClick { onSend(); true } }.kitClickable(scale = HxMotion.ICON_SCALE, onClick = onSend), contentAlignment = Alignment.Center) {
+                            MessageIcon(MessageGlyph.ArrowUp, k.bg, 20.dp, 2f)
                         }
-                        else -> MessageIcon(MessageGlyph.ArrowUp, k.ink3, 20.dp, 1.8f)
+                        else -> MessageIcon(MessageGlyph.ArrowUp, k.ink2, 21.dp, 1.6f)
                     }
                 }
             }

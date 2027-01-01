@@ -4,6 +4,7 @@ import com.hengxin.aioa.proto.CtxWork
 import com.hengxin.aioa.proto.MentionDelivery
 import com.hengxin.aioa.proto.MentionState
 import com.hengxin.aioa.proto.TurnState
+import com.hengxin.hxui.ChatLook
 import org.json.JSONObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -215,11 +216,13 @@ class OneCardModelTest {
     }
 
     @Test
-    fun 外观默认一件事一张卡() {
-        assertEquals(OneCards.FLOW_CARD, OneCards.flowOf(null), "群流没选过是 一件事一张卡 (#2340 主人定版默认开, 同 Web)")
-        assertEquals(OneCards.FLOW_CARD, OneCards.flowOf("card"))
-        assertEquals(OneCards.FLOW_CARD, OneCards.flowOf("x"))
-        assertEquals(OneCards.FLOW_EVENT, OneCards.flowOf("event"))
+    fun 群流默认跟聊天样式() {
+        assertEquals(OneCards.FLOW_EVENT, OneCards.flowOf(null, ChatLook.Still), "静 没选过群流是逐条, 一回合一行 (同 v5)")
+        assertEquals(OneCards.FLOW_CARD, OneCards.flowOf(null, ChatLook.Qq), "QQ 没选过是 一件事一张卡 (#2340)")
+        assertEquals(OneCards.FLOW_CARD, OneCards.flowOf(null, ChatLook.Multica))
+        assertEquals(OneCards.FLOW_CARD, OneCards.flowOf("card", ChatLook.Still), "静下显式选过 一件事一张卡 的照旧")
+        assertEquals(OneCards.FLOW_EVENT, OneCards.flowOf("x", ChatLook.Still))
+        assertEquals(OneCards.FLOW_EVENT, OneCards.flowOf("event", ChatLook.Qq))
     }
 
     @Test

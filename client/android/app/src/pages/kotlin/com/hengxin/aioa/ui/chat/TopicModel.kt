@@ -195,6 +195,9 @@ object Topics {
 
     fun entryText(open: Int): String = if (open > 0) "议题 $open" else "议题"
 
+    /** 静 (新稿 v5) 议题里输入框的占位字。 */
+    fun sendHint(t: Topic): String = "发到 #${t.id}"
+
     fun roomSub(group: String, t: Topic): String = "$group › 议题 · ${t.status.text}"
 
     fun closeTitle(t: Topic): String = "结议题 \"${t.title}\"?"

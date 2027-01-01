@@ -9,7 +9,6 @@ import com.hengxin.aioa.proto.AgentFace
 import com.hengxin.aioa.proto.MentionDelivery
 import com.hengxin.aioa.proto.MentionState
 import com.hengxin.aioa.proto.PresenceEntry
-import com.hengxin.aioa.proto.ServerFrame
 import kotlinx.coroutines.launch
 
 // #2340 一件事一张卡 (外观 → 群流 选 card 时, 同 Web onecard/OneCard.tsx 的取数): 锚的投递状态 (rememberDeliveries, 与投递状态行同一份) + 本群 presence -> OneCards.view, 画法在 pages 的 OneCardView
@@ -40,25 +39,5 @@ internal fun OneCardBelow(channel: String, g: OneCardGroup, latest: Map<String, 
         onOpenConv = { l -> onOpenConv(deliveries.firstOrNull { it.id == l.id } ?: MentionDelivery(l.id, l.name, MentionState.REPLIED)) },
         msgOf = msgOf,
         onRelink = { d -> scope.launch { com.hengxin.aioa.ui.ctx.CtxApi(ctx).relink(d.id.removePrefix(com.hengxin.aioa.proto.MentionDeliveries.CTX_PREFIX), channel, g.anchor.seq) } },
-    )
-}
-
-/** 一件事一张卡要的那几项 (#2340): 来源类型照服务端 (人那条 srcType 不存, 按 user: 前缀认), 回合卡的状态, 来源与插过的补充。 */
-internal fun oneOf(m: ServerFrame.Msg, look: GroupLook): OneMsg {
-    val sid = m.sid ?: m.src
-    val card = cardOf(m)
-    return OneMsg(
-        seq = m.seq, ts = m.ts, srcId = sid,
-        srcName = look.owners[m.sid]?.name?.takeIf { com.hengxin.aioa.proto.Ctx.isCtxSource(m.sid) } ?: Names.of(m),
-        srcType = when {
-            com.hengxin.aioa.proto.Ctx.isCtxSource(m.sid) -> "ctx"
-            sid.startsWith(MentionOps.USER_PREFIX) -> "user"
-            else -> m.srcType
-        },
-        text = m.text.trim(), mentions = m.mentions, replySeq = m.reply?.seq,
-        cardState = card?.state?.ifEmpty { null }, cardSrc = card?.face?.src, cardIns = insOf(card),
-        topic = topicOf(m)?.first, topicEnd = m.topicEnd, inTopic = m.topic, deleted = m.deleted != null,
-        // 卡里对话气泡的整段正文 (#2340 二版, 同 OneCards.parse): 回合卡按 markdown 段, 否则正文去掉尾巴上的回执段
-        body = OneCards.bodyOf(card?.parts?.filterIsInstance<com.hengxin.aioa.proto.MsgCardPart.Md>()?.joinToString("\n\n") { it.text.trim() }?.ifEmpty { null } ?: m.text),
     )
 }

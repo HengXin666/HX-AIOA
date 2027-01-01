@@ -50,6 +50,8 @@ data class ChatMsg(
     val bare: Boolean = false,
     // 回合卡 (#687): 同 bare 不画气泡, 且自成一张 (前后都重新画头像与名字), 引用由卡画在卡顶 (LocalChatQuote)
     val card: Boolean = false,
+    // 静排法的一个回合 (新稿 v5): 照普通消息画正文与引用, 但自成一组, 前后都重新画头像与名字
+    val turn: Boolean = false,
     // 消息 mentions 对应的名字 (#661): 这些 "@名字" 整段高亮, 含带空格的名字; 空时按空白切
     val at: List<String> = emptyList(),
 )
