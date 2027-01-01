@@ -24,7 +24,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-// 图表调色板 (#142, 静 #2478): 对比度, 灰阶相邻按亮度可分, 正常不着色, 热力单调; 另录一张明暗图表总图看效果
+// 图表调色板 (#142, 静 #2478): 对比度, 灰阶任两档按亮度可分 (至少差 0.04), 正常不着色, 热力单调; 另录一张明暗图表总图看效果
+
+private const val LUMA_STEP = 0.04f
 
 @OptIn(ExperimentalTestApi::class, ExperimentalRoborazziApi::class)
 class ChartPaletteTest {
@@ -43,14 +45,15 @@ class ChartPaletteTest {
     }
 
     @Test
-    fun adjacentSeriesDifferInLightness() {
+    fun seriesDifferInLightness() {
         // 静 (#2478, HX-UI-KT 0.6.0 起): 系列色是灰阶, 相邻靠亮度拉开, 不靠色相; 数据面画在静皮上 (StillData), 按静皮核
         for (t in listOf(false, true).map { tokensOf(Appearance(dark = it), HxStillSkin) }) {
             val s = chartPaletteOf(t.colors, t.dark).series
-            (0 until s.lastIndex).forEach { i ->
+            // HX-UI-KT 0.7.1: 静深色 0.332/0.845/0.181/0.136, 浅色 0.150/0.009/0.107/0.231, 任两档至少差 0.04
+            for (i in s.indices) for (j in i + 1 until s.size) {
                 val a = s[i].luminance()
-                val b = s[i + 1].luminance()
-                assertTrue(abs(a - b) > 0.02f, "dark=${t.dark} series $i / ${i + 1} too close: ${s[i]} ${s[i + 1]} ($a / $b)")
+                val b = s[j].luminance()
+                assertTrue(abs(a - b) >= LUMA_STEP, "dark=${t.dark} series $i / $j too close: ${s[i]} ${s[j]} ($a / $b)")
             }
         }
     }

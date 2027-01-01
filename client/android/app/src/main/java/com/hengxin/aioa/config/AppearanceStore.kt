@@ -10,6 +10,7 @@ import com.hengxin.aioa.kit.TopicRefLook
 import com.hengxin.aioa.kit.TurnLayout
 import com.hengxin.hxui.ChatLook
 import com.hengxin.hxui.DEFAULT_RADIUS
+import com.hengxin.hxui.HxLook
 import com.hengxin.aioa.proto.ThemeDef
 import com.hengxin.aioa.proto.ThemeModel
 import com.hengxin.aioa.proto.ThemeTweak
@@ -56,6 +57,8 @@ data class AppearancePrefs(
     // tweak = 基于当前主题的用户层 (三色, 对比度, 材质, 字号), 切点 ui.theme.resolve 的 tweak 入参, 主题升级不丢
     val theme: Map<String, String>? = null,
     val tweak: ThemeTweak? = null,
+    // 数据图表外观 (#2478, HX-UI-KT HxLook): 字体, 线条风格, 线条颜色, 走势卡布局 A / B, 坐标轴; 存 HxLook.encode 的一行串, null = 库默认
+    val hxLook: String? = null,
 ) {
     /** 生效的外链版式与开关, App 根上给 LocalExtLinkPrefs。 */
     fun extLinkPrefs() = com.hengxin.aioa.kit.ExtLinkPrefs(com.hengxin.aioa.kit.ExtLinkLook.of(extLink), extLinkTitle, extLinkCard, extLinkSite)
@@ -70,6 +73,7 @@ data class AppearancePrefs(
         radius = radius.dp,
         compact = compact,
         chat = ChatLook.of(chat),
+        hxLook = HxLook.decode(hxLook),
     ).withTheme(themeInput(catalog))
 
     fun with(a: Appearance) = copy(
@@ -98,6 +102,7 @@ object AppearanceStore {
     private const val KEY_CHAT_FLOW = "chatFlow"
     private const val KEY_THEME = "theme"
     private const val KEY_TWEAK = "tweak"
+    private const val KEY_HX_LOOK = "hxLook"
     // HX-UI-KT 迁移标记 (#1107): 没有它的旧文件里那张默认琉璃壁纸换成不铺, 自己选过的壁纸保留
     private const val KEY_HXKT = "hxkt"
 
@@ -123,6 +128,7 @@ object AppearanceStore {
             chatFlow = o.optString(KEY_CHAT_FLOW).takeIf { it in com.hengxin.aioa.ui.chat.OneCards.FLOWS && it != com.hengxin.aioa.ui.chat.OneCards.FLOW_DEFAULT },
             theme = ThemeModel.pick(o.optJSONObject(KEY_THEME)),
             tweak = ThemeModel.tweak(o.optJSONObject(KEY_TWEAK)).first.takeUnless { it.empty },
+            hxLook = o.optString(KEY_HX_LOOK).ifEmpty { null },
         )
     }
 
@@ -141,6 +147,7 @@ object AppearanceStore {
         p.chatFlow?.let { o.put(KEY_CHAT_FLOW, it) }
         p.theme?.let { o.put(KEY_THEME, ThemeModel.pickJson(it)) }
         p.tweak?.let { o.put(KEY_TWEAK, ThemeModel.tweakJson(it)) }
+        p.hxLook?.let { o.put(KEY_HX_LOOK, it) }
         JsonFile.write(file(context), o)
     }
 

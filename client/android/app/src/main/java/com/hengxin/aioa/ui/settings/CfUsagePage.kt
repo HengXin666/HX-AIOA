@@ -1,5 +1,8 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.hxui.stillToneOf
+import com.hengxin.hxui.stillInk
+import com.hengxin.aioa.kit.StillData
 import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.hxui.KitRow
 import com.hengxin.hxui.KitLoading
@@ -30,7 +33,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.DataCard
-import com.hengxin.hxui.dataToneOf
 import com.hengxin.hxui.RingMeter
 import com.hengxin.hxui.TickPart
 import androidx.compose.ui.text.font.FontWeight
@@ -45,8 +47,6 @@ import java.util.Locale
 
 private const val PATH = ApiPaths.PATH_CF_USAGE
 private const val WARN = 0.8f
-// 用到一半算留意, 到 WARN 算严重
-private const val CF_HALF = 0.5f
 private const val PCT = 100
 
 private class Usage(val label: String, val used: Long, val limit: Long, val unit: String, val by: List<Part> = emptyList()) {
@@ -96,13 +96,13 @@ fun CfUsageCard() {
     }
     val top = parse(b).maxByOrNull { it.ratio } ?: return
     val warn = top.ratio >= WARN
-    // 数据卡 (布局 v2): 今天用得最多的一项, 大数字是百分比, 右边分段环按 worker 分色
+    // 数据卡: 今天用得最多的一项, 大数字是百分比, 右边分段环按 worker 分灰阶; 过 80% / 90% 才着色 (静)
     val colorOf = workerColors(topWorkers(listOf(top.by to top.limit)))
     DataCard(
         "gauge", SettingsPage.CF_USAGE.title, "${(top.ratio * PCT).toInt()}", unit = "%", meta = "今天 · 最高一项",
         delta = if (warn) "接近额度" else null, deltaTone = c.danger,
-        caption = top.label + (top.by.firstOrNull()?.let { " · 主要来自 ${it.name}" } ?: ""), accent = if (warn) c.danger else c.warning, onClick = { open = true },
-        tone = dataToneOf(top.ratio, CF_HALF, WARN),
+        caption = top.label + (top.by.firstOrNull()?.let { " · 主要来自 ${it.name}" } ?: ""), accent = stillInk().level(top.ratio), onClick = { open = true },
+        tone = stillToneOf(top.ratio),
     ) { accent ->
         val total = top.limit.coerceAtLeast(1).toFloat()
         val parts = if (top.by.isEmpty()) listOf(TickPart(top.ratio.coerceIn(0f, 1f), accent)) else top.by.map { TickPart(it.used / total, colorOf(it.name)) }
@@ -117,6 +117,12 @@ fun CfUsagePage(onBack: (() -> Unit)?) {
     val data = rememberCached(CACHE_NAME, PATH, reload = reload)
     val body = data.body
     val error = if (body == null) data.error else ""
+    // 额度页是数据面: 静皮 (切点 ui.data.skin), 设置里打开和资源站点进来同一个样子
+    StillData(page = true) { CfUsageBody(body, error, onBack) { reload++ } }
+}
+
+@Composable
+private fun CfUsageBody(body: JSONObject?, error: String, onBack: (() -> Unit)?, onReload: () -> Unit) {
     val c = Aioa.colors
     SettingsPageFrame(SettingsPage.CF_USAGE.title, onBack) {
         val b = body
@@ -156,7 +162,7 @@ fun CfUsagePage(onBack: (() -> Unit)?) {
                 }
                 CfStorageSection()
                 CfZonesSection()
-                SettingsGroup { ActionRow(TEXT_REFRESH, ICON_REFRESH) { reload++ } }
+                SettingsGroup { ActionRow(TEXT_REFRESH, ICON_REFRESH, onClick = onReload) }
             }
         }
     }
@@ -171,7 +177,7 @@ private fun UsageRow(u: Usage, detail: String? = null, colorOf: ((String) -> Col
     // 有拆分时就地展开看各 worker (KitRow open + detail)
     KitRow(
         u.label, detail ?: "${num(u.used)} / ${num(u.limit)} ${u.unit}",
-        value = "${(u.ratio * PCT).toInt()}%", valueColor = if (u.ratio >= WARN) c.danger else null,
+        value = "${(u.ratio * PCT).toInt()}%", valueColor = if (u.ratio >= WARN) stillInk().level(u.ratio) else null,
         open = if (split) open else null, onClick = if (split) ({ open = !open }) else null,
         below = { if (split) SegBar(u.by, u.limit, colorOf!!) else UseMeter(u.ratio, u.ratio >= WARN) },
         detail = { if (split) PartList(u.by, colorOf!!) { "${num(it)} ${u.unit}" } },

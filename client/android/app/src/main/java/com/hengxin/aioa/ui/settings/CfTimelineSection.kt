@@ -1,5 +1,8 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.hxui.stillToneOf
+import com.hengxin.hxui.DataTone
+import com.hengxin.hxui.StatTrendCard
 import com.hengxin.aioa.proto.ApiPaths
 import com.hengxin.aioa.proto.Quant
 import com.hengxin.aioa.proto.QuantLine
@@ -19,14 +22,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.AdaptiveGrid
 import com.hengxin.hxui.Aioa
-import com.hengxin.hxui.ChartTick
 import com.hengxin.hxui.DataCard
 import com.hengxin.hxui.GlassGlyph
 import com.hengxin.hxui.KitRow
 import com.hengxin.hxui.KitSegment
-import com.hengxin.hxui.TrendChart
 import com.hengxin.hxui.Text
-import com.hengxin.hxui.chartPalette
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -149,34 +149,31 @@ private fun ProductGroup(label: String, list: List<CfTlSeries>, tl: CfTimelineDa
 }
 
 /**
- * 一项 (数据卡, refs/grok-cards.png): 大数字是已用比例 (没有额度时是总量), 右边走势图:
- * 累计画到现在, 预计是强调色虚线, 额度是右端空心环; 存量类只画存量线。
+ * 一项 (库件走势卡, 同 v4 展板 CF 额度): 大数字是已用比例 (没有额度时是总量), 说明是满载推算, 走势铺满卡宽:
+ * 累计类画到现在的累计, 存量类画存量; 过 80% / 90% 或推算会超才着色 (静), 按住读那一格的时刻。
  */
 @Composable
 private fun SeriesCard(s: CfTlSeries, tl: CfTimelineData) {
     val c = Aioa.colors
-    val pal = chartPalette()
     val (_, danger) = seriesText(s)
     // 取不到的项 total 是默认 0, 大数字写 "-" 而不是假的 0.0 %
     val ratio = s.limit?.takeIf { it > 0 && s.unavailable == null }?.let { s.total / it }
     val value = if (s.unavailable != null) "-" else ratio?.let { String.format(Locale.US, "%.1f", it * PCT) } ?: amount(s.total, s.unit)
-    val accent = if (danger) c.danger else pal.teal
-    // 卡里的 caption 最多两行 (DataCard): 照旧只放满载推算; 可比的每句接在卡下一句一行, 换行显示全, 不截成 "…" (#1736)
+    val tone = when {
+        danger -> DataTone.Critical
+        ratio != null -> stillToneOf(ratio.toFloat())
+        else -> DataTone.Neutral
+    }
+    val cur = (s.points.size - 1).coerceAtLeast(0)
+    val values = if (s.level) s.points else s.cumulative.take(cur + 1)
+    // 卡里的说明只放满载推算; 可比的每句接在卡下一句一行, 换行显示全, 不截成 "…" (#1736)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        DataCard(
-            "gauge", s.label, value, unit = if (ratio != null) "%" else "", meta = if (s.level) "当前" else "今天",
-            delta = if (danger) "注意" else null, deltaTone = c.danger, caption = projectionText(s).first, accent = accent,
-        ) { tint ->
-            if (s.unavailable != null || s.points.isEmpty()) return@DataCard
-            val cur = (s.points.size - 1).coerceAtLeast(0)
-            val now = if (tl.count > 1) cur.toFloat() / (tl.count - 1) else 1f
-            val ticks = listOf(ChartTick(0f, hm(tl.start)), ChartTick(now, "现在", now = true), ChartTick(1f, hm(tl.resetAt)))
-            if (s.level) TrendChart(s.points, tint, lo = 0f, target = s.limit?.toFloat(), ticks = ticks, fmt = ::short)
-            else TrendChart(
-                s.cumulative.take(cur + 1), tint, now = now, plan = s.projected.drop(cur + 1).map { it ?: 0f }.takeIf { p -> p.isNotEmpty() && p.any { it > 0f } }.orEmpty(),
-                target = s.limit?.toFloat(), lo = 0f, ticks = ticks, fmt = ::short,
-            )
-        }
+        if (s.unavailable != null || values.size < 2) DataCard("gauge", s.label, value, unit = if (ratio != null) "%" else "", meta = if (s.level) "当前" else "今天", caption = projectionText(s).first)
+        else StatTrendCard(
+            values, value, label = s.label, unit = if (ratio != null) "%" else "", caption = projectionText(s).first,
+            axis = listOf(hm(tl.start), "现在", hm(tl.resetAt)), range = if (s.level) "当前" else "今天", fmt = ::short,
+            at = { i -> hm(tl.start + i * tl.bucketMs) }, tone = tone,
+        )
         s.quant.forEach { Text(it.text, if (it.verdict == Quant.BAD) c.danger else c.textSecondary, 12, Modifier.padding(horizontal = 18.dp)) }
     }
 }

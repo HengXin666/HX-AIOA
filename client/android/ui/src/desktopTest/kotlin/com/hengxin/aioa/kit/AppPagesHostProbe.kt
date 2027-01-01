@@ -29,6 +29,7 @@ import com.hengxin.aioa.ui.res.HostStatusBar
 import com.hengxin.aioa.ui.res.HostTileData
 import com.hengxin.aioa.ui.res.HostTileGrid
 import com.hengxin.aioa.ui.res.HostTop
+import com.hengxin.aioa.ui.res.HostCpuStat
 import com.hengxin.aioa.ui.res.HostTrendBlock
 import com.hengxin.aioa.ui.res.HostUpgradeBar
 import com.hengxin.aioa.ui.res.HostWallTop
@@ -104,7 +105,7 @@ fun HostWallShot(start: WallQuery = WallQuery(), cardsOnly: Boolean = false) {
     var q by remember { mutableStateOf(start) }
     val rows = PROBE_HOSTS.map { WallRow(it.brief, it.online, it.vals) }
     val shown = wallView(rows, q)
-    PageFrame("资源", {}) {
+    StillData(page = true) { PageFrame("资源", {}) {
         SectionTitle("主机 · ${rows.size} 台", action = "添加", top = SECTION_FIRST)
         fun top(f: (HostVals) -> Double?) = rows.filter { it.online }.mapNotNull { r -> f(r.vals)?.let { HostTop(r.brief.subject, it) } }.maxByOrNull { it.kbps }
         if (!cardsOnly) HostWallTop(hostSummary(rows), q, shown.size, { q = it }, topRx = top { it.rx }, topTx = top { it.tx })
@@ -115,18 +116,18 @@ fun HostWallShot(start: WallQuery = WallQuery(), cardsOnly: Boolean = false) {
             },
             NOW, { emptyList() }, { _, _ -> },
         )
-    }
+    } }
 }
 
-/** 同 App ResHostPage 的活动卡 (状态在 app/src/main, 这里按它的排法复刻): CPU 大数字 + 刻度条, 内存 / 磁盘两列, 读数行, 按钮。 */
+/** 同 App ResHostPage 的活动卡 (状态在 app/src/main, 这里按它的排法复刻): CPU 走势卡 (pages 的 HostCpuStat), 内存 / 磁盘两列, 读数行, 按钮。 */
 @Composable
 private fun ActivityReplica(h: ProbeFixture) {
     val v = h.vals
     fun tone(p: Double?) = p?.let { dataToneOf(it.toFloat(), 80f, 90f) } ?: DataTone.Neutral
+    val note = listOfNotNull(if ((v.cpu ?: 0.0) >= 90) "高负载" else "空闲", h.cores?.let { "$it 核" }, v.load?.let { "负载 %.1f".format(it) }).joinToString(" · ")
+    HostCpuStat(probeBuffer(h.brief.subject), v.cpu, note, tone(v.cpu))
     Card {
-        BigReadout("CPU", "%.1f".format(v.cpu ?: 0.0), unit = "%", note = listOfNotNull(if ((v.cpu ?: 0.0) >= 90) "高负载" else "空闲", h.cores?.let { "$it 核" }, v.load?.let { "负载 %.1f".format(it) }).joinToString(" · "), sizeSp = DATA_VALUE_SP, tone = tone(v.cpu))
-        TickMeter(listOf(TickPart(((v.cpu ?: 0.0) / 100).toFloat(), tone(v.cpu).color())), height = STATUS_H)
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             listOf(Triple("内存", v.mem, h.memTotal), Triple("磁盘", v.disk, h.diskTotal)).forEach { (label, pct, total) ->
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val g = (total ?: 0.0) / GIB
@@ -158,7 +159,7 @@ fun HostDetailShot(subject: String, trendsFirst: Boolean = false, focus: AlertFi
     var range by remember { mutableStateOf(start) }
     val face = hostFace(h.brief, h.online, h.vals)
     val trends: @Composable () -> Unit = { HostTrendBlock(probeBuffer(subject), h.cores, h.online, h.vals.temp, range, { range = it }, focus = focus) }
-    PageFrame(h.brief.hostname ?: subject, {}, sub = sub(h), action = if (h.online) PageAction("钉住终端", "pin") {} else null) {
+    StillData(page = true) { PageFrame(h.brief.hostname ?: subject, {}, sub = sub(h), action = if (h.online) PageAction("钉住终端", "pin") {} else null) {
         Tabs(listOf(TabItem("ov", "概览"), TabItem("plug", "插件")), "ov", {}, Modifier.fillMaxWidth())
         if (trendsFirst) {
             trends()
@@ -169,7 +170,7 @@ fun HostDetailShot(subject: String, trendsFirst: Boolean = false, focus: AlertFi
         if (h.online) ActivityReplica(h)
         else HostOfflineCard(h.seen, NOW, h.vals, h.seen, beats(true), h.avail, onCopy = {}, onDelete = {})
         trends()
-    }
+    } }
 }
 
 internal val ALERT_QUERY = WallQuery(filter = HostFilter.ALERT)
