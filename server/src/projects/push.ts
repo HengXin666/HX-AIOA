@@ -1,11 +1,7 @@
-import { CTX_SOURCE_TYPE, DM_PROJECT_ID, NOTIFY_ALL_SETTING, SOURCE_TYPE_USER, domainTarget, notifyOf, pushNotifies, type Envelope, type NotifyMode } from "@hx-aioa/protocol";
+import { DM_PROJECT_ID, NOTIFY_ALL_SETTING, alertOf, domainTarget, type Envelope, type NotifyMode } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { ownerSeesRoom } from "../perm";
 import { groupOf } from "../store";
-import { AGENT_SOURCE_TYPE } from "../bots";
-
-// 人, Agent 与外接机器人在群里说的话按 notifyOf, 其余 (告警, 数据, 邮件) 按 pushNotifies
-const CHAT_SOURCES: ReadonlySet<string> = new Set([SOURCE_TYPE_USER, AGENT_SOURCE_TYPE, CTX_SOURCE_TYPE]);
 
 /** 群成员才收推送与能设提醒: 母号看得到全部群, 但群在项目里时要是项目成员。 */
 export function notifyMember(core: Core, grp: string, uid: string): boolean {
@@ -15,7 +11,7 @@ export function notifyMember(core: Core, grp: string, uid: string): boolean {
   return !project || project === DM_PROJECT_ID || !!core.projects.projectRole(project, uid);
 }
 
-/** 推送判定 (#259) 只在这里; all 为个人设置 "所有消息都提醒"。 */
+/** 推送判定 (#259): 成员与提醒设置在这里取, 判定调协议 alertOf; all 为个人设置 "所有消息都提醒"。 */
 export function notifies(core: Core, ev: Envelope, uid: string, all: boolean): boolean {
   const grp = groupOf(ev);
   if (!grp) return true;
@@ -26,14 +22,8 @@ export function notifies(core: Core, ev: Envelope, uid: string, all: boolean): b
     const mode = core.projects.notifyMode(uid, target);
     if (mode) modes[target] = mode;
   }
-  if (!CHAT_SOURCES.has(ev.source.type ?? "")) {
-    const remind = ev.kind === "event" && ev.data.remind !== undefined;
-    return pushNotifies({ channel: grp, priority: ev.priority, remind, ...(domain ? { domain } : {}) }, { all, modes });
-  }
-  // 只有母号能接入 Agent, 所以 Agent 的消息都算母号自己的
-  const agents = new Set(uid === core.users.ownerId() && ev.source.type === AGENT_SOURCE_TYPE ? [ev.source.id] : []);
-  const msg = { channel: grp, src: ev.source.id, ...(domain ? { domain } : {}), ...(ev.by ? { by: ev.by } : {}), ...(ev.mentions ? { mentions: ev.mentions } : {}) };
-  return notifyOf(msg, { uid, agents }, { all, modes });
+  // 判定只在协议 alertOf (#526), 与 Web 同一份
+  return alertOf(ev, { channel: grp, uid, owner: uid === core.users.ownerId(), prefs: { all, modes }, ...(domain ? { domain } : {}) });
 }
 
 /** 兜底推送只到母号的设备: 按母号的提醒设置判定。 */

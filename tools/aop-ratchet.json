@@ -27,8 +27,7 @@
       "server/src/ctx/grants-api.ts": 1
     },
     "notifyOf": {
-      "client/web/src/core/notify-model.ts": 1,
-      "server/src/projects/push.ts": 1
+      "protocol/src/v1/chat-rules.ts": 1
     },
     "PUSH_BY_MODE": {
       "protocol/src/v1/projects.ts": 1
@@ -144,7 +143,7 @@
       "client/web/src/ui/cloudagent/Conversation.tsx": 1
     },
     "RECALL_WINDOW_MS": {
-      "server/src/recall.ts": 1
+      "protocol/src/v1/chat-rules.ts": 1
     },
     "mayRecall": {
       "server/src/recall.ts": 1
@@ -182,11 +181,13 @@
     },
     "unreadState": {
       "client/web/src/core/chats.ts": 1,
-      "client/web/src/ui/chat-view/useUnreadJump.ts": 1
+      "client/web/src/core/unread.ts": 1,
+      "client/web/src/ui/chat-view/useUnreadJump.ts": 1,
+      "protocol/src/v1/chat-rules.ts": 1
     },
     "isUnread": {
       "client/web/src/core/unread.ts": 1,
-      "client/web/src/ui/chat-view/unread.ts": 1
+      "protocol/src/v1/chat-rules.ts": 3
     },
     "attentionOf": {
       "client/web/src/app/hooks.ts": 1
@@ -341,6 +342,7 @@
     "server/src/avatar/store.ts": "avatar.set",
     "protocol/src/v1/turn-gate.ts": "agent.turn.gate",
     "protocol/src/v1/binding.ts": "写死: #2169 原话绑定的类型, 路径常量与纯函数 applyBindingEvent (集合只增, 阶段只前进); 是事后核对的事实记录, 给插件改写就失去对账意义",
+    "protocol/src/v1/chat-rules.ts": "写死: #526 群聊规则纯函数 (未读, 角标, 提醒判定, 撤回权限, @ 判法, 发送超时, 分组, 打开定位), 服务端与两端共用并用 protocol/test-vectors/chat 向量测; 提醒仍由 notifyOf 内层设置决定, 可改的在 push.decide 切点",
     "protocol/src/v1/codereview-diff.ts": "codereview.diff.render",
     "server/src/topic/binding-notify.ts": "notice.emit",
     "server/src/topic/binding-store.ts": "写死: #2169 原话绑定的建表与主键 upsert, 只在已有入口里记事实 (开议题收原话, 切点 workspace.dispatch 的 hxoa 层, 切点 workspace.card.update 之后状态离开排队, 切点 vcs.pr.event 之后); 读经议题接口 GET .../topics/{id}/bindings; 记录本身不该给插件改写或短路",
@@ -1217,6 +1219,34 @@
       "server/src/ctx/handoff-quant.ts": {
         "to": 1,
         "理由": "交接观测 (#2420) 只读不拦: 断链行按 core:firesCore 同一条深度线标 cut, 好让 14 天报告复核 CTX_HOP_MAX; 不改触发判定, 触发仍只经切点 agent.trigger.fire"
+      }
+    },
+    "notifyOf": {
+      "protocol/src/v1/chat-rules.ts": {
+        "to": 1,
+        "理由": "#526 服务端 projects/push.ts 与 Web notify-model.ts 原各直调一次, 合成协议 alertOf 一处 (两端与服务端同一份判定), 总数 2→1; 服务端仍只在 notifies 调用, 判定行为不变"
+      }
+    },
+    "RECALL_WINDOW_MS": {
+      "protocol/src/v1/chat-rules.ts": {
+        "to": 1,
+        "理由": "#526 定义从 server/src/recall.ts 上移协议 chat-rules.ts (check-aop 定义文件随之改), 这里是同一份规则内部复用 (withinRecall 判 2 分钟, 服务端 recall.ts 与 Web msgPerms 都经它), 不是新的直调"
+      }
+    },
+    "isUnread": {
+      "protocol/src/v1/chat-rules.ts": {
+        "to": 3,
+        "理由": "#526 定义从 client/web/src/core/unread.ts 上移协议 chat-rules.ts (check-aop 定义文件随之改), 这里是同一份规则内部复用 (unreadState / newSince / badgeOf 数未读同一个口径; 原定义文件里 unreadState 也用它 1 次), 不是新的直调"
+      }
+    },
+    "unreadState": {
+      "protocol/src/v1/chat-rules.ts": {
+        "to": 1,
+        "理由": "#526 定义从 client/web/src/core/unread.ts 上移协议 chat-rules.ts (check-aop 定义文件随之改), 这里是同一份规则内部复用 (badgeOf 角标条数与会话内浮条同一份), 不是新的直调"
+      },
+      "client/web/src/core/unread.ts": {
+        "to": 1,
+        "理由": "#526 定义上移协议后 Web core/unread.ts 只转出 (会话列表与会话内原有调用方不改 import), 不是新的调用点; #527 Web 接入时可改为直接从协议引"
       }
     }
   }
