@@ -137,7 +137,7 @@ private fun Usage(r: WeekReport, state: UsageState, modifier: Modifier) {
         }
         DayBars(perDay, perDay.map { if (it >= 60) "${it / 60}h${it % 60}" else "${it}m" }, emptyList(), DAYS.map { "周$it" }, pal.chart2, pal.chart5, Modifier.fillMaxWidth().height(170.dp))
         Text("一天里什么时候在用 (本周合计分钟)", c.textSecondary, 12)
-        com.hengxin.hxui.AreaChart(byHour.map { it.toFloat() }, pal.chart2, Modifier.fillMaxWidth().height(90.dp), delayMs = 300)
+        com.hengxin.hxui.AreaChart(byHour.map { it.toFloat() }, pal.chart2, Modifier.fillMaxWidth().height(90.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { listOf("0 点", "6 点", "12 点", "18 点", "23 点").forEach { Text(it, c.textSecondary, 11) } }
     }
 }
@@ -185,7 +185,7 @@ private fun Configs(counts: List<ConfigCount>, modifier: Modifier) {
                     // 一格一张 Kit 分组卡, 这一格的颜色只点在说明前的圆点上
                     ListGroup(Modifier.weight(1f)) {
                         Column(Modifier.padding(12.dp)) {
-                            if (item.value != null) CountUp(item.value, 24, c.text, delayMs = 60 * (row * 2 + k)) else Text("-", c.textSecondary, 24)
+                            if (item.value != null) CountUp(item.value, 24, c.text) else Text("-", c.textSecondary, 24)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Dot(tone)
                                 Text(item.label, c.text, 13)

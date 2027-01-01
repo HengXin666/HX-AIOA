@@ -127,7 +127,7 @@ internal fun HostUsage(label: String, pct: Double?, total: Double?, unit: String
     val c = Aioa.colors
     if (total != null && total > 0 && pct != null) {
         val (div, u) = if (unit != null) 1.0 to unit else byteScale(total)
-        UsageBar(label, (total * pct / PCT / div).toFloat(), (total / div).toFloat(), u, color, segments = segments)
+        UsageBar(label, (total * pct / PCT / div).toFloat(), (total / div).toFloat(), u)
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -135,7 +135,7 @@ internal fun HostUsage(label: String, pct: Double?, total: Double?, unit: String
             Text(label, c.textSecondary, 12, Modifier.weight(1f))
             Text(pct?.let { "${one(it)}%" } ?: DASH, c.text, 13, weight = FontWeight.Medium)
         }
-        Meter(((pct ?: 0.0) / PCT).toFloat(), color, Modifier.fillMaxWidth().height(METER_H), segments)
+        Meter(((pct ?: 0.0) / PCT).toFloat(), Modifier.fillMaxWidth().height(METER_H), color = color)
     }
 }
 

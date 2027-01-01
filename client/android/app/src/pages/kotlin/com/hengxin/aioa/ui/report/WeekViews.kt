@@ -48,7 +48,7 @@ internal fun WeekHero(mins: Int, perDay: String, kpis: List<WeekKpi>, minutes: A
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             CountUp(mins / 60, 44, c.text)
             Text("小时", c.textSecondary, 15, Modifier.padding(bottom = 8.dp))
-            CountUp(mins % 60, 44, c.text, delayMs = 100)
+            CountUp(mins % 60, 44, c.text)
             Text("分", c.textSecondary, 15, Modifier.padding(bottom = 8.dp))
         }
         Text("前台时长", c.textSecondary, 13)
@@ -61,7 +61,7 @@ internal fun WeekHero(mins: Int, perDay: String, kpis: List<WeekKpi>, minutes: A
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             WeekClock(minutes, pal.chart2, pal.chart5, pal.chart4, Modifier.size(260.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CountUp(mins, 20, c.text, delayMs = 200)
+                    CountUp(mins, 20, c.text)
                     Text("分钟", c.textSecondary, 11)
                 }
             }

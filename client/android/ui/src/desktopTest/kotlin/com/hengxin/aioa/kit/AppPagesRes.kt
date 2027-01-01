@@ -27,7 +27,7 @@ fun DockerListShot() {
         val parts = listOf(TickPart(9 / 12f, c.success, "运行中"), TickPart(3 / 12f, c.textSecondary, "已停止"))
         Card {
             BigReadout("容器", "9", unit = "/ 12 运行中", note = "3 个停着")
-            TickMeter(parts, ticks = 48)
+            TickMeter(parts)
             TickLegend(parts)
             Readouts(listOf(Readout("Compose 项目", "3"), Readout("独立容器", "2"), Readout("对外端口", "7")), Modifier.padding(top = 8.dp))
         }
@@ -57,7 +57,7 @@ fun CfPageShot() {
                     Text("Workers 请求", c.text, 15, Modifier.weight(1f))
                     Text("38%", c.text, 15, weight = FontWeight.Medium)
                 }
-                TickMeter(listOf(TickPart(0.22f, c.accent), TickPart(0.12f, c.success), TickPart(0.04f, c.warning)), ticks = 40, height = 14.dp)
+                TickMeter(listOf(TickPart(0.22f, c.accent), TickPart(0.12f, c.success), TickPart(0.04f, c.warning)), height = 14.dp)
                 Text("38,120 / 100,000 次", c.textSecondary, 12)
             }
         }
@@ -70,14 +70,14 @@ fun CfPageShot() {
         }
         val st = listOf(TickPart(0.86f, c.success, "2xx"), TickPart(0.09f, c.accent, "3xx"), TickPart(0.04f, c.warning, "4xx"), TickPart(0.01f, c.danger, "5xx"))
         Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            TickMeter(st, ticks = 48, height = 12.dp)
+            TickMeter(st, height = 12.dp)
             TickLegend(st)
         }
         KitRowGroup {
             KitRow("aioa-files", "aioa-server · 1,284 个对象 · 近期 312 次操作", value = "2.4 GB", status = "R2", lead = { GlassGlyph("archive") })
             KitRow("hub", "aioa-server · 近期 9,812 次操作", value = "48.1 MB", status = "D1", lead = { GlassGlyph("hard-drive") })
             KitRow("api.hengxin.dev", "Worker aioa-server", value = "31.2k", lead = { GlassGlyph("server") },
-                end = { TickMeter(listOf(TickPart(0.8f, c.accent)), Modifier.width(44.dp), ticks = 8, height = 12.dp) })
+                end = { TickMeter(listOf(TickPart(0.8f, c.accent)), Modifier.width(44.dp), height = 12.dp) })
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { Text("服务端缓存 5 分钟", c.textSecondary, 12) }
     }
@@ -98,7 +98,7 @@ internal fun DeviceTileShot(name: String, temp: String, vals: List<Float>, modif
                 val tone = if (x >= 90f) c.danger else if (x >= 80f) c.warning else c.text
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(label, c.textSecondary, 11, Modifier.width(28.dp))
-                    TickMeter(listOf(TickPart(x / 100f, tone)), Modifier.weight(1f), ticks = 16, height = 10.dp)
+                    TickMeter(listOf(TickPart(x / 100f, tone)), Modifier.weight(1f), height = 10.dp)
                     Text("${x.toInt()}%", tone, 12, Modifier.width(34.dp))
                 }
             }
@@ -120,7 +120,7 @@ fun BoardDriveShot() {
         }
         KitRowGroup {
             KitRow("正在传输 2 项", "点开看详情", value = "3.2 MB/s", lead = { GlassGlyph("download") }, end = { MetaChevron() })
-            TickMeter(listOf(TickPart(0.42f, c.accent)), Modifier.padding(start = 68.dp, end = 16.dp, bottom = 8.dp), ticks = 40, height = 8.dp)
+            TickMeter(listOf(TickPart(0.42f, c.accent)), Modifier.padding(start = 68.dp, end = 16.dp, bottom = 8.dp), height = 8.dp)
         }
         KitRowGroup {
             KitRow("照片", "2026-12-01 21:04", lead = { GlassGlyph("folder", chartPalette().primary) }, end = { Icon("ellipsis", c.textSecondary, 18.dp) })

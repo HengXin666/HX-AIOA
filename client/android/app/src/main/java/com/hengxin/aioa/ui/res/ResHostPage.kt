@@ -163,7 +163,7 @@ private fun ActivityCard(chat: ChatModel, h: HostCard, act: ResActions) {
     ).joinToString(" · ")
     Card(Modifier.alpha(if (h.online) 1f else OFF_ALPHA)) {
         BigReadout("CPU", cpu?.let { one(it) } ?: DASH, unit = "%", note = note, sizeSp = DATA_VALUE_SP, tone = tone)
-        TickMeter(listOf(TickPart(((cpu ?: 0.0) / PCT).toFloat(), tone.color())), ticks = CPU_TICKS, height = STATUS_H, gap = STATUS_GAP)
+        TickMeter(listOf(TickPart(((cpu ?: 0.0) / PCT).toFloat(), tone.color())), height = STATUS_H)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
             Small("内存", v[FIELD_MEM], h.memTotal, Modifier.weight(1f))
             Small("磁盘", v[FIELD_DISK], h.diskTotal, Modifier.weight(1f))
@@ -196,6 +196,6 @@ private fun Small(label: String, pct: Double?, total: Double?, modifier: Modifie
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val tone = usageTone(pct)
         BigReadout(label, value, unit = unit, note = free, sizeSp = DATA_VALUE_SP, tone = tone)
-        TickMeter(listOf(TickPart(((pct ?: 0.0) / PCT).toFloat(), tone.color())), ticks = SMALL_TICKS, height = SMALL_H, gap = STATUS_GAP)
+        TickMeter(listOf(TickPart(((pct ?: 0.0) / PCT).toFloat(), tone.color())), height = SMALL_H)
     }
 }

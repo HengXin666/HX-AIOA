@@ -24,7 +24,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-// 图表调色板 (#142): 对比度, 相邻可分, 热力单调; 另录一张明暗图表总图看效果
+// 图表调色板 (#142, 静 #2478): 对比度, 灰阶相邻按亮度可分, 正常不着色, 热力单调; 另录一张明暗图表总图看效果
 
 @OptIn(ExperimentalTestApi::class, ExperimentalRoborazziApi::class)
 class ChartPaletteTest {
@@ -43,32 +43,34 @@ class ChartPaletteTest {
     }
 
     @Test
-    fun adjacentSeriesDiffer() {
-        for (t in both) {
+    fun adjacentSeriesDifferInLightness() {
+        // 静 (#2478, HX-UI-KT 0.6.0 起): 系列色是灰阶, 相邻靠亮度拉开, 不靠色相; 数据面画在静皮上 (StillData), 按静皮核
+        for (t in listOf(false, true).map { tokensOf(Appearance(dark = it), HxStillSkin) }) {
             val s = chartPaletteOf(t.colors, t.dark).series
-            s.indices.forEach { i ->
-                val a = s[i]
-                val b = s[(i + 1) % s.size]
-                val d = abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue)
-                assertTrue(d > 0.35f, "dark=${t.dark} series $i / ${i + 1} too close: $a $b")
+            (0 until s.lastIndex).forEach { i ->
+                val a = s[i].luminance()
+                val b = s[i + 1].luminance()
+                assertTrue(abs(a - b) > 0.02f, "dark=${t.dark} series $i / ${i + 1} too close: ${s[i]} ${s[i + 1]} ($a / $b)")
             }
         }
     }
 
     @Test
-    fun primaryIsNotInk() {
-        // ink 皮肤的强调色是纯黑 / 纯白, 不能拿来当系列主色
+    fun seriesAreNeutral() {
+        // 正常状态不着色: 系列与主色都是灰, 语义色只留警告 / 严重
         for (t in both) {
-            val p = chartPaletteOf(t.colors, t.dark).primary
-            assertTrue(maxOf(p.red, p.green, p.blue) - minOf(p.red, p.green, p.blue) > 0.2f, "primary $p is gray")
+            val p = chartPaletteOf(t.colors, t.dark)
+            (p.series + p.primary).forEach { c ->
+                assertTrue(maxOf(c.red, c.green, c.blue) - minOf(c.red, c.green, c.blue) < 0.08f, "dark=${t.dark} $c is colored")
+            }
         }
     }
 
     @Test
-    fun userAccentBecomesPrimary() {
+    fun userAccentDoesNotTintSeries() {
         val t = aioaTokensOf(Appearance(accent = ACCENT_CHOICES[2]))
         val p = chartPaletteOf(t.colors, t.dark).primary
-        assertTrue(contrastOf(p, ACCENT_CHOICES[2]!!) < 1.3f)
+        assertTrue(contrastOf(p, ACCENT_CHOICES[2]!!) >= 1.3f, "primary $p follows accent")
     }
 
     @Test
@@ -112,9 +114,9 @@ class ChartPaletteTest {
                                 }
                                 ComboChart(List(24) { "${it.toString().padStart(2, '0')}:00" }, listOf(done, me, ag), Modifier.padding(start = 12.dp, end = 16.dp, bottom = 12.dp), marker = 8, markerColor = p.warning, ticks = listOf(0, 6, 12, 18, 23))
                             }
-                            Heatmap(List(70) { (it * 7 % 5) }, 7, p.primary, Modifier.fillMaxWidth().height(90.dp), highlight = 69)
+                            Heatmap(List(70) { (it * 7 % 5) }, 7, Modifier.fillMaxWidth().height(90.dp), highlight = 69)
                             LineChart(List(20) { Point("$it", (it % 7).toFloat() * 3 + 10) }, "%", threshold = 28f, height = 120.dp)
-                            RadialBars(List(24) { ((it * 5) % 11).toFloat() }, hxPalette().chart1, hxPalette().chart2, Modifier.size(150.dp), highlight = 23)
+                            RadialBars(List(24) { ((it * 5) % 11).toFloat() }, Modifier.size(150.dp), highlight = 23)
                         }
                     }
                 }

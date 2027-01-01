@@ -58,14 +58,14 @@ fun Legend(workers: List<String>, colorOf: (String) -> Color) {
 @Composable
 fun SegBar(by: List<Part>, limit: Long, colorOf: (String) -> Color) {
     val total = limit.coerceAtLeast(1).toFloat()
-    TickMeter(by.map { TickPart(it.used / total, colorOf(it.name)) }, ticks = METER_TICKS, height = METER_H)
+    TickMeter(by.map { TickPart(it.used / total, colorOf(it.name)) }, height = METER_H)
 }
 
 /** 单色刻度条: 一项额度的已用比例, 到 80% 变警示色。 */
 @Composable
 fun UseMeter(ratio: Float, warn: Boolean) {
     val c = Aioa.colors
-    TickMeter(listOf(TickPart(ratio.coerceIn(0f, 1f), if (warn) c.danger else c.text)), ticks = METER_TICKS, height = METER_H)
+    TickMeter(listOf(TickPart(ratio.coerceIn(0f, 1f), if (warn) c.danger else c.text)), height = METER_H)
 }
 
 /** 点开一项后的各 worker 明细。 */

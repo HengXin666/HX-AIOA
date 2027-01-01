@@ -143,7 +143,7 @@ private fun Account(name: String, meta: String, left: String, tone: androidx.com
     val c = Aioa.colors
     Column(Modifier.fillMaxWidth()) {
         KitRow(name, meta, value = left, valueColor = tone, status = time, subColor = if (working) c.accent else c.textSecondary, lead = { PersonLead(name) }, tags = listOfNotNull(platform?.let { KitTag(it, KitTone.Muted) }))
-        TickMeter(listOf(TickPart(used, band)), Modifier.padding(start = ROW_INSET, end = 16.dp, bottom = 10.dp), ticks = 40, height = 6.dp)
+        TickMeter(listOf(TickPart(used, band)), Modifier.padding(start = ROW_INSET, end = 16.dp, bottom = 10.dp), height = 6.dp)
     }
 }
 
@@ -187,7 +187,7 @@ fun CloudQuotaShot() {
 private fun Quota(label: String, left: String, note: String, used: Float, tone: androidx.compose.ui.graphics.Color) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BigReadout(label, left, unit = "% 剩余", note = note, sizeSp = 28)
-        TickMeter(listOf(TickPart(used, tone)), ticks = 40, height = 14.dp)
+        TickMeter(listOf(TickPart(used, tone)), height = 14.dp)
     }
 }
 
