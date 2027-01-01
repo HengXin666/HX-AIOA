@@ -205,7 +205,7 @@ private fun StatusMeter(status: Map<String, Long>) {
     val parts = keys.mapNotNull { k -> status[k]?.takeIf { it > 0 }?.let { TickPart(it / all, statusColor(k), k) } }
     if (parts.isEmpty()) return
     Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        TickMeter(parts, ticks = STATUS_TICKS, height = 12.dp)
+        TickMeter(parts, height = 12.dp)
         TickLegend(parts)
     }
 }
@@ -217,7 +217,7 @@ private fun BarRow(label: String, ratio: Float, value: String, color: Color, sub
     KitRow(
         label, sub.orEmpty(), value = value, valueColor = subColor ?: c.text, subColor = subColor ?: c.textSecondary,
         lead = { GlassGlyph(icon, subColor ?: c.text) },
-        end = { TickMeter(listOf(TickPart(ratio.coerceIn(0.02f, 1f), color)), Modifier.width(BAR_W), ticks = BAR_TICKS, height = 12.dp) },
+        end = { TickMeter(listOf(TickPart(ratio.coerceIn(0.02f, 1f), color)), Modifier.width(BAR_W), height = 12.dp) },
     )
 }
 

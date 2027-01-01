@@ -111,7 +111,7 @@ fun ChatWorkRail(rail: ChatRail, onClick: () -> Unit, modifier: Modifier = Modif
             Text(t, if (rail.active != null) c.text else c.textSecondary, 13)
         }
         rail.progress?.let { p ->
-            Meter(p, c.text, Modifier.width(44.dp).height(8.dp), segments = RAIL_SEGMENTS)
+            Meter(p, Modifier.width(44.dp).height(8.dp), color = c.text)
             Text("${(p.coerceIn(0f, 1f) * PERCENT).toInt()}%", c.textSecondary, 12, Modifier.padding(start = 6.dp))
         }
         Box(Modifier.padding(start = 6.dp).size(6.dp).clip(CircleShape).background(if (rail.active != null) c.success else c.border))

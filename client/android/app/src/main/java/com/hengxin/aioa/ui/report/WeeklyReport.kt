@@ -185,7 +185,7 @@ private fun Configs(counts: List<ConfigCount>, modifier: Modifier) {
                     // 一格一张 Kit 分组卡, 这一格的颜色只点在说明前的圆点上
                     ListGroup(Modifier.weight(1f)) {
                         Column(Modifier.padding(12.dp)) {
-                            if (item.value != null) CountUp(item.value, 24, c.text, delayMs = 60 * (row * 2 + k)) else Text("-", c.textSecondary, 24)
+                            if (item.value != null) CountUp(item.value, 24, c.text) else Text("-", c.textSecondary, 24)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Dot(tone)
                                 Text(item.label, c.text, 13)

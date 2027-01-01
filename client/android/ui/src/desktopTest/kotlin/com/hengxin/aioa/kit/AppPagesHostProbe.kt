@@ -125,14 +125,14 @@ private fun ActivityReplica(h: ProbeFixture) {
     fun tone(p: Double?) = p?.let { dataToneOf(it.toFloat(), 80f, 90f) } ?: DataTone.Neutral
     Card {
         BigReadout("CPU", "%.1f".format(v.cpu ?: 0.0), unit = "%", note = listOfNotNull(if ((v.cpu ?: 0.0) >= 90) "高负载" else "空闲", h.cores?.let { "$it 核" }, v.load?.let { "负载 %.1f".format(it) }).joinToString(" · "), sizeSp = DATA_VALUE_SP, tone = tone(v.cpu))
-        TickMeter(listOf(TickPart(((v.cpu ?: 0.0) / 100).toFloat(), tone(v.cpu).color())), ticks = 60, height = STATUS_H, gap = STATUS_GAP)
+        TickMeter(listOf(TickPart(((v.cpu ?: 0.0) / 100).toFloat(), tone(v.cpu).color())), height = STATUS_H)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             listOf(Triple("内存", v.mem, h.memTotal), Triple("磁盘", v.disk, h.diskTotal)).forEach { (label, pct, total) ->
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val g = (total ?: 0.0) / GIB
                     val used = g * (pct ?: 0.0) / 100
                     BigReadout(label, if (g >= 1024) "%.1f".format(used / 1024) else "%.1f".format(used), unit = if (g >= 1024) "/ %.1f TB".format(g / 1024) else "/ %.1f GB".format(g), note = "", sizeSp = DATA_VALUE_SP, tone = tone(pct))
-                    TickMeter(listOf(TickPart(((pct ?: 0.0) / 100).toFloat(), tone(pct).color())), ticks = 30, height = 10.dp, gap = STATUS_GAP)
+                    TickMeter(listOf(TickPart(((pct ?: 0.0) / 100).toFloat(), tone(pct).color())), height = 10.dp)
                 }
             }
         }

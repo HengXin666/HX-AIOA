@@ -112,9 +112,9 @@ class ChartPaletteTest {
                                 }
                                 ComboChart(List(24) { "${it.toString().padStart(2, '0')}:00" }, listOf(done, me, ag), Modifier.padding(start = 12.dp, end = 16.dp, bottom = 12.dp), marker = 8, markerColor = p.warning, ticks = listOf(0, 6, 12, 18, 23))
                             }
-                            Heatmap(List(70) { (it * 7 % 5) }, 7, p.primary, Modifier.fillMaxWidth().height(90.dp), highlight = 69)
+                            Heatmap(List(70) { (it * 7 % 5) }, 7, Modifier.fillMaxWidth().height(90.dp), highlight = 69)
                             LineChart(List(20) { Point("$it", (it % 7).toFloat() * 3 + 10) }, "%", threshold = 28f, height = 120.dp)
-                            RadialBars(List(24) { ((it * 5) % 11).toFloat() }, hxPalette().chart1, hxPalette().chart2, Modifier.size(150.dp), highlight = 23)
+                            RadialBars(List(24) { ((it * 5) % 11).toFloat() }, Modifier.size(150.dp), highlight = 23)
                         }
                     }
                 }

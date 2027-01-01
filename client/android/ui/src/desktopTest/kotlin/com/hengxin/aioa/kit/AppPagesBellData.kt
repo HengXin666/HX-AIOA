@@ -104,10 +104,10 @@ internal fun BellDataLane(quiet: Boolean) {
                 SoftTag("连续 6 天", c.success)
             }
             Text("最高 11-18 · 31 次 · 近 140 天 亮了 87 天, 共 642 次", c.textSecondary, META_SP)
-            HeatCells(GH_HEAT, 7, p.green, Modifier.padding(top = 8.dp), highlight = 136)
+            HeatCells(GH_HEAT, 7, Modifier.padding(top = 8.dp), highlight = 136)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("历史提交已覆盖到 2021-03-02", c.textSecondary, 11, Modifier.weight(1f))
-                HeatScale(p.green)
+                HeatScale()
             }
         }
         Card(onClick = {}) {

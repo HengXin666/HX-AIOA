@@ -103,12 +103,12 @@ fun CfUsageShot() {
         KitRowGroup {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row { Text("Workers 请求", c.text, 15, Modifier.weight(1f)); Text("41%", c.text, 15, weight = FontWeight.Medium) }
-                TickMeter(parts, ticks = 40, height = 14.dp)
+                TickMeter(parts, height = 14.dp)
                 Text("41,022 / 100,000 次", c.textSecondary, 12)
             }
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row { Text("DO 存储 (整个账号)", c.text, 15, Modifier.weight(1f)); Text("86%", c.danger, 15, weight = FontWeight.Medium) }
-                TickMeter(listOf(TickPart(0.86f, c.danger)), ticks = 40, height = 14.dp)
+                TickMeter(listOf(TickPart(0.86f, c.danger)), height = 14.dp)
                 Text("4.3 GB / 5.0 GB", c.textSecondary, 12)
             }
         }
@@ -121,7 +121,7 @@ fun CfUsageShot() {
         KitRowGroup {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val st = listOf(TickPart(0.82f, c.success, "2xx"), TickPart(0.1f, c.accent, "3xx"), TickPart(0.06f, c.warning, "4xx"), TickPart(0.02f, c.danger, "5xx"))
-                TickMeter(st, ticks = 40, height = 14.dp)
+                TickMeter(st, height = 14.dp)
                 TickLegend(st)
                 RankBars(listOf(RankItem("api.example.com", "12.1k", 1f, "Worker hub"), RankItem("old.example.com", "980", 0.08f, "5xx 23%", c.danger)), p.teal, unit = "次")
             }

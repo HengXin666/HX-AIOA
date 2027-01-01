@@ -83,9 +83,9 @@ fun GraphiteDemo() {
             }
             Card(Modifier.weight(1f).fillMaxHeight()) {
                 CardHeader("cpu", "nas-01")
-                UsageBar("CPU", 1.5f, 4f, "核", pal.primary, segments = 16)
-                UsageBar("内存", 5.7f, 8f, "GB", pal.amber, segments = 16)
-                UsageBar("磁盘", 1.2f, 2f, "TB", pal.teal, segments = 16)
+                UsageBar("CPU", 1.5f, 4f, "核")
+                UsageBar("内存", 5.7f, 8f, "GB")
+                UsageBar("磁盘", 1.2f, 2f, "TB")
             }
         }
         StatCard("gauge", "请求 / 小时", 412f, "次", delta = "每回合 3.4 次 (412 / 121)", trend = REQS)

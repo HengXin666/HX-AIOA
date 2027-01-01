@@ -67,7 +67,7 @@ fun BranchBoard(b: GithubBranches, openRepo: (String) -> Unit) {
         if (b.total > 0) {
             val all = b.all
             val parts = Freshness.entries.map { f -> TickPart(all.count { freshnessOf(it.at) == f }.toFloat() / all.size, freshColor(f), freshLabel(f)) }
-            TickMeter(parts, ticks = (all.size * 4).coerceIn(MIN_TICKS, MAX_TICKS))
+            TickMeter(parts)
             TickLegend(parts)
         }
     }

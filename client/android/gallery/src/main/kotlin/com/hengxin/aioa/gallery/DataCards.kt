@@ -99,11 +99,11 @@ private fun ActivityDemo() {
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 BigReadout("内存", "24", unit = "/ 48 GB", note = "内存压力低")
-                TickMeter(listOf(TickPart(0.5f, c.text)), ticks = 24, height = 14.dp)
+                TickMeter(listOf(TickPart(0.5f, c.text)), height = 14.dp)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 BigReadout("磁盘", "14", unit = "%", note = "还剩 1.6 TB")
-                TickMeter(listOf(TickPart(0.14f, c.text)), ticks = 24, height = 14.dp)
+                TickMeter(listOf(TickPart(0.14f, c.text)), height = 14.dp)
             }
         }
         Readouts(listOf(Readout("下行", "104 KB/s"), Readout("上行", "44 KB/s"), Readout("负载", "1.42"), Readout("在线", "99.8%")), Modifier.padding(top = 8.dp))
