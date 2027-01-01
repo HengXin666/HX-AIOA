@@ -7,6 +7,7 @@ import { Activity, AtSign, BellRing, CheckCheck, Inbox, ListChecks, ScrollText, 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAttention, useChats, useFeed, useWorkingAgents } from "../../app/hooks";
 import { link, nav } from "../../app/router";
+import { totalOf } from "../../core/badge";
 import { chats, textOf, titleOf } from "../../core/chats";
 import { useNotifyView } from "../../core/notify";
 import { pageAlert } from "../../core/page-alert";
@@ -258,8 +259,7 @@ export function useInbox(): Mail[] {
     const out: Mail[] = [];
     for (const c of list.chats) {
       const last = list.last[c.channel];
-      const msgs = chats.recent(c.channel);
-      const n = nv.badge(c, msgs).alerts;
+      const n = totalOf(chats.badge(c.channel, nv)).alerts;
       if (n <= 0) continue;
       const key = projectKeyOf(view, c.channel);
       out.push({ channel: c.channel, title: titleOf(c), where: findProject(view, key)?.name ?? DM_PROJECT_NAME, preview: last ? (textOf(last).split("\n")[0] ?? "") : "", ts: last?.ts ?? c.updated, n, photo: c.avatar });

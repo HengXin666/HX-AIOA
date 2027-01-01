@@ -1,7 +1,7 @@
-import { alertOf, badgeOf, domainTarget, effectiveNotify, type ChatMeta, type Envelope, type NotifyMode, type ProjectsView } from "@hx-aioa/protocol";
-import { domainOfChat, findProject, NO_BADGE, projectKeyOf, type ProjectBadge } from "./projects-model";
+import { alertOf, domainTarget, effectiveNotify, type ChatMeta, type Envelope, type NotifyMode, type ProjectsView } from "@hx-aioa/protocol";
+import { domainOfChat, findProject, projectKeyOf } from "./projects-model";
 
-// 提醒 (#259) 的纯逻辑: 判定与角标只用协议的 effectiveNotify / alertOf / badgeOf (与服务端 projects/push.ts 同一份, #526), 这里只把群资料与项目视图接上去; 自测 notify.check.ts
+// 提醒 (#259) 的纯逻辑: 判定只用协议的 effectiveNotify / alertOf (与服务端 projects/push.ts 同一份, #526), 这里只把群资料与项目视图接上去; 角标只有 chats.badge (#527, core/badge.ts); 自测 notify.check.ts
 
 // 群里的一条消息 (同 core/chats.ts 的 Message)
 export type Message = Exclude<Envelope, { kind: "metric" }>;
@@ -13,8 +13,6 @@ export type NotifyView = {
   modeOf(channel: string): NotifyMode;
   /** 这条消息要不要提醒我。 */
   alerts(channel: string, m: Message): boolean;
-  /** 一个群的角标: 免打扰的不计未读, 提醒数照算。 */
-  badge(c: ChatMeta, msgs: readonly Message[]): ProjectBadge;
 };
 
 export function notifyView({ view, chats: list, all, me }: NotifyInput): NotifyView {
@@ -48,11 +46,5 @@ export function notifyView({ view, chats: list, all, me }: NotifyInput): NotifyV
     explicitOf: (channel) => metas.get(channel)?.notify,
     modeOf,
     alerts,
-    badge(c, msgs) {
-      const b = badgeOf(msgs, { read: c.read ?? 0, me: me.uid, mode: modeOf(c.channel), alert: (m) => alerts(c.channel, m) });
-      if (!b.unread) return NO_BADGE;
-      // 免打扰灰色数字不计总数 (规则 6) 由 #527 接; 这里先保持免打扰不计未读
-      return { unread: b.muted ? 0 : b.unread, alerts: b.alerts };
-    },
   };
 }

@@ -10,6 +10,7 @@ import {
   QUERY_STREAM,
   QUERY_UNREAD_AFTER,
   USER_SOURCE_PREFIX,
+  mentionsUser,
   messageText,
   UNREAD_COUNT_MAX,
   type ChatList,
@@ -26,7 +27,8 @@ import { Emitter } from "./emitter";
 import { link, type Frame } from "./link";
 import { upload } from "./files";
 import { Outbox } from "./outbox";
-import { pushTail, recentOf } from "./chat-tail";
+import { badgeFor, NONE, type Badge, type BadgeCount, type BadgeRule } from "./badge";
+import { pushTail, recentOf, TAIL_KEEP } from "./chat-tail";
 import { seenOf, unreadState, type UnreadGap } from "./unread";
 import { inTopic, streamLasts, streamPage, streamPos } from "./topic-model";
 // 表情反应 (#999 片2) 跟着聊天一起订推送, 群聊页还没打开时别人贴的也收得到
@@ -54,14 +56,12 @@ export const textOf = (m: Message): string => messageText(m.kind, m.data as { ti
 export const titleOf = (c: ChatMeta): string => c.title || c.channel;
 // 撤回的消息换了新 seq, 仍按原位置排; 其余都按自己的 seq, 议题卡也是 (#904 主流严格按时间)
 const posOf = (m: Message): number => streamPos(m);
-export const mentionsMe = (m: Message): boolean => {
-  const me = currentUser()?.id;
-  return Boolean(m.mentions?.some((x) => x === "all" || x === me));
-};
+// @ 我或 @全体: 协议 mentionsUser (#526), 与角标的 mention 同一个判法
+export const mentionsMe = (m: Message): boolean => mentionsUser(m.mentions, currentUser()?.id);
 
 class ChatStore {
   readonly changed = new Emitter<void>();
-  readonly outbox = new Outbox(() => this.bump(), { send: (f) => link.send(f), upload });
+  readonly outbox = new Outbox(() => this.bump(), { send: (f, cid) => link.send(f, cid), upload });
   private snap: Snapshot = { chats: [], last: {}, version: 0 };
   private threads = new Map<string, Thread>();
   // 没有线程的群收到的最近几条 (#17754), 只在内存; 角标与需要我按它数, 不再只看最后一条
@@ -113,24 +113,34 @@ class ChatStore {
     return this.head;
   }
 
-  // 未读条数, 与会话内浮条同一算法; 没缓存但有新消息时返回 -1 只显示圆点
-  // 打开过 (已同步) 的群按本地算; 否则以服务端基线为准 (#529), 加上基线之后收到的; 已读变了退回本地
-  unread(c: ChatMeta): number {
+  /** 会话角标 (#527 唯一来源): 条数 (与会话内浮条同一算法), 准不准, 有没有未读的 @ 我, 提醒数, 免打扰; 界面与总数只读它。 */
+  badge(channel: string, rule: BadgeRule): Badge {
+    const c = this.meta(channel);
+    return c ? badgeFor(c, this.recent(channel), rule, currentUser()?.id, this.count(c)) : NONE;
+  }
+
+  // 未读条数与准不准 (只给 badge 用), 与会话内浮条同一算法:
+  // 打开过 (已同步) 的群按本地线程; 否则以服务端基线为准 (#529), 加上基线之后收到的, 数到上限就是下限, 基线的 @ 我并进角标; 已读变了退回本地
+  // 只有最近几条时存满了就只是下限; 没缓存但有新消息时 n = -1, badge 写成下限
+  private count(c: ChatMeta): BadgeCount {
     const read = c.read ?? 0;
     const t = this.threads.get(c.channel);
     const me = currentUser()?.id;
+    const tail = this.tails.get(c.channel) ?? [];
     const b = this.base.get(c.channel);
     const viaBase = b && b.read === read && !(t?.synced && t.items.length) ? b : undefined;
     if (viaBase || t?.items.length) {
       // 基线之后收到的 (线程或尾巴里 seq > 基线 head 的) 与本地线程同一算法数
-      const src = viaBase ? (t?.items ?? this.tails.get(c.channel) ?? []).filter((m) => m.seq > viaBase.head) : t!.items;
-      const n = unreadState(src.map((m) => seenOf(m, me)), read, viaBase ? false : t!.more, viaBase ? undefined : t!.gap).count;
-      return viaBase ? Math.min(UNREAD_COUNT_MAX, (c.unread ?? 0) + n) : n;
+      const src = viaBase ? (t?.items.length ? t.items : tail).filter((m) => m.seq > viaBase.head) : t!.items;
+      const st = unreadState(src.map((m) => seenOf(m, me)), read, viaBase ? false : t!.more, viaBase ? undefined : t!.gap);
+      if (!viaBase) return { n: st.count, exact: st.exact };
+      const n = Math.min(UNREAD_COUNT_MAX, (c.unread ?? 0) + st.count);
+      return { n, exact: n < UNREAD_COUNT_MAX, mention: Boolean(c.mention) };
     }
-    const n = (this.tails.get(c.channel) ?? []).filter((m) => m.seq > read && m.by !== me && !m.deleted).length;
-    if (n) return n;
+    const n = tail.filter((m) => m.seq > read && m.by !== me && !m.deleted).length;
+    if (n) return { n, exact: tail.length < TAIL_KEEP };
     const last = this.snap.last[c.channel];
-    return last && last.seq > read && last.by !== me ? -1 : 0;
+    return { n: last && last.seq > read && last.by !== me ? -1 : 0, exact: true };
   }
 
   // 会话列表带 ETag, 没变时 304 不读全表; 只在连上与收到 chat_sync 时拉
@@ -272,7 +282,7 @@ class ChatStore {
       case "chat_sync":
         if (f.topic !== "chats") return;
         if (f.chat) {
-          // chat_sync 不带未读基线 (#529): 沿用 GET /chats 给的, 基线按的已读位置变了 unread() 自己退回本地算
+          // chat_sync 不带未读基线 (#529): 沿用 GET /chats 给的, 基线按的已读位置变了 count() 自己退回本地算
           const c = f.chat as ChatMeta;
           const old = this.meta(c.channel);
           return this.upsert(old?.unread === undefined ? c : { ...c, unread: old.unread, ...(old.mention ? { mention: old.mention } : {}), ...(old.unreadAt !== undefined ? { unreadAt: old.unreadAt } : {}) });
