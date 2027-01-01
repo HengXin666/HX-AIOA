@@ -64,8 +64,8 @@ import java.util.Locale
 // 对话: Agent 的回复, Agent 派 Agent (@ 胶囊), 人的补充, 按时间穿插, 各自头像 + 名字 + 时间, 正文整段不折不截 (主人: 普通聊天内容不许折叠);
 // 产出链接胶囊 (kit 链接 / 议题胶囊); 系统 N 条 (投递 / 重试, 回执, 插件) 默认收起; 看完整对话 ›。只画 OneCards.view 给的字段, 只依赖 kit 与本包
 
-/** 生效的群流排法 (外观 → 群流, OneCards.FLOW_*): App 根上按 AppearancePrefs.chatFlow 给, 默认一件事一张卡 (#2340 主人定版)。 */
-val LocalChatFlow = staticCompositionLocalOf { OneCards.FLOW_DEFAULT }
+/** 生效的群流排法 (外观 → 群流, OneCards.FLOW_*): App 根上按 AppearancePrefs.chatFlow 与聊天样式给 (OneCards.flowOf)。 */
+val LocalChatFlow = staticCompositionLocalOf { OneCards.FLOW_CARD }
 
 /** 头像由调用方画 (App 走 agentKitFace / 成员头像, 截图走 KitAvatar): id, 名字, 尺寸。 */
 typealias OneCardFace = @Composable (String, String, Dp) -> Unit

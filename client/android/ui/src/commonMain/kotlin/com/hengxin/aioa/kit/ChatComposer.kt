@@ -288,7 +288,7 @@ fun ChatComposer(
         Box(Modifier.fillMaxWidth()) {
             if (still) StillComposerCard(
                 field, { v -> field = v; if (v.text != text) onText(v.text) }, placeholder, onSend, running, onStop,
-                open, { if (extras.isNotEmpty()) onExtras(!extrasOpen) }, onMention,
+                open, { if (extras.isNotEmpty()) onExtras(!extrasOpen) },
                 chips = {
                     if (chips.isNotEmpty()) ChipRow(chips)
                     if (chipNote.isNotEmpty()) Text(chipNote, c.textSecondary, 12, Modifier.padding(start = 16.dp, top = 6.dp))

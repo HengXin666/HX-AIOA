@@ -36,8 +36,8 @@ async function needMe(c: ReqCtx): Promise<Response> {
   const uid = uidOf(c);
   const now = Date.now();
   const o = buildOverview(ownerFeed(c.core, await c.core.store.latest(OVERVIEW_SCAN)), await c.core.agents.list(null, HISTORY_DEFAULT_LIMIT), now);
-  const reads = c.core.chats.reads.all(uid);
-  const readOf = (ch?: string) => (ch ? Math.max(reads.get(ch) ?? 0, c.core.chats.chat(ch)?.read ?? 0) : 0);
+  // 只问需要我层里出现的群, 各按主键读一次且 ChatReads 记在内存 (#2604): 原来每次 reads.all 把这个人全部群的已读位置读一遍
+  const readOf = (ch?: string) => (ch ? Math.max(c.core.chats.reads.get(uid, ch), c.core.chats.chat(ch)?.read ?? 0) : 0);
   // 本地 Agent 上报要人 (#2544) 也算一件: 接入人自己颁发的令牌里阻塞原因是 need_human 的
   const locals = c.core.ctx.store.grants(uid).flatMap((g) => needMeOfLocal(g) ?? []);
   // 议题关卡待主人评审也算一件 (L7 needMeOfGate): 点开进议题

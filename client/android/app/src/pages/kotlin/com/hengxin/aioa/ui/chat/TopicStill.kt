@@ -38,6 +38,9 @@ import com.hengxin.hxui.Point
 import com.hengxin.hxui.SheetMetrics
 import com.hengxin.hxui.pointerTap
 import kotlinx.coroutines.delay
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
 
 // 议题线的静画法 (#2534, 新稿 v5): 群聊顶部议题条, 议题页证据链; 只调 HX-UI-KT 的聊天件, 数据仍是 TopicTrackData
 
@@ -72,6 +75,24 @@ object TopicStill {
 
     /** "验收 1/3"; 没写验收时不给。 */
     fun progress(t: Topic): String? = t.track.acceptance.takeIf { it.isNotEmpty() }?.let { a -> "验收 ${a.count { it.passes == TopicTrack.PASS_YES }}/${a.size}" }
+
+    /** 议题页副行 (同 v5): "AIOA 开发群 · 开于 1 月 1 日 00:12"。 */
+    fun pageSub(group: String, t: Topic, now: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+        listOf(group, "开于 ${dateText(t.at, now, zone)}").filter { it.isNotEmpty() }.joinToString(" · ")
+
+    /** "1 月 1 日 00:12"; 和 now 不在同一年的带年份。 */
+    fun dateText(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val d = Instant.ofEpochMilli(at).atZone(zone)
+        val year = if (d.year != Instant.ofEpochMilli(now).atZone(zone).year) "${d.year} 年 " else ""
+        return "$year${d.monthValue} 月 ${d.dayOfMonth} 日 %02d:%02d".format(Locale.ROOT, d.hour, d.minute)
+    }
+
+    /** 原话的出处: "你 · 1 月 1 日 00:10"; 取不到那条的时间时写序号。 */
+    fun cite(s: TopicSource, at: Long?, now: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+        listOf(s.by, at?.let { dateText(it, now, zone) } ?: "#${s.seq}").filter { it.isNotEmpty() }.joinToString(" · ")
+
+    /** 协作分段的轮数: "轮数 7 / 20"; 没设预算时不写。 */
+    fun rounds(t: Topic): String? = t.track.budget?.takeIf { it.turns > 0 }?.let { "轮数 ${it.usedTurns} / ${it.turns}" }
 
     /** "租约还剩 42 分钟 · 18 分钟前有进展"。 */
     fun ownerSub(t: Topic, now: Long): String {
@@ -115,16 +136,19 @@ fun TopicBarView(t: Topic, onOpen: () -> Unit) = Point(Topics.POINT_STREAM) {
  * 缺的环写成未验 / 没做, 不另起红色标签。threads 是协作分段, 由调用方给。
  */
 @Composable
-fun TopicEvidence(t: Topic, now: Long, onRef: (Long) -> Unit, onUrl: (String) -> Unit, face: TopicFace, threads: (@Composable ColumnScope.() -> Unit)? = null) =
+fun TopicEvidence(
+    t: Topic, now: Long, onRef: (Long) -> Unit, onUrl: (String) -> Unit, face: TopicFace, threads: (@Composable ColumnScope.() -> Unit)? = null,
+    atOf: (Long) -> Long? = { null }, onReassign: (() -> Unit)? = null,
+) =
     Point(TopicTrack.POINT_CHAIN) {
         Column(Modifier.fillMaxWidth()) {
             val (names, current) = TopicStill.stages(t)
             HxStages(names, current, TopicStill.fraction(current, names.size))
             t.track.owner?.let { o ->
-                HxOwnerRow("${o.name} 负责", TopicStill.ownerSub(t, now), avatar = { face(TopicPerson(o.id, o.name, agent = ':' in o.id), OWNER_FACE) })
+                HxOwnerRow("${o.name} 负责", TopicStill.ownerSub(t, now), action = onReassign?.let { REASSIGN }, onAction = onReassign, avatar = { face(TopicPerson(o.id, o.name, agent = ':' in o.id), OWNER_FACE) })
             }
             t.track.source.firstOrNull()?.let { s ->
-                HxQuote("“${s.quote.ifEmpty { "#${s.seq}" }}”", Modifier.padding(bottom = 6.dp).pointerTap { onRef(s.seq) }, cite = listOf(s.by, "#${s.seq}").filter { it.isNotEmpty() }.joinToString(" · "))
+                HxQuote("“${s.quote.ifEmpty { "#${s.seq}" }}”", Modifier.padding(bottom = 6.dp).pointerTap { onRef(s.seq) }, cite = TopicStill.cite(s, atOf(s.seq), now))
             }
             val checks = TopicStill.checks(t, now)
             HxSection("验收", meta = if (checks.isEmpty()) TopicTrack.UNSET else "${checks.count { it.state == HxCheck.Pass }} / ${checks.size} 通过") {
@@ -137,6 +161,7 @@ fun TopicEvidence(t: Topic, now: Long, onRef: (Long) -> Unit, onUrl: (String) ->
     }
 
 private val OWNER_FACE = 36.dp
+const val REASSIGN = "换人"
 
 /**
  * 铺满窗口的一层, 给从某一行升起的弹层 (HxRiseSheet / HxRisePage) 用: 页面里的件被父布局裁着, 弹层要画在窗口根上;

@@ -219,7 +219,7 @@ type ProjectView = { id; workspace; name; access; status; createdBy; created; or
   - `GET /api/v1/converge/migrate` (仅主人): 回 `{ plan, line, runs }`, `plan` 是 dry-run 步骤, 回滚步骤, 数量 (`counts`: 域, 项目, 群, 提醒, 星标) 与每域一行 (`byDomain`) 及跳过的域 (`skipped`), 不写库; `runs` 是最近 5 次执行记录 (存 DO KV `converge_migrate_runs`, 不含回滚步骤正文, 只给 `undoSteps` 步数)。
   - `POST /api/v1/converge/migrate` (仅主人) `{ apply: true, steps }`: `steps` 写主人刚看到的步数, 与现在的计划不等回 409 (先刷新); 没有要迁的域 400。步骤先过切点 `migrate.domain.apply` (core 原样放行, 插件可删步或 `deny`, deny 回 409), 再逐步写; 某步失败就把已写的按倒序反向还原, 记录状态 `failed`。回 `{ run }` (`state`: `applying` / `applied` / `failed` / `rolled_back`)。
   - `POST /api/v1/converge/migrate/rollback` (仅主人): 回滚最近一次还有回滚步骤的执行 (已迁, 或写库中途实例没了; 执行前先记一条 `applying` 带整份回滚步骤), 没有 400; 回滚某步失败就停, 剩下的留在记录里可再点一次; 同一实例里迁移与回滚一次只跑一个, 撞上回 409。回滚只还原迁移写过的东西: 迁移后对新项目做的设置 (改名, 加成员) 随项目删除丢掉。
-  - 两端入口: Web 我的 → 管理 → 域迁成项目, 安卓 我 → 管理 → 域迁成项目 (切点 `ui.settings.converge`): 计划数量与每域一行, 执行 (二次确认), 最近的执行结果与回滚。脚本 `tools/converge-migrate.mjs` 走同一组接口, 默认 dry-run, `--apply` 才写, `--rollback` 回滚。
+  - 两端入口: Web 我的 → 维护 → 域迁成项目, 安卓 我 → 维护 → 域迁成项目 (#2601) (切点 `ui.settings.converge`): 计划数量与每域一行, 执行 (二次确认), 最近的执行结果与回滚。脚本 `tools/converge-migrate.mjs` 走同一组接口, 默认 dry-run, `--apply` 才写, `--rollback` 回滚。
 
 ## 8. 还没定或没做
 

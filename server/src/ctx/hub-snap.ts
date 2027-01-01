@@ -1,15 +1,16 @@
-import { CTX_MENTION_PREFIX, ctxMention, type CtxGrant, type HubBlocked, type HubLedger, type HubMsg, type HubSnapshot, type HubThread, type Thread, type ThreadEntry, type Topic, type TopicTrack } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, ctxMention, type CtxGrant, type HubBlocked, type HubLedger, type HubMsg, type HubSnapshot, type HubThread, type ThreadEntry, type Topic, type TopicTrack } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { threadStore } from "./thread-store";
 
 // Hub 检测的真快照 (#2421 补, 接 L3 #2425 线程, L2 #2423 账本与负责人租约, L4 #2419 本地 blocked{dep}); 只读, 不写库, 对账每轮现取一次
 // 交给切点 hub.detect 的 snap, 插件照旧可在那里改; 影子期 (HUB_LIMITS_REPORT 为 null) 命中只进送达簿
-/** 一轮最多看最近多少条线程 (按开线程先后倒序, 结了的再滤掉), 每条读多少条消息。 */
+/**
+ * 一轮最多看多少条没结的线程, 每条读最新多少条消息 (#2604): 线程按议题走部分索引 ctx_thread_live, 只读挂在进行中议题上且没结的,
+ * 结了的与不挂议题的 ctx ask 别名 (topic 0) 一行不读; 消息从最新的倒着读 HUB_SNAP_MSGS 条就停。一轮行读上限 ≈ 没结线程数 × (1 + HUB_SNAP_MSGS)。
+ * 检测读的 "账本没变" 只看 lastProgressAt 之后的 (sigsOf), 又问一遍与没回的请求看最近几来回, 最新 20 条够用; 之前读的是最早 200 条, 长线程反而看不到最新的。
+ */
 export const HUB_SNAP_THREADS = 500;
-export const HUB_SNAP_MSGS = 200;
-// 结了的线程不进快照 (protocol hub-detect.ts HubThread 注释)
-const DONE = new Set<Thread["state"]>(["accepted", "rejected", "closed"]);
-
+export const HUB_SNAP_MSGS = 20;
 /** 线程一方统一成 ctx:<令牌 id>: 线程存的是令牌 id, 议题负责人与升级路由用 ctx: 前缀, 网关 Agent (gw:) 与账号原样; 三份数据的边才能连上。 */
 export function partyOf(core: Core, id: string): string {
   if (!id || id.startsWith(CTX_MENTION_PREFIX)) return id;
@@ -65,18 +66,19 @@ export function blockedOf(core: Core, live: readonly CtxGrant[], now: number): H
   });
 }
 
-/** 没结的线程: 挂在进行中议题上, 议题在这个颁发人的令牌能进的群里 (不挂议题的 ctx ask 别名没有群可升级, 不进)。 */
+/** 没结的线程: 挂在进行中议题上, 议题在这个颁发人的令牌能进的群里 (不挂议题的 ctx ask 别名没有群可升级, 不进); 结了的 (accepted / rejected / closed) 由部分索引挡在外面。 */
 function threadsOf(core: Core, topics: ReadonlyMap<number, Topic>): { threads: HubThread[]; sigs: Record<string, Record<number, string>> } {
   const s = threadStore(core.ctx.store.sql);
   const threads: HubThread[] = [];
   const sigs: Record<string, Record<number, string>> = {};
-  for (const t of s.recent(HUB_SNAP_THREADS)) {
-    const topic = topics.get(t.topic);
-    if (DONE.has(t.state) || !topic) continue;
-    const msgs = s.entries(t.id, 0, HUB_SNAP_MSGS).map((e) => hubMsgOf(core, e));
-    threads.push({ id: t.id, topic: t.topic, room: topic.room, from: partyOf(core, t.from), to: partyOf(core, t.to), round: t.round, msgs });
-    const sig = sigsOf(msgs, topic);
-    if (Object.keys(sig).length) sigs[t.id] = sig;
+  for (const topic of topics.values()) {
+    if (threads.length >= HUB_SNAP_THREADS) break;
+    for (const t of s.liveOf(topic.id, HUB_SNAP_THREADS - threads.length)) {
+      const msgs = s.tail(t.id, HUB_SNAP_MSGS).map((e) => hubMsgOf(core, e));
+      threads.push({ id: t.id, topic: t.topic, room: topic.room, from: partyOf(core, t.from), to: partyOf(core, t.to), round: t.round, msgs });
+      const sig = sigsOf(msgs, topic);
+      if (Object.keys(sig).length) sigs[t.id] = sig;
+    }
   }
   return { threads, sigs };
 }

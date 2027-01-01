@@ -107,9 +107,15 @@ export async function withShown(core: Core, y: { grant?: CtxGrant; sourceId?: st
   return r ? { ...face, shown: r.shown } : face;
 }
 
+// 一次要解析超过这么多个对象 (发送者列表, 网关账号列表) 就先整读头像表一次, 少于它逐个主键点读 (#2598)
+const BULK_MIN = 8;
+/** 批量解析前: 对象多就整读一次头像表, 之后点读走内存。 */
+export const warmAvatars = (core: Core, n: number): void => void (n > BULK_MIN && core.avatars?.all());
+
 /** 发送者列表补上 shown (#2123): Agent 来源按来源那行跟账号, 系统发送者按 sender 默认包 (core 不套包, 两端画来源图形)。 */
 export async function sendersShown<T extends { sid: string; agent?: boolean; gone?: boolean }>(core: Core, list: T[]): Promise<(T & { shown?: AvatarShown })[]> {
   if (!core.avatars) return list;
+  warmAvatars(core, list.length);
   const ac = await avatarCtx(core);
   return Promise.all(list.map(async (m) => ({ ...m, shown: (await lookShown(core, srcLook(m.sid, !!m.agent, m.agent ? sourceTarget(core, m.sid) : undefined), ac))!.shown })));
 }

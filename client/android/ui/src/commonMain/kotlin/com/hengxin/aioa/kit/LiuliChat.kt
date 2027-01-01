@@ -53,7 +53,7 @@ fun chatGroups(msgs: List<ChatMsg>, dividers: List<String?> = chatDividers(msgs)
         if (i <= 0 || i >= msgs.size) return false
         val a = msgs[i - 1]
         val b = msgs[i]
-        return !a.notice && !b.notice && !a.card && !b.card && dividers[i].isNullOrEmpty() && a.who.id == b.who.id
+        return !a.notice && !b.notice && !a.card && !b.card && !a.turn && !b.turn && dividers[i].isNullOrEmpty() && a.who.id == b.who.id
     }
     return msgs.indices.map { i ->
         val prev = joins(i)

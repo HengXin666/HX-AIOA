@@ -23,7 +23,7 @@ import org.json.JSONObject
 import java.io.File
 import kotlin.test.Test
 
-// 我 → 管理 → 域迁成项目 (#2541): 渲染 App 真页面的画法 ConvergeMigrateSections; 数据同 Web harness (client/web/src/ui/me/converge-mock.ts, 假项目里 6 个域), 412 dp 宽 2 倍
+// 我 → 维护 → 域迁成项目 (#2541): 渲染 App 真页面的画法 ConvergeMigrateSections; 数据同 Web harness (client/web/src/ui/me/converge-mock.ts, 假项目里 6 个域), 412 dp 宽 2 倍
 private const val W = 412
 private const val H = 1500
 private const val SCALE = 2f

@@ -138,9 +138,12 @@ export class ActivityStore {
     return this.sql.exec<{ top: number | null }>(`SELECT MAX(rowid) AS top FROM ${this.tb("gh_activity")}`).one().top ?? 0;
   }
 
-  /** rowid 水位之后新写或改过的行里最早的 ts, 没有为 null; 只读这些行 (#1544)。 */
+  /**
+   * rowid 水位之后新写或改过的行里最早的 ts, 没有为 null; 只读这些行 (#1544)。
+   * NOT INDEXED (#2598): 不加时 SQLite 对 MIN(ts) 走 gh_activity_ts 覆盖索引, 从最老的 ts 往上逐行判 rowid, 新行 ts 都在后面, 等于扫全表 (线上每天 9.6k 行); 加了仍按 rowid 范围查。
+   */
   since(rid: number): number | null {
-    return this.sql.exec<{ ts: number | null }>(`SELECT MIN(ts) AS ts FROM ${this.tb("gh_activity")} WHERE rowid > ?`, rid).one().ts;
+    return this.sql.exec<{ ts: number | null }>(`SELECT MIN(ts) AS ts FROM ${this.tb("gh_activity")} NOT INDEXED WHERE rowid > ?`, rid).one().ts;
   }
 
   /** 每天的 cron: 删掉超过保留期的动态, 返回删了几条。 */

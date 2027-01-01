@@ -38,7 +38,11 @@ data class TopicTrackData(
     val delivery: List<TopicDelivery> = emptyList(),
     val source: List<TopicSource> = emptyList(),
     val lastProgressAt: Long = 0,
+    val budget: TopicBudget? = null,
 )
+
+/** 议题预算 (同协议 TopicBudget): turns 轮数上限, used 已用; 0 是没设。 */
+data class TopicBudget(val turns: Int, val usedTurns: Int)
 
 object TopicTrack {
     // 切点 ui.topic.card.chain (两端同名, core 是协议 topicChain)
@@ -58,6 +62,7 @@ object TopicTrack {
         delivery = objs(o.optJSONArray("delivery")) { d -> d.optString("ref").ifEmpty { null }?.let { TopicDelivery(d.optString("kind"), it, d.optString("state"), d.optLong("at"), d.optString("url").ifEmpty { null }) } },
         source = objs(o.optJSONArray("source")) { s -> s.optLong("seq").takeIf { it > 0 }?.let { TopicSource(s.optString("room"), it, s.optString("quote"), s.optString("by")) } },
         lastProgressAt = o.optLong("lastProgressAt"),
+        budget = o.optJSONObject("budget")?.let { b -> TopicBudget(b.optInt("turns"), b.optJSONObject("used")?.optInt("turns") ?: 0) },
     )
 
     private fun via(v: JSONObject?): TopicAcceptVia? = v?.optString("thread")?.ifEmpty { null }?.let { t -> v.optLong("seq").takeIf { it > 0 }?.let { TopicAcceptVia(t, it, v.optString("name").ifEmpty { null }) } }

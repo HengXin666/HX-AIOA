@@ -189,6 +189,6 @@ class OneCardShotTest {
 
     @Test fun 行数() {
         assertTrue(OneFx.out.size < OneFx.rows.size)
-        assertTrue(OneCards.flowOf(null) == OneCards.FLOW_CARD)
+        assertTrue(OneCards.flowOf(null, com.hengxin.hxui.ChatLook.Qq) == OneCards.FLOW_CARD)
     }
 }

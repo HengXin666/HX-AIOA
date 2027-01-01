@@ -50,6 +50,8 @@ import com.hengxin.aioa.kit.LocalStillRoom
 import com.hengxin.hxui.HxFootnote
 import com.hengxin.hxui.HxLive
 import com.hengxin.hxui.HxMessageActions
+import com.hengxin.hxui.HxResult
+import com.hengxin.hxui.HxResultList
 import com.hengxin.hxui.HxStep
 import com.hengxin.hxui.HxStepState
 import com.hengxin.hxui.HxTextAction
@@ -334,6 +336,21 @@ private const val MUTED_ALPHA = 0.62f
 // 卡尾框的描边: 气泡字色更淡
 private const val TAIL_BORDER_ALPHA = 0.22f
 
+// 回合落定 (服务端 turnFace 的 success) 后等的是议题验收, 不写时间 (同 v5)
+private const val SETTLED_TONE = "success"
+private const val SETTLED_NEXT = "待验收"
+private val PROGRESS = Regex("""(\d+)\s*/\s*(\d+)""")
+
+/** 卡上一条小事实 -> 交付块一行: "#2433 评审中" 拆成标题与状态, 只有进度 ("2/3") 时是状态, 没满时带转圈。 */
+private fun stillResult(fact: Pair<String, String>): HxResult {
+    val (label, value) = fact
+    val cut = value.lastIndexOf(' ')
+    val title = if (cut > 0) value.substring(0, cut) else ""
+    val status = if (cut > 0) value.substring(cut + 1) else value
+    val p = PROGRESS.matchEntire(status)
+    return HxResult(label, title, status, running = p != null && p.groupValues[1].toInt() < p.groupValues[2].toInt())
+}
+
 private fun stillStep(status: String) = when (status) {
     MsgCards.RUNNING -> HxStepState.Running
     MsgCards.ERROR -> HxStepState.Failed
@@ -341,8 +358,8 @@ private fun stillStep(status: String) = when (status) {
 }
 
 /**
- * 静排法的回合 (#2559, 新稿 v5): 操作步骤合成一行 HxTrace ("N 步操作", 点开细线时间线), 此刻在做时这一行换成转圈的那一步 (第 n 步，共 m 步);
- * 说的话, 附件, 补充照原顺序不套框; 卡尾收成小灰字 (状态 · 时间, 并进来的通知, 小事实), 看对话 ↗ 照旧。
+ * 静排法的回合 (#2559, 新稿 v5): 在做时说的话下面一行转圈的那一步 (第 n 步，共 m 步); 落定的回合不出步骤行, 有步骤出错才出 "N 步操作";
+ * 说的话, 附件, 补充照原顺序不套框; 小事实 (PR, CI) 收成交付块, 落定写 "回合落定 · 待验收" (验收在议题上, 回合不算完成), 看对话 ↗ 照旧。
  */
 @Composable
 private fun StillTurn(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots, modifier: Modifier, now: Long, onConv: ((MsgCardConv, MsgCardFace) -> Unit)?) {
@@ -353,8 +370,8 @@ private fun StillTurn(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSl
         if (steps.isNotEmpty() || live != null) HxTrace(MsgCards.stepsTitle(steps), steps.map { HxStep(it.name, it.summary, state = stillStep(it.status)) }, m, live = live)
     }
     Column(modifier.fillMaxWidth()) {
-        // 做完的回合步骤一行在正文上面; 还在做时转圈的那一步跟在说的话下面 (同 v5)
-        if (live == null) trace(Modifier)
+        // 还在做时转圈的那一步跟在说的话下面 (同 v5); 落定的只在有步骤出错时把步骤一行放正文上面
+        if (live == null && steps.any { it.status == MsgCards.ERROR }) trace(Modifier)
         Column(verticalArrangement = Arrangement.spacedBy(BODY_GAP)) {
             card.parts.forEach { p ->
                 when {
@@ -371,9 +388,9 @@ private fun StillTurn(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSl
         if (live != null) trace(Modifier.padding(top = BODY_GAP))
         Point(MsgCards.POINT_TAIL) {
             val stamp = if (face.live != null) face.liveAt ?: face.upd ?: face.at else face.upd ?: face.at
-            if (face.live == null) HxFootnote("${face.label} · ${MsgCards.timeText(stamp, now)}")
+            if (face.facts.isNotEmpty()) HxResultList(face.facts.map(::stillResult))
+            if (face.live == null) HxFootnote("${face.label} · ${if (face.tone == SETTLED_TONE) SETTLED_NEXT else MsgCards.timeText(stamp, now)}")
             card.tail.forEach { t -> HxFootnote("${MsgCards.timeText(t.at, now)}  ${t.text}") }
-            if (face.facts.isNotEmpty()) HxFootnote(face.facts.joinToString("  ") { (l, v) -> "$l $v" })
             val conv = face.conv
             if (conv != null && onConv != null) Point(MsgCards.POINT_OPEN_CONV) {
                 HxMessageActions(listOf(HxTextAction("${MsgCards.CONV_TITLE} ↗") { onConv(conv, face) }))
