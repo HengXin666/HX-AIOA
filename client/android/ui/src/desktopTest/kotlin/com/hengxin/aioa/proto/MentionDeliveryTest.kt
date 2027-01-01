@@ -62,6 +62,18 @@ class MentionDeliveryTest {
         assertTrue("POINT_MESSAGE_MENTION = \"${com.hengxin.aioa.kit.POINT_MESSAGE_MENTION}\"" in proto)
     }
 
+    // #2605: 急停或预算拦下的给 重发, 文案与协议 ctx-reconnect.ts 逐字一致
+    @Test fun 拦下的可重发_文案同协议() {
+        val rc = File("../../../protocol/src/v1/ctx-reconnect.ts").readText()
+        assertTrue("RESEND_ACTION = \"${MentionDelivery.RESEND_ACTION}\"" in rc)
+        assertTrue("RESEND_PAUSED = \"${MentionDelivery.RESEND_PAUSED}\"" in rc)
+        assertTrue("PATH_CTX_GRANT_RESEND = `\${PATH_CTX_GRANT}/resend`" in rc)
+        assertTrue("\"${MentionDelivery.RESEND}\"" in proto, "同协议 MentionDelivery.retry")
+        val items = MentionDeliveries.parse(JSONObject("""{"items":[{"id":"ctx:a","name":"云助手","state":"paused","reason":"派活已暂停","retry":"resend"},{"id":"ctx:b","name":"Hark","state":"failed","reason":"议题预算用完","retry":"resend"},{"id":"ctx:c","name":"Grok","state":"failed","reason":"x","retry":"relink"}]}"""))
+        assertEquals(listOf(true, true, false), items.map { it.resendable })
+        assertEquals(listOf(false, false, true), items.map { it.relinkable })
+    }
+
     // #752: 定时巡群 (agent:) 也查投递状态
     @Test fun 只查外接Agent与定时巡群的at() = assertEquals(listOf("ctx:1", "agent:k"), MentionDeliveries.tracked(listOf("u1", "ctx:1", "agent:k", "all")))
 }

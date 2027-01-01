@@ -199,7 +199,7 @@ export class CtxStore {
   /** 所有开着的转发 (#1117 在跑回合快照): 只有排队, 等回调与盯梢中的几行, 读内存 (#21337)。 */
   openTurns = (): Bridge[] => this.opens();
   /** 有最近转发或落定的群: DO 重启后按它重建工作状态; 同 bridgeRoom 只看开着的与最近落定的。 */
-  settledLong(since: number): Bridge[] { return this.bo.settledLong(since); } // 回执观测 (#1541)
+  settledLong(since: number): Bridge[] { return this.bo.settledLong(since).filter((r) => !r.hold); } // 回执观测 (#1541); 派活统计, 没接成与回执观测都读它, 急停拦下的行 (#2605) 没派出去, 滤掉
   bridgeRooms(at: number, done: number): string[] { return [...new Set(this.bo.recent(at, done).map((r) => r.room))]; }
 
   /** 记下送达的触发; 重连补发的旧触发不回写。soft (#23241, 回执送达): 叠层能记就只记叠层 + VPS (调用方随后 syncBridge), 返回 true; 否则照写库返回 false。 */

@@ -117,6 +117,10 @@ class CtxApi(private val context: Context) {
     suspend fun relink(id: String, channel: String, seq: Long): Result<Unit> =
         call("POST", listOf(Ctx.SEG_GRANTS, id, "relink"), org.json.JSONObject().put("channel", channel).put("seq", seq)).toResult { }
 
+    /** 急停拦下的重发 (#2605, 同协议 PATH_CTX_GRANT_RESEND): 急停还开着 409; 否则服务端重走转发切点, 新状态随 mention_status 帧回来。 */
+    suspend fun resend(id: String, channel: String, seq: Long): Result<Unit> =
+        call("POST", listOf(Ctx.SEG_GRANTS, id, "resend"), org.json.JSONObject().put("channel", channel).put("seq", seq)).toResult { }
+
     suspend fun release(id: String, action: String): Result<Unit> =
         call("POST", listOf(Ctx.SEG_GRANTS, id, "release"), org.json.JSONObject().put("action", action)).toResult { }
 

@@ -31,7 +31,7 @@ export function ctxSchema(sql: SqlStorage): { marks: Map<string, string>; resnap
   // 每把令牌在每个群最近一次送达的触发 (#330), 回帖的接力深度从这里接上; 一次送达最多写一行
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_cause (gid TEXT NOT NULL, room TEXT NOT NULL, seq INTEGER NOT NULL, hop INTEGER NOT NULL, PRIMARY KEY (gid, room)) WITHOUT ROWID");
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_bridge (gid TEXT NOT NULL, seq INTEGER NOT NULL, room TEXT NOT NULL, gateway TEXT NOT NULL, mid TEXT NOT NULL, state TEXT NOT NULL, reason TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gid, seq)) WITHOUT ROWID");
-  ensureColumns(sql, "ctx_bridge", [["done", "INTEGER NOT NULL DEFAULT 0"], ["turn", "TEXT NOT NULL DEFAULT ''"], ["live", "TEXT NOT NULL DEFAULT ''"]]);
+  ensureColumns(sql, "ctx_bridge", [["done", "INTEGER NOT NULL DEFAULT 0"], ["turn", "TEXT NOT NULL DEFAULT ''"], ["live", "TEXT NOT NULL DEFAULT ''"], ["hold", "TEXT NOT NULL DEFAULT ''"]]); // hold (#2605): 急停 (paused) 或预算 (budget) 拦下的 @ 记成一行 failed, 重启后投递状态仍是 已拦下; 重发时清空
   // 回合卡的执行记录按 (群, 消息 seq) 找这次转发 (#1043): 原来 (room, at) 索引要读这个群一周的转发, 换成 (room, seq) 读一行, 写入代价不变
   sql.exec("DROP INDEX IF EXISTS ctx_bridge_room");
   sql.exec("CREATE INDEX IF NOT EXISTS ctx_bridge_rseq ON ctx_bridge (room, seq)");
@@ -98,7 +98,9 @@ export type BridgeSession = { accountId: string; projectId: string };
 // done: 落定 (回复或失败) 的时间, 状态行的出错只留一会儿按它算 (#681); watching 时是最近一条新回复的时间
 // turn: 落定它的那次回调的 mid (插话并成一回合的几行同一个), 盯梢只动自己这一回合的行
 // live: 盯梢最近取到的上游动态 (#712), 进工作状态
-export type Bridge = { gid: string; seq: number; room: string; gateway: string; mid: string; state: BridgeState; reason: string; at: number; done: number; turn?: string; live?: string };
+export type Bridge = { gid: string; seq: number; room: string; gateway: string; mid: string; state: BridgeState; reason: string; at: number; done: number; turn?: string; live?: string; hold?: BridgeHoldKind };
+/** 拦下的是哪种 (#2605): 急停或议题预算; 空串 (老行与正常转发) 是没拦。 */
+export type BridgeHoldKind = "" | "paused" | "budget";
 
 // 授权与转发行冻结后放进内存, 调用方改不到
 export const freeze = <T>(v: T): T => {

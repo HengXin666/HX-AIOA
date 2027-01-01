@@ -27,7 +27,7 @@ enum class MentionState(val wire: String, val label: String) {
     PAUSED("paused", "已拦下 · 派活已暂停"),
 }
 
-// retry (#2415, 同协议): "relink" 是接入失效且自动重接没成, 这一行给 "重接" 按钮
+// retry (#2415, 同协议): "relink" 是接入失效且自动重接没成, 这一行给 "重接" 按钮; "resend" (#2605) 是急停或预算拦下的, 给 "重发" 按钮 (急停还开着时禁用)
 data class MentionDelivery(val id: String, val name: String, val state: MentionState, val reason: String? = null, val retry: String? = null) {
     /** 同协议 mentionName (#671): 令牌结束后服务端给空, 或老服务端给回令牌 id 时显示 "已结束的 Agent"。 */
     val shown: String get() = if (name.isEmpty() || "ctx:$name" == id) ENDED_NAME else name
@@ -35,12 +35,19 @@ data class MentionDelivery(val id: String, val name: String, val state: MentionS
     /** 能一键重接 (#2415): 失败且服务端给了 retry=relink。 */
     val relinkable: Boolean get() = state == MentionState.FAILED && retry == RELINK
 
+    /** 能重发 (#2605): 服务端给了 retry=resend (急停拦下是 paused, 预算拦下是 failed)。 */
+    val resendable: Boolean get() = retry == RESEND
+
     companion object {
         /** 同协议 MENTION_ENDED_NAME (#671)。 */
         const val ENDED_NAME = "已结束的 Agent"
         /** 同协议 MentionDelivery.retry 与 RELINK_ACTION (#2415)。 */
         const val RELINK = "relink"
         const val RELINK_ACTION = "重接"
+        /** 同协议 MentionDelivery.retry, RESEND_ACTION, RESEND_PAUSED 与 PATH_CTX_GRANT_RESEND (#2605)。 */
+        const val RESEND = "resend"
+        const val RESEND_ACTION = "重发"
+        const val RESEND_PAUSED = "暂停所有派活还开着, 关掉后再重发"
     }
     /** 同协议 mentionStatusLine: 失败带原因, 其余只写状态。 */
     val line: String get() = if (reason != null && state == MentionState.FAILED) "${state.label}: $reason" else state.label
