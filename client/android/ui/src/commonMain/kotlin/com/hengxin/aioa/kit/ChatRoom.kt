@@ -92,6 +92,8 @@ class ChatRoomState(val me: Who, private val clock: () -> String = { "" }) {
     // 最后一次在底部时看到的最新一条 (同 Web useUnreadJump 的 seen, #530): "n 条新消息" 只数它之后别人发的
     internal var seen: String? = null
     internal var landing by mutableStateOf<String?>(null)
+    /** 上屏即读开关 (#530): 插件把打开时停在哪定下来之前置 false, 免得第一帧贴底就把没看的都报成已读。 */
+    var reads by mutableStateOf(true)
     internal var target by mutableStateOf<String?>(null)
     internal val fresh = mutableStateListOf<String>()
     private var seq = 0
@@ -155,6 +157,8 @@ interface ChatRoomHandler {
     fun onQuote(id: String) {}
     /** 点右上 "n 条未读" 而分隔线那条还不在列表里: 插件往前翻页, 翻到后调 [ChatRoomState.land]。 */
     fun onUnreadAbove() {}
+    /** 上屏即读 (#530, 协议 readAfterView): 看得见的最新一条变了就报 (贴底时是最后一条, 往上翻时是露出来的最新一条); 插件推进已读并合并上报。 */
+    fun onSeen(id: String) {}
     /** 长按头像 (群聊里插入 "@名字", 切点 ui.chat.avatar.long); null 时头像不认长按。 */
     val onAvatarLong: ((Who) -> Unit)? get() = null
     /** 左滑一条 (#689, 切点 ui.chat.message.swipe, 群聊是引用并 @); null 时不能滑。 */
@@ -213,6 +217,18 @@ fun ChatRoom(
         // 做完再清: 先清会换掉这个 effect 的键, 把还在等布局的它取消掉
         state.landing = null
     }
+    // 上屏即读 (#530): 定位完 (reads, 没有在途的 landing) 才报; 换成别的看法 (body) 时线程不在屏上, 由插件自己算
+    val whole = body != null
+    val onScreen by remember(state, list, whole) {
+        derivedStateOf {
+            when {
+                whole || !state.reads || state.landing != null -> null
+                atBottom -> state.messages.lastOrNull()?.id
+                else -> list.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { i -> (i.key as? String)?.takeIf { k -> state.messages.any { it.id == k } } }
+            }
+        }
+    }
+    LaunchedEffect(onScreen) { onScreen?.let(top::onSeen) }
     // 自己翻到了分隔线: 右上的 "n 条未读" 不再需要
     val lineSeen by remember(state) { derivedStateOf { state.unreadLine?.let { id -> list.layoutInfo.visibleItemsInfo.any { it.key == id } } == true } }
     LaunchedEffect(lineSeen) { if (lineSeen) state.unreadAbove = null }

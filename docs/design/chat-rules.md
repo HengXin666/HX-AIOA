@@ -47,3 +47,10 @@
 - 发送: `ChatGroups` 拆成会话列表 `ConvList`, 正在看的群 `RoomSession`, 发送 `ChatSender`; 重试沿用原 cid (`retryCid`)。`ChatModel.messages` 仍是总览 (今日消息, 告警, 脉搏) 的数据源, 保留。
 - 未读基线 (#529): `GET /chats` 每群 `unread` / `mention` 与 `head` 随列表缓存, 基线按的已读位置没变且本机没读到更后面时, 会话行未读 = 基线 + head 之后本机收到的 (封顶 1000), @ 我取两者之或; 本机库没有消息但基线有未读的群也列出。
 - 重连截断 (#531): `welcome.trunc` 时正在看的群向云端重拉最新一页群流 (屏上换成这一页, 更早的上滑再补), 并重取会话列表拿新的未读基线。
+
+## 两端交互 (P5 #530)
+
+- 已读 (规则 3): Web `Conversation` 按滚动区里露出来的消息推进 (`seenTop`, 贴底时整页), `chats.readTo` 只前进并 1 秒合并 PATCH; 安卓 `ChatRoom` 报看得见的最新一条 (`ChatRoomHandler.onSeen`, 贴底时是最后一条, 定位完 `ChatRoomState.reads` 才报), `RoomSession.seen` 本机库与角标立刻跟上, 1 秒合并 `reportRead`; 切后台, 换群, 关群时 `flushRead` 把合并窗口里的那次马上报。打开群不再全读, 也不等关群才同步。邮件, 信息流, 待办这类没有逐条线程的看法打开即整群读过。
+- n 条新消息: 两端都数最后一次在底部看到的那条之后别人发的 (Web `newSince`, 安卓 `freshAfter`), 自己的与系统提示行不算。
+- 清通知: 安卓进哪个群撤哪个群的消息通知 (`RoomSession.onEnter` → `Notifier.cancelConversation`, 回前台时只撤正在看的群), 不再一开 App 清掉全部。
+- 菜单 (规则 4): 安卓 `ChatAction.more` 收进 "更多", 顺序 回复, 复制, 转发, 收藏, 多选, 撤回, 删除, 更多 (精选, 存到网盘, 议题, 选择文本), 同 Web。

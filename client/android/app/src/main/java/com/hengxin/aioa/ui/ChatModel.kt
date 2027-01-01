@@ -24,7 +24,6 @@ import com.hengxin.aioa.link.ACK_WINDOW_MS
 import com.hengxin.aioa.link.AckBatch
 import com.hengxin.aioa.link.LinkSocket
 import com.hengxin.aioa.link.UiLink
-import com.hengxin.aioa.link.NotifyKit
 import com.hengxin.aioa.proto.Frames
 import com.hengxin.aioa.ui.term.TermHub
 import com.hengxin.aioa.ui.settings.PluginEvents
@@ -91,6 +90,8 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
             pause.onSettings(s)
         }
         g.onCleared = { key, upTo -> messages.removeAll { it.seq <= upTo && it.groupKey() == key } }
+        // 按会话清通知 (#530, 同微信): 进哪个群撤哪个群的消息通知, 组摘要按剩下的刷新
+        g.room.onEnter = { key -> viewModelScope.launch(Dispatchers.IO) { com.hengxin.aioa.link.Notifier.cancelConversation(app, key) } }
     }
     /** 提醒 (#259): 拼好判定输入写给 :link, 变了重算列表角标; 群资料第一次回调时才建 (要用 groups)。 */
     val notify: NotifyState by lazy { NotifyState(app, viewModelScope, projects, groups.directory) { groups.reload() } }
@@ -113,7 +114,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
             delay(Constants.OFFLINE_GRACE_MS)
             settled = true
         }
-        NotifyKit.clearMessages(getApplication<Application>())
+        // 不再一开 App 清掉全部消息通知 (#530): 只撤正在看的那个群的 (refreshOpen → RoomSession.onEnter), 别的群的留着
         // 先绑 :link 再读库 (#1848): 协程读完库要等主线程空出来 (冷启动首次组合要几秒), 绑定排在后面在线就晚到几秒, 期间的消息只能等重读;
         // 实时帧可能比本地历史先到, 历史由 mergeHistory 按序号补在前面
         if (configured) socket.start()
@@ -283,7 +284,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
             db.insert(frame)
             if (visible) db.markRead(frame.seq)
             withContext(Dispatchers.Main) {
-                groups.onMessage(frame, visible)
+                groups.onMessage(frame)
                 com.hengxin.aioa.data.StartTrace.mark("消息进群 ${frame.seq}")
             }
         }

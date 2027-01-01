@@ -95,7 +95,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val isOwner = remember { Auth.load(context)?.role == ROLE_OWNER }
     val me = Who(ME_ID, Me.label, WhoKind.Me, c.accent)
     // 群流的会话状态 (消息, 滚动位置, 展开的框) 这次打开内一直留着: 进议题, 议题列表, 群设置再回来停在原处 (#1088)
-    val gr = remember(open, g.visit) { g.streamOf(g.visit) { GroupRoom(ChatRoomState(me) { hhmm(System.currentTimeMillis()) }) } }
+    // 上屏即读先关着, 打开时停在哪定下来 (UnreadLanding) 再开, 第一帧贴底不算读过 (#530)
+    val gr = remember(open, g.visit) { g.streamOf(g.visit) { GroupRoom(ChatRoomState(me) { hhmm(System.currentTimeMillis()) }.apply { reads = false }) } }
     val room = gr.room
     // 草稿跟着群存在 ChatGroups 里: 进群设置 / 收藏再回来不丢 (#139); 选过的 @ 也在那里
     val composer = remember(open) { g.composerOf(open) }
@@ -364,6 +365,9 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         })
         else -> null
     }
+    // 邮件, 信息流, 待办看法没有逐条上屏的线程: 打开与新消息都算整群读过 (同 Web markRead, #530)
+    val whole = other != null
+    LaunchedEffect(whole, g.messages.lastOrNull()?.seq) { if (whole) g.messages.maxOfOrNull { it.seq }?.let(g::seen) }
     val picked = room.picked
     // 外观 → 聊天样式选 静 时群聊整页套静皮, 消息行换静排法 (#2559, 新稿 v5); QQ / Multica 照原排法; 邮件, 信息流, 待办看法照旧
     val still = other == null && com.hengxin.hxui.LocalChatLook.current == com.hengxin.hxui.ChatLook.Still
