@@ -17,7 +17,7 @@ import com.hengxin.hxui.Aioa
 fun BrowserTheme(prefs: AppearancePrefs, content: @Composable () -> Unit) {
     PluginTheme.load(LocalContext.current)
     val themes by PluginTheme.flow.collectAsState()
-    val appearance = prefs.resolve(themes)
+    val appearance = prefs.resolve(isSystemInDarkTheme(), themes)
     AioaTheme(appearance) {
         AioaMaterial(appearance.dark) { content() }
     }

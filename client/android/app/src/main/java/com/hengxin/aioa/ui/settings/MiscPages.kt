@@ -2,6 +2,7 @@ package com.hengxin.aioa.ui.settings
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.R
 import com.hengxin.aioa.config.AppearancePrefs
+import com.hengxin.aioa.proto.ThemeColor
 import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.GlassGlyph
 import com.hengxin.hxui.pointerTap
@@ -41,21 +43,35 @@ private val CHECK_DP = 18.dp
 private const val NAME_SP = 20
 private val ART_MAX = 320.dp
 
-/** 外观: 主题与自定义, 材质, 字号 (A1), 聊天样式 (#797), 强调色, 圆角, 密度与恢复默认 (组件库编辑器), 数据图表 (#2478), 议题引用版式 (#1782), 外部链接版式 (#1852), 云 Agent 消息版式 (#1835)。 */
+/** 外观 → 明暗: 跟随系统 (默认), 浅色, 深色; 选回跟随系统不存。 */
+@Composable
+private fun ThemeModeSection(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit) {
+    val now = prefs.themeMode()
+    SettingsGroup("明暗", "跟随系统时随手机的深色模式切换。只改本机。") {
+        ThemeMode.entries.forEach { m ->
+            ChoiceRow(m.icon, m.label, m == now) { setPrefs(prefs.copy(mode = m.key.takeIf { m != ThemeMode.DEFAULT })) }
+        }
+    }
+}
+
+/** 外观: 明暗, 主题与自定义, 材质, 字号 (A1), 聊天样式 (#797), 强调色, 圆角, 密度与恢复默认 (组件库编辑器), 数据图表 (#2478), 议题引用版式 (#1782), 外部链接版式 (#1852), 云 Agent 消息版式 (#1835)。 */
 @Composable
 fun AppearancePage(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, onBack: (() -> Unit)?) {
     val themes by PluginTheme.flow.collectAsState()
     val input = prefs.themeInput(themes)
+    val appearance = prefs.resolve(isSystemInDarkTheme(), themes)
+    val mode = if (appearance.dark) ThemeColor.DARK else ThemeColor.LIGHT
     SettingsPageFrame(SettingsPage.APPEARANCE.title, onBack) {
-        // 主题, 自定义三色与对比度, 材质, 字号 (A1, 同 Web 外观页): 都落到 theme / tweak, 经切点 ui.theme.resolve 生效
+        ThemeModeSection(prefs, setPrefs)
+        // 主题, 自定义三色与对比度, 材质, 字号 (A1, 同 Web 外观页): 都落到 theme / tweak, 经切点 ui.theme.resolve 生效; 三色改的是当前明暗那份
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            LookThemeView(input.lookState(), input.lookHandler { pick, tweak, clearAccent ->
+            LookThemeView(input.lookState(mode), input.lookHandler(mode) { pick, tweak, clearAccent ->
                 setPrefs(prefs.copy(theme = pick, tweak = tweak, accent = if (clearAccent) null else prefs.accent))
             })
         }
         SettingsGroup("样式", "改动立即生效并保存在本机。") {
             Box(Modifier.fillMaxWidth().padding(16.dp)) {
-                AppearanceEditor(prefs.resolve(themes)) { setPrefs(prefs.with(it)) }
+                AppearanceEditor(appearance) { setPrefs(prefs.with(it)) }
             }
         }
         // 数据图表 (#2478, 切点 ui.settings.data-look): 走势卡的字体, 线条, 颜色, 布局 A / B, 坐标轴; 选回默认不存

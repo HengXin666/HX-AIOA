@@ -1,6 +1,7 @@
 package com.hengxin.aioa.config
 
 import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
@@ -15,6 +16,7 @@ import com.hengxin.aioa.proto.ThemeDef
 import com.hengxin.aioa.proto.ThemeModel
 import com.hengxin.aioa.proto.ThemeTweak
 import com.hengxin.aioa.ui.settings.ThemeInput
+import com.hengxin.aioa.ui.settings.ThemeMode
 import com.hengxin.aioa.ui.settings.withTheme
 import org.json.JSONObject
 import java.io.File
@@ -30,8 +32,13 @@ private const val LEGACY_WALL = "liuli"
 private const val LEGACY_RADIUS = 16
 
 
+/** 系统此刻是不是夜间模式 (不在 Compose 里时用; Compose 里用 isSystemInDarkTheme)。 */
+fun Context.systemDark(): Boolean = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
 /** 用户的外观设置, 只存相对默认值的覆盖。 */
 data class AppearancePrefs(
+    // 明暗 (ThemeMode 的 key, 同 Web 主题模式 system / light / dark); null = 没选过, 跟随系统
+    val mode: String? = null,
     val accent: Int? = null,
     // 默认同 Web (HX-UI --radius 12, design/theme.json appearance.radiusDefault, #533)
     val radius: Int = APPEARANCE_RADIUS_DEFAULT,
@@ -71,9 +78,12 @@ data class AppearancePrefs(
     /** 主题的三样输入 (切点 ui.theme.resolve), catalog 是已启用的主题插件。 */
     fun themeInput(catalog: Map<String, ThemeDef>) = ThemeInput(theme, tweak, catalog)
 
-    // 只有深色一套 (#230); 颜色由 seed 主题合成 (A1, 同 Web 默认深色), 强调色叠在 seed 上
-    fun resolve(catalog: Map<String, ThemeDef> = emptyMap()) = Appearance(
-        dark = true,
+    /** 生效的明暗: 选过的照用, 没选过跟随系统。 */
+    fun themeMode(): ThemeMode = ThemeMode.of(mode)
+
+    // 深浅两套都由 seed 主题合成 (A1, 同 Web), 强调色叠在 seed 上; systemDark = 系统此刻是不是夜间模式
+    fun resolve(systemDark: Boolean, catalog: Map<String, ThemeDef> = emptyMap()) = Appearance(
+        dark = themeMode().dark(systemDark),
         accent = accent?.let { Color(it) },
         radius = radius.dp,
         compact = compact,
@@ -93,6 +103,7 @@ data class AppearancePrefs(
 
 object AppearanceStore {
     private const val FILE_NAME = "appearance.json"
+    private const val KEY_MODE = "mode"
     private const val KEY_ACCENT = "accent"
     private const val KEY_RADIUS = "radius"
     private const val KEY_COMPACT = "compact"
@@ -121,6 +132,7 @@ object AppearanceStore {
         val o = JsonFile.read(file(context)) ?: return AppearancePrefs()
         val d = AppearancePrefs()
         return AppearancePrefs(
+            mode = o.optString(KEY_MODE).takeIf { k -> ThemeMode.entries.any { it.key == k && it != ThemeMode.DEFAULT } },
             accent = if (o.has(KEY_ACCENT)) o.getInt(KEY_ACCENT) else null,
             radius = o.optInt(KEY_RADIUS, d.radius).let { r -> if (!o.has(KEY_RADIUS_V) && r == LEGACY_RADIUS) d.radius else r },
             compact = o.optBoolean(KEY_COMPACT, d.compact),
@@ -146,6 +158,7 @@ object AppearanceStore {
     fun save(context: Context, p: AppearancePrefs) {
         val o = JSONObject().put(KEY_RADIUS, p.radius).put(KEY_COMPACT, p.compact).put(KEY_NEW_SHELL, p.newShell)
             .put(KEY_WALL, p.wallpaper).put(KEY_WALL_DIM, p.wallDim).put(KEY_WALL_BLUR, p.wallBlur).put(KEY_HXKT, true).put(KEY_RADIUS_V, 1)
+        p.mode?.let { o.put(KEY_MODE, it) }
         p.accent?.let { o.put(KEY_ACCENT, it) }
         p.chat?.let { o.put(KEY_CHAT, it) }
         p.topicRef?.let { o.put(KEY_TOPIC_REF, it) }
