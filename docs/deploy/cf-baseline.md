@@ -124,7 +124,7 @@
 |---|---|---|---|---|
 | 子号长连接入补拉 `sinceIn` | 改前: 按主键扫全库增量, 凑满 500 才停, 最多 N; 改后: 每群走 `(grp, seq)`, 只读所在群的增量, 每群 ≤500 | 0 | L | 计划 ev-scan-1043 |
 | 子号重同步 `recentIn` | 改前: k 个群整群读出再排序 (Σ Gr); 改后: ≤ k·n, n = 500 | 0 | 带 resync 的 L | 计划 ev-scan-1043 |
-| 主人长连接入 `since` / `recent` | ≤500 (`recent` 走内存尾巴, 同一次唤醒 0) | 0 | L | 估 |
+| 主人长连接入 `since` / `recent` | ≤501 (多取 1 条判 welcome `trunc`, #531; `recent` 走内存尾巴, 同一次唤醒 0) | 0 | L | 估 |
 | CLI watch 接入 `chatBacklog` | ≤500 | 0 | 每次 watch 连上 | 估 |
 | 巡群 `next` 待处理 `pendingOf` | 改前: 游标后的群流 + T (议题行读了再丢); 改后: 游标后的群流 (`ev_stream`) | 0; 游标首次或本轮开始 1 | P | 计划 ev-scan-1043 |
 | 巡群 `done` 推进与剩余数 `advance` + `pendingOf(999)` | 同上, 剩余数最多再读 999 条群流 | 游标变化时 1 | P | 计划 ev-scan-1043 |
