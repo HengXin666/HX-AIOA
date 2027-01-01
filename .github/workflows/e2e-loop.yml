@@ -2,30 +2,43 @@ name: 端到端实测
 
 # LoLi-PR 端到端 (#2544): 本地 wrangler dev + 假云 Agent 网关, 真 CLI 扮本地 Agent 与云 Agent 走
 # 派活 → 回合落定 → 协作线程写回验收 → 需要我 → 暂停派活; Playwright 逐步截 Web; 产物是截图与 result.md
-# 非必需检查: 不挡合入, 只在改了相关代码或本流程时跑, 也能手动跑; 不发布任何东西
+# 必需检查 loop (#2593): 每个 PR 都触发, 先由 changes 按 PR 改动文件判定; 没改相关代码或本流程时 loop 记 skipped
+# (必需检查视 skipped 为通过, 不挡合入也不白跑), 命中才实跑; 也能手动跑; 不发布任何东西
 on:
   pull_request:
-    paths:
-      - "server/src/ctx/**"
-      - "server/src/converge/**"
-      - "server/src/cloud-agent/**"
-      - "protocol/src/v1/agent-local.ts"
-      - "protocol/src/v1/need-me.ts"
-      - "cli/src/**"
-      - "tools/e2e-loop.mjs"
-      - "tools/e2e-loop/**"
-      - ".github/workflows/e2e-loop.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: e2e-loop-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # 原 on.pull_request.paths 的路径表: 带 paths 的工作流在不相关 PR 上根本不建 check, 必需检查会永远等待
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      hit: ${{ steps.f.outputs.hit }}
+    steps:
+      - id: f
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$PR" ]; then echo "hit=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          files=$(gh api --paginate "repos/${{ github.repository }}/pulls/$PR/files" --jq '.[].filename')
+          re='^(server/src/(ctx|converge|cloud-agent)/|protocol/src/v1/(agent-local|need-me)\.ts$|cli/src/|tools/e2e-loop\.mjs$|tools/e2e-loop/|\.github/workflows/e2e-loop\.yml$)'
+          if printf '%s\n' "$files" | grep -Eq "$re"; then hit=true; else hit=false; fi
+          printf '%s\n' "$files" | grep -E "$re" || echo "没改端到端相关文件, loop 跳过"
+          echo "hit=$hit" >> "$GITHUB_OUTPUT"
+
   loop:
+    needs: changes
+    if: needs.changes.outputs.hit == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
