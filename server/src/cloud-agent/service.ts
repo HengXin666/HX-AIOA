@@ -280,7 +280,7 @@ export class CloudAgentService {
   recordSent(gateway: string, sent: SentInput, now = Date.now()): void {
     const was = this.store.cached(gateway, sent.messageId);
     const opt = <K extends string>(k: K, v: string | undefined) => (v === undefined ? {} : ({ [k]: v } as { [P in K]: string }));
-    this.store.put({ gateway, messageId: sent.messageId, agentId: sent.agentId ?? "", ...opt("agentName", sent.agentName), ...opt("accountId", sent.accountId), ...opt("projectId", sent.projectId), text: sent.text, at: now, status: "running", ...opt("archived", was?.archived) });
+    this.store.put({ gateway, messageId: sent.messageId, agentId: sent.agentId ?? "", ...opt("agentName", sent.agentName), ...opt("accountId", sent.accountId), ...opt("projectId", sent.projectId), text: sent.text, at: now, status: "running", ...opt("archived", was?.archived) }, now);
   }
 
   sentOf(gateway: string, messageId: string): Promise<RunRow | undefined> {
