@@ -199,6 +199,7 @@ export const PATH_CTX_STATUS = "/api/v1/ctx/status";
 export const PATH_CTX_STREAM = "/api/v1/ctx/stream";
 export const PATH_CTX_THREAD = "/api/v1/ctx/thread/{seq}";
 export const PATH_CTX_THREADS = "/api/v1/ctx/threads";
+export const PATH_CTX_THREAD_CLAIM = "/api/v1/ctx/threads/{id}/claim";
 export const PATH_CTX_THREAD_ESCALATE = "/api/v1/ctx/threads/{id}/escalate";
 export const PATH_CTX_THREAD_INBOX = "/api/v1/ctx/threads/inbox";
 export const PATH_CTX_THREAD_MSGS = "/api/v1/ctx/threads/{id}/msgs";

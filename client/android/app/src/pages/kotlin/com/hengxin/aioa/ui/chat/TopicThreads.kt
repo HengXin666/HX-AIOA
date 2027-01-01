@@ -17,10 +17,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 // 切点 ui.topic.threads (#2425, 登记 #2507, 同 Web TopicThreads.tsx): 议题卡里的 "协作" 分段, 每条协作线程一行, 点一行就地展开类型化时间线
-// core 是协议 thread-view.ts topicThreadsView; 这里 title / escTitle / escSub / summary 逐字移植它的 threadTitle / threadEscTitle / threadEscSub / summary
+// core 是协议 thread-view.ts topicThreadsView; 这里 title / escTitle / escSub / escRcpts / escClaim / summary 逐字移植它的 threadTitle / threadEscTitle / threadEscSub / threadEscRcpts / threadEscClaim / summary
 
 data class ThreadRow(val id: String, val fromName: String, val toName: String, val mode: String, val state: String, val round: Int, val goal: String, val seq: Long)
-data class ThreadEsc(val id: Long, val why: String, val seq: Long, val hop: Int, val thread: String?, val shadow: Boolean, val at: Long)
+// reads: 各收件人 (名字, 已读), claim: 接手人名字 (#2545); 旧的单收件人记录两者都空
+data class ThreadEscRead(val name: String, val read: Boolean)
+data class ThreadEsc(val id: Long, val why: String, val seq: Long, val hop: Int, val thread: String?, val shadow: Boolean, val at: Long, val reads: List<ThreadEscRead> = emptyList(), val claim: String? = null)
 data class ThreadEntryRow(val seq: Long, val kind: String, val from: String, val text: String, val at: Long)
 data class TopicThreadList(val threads: List<ThreadRow>, val escalations: List<ThreadEsc>) {
     val empty: Boolean get() = threads.isEmpty() && escalations.isEmpty()
@@ -42,7 +44,10 @@ object TopicThreads {
             ThreadRow(it.optString("id"), it.optString("fromName"), it.optString("toName"), it.optString("mode"), it.optString("state"), it.optInt("round", 1), it.optJSONObject("packet")?.optString("goal").orEmpty(), it.optLong("seq"))
         },
         objs(o.optJSONArray("escalations")).map {
-            ThreadEsc(it.optLong("id"), it.optString("why"), it.optLong("seq"), it.optInt("hop"), it.optString("thread").ifBlank { null }, it.optBoolean("shadow"), it.optLong("at"))
+            ThreadEsc(
+                it.optLong("id"), it.optString("why"), it.optLong("seq"), it.optInt("hop"), it.optString("thread").ifBlank { null }, it.optBoolean("shadow"), it.optLong("at"),
+                objs(it.optJSONArray("reads")).map { r -> ThreadEscRead(r.optString("name"), r.optBoolean("read")) }, it.optJSONObject("claim")?.optString("name")?.ifBlank { null },
+            )
         },
     )
 
@@ -69,6 +74,10 @@ object TopicThreads {
     fun tags(t: ThreadRow): List<KitTag> = TONE[t.state]?.let { listOf(KitTag(STATE[t.state] ?: t.state, it)) } ?: emptyList()
     fun escTitle(e: ThreadEsc): String = "升级 · ${WHY[e.why] ?: e.why}${if (e.shadow) " (影子期, 只记不拦)" else ""}"
     fun escSub(e: ThreadEsc): String = "#${e.seq} 接力第 ${e.hop} 层${e.thread?.let { " · 线程 $it" }.orEmpty()}"
+    fun escRcpts(e: ThreadEsc): String = if (e.reads.isEmpty()) "" else "收件人: " + e.reads.joinToString(" · ") { "${it.name} ${if (it.read) "已读" else "未读"}" }
+    fun escClaim(e: ThreadEsc): String = e.claim?.let { "$it 接手" } ?: if (e.reads.isNotEmpty() && !e.shadow) "待接手" else ""
+    fun escTags(e: ThreadEsc): List<KitTag> = escClaim(e).ifBlank { null }?.let { listOf(KitTag(it, if (e.claim != null) KitTone.Success else KitTone.Warning)) } ?: emptyList()
+    fun escSubFull(e: ThreadEsc): String = listOf(escSub(e), escRcpts(e)).filter { it.isNotBlank() }.joinToString(" · ")
     fun summary(l: TopicThreadList): String = "${l.threads.size} 条线程${if (l.escalations.isNotEmpty()) " · ${l.escalations.size} 次升级" else ""}"
 }
 
@@ -87,7 +96,7 @@ fun TopicThreadsView(list: TopicThreadList, now: Long, load: suspend (String) ->
                 entries.forEach { e -> KitRow("#${e.seq} ${TopicThreads.KIND[e.kind] ?: e.kind} · ${e.from}", e.text, status = Topics.ago(e.at, now), subLines = 3) }
             }))
         }
-        list.escalations.forEach { e -> KitRow(TopicThreads.escTitle(e), TopicThreads.escSub(e), status = Topics.ago(e.at, now), subLines = 2) }
+        list.escalations.forEach { e -> KitRow(TopicThreads.escTitle(e), TopicThreads.escSubFull(e), status = Topics.ago(e.at, now), subLines = 3, tags = TopicThreads.escTags(e)) }
         failed?.let { KitRow("线程没取到", it, subLines = 2) }
     }
 }

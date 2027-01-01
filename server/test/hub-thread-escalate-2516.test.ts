@@ -69,7 +69,7 @@ test("hubThreadEscalate 端到端: 系统身份在线程里发 escalate @ 总调
   const opened = await a.req("POST", `/topics/${topic}/threads`, { to: b.id, mode: "consult", packet: PACKET });
   assert.equal(opened.status, 200, JSON.stringify(opened.body));
   const id = (opened.body as ThreadSaid).thread.id;
-  const seq = await hubThreadEscalate(t.core, id, { why: "wait_cycle", to: ctxMention(pm.id), text: "请总调度拍板: 等待环" }, NOW);
+  const seq = await hubThreadEscalate(t.core, id, { why: "wait_cycle", to: [ctxMention(pm.id)], text: "请总调度拍板: 等待环" }, NOW);
   assert.ok(seq && seq > 0, `回了群消息 seq ${seq}`);
   const th = threadById(t.core, id)!;
   assert.deepEqual([th.state, th.seq], ["escalated", 2]);
@@ -79,5 +79,5 @@ test("hubThreadEscalate 端到端: 系统身份在线程里发 escalate @ 总调
   assert.deepEqual([ev.source?.id, ev.mentions, ev.topic, data?.thread?.kind], ["system:thread", [ctxMention(pm.id)], topic, "escalate"]);
   const esc = threadStore(t.sql).escalations(topic, 10);
   assert.deepEqual(esc.map((e) => [e.why, e.thread, e.shadow]), [["wait_cycle", id, false]]);
-  assert.equal(await hubThreadEscalate(t.core, "t_none", { why: "pingpong", to: ctxMention(pm.id), text: "x" }, NOW), null);
+  assert.equal(await hubThreadEscalate(t.core, "t_none", { why: "pingpong", to: [ctxMention(pm.id)], text: "x" }, NOW), null);
 });

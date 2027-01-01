@@ -1,11 +1,11 @@
-import { ctxSourceId, HOP_OVERFLOW_TEXT, renderThreadEntry, THREAD_INBOX_MAX, THREAD_PAGE_MAX, threadPeer, threadStep, type CtxDispatched, type CtxGrant, type Envelope, type Thread, type ThreadEntry, type ThreadEscalateWhy, type ThreadInbox, type ThreadList, type ThreadMsg, type ThreadOpenReq, type ThreadRead, type ThreadSaid, type ThreadView, type Topic, ERR_THREAD_DENY, ERR_THREAD_NOT_FOUND, ERR_THREAD_SELF, ERR_THREAD_TO, CTX_MENTION_PREFIX } from "@hx-aioa/protocol";
+import { ctxSourceId, escalateRcpts, HOP_OVERFLOW_TEXT, renderThreadEntry, THREAD_INBOX_MAX, THREAD_PAGE_MAX, threadPeer, threadStep, type CtxDispatched, type CtxGrant, type Envelope, type Thread, type ThreadEntry, type ThreadClaimed, type ThreadEscalateWhy, type ThreadEscalation, type ThreadInbox, type ThreadList, type ThreadMsg, type ThreadOpenReq, type ThreadRead, type ThreadSaid, type ThreadView, type Topic, ERR_THREAD_CLAIMED, ERR_THREAD_DENY, ERR_THREAD_NO_ESC, ERR_THREAD_NOT_FOUND, ERR_THREAD_SELF, ERR_THREAD_TO, CTX_MENTION_PREFIX } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
 import { groupOf } from "../store";
 import { patchTopic } from "../topic/service";
-import { deliverCore, escalateRouteCore, openAllowCore, postInTopic, topicOwnerOf, transferOwnerCore, writebackCore } from "./thread-points";
+import { claimCore, deliverCore, escalateRouteCore, openAllowCore, postInTopic, topicOwnerOf, transferOwnerCore, writebackCore } from "./thread-points";
 import { threadStore } from "./thread-store";
 
 // 协作线程 (#2425) 的业务: 开线程, 发类型化消息, 升级, 信箱, 读; 每步都落成议题里一条 @ 对方的消息, 送达复用 listen 与桥接
@@ -14,6 +14,8 @@ const GW_PREFIX = "gw:";
 const HUB_FROM = "system:hub";
 const store = (core: Core) => threadStore(core.ctx.store.sql);
 const notFound = () => new ApiFail(404, CODE_NOT_FOUND, ERR_THREAD_NOT_FOUND);
+/** 收件人存成 @ 的写法 (ctx:<令牌 id> 或账号 id), 信箱与送达游标按令牌 id。 */
+const rcptOf = (m: string) => (m.startsWith(CTX_MENTION_PREFIX) ? m.slice(CTX_MENTION_PREFIX.length) : m);
 
 /** 线程一方的显示名: 令牌名, 网关 Agent 取 agentId, 账号取显示名。 */
 export function partyName(core: Core, id: string): string {
@@ -45,10 +47,17 @@ function receiverOf(core: Core, room: string, to: string): CtxGrant {
   return g;
 }
 
-async function deliver(core: Core, t: Thread, e: ThreadEntry, by: CtxGrant | null, room: string, peer: string): Promise<ThreadEntry> {
-  const to = core.ctx.store.grant(peer.startsWith(CTX_MENTION_PREFIX) ? peer.slice(CTX_MENTION_PREFIX.length) : peer) ?? undefined;
-  const mention = to ? ctxSourceId(to.id) : core.users.get(peer) ? peer : undefined;
-  const x = { thread: t, entry: e, from: by, ...(to ? { to } : {}), ...(mention ? { mention } : {}), room, text: renderThreadEntry(t, e) };
+const mentionOf = (core: Core, m: string): string | undefined => {
+  const g = core.ctx.store.grant(rcptOf(m));
+  return g ? ctxSourceId(g.id) : core.users.get(m) ? m : undefined;
+};
+
+/** cc: 多收件人升级的其余收件人 (#2545), 议题里那条一起 @。 */
+async function deliver(core: Core, t: Thread, e: ThreadEntry, by: CtxGrant | null, room: string, peer: string, cc: readonly string[] = []): Promise<ThreadEntry> {
+  const to = core.ctx.store.grant(rcptOf(peer)) ?? undefined;
+  const mention = mentionOf(core, peer);
+  const mentions = cc.length ? [...new Set([peer, ...cc].flatMap((m) => mentionOf(core, m) ?? []))] : [];
+  const x = { thread: t, entry: e, from: by, ...(to ? { to } : {}), ...(mention ? { mention } : {}), ...(mentions.length ? { mentions } : {}), room, text: renderThreadEntry(t, e) };
   const out = await aop.run(core, "thread.deliver", x, deliverCore(core));
   if (!out.ev) return e;
   store(core).setEv(e, out.ev);
@@ -78,10 +87,15 @@ export async function openThread(core: Core, g: CtxGrant, topic: Topic, req: Thr
 }
 
 /** 线程的一方, 或议题看得到的人; 不是一方的令牌当不存在。 */
-export function threadFor(core: Core, id: string, who: string): Thread {
+export function threadFor(core: Core, id: string, who: string, esc = false): Thread {
   const t = store(core).get(id);
-  if (!t || (t.from !== who && t.to !== who)) throw notFound();
+  if (!t || (t.from !== who && t.to !== who && !(esc && escFor(core, t, who)))) throw notFound();
   return t;
+}
+
+/** 发给 who 的最近一次真升级 (#2545): 升级收件人不是线程一方, 也能读线程与接手。 */
+function escFor(core: Core, t: Thread, who: string): ThreadEscalation | undefined {
+  return store(core).escalations(t.topic, THREAD_PAGE_MAX).find((e) => e.thread === t.id && !e.shadow && escalateRcpts(e).some((m) => rcptOf(m) === who));
 }
 
 /** thread.say: 按状态转移表发一条; 同一发送方同一 cid 重发回原来那条。 */
@@ -91,19 +105,20 @@ export async function sayThread(core: Core, g: CtxGrant, id: string, msg: Thread
   const dup = cid ? s.byCid(id, g.id, cid) : null;
   if (dup) return { thread: viewOf(core, t), entry: dup, dup: true };
   let m = msg;
-  if (m.kind === "escalate") m = { ...m, to: await escalateTo(core, t, m.why) };
+  if (m.kind === "escalate") m = escMsg(m.why, m.text, await escalateTo(core, t, m.why));
   const step = threadStep(t, m, g.id, s.last(id)?.from, (n) => s.kindAt(id, n));
   if (!step.ok) throw new ApiFail(409, CODE_CONFLICT, step.error);
   if (m.kind === "ack") await aop.run(core, "thread.ack.check", { thread: t, by: g, packet: t.packet, restate: m.restate }, async () => ({ ok: true }));
   const e = { ...m, thread: id, seq: t.seq + 1, from: g.id, at: now, ...(cid ? { cid } : {}) } as ThreadEntry;
   const next: Thread = { ...t, state: step.value.state, round: step.value.round, seq: e.seq, last: now };
   const peer = threadPeer(t, g.id, m);
+  const cc = m.kind === "escalate" ? escalateRcpts(m).slice(1) : [];
   s.put(next);
-  s.add(e, peer.startsWith(CTX_MENTION_PREFIX) ? peer.slice(CTX_MENTION_PREFIX.length) : peer);
+  s.add(e, rcptOf(peer), cc.map(rcptOf));
   s.seen(g.id, id, t.seq);
   const room = roomOf(core, t);
-  const sent = await deliver(core, next, e, g, room, peer);
-  if (m.kind === "escalate") s.escalate(`t:${id}:${e.seq}`, { why: m.why, at: now, room, topic: t.topic, seq: sent.ev ?? 0, hop: t.hop, thread: id, to: m.to, shadow: false });
+  const sent = await deliver(core, next, e, g, room, peer, cc);
+  if (m.kind === "escalate") s.escalate(`t:${id}:${e.seq}`, { why: m.why, at: now, room, topic: t.topic, seq: sent.ev ?? 0, hop: t.hop, thread: id, to: m.to, ...(m.rcpts ? { rcpts: m.rcpts } : {}), tseq: e.seq, shadow: false });
   if (m.kind === "accept") await writeback(core, next, sent, now);
   if (m.kind === "ack" && t.mode === "transfer") await transferOwner(core, next, now);
   return { thread: viewOf(core, next), entry: sent };
@@ -111,29 +126,60 @@ export async function sayThread(core: Core, g: CtxGrant, id: string, msg: Thread
 
 const issuerOf = (core: Core, t: Thread) => core.ctx.store.grant(t.from)?.uid ?? core.users.ownerId();
 
-/** Hub 检测第一级 (#2421 ②): 以系统身份在线程里发 escalate 给总调度, 落成议题里 @ 它的一条; 线程不在或已结束回 null, 调用方退回对账卡点。 */
-export async function hubThreadEscalate(core: Core, id: string, x: { why: ThreadEscalateWhy; to: string; text: string }, now = Date.now()): Promise<number | null> {
+/** 升级消息: 第一个收件人是 to, 多于一个时 rcpts 记全部 (#2545)。 */
+const escMsg = (why: ThreadEscalateWhy, text: string, to: readonly string[]): Extract<ThreadMsg, { kind: "escalate" }> => ({ kind: "escalate", why, to: to[0] ?? "", text, ...(to.length > 1 ? { rcpts: [...to] } : {}) });
+
+/** Hub 检测第一级 (#2421 ②, 多收件人 #2545): 以系统身份在线程里发 escalate 给全部总调度, 落成议题里 @ 它们的一条; 线程不在, 已结束或没有收件人回 null, 调用方退回对账卡点。 */
+export async function hubThreadEscalate(core: Core, id: string, x: { why: ThreadEscalateWhy; to: readonly string[]; text: string }, now = Date.now()): Promise<number | null> {
   const s = store(core);
   const t = s.get(id);
-  if (!t) return null;
-  const m: ThreadMsg = { kind: "escalate", ...x };
+  const to = [...new Set(x.to)];
+  if (!t || !to.length) return null;
+  const m = escMsg(x.why, x.text, to);
   const step = threadStep(t, m, HUB_FROM, s.last(id)?.from, (n) => s.kindAt(id, n));
   if (!step.ok) return null;
   const e = { ...m, thread: id, seq: t.seq + 1, from: HUB_FROM, at: now } as ThreadEntry;
   const next: Thread = { ...t, state: step.value.state, round: step.value.round, seq: e.seq, last: now };
   s.put(next);
-  s.add(e, x.to.startsWith(CTX_MENTION_PREFIX) ? x.to.slice(CTX_MENTION_PREFIX.length) : x.to);
+  s.add(e, rcptOf(m.to), to.slice(1).map(rcptOf));
   const room = roomOf(core, t);
-  const sent = await deliver(core, next, e, null, room, x.to);
-  s.escalate(`hub:${id}:${e.seq}`, { why: x.why, at: now, room, topic: t.topic, seq: sent.ev ?? 0, hop: t.hop, thread: id, to: x.to, shadow: false });
+  const sent = await deliver(core, next, e, null, room, m.to, to.slice(1));
+  s.escalate(`hub:${id}:${e.seq}`, { why: x.why, at: now, room, topic: t.topic, seq: sent.ev ?? 0, hop: t.hop, thread: id, to: m.to, ...(m.rcpts ? { rcpts: m.rcpts } : {}), tseq: e.seq, shadow: false });
   return sent.ev ?? 0;
 }
 
-async function escalateTo(core: Core, t: Thread, why: ThreadEscalateWhy): Promise<string> {
+/** thread.claim (#2545): 升级收件人之一接手, 先到先得 (切点 thread.escalate.claim), 议题里留一条静音提示 @ 其余收件人。 */
+export async function claimThread(core: Core, g: CtxGrant, id: string, now = Date.now()): Promise<ThreadClaimed> {
+  const s = store(core);
+  const t = s.get(id);
+  const e = t ? escFor(core, t, g.id) : undefined;
+  if (!t || !e) throw new ApiFail(404, CODE_NOT_FOUND, ERR_THREAD_NO_ESC);
+  if (e.claim?.by === g.id) return { escalation: escView(core, e), dup: true };
+  const name = partyName(core, g.id);
+  const out = await aop.run(core, "thread.escalate.claim", { thread: t, escalation: e, by: g, name }, claimCore);
+  const late = escFor(core, t, g.id)?.claim;
+  if (!out.allow || (late && late.by !== g.id)) throw new ApiFail(409, CODE_CONFLICT, out.allow ? ERR_THREAD_CLAIMED(late!.name) : out.why ?? ERR_THREAD_CLAIMED(e.claim?.name ?? ""));
+  const claim = { by: g.id, name, at: now };
+  s.claim(e, claim);
+  s.seen(g.id, id, t.seq);
+  if (out.notice && t.topic) await postInTopic(core, null, e.room || roomOf(core, t), t.topic, out.notice, { mentions: out.mentions, hop: 0, line: true });
+  return { escalation: escView(core, { ...e, claim }) };
+}
+
+/** 账本一条的读出形状: 有线程 seq 的带各收件人已读 (送达游标过了那条)。 */
+function escView(core: Core, e: ThreadEscalation): ThreadEscalation {
+  if (!e.thread || !e.tseq || e.shadow) return e;
+  const s = store(core);
+  const reads = escalateRcpts(e).map((m) => ({ id: m, name: partyName(core, m), read: s.seenAt(rcptOf(m), e.thread!) >= e.tseq! }));
+  return { ...e, reads };
+}
+
+async function escalateTo(core: Core, t: Thread, why: ThreadEscalateWhy): Promise<string[]> {
   const topic = core.chats.topics.get(t.topic);
   const parent = t.parent ? store(core).get(t.parent) ?? undefined : undefined;
   const owner = topic ? topicOwnerOf(topic)?.parent : undefined;
-  return (await aop.run(core, "thread.escalate.route", { uid: issuerOf(core, t), thread: t, why, ...(parent ? { parent } : {}), ...(owner ? { owner } : {}) }, escalateRouteCore)).to;
+  const out = await aop.run(core, "thread.escalate.route", { uid: issuerOf(core, t), thread: t, why, ...(parent ? { parent } : {}), ...(owner ? { owner } : {}) }, escalateRouteCore);
+  return out.rcpts?.length ? [...new Set(out.rcpts)] : [out.to];
 }
 
 /** accept 之后把结论写回议题卡 (切点 thread.result.writeback, #2501): 委派 / 移交 / 会诊以发起方 (writer=agent) 写, 评审以评审方走验收路径 (writer=review)。
@@ -184,13 +230,16 @@ export function takeInbox(core: Core, g: CtxGrant): ThreadInbox {
   return { entries: list.map((e) => { const t = threads.get(e.thread)!; return { ...e, mode: t.mode, topic: t.topic, peer: partyName(core, e.from) }; }), more };
 }
 
-export function readThread(core: Core, t: Thread, after: number): ThreadRead {
-  return { thread: viewOf(core, t), entries: store(core).entries(t.id, after, THREAD_PAGE_MAX) };
+/** who: 经令牌读的; 升级收件人 (不是线程一方) 读过就算已读 (#2545), 一方的送达仍只看信箱。 */
+export function readThread(core: Core, t: Thread, after: number, who?: string): ThreadRead {
+  const s = store(core);
+  if (who && who !== t.from && who !== t.to) s.seen(who, t.id, t.seq);
+  return { thread: viewOf(core, t), entries: s.entries(t.id, after, THREAD_PAGE_MAX) };
 }
 
 export function listThreads(core: Core, topic: number): ThreadList {
   const s = store(core);
-  return { threads: s.ofTopic(topic, THREAD_PAGE_MAX).map((t) => viewOf(core, t)), escalations: s.escalations(topic, THREAD_PAGE_MAX) };
+  return { threads: s.ofTopic(topic, THREAD_PAGE_MAX).map((t) => viewOf(core, t)), escalations: s.escalations(topic, THREAD_PAGE_MAX).map((e) => escView(core, e)) };
 }
 
 export const threadById = (core: Core, id: string): Thread | null => store(core).get(id);
@@ -214,9 +263,9 @@ async function overflowRun(core: Core, g: CtxGrant, ev: Envelope, hop: number, m
   const x = { grant: g, ev, hop, max, ...(thread ? { thread } : {}) };
   const out = await aop.run(core, "ctx.hop.overflow", x, async () => ({ escalate: true, ...(topic ? { notice: HOP_OVERFLOW_TEXT(max) } : {}), mentions: [] as string[] }));
   if (!out.escalate) return;
-  const to = thread ? await escalateTo(core, thread, "hop") : undefined;
+  const all = thread ? await escalateTo(core, thread, "hop") : [];
   const room = groupOf(ev) ?? "";
-  const rec = store(core).escalate(`hop:${ev.seq}`, { why: "hop", at: Date.now(), room, topic, seq: ev.seq, hop, ...(thread ? { thread: thread.id } : {}), ...(to ? { to } : {}), shadow: true });
+  const rec = store(core).escalate(`hop:${ev.seq}`, { why: "hop", at: Date.now(), room, topic, seq: ev.seq, hop, ...(thread ? { thread: thread.id } : {}), ...(all[0] ? { to: all[0] } : {}), ...(all.length > 1 ? { rcpts: all } : {}), shadow: true });
   if (rec && out.notice && topic) await postInTopic(core, null, room, topic, out.notice, { mentions: out.mentions, hop: 0, line: true });
 }
 

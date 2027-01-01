@@ -168,8 +168,8 @@ export const alertCore =
 export type HubThreadSend = (core: Core, item: CtxIdleItem & { thread: string }, now: number) => Promise<number | null>;
 export type IdleOpt = { by?: string; force?: boolean; thread?: HubThreadSend };
 
-/** 默认: 以系统身份在线程里发, 收件人取第一个总调度 (escalate 只有一个收件人), 正文同卡点。 */
-export const hubThreadSend: HubThreadSend = (core, i, now) => hubThreadEscalate(core, i.thread, { why: HUB_WHY[i.kind as keyof typeof HUB_WHY], to: i.to[0]!, text: i.text }, now);
+/** 默认: 以系统身份在线程里发给全部总调度 (多收件人 #2545, 同原卡点 @ 全部), 正文同卡点。 */
+export const hubThreadSend: HubThreadSend = (core, i, now) => hubThreadEscalate(core, i.thread, { why: HUB_WHY[i.kind as keyof typeof HUB_WHY], to: i.to, text: i.text }, now);
 
 async function threadSend(core: Core, i: CtxIdleItem, now: number, send: HubThreadSend): Promise<number | null> {
   if (i.hub?.level !== 1 || !i.thread || !i.to.length || !(i.kind in HUB_WHY)) return null;
