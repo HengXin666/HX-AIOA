@@ -348,11 +348,13 @@ private fun stillStep(status: String) = when (status) {
 private fun StillTurn(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots, modifier: Modifier, now: Long, onConv: ((MsgCardConv, MsgCardFace) -> Unit)?) {
     val steps = card.parts.filterIsInstance<MsgCardPart.Steps>().flatMap { it.steps }
     val at = steps.indexOfFirst { it.status == MsgCards.RUNNING }
+    val live = face.live?.let { HxLive(it, if (at >= 0) "第 ${at + 1} 步，共 ${steps.size} 步" else null) }
+    val trace: @Composable (Modifier) -> Unit = { m ->
+        if (steps.isNotEmpty() || live != null) HxTrace(MsgCards.stepsTitle(steps), steps.map { HxStep(it.name, it.summary, state = stillStep(it.status)) }, m, live = live)
+    }
     Column(modifier.fillMaxWidth()) {
-        if (steps.isNotEmpty() || face.live != null) {
-            val live = face.live?.let { HxLive(it, if (at >= 0) "第 ${at + 1} 步，共 ${steps.size} 步" else null) }
-            HxTrace(MsgCards.stepsTitle(steps), steps.map { HxStep(it.name, it.summary, state = stillStep(it.status)) }, live = live)
-        }
+        // 做完的回合步骤一行在正文上面; 还在做时转圈的那一步跟在说的话下面 (同 v5)
+        if (live == null) trace(Modifier)
         Column(verticalArrangement = Arrangement.spacedBy(BODY_GAP)) {
             card.parts.forEach { p ->
                 when {
@@ -366,6 +368,7 @@ private fun StillTurn(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSl
                 }
             }
         }
+        if (live != null) trace(Modifier.padding(top = BODY_GAP))
         Point(MsgCards.POINT_TAIL) {
             val stamp = if (face.live != null) face.liveAt ?: face.upd ?: face.at else face.upd ?: face.at
             if (face.live == null) HxFootnote("${face.label} · ${MsgCards.timeText(stamp, now)}")

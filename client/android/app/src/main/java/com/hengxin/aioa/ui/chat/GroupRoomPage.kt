@@ -365,8 +365,9 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         else -> null
     }
     val picked = room.picked
-    // 群聊整页套静皮, 消息行换静排法 (#2559, 新稿 v5); 邮件, 信息流, 待办看法照旧
-    CompositionLocalProvider(LocalFeedTags provides (meta?.tags ?: com.hengxin.aioa.ui.feed.DEFAULT_TAGS)) { com.hengxin.aioa.kit.StillChat(room = true, on = other == null) {
+    // 外观 → 聊天样式选 静 时群聊整页套静皮, 消息行换静排法 (#2559, 新稿 v5); QQ / Multica 照原排法; 邮件, 信息流, 待办看法照旧
+    val still = other == null && com.hengxin.hxui.LocalChatLook.current == com.hengxin.hxui.ChatLook.Still
+    CompositionLocalProvider(LocalFeedTags provides (meta?.tags ?: com.hengxin.aioa.ui.feed.DEFAULT_TAGS)) { com.hengxin.aioa.kit.StillChat(room = true, on = still) {
         ChatRoom(
             room, handler, title, modifier = Modifier.imePadding(),
             banner = {

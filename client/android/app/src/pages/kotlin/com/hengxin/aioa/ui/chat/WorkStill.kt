@@ -41,10 +41,10 @@ fun workerOf(r: WorkPillRow, onOpen: ((WorkPillRow) -> Unit)?): HxWorker {
     )
 }
 
-/** 在干活弹层: 铺满窗口的一层里套静皮, 从下升起; 点一行由 onOpen 开临时对话, 点遮罩, 下拉, 返回都关。 */
+/** 在干活弹层: 静皮升起弹层, 按内容高贴底; 点一行由 onOpen 开临时对话, 点遮罩, 下拉, 返回都关。 */
 @Composable
 fun WorkSheet(open: Boolean, rows: List<WorkPillRow>, onOpen: ((WorkPillRow) -> Unit)?, onClose: () -> Unit, photo: @Composable (String?) -> ImageBitmap? = { null }) =
-    StillSheet(open, onClose) { WorkSheetBody(rows, onOpen, photo) }
+    StillSheet(open, onClose, top = null) { WorkSheetBody(rows, onOpen, photo) }
 
 /** 弹层里的内容 (截图测试直接画它): 头 "在干活 · n 个", 下面工作者列表。 */
 @Composable
