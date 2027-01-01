@@ -75,7 +75,7 @@ private fun ChainDetail(t: Topic, key: String, now: Long, onRef: (Long) -> Unit,
         "acceptance" -> if (tr.acceptance.isEmpty()) KitQuiet(TopicTrack.UNSET) else KitRowGroup {
             tr.acceptance.forEach { a ->
                 val tone = when (a.passes) { TopicTrack.PASS_YES -> KitTone.Success; "no" -> KitTone.Danger; else -> KitTone.Muted }
-                KitRow(a.text, listOfNotNull(a.by?.let { "验证: $it" }, a.evidence?.let { "证据: $it" }).joinToString(" · "), tags = listOf(KitTag(a.passText, tone)), subLines = 2)
+                KitRow(a.text, listOfNotNull(TopicTrack.acceptSource(a).ifEmpty { null }, a.at.takeIf { it > 0 }?.let { Topics.ago(it, now) }, a.evidence?.let { "证据: $it" }).joinToString(" · "), tags = listOf(KitTag(a.passText, tone)), subLines = 2)
             }
         }
         "owner" -> tr.owner?.let { o ->

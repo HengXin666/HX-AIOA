@@ -69,12 +69,15 @@ object TopicThreads {
     fun tags(t: ThreadRow): List<KitTag> = TONE[t.state]?.let { listOf(KitTag(STATE[t.state] ?: t.state, it)) } ?: emptyList()
     fun escTitle(e: ThreadEsc): String = "升级 · ${WHY[e.why] ?: e.why}${if (e.shadow) " (影子期, 只记不拦)" else ""}"
     fun escSub(e: ThreadEsc): String = "#${e.seq} 接力第 ${e.hop} 层${e.thread?.let { " · 线程 $it" }.orEmpty()}"
+    /** 一条线程标过的验收 (同协议 threadAccepts, #2548): 议题卡验收里 via.thread 是这条线程的, 按卡上顺序。 */
+    fun accepts(acceptance: List<TopicAccept>, thread: String): List<TopicAccept> = acceptance.filter { it.via?.thread == thread }
+    fun passTone(passes: String): KitTone = when (passes) { TopicTrack.PASS_YES -> KitTone.Success; "no" -> KitTone.Danger; else -> KitTone.Muted }
     fun summary(l: TopicThreadList): String = "${l.threads.size} 条线程${if (l.escalations.isNotEmpty()) " · ${l.escalations.size} 次升级" else ""}"
 }
 
-/** 议题卡里的协作分段; load 取一条线程的时间线, 点开时才取。 */
+/** 议题卡里的协作分段; load 取一条线程的时间线, 点开时才取; acceptance 是议题卡的验收, 展开时先列这条线程标过的那几条 (状态 + 来源 + 何时)。 */
 @Composable
-fun TopicThreadsView(list: TopicThreadList, now: Long, load: suspend (String) -> List<ThreadEntryRow>) = Point(TopicThreads.POINT) {
+fun TopicThreadsView(list: TopicThreadList, now: Long, acceptance: List<TopicAccept> = emptyList(), load: suspend (String) -> List<ThreadEntryRow>) = Point(TopicThreads.POINT) {
     val scope = rememberCoroutineScope()
     val opened = remember { mutableStateMapOf<String, List<ThreadEntryRow>>() }
     var failed by remember { mutableStateOf<String?>(null) }
@@ -84,6 +87,9 @@ fun TopicThreadsView(list: TopicThreadList, now: Long, load: suspend (String) ->
             KitRow(TopicThreads.title(t), t.goal, subLines = 2, tags = TopicThreads.tags(t), open = entries != null, onClick = {
                 if (opened.remove(t.id) == null) scope.launch { runCatching { load(t.id) }.onSuccess { opened[t.id] = it; failed = null }.onFailure { failed = it.message } }
             }, detail = if (entries == null) null else ({
+                TopicThreads.accepts(acceptance, t.id).forEach { a ->
+                    KitRow("验收 · ${a.text}", listOfNotNull(TopicTrack.acceptSource(a).ifEmpty { null }, a.at.takeIf { it > 0 }?.let { Topics.ago(it, now) }).joinToString(" · "), tags = listOf(KitTag(a.passText, TopicThreads.passTone(a.passes))), subLines = 2)
+                }
                 entries.forEach { e -> KitRow("#${e.seq} ${TopicThreads.KIND[e.kind] ?: e.kind} · ${e.from}", e.text, status = Topics.ago(e.at, now), subLines = 3) }
             }))
         }

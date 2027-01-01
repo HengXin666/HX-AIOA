@@ -105,7 +105,7 @@ fun TopicPanelView(
                 }
             }
         }
-        if (open && threads != null && !threads.empty && loadThread != null) TopicThreadsView(threads, now, loadThread)
+        if (open && threads != null && !threads.empty && loadThread != null) TopicThreadsView(threads, now, t.track.acceptance, loadThread)
         if (open && !edits.isNullOrEmpty()) TopicEditsView(edits, now, canEdit, onRevert)
     }
 }

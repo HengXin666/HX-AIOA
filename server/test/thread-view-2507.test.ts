@@ -13,7 +13,7 @@ test("ui.topic.threads: 登记在切点表 (客户端), 线程一行与升级一
   };
   const v = topicThreadsView(list);
   assert.equal(v.summary, "1 条线程 · 1 次升级");
-  assert.deepEqual(v.rows, [{ id: "t1", title: "助手 → Hark · 会诊 · 已接受 · 第 3 轮", sub: "查清登录页白屏的根因", state: "accepted" }]);
+  assert.deepEqual(v.rows, [{ id: "t1", title: "助手 → Hark · 会诊 · 已接受 · 第 3 轮", sub: "查清登录页白屏的根因", state: "accepted", accepts: [] }]);
   assert.deepEqual(v.escalations, [{ id: 4, title: "升级 · 接力超深 (影子期, 只记不拦)", sub: "#77 接力第 5 层 · 线程 t1", at: 5 }]);
   assert.equal(v.empty, false);
   assert.equal(topicThreadsView({ threads: [], escalations: [] }).empty, true);
