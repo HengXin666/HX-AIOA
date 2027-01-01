@@ -32,7 +32,7 @@ private const val FRAME_MS = 100L
 private const val OUT = "build/outputs/roborazzi/converge"
 private const val NOW = 1_764_914_400_000L
 private const val HOUR = 3_600_000L
-private val NAMES = mapOf("j:product" to "产品组", "j:dev" to "开发组", "j:qa" to "测试组")
+private val PROJ_NAMES = mapOf("j:product" to "产品组", "j:dev" to "开发组", "j:qa" to "测试组")
 private const val COUNTS = """{"domains":6,"projects":6,"chats":8,"notifies":1,"stars":1}"""
 private val BY_DOMAIN = listOf(
     Triple("d_req", "需求", "j:product") to 2, Triple("d_design", "设计", "j:product") to 1, Triple("d_fe", "前端", "j:dev") to 2,
@@ -72,11 +72,11 @@ class ConvergeMigrateShotTest {
         scene.close()
     }
 
-    @Test fun 计划() = shot("01-plan") { ConvergeMigrateSections(view(""), "", NAMES, false, NO_ACT, NOW) }
-    @Test fun 计划浅色() = shot("01-plan", dark = false) { ConvergeMigrateSections(view(""), "", NAMES, false, NO_ACT, NOW) }
-    @Test fun 执行中() = shot("02-running") { ConvergeMigrateSections(view(run("applying", 0, 0, STEPS)), "", NAMES, true, NO_ACT, NOW) }
-    @Test fun 已迁可回滚() = shot("03-applied") { ConvergeMigrateSections(view(run("applied", STEPS, 0, STEPS), empty = true), "", NAMES, false, NO_ACT, NOW) }
-    @Test fun 失败已回滚() = shot("04-failed") { ConvergeMigrateSections(view(run("failed", 7, 7, 0, "KV 写挂了")), "", NAMES, false, NO_ACT, NOW) }
-    @Test fun 已回滚() = shot("05-rolled") { ConvergeMigrateSections(view(run("rolled_back", STEPS, STEPS, 0, undone = true)), "", NAMES, false, NO_ACT, NOW) }
-    @Test fun 取不到() = shot("06-error") { ConvergeMigrateSections(null, "服务端还没有这个接口, 先升级服务端", NAMES, false, NO_ACT, NOW) }
+    @Test fun 计划() = shot("01-plan") { ConvergeMigrateSections(view(""), "", PROJ_NAMES, false, NO_ACT, NOW) }
+    @Test fun 计划浅色() = shot("01-plan", dark = false) { ConvergeMigrateSections(view(""), "", PROJ_NAMES, false, NO_ACT, NOW) }
+    @Test fun 执行中() = shot("02-running") { ConvergeMigrateSections(view(run("applying", 0, 0, STEPS)), "", PROJ_NAMES, true, NO_ACT, NOW) }
+    @Test fun 已迁可回滚() = shot("03-applied") { ConvergeMigrateSections(view(run("applied", STEPS, 0, STEPS), empty = true), "", PROJ_NAMES, false, NO_ACT, NOW) }
+    @Test fun 失败已回滚() = shot("04-failed") { ConvergeMigrateSections(view(run("failed", 7, 7, 0, "KV 写挂了")), "", PROJ_NAMES, false, NO_ACT, NOW) }
+    @Test fun 已回滚() = shot("05-rolled") { ConvergeMigrateSections(view(run("rolled_back", STEPS, STEPS, 0, undone = true)), "", PROJ_NAMES, false, NO_ACT, NOW) }
+    @Test fun 取不到() = shot("06-error") { ConvergeMigrateSections(null, "服务端还没有这个接口, 先升级服务端", PROJ_NAMES, false, NO_ACT, NOW) }
 }
