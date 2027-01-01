@@ -19,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.config.AppearanceStore
-import com.hengxin.aioa.config.systemDark
 import com.hengxin.aioa.kit.AioaTheme
 import com.hengxin.aioa.kit.Face
 import com.hengxin.aioa.kit.KitAvatar
@@ -39,7 +38,7 @@ import com.hengxin.hxui.page
 class GifPickShotActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val saved = AppearanceStore.load(this).resolve(systemDark())
+        val saved = AppearanceStore.load(this).resolve()
         val appearance = if (intent.hasExtra(EXTRA_DARK)) saved.copy(dark = intent.getBooleanExtra(EXTRA_DARK, saved.dark)) else saved
         setContent {
             AioaTheme(appearance) {

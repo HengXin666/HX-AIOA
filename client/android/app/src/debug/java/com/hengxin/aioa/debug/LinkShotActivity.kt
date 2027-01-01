@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.browser.Browser
 import com.hengxin.aioa.browser.BrowserUriHandler
 import com.hengxin.aioa.config.AppearanceStore
-import com.hengxin.aioa.config.systemDark
 import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.page
 import com.hengxin.aioa.kit.AioaTheme
@@ -34,7 +33,7 @@ import com.hengxin.aioa.ui.chat.MdColors
 class LinkShotActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val appearance = AppearanceStore.load(this).resolve(systemDark())
+        val appearance = AppearanceStore.load(this).resolve()
         setContent {
             AioaTheme(appearance) {
                 AioaMaterial(appearance.dark) {

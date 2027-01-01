@@ -81,8 +81,9 @@ data class AppearancePrefs(
     /** 生效的明暗: 选过的照用, 没选过跟随系统。 */
     fun themeMode(): ThemeMode = ThemeMode.of(mode)
 
-    // 深浅两套都由 seed 主题合成 (A1, 同 Web), 强调色叠在 seed 上; systemDark = 系统此刻是不是夜间模式
-    fun resolve(systemDark: Boolean, catalog: Map<String, ThemeDef> = emptyMap()) = Appearance(
+    // 深浅两套都由 seed 主题合成 (A1, 同 Web), 强调色叠在 seed 上; systemDark = 系统此刻是不是夜间模式。
+    // 不传只留给 app/src/debug 的截图演示页: link-shot / notify-shot 把它套在 base 上同编, 只能用两边都有的 resolve(), 按深色画
+    fun resolve(systemDark: Boolean = true, catalog: Map<String, ThemeDef> = emptyMap()) = Appearance(
         dark = themeMode().dark(systemDark),
         accent = accent?.let { Color(it) },
         radius = radius.dp,
