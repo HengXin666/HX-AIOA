@@ -33,8 +33,18 @@ type Pct = keyof typeof HANDOFF_PCTS;
 export type HandoffDist = { n: number; max: number } & Record<Pct, number>;
 // over: 如果阈值取该分位 (大于才拦), 会拦多少件事
 export type HandoffShadow = { rule: string; dist: HandoffDist; over: Record<Pct, number> };
-// 读接口: days 有数的天, missing 缺的天; fake 是假完成代理指标的分子分母
-export type HandoffQuant = { since: number; now: number; days: string[]; missing: string[]; topics: number; switches: HandoffDist; hops: HandoffDist; cuts: number; pingpong: HandoffDist; fake: { num: number; den: number }; quiet: HandoffDist; gaps: HandoffDist; shadow: HandoffShadow[] };
+// 交接观测起记的时刻 (#2429 部署完成, 2026-12-31 23:34 UTC+8): 这之前整天都没有观测行
+export const HANDOFF_SINCE = Date.UTC(2026, 11, 31, 15, 34);
+// 缺的天为什么没有样本 (#2420): before 起记前; none 记着但这天没有派活与交接 (群里没有 @ 外接令牌的消息); unread VPS 存储取不到, 只查了 Hub 表 (也没有)
+export const HANDOFF_MISS_WHY = ["before", "none", "unread"] as const;
+export type HandoffMissWhy = (typeof HANDOFF_MISS_WHY)[number];
+export const HANDOFF_MISS_TEXT: Record<HandoffMissWhy, string> = {
+  before: "起记前: 交接观测上线前没有记录",
+  none: "这天没有交接: 记着, 但没有人或 Agent 在群里 @ 外接令牌派活或接力",
+  unread: "读不到: VPS 存储取不到, 只查了 Hub 表 (也没有); 没配 VPS 的部署等同这天没有交接",
+};
+// 读接口: days 有数的天, missing 缺的天, why 每个缺的天的原因 (老服务端没有); fake 是假完成代理指标的分子分母
+export type HandoffQuant = { since: number; now: number; days: string[]; missing: string[]; why?: Record<string, HandoffMissWhy>; topics: number; switches: HandoffDist; hops: HandoffDist; cuts: number; pingpong: HandoffDist; fake: { num: number; den: number }; quiet: HandoffDist; gaps: HandoffDist; shadow: HandoffShadow[] };
 
 const byTime = (a: HandoffObs, b: HandoffObs) => a.at - b.at || a.seq - b.seq;
 const live = (rows: readonly HandoffObs[]) => rows.filter((r) => !r.cut).sort(byTime);
@@ -115,7 +125,7 @@ export function handoffDist(xs: readonly number[]): HandoffDist {
 const overOf = (xs: readonly number[], d: HandoffDist): Record<Pct, number> => ({ p50: xs.filter((x) => x > d.p50).length, p90: xs.filter((x) => x > d.p90).length, p95: xs.filter((x) => x > d.p95).length });
 
 /** 读接口的数: 若干天的样本按看的人能看的群收窄后合起来, 每个量出分位, 每条检测规则出 "按某分位拦会拦多少"。 */
-export function handoffQuant(days: readonly HandoffDay[], x: { since: number; now: number; missing: string[] }, sees: (room: string) => boolean = () => true): HandoffQuant {
+export function handoffQuant(days: readonly HandoffDay[], x: { since: number; now: number; missing: string[]; why?: Record<string, HandoffMissWhy> }, sees: (room: string) => boolean = () => true): HandoffQuant {
   const ts = days.flatMap((d) => d.body.topics).filter((t) => sees(t.room));
   const hits = new Map<string, number[]>();
   for (const t of ts) for (const h of t.hits ?? []) (hits.get(h.rule) ?? hits.set(h.rule, []).get(h.rule)!).push(h.value);
@@ -128,6 +138,7 @@ export function handoffQuant(days: readonly HandoffDay[], x: { since: number; no
     now: x.now,
     days: days.map((d) => d.day),
     missing: x.missing,
+    ...(x.why ? { why: x.why } : {}),
     topics: ts.length,
     switches: handoffDist(ts.map((t) => t.switches)),
     hops: handoffDist(ts.flatMap((t) => t.hops)),
@@ -182,7 +193,37 @@ export const handoffValueText = (unit: Unit, v: number): string => (unit === MS 
 const distRow = (label: string, d: HandoffDist, unit: Unit) => `| ${label} | ${d.n} | ${[d.p50, d.p90, d.p95, d.max].map((v) => handoffValueText(unit, v)).join(" | ")} |`;
 export const handoffFakeText = (f: HandoffQuant["fake"]): string => `${f.num}/${f.den}${f.den ? ` (${Math.round((f.num / f.den) * 1000) / 10}%)` : ""}`;
 
-/** 报告正文 (Markdown): 分布, 影子命中, 阈值建议; 工作流产物与 Web 下载共用。 */
+/** 连着的天并成一段: "a 到 b (n 天)", 单天原样。 */
+function dayRuns(days: readonly string[]): string {
+  const s = [...days].sort();
+  const runs: string[][] = [];
+  for (const d of s) {
+    const r = runs.at(-1);
+    if (r && addDays(r.at(-1)!, 1) === d) r.push(d);
+    else runs.push([d]);
+  }
+  return runs.map((r) => (r.length > 1 ? `${r[0]} 到 ${r.at(-1)} (${r.length} 天)` : r[0]!)).join(", ");
+}
+
+/** 无样本原因一行一个原因: "<原因>: <天段>"; 老服务端没给原因的归 "原因未知"。报告与 Web 空态共用。 */
+export function handoffMissLines(q: Pick<HandoffQuant, "missing" | "why">): string[] {
+  const by = new Map<string, string[]>();
+  for (const d of q.missing) {
+    const w = q.why?.[d];
+    const k = w ? HANDOFF_MISS_TEXT[w] : "原因未知: 服务端没给 (部署早于 #2420 无样本原因)";
+    (by.get(k) ?? by.set(k, []).get(k)!).push(d);
+  }
+  return [...by].map(([k, ds]) => `${k}: ${dayRuns(ds)}`);
+}
+
+/** 报告里的无样本原因一节: 一天都没有时开头写明, 不只给空表; 不缺天不写。 */
+export function handoffMissMd(q: Pick<HandoffQuant, "days" | "missing" | "why">): string[] {
+  if (!q.missing.length) return [];
+  const head = q.days.length ? [] : ["本期没有样本, 下面的分布与建议全是 0; 原因如下。", ""];
+  return ["## 无样本原因", "", ...head, ...handoffMissLines(q).map((l) => `- ${l}`), ""];
+}
+
+/** 报告正文 (Markdown): 无样本原因, 分布, 影子命中, 阈值建议; 工作流产物与 Web 下载共用。 */
 export function handoffReportMd(q: HandoffQuant, s: HandoffSuggest, at: string): string {
   const span = q.days.length ? `${[...q.days].sort()[0]} 到 ${[...q.days].sort().at(-1)}` : "无";
   const out = [
@@ -190,6 +231,7 @@ export function handoffReportMd(q: HandoffQuant, s: HandoffSuggest, at: string):
     "",
     `生成: ${at} · 有数的天: ${span} (${s.have} 天, 缺 ${q.missing.length} 天) · 件数 ${q.topics}`,
     "",
+    ...handoffMissMd(q),
     "## 分布",
     "",
     "| 量 | 样本 | P50 | P90 | P95 | 最大 |",

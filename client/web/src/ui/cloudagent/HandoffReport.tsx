@@ -1,4 +1,4 @@
-import { HANDOFF_QUANT_DAYS, HANDOFF_REPORT_FILE, HANDOFF_REPORT_TITLE, HANDOFF_SUGGEST_MIN_N, PATH_HANDOFF_QUANT, handoffFakeText, handoffReportMd, handoffSuggest, handoffValueText, type HandoffDist, type HandoffQuant } from "@hx-aioa/protocol";
+import { HANDOFF_QUANT_DAYS, HANDOFF_REPORT_FILE, HANDOFF_REPORT_TITLE, HANDOFF_SUGGEST_MIN_N, PATH_HANDOFF_QUANT, handoffFakeText, handoffMissLines, handoffReportMd, handoffSuggest, handoffValueText, type HandoffDist, type HandoffQuant } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Download, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -56,12 +56,24 @@ function Report({ q }: { q: HandoffQuant }) {
   );
 }
 
+/** 没有样本: 一句空态, 下面按原因列缺的天 (#2420 无样本原因), 不只说 "还没有"。 */
+const Empty = ({ q }: { q: HandoffQuant }) => (
+  <div className="flex flex-col gap-2">
+    <KitQuiet>{EMPTY}</KitQuiet>
+    {handoffMissLines(q).map((l) => (
+      <KitText key={l} size="s" tone="muted">
+        {l}
+      </KitText>
+    ))}
+  </div>
+);
+
 /** 调度统计里进的交接报告弹窗: 分布, 阈值建议, 下载 Markdown / JSON。 */
 export function HandoffReportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { data, fail, load } = useHandoffQuant(open);
   const s = data ? handoffSuggest(data) : null;
   const at = () => new Date().toISOString();
-  const body = fail && !data ? <KitError title="交接报告取不到" reason={fail} onRetry={load} /> : !data ? <KitLoading rows={4} /> : data.topics ? <Report q={data} /> : <KitQuiet>{EMPTY}</KitQuiet>;
+  const body = fail && !data ? <KitError title="交接报告取不到" reason={fail} onRetry={load} /> : !data ? <KitLoading rows={4} /> : data.topics ? <Report q={data} /> : <Empty q={data} />;
   return (
     <KitOverlay open={open} onClose={onClose} title={HANDOFF_REPORT_TITLE} description={s ? `近 ${s.need} 天里有数 ${s.have} 天${s.ready ? ", 已满可定阈值" : ""}` : undefined} size="lg"
       footer={

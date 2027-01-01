@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 
 export type ReportOpt = { days: number; out: string };
 export type Report = { at: string; days: number; quant?: HandoffQuant; suggest?: HandoffSuggest; error?: string };
-type Fetch = (url: string, init: { headers: Record<string, string> }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> }>;
+type Fetch = (url: string, init: { headers: Record<string, string> }) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
 
 export function reportArgs(argv: readonly string[]): ReportOpt {
   const o: ReportOpt = { days: HANDOFF_QUANT_DAYS, out: "handoff-report" };
@@ -23,15 +23,27 @@ export function reportArgs(argv: readonly string[]): ReportOpt {
   return o;
 }
 
+/** 回包正文解析成交接量化; 不是 JSON 或缺 days / missing (如回了文本) 给 null, 不当空表。 */
+export function quantOf(body: string): HandoffQuant | null {
+  try {
+    const q = JSON.parse(body) as Partial<HandoffQuant> | null;
+    return q && Array.isArray(q.days) && Array.isArray(q.missing) ? (q as HandoffQuant) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** 读接口出报告; 没配令牌或读失败写进 error, 不抛 (产物里写明缺什么)。 */
 export async function buildReport(o: ReportOpt, env: Record<string, string | undefined>, f: Fetch, now = new Date()): Promise<Report> {
   const at = now.toISOString();
   const server = (env.AIOA_CTX_SERVER ?? "").replace(/\/+$/, "");
   const token = env.AIOA_CTX_TOKEN ?? "";
   if (!server || !token) return { at, days: o.days, error: "没配外接令牌: 仓库 secret AIOA_CTX_SERVER 与 AIOA_CTX_TOKEN (要 read 权限) 配好后下一次运行才有数" };
-  const r = await f(`${server}${PATH_CTX_HANDOFF_QUANT}?days=${o.days}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
-  if (!r.ok) return { at, days: o.days, error: `读交接量化失败: HTTP ${r.status} ${(await r.text()).slice(0, 200)}` };
-  const quant = (await r.json()) as HandoffQuant;
+  const r = await f(`${server}${PATH_CTX_HANDOFF_QUANT}?days=${o.days}&format=json`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+  const body = await r.text();
+  if (!r.ok) return { at, days: o.days, error: `读交接量化失败: HTTP ${r.status} ${body.slice(0, 200)}` };
+  const quant = quantOf(body);
+  if (!quant) return { at, days: o.days, error: `读交接量化失败: 接口回的不是交接量化 JSON (缺 days / missing), 不当 0 出报告: ${body.slice(0, 200)}` };
   return { at, days: o.days, quant, suggest: handoffSuggest(quant) };
 }
 
