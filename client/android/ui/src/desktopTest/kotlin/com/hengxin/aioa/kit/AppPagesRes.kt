@@ -16,7 +16,9 @@ import com.hengxin.hxui.*
 
 // 复刻 app/.../ui/docker/DockerList, settings/CfUsagePage + CfTimelineSection + CfZonesSection + CfStorageSection 的排法 (CF 额度是静皮, #2478)
 private val CF_CUM = listOf(0f, 1.2f, 2.9f, 4.1f, 6.0f, 8.8f, 11f, 13.5f, 15f)
-private val CF_REQ = List(24) { i -> listOf((40 + (i * 37) % 60).toFloat(), (30 + (i * 53) % 90).toFloat()) }
+private val CF_REQ = List(24) { i -> (1400 + (i * 37) % 60 * 20 + (i * 53) % 90 * 12).toFloat() }
+
+private fun cfK(v: Float): String = "${(v / 100).toInt() / 10f}k"
 
 /** Docker 页: 活动卡 + 按 compose 项目分组的 KitRow。 */
 @Composable
@@ -44,7 +46,7 @@ fun DockerListShot() {
     }
 }
 
-/** CF 额度页 (静皮, 同 App CfUsagePage): 额度细条 (worker 分灰阶), 按时段走势卡, 域名数据卡 + 状态码细条, 桶与数据库 KitRow。 */
+/** CF 额度页 (静皮, 同 App CfUsagePage): 额度细条 (worker 分灰阶), 按时段走势卡, 域名走势卡 + 状态码细条, 桶与数据库 KitRow。 */
 @Composable
 fun CfPageShot() = StillData(page = true) {
     val c = Aioa.colors
@@ -61,9 +63,9 @@ fun CfPageShot() = StillData(page = true) {
             }
         }
         StatTrendCard(CF_CUM, "15.0", label = "DO 请求", unit = "%", caption = "按当前速度, 预计全天 37%", axis = listOf("08:00", "现在", "08:00"), range = "今天")
-        DataCard("globe", "hengxin.dev", "56.2k", unit = "请求", meta = "24 小时 · 每小时", delta = "缓存 41%", caption = "1.2 GB · 威胁 12") {
-            StackBars(CF_REQ, listOf(it, it.copy(alpha = 0.45f)))
-        }
+        StatTrendCard(CF_REQ, "56.2k", label = "hengxin.dev", unit = "请求", caption = "1.2 GB · 威胁 12 · 缓存 41%",
+            axis = listOf("24 小时前", "12 小时前", "现在"), range = "24 小时", fmt = ::cfK, yFmt = ::cfK,
+            side = listOf("峰值" to cfK(CF_REQ.max()), "均值" to cfK(CF_REQ.average().toFloat())))
         val codes = listOf(TickPart(0.86f, st.part(0), "2xx"), TickPart(0.09f, st.part(1), "3xx"), TickPart(0.04f, st.part(2), "4xx"), TickPart(0.01f, c.danger, "5xx"))
         Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             TickMeter(codes, height = 12.dp)
