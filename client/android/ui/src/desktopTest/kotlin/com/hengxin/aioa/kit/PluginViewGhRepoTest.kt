@@ -44,8 +44,9 @@ class PluginViewGhRepoTest {
     @Test fun ghrLight() = shot(false)
 
     private fun shot(dark: Boolean) = runDesktopComposeUiTest(SHOT_W, SHOT_H) {
-        // "详细" 默认收起: 第三栏把 14 天页末尾那段里的双轴柱单独画出来
-        val detail = FX.getJSONObject("data").getJSONArray("nodes").getJSONObject(1).getJSONArray("items").getJSONObject(0).getJSONArray("nodes").let { it.getJSONObject(it.length() - 1) }.getJSONArray("nodes")
+        // "详细" 默认收起: 第三栏把 14 天页末尾那段里的双轴柱单独画出来; 按类型找 tabs, 头部加了指标卡 (T2 #2528) 后它不再是第 2 个
+        val top = FX.getJSONObject("data").getJSONArray("nodes")
+        val detail = (0 until top.length()).map { top.getJSONObject(it) }.first { it.optString("t") == "tabs" }.getJSONArray("items").getJSONObject(0).getJSONArray("nodes").let { it.getJSONObject(it.length() - 1) }.getJSONArray("nodes")
         val combo = JSONObject().put("v", 1).put("nodes", detail)
         val views = listOf(PvJson.view(FX.getJSONObject("data")), PvJson.view(combo), PvJson.view(FX.getJSONObject("quiet")))
         setContent {
