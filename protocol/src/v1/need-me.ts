@@ -2,6 +2,7 @@ import { API_V1 } from "./constants";
 import type { Parsed } from "./event";
 import type { OverviewItem } from "./frames";
 import { laneOf } from "./lane";
+import type { CtxGrantLocal } from "./agent-local";
 import type { TaskSnapshot } from "./task";
 import type { TopicGate } from "./topic-tree";
 
@@ -86,3 +87,11 @@ export function needMeOfEvent(it: OverviewItem, read = 0): NeedMeItem | null {
 /** 议题关卡待评审算一件。 */
 export const needMeOfGate = (t: { id: number; room: string; title: string; last: number; gate?: TopicGate }): NeedMeItem | null =>
   t.gate?.state === "pending" ? { id: `${NEED_ME_ID_PREFIX.gate}${t.id}`, kind: "gate", title: t.title, at: t.last, channel: t.room, topic: t.id } : null;
+
+/** 本地 Agent 上报要人 (ctx status --blocked need_human) 算一件提问 (#2544): id a:l:<令牌 id>, 标题带名字与它说的那句; 上报时带了群 (--room) 点开去那个群; 解除阻塞 (--unblock 或换了原因) 就不再算。 */
+export const needMeOfLocal = (g: { id: string; name: string; created: number; local?: CtxGrantLocal }): NeedMeItem | null => {
+  const b = g.local?.blocked;
+  if (b?.reason !== "need_human") return null;
+  const room = g.local?.blockedRoom;
+  return { id: `${NEED_ME_ID_PREFIX.ask}l:${g.id}`, kind: "ask", title: `${g.name} 要人: ${b.detail?.trim() || "等你回话"}`, at: g.local?.blockedAt ?? g.created, ...(room ? { channel: room } : {}) };
+};

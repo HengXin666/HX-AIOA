@@ -33,7 +33,8 @@ export type CtxStatusReq = { working?: AgentWorking | null; blocked?: AgentBlock
 export type AgentLocalState = { working?: AgentWorking; blocked?: AgentBlocked; blockedAt?: number; caps?: AgentCaps; quota?: AgentQuota; seen?: number };
 export type CtxStatusResult = { ok: true; state: AgentLocalState; inbox: number };
 // 令牌行上落库的部分: 能力与阻塞变了才写 (阻塞要在 DO 回收后仍挡住派活), 在干活与额度只在内存; inbox 是没 ack 的 ctl 帧
-export type CtxGrantLocal = { caps?: AgentCaps; blocked?: AgentBlocked; blockedAt?: number; inbox?: AgentCtlFrame[] };
+// blockedRoom: 阻塞上报时带的群 (ctx status --room), "需要我" 点开去那里 (#2544)
+export type CtxGrantLocal = { caps?: AgentCaps; blocked?: AgentBlocked; blockedAt?: number; blockedRoom?: string; inbox?: AgentCtlFrame[] };
 export const AGENT_INBOX_MAX = 20;
 
 export type CtxCtlReq = { to: string; ctl: AgentCtl };

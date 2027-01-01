@@ -52,12 +52,14 @@ export function touchBeat(core: Core, gid: string, now = Date.now()): void {
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** 状态写回: 内存那份直接换; 能力, 阻塞或信箱变了才写一次令牌行。 */
-export function saveLocal(core: Core, gid: string, s: AgentLocalState, inbox?: CtxGrantLocal["inbox"]): void {
+export function saveLocal(core: Core, gid: string, s: AgentLocalState, inbox?: CtxGrantLocal["inbox"], room?: string): void {
   memOf(core).set(gid, { ...(s.working ? { working: s.working } : {}), ...(s.quota ? { quota: s.quota } : {}), ...(s.seen ? { seen: s.seen } : {}) });
   const cur = core.ctx.store.grant(gid);
   if (!cur) return;
   const was = cur.local ?? {};
-  const next: CtxGrantLocal = { ...(s.caps ? { caps: s.caps } : {}), ...(s.blocked ? { blocked: s.blocked, ...(s.blockedAt ? { blockedAt: s.blockedAt } : {}) } : {}), ...((inbox ?? was.inbox)?.length ? { inbox: inbox ?? was.inbox } : {}) };
+  // 阻塞时记上报带的群 ("需要我" 点开去那里, #2544); 这次没带群就留上次的, 解除阻塞一起清
+  const blockedRoom = s.blocked ? (room ?? was.blockedRoom) : undefined;
+  const next: CtxGrantLocal = { ...(s.caps ? { caps: s.caps } : {}), ...(s.blocked ? { blocked: s.blocked, ...(s.blockedAt ? { blockedAt: s.blockedAt } : {}), ...(blockedRoom ? { blockedRoom } : {}) } : {}), ...((inbox ?? was.inbox)?.length ? { inbox: inbox ?? was.inbox } : {}) };
   if (!same(was, next)) core.ctx.store.update({ ...cur, local: next });
 }
 
@@ -85,7 +87,7 @@ export async function status(c: CtxReq): Promise<Response> {
   const prev = localState(c.core, g);
   const { state } = await aop.run(c.core, "agent.local.status", { grant: g, req, prev }, async (x) => statusCore(x, now));
   const inbox = req.ack ? (g.local?.inbox ?? []).filter((f) => !req.ack!.includes(f.id)) : undefined;
-  saveLocal(c.core, g.id, state, inbox);
+  saveLocal(c.core, g.id, state, inbox, room);
   if (room) await showIn(c.core, g, room, state, now);
   return json({ ok: true, state, inbox: (inbox ?? g.local?.inbox ?? []).length } satisfies CtxStatusResult);
 }
