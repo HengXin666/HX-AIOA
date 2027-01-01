@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -19,7 +20,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import com.hengxin.aioa.kit.StillChat
+import com.hengxin.aioa.kit.StillChatSkin
 import com.hengxin.hxui.HxCheck
 import com.hengxin.hxui.HxCheckItem
 import com.hengxin.hxui.HxChecklist
@@ -34,6 +35,7 @@ import com.hengxin.hxui.HxStages
 import com.hengxin.hxui.KitOverlay
 import com.hengxin.hxui.KitOverlayKind
 import com.hengxin.hxui.Point
+import com.hengxin.hxui.SheetMetrics
 import com.hengxin.hxui.pointerTap
 import kotlinx.coroutines.delay
 
@@ -149,12 +151,12 @@ fun RiseLayer(open: Boolean, onDismiss: () -> Unit, content: @Composable () -> U
 }
 
 /**
- * 静皮的底部弹层 (线程弹层, 在干活, #2559): 叠加层只用 KitOverlay (overlay-nav.md), Sheet 是单独的窗口层, 遮罩盖满整窗含状态栏;
- * 返回键, 点遮罩, 下滑都关, 退场动画放完再调 onDismiss。内容套静皮。
+ * 静皮的升起弹层 (线程弹层, 在干活, #2559): 叠加层只用 KitOverlay (overlay-nav.md), Rise 是单独的窗口层, 实底, 遮罩盖满整窗含状态栏;
+ * top 是顶边在状态栏下多远 (默认线程弹层 68), null 按内容高贴底 (在干活); 返回键, 点遮罩, 下拉都关, 退场动画放完再调 onDismiss。面, 遮罩, 内容都是静皮。
  */
 @Composable
-fun StillSheet(open: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    if (open) KitOverlay(onDismiss, KitOverlayKind.Sheet) { val col = this; StillChat { col.content() } }
+fun StillSheet(open: Boolean, onDismiss: () -> Unit, top: Dp? = SheetMetrics.THREAD_TOP, content: @Composable ColumnScope.() -> Unit) {
+    if (open) KitOverlay(onDismiss, KitOverlayKind.Rise, skin = StillChatSkin, top = top, content = content)
 }
 
 private object WindowRoot : PopupPositionProvider {

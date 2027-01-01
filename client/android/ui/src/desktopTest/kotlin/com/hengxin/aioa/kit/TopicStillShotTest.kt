@@ -13,7 +13,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -37,7 +38,8 @@ import com.hengxin.aioa.ui.chat.TopicThreadSheet
 import com.hengxin.aioa.ui.chat.TopicTrackData
 import com.hengxin.aioa.ui.chat.MsgCardView
 import com.hengxin.aioa.ui.chat.WorkPillRow
-import com.hengxin.aioa.ui.chat.WorkSheetBody
+import com.hengxin.aioa.ui.chat.StillSheet
+import com.hengxin.aioa.ui.chat.WorkSheet
 import com.hengxin.aioa.proto.AgentWork
 import com.hengxin.aioa.proto.FaceTag
 import com.hengxin.aioa.proto.MsgCard
@@ -60,8 +62,7 @@ private const val NOW = 1767197280000L
 private val STATUS = 52.dp
 // 底部手势条让出 22 (新稿输入胶囊离屏幕底 30, 胶囊自己留 8)
 private val NAV = 22.dp
-// 新稿线程弹层顶边离状态栏 68; 背后的群聊压暗
-private val SHEET_TOP = 68.dp
+// 背后的群聊压暗 (线程弹层顶边离状态栏 SheetMetrics.THREAD_TOP = 68, 同新稿)
 private const val BEHIND = 0.35f
 
 private val TOPIC = Topic(
@@ -163,7 +164,8 @@ class TopicStillShotTest {
             }
             mainClock.advanceTimeBy(SETTLE_MS)
             test()
-            onRoot().captureRoboImage("$OUT/$name.png")
+            // 升起弹层是 KitOverlay Rise 的窗口层 (第二个根); 截图取整张画面, 按第一个根 (整窗) 裁
+            onAllNodes(isRoot()).onFirst().captureRoboImage("$OUT/$name.png")
         }
 
     private fun room(dark: Boolean) = shot(if (dark) "room-dark" else "room-light", dark, bottom = NAV, test = {
@@ -193,8 +195,9 @@ class TopicStillShotTest {
                 onNodeWithText("升级给我").assertExists()
             }) {
                 Column(Modifier.fillMaxSize().padding(top = STATUS).alpha(BEHIND)) { HxConversationHeader("AIOA 开发群") }
-                // 同 App: 弹层就开在议题页上, 线程还在做, 两个按钮都出 (升级给我 #2567)
-                HxRiseSheet(true, {}, top = STATUS + SHEET_TOP) { TopicThreadSheet(DELEGATE, TOPIC.id, ENTRIES, null, NOW, onOpenTopic = {}, onEscalate = {}) {} }
+                // 同 App: 弹层就开在议题页上, 线程还在做, 两个按钮都出 (升级给我 #2567); 就是 App 的 StillSheet (KitOverlay Rise),
+                // 桌面窗口没有状态栏 inset, 顶边按 STATUS + 68 给, 同真机 状态栏 + 68
+                StillSheet(true, {}, top = STATUS + SheetMetrics.THREAD_TOP) { TopicThreadSheet(DELEGATE, TOPIC.id, ENTRIES, null, NOW, onOpenTopic = {}, onEscalate = {}) {} }
             }
         } finally {
             java.util.TimeZone.setDefault(was)
@@ -206,7 +209,7 @@ class TopicStillShotTest {
         onNodeWithText("需要你看").assertExists()
     }) {
         Column(Modifier.fillMaxSize().padding(top = STATUS).alpha(BEHIND)) { HxConversationHeader("HX-AIOA 开发", sub = "4 人在线") }
-        HxRiseSheet(true, {}) { WorkSheetBody(WORKERS, {}) }
+        WorkSheet(true, WORKERS, {}, {})
     }
 
     @Test fun 群聊议题条_暗色() = room(true)

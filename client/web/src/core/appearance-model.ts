@@ -1,9 +1,14 @@
 import { EXT_LINK_LOOK_DEFAULT, EXT_LINK_LOOKS, type ExtLinkLook, TOPIC_REF_BODIES, TOPIC_REF_BODY_DEFAULT, TOPIC_REF_LOOK_DEFAULT, TOPIC_REF_LOOKS, THEME_MODES, TURN_LAYOUT_DEFAULT, turnLayoutOf, parseThemeTweak, type ThemeMode, type ThemeTweak, type TopicRefBody, type TopicRefLook, type TurnLayout } from "@hx-aioa/protocol";
 import { APPEARANCE } from "./theme.gen";
 
-/** 群聊消息行的排法 (安卓 AppearancePrefs.chat 同名同值): qq = 左右琉璃气泡 (#417, 默认, 主人要群聊氛围 #803), multica = 时间线 (头像 + 名字与时间一行, 正文不套气泡, 可选)。 */
-export const CHAT_LOOKS = ["qq", "multica"] as const;
+/**
+ * 群聊消息行的排法 (安卓 AppearancePrefs.chat / HX-UI-KT ChatLook 同名同值同序): qq = 左右琉璃气泡 (#417, 默认, 主人要群聊氛围 #803),
+ * multica = 时间线 (头像 + 名字与时间一行, 正文不套气泡, 可选), still = 静 (新稿 v5, 安卓群聊的静排法; Web 还没有, 按时间线画: 同样回答不套气泡)。
+ */
+export const CHAT_LOOKS = ["qq", "multica", "still"] as const;
 export type ChatLook = (typeof CHAT_LOOKS)[number];
+/** Web 真正会画的排法: 存的是 still 时按 multica 画。 */
+export type ChatRowLook = Exclude<ChatLook, "still">;
 export const CHAT_LOOK_DEFAULT: ChatLook = "qq";
 /** 主机墙的排法 (#34257 按 dstatus 首页图重写, 与安卓 AppearancePrefs.hosts 同名同值): card = 卡片网格 (默认), list = 一台一行; 旧版存下的 rows / table 读成 list。 */
 export const HOST_LOOKS = ["card", "list"] as const;
@@ -71,8 +76,13 @@ export function parseAppearance(raw: unknown): Appearance {
   };
 }
 
-/** 生效的消息行排法: 用户没选按默认。 */
-export const chatLookOf = (a: Appearance): ChatLook => a.chat ?? CHAT_LOOK_DEFAULT;
+/** 外观里选中的聊天样式 (设置页显示它): 用户没选按默认。 */
+export const chatLookPick = (a: Appearance): ChatLook => a.chat ?? CHAT_LOOK_DEFAULT;
+/** 生效的消息行排法: 用户没选按默认; 静 (安卓专有) 在 Web 按时间线画。 */
+export const chatLookOf = (a: Appearance): ChatRowLook => {
+  const k = chatLookPick(a);
+  return k === "still" ? "multica" : k;
+};
 /** 生效的 议题#号 版式: 用户没选按默认 (分类 + 短标题)。 */
 export const topicRefLookOf = (a: Appearance): TopicRefLook => a.topicRef ?? TOPIC_REF_LOOK_DEFAULT;
 /** 悬浮卡显不显示议题内容: 用户没选按默认 (只看标题与状态)。 */

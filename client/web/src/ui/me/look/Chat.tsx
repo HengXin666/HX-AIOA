@@ -1,7 +1,7 @@
 import { EXT_LINK_LOOK_DEFAULT, EXT_LINK_LOOK_TEXT, EXT_LINK_LOOKS, EXT_LINK_SWITCH_TEXT, type ExtLinkLook, TOPIC_REF_BODIES, TOPIC_REF_BODY_DEFAULT, TOPIC_REF_BODY_TEXT, TOPIC_REF_LOOK_DEFAULT, TOPIC_REF_LOOK_TEXT, TOPIC_REF_LOOKS, TURN_LAYOUT_DEFAULT, TURN_LAYOUT_PREF_POINT, TURN_LAYOUT_TEXT, TURN_LAYOUT_TITLE, TURN_LAYOUTS, type TopicRefBody, type TopicRefLook, type TurnLayout } from "@hx-aioa/protocol";
 import { MessagesSquare } from "lucide-react";
 import type { ReactNode } from "react";
-import { appearance, CHAT_FLOW_DEFAULT, CHAT_FLOW_TEXT, CHAT_FLOWS, CHAT_INFO_LOOK_TEXT, CHAT_INFO_LOOKS, CHAT_LOOK_DEFAULT, CHAT_LOOKS, chatFlowOf, chatInfoLookOf, chatLookOf, extLinkPrefsOf, HOST_LOOK_DEFAULT, HOST_LOOKS, hostLookOf, topicRefBodyOf, topicRefLookOf, turnLayoutPref, useAppearance, type ChatFlow, type ChatInfoLook, type ChatLook, type HostLook } from "../../../core/appearance";
+import { appearance, CHAT_FLOW_DEFAULT, CHAT_FLOW_TEXT, CHAT_FLOWS, CHAT_INFO_LOOK_TEXT, CHAT_INFO_LOOKS, CHAT_LOOK_DEFAULT, CHAT_LOOKS, chatFlowOf, chatInfoLookOf, chatLookPick, extLinkPrefsOf, HOST_LOOK_DEFAULT, HOST_LOOKS, hostLookOf, topicRefBodyOf, topicRefLookOf, turnLayoutPref, useAppearance, type ChatFlow, type ChatInfoLook, type ChatLook, type HostLook } from "../../../core/appearance";
 import { KitBlock, KitSection, KitSegment } from "../../kit";
 import { HostLookPreview } from "../../resources/HostLookPreview";
 import { InfoLookPreview } from "../../chat/ui25810/InfoLookPreview";
@@ -10,8 +10,8 @@ import { ExtLinkPreview } from "../ExtLinkPreview";
 import { TopicRefPreview } from "../TopicRefPreview";
 import { TurnLayoutPreview } from "../TurnLayoutPreview";
 
-// 消息行排法: QQ 左右气泡是默认 (#803), 时间线 (Multica: 头像 + 名字与时间一行, 正文不套气泡) 可选
-const CHAT_LOOK_TEXT: Record<ChatLook, string> = { qq: "QQ 气泡", multica: "时间线" };
+// 消息行排法: QQ 左右气泡是默认 (#803), 时间线 (Multica: 头像 + 名字与时间一行, 正文不套气泡) 可选; 静是安卓群聊的新稿排法, 网页按时间线画
+const CHAT_LOOK_TEXT: Record<ChatLook, string> = { qq: "QQ 气泡", multica: "时间线", still: "静 (App; 网页按时间线)" };
 // 主机墙排法 (#34257): 卡片 (默认) / 列表
 const HOST_LOOK_TEXT: Record<HostLook, string> = { card: "卡片 (推荐)", list: "列表" };
 const SUB = "text-xs text-muted-foreground";
@@ -29,7 +29,7 @@ export function Chat() {
     <KitBlock title="聊天与列表" icon={<MessagesSquare />} hint="消息, 引用, 链接与主机墙的排法">
       <div className="flex flex-col gap-5">
       <KitSection title="聊天样式">
-        <Choice label="聊天样式" value={chatLookOf(user)} set={(v) => appearance.set({ chat: v === CHAT_LOOK_DEFAULT ? null : (v as ChatLook) })} items={CHAT_LOOKS.map((k) => ({ value: k, label: CHAT_LOOK_TEXT[k] }))} />
+        <Choice label="聊天样式" value={chatLookPick(user)} set={(v) => appearance.set({ chat: v === CHAT_LOOK_DEFAULT ? null : (v as ChatLook) })} items={CHAT_LOOKS.map((k) => ({ value: k, label: CHAT_LOOK_TEXT[k] }))} />
       </KitSection>
       <KitSection title="议题引用">
         <Choice label="议题引用" value={topicRefLookOf(user)} set={(v) => appearance.set({ topicRef: v === TOPIC_REF_LOOK_DEFAULT ? null : (v as TopicRefLook) })} items={TOPIC_REF_LOOKS.map((k) => ({ value: k, label: TOPIC_REF_LOOK_TEXT[k] }))} />

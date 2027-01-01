@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { APPEARANCE_DEFAULT, chatFlowOf, chatLookOf, hostLookOf, type HostLook, extLinkPrefsOf, type ExtLinkPrefs, parseAppearance, topicRefBodyOf, topicRefLookOf, turnLayoutPref, type Appearance, type ChatFlow, type ChatLook } from "./appearance-model";
+import { APPEARANCE_DEFAULT, chatFlowOf, chatLookOf, hostLookOf, type HostLook, extLinkPrefsOf, type ExtLinkPrefs, parseAppearance, topicRefBodyOf, topicRefLookOf, turnLayoutPref, type Appearance, type ChatFlow, type ChatRowLook } from "./appearance-model";
 import type { ThemeCatalog } from "./theme-root";
 import { patchTweak, SHELL_LOOK_DEFAULT, type ShellLook } from "./theme-look";
 import type { ThemeTweak, TopicRefBody, TopicRefLook, TurnLayout } from "@hx-aioa/protocol";
@@ -62,8 +62,8 @@ export const useAppearance = (): Appearance => useSyncExternalStore(subscribe, (
 export const useThemeCatalog = (): ThemeCatalog => useSyncExternalStore(subscribe, () => catalog);
 // 群聊与云 Agent 对话的消息行排法 (外观 → 聊天样式), ChatRow 按它画
 // 第三个参数给服务端渲染 (自测用 renderToString) 同一份快照
-const chatLookNow = (): ChatLook => chatLookOf(user);
-export const useChatLook = (): ChatLook => useSyncExternalStore(subscribe, chatLookNow, chatLookNow);
+const chatLookNow = (): ChatRowLook => chatLookOf(user);
+export const useChatLook = (): ChatRowLook => useSyncExternalStore(subscribe, chatLookNow, chatLookNow);
 // 主机墙排法 (#34257, 外观 → 主机墙样式), Hosts 按它画
 const hostLookNow = (): HostLook => hostLookOf(user);
 export const useHostLook = (): HostLook => useSyncExternalStore(subscribe, hostLookNow, hostLookNow);
