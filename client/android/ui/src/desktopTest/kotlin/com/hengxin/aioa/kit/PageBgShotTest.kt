@@ -9,8 +9,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.runDesktopComposeUiTest
@@ -39,7 +41,7 @@ import com.hengxin.aioa.ui.chat.WorkSheet
 import com.hengxin.aioa.ui.settings.ThemeInput
 import com.hengxin.aioa.ui.settings.withTheme
 import com.hengxin.hxui.*
-import io.github.takahirom.roborazzi.captureRoboImage
+import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.Test
@@ -130,8 +132,9 @@ private val SCENES = listOf(
 class PageBgShotTest {
     private fun hex(argb: Int) = "#%06X".format(argb and 0xFFFFFF)
 
-    private fun render(scene: Scene, dark: Boolean): File {
-        val file = File(OUT, "${scene.name}-${if (dark) "dark" else "light"}.png")
+    // 截图自己写 PNG: 对比模式下 captureRoboImage 不落原名文件, 取样也不能读它
+    private fun render(scene: Scene, dark: Boolean): BufferedImage {
+        var img: BufferedImage? = null
         runDesktopComposeUiTest((W * SCALE).toInt(), (H * SCALE).toInt()) {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(SCALE), LocalReduceMotion provides true) {
@@ -142,9 +145,11 @@ class PageBgShotTest {
                 }
             }
             mainClock.advanceTimeBy(SETTLE_MS)
-            onAllNodes(isRoot()).onFirst().captureRoboImage(file.path)
+            img = onAllNodes(isRoot()).onFirst().captureToImage().toAwtImage()
         }
-        return file
+        val out = img!!
+        ImageIO.write(out, "png", File(OUT, "${scene.name}-${if (dark) "dark" else "light"}.png").apply { parentFile.mkdirs() })
+        return out
     }
 
     private fun check(dark: Boolean) {
@@ -153,7 +158,7 @@ class PageBgShotTest {
         val pages = mutableMapOf<String, Int>()
         val sheets = mutableMapOf<String, Int>()
         for (s in SCENES) {
-            val img = ImageIO.read(render(s, dark))
+            val img = render(s, dark)
             val page = img.getRGB((PAGE_X_DP * SCALE).toInt(), (img.height * PAGE_Y).toInt())
             if (s.sheet) {
                 val surf = img.getRGB(img.width / 2, img.height - ((SheetMetrics.INSET.value + SHEET_BOTTOM_DP) * SCALE).toInt())
