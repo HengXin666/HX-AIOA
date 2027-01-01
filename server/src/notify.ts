@@ -7,8 +7,8 @@ import { payloadOf, type WebPush } from "./webpush/service";
 /** 一次推送要的内容, 由送达切点的入参生成: 厂商通道用 title / text, Web Push 用 web, 小米带跳转目标 open。 */
 export type PushNote = { title: string; text: string; urgent: boolean; open?: NavTarget | undefined; web: WebPushPayload };
 
-/** 通道要的运行时: 小米的设备 token, WxPusher 的 uid (没设用环境变量), Web Push 的订阅。 */
-export type ChannelCtx = { env: Env; pushToken?: string | undefined; wxUid?: string | undefined; web?: WebPush | undefined };
+/** 通道要的运行时: 小米的设备 token, WxPusher 的 uid (没设用环境变量), Web Push 的订阅与收件人 (uid, 缺省母号, #532)。 */
+export type ChannelCtx = { env: Env; pushToken?: string | undefined; wxUid?: string | undefined; web?: WebPush | undefined; uid?: string | undefined };
 
 type PushChannel = { ready(c: ChannelCtx): boolean; send(c: ChannelCtx, n: PushNote): Promise<void> };
 
@@ -23,8 +23,8 @@ export const DELIVERY_CHANNELS: Partial<Record<DeliveryChannel, PushChannel>> = 
     send: (c, n) => wxPusher(c.env.WXPUSHER_APP_TOKEN!, (c.wxUid || c.env.WXPUSHER_UID)!, n.text),
   },
   webpush: {
-    ready: (c) => Boolean(c.web?.ready()),
-    send: (c, n) => c.web!.notify(n.web, n.urgent).then((r) => void (r.dropped && console.log("Web Push 订阅失效已删:", r.dropped))),
+    ready: (c) => Boolean(c.web?.ready(c.uid)),
+    send: (c, n) => c.web!.notify(n.web, n.urgent, c.uid).then((r) => void (r.dropped && console.log("Web Push 订阅失效已删:", r.dropped))),
   },
 };
 

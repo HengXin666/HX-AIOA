@@ -39,5 +39,17 @@ export function notifies(core: Core, ev: Envelope, uid: string, all: boolean): b
 /** 兜底推送只到母号的设备: 按母号的提醒设置判定。 */
 export async function ownerNotified(core: Core, ev: Envelope): Promise<boolean> {
   const all = (await core.config.settings())[NOTIFY_ALL_SETTING] === true;
-  return notifies(core, ev, core.users.ownerId(), all);
+  return whoGets(core, ev, [core.users.ownerId()], all).length > 0;
+}
+
+/** 离线推送的收件人筛选 (母号兜底与子号 #532 共用): 按各自的提醒设置。 */
+function whoGets(core: Core, ev: Envelope, uids: readonly string[], all: boolean): string[] {
+  return uids.filter((uid) => notifies(core, ev, uid, all));
+}
+
+/** 子号离线推送 (#532) 的收件人: 有 Web 订阅的子号里, 按各自的提醒设置该推的; 子号的全局一层 (notifyAll) 还没开放, 按关着算。 */
+export function memberRecipients(core: Core, ev: Envelope): string[] {
+  const grp = groupOf(ev);
+  if (!grp) return [];
+  return whoGets(core, ev, core.webpush.members(), false);
 }
