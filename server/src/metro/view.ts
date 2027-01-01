@@ -1,4 +1,4 @@
-import { METRO_SENSE_CALL, type MetroFix, type PluginView, type ViewReply, type ViewRow } from "@hx-aioa/protocol";
+import { METRO_SENSE_CALL, type MetroFix, type PluginView, type ViewNode, type ViewReply, type ViewRow, type ViewTimelineItem } from "@hx-aioa/protocol";
 import { recipes } from "../plugins/sdk/recipes";
 import type { ViewArgs } from "../plugins/sdk/types";
 import { ui } from "../plugins/sdk/view";
@@ -58,6 +58,20 @@ function optionRows(t: Trip, now: number): ViewRow[] {
   });
 }
 
+/**
+ * 车上的走法 (1.13 时间线, #2438): 上车, 每次换乘, 到达各一条, 时刻含晚点校正; 过了的变淡, 下一站点亮。
+ * 老端由宿主降级成 rail, 插件不用分端。
+ */
+function legsTimeline(t: Trip, now: number): ViewNode {
+  const stops = [
+    ...t.plan.legs.map((l, i) => ({ id: `l${i}`, at: l.board + t.shift, title: `${l.from} ${i ? "换乘" : "上车"}`, text: `${l.lineName} 往${l.toward} · ${l.stops} 站`, icon: i ? "refresh-cw" : "send" })),
+    { id: "end", at: eta(t), title: `${t.plan.to} 到达`, icon: "circle-check" },
+  ];
+  const next = stops.findIndex((x) => x.at > now);
+  const items: ViewTimelineItem[] = stops.map(({ at, ...x }, i) => ({ ...x, time: ui.time(at, "clock"), ...(i === next ? { tone: "primary" as const } : i < next || next < 0 ? { tone: "muted" as const } : {}) }));
+  return { t: "timeline", items };
+}
+
 function tripNodes(svc: MetroService, t: Trip, now: number) {
   const idx = idxNow(t, now);
   const first = t.plan.legs[0]!;
@@ -71,7 +85,7 @@ function tripNodes(svc: MetroService, t: Trip, now: number) {
   ]);
   const body = waiting
     ? [head, ui.list(optionRows(t, now)), ui.actions([ui.action("board", "已上车", { tone: "primary", icon: "check" }), ui.action("stop", "结束行程", { tone: "danger", confirm: "结束这趟行程?" })])]
-    : [head, ui.progress(idx, Math.max(1, t.path.length - 1), { label: svc.net.stations[t.path[idx]!]!.name, live: true }), ui.actions([ui.action("stop", "结束行程", { tone: "danger", icon: "check", confirm: "结束这趟行程?" })])];
+    : [head, ui.progress(idx, Math.max(1, t.path.length - 1), { label: svc.net.stations[t.path[idx]!]!.name, live: true }), legsTimeline(t, now), ui.actions([ui.action("stop", "结束行程", { tone: "danger", icon: "check", confirm: "结束这趟行程?" })])];
   return [ui.section(`${t.plan.from} → ${t.plan.to}`, body, { summary: PHASE_TEXT[t.loc.phase] })];
 }
 
