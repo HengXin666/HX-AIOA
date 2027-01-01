@@ -22,7 +22,7 @@ import org.json.JSONObject
 
 private const val NO_API = "服务端还没有这个接口, 先升级服务端"
 
-/** 我 → 管理 → 域迁成项目 (#2541, 只有主账号): 取 GET /converge/migrate, 执行与回滚走同一组接口; 画法在 ConvergeMigrateView.kt。 */
+/** 我 → 维护 → 域迁成项目 (#2541, 只有主账号): 取 GET /converge/migrate, 执行与回滚走同一组接口; 画法在 ConvergeMigrateView.kt。 */
 @Composable
 fun ConvergeMigratePage(chat: ChatModel, onBack: (() -> Unit)?) {
     val context = LocalContext.current

@@ -14,6 +14,8 @@ const val TEXT_ALLOWED = "已允许"
 const val TEXT_NOT_ALLOWED = "未允许"
 const val ROLE_OWNER = "owner"
 const val ROLE_ADMIN = "admin"
+// 我 根页的 维护 组 (#2601, 同 Web 我的 group "维护"): 调试模式与域迁成项目这类低频项
+const val MAINTAIN_GROUP = "维护"
 
 /** "我的" 下的页面; ROOT 是分组列表, 其余每项一个独立子页, 父页都是 ROOT (从别的栏直接跳进来的, 返回回到来源栏)。 */
 enum class SettingsPage(val title: String, val icon: String) {
