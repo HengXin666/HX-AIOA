@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.hxui.stillInk
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,9 +37,9 @@ fun topWorkers(rows: List<Pair<List<Part>, Long>>): List<String> =
 
 @Composable
 fun workerColors(workers: List<String>): (String) -> Color {
-    val c = Aioa.colors
-    val palette = listOf(c.accent, c.success, c.warning, c.danger)
-    return { name -> workers.indexOf(name).takeIf { it >= 0 }?.let { palette[it] } ?: c.textSecondary }
+    // 静: worker 之间只分灰阶深浅 (由亮到暗), 不再用彩色; 其他归历史灰
+    val st = stillInk()
+    return { name -> workers.indexOf(name).takeIf { it >= 0 }?.let { st.part(it) } ?: st.hist }
 }
 
 @Composable
@@ -54,18 +55,19 @@ fun Legend(workers: List<String>, colorOf: (String) -> Color) {
     }
 }
 
-/** 分段刻度条 (布局 v2 活动卡): 每个 worker 一段, 占比 = 它的用量 / 额度, 剩下的是暗格。 */
+/** 分段细条: 每个 worker 一段灰阶, 占比 = 它的用量 / 额度, 剩下的是空轨。 */
 @Composable
 fun SegBar(by: List<Part>, limit: Long, colorOf: (String) -> Color) {
     val total = limit.coerceAtLeast(1).toFloat()
     TickMeter(by.map { TickPart(it.used / total, colorOf(it.name)) }, height = METER_H)
 }
 
-/** 单色刻度条: 一项额度的已用比例, 到 80% 变警示色。 */
+/** 单色细条: 一项额度的已用比例, 过线才着色。 */
 @Composable
 fun UseMeter(ratio: Float, warn: Boolean) {
-    val c = Aioa.colors
-    TickMeter(listOf(TickPart(ratio.coerceIn(0f, 1f), if (warn) c.danger else c.text)), height = METER_H)
+    // 正常是历史线灰, 到 80% 警告色, 到 90% 严重色 (静); warn 仍由调用方按额度口径给
+    val tint = if (warn) stillInk().level(ratio) else Color.Unspecified
+    TickMeter(listOf(TickPart(ratio.coerceIn(0f, 1f), tint)), height = METER_H)
 }
 
 /** 点开一项后的各 worker 明细。 */
