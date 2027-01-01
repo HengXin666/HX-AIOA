@@ -65,7 +65,7 @@ async function main() {
   const r = await buildReport(o, process.env, fetch as unknown as Fetch);
   const files = writeReport(r, o.out);
   const s = r.suggest;
-  console.log(r.error ? `::warning::${r.error}` : `有数 ${s!.have}/${s!.need} 天${s!.ready ? ", 已给阈值建议" : `, 约 ${s!.readyOn} 满`}; 写了 ${files.join(", ")}`);
+  console.log(r.error ? `::warning::${r.error}` : `有数 ${s!.have}/${s!.need} 天${s!.ready ? ", 已给阈值建议" : s!.readyOn ? `, 约 ${s!.readyOn} 满` : ", 还没有样本 (原因见报告 无样本原因)"}; 写了 ${files.join(", ")}`);
   if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, reportMd(r), { flag: "a" });
 }
 
