@@ -58,7 +58,14 @@ export type ChatMeta = {
   aliases?: string[];
   // 群资料改动时间; 已读与 Agent 活跃不改它
   updated: number;
+  // 服务端未读基线 (#529, 按收到的人算, 只在 GET /chats 里带, chat_sync 不带): read 之后群流里别人发的未撤回消息条数, 最多数到 UNREAD_COUNT_MAX, 0 不写;
+  // mention: 这些未读里有 @我 或 @所有人; unreadAt: 第一条未读的 seq, 只在 unread 是准数 (不到上限) 时带。端上以它为基线, 之后按 ev 帧增量, 读了归零
+  unread?: number;
+  mention?: true;
+  unreadAt?: number;
 };
+// GET /chats 的响应 (#529): head 是算未读基线那一刻的最新 seq, 端上只把 seq 更大的 ev 加到基线上
+export type ChatList = { chats: ChatMeta[]; head?: number };
 // 群消息一页 (升序); 带 unreadAfter 时 unreadBefore = 已读位置之后, 这一页之前, 别人发的未撤回消息条数, 最多数到 UNREAD_COUNT_MAX
 export type ChatPage = { messages: Envelope[]; head: number; unreadBefore?: number };
 export const UNREAD_COUNT_MAX = 1000;

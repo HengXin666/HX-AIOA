@@ -132,6 +132,7 @@
 | 触发包前文, `ctx read` 最新, 议题前文 `groupBefore(…, 群流)` | 改前: 倒读到凑够 n 条群流, 途经议题行都算; 改后: n | 0 | 每次触发 / 读 | 计划 ev-scan-1043 |
 | 游标初始化 `lastBy`, 按时间定位 `lastBefore` | 改前: Gr (MAX 整群); 改后: 命中点之后的行 | 0 | 新 Agent 第一次 next / `ctx read --at` | 计划 ev-scan-1043 |
 | 未读数 `unreadBetween` | ≤cap (走 `(grp, seq)`) | 0 | 打开群翻页 | 估 |
+| 会话列表未读基线 `unreadSum` (#529, 只 `GET /chats`) | `head` 1 + 每个 read < head 的群首次 ≤min(未读, 1000) (走 `ev_stream` 倒序, 条数, @我, 第一条未读一次读出), 之后记在 Hub 实例内存与边缘缓存 (Cache API, 冷唤醒接上) 只读上次之后的新行 (6 小时, 撤回或换号覆盖旧消息, 或边缘缓存没取到时整群重数); 实测 (workerd) 20 群 / 5 个封顶: 整群数 5,770 行, 记着时 48 到 132 行; 已读到最新的群 0 | 0 | `GET /chats` 只在 head 变了才重算 (ETag 含 head), 端上只在连上与 `chat_sync` 不带资料时拉; `chat_sync` 不算 | 估 |
 
 ### 卡片删插 (回合卡, 议题卡: `store.put` 先删后插)
 

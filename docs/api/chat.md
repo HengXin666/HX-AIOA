@@ -32,12 +32,13 @@
 ## 群资料
 
 - `GET /api/v1/chats` → `{ chats: [ChatMeta] }`, 带 `ETag`, 没变时 304。带 `events:read` 的 key 只看到白名单内的群, 且不含 `agents`。ETag 由群资料版本号 (任何一行群资料写入 +1, 存在行里) 与本人已读, 提醒设置算出, 304 时不读全表; Agent 活跃时间不进 ETag (靠 `agent_active` 帧更新)。别人之间的单聊不出现在主人的列表里。
+- 未读基线 (#529): 人 (主人与子号, 不含 key) 调 `GET /chats` 时返回 `{ chats, head }`, 每群按本人算 `unread` (已读之后群流里别人发的未撤回消息条数, 最多数到 1000, 0 不写), `mention` (这些未读里有 @我 或 @所有人时为 `true`), `unreadAt` (第一条未读的 seq, 只在不到 1000 条时带); `head` 是算的那一刻的最新 seq。ETag 另加 `head`, 有新消息才重算, 没变照旧 304。已读到最新的群不查; 其余第一次每群一次查询, 从新往旧最多读 1000 行, 之后按 (人, 群) 记在 Hub 实例内存并存一份到边缘缓存 (Cache API, 不落库; 冷唤醒接上), 已读没变时只数新来的 (撤回或换号覆盖了已数过的消息, 或记了 6 小时以上, 整群重数)。端上以它为基线, 只把 `seq > head` 的 `ev` 帧按协议规则加上去, 已读前进 (本机或 `chat_read`) 后按本地重算。`chat_sync` 不带这三项 (补未读要读存储, 会让帧晚发打乱名单增量的先后, 且每次群资料变动都多一轮行读); 端上收到 `chat_sync` 时沿用已有基线。
 - `PATCH /api/v1/chats/{channel}` (母号) `{ title, avatar, notice, pinned, read, digest }`; 群不存在时即新建。值为 `null` / 空串 / `false` 表示清除。`notice` 为群公告, 最多 500 字 (群主与管理员可改)。返回 `{ chat }` (本人视图)。提醒改用 `PUT /me/notify`, 见上面的 "提醒"。
 - 已读 (#129): `read` 只前进, 存在每人每群一行的已读表里, 不改群资料也不改 `updated`, 不触发 `chat_sync`; 只给本人的设备推 `{ t: "chat_read", channel, read }`。主人与子号都一样, 旧数据 (群资料里的 `read`, 成员表里的 `read`) 读取时取较大者。`digest` 为 `daily` / `weekly`, 标记日报 / 周报群。`hideListening` / `hideTyping` 为 true 时不再推 "正在监听" / "正在输入" (群主, 多人群管理员可改), 见 [stream.md](stream.md) 的 `presence`。
 - `DELETE /api/v1/chats/{channel}` (母号) 删除群: 消息, 文件, 接入的 Agent (key 作废), 插件安装与工作台, 待办, 多人群成员与邀请, 群位置, 成员的提醒设置全删, 返回 `{ deleted, cleared }`。群在项目里时, 看得到该项目的在线的人收到该项目的 `projects` 增量 (少了这个群)。群资料只留墓碑 `{ channel, cleared, deleted: <时间> }`, 各端据此删本地记录并隐藏; 之后再有消息进来群会重新出现, 再 `PATCH` 同名群即复活为新群。
 - 定时巡群的云 Agent (与其它 Agent 来源) 经 `POST /api/v1/messages` 发的消息带 `hop` (机器人接力深度, #330): 引用的与 `covers` 里处理掉的消息取最深的 + 1, 人发的算 0; 机器人规则见 [ctx.md](ctx.md) 第 5 节。
 - `POST /api/v1/chats/{channel}/typing` (群密钥) 报 "正在输入"; 人走长连接的 `typing` 帧。`GET /api/v1/chat-agent/me` (群密钥) 返回 `{ me: { keyId, name, channel, sourceId, reads } }`。命令行见 [cli.md](../client/cli.md)。
-- 群资料变化后推 `{ t: "chat_sync", topic: "chats", channel, chat }`, `chat` 是收帧人视图下的整份资料 (主人含 Agent, 子号是成员视图), 客户端直接替换, 不必重拉 `/chats`。只发给该群成员与主人; 只改了主人私有字段 (置顶, 免打扰, 日报, Agent) 时只发主人; 子号改自己的置顶 / 免打扰只发他自己。被移出群或群被删时, 相关的人收到不带 `chat` 的帧, 应重拉列表。
+- 群资料变化后推 `{ t: "chat_sync", topic: "chats", channel, chat }`, `chat` 是收帧人视图下的整份资料 (主人含 Agent, 子号是成员视图), 客户端直接替换, 不必重拉 `/chats` (不带未读基线, 端上沿用 `GET /chats` 给的, 见上)。只发给该群成员与主人; 只改了主人私有字段 (置顶, 免打扰, 日报, Agent) 时只发主人; 子号改自己的置顶 / 免打扰只发他自己。被移出群或群被删时, 相关的人收到不带 `chat` 的帧, 应重拉列表。
 - Agent 活跃 (#129): 内存记录, 同一个 Agent 每 2 分钟最多推一帧 `{ t: "agent_active", channel, keyId, active }` 给主人; 库里的值比现在早 30 分钟以上才写一次, 每 30 分钟的 cron 再把内存里较新的落库。`GET /chats` 里主人视图的 `agents[].active` 已合并内存值。
 
 ## 单聊 (#133)
