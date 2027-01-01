@@ -38,3 +38,12 @@
 | 时间分隔行 | 相邻两条隔 5 分钟以上, 或跨天, 画时间分隔行 |
 | 撤回 | 真人自己 `RECALL_WINDOW_MS` (2 分钟) 内; 群管理员, 主账号与 Agent 自己的不限时; 服务端 `server/src/recall.ts` 再校验 |
 | 提醒 | `alertOf`: 人, Agent, 外接机器人的发言按 `notifyOf`, 其余来源 (告警, 数据, 邮件) 按 `pushNotifies`; 群 > 域 > 全局 "所有消息都提醒" |
+
+## 安卓落地 (P3 #528)
+
+- Kotlin 移植在 `client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ChatRules.kt` (函数名与协议一一对应), `:ui:desktopTest` 的 `ChatRulesTest` 逐条读 `protocol/test-vectors/chat/*.json`; `Unread` 的判定与发送超时 (协议的 10 秒) 都调它。
+- 提醒: 本机库 `MessageDb` v7 把来源类型, 发送人, 优先级, 定时提醒存成列, `NotifyRules.alerts` 照 `alertOf` 判 (响铃, 前台横幅, 会话行的提醒数同一个判定); 主账号 (`owner`) 时群里 Agent 的发言算它自己的, 同 Web。升级前没存来源类型的旧行同 Web 没有 `source.type` 的消息走 `pushNotifies`。
+- @: 发送时的 mentions 走 `sentMentions` (`MentionOps.tokens`), "@小明的助手" 不算 "@小明"。
+- 发送: `ChatGroups` 拆成会话列表 `ConvList`, 正在看的群 `RoomSession`, 发送 `ChatSender`; 重试沿用原 cid (`retryCid`)。`ChatModel.messages` 仍是总览 (今日消息, 告警, 脉搏) 的数据源, 保留。
+- 未读基线 (#529): `GET /chats` 每群 `unread` / `mention` 与 `head` 随列表缓存, 基线按的已读位置没变且本机没读到更后面时, 会话行未读 = 基线 + head 之后本机收到的 (封顶 1000), @ 我取两者之或; 本机库没有消息但基线有未读的群也列出。
+- 重连截断 (#531): `welcome.trunc` 时正在看的群向云端重拉最新一页群流 (屏上换成这一页, 更早的上滑再补), 并重取会话列表拿新的未读基线。

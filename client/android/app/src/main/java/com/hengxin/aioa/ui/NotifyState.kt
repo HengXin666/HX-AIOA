@@ -57,6 +57,8 @@ class NotifyState(
             metas.mapNotNull { m -> m.notify?.let { m.channel to it } }.toMap(),
             all, Me.uid,
             metas.flatMap { it.agents }.mapNotNull { it.sourceId }.toSet(),
+            // 主账号 (同 Web me.owner): 协议 alertOf 里群里 Agent 的发言算它自己的 (#528)
+            com.hengxin.aioa.config.Auth.load(context)?.role == com.hengxin.aioa.ui.settings.ROLE_OWNER,
         )
         if (next == rules) return
         rules = next

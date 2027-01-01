@@ -115,6 +115,10 @@ class MentionOpsTest {
         assertEquals("", MentionOps.query("问＠"))
         val picked = MentionOps.candidates(meta(), members, "me")
         assertEquals(listOf("agent:k1"), MentionOps.tokens("@oa_1 看下", picked))
+        // #528: @小明的助手 不算 @小明 (后面得是空白或结尾)
+        val ming = listOf(MentionTarget("u1", "小明", ""), MentionTarget("u9", "小明的助手", ""))
+        assertEquals(listOf("u9"), MentionOps.tokens("@小明的助手 看下", ming))
+        assertEquals(listOf("u1"), MentionOps.tokens("看下 @小明", ming))
     }
 
     @Test

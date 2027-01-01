@@ -40,6 +40,7 @@
       "server/src/ctx/listen.ts": 2
     },
     "CTX_HOP_MAX": {
+      "server/src/ctx/handoff-quant.ts": 1,
       "server/src/ctx/service.ts": 1
     },
     "CTX_CONTEXT_COUNT": {
@@ -250,7 +251,7 @@
     "client/android/app/src/main/java/com/hengxin/aioa/net": "Api.kt ApiCache.kt ApiError.kt CountingBody.kt Net.kt NodeChoice.kt NodeOptimizer.kt NodePicker.kt ProxyController.kt ProxyCore.kt ProxyDemand.kt RangeInput.kt Subscription.kt TransferService.kt",
     "client/android/app/src/main/java/com/hengxin/aioa/proto": "Ctx.kt CtxFilter.kt CtxJson.kt Frames.kt NotifyText.kt PlainText.kt V1Decode.kt V1Models.kt",
     "client/android/app/src/main/java/com/hengxin/aioa/update": "AutoUpdate.kt BsPatch.kt InstallPermission.kt InstallReceiver.kt Installer.kt ReleaseCheck.kt ReleaseNotes.kt UpdatePolicy.kt UpdatePrefs.kt Updater.kt",
-    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto": "AgentConnect.kt AgentKinds.kt ClientPrompts.kt CtxInstance.kt FaceAsk.kt FaceFill.kt Lane.kt MentionGroups.kt Mentions.kt NotifyRules.kt PresenceLine.kt ProbeUpdates.kt ProjectAdmin.kt ProjectInvites.kt ProjectTree.kt Projects.kt ProjectsDecode.kt Prompts.kt RowActions.kt SendAck.kt ServerUrl.kt Unread.kt",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto": "AgentConnect.kt AgentKinds.kt ClientPrompts.kt CtxInstance.kt FaceAsk.kt FaceFill.kt Lane.kt MentionGroups.kt Mentions.kt NotifyRules.kt PresenceLine.kt ProbeUpdates.kt ProjectAdmin.kt ProjectInvites.kt ProjectTree.kt Projects.kt ProjectsDecode.kt Prompts.kt RowActions.kt ServerUrl.kt Unread.kt",
     "client/web/src/agentgui": "attach.ts brands.ts changes-refresh.ts changes.ts ckpt.ts conn.ts connparse.ts conns.ts constants.ts dev-mock-approve.ts dev-mock-diff.ts dev-mock-issue.ts dev-mock-orch.ts dev-mock-pr.ts dev-mock-search.ts dev-mock-shell.ts dev-mock-timeline.ts dev-mock-usage.ts dev-mock-workflow-edit.ts dev-mock-workflow.ts diag.ts elicit.ts find.ts hooks.ts hub.ts issue-mention.ts issue.ts keybindings.ts keys.ts limits.ts model-current.ts model-picks.ts notify.ts options.ts opts.ts orch-hooks.ts orch.ts pairs.ts perm-text.ts pr.ts prefs.ts preview.ts queue-diff.ts queue.ts reduce-diff.ts reduce.ts resume.ts scripts.ts search.ts send-key.ts session.ts snooze.ts softbreaks.ts subthread.ts switch-mode.ts term-link.ts term-meta.ts timeline-const.ts toAgent.ts tree-model.ts tree.ts turn.ts types.ts usage-total.ts workflow-edit.ts workflow.ts",
     "client/web/src/app": "hooks.ts router.ts",
     "client/web/src/charts": "palette.ts source.ts timechart.ts",
@@ -1118,7 +1119,10 @@
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ThemeResolve.kt": "ui.theme.resolve",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ThemeLook.kt": "ui.settings.appearance",
     "server/src/backlog.ts": "写死: 重连补拉取 HISTORY_MAX_LIMIT+1 条判 welcome.trunc, 从 hub.ts 搬出的主人/子号两条补拉路径, 不是新行为 (#531)",
-    "server/src/chat-unread.ts": "store.ev.unreadSum"
+    "server/src/chat-unread.ts": "store.ev.unreadSum",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ChatRules.kt": "写死: #528 协议 chat-rules 的 Kotlin 逐个移植 (未读, 角标, 提醒判定, 撤回权限, @ 判法, 发送超时, 分组, 打开定位), ChatRulesTest 读 protocol/test-vectors/chat 同一批向量, 与服务端, Web 同一份; 提醒仍由 notifyOf 内层设置决定, 可改的在 push.decide 切点",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/UnreadBase.kt": "写死: #529 安卓按服务端未读基线算会话行未读 (同 Web core/chats.ts 的 base), 基线由服务端 store.ev.unreadSum 切点算, 端上只做加法与失效判断",
+    "client/android/app/src/main/java/com/hengxin/aioa/data/MessageAlerts.kt": "写死: #528 本机库按协议 alertOf 数会话行的提醒条数与 v7 列迁移, 判定本身在 ChatRules.alertOf (可改处在 push.decide 切点), 这里只是 SQL 读列"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",

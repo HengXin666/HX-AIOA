@@ -47,6 +47,10 @@ data class ChatMeta(
     val repo: String? = null,
     // 映射的 hxoa 工作区继承来的仓库 (#845), 服务端算好只读; 生效值用 effectiveRepo
     val repoInherit: com.hengxin.aioa.proto.RepoRef? = null,
+    // 服务端未读基线 (#529, 只 GET /chats 带, chat_sync 不带): 按看的人算的未读条数 (≤1000), 其中有没有 @我 / @全体, 第一条未读的 seq (准数时才有)
+    val unread: Int? = null,
+    val mention: Boolean = false,
+    val unreadAt: Long? = null,
 ) {
     val effectiveRepo get() = com.hengxin.aioa.proto.Repo.chat(repo, repoInherit)
     val isDm get() = kind == KIND_DM
@@ -161,6 +165,12 @@ fun parseAgent(o: JSONObject): ChatAgent = ChatAgent(
 
 private fun optLongOrNull(o: JSONObject, k: String): Long? = if (o.has(k) && !o.isNull(k)) o.optLong(k) else null
 
+private const val K_UNREAD = "unread"
+private const val K_UNREAD_AT = "unreadAt"
+
+/** GET /chats 的 head (#529): 算未读基线那一刻的最新 seq, 端上只把 seq 更大的加到基线上; 旧服务端不带为 0。 */
+fun chatsHead(body: JSONObject?): Long = body?.optLong("head") ?: 0L
+
 fun parseChats(body: JSONObject?): Map<String, ChatMeta> {
     val arr = body?.optJSONArray("chats") ?: return emptyMap()
     return (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let(::parseChat) }.associateBy { it.channel }
@@ -195,6 +205,9 @@ fun parseChat(o: JSONObject): ChatMeta? {
             scopeRead = o.optBoolean("scopeRead", true),
             repo = o.optStr("repo"),
             repoInherit = com.hengxin.aioa.proto.Repo.parse(o.optJSONObject("repoInherit")),
+            unread = if (o.has(K_UNREAD)) o.optInt(K_UNREAD) else null,
+            mention = o.optBoolean("mention"),
+            unreadAt = if (o.has(K_UNREAD_AT)) o.optLong(K_UNREAD_AT) else null,
         )
     }.getOrNull()
 }

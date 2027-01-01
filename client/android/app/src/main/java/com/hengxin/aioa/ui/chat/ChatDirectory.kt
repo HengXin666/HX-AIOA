@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
 import com.hengxin.aioa.proto.ApiPaths
+import com.hengxin.aioa.proto.UnreadBase
 import com.hengxin.hxui.KIT_SAVE_FAILED
 import com.hengxin.hxui.kitToast
 import android.content.Context
@@ -41,6 +42,9 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
         private set
     var error by mutableStateOf<String?>(null)
     var onMetas: (() -> Unit)? = null
+    /** 每群服务端未读基线 (#529) 按的已读位置与 head, 随 GET /chats 的缓存一起读 (ETag 含 head, 304 时缓存的仍准); 见 ConvList。 */
+    var bases by mutableStateOf<Map<String, UnreadBase>>(emptyMap())
+        private set
     private var loaded = false
 
     init {
@@ -51,7 +55,7 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
         scope.launch {
             if (!loaded) {
                 val (c, f) = withContext(Dispatchers.IO) { ApiCache.read(context, CACHE_CHATS) to ApiCache.read(context, CACHE_FAVS) }
-                applyMetas(parseChats(c))
+                applyList(c)
                 favorites = parseFavorites(f)
                 loaded = true
             }
@@ -77,8 +81,12 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
         }
     }
 
-    /** 合并一行群资料 (chat_sync 带的, 或新开的单聊)。 */
-    fun applyChat(meta: ChatMeta) = applyMetas(metas + (meta.channel to meta))
+    /** 合并一行群资料 (chat_sync 带的, 或新开的单聊); chat_sync 不带未读基线 (#529), 沿用 GET /chats 给的。 */
+    fun applyChat(meta: ChatMeta) {
+        val old = metas[meta.channel]
+        val next = if (meta.unread == null && old?.unread != null) meta.copy(unread = old.unread, mention = old.mention, unreadAt = old.unreadAt) else meta
+        applyMetas(metas + (meta.channel to next))
+    }
 
     /** 本人其它设备的已读位置 (#129 chat_read 帧): 只前进, 不重拉。 */
     fun applyRead(channel: String, read: Long) {
@@ -151,7 +159,15 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
 
     fun refreshChats() = scope.launch {
         val r = withContext(Dispatchers.IO) { ApiCache.refresh(context, CACHE_CHATS, listOf(CHATS)) }
-        if (r.changed) applyMetas(parseChats(r.body))
+        if (r.changed) applyList(r.body)
+    }
+
+    // 整份群资料: 记下每群未读基线按的已读位置与 head (#529), 再套用
+    private fun applyList(body: JSONObject?) {
+        val next = parseChats(body)
+        val head = chatsHead(body)
+        bases = if (head <= 0) emptyMap() else next.values.filter { it.unread != null }.associate { it.channel to UnreadBase(it.read, head, it.unread!!, it.mention) }
+        applyMetas(next)
     }
 
     fun refreshFavorites() = scope.launch {

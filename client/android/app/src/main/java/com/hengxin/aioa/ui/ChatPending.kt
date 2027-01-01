@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui
 
 import com.hengxin.aioa.proto.MsgRef
-import com.hengxin.aioa.proto.SendAck
+import com.hengxin.aioa.proto.ChatRules
 
 /**
  * 还没回执的本机消息 (乐观上屏); group 为所在群, 离开群也留到本次运行结束。
@@ -27,6 +27,6 @@ data class Pending(
 fun MutableList<Pending>.expire(now: Long) {
     for (i in indices) {
         val p = this[i]
-        if (!p.failed && SendAck.expired(p.sentAt, now)) this[i] = p.copy(failed = true)
+        if (!p.failed && ChatRules.sendExpired(p.sentAt, now)) this[i] = p.copy(failed = true)
     }
 }
