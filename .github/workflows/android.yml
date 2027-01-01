@@ -167,6 +167,8 @@ jobs:
   # 组件截图: 桌面目标渲染, 不需要安卓 SDK; PR 先取 main 录好的基线 (缓存, 取不到再现场录), 再对比本分支, 差异图作为产物
   screenshots:
     runs-on: ubuntu-latest
+    # 平常 15~22 分钟; 有截图卡死 (无限动画 / 不空闲) 时别挂满 6 小时 (#2594)
+    timeout-minutes: 45
     # 删旧的基线缓存要 actions: write (#669)
     permissions:
       contents: read
@@ -214,6 +216,8 @@ jobs:
 
       - name: 截图与对比
         working-directory: client/android
+        # 步骤先超时, 后面 if: always() 的上传仍会跑, 看产物里缺哪张就知道卡在哪个用例
+        timeout-minutes: 35
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ] && [ -d ui/build/outputs/roborazzi ]; then
             gradle :ui:compareRoborazziDesktop -PdesktopOnly=true --no-daemon

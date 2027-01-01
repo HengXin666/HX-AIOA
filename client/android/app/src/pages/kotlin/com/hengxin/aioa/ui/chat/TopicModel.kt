@@ -95,7 +95,11 @@ object Topics {
     const val POINT_UNSORTED = "ui.chat.topic.unsorted"
     // 同协议 TOPIC_UNSORTED_TITLE / TOPIC_UNSORTED_HINT
     const val UNSORTED_TITLE = "未归类"
-    const val UNSORTED_HINT = "没挂议题的派活, 只列出来, 不会自动开议题"
+    const val UNSORTED_HINT = "没挂议题的派活, 不会自动开议题; 点 挂到议题 收进去"
+    // 同协议 TOPIC_UNSORTED_ATTACH (#2594, 切点 topic.unsorted.attach)
+    const val UNSORTED_ATTACH = "挂到议题"
+    const val UNSORTED_ATTACH_NEW = "新议题…"
+    fun attachNote(name: String) = "把 $name 收进议题, 之后 @ 它就在议题里接活"
     const val SEND_LABEL = "发到议题"
     const val ROOM_HINT = "在议题里说话, @ Agent 就是派活"
     const val PANEL_NOTE = "Agent 只读这张卡和议题里的消息"

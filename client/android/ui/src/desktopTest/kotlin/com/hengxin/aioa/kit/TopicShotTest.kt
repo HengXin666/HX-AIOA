@@ -63,6 +63,7 @@ import com.hengxin.aioa.ui.chat.TopicSwitchRow
 import com.hengxin.aioa.ui.chat.TopicTreeData
 import com.hengxin.aioa.ui.chat.TopicUnsorted
 import com.hengxin.aioa.ui.chat.Topics
+import com.hengxin.aioa.ui.chat.UnsortedAttachBody
 import com.hengxin.hxui.*
 import io.github.takahirom.roborazzi.captureRoboImage
 import kotlin.test.Test
@@ -274,7 +275,7 @@ private fun railWorkers(t: Topic) = RailWorkers.of(t.id, RAIL_PEOPLE[t.id].orEmp
 private fun ListPage(filter: TopicFilter, railOpen: Set<Long> = emptySet(), unsorted: List<TopicUnsorted> = emptyList()) = PageFrame("议题", {}, sub = "AIOA 开发群", action = PageAction("新议题", "plus") {}) {
     var opened by remember { mutableStateOf(railOpen) }
     val rail = TopicRail(::railWorkers, { (it.id in opened) != RailWorkers.OPEN }, { t -> opened = if (t.id in opened) opened - t.id else opened + t.id }, face)
-    TopicListView(listOf(WHITE, BUILD, REGRESS, DROPPED), null, filter, {}, NOW, {}, {}, rail, unsorted) {}
+    TopicListView(listOf(WHITE, BUILD, REGRESS, DROPPED), null, filter, {}, NOW, {}, {}, rail, unsorted, {}) {}
 }
 
 // 未归类视图 (切点 topic.unsorted.list): 本群没挂议题的派活, 次行是服务端拼好的状态句
@@ -406,6 +407,20 @@ class TopicShotTest {
     }) { PickRoom(false) }
 
     @Test fun 开议题弹层_暗色() = shot("09-create-sheet-dark", test = { onNodeWithText("发送并开议题").assertExists() }) { PickRoom(true) }
+
+    // #2594: 未归类行尾 挂到议题, 弹层第一行 新议题…, 下面进行中的议题
+    @Test fun 挂到议题弹层_暗色() = shot("13-unsorted-attach-dark", test = {
+        onNodeWithText(Topics.UNSORTED_ATTACH_NEW).assertExists()
+        onNodeWithText(Topics.attachNote(UNSORTED[0].name)).assertExists()
+    }) {
+        ListPage(TopicFilter.Open, unsorted = UNSORTED)
+        SheetShot { UnsortedAttachBody(UNSORTED[0], listOf(WHITE, BUILD, REGRESS, DROPPED), NOW, {}) {} }
+    }
+
+    @Test fun 挂到议题弹层_亮色() = shot("13-unsorted-attach-light", dark = false) {
+        ListPage(TopicFilter.Open, unsorted = UNSORTED)
+        SheetShot { UnsortedAttachBody(UNSORTED[0], listOf(WHITE, BUILD, REGRESS, DROPPED), NOW, {}) {} }
+    }
 
     @Test fun 放进议题弹层_亮色() = shot("10-choose-sheet-light", dark = false) {
         StreamRoom(emptySet())

@@ -1,5 +1,5 @@
 import { Button } from "@hx/ui/ui/button";
-import { TOPIC_UNSORTED_HINT, TOPIC_UNSORTED_TITLE, type TopicUnsortedItem } from "@hx-aioa/protocol";
+import { TOPIC_UNSORTED_ATTACH, TOPIC_UNSORTED_HINT, TOPIC_UNSORTED_TITLE, type TopicUnsortedItem } from "@hx-aioa/protocol";
 import { Inbox, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePresence } from "../../../app/hooks";
@@ -9,18 +9,34 @@ import { textOf } from "../../../core/chats";
 import { KitChips, KitError, KitLoading, KitNameDialog, KitQuiet, KitRow, KitRowGroup, KitSection, kitToast, KIT_DOT } from "../../kit";
 import { openTopic, topicHref, TOPIC_ICON, TOPIC_POINT, topicPeople, topicWhen, WhoStack } from "./parts";
 import { RailWorkers } from "./RailWorkers";
+import { UnsortedAttach } from "./UnsortedAttach";
 
-/** 切点 ui.chat.topic.unsorted 的 core: 议题列表下 "未归类" 一组, 本群没挂议题的派活 (服务端拼好状态句), 只列不开议题; 同安卓 TopicUnsortedView。 */
-function UnsortedGroup({ items }: { items: TopicUnsortedItem[] }) {
+/** 切点 ui.chat.topic.unsorted 的 core: 议题列表下 "未归类" 一组, 本群没挂议题的派活 (服务端拼好状态句), 不自动开议题; 行尾 挂到议题 (#2594); 同安卓 TopicUnsortedView。 */
+function UnsortedGroup({ channel, items }: { channel: string; items: TopicUnsortedItem[] }) {
+  const [pick, setPick] = useState<TopicUnsortedItem | null>(null);
   return (
     <div className="contents" data-point={TOPIC_POINT.unsorted}>
       <KitSection title={TOPIC_UNSORTED_TITLE} count={items.length} summary={TOPIC_UNSORTED_HINT}>
         <KitRowGroup empty={false}>
           {items.map((i) => (
-            <KitRow key={i.gid} size="sm" media={<Inbox />} icon title={i.name} sub={i.line} attrs={{ "data-unsorted": i.gid }} />
+            <KitRow
+              key={i.gid}
+              size="sm"
+              media={<Inbox />}
+              icon
+              title={i.name}
+              sub={i.line}
+              attrs={{ "data-unsorted": i.gid }}
+              actions={
+                <Button size="xs" variant="outline" onClick={() => setPick(i)} data-unsorted-attach={i.gid}>
+                  {TOPIC_UNSORTED_ATTACH}
+                </Button>
+              }
+            />
           ))}
         </KitRowGroup>
       </KitSection>
+      {pick && <UnsortedAttach channel={channel} item={pick} onClose={() => setPick(null)} />}
     </div>
   );
 }
@@ -108,7 +124,7 @@ export function TopicRail({ channel, current }: { channel: string; current?: num
           })}
         </KitRowGroup>
       )}
-      {list?.unsorted.length ? <UnsortedGroup items={list.unsorted} /> : null}
+      {list?.unsorted.length ? <UnsortedGroup channel={channel} items={list.unsorted} /> : null}
       <KitNameDialog open={naming} onClose={() => setNaming(false)} title="新议题" description="议题跟群走, 群里的人都看得到" placeholder="这件事叫什么" confirm="开议题" onSubmit={create} />
     </div>
   );

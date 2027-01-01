@@ -45,9 +45,12 @@ import com.hengxin.hxui.HxButtonVariant
 import com.hengxin.hxui.KitConfirm
 import com.hengxin.hxui.KitError
 import com.hengxin.hxui.KitLoading
+import com.hengxin.hxui.KitOverlay
+import com.hengxin.hxui.KitOverlayKind
 import com.hengxin.hxui.PageAction
 import com.hengxin.hxui.PageFrame
 import com.hengxin.hxui.TextDialog
+import com.hengxin.hxui.kitToast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -68,6 +71,8 @@ fun TopicListPage(model: ChatModel, group: String, onBack: () -> Unit, onOpened:
     var filter by rememberSaveable(group) { mutableStateOf(TopicFilter.Open) }
     var error by remember(group) { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
+    var attaching by remember(group) { mutableStateOf<TopicUnsorted?>(null) }
+    var attachNew by remember(group) { mutableStateOf<TopicUnsorted?>(null) }
     val load: () -> Unit = { error = null; scope.launch { t.load(group).onFailure { error = it.message } } }
     LaunchedEffect(group) { load() }
     val meta = g.directory.metas[group]
@@ -81,7 +86,28 @@ fun TopicListPage(model: ChatModel, group: String, onBack: () -> Unit, onOpened:
     val cards = if (g.open == group) com.hengxin.aioa.ui.ctx.threadCards(g.messages) else emptyList()
     val rail = TopicRail({ tp -> RailWorkers.of(tp.id, tp.people.map { it.id to it.name }, bots, typing, cards, now) }, { tp -> t.railOpen(group, tp.id) }, { tp -> t.toggleRail(group, tp.id) }, topicFace)
     PageFrame("议题", onBack, sub = meta?.title ?: group, action = PageAction("新议题", "plus") { creating = true }) {
-        TopicListView(t.lists[group], error, filter, { filter = it }, now, { open(it.id) }, load, rail, t.unsorted[group].orEmpty()) { creating = true }
+        TopicListView(t.lists[group], error, filter, { filter = it }, now, { open(it.id) }, load, rail, t.unsorted[group].orEmpty(), { attaching = it }) { creating = true }
+    }
+    // 挂到议题 (#2594): 选进行中的议题, 或先开一个再挂; 挂上后就地从未归类去掉
+    val attach: (TopicUnsorted, Topic) -> Unit = { u, tp ->
+        scope.launch {
+            com.hengxin.aioa.ui.ctx.CtxApi(context).attach(u.gid, tp.id).onSuccess {
+                t.unsorted[group] = t.unsorted[group].orEmpty().filter { it.gid != u.gid }
+                kitToast("${u.name} 已挂到 ${tp.title}")
+            }.onFailure { kitToast("没挂上: ${it.message}", error = true) }
+        }
+    }
+    attaching?.let { u ->
+        KitOverlay({ attaching = null }, KitOverlayKind.Sheet) {
+            UnsortedAttachBody(u, t.lists[group], now, { attaching = null; attachNew = u }) { tp -> attaching = null; attach(u, tp) }
+        }
+    }
+    attachNew?.let { u ->
+        TopicCreateSheet("新议题", "", meta?.effectiveRepo?.url, "开议题并挂上", { attachNew = null }) { title, links ->
+            val created = t.create(group, Topics.createBody(title, links)).getOrThrow()
+            attachNew = null
+            attach(u, created)
+        }
     }
     if (creating) TopicCreateSheet("新议题", "", meta?.effectiveRepo?.url, "开议题", { creating = false }) { title, links ->
         val created = t.create(group, Topics.createBody(title, links)).getOrThrow()

@@ -87,7 +87,7 @@ export function turnAttachCore(x: { topic?: number; unsorted?: number }): { topi
 // line 由服务端拼好 (两端照画): "已接入 · 01/01 19:30 派" / "待报到 · ..."; 最多列 TOPIC_UNSORTED_MAX 条, 新的在前
 export type TopicUnsortedItem = { gid: string; name: string; at: number; line: string };
 export const TOPIC_UNSORTED_MAX = 50;
-export const TOPIC_UNSORTED_HINT = "没挂议题的派活, 只列出来, 不会自动开议题";
+export const TOPIC_UNSORTED_HINT = "没挂议题的派活, 不会自动开议题; 点 挂到议题 收进去";
 const UNSORTED_FMT = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 export const unsortedClock = (at: number): string => UNSORTED_FMT.format(at);
 type UnsortedGrant = Pick<CtxGrant, "id" | "name" | "scope" | "created" | "expires" | "joined" | "target" | "shadowOf">;
@@ -98,3 +98,30 @@ export function unsortedListCore(x: { room: string; now: number; grants: readonl
   const items = mine.sort((a, b) => b.created - a.created || a.id.localeCompare(b.id)).slice(0, TOPIC_UNSORTED_MAX);
   return { items: items.map((g) => ({ gid: g.id, name: g.name, at: g.created, line: `${g.joined ? "已接入" : "待报到"} · ${clock(g.created)} 派` })) };
 }
+
+// 未归类挂到议题 (#2594): 主人在未归类一行选本群进行中的议题, 把那把整群派活令牌的范围收进议题; "新建" 由客户端先开议题再挂 (开议题的闸门不绕)
+export const PATH_CTX_GRANT_ATTACH = `${API_V1}/ctx-grants/{id}/attach`;
+export type TopicUnsortedAttach = { topic: number };
+export type TopicUnsortedAttached = { gid: string; topic: number };
+export const TOPIC_UNSORTED_ATTACH = "挂到议题";
+export const UNSORTED_ATTACH_ERR = {
+  gone: "这条派活已不在未归类 (挂过议题, 过期或被收回), 刷新看看",
+  topic: "议题不在这个群",
+  closed: "议题已结, 挂不上; 挑个进行中的或新建一个",
+  who: "只有派活的人或群主能把它挂到议题",
+} as const;
+type AttachTopic = { room: string; status: string };
+
+/** 切点 topic.unsorted.attach 的 core: 令牌要仍在未归类 (同 unsortedListCore 的口径), 议题在本群且进行中, 只放行派活人或群主; 过了回空。 */
+export function unsortedAttachCore(x: { grant: UnsortedGrant; topic?: AttachTopic; issuer: boolean; owner: boolean; now: number }): { deny?: string } {
+  const g = x.grant;
+  const s = g.scope;
+  if (!g.target || g.shadowOf || g.expires <= x.now || s.kind !== "room" || s.topic) return { deny: UNSORTED_ATTACH_ERR.gone };
+  if (!x.topic || x.topic.room !== s.channel) return { deny: UNSORTED_ATTACH_ERR.topic };
+  if (x.topic.status !== "open") return { deny: UNSORTED_ATTACH_ERR.closed };
+  if (!x.issuer && !x.owner) return { deny: UNSORTED_ATTACH_ERR.who };
+  return {};
+}
+
+/** 议题里记的一句: "小明 把 Codex 修登录 从未归类挂到了本议题"。 */
+export const unsortedAttachNote = (who: string, name: string): string => `${who} 把 ${name} 从${TOPIC_UNSORTED_TITLE}挂到了本议题`;
