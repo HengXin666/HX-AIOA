@@ -39,10 +39,17 @@
 - 返回 `HandoffQuant`: 有数的天 `days`, 缺的天 `missing`, 件数, 每个量的 `n / p50 / p90 / p95 / max` (最近秩), 断链次数, 假完成分子分母, 以及每条检测规则 `shadow`: 它的分布与 "阈值取 P50 / P90 / P95 时会拦多少件"。
 - 归档了的天取归档, 还没归档的从观测行现算, 所以当天派的活当天就看得到。
 
+## 十四天报告 (#2540)
+
+- 协议 `handoffSuggest`: 有数的天满 `HANDOFF_QUANT_DAYS` (14) 才 `ready`, 每条影子规则取分布的 P90 (`HANDOFF_SUGGEST_PCT`) 作建议值, 带 "按它拦会拦多少件" 与样本数, 样本少于 `HANDOFF_SUGGEST_MIN_N` (30) 标 "样本不足"; 不满 14 天给 `readyOn` (按现在进度哪天满) 与预览。规则对应将来的常量: 转手 `HANDOFF_SWITCH_MAX`, 乒乓 `PINGPONG_ROUNDS_MAX`, 深度 `HOP_ESCALATE_AT`, 空转 `IDLE_STALL_MS`。`handoffReportMd` 出报告正文 (分布, 影子命中, 建议)。
+- Web: 云 Agent 页 调度统计 弹窗页脚 "交接报告" (`client/web/src/ui/cloudagent/HandoffReport.tsx`), 打开与点刷新各读一次主人读接口, 看分布与建议, 可下载 Markdown / JSON。截图入口 `?mock=quant&view=handoff`。安卓暂未做。
+- 每天: 工作流 `.github/workflows/handoff-report.yml` (UTC 01:40, 也可手动给天数) 跑 `server/scripts/handoff-report.ts`, 用仓库变量 `AIOA_CTX_SERVER` 与 secret `AIOA_CTX_TOKEN` (外接令牌只给 read) 读外接令牌接口, 产物 `handoff-report` (md + json, 留 30 天), 同时放老议题 state 回填预演 (`tools/topic-state-backfill.mjs --json`, 只读); 没配令牌时产物写明缺什么。
+- 建议只是建议: 常量由主人看报告拍板后另开 PR 写进协议, 注释引用报告与所取分位; 之前检测器仍只记不拦。
+
 ## 不做
 
 - 不拦截, 不改派活, 回执, 群消息; 阈值常量等 14 天报告 (`docs/research/entries/`) 出来后另开 PR 写进协议。
-- 不画界面, 先以接口交付。
+- 安卓端暂不画报告入口 (Web 与每日产物先行)。
 - 本地 Agent (listen) 的回合在系统里还没有落定事件, 它们的行没有 `end`, 不进假完成分母; 等人员池子项 (#2419) 给出落定再补。
 
 ## 切点
