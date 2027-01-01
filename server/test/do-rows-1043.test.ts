@@ -100,7 +100,7 @@ test("转发记录覆盖写同一行: 回合字段清回空, 同改动前的 INS
   s.bridgeDone(s.bridgeOf("g1", 1)!, "replied", "", NOW);
   s.bridgeDoing(s.bridgeOf("g1", 1)!, "在想");
   s.bridge(row(1, { state: "failed", reason: "x", mid: "m9", done: NOW }));
-  assert.deepEqual({ ...s.bridgeOf("g1", 1) }, { ...row(1, { state: "failed", reason: "x", mid: "m9", done: NOW }), turn: "", live: "" });
+  assert.deepEqual({ ...s.bridgeOf("g1", 1) }, { ...row(1, { state: "failed", reason: "x", mid: "m9", done: NOW }), turn: "", live: "", hold: "" });
 });
 
 test("定时表没变不写, 闹钟时间没变不重设", async () => {
