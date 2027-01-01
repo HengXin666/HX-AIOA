@@ -1,10 +1,19 @@
 import type { Thread, ThreadEntry, ThreadEscalateWhy, ThreadEscalation, ThreadEscClaim } from "@hx-aioa/protocol";
 
+/** 没结的线程 (hub-snap 的 DONE 反面); 建部分索引与查询用同一段原文, 查询规划才认得出能用 ctx_thread_live。 */
+export const THREAD_LIVE = "json_extract(body, '$.state') NOT IN ('accepted', 'rejected', 'closed')";
+/** 某议题上没结的线程, 新开的在前 (走 ctx_thread_live)。 */
+export const LIVE_OF_TOPIC = `SELECT body FROM ctx_thread INDEXED BY ctx_thread_live WHERE topic = ? AND ${THREAD_LIVE} ORDER BY rowid DESC LIMIT ?`;
+/** 线程最新几条消息 (按主键倒着读到条数就停)。 */
+export const TAIL_OF_THREAD = "SELECT body FROM ctx_thread_msg WHERE thread = ? ORDER BY seq DESC LIMIT ?";
+
 // 协作线程 (#2425) 的存储在 Hub 的库里: 线程一行 (整条 JSON), 每条消息一行 (按线程 seq), 各接收方的送达游标, 升级账本
 // 只在开线程, 发消息, 取信箱推进游标与升级时写; 信箱与时间线都按主键或索引读
 export function threadSchema(sql: SqlStorage): void {
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_thread (id TEXT PRIMARY KEY, topic INTEGER NOT NULL, body TEXT NOT NULL)");
   sql.exec("CREATE INDEX IF NOT EXISTS ctx_thread_topic ON ctx_thread (topic)");
+  // 没结的线程 (Hub 检测快照只看这些): 部分索引只收状态不是 accepted / rejected / closed 的行, 线程结了 put 改 body 时自动出索引
+  sql.exec(`CREATE INDEX IF NOT EXISTS ctx_thread_live ON ctx_thread (topic) WHERE ${THREAD_LIVE}`);
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_thread_msg (thread TEXT NOT NULL, seq INTEGER NOT NULL, sender TEXT NOT NULL, rcpt TEXT NOT NULL, cid TEXT, body TEXT NOT NULL, PRIMARY KEY (thread, seq)) WITHOUT ROWID");
   sql.exec("CREATE INDEX IF NOT EXISTS ctx_thread_rcpt ON ctx_thread_msg (rcpt, thread, seq)");
   sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS ctx_thread_cid ON ctx_thread_msg (thread, sender, cid) WHERE cid IS NOT NULL");
@@ -35,9 +44,10 @@ export class ThreadStore {
     return rows(this.sql.exec("SELECT body FROM ctx_thread WHERE topic = ? ORDER BY rowid DESC LIMIT ?", topic, limit)).map((r) => JSON.parse(String(r.body)) as Thread);
   }
 
-  /** 最近开的若干条线程 (新的在前), Hub 检测取快照用 (#2421); 结没结由调用方按 state 滤。 */
-  recent(limit: number): Thread[] {
-    return rows(this.sql.exec("SELECT body FROM ctx_thread ORDER BY rowid DESC LIMIT ?", limit)).map((r) => JSON.parse(String(r.body)) as Thread);
+
+  /** 议题上没结的线程, 新开的在前 (Hub 检测快照, 走部分索引 ctx_thread_live: 结了的与不挂议题的 ask 别名一行不读)。 */
+  liveOf(topic: number, limit: number): Thread[] {
+    return rows(this.sql.exec(LIVE_OF_TOPIC, topic, limit)).map((r) => JSON.parse(String(r.body)) as Thread);
   }
 
   put(t: Thread): void {
@@ -63,6 +73,11 @@ export class ThreadStore {
 
   entries(thread: string, after: number, limit: number): ThreadEntry[] {
     return rows(this.sql.exec("SELECT body FROM ctx_thread_msg WHERE thread = ? AND seq > ? ORDER BY seq LIMIT ?", thread, after, limit)).map(entryOf);
+  }
+
+  /** 最新 n 条, 按 seq 升序给 (Hub 检测快照: 读多少行就是 n, 与线程多长无关)。 */
+  tail(thread: string, n: number): ThreadEntry[] {
+    return rows(this.sql.exec(TAIL_OF_THREAD, thread, n)).map(entryOf).reverse();
   }
 
   last(thread: string): ThreadEntry | null {
