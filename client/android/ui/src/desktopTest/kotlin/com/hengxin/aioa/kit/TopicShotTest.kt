@@ -358,14 +358,14 @@ class TopicShotTest {
 
     @Test fun 议题内页_亮色() = shot("07-room-light", dark = false) { TopicRoom() }
 
-    // 子项与关卡 (#2543, 同 Web TopicTreeRows): 证据链下面 关卡 chip 与 子项一组, 在做的排前, 做完的沉底
-    @Test fun 议题内页_子项关卡_暗色() = shot("13-room-tree-dark", test = {
+    // 子项与关卡 (#2543, 同 Web TopicTreeRows): 议题页 (窗口层) 证据链下面 关卡 chip 与 子项一组, 不收进 卡片, 在做的排前, 做完的沉底
+    @Test fun 议题内页_子项关卡_暗色() = shot("13-room-tree-dark", last = true, test = {
         onNodeWithText("子项 1/4 完成").assertExists()
         onNodeWithText("待评审").assertExists()
         onNodeWithText("小明的助手 · issue #831").assertExists()
     }) { TopicRoom(open = true, topic = TREE) }
 
-    @Test fun 议题内页_子项关卡_亮色() = shot("13-room-tree-light", dark = false) { TopicRoom(open = true, topic = TREE) }
+    @Test fun 议题内页_子项关卡_亮色() = shot("13-room-tree-light", dark = false, last = true) { TopicRoom(open = true, topic = TREE) }
 
     // 议题里的消息也有表情条 (#999): 我贴过的 👍 高亮, 两条各一个 谁贴了
     private fun roomReact(dark: Boolean, name: String) = shot(name, dark = dark, test = {
