@@ -16,11 +16,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import com.hengxin.aioa.kit.StillChat
 import com.hengxin.hxui.HxCheck
 import com.hengxin.hxui.HxCheckItem
 import com.hengxin.hxui.HxChecklist
@@ -32,6 +31,8 @@ import com.hengxin.hxui.HxResult
 import com.hengxin.hxui.HxResultList
 import com.hengxin.hxui.HxSection
 import com.hengxin.hxui.HxStages
+import com.hengxin.hxui.KitOverlay
+import com.hengxin.hxui.KitOverlayKind
 import com.hengxin.hxui.Point
 import com.hengxin.hxui.pointerTap
 import kotlinx.coroutines.delay
@@ -134,18 +135,26 @@ private val OWNER_FACE = 36.dp
 /**
  * 铺满窗口的一层, 给从某一行升起的弹层 (HxRiseSheet / HxRisePage) 用: 页面里的件被父布局裁着, 弹层要画在窗口根上;
  * open 变假后留到退场动画放完再拆。返回键与点遮罩都交给 onDismiss。
- * cover 为真时是单独的 Dialog 窗口层 (同库 Sheet), 遮罩盖满整窗含状态栏 (底部弹层, #2559); 否则是窗口根上的 Popup (议题页从议题条长出来, 锚点坐标同页面)。
+ * 窗口根上的 Popup: 议题页从议题条长出来, 锚点坐标同页面。底部弹层用 StillSheet。
  */
 @Composable
-fun RiseLayer(open: Boolean, onDismiss: () -> Unit, cover: Boolean = false, content: @Composable () -> Unit) {
+fun RiseLayer(open: Boolean, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     var shown by remember { mutableStateOf(open) }
     LaunchedEffect(open) {
         if (open) shown = true
         else { delay(LEAVE_MS); shown = false }
     }
     if (!shown && !open) return
-    if (cover) Dialog(onDismiss, DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false)) { content() }
-    else Popup(popupPositionProvider = WindowRoot, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) { content() }
+    Popup(popupPositionProvider = WindowRoot, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) { content() }
+}
+
+/**
+ * 静皮的底部弹层 (线程弹层, 在干活, #2559): 叠加层只用 KitOverlay (overlay-nav.md), Sheet 是单独的窗口层, 遮罩盖满整窗含状态栏;
+ * 返回键, 点遮罩, 下滑都关, 退场动画放完再调 onDismiss。内容套静皮。
+ */
+@Composable
+fun StillSheet(open: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    if (open) KitOverlay(onDismiss, KitOverlayKind.Sheet) { val col = this; StillChat { col.content() } }
 }
 
 private object WindowRoot : PopupPositionProvider {

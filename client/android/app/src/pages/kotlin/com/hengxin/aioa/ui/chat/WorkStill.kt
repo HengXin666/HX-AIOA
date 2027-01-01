@@ -4,8 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.proto.AgentWorks
-import com.hengxin.aioa.kit.StillChat
-import com.hengxin.hxui.HxRiseSheet
 import com.hengxin.hxui.HxSheetCount
 import com.hengxin.hxui.HxSheetHeader
 import com.hengxin.hxui.HxWorker
@@ -46,11 +44,7 @@ fun workerOf(r: WorkPillRow, onOpen: ((WorkPillRow) -> Unit)?): HxWorker {
 /** 在干活弹层: 铺满窗口的一层里套静皮, 从下升起; 点一行由 onOpen 开临时对话, 点遮罩, 下拉, 返回都关。 */
 @Composable
 fun WorkSheet(open: Boolean, rows: List<WorkPillRow>, onOpen: ((WorkPillRow) -> Unit)?, onClose: () -> Unit, photo: @Composable (String?) -> ImageBitmap? = { null }) =
-    RiseLayer(open, onClose, cover = true) {
-        StillChat {
-            HxRiseSheet(open, onClose) { WorkSheetBody(rows, onOpen, photo) }
-        }
-    }
+    StillSheet(open, onClose) { WorkSheetBody(rows, onOpen, photo) }
 
 /** 弹层里的内容 (截图测试直接画它): 头 "在干活 · n 个", 下面工作者列表。 */
 @Composable

@@ -6,9 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,14 +14,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.StillChat
 import com.hengxin.hxui.HxBrief
 import com.hengxin.hxui.HxDialogue
 import com.hengxin.hxui.HxEntry
 import com.hengxin.hxui.HxPill
 import com.hengxin.hxui.HxResult
 import com.hengxin.hxui.HxResultList
-import com.hengxin.hxui.HxRiseSheet
 import com.hengxin.hxui.HxSection
 import com.hengxin.hxui.HxSheetHeader
 import com.hengxin.hxui.KitError
@@ -154,19 +149,11 @@ fun TopicThreadsView(list: TopicThreadList, topic: Long, now: Long, load: suspen
         })
     } + list.escalations.map { e -> HxResult(TopicThreads.ESC, TopicThreads.WHY[e.why] ?: e.why, Topics.ago(e.at, now), detail = TopicThreads.escSub(e)) }
     HxSection("协作", meta = TopicThreads.summary(list), last = true) { HxResultList(rows, framed = false) }
-    val inset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     pick?.let { t ->
-        RiseLayer(open, { open = false }, cover = true) {
-            StillChat {
-                // 弹层就开在议题页上: 打开议题即收起弹层回到议题; 人用的升级接口还没有, 升级给我先不出 (#2559)
-                HxRiseSheet(open, { open = false }, top = inset + SHEET_TOP) { TopicThreadSheet(t, topic, entries, failed, now, onOpenTopic = { open = false }) { fetch(t) } }
-            }
-        }
+        // 弹层就开在议题页上: 打开议题即收起弹层回到议题; 人用的升级接口还没有, 升级给我先不出 (#2559)
+        StillSheet(open, { open = false }) { TopicThreadSheet(t, topic, entries, failed, now, onOpenTopic = { open = false }) { fetch(t) } }
     }
 }
-
-// 新稿的线程弹层顶边在状态栏之下 68
-private val SHEET_TOP = 68.dp
 
 /**
  * 线程弹层 (新稿 v5): 标题 "甲 → 乙", 副行 模式 · #议题 · 第 n 轮 (有上限写上限), 要做块 (目标 + 约束标签), 类型化对话;
