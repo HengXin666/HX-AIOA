@@ -19,9 +19,9 @@ import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import kotlin.test.Test
 
-// 云 Agent 页 (人员池) 的本地 Agent 一组 (#2496): 渲染 App 真画法 LocalAgentsSection (app/src/pages), 与 Web ?camock 同一份假数据 (状态句是协议 localLine 的输出); 亮暗各一张
+// 云 Agent 页 (人员池) 的本地 Agent 一组 (#2496, 失联行): 渲染 App 真画法 LocalAgentsSection (app/src/pages), 与 Web ?camock 同一份假数据 (状态句是协议 localLine 的输出); 亮暗各一张
 private const val W = 412
-private const val H = 560
+private const val H = 640
 private const val SCALE = 2f
 private const val SETTLE_MS = 1600L
 private const val FRAME_MS = 100L
@@ -32,6 +32,7 @@ private val ROWS = listOf(
     LocalAgentRow("ctx_l2", "克劳德", "claude", true, "阻塞 · 没额度 · 18:00 恢复", false, true, "阻塞 · 没额度"),
     LocalAgentRow("ctx_l3", "本机 Codex", "codex", true, "阻塞 · 要人: 要不要删旧迁移", false, true, "阻塞 · 要人"),
     LocalAgentRow("ctx_l4", "小夜", "codex", true, "在听", true, false),
+    LocalAgentRow("ctx_l6", "台式机", "claude", true, "失联 · 最后心跳 17:00", false, false, "失联 (心跳超时)", lost = true),
     LocalAgentRow("ctx_l5", "旧笔记本", "other", false, "离线", false, false, "离线 (没有 ctx listen 长连)"),
 )
 
