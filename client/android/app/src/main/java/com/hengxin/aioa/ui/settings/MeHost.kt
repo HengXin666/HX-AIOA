@@ -130,6 +130,7 @@ private fun Detail(p: SettingsPage, deps: MeDeps, onBack: (() -> Unit)?, toRoot:
         SettingsPage.CF_USAGE -> CfUsagePage(onBack)
         SettingsPage.SENDERS -> SystemSendersPage(chat.groups.directory, onBack)
         SettingsPage.PROMPTS -> PromptsPage(onBack)
+        SettingsPage.CONVERGE -> ConvergeMigratePage(chat, onBack)
         SettingsPage.STORAGE -> StoragePage(Auth.load(LocalContext.current)?.role == ROLE_OWNER, onBack)
         SettingsPage.UPDATE -> UpdatePage(deps.settings(), onBack)
         SettingsPage.ABOUT -> AboutPage(onBack)

@@ -11,6 +11,8 @@ export type ProjectInviteCheck = { project: string } | "missing" | "expired";
 
 const toDomain = (r: DomainRow): Domain => ({ id: r.id, project: r.project, name: r.name, ord: r.ord, ...(r.icon ? { icon: r.icon } : {}) });
 const toPlace = (r: PlaceRow): ChatPlace => ({ channel: r.channel, project: r.project, ...(r.domain ? { domain: r.domain } : {}), ord: r.ord });
+// SQLite 一条语句的绑定参数有上限, 按批查
+const NOTIFY_BATCH = 90;
 const marks = (n: number) => Array.from({ length: n }, () => "?").join(", ");
 
 // 域, 群位置与项目邀请 (#259)
@@ -135,6 +137,16 @@ export class PlaceStore {
     if (mode) this.sql.exec("INSERT INTO notify_pref (uid, target, mode) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET mode = excluded.mode", uid, target, mode);
     else this.sql.exec("DELETE FROM notify_pref WHERE uid = ? AND target = ?", uid, target);
     return true;
+  }
+
+  /** 这些目标上所有人的提醒 (域迁项目 #2541 下放 d:<域> 用), 目标多时分批查。 */
+  notifyRows(targets: readonly string[]): { uid: string; target: string; mode: NotifyMode }[] {
+    const out: { uid: string; target: string; mode: NotifyMode }[] = [];
+    for (let i = 0; i < targets.length; i += NOTIFY_BATCH) {
+      const part = targets.slice(i, i + NOTIFY_BATCH);
+      out.push(...this.sql.exec<{ uid: string; target: string; mode: NotifyMode }>(`SELECT uid, target, mode FROM notify_pref WHERE target IN (${marks(part.length)}) ORDER BY uid, target`, ...part).toArray().map((r) => ({ ...r })));
+    }
+    return out;
   }
 
   /** 我的全部提醒设置拼成一串, 进 GET /chats 的 ETag。 */

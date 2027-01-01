@@ -1,4 +1,4 @@
-import type { Thread, ThreadEntry, ThreadEscalateWhy, ThreadEscalation } from "@hx-aioa/protocol";
+import type { Thread, ThreadEntry, ThreadEscalateWhy, ThreadEscalation, ThreadEscClaim } from "@hx-aioa/protocol";
 
 // 协作线程 (#2425) 的存储在 Hub 的库里: 线程一行 (整条 JSON), 每条消息一行 (按线程 seq), 各接收方的送达游标, 升级账本
 // 只在开线程, 发消息, 取信箱推进游标与升级时写; 信箱与时间线都按主键或索引读
@@ -8,6 +8,8 @@ export function threadSchema(sql: SqlStorage): void {
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_thread_msg (thread TEXT NOT NULL, seq INTEGER NOT NULL, sender TEXT NOT NULL, rcpt TEXT NOT NULL, cid TEXT, body TEXT NOT NULL, PRIMARY KEY (thread, seq)) WITHOUT ROWID");
   sql.exec("CREATE INDEX IF NOT EXISTS ctx_thread_rcpt ON ctx_thread_msg (rcpt, thread, seq)");
   sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS ctx_thread_cid ON ctx_thread_msg (thread, sender, cid) WHERE cid IS NOT NULL");
+  // 多收件人升级 (#2545) 除第一个收件人外各记一行, 信箱按它并进来; 只有多收件人的升级写
+  sql.exec("CREATE TABLE IF NOT EXISTS ctx_thread_cc (rcpt TEXT NOT NULL, thread TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (rcpt, thread, seq)) WITHOUT ROWID");
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_thread_seen (rcpt TEXT NOT NULL, thread TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (rcpt, thread)) WITHOUT ROWID");
   // k 是去重键: 接力超深按触发那条群消息 (hop:<seq>), 线程里的升级按线程与 seq
   sql.exec("CREATE TABLE IF NOT EXISTS ctx_thread_esc (id INTEGER PRIMARY KEY AUTOINCREMENT, k TEXT NOT NULL UNIQUE, why TEXT NOT NULL, at INTEGER NOT NULL, room TEXT NOT NULL, topic INTEGER NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL)");
@@ -17,6 +19,9 @@ export function threadSchema(sql: SqlStorage): void {
 type Row = Record<string, SqlStorageValue>;
 const rows = (c: SqlStorageCursor<Row>) => c.toArray();
 const entryOf = (r: Row): ThreadEntry => JSON.parse(String(r.body)) as ThreadEntry;
+type EscBody = { hop: number; shadow: boolean; thread?: string; to?: string; rcpts?: string[]; tseq?: number; claim?: ThreadEscClaim };
+const escOf = (r: Row): ThreadEscalation => ({ id: Number(r.id), why: String(r.why) as ThreadEscalateWhy, at: Number(r.at), room: String(r.room), topic: Number(r.topic), seq: Number(r.seq), ...(JSON.parse(String(r.body)) as EscBody) });
+const ESC_COLS = "id, why, at, room, topic, seq, body";
 
 export class ThreadStore {
   constructor(private readonly sql: SqlStorage) {}
@@ -45,8 +50,10 @@ export class ThreadStore {
     return r ? entryOf(r) : null;
   }
 
-  add(e: ThreadEntry, rcpt: string): void {
+  /** cc: 多收件人升级除 rcpt 以外的收件人 (#2545), 各自进信箱。 */
+  add(e: ThreadEntry, rcpt: string, cc: readonly string[] = []): void {
     this.sql.exec("INSERT INTO ctx_thread_msg (thread, seq, sender, rcpt, cid, body) VALUES (?, ?, ?, ?, ?, ?)", e.thread, e.seq, e.from, rcpt, e.cid ?? null, JSON.stringify(e));
+    for (const c of new Set(cc)) if (c !== rcpt) this.sql.exec("INSERT OR IGNORE INTO ctx_thread_cc (rcpt, thread, seq) VALUES (?, ?, ?)", c, e.thread, e.seq);
   }
 
   /** 落成群消息后补上 ev。 */
@@ -70,8 +77,15 @@ export class ThreadStore {
 
   /** 发给 rcpt 且过了它送达游标的, 按线程与 seq 排; 多取一条判 more。 */
   pending(rcpt: string, limit: number): ThreadEntry[] {
-    const q = "SELECT m.body FROM ctx_thread_msg m LEFT JOIN ctx_thread_seen s ON s.rcpt = m.rcpt AND s.thread = m.thread WHERE m.rcpt = ? AND m.seq > COALESCE(s.seq, 0) ORDER BY m.thread, m.seq LIMIT ?";
-    return rows(this.sql.exec(q, rcpt, limit)).map(entryOf);
+    const due = (t: string) => `SELECT c.thread, c.seq FROM ${t} c LEFT JOIN ctx_thread_seen s ON s.rcpt = c.rcpt AND s.thread = c.thread WHERE c.rcpt = ? AND c.seq > COALESCE(s.seq, 0)`;
+    const q = `SELECT m.body FROM (${due("ctx_thread_msg")} UNION ${due("ctx_thread_cc")}) r JOIN ctx_thread_msg m ON m.thread = r.thread AND m.seq = r.seq ORDER BY r.thread, r.seq LIMIT ?`;
+    return rows(this.sql.exec(q, rcpt, rcpt, limit)).map(entryOf);
+  }
+
+  /** rcpt 在这条线程的送达游标 (取过信箱或读过到哪条), 没有给 0。 */
+  seenAt(rcpt: string, thread: string): number {
+    const r = rows(this.sql.exec("SELECT seq FROM ctx_thread_seen WHERE rcpt = ? AND thread = ?", rcpt, thread))[0];
+    return r ? Number(r.seq) : 0;
   }
 
   /** 送达游标只往前走。 */
@@ -81,16 +95,19 @@ export class ThreadStore {
 
   /** 升级账本: 同一原因同一条消息只记一次; 返回新记的那条, 记过的给 null。 */
   escalate(k: string, x: Omit<ThreadEscalation, "id">): ThreadEscalation | null {
-    const body = JSON.stringify({ hop: x.hop, shadow: x.shadow, ...(x.thread ? { thread: x.thread } : {}), ...(x.to ? { to: x.to } : {}) });
+    const body = JSON.stringify({ hop: x.hop, shadow: x.shadow, ...(x.thread ? { thread: x.thread } : {}), ...(x.to ? { to: x.to } : {}), ...(x.rcpts?.length ? { rcpts: x.rcpts } : {}), ...(x.tseq ? { tseq: x.tseq } : {}) });
     const r = rows(this.sql.exec("INSERT INTO ctx_thread_esc (k, why, at, room, topic, seq, body) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (k) DO NOTHING RETURNING id", k, x.why, x.at, x.room, x.topic, x.seq, body))[0];
     return r ? { id: Number(r.id), ...x } : null;
   }
 
   escalations(topic: number, limit: number): ThreadEscalation[] {
-    return rows(this.sql.exec("SELECT id, why, at, room, topic, seq, body FROM ctx_thread_esc WHERE topic = ? ORDER BY id DESC LIMIT ?", topic, limit)).map((r) => {
-      const b = JSON.parse(String(r.body)) as { hop: number; shadow: boolean; thread?: string; to?: string };
-      return { id: Number(r.id), why: String(r.why) as ThreadEscalateWhy, at: Number(r.at), room: String(r.room), topic: Number(r.topic), seq: Number(r.seq), ...b };
-    });
+    return rows(this.sql.exec(`SELECT ${ESC_COLS} FROM ctx_thread_esc WHERE topic = ? ORDER BY id DESC LIMIT ?`, topic, limit)).map(escOf);
+  }
+
+  /** 记接手人 (#2545): 只改这一行的 body。 */
+  claim(e: ThreadEscalation, c: ThreadEscClaim): void {
+    const r = rows(this.sql.exec("SELECT body FROM ctx_thread_esc WHERE id = ?", e.id))[0];
+    if (r) this.sql.exec("UPDATE ctx_thread_esc SET body = ? WHERE id = ?", JSON.stringify({ ...(JSON.parse(String(r.body)) as EscBody), claim: c }), e.id);
   }
 }
 

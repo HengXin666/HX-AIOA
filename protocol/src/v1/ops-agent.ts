@@ -107,8 +107,9 @@ export const AGENT_OPS: readonly OpDef[] = [
   thread("open", "在议题里给另一个 Agent 开协作线程: 委派 / 移交 / 会诊 / 评审, 发 request 带交接包 (目标, 验收, 已做, 已定, 待答, 产物, 约束)", SEND, { cli: "hxaioa ctx thread open <议题> --to <Agent> --mode delegate|transfer|consult|review --packet <文件|->", http: "POST /api/v1/ctx/topics/{id}/threads" }, { issue: I2425 }),
   thread("say", "在线程里发一条类型化消息: ack 复述, question / answer, progress, result 带证据, accept / reject", SEND, { cli: "hxaioa ctx thread say <线程> <ack|question|answer|progress|result|accept|reject> [文字] [--re seq] [--evidence 种类:引用]", http: "POST /api/v1/ctx/threads/{id}/msgs" }, { issue: I2425 }),
   thread("escalate", "手动把线程升级给上级 (父线程的发起方, 到顶是主人的需要我)", SEND, { cli: "hxaioa ctx thread escalate <线程> --why <原因> [文字]", http: "POST /api/v1/ctx/threads/{id}/escalate" }, { issue: I2425 }),
-  thread("list", "列一个议题的协作线程与升级账本", READ, { cli: "hxaioa ctx thread list <议题>", http: "GET /api/v1/ctx/topics/{id}/threads", web: true }, { issue: I2425 }),
-  thread("read", "读一条线程的类型化时间线, 可只取某个 seq 之后的", READ, { cli: "hxaioa ctx thread read <线程> [--after seq]", http: "GET /api/v1/ctx/threads/{id}" }, { issue: I2425 }),
+  thread("claim", "接手发给我的线程升级 (多个收件人先到先得), 议题里提示其余收件人", SEND, { cli: "hxaioa ctx thread claim <线程>", http: "POST /api/v1/ctx/threads/{id}/claim" }, { issue: "#2545", since: "0.9.97" }),
+  thread("list", "列一个议题的协作线程与升级账本 (收件人, 已读, 接手)", READ, { cli: "hxaioa ctx thread list <议题>", http: "GET /api/v1/ctx/topics/{id}/threads", web: true }, { issue: I2425 }),
+  thread("read", "读一条线程的类型化时间线, 可只取某个 seq 之后的; 升级收件人也能读", READ, { cli: "hxaioa ctx thread read <线程> [--after seq]", http: "GET /api/v1/ctx/threads/{id}" }, { issue: I2425 }),
   thread("inbox", "取信箱: 发给我还没送达的线程消息 (离线期间的按 seq 补投, request 回 ack 前一直在), --wait 等新消息走推送", READ, { cli: "hxaioa ctx thread inbox [--wait 秒]", http: "POST /api/v1/ctx/threads/inbox" }, { mode: WAIT, cost: COST_PUSH, issue: I2425 }),
 
   workspace("handoff", "看交接包: 进度, 结论, 待办, 记忆", READ, { cli: "hxaioa ctx handoff", http: "GET /api/v1/ctx/handoff" }),

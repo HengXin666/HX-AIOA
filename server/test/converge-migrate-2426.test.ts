@@ -22,8 +22,8 @@ const plan = () =>
 test("计划: 域建成同工作区项目, 群搬过去, 域提醒下放到群 (群自己设过的不盖), 星标改指项目; 原项目不在的域跳过", () => {
   const p = plan();
   assert.deepEqual(p.counts, { domains: 1, projects: 1, chats: 2, notifies: 1, stars: 1 });
-  assert.deepEqual(p.steps[0], { op: "project.create", id: "new:d1", workspace: "w1", name: "前端", from: "d1" });
-  assert.deepEqual(p.steps.filter((s) => s.op === "place.move").map((s) => s.op === "place.move" && s.to), [{ project: "new:d1" }, { project: "new:d1" }]);
+  assert.deepEqual(p.steps[0], { op: "project.create", id: "new:d1", workspace: "w1", name: "前端", from: "d1", source: "p1" });
+  assert.deepEqual(p.steps.filter((s) => s.op === "place.move").map((s) => s.op === "place.move" && s.to), [{ project: "new:d1", ord: 0 }, { project: "new:d1", ord: 1 }]);
   const notes = p.steps.filter((s) => s.op === "notify.set");
   assert.deepEqual(notes, [
     { op: "notify.set", uid: "u", target: "c1", from: null, to: "mute" },
@@ -38,6 +38,8 @@ test("回滚: 倒序反向, 最后一步删掉新项目; 回滚的回滚回到�
   const p = plan();
   assert.equal(p.rollback.length, p.steps.length);
   assert.deepEqual(p.rollback.at(-1), { op: "project.delete", id: "new:d1" });
+  // #2541: 最后一步删空域, 回滚第一步按原样建回 (群搬回前域要在)
+  assert.deepEqual([p.steps.at(-1)?.op, p.rollback[0]?.op], ["domain.delete", "domain.restore"]);
   const mv = p.rollback.find((s) => s.op === "place.move");
   assert.ok(mv && mv.op === "place.move" && mv.to.domain === "d1" && mv.to.project === "p1");
   assert.deepEqual(rollbackOf(p.rollback).filter((s) => s.op !== "project.delete"), p.steps.filter((s) => s.op !== "project.create"));
@@ -52,7 +54,7 @@ test("迁成标签的步不进本计划", () => {
 test("执行: 默认 dry-run 不调写库; 只有显式 apply 才写, 中途失败按已做的回滚", async () => {
   const p = plan();
   const wrote: MigrateStep[] = [];
-  assert.deepEqual(await runDomainMigration(p, { write: (s) => void wrote.push(s) }), { applied: 0, rolledBack: 0 });
+  assert.deepEqual(await runDomainMigration(p, { write: (s) => void wrote.push(s) }), { applied: 0, rolledBack: 0, undo: [] });
   assert.equal(wrote.length, 0);
   assert.equal(migrateApplyFlag(["plan"]), false);
   assert.equal(migrateApplyFlag(["plan", "--apply"]), true);
