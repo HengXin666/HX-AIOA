@@ -3,6 +3,7 @@ import { useAttention, useChats, useFeed } from "../../app/hooks";
 import { pending } from "../../core/attention";
 import { currentUser } from "../../core/auth";
 import { atMeChats, bellModel, BELL_PARAM, BELL_TABS, type BellModel, type BellTab, type ChatSource } from "../../core/bell-model";
+import { totalOf } from "../../core/badge";
 import { chats, groupOf, mentionsMe, textOf, titleOf } from "../../core/chats";
 import { useNotifyView } from "../../core/notify";
 import { waitingOf } from "../chat/chat-tasks";
@@ -45,7 +46,7 @@ export function useBell(): BellModel {
       const last = list.last[c.channel];
       return { chat: c, title: titleOf(c), msgs: chats.recent(c.channel), preview: last ? textOf(last) : "", ts: last?.ts ?? 0 };
     });
-    const alerts = atMeChats(sources, currentUser()?.id ?? "", (c, msgs) => nv.badge(c, msgs).alerts, mentionsMe);
+    const alerts = atMeChats(sources, currentUser()?.id ?? "", (c) => totalOf(chats.badge(c.channel, nv)).alerts, mentionsMe);
     return bellModel({ items, waiting: waitingOf(att.waiting), chats: alerts, channelOf: groupOf, taskChannel: snap.taskChannel });
   }, [snap, att, list, nv]);
 }

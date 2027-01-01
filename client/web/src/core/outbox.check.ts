@@ -14,13 +14,15 @@ type Call = { file: File; channel?: string; progress: (d: number) => void; signa
 function rig(online = true) {
   const calls: Call[] = [];
   const sent: Omit<SendFrame, "t" | "cid">[] = [];
+  const cids: string[] = [];
+  const net = { online };
   let k = 0;
   const deps: OutboxDeps = {
-    send: (f) => (online ? (sent.push(f), `w${++k}`) : null),
+    send: (f, cid = `w${++k}`) => (net.online ? (sent.push(f), cids.push(cid), cid) : null),
     upload: (file, channel, progress, signal) => new Promise((ok, no) => calls.push({ file, channel, progress, signal, ok, no })),
   };
   const box = new Outbox(() => undefined, deps);
-  return { box, calls, sent };
+  return { box, calls, sent, cids, net };
 }
 const pic = new File([new Uint8Array(1000)], "截图.png", { type: "image/png" });
 const ref = (id: string): FileRef => ({ id, name: pic.name, size: pic.size, mime: pic.type });
@@ -109,6 +111,41 @@ const ref = (id: string): FileRef => ({ id, name: pic.name, size: pic.size, mime
   ok(sent.length === 2 && sent[0]!.file === "f_a" && sent[1]!.file === "f_b", "按选的顺序发");
   ok(sent[0]!.body.kind === "text" && sent[0]!.body.text === "看这两张图" && sent[0]!.mentions?.[0] === "user:u2" && sent[0]!.topic === 7, "第一张带正文, @ 与议题");
   ok(sent[1]!.body.kind === "text" && sent[1]!.body.text === FILE_TEXT_PREFIX + "二.png" && !sent[1]!.mentions && sent[1]!.topic === 7, "第二张只带议题");
+  box.clear();
+}
+
+{
+  // #527: 重试沿用原 cid (协议 retryCid), 服务端按 cid 去重, 不会多出一条
+  const { box, sent, cids } = rig();
+  box.send("g1", "超时的一条", {});
+  const cid = box.of("g1")[0]!.cid;
+  (box as unknown as { fail: (c: string) => void }).fail(cid);
+  ok(phaseOf(box.of("g1")[0]!).s === "failed", "超时标失败");
+  box.retry(cid);
+  ok(sent.length === 2 && cids[1] === cid && box.of("g1").length === 1 && box.of("g1")[0]!.cid === cid, "文字重试: 原 cid 原地重发, 只一条");
+  ok(phaseOf(box.of("g1")[0]!).s === "sending", "重发后回到发送中");
+  box.clear();
+}
+
+{
+  const { box, sent, cids, net } = rig(false);
+  box.send("g1", "断网时发的", {});
+  const cid = box.of("g1")[0]!.cid;
+  net.online = true;
+  box.retry(cid);
+  ok(sent.length === 1 && cids[0] === cid, "断网失败的重试也用原 cid");
+  box.clear();
+}
+
+{
+  const { box, calls, sent, cids } = rig();
+  box.sendFile("g1", pic);
+  calls[0]!.ok(ref("f_9"));
+  await tick();
+  const cid = box.of("g1")[0]!.cid;
+  (box as unknown as { fail: (c: string) => void }).fail(cid);
+  box.retry(cid);
+  ok(calls.length === 1 && sent.length === 2 && sent[1]!.file === "f_9" && cids[1] === cid, "附件传完后失败: 不重传, 原 cid 带原文件重发");
   box.clear();
 }
 

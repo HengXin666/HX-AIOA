@@ -47,7 +47,7 @@ class GhChartsShotTest {
                             MixChart(left.subList(0, 3), days, height = 112.dp, selected = 10, grid = p.grid, axis = p.axis, tip = "11-25")
                             MixChart(listOf(commit), days, height = 112.dp, selected = 3, grid = p.grid, axis = p.axis, tip = "11-18")
                             // 2026 年: 1 月 1 日是周四, 前 3 格是补位
-                            Heatmap(List(3) { -1 } + List(60) { it % 5 }, 7, p.primary, Modifier.width(130.dp).height(90.dp))
+                            Heatmap(List(3) { -1 } + List(60) { it % 5 }, 7, Modifier.width(130.dp).height(90.dp))
                         }
                     }
                 }

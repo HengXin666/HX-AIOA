@@ -70,7 +70,7 @@ private fun HostSection(bar: @Composable () -> Unit = {}, over: @Composable BoxS
                         else LOADS[h.subject].orEmpty().zip(listOf("CPU", "内存", "磁盘")).forEach { (v, name) ->
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(name, c.textSecondary, 12, Modifier.width(30.dp))
-                                Meter((v / 100).toFloat(), c.text, Modifier.weight(1f).height(8.dp), segments = 5)
+                                Meter((v / 100).toFloat(), Modifier.weight(1f).height(8.dp), color = c.text)
                                 Text("${v.toInt()}%", c.text, 12, Modifier.width(36.dp))
                             }
                         }

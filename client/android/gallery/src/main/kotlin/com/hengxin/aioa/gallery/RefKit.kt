@@ -119,7 +119,7 @@ private fun Widget(modifier: Modifier, icon: String, title: String, accent: Colo
                 Text(value, c.text, AppleType.TITLE1, weight = FontWeight.Medium); Spacer(Modifier.weight(1f))
                 if (goal.isNotEmpty()) Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) { Icon("circle-check", c.textSecondary, 11.dp); Text(goal, c.textSecondary, AppleType.CAPTION1) }
             }
-            Meter(progress, accent, Modifier.fillMaxWidth().height(10.dp), segments = segments)
+            Meter(progress, Modifier.fillMaxWidth().height(10.dp), color = accent)
         }
     }
 }

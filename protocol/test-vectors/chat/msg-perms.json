@@ -1,0 +1,167 @@
+{
+  "fn": "msgPerms",
+  "说明": "消息操作 (规则 4): 撤回 = 自己 2 分钟内或群管理员 / 主账号随时; 删除 = 管理员删所有人的, 其余只删本机; 存网盘只给文件",
+  "cases": [
+    {
+      "name": "自己 1 分钟前的: 能撤回, 只删本机",
+      "in": {
+        "seq": 5,
+        "ts": 1799999940000,
+        "mine": true,
+        "hasFile": false,
+        "accountOwner": false,
+        "now": 1800000000000,
+        "role": "member"
+      },
+      "out": {
+        "favorite": true,
+        "drive": false,
+        "recall": true,
+        "delete": "local"
+      }
+    },
+    {
+      "name": "自己刚好 2 分钟: 还能撤回",
+      "in": {
+        "seq": 5,
+        "ts": 1799999880000,
+        "mine": true,
+        "hasFile": false,
+        "accountOwner": false,
+        "now": 1800000000000,
+        "role": "member"
+      },
+      "out": {
+        "favorite": true,
+        "drive": false,
+        "recall": true,
+        "delete": "local"
+      }
+    },
+    {
+      "name": "自己超过 2 分钟: 不能撤回",
+      "in": {
+        "seq": 5,
+        "ts": 1799999879999,
+        "mine": true,
+        "hasFile": false,
+        "accountOwner": false,
+        "now": 1800000000000,
+        "role": "member"
+      },
+      "out": {
+        "favorite": true,
+        "drive": false,
+        "recall": false,
+        "delete": "local"
+      }
+    },
+    {
+      "name": "别人的, 我是成员",
+      "in": {
+        "seq": 5,
+        "ts": 1799999940000,
+        "mine": false,
+        "hasFile": false,
+        "accountOwner": false,
+        "now": 1800000000000,
+        "role": "member"
+      },
+      "out": {
+        "favorite": true,
+        "drive": false,
+        "recall": false,
+        "delete": "local"
+      }
+    },
+    {
+      "name": "别人很早的, 我是管理员",
+      "in": {
+        "seq": 5,
+        "ts": 1799913600000,
+        "mine": false,
+        "hasFile": false,
+        "accountOwner": false,
+        "now": 1800000000000,
+        "role": "admin"
+      },
+      "out": {
+        "favorite": true,
+        "drive": false,
+        "recall": true,
+        "delete": "server"
+      }
+    },
+    {
+      "name": "群主",
+      "in": {
+        "seq": 5,
+        "ts": 1799999940000,
+        "mine": false,
+        "hasFile": false,
+        "accountOwner": false,
+        "now": 1800000000000,
+        "role": "owner"
+      },
+      "out": {
+        "favorite": true,
+        "drive": false,
+        "recall": true,
+        "delete": "server"
+      }
+    },
+    {
+      "name": "主账号没加入也算管理员",
+      "in": {
+        "seq": 5,
+        "ts": 1799999940000,
+        "mine": false,
+        "hasFile": false,
+        "accountOwner": true,
+        "now": 1800000000000
+      },
+      "out": {
+        "favorite": true,
+        "drive": false,
+        "recall": true,
+        "delete": "server"
+      }
+    },
+    {
+      "name": "文件能存网盘",
+      "in": {
+        "seq": 5,
+        "ts": 1799999940000,
+        "mine": true,
+        "hasFile": true,
+        "accountOwner": false,
+        "now": 1800000000000,
+        "role": "member"
+      },
+      "out": {
+        "favorite": true,
+        "drive": true,
+        "recall": true,
+        "delete": "local"
+      }
+    },
+    {
+      "name": "还没回执 (seq 0) 不能撤回",
+      "in": {
+        "seq": 0,
+        "ts": 1799999940000,
+        "mine": true,
+        "hasFile": false,
+        "accountOwner": false,
+        "now": 1800000000000,
+        "role": "admin"
+      },
+      "out": {
+        "favorite": true,
+        "drive": false,
+        "recall": false,
+        "delete": "server"
+      }
+    }
+  ]
+}

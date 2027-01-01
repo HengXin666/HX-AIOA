@@ -1,0 +1,68 @@
+{
+  "fn": "seenOf",
+  "说明": "消息换成 SeenItem: by 等于我算自己的, 带 deleted 算墓碑; 没有 me 时都不算自己的",
+  "cases": [
+    {
+      "name": "别人",
+      "in": {
+        "m": {
+          "seq": 5,
+          "by": "u2"
+        },
+        "me": "u1"
+      },
+      "out": {
+        "seq": 5,
+        "mine": false,
+        "gone": false
+      }
+    },
+    {
+      "name": "自己",
+      "in": {
+        "m": {
+          "seq": 5,
+          "by": "u1"
+        },
+        "me": "u1"
+      },
+      "out": {
+        "seq": 5,
+        "mine": true,
+        "gone": false
+      }
+    },
+    {
+      "name": "墓碑",
+      "in": {
+        "m": {
+          "seq": 5,
+          "by": "u2",
+          "deleted": {
+            "mode": "recall"
+          }
+        },
+        "me": "u1"
+      },
+      "out": {
+        "seq": 5,
+        "mine": false,
+        "gone": true
+      }
+    },
+    {
+      "name": "还不知道我是谁",
+      "in": {
+        "m": {
+          "seq": 5,
+          "by": "u1"
+        }
+      },
+      "out": {
+        "seq": 5,
+        "mine": false,
+        "gone": false
+      }
+    }
+  ]
+}

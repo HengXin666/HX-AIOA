@@ -2,7 +2,8 @@ package com.hengxin.aioa.ui.bus
 
 import com.hengxin.hxui.KitTone
 import com.hengxin.hxui.KitQuiet
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -22,8 +23,9 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.HxButton
 import com.hengxin.hxui.HxButtonSize
 import com.hengxin.hxui.HxButtonVariant
-import com.hengxin.hxui.KitTab
-import com.hengxin.hxui.KitTabs
+import com.hengxin.hxui.HxMiniTabs
+import com.hengxin.hxui.HxSheetHeader
+import com.hengxin.aioa.kit.StillChat
 import com.hengxin.aioa.kit.TaskOption
 import com.hengxin.aioa.kit.QuickAction
 import com.hengxin.aioa.kit.QuickMenu
@@ -56,20 +58,22 @@ internal fun NewSheet(items: List<Quick>, onPick: (Quick) -> Unit) {
 }
 
 /**
- * 🔔 铃铛两道 (#270), 顶部 KitTabs 协作 | 数据。协作: 需要我的卡 (审批, @我, 成员的事件) 一张张排开, 底下是系统会话, 右上 "全部逐条";
+ * 🔔 铃铛两道 (#270), 新稿 v5 (#2559): 头 "需要我" + 右侧小分段 协作 n | 数据 n, 整块套静皮。协作: 一件一张决策卡 (NeedDecision), 底下是系统会话与 "全部逐条";
  * 数据 (#574): 总览, 未处理告警在上, 再是设备, GitHub, CF, 插件卡片; sources 为假时 (在项目里) 只列本项目的告警。
  */
 @Composable
 fun BellSheet(chat: ChatModel, needs: List<Need>, data: List<BellData>, sources: Boolean, system: List<SystemItem>, open: (BusPage) -> Unit) {
     val answer = rememberAnswer(chat)
     var tab by rememberSaveable { mutableStateOf(TAB_COLLAB) }
-    val tabs = listOf(KitTab(TAB_COLLAB, "协作", needs.size.takeIf { it > 0 }?.toString()), KitTab(TAB_DATA, "数据", bellDataBadge(data).takeIf { it > 0 }?.toString()))
-    SheetBody {
-        SheetHeader(BELL_TITLE) {
-            if (tab == TAB_COLLAB && needs.isNotEmpty()) HxButton("全部逐条", { open(BusPage(BusPage.Kind.TRAY)) }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
-        }
-        KitTabs(tabs, tab, { tab = it }, Modifier.padding(horizontal = 12.dp)) { cur ->
-            if (cur == TAB_DATA) DataLane(chat, data, sources, open) else CollabLane(chat, needs, system, answer, open)
+    val badge = bellDataBadge(data)
+    StillChat {
+        SheetBody {
+            Column(Modifier.padding(horizontal = SHEET_PAD)) {
+                HxSheetHeader(BELL_TITLE, trailing = {
+                    HxMiniTabs(listOf(if (needs.isEmpty()) "协作" else "协作 ${needs.size}", if (badge > 0) "数据 $badge" else "数据"), if (tab == TAB_DATA) 1 else 0, { tab = if (it == 1) TAB_DATA else TAB_COLLAB })
+                })
+            }
+            if (tab == TAB_DATA) DataLane(chat, data, sources, open) else CollabLane(chat, needs, system, answer, open)
         }
     }
 }
@@ -77,9 +81,12 @@ fun BellSheet(chat: ChatModel, needs: List<Need>, data: List<BellData>, sources:
 @Composable
 private fun CollabLane(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, answer: (TaskSnapshot, TaskOption) -> Unit, open: (BusPage) -> Unit) {
     if (needs.isEmpty()) KitQuiet("都处理了, 没有等你的事", Modifier.padding(16.dp), icon = "circle-check", tone = KitTone.Success)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        needs.forEachIndexed { i, n -> Box(Modifier.liuliCascade(i)) { NeedCard(chat, n, answer) {} } }
+    Column(Modifier.padding(horizontal = SHEET_PAD)) {
+        needs.forEachIndexed { i, n -> Box(Modifier.liuliCascade(i)) { NeedDecision(chat, n, answer) {} } }
+        if (needs.isNotEmpty()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            SheetLabel(TRAY_LOCAL_NOTE, Modifier.weight(1f))
+            HxButton("全部逐条", { open(BusPage(BusPage.Kind.TRAY)) }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
+        }
     }
-    if (needs.isNotEmpty()) SheetLabel(TRAY_LOCAL_NOTE, Modifier.padding(top = 4.dp))
     if (system.isNotEmpty()) Box(Modifier.padding(top = 8.dp).liuliCascade(needs.size)) { SystemRow(system) { open(BusPage(BusPage.Kind.SYSTEM)) } }
 }

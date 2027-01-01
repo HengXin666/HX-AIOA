@@ -1,4 +1,4 @@
-import { LOCAL_PICK_CAN, LOCAL_PICK_NO, LOCAL_POOL_TITLE, PATH_LOCAL_AGENTS, type CtxLocalAgent, type LocalAgents } from "@hx-aioa/protocol";
+import { LOCAL_LOST_LABEL, LOCAL_PICK_CAN, LOCAL_PICK_NO, LOCAL_POOL_TITLE, PATH_LOCAL_AGENTS, type CtxLocalAgent, type LocalAgents } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { RefreshCw, TerminalSquare } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -21,12 +21,12 @@ export function useLocalAgents() {
   return { data, load };
 }
 
-/** 可派标签: 可派绿点; 不派时阻塞的给警示色, 离线与能力不够给灰。 */
-const pickTone = (r: CtxLocalAgent): KitTone => (r.can ? "success" : r.blocked ? "warning" : "muted");
+/** 可派标签: 可派绿点; 不派时失联 (心跳超时) 给危险色, 阻塞的给警示色, 离线与能力不够给灰。 */
+const pickTone = (r: CtxLocalAgent): KitTone => (r.can ? "success" : r.lost ? "danger" : r.blocked ? "warning" : "muted");
 
 export function LocalAgentRow({ r }: { r: CtxLocalAgent }) {
-  const badges = [...(r.product ? [{ text: r.product }] : []), { text: r.can ? LOCAL_PICK_CAN : LOCAL_PICK_NO, tone: pickTone(r) }];
-  return <KitRow size="sm" media={<TerminalSquare />} icon title={r.name} sub={r.line} badges={badges} dim={!r.online} attrs={{ "data-local": r.id }} />;
+  const pick = { text: r.can ? LOCAL_PICK_CAN : r.lost ? LOCAL_LOST_LABEL : LOCAL_PICK_NO, tone: pickTone(r) };
+  return <KitRow size="sm" media={<TerminalSquare />} icon title={r.name} sub={r.line} badges={[...(r.product ? [{ text: r.product }] : []), pick]} dim={!r.online || !!r.lost} attrs={{ "data-local": r.id, ...(r.lost ? { "data-lost": "" } : {}) }} />;
 }
 
 /** 云 Agent 页侧栏 "最近的回复" 上方的一组。 */

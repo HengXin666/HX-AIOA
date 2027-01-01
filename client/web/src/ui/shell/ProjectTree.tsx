@@ -226,7 +226,8 @@ export function ProjectTree() {
 }
 
 function ProjectItem({ p, label, dm, current, starred, badge, onMenu }: { p: ProjectView; label?: string; dm?: boolean; current: boolean; starred: boolean; badge: ProjectBadge; onMenu?: (e: MouseEvent) => void }) {
-  const n = badge.alerts || badge.unread;
+  // 数字与消息列表 "未读" 同数 (#527, 都来自 chats.badge); 有提醒时亮色
+  const n = badge.unread;
   const tag = p.status === "pending" ? "等审批" : p.role === undefined ? "未加入" : undefined;
   return (
     <SidebarMenuItem data-project={p.id}>

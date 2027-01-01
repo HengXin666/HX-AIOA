@@ -40,14 +40,13 @@ private const val COLS = 4
 /** 一格: bitmap 为空时画占位 (还没下载, 或太大要点开才下)。 */
 data class AlbumTile(val id: String, val name: String, val bitmap: ImageBitmap?)
 
-/** 群信息的聊天记录一段 (同 Web 群信息 "聊天记录" 一组): 查找聊天记录 / 群文件 / 精选 三个快捷格, 紧贴下面一行不显眼的群相册入口。 */
+/** 群信息的聊天记录一段 (同 Web 群信息 "聊天记录" 一组): 查找聊天记录 / 群文件 两个快捷格, 紧贴下面一行不显眼的群相册入口; 精选入口已去掉 (#533), 收录仍在消息长按菜单的 更多 里。 */
 @Composable
-fun ChatRecordsNav(albumCount: Int?, modifier: Modifier, onSearch: () -> Unit, onFiles: () -> Unit, onPicks: () -> Unit, onAlbum: () -> Unit) {
+fun ChatRecordsNav(albumCount: Int?, modifier: Modifier, onSearch: () -> Unit, onFiles: () -> Unit, onAlbum: () -> Unit) {
     Column(modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Quick("search", "查找聊天记录", Modifier.weight(1f), onSearch)
             Quick("folder", "群文件", Modifier.weight(1f), onFiles)
-            Quick("sparkles", "精选", Modifier.weight(1f), onPicks)
         }
         AlbumEntryRow(albumCount, Modifier.padding(top = 4.dp), onAlbum)
     }

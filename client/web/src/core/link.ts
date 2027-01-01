@@ -71,8 +71,8 @@ class Link {
     this.post({ op: "seen", seq });
   }
 
-  send(frame: Omit<SendFrame, "t" | "cid">): string | null {
-    const cid = `w${Date.now().toString(36)}${(this.cid++).toString(36)}`;
+  // cid: 重试时沿用原来的 (协议 retryCid, 服务端按 cid 去重)
+  send(frame: Omit<SendFrame, "t" | "cid">, cid = `w${Date.now().toString(36)}${(this.cid++).toString(36)}`): string | null {
     return this.write({ t: "send", cid, ...frame }) ? cid : null;
   }
 

@@ -119,7 +119,7 @@ fun GhQuotaRow(q: GhQuota, onOpen: (() -> Unit)?, modifier: Modifier = Modifier)
     KitRow(
         GH_QUOTA_TITLE, quotaSub(q), modifier, value = quotaPct(q), valueColor = tone,
         lead = { GlassGlyph("gauge", if (q.level == "warn" || q.level == "danger") tone else c.text) }, end = if (onOpen != null) ({ MetaChevron() }) else null, onClick = onOpen,
-        below = { q.ratio?.let { TickMeter(listOf(TickPart(it.coerceIn(0f, 1f), tone)), ticks = METER_TICKS, height = METER_H) } },
+        below = { q.ratio?.let { TickMeter(listOf(TickPart(it.coerceIn(0f, 1f), tone)), height = METER_H) } },
     )
 }
 
@@ -198,6 +198,6 @@ private fun RepoRow(r: GhQuotaRepo, used: Double?) {
     val share = if (r.private == true && r.minutes != null && used != null && used > 0) (r.minutes / used).toFloat() else null
     KitRow(
         r.repo, sub, value = r.minutes?.let { "${num(it)} 分" } ?: "-", subLines = 2,
-        below = { share?.let { TickMeter(listOf(TickPart(it.coerceIn(0f, 1f), c.text)), ticks = METER_TICKS, height = METER_H) } },
+        below = { share?.let { TickMeter(listOf(TickPart(it.coerceIn(0f, 1f), c.text)), height = METER_H) } },
     )
 }

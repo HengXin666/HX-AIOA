@@ -14,16 +14,8 @@ export const chatAvatarPx = (look: ChatLook): number => (look === "qq" ? CHAT_AV
 export const pendingSide = (look: ChatLook): string => (look === "qq" ? "items-end pr-[2.875rem]" : "items-start pl-[2.375rem]");
 // 内联对话 (#861) 每段前的小头像
 export const CONV_AVATAR_PX = 24;
-// 同一发送者这么久内连发只在第一条画头像与名字
-export const GROUP_GAP_MS = 5 * 60_000;
-
-// 一条消息参与分组需要的: 发送者, 时间; broken 为真时 (撤回墓碑等) 下一条一定重新起头; card 为真 (回合卡, 自成一张) 时它与下一条都起头
-export type RunKey = { sender: string; ts: number; broken?: boolean; card?: boolean };
-
-/** 这一条要不要画头像与名字: 第一条, 换了发送者, 前一条是墓碑, 隔了 5 分钟以上, 或前后有回合卡 (同安卓 chatGroups)。 */
-export function startsRun(prev: RunKey | undefined, cur: RunKey): boolean {
-  return !prev || Boolean(prev.broken || prev.card || cur.card) || prev.sender !== cur.sender || cur.ts - prev.ts > GROUP_GAP_MS;
-}
+// 分组 (同一发送者 5 分钟内不重画头像, 墓碑与回合卡断开) 在协议 chat-rules, 与安卓同一份
+export { GROUP_GAP_MS, startsRun, type RunKey } from "@hx-aioa/protocol";
 
 // 往上翻时的浮条与打开会话时的未读分隔线 (#399)
 export const TXT_TO_LATEST = "回到最新";

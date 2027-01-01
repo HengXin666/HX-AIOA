@@ -104,7 +104,7 @@ internal fun bandColor(b: QuotaBand): Color {
 @Composable
 internal fun BandBar(state: QuotaState?, modifier: Modifier = Modifier) {
     val parts = if (state == null) emptyList() else listOf(TickPart(maxOf(state.used / PERCENT.toFloat(), MIN_BAR), bandColor(state.band)))
-    TickMeter(parts, modifier, ticks = BAND_TICKS, height = BAND_H)
+    TickMeter(parts, modifier, height = BAND_H)
 }
 
 @Composable
@@ -121,7 +121,7 @@ internal fun QuotaBar(m: CaMeter) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val v = if (m.unit == "percent") "已用 ${used.roundToInt()}%" else "${short(m.used)} / ${short(m.limit)} · 已用 ${used.roundToInt()}%"
         BigReadout(m.label, "${left.roundToInt()}", unit = "% 剩余", note = v + if (m.resetAt > 0) " · ${when0(m.resetAt)} 重置" else "", sizeSp = QUOTA_SP)
-        TickMeter(listOf(TickPart((used / PERCENT).toFloat(), if (tone == c.textSecondary) c.text else tone)), ticks = QUOTA_TICKS, height = QUOTA_H)
+        TickMeter(listOf(TickPart((used / PERCENT).toFloat(), if (tone == c.textSecondary) c.text else tone)), height = QUOTA_H)
     }
 }
 

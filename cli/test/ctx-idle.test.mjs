@@ -17,3 +17,10 @@ test("#2424 ctx idle 写出推进器这一轮 (影子本来会派给谁, 急停�
   assert.match(t, /急停拦下 「活C」 \(已暂停, 未投递\)/);
   assert.match(t, /停滞候选 NeKo: 指纹连续 3 次不变/);
 });
+
+test("ctx idle 写出本地 Agent 失联 (心跳超时) 的本该换与各自静默多久", () => {
+  const r = { at: 0, by: "cron", force: false, items: 0, sent: [], skipped: [], localSwap: [{ gid: "L2", name: "台式机", why: "lost", age: 1_200_000, at: 0, swap: false, kind: "timeout" }], localBeats: [{ gid: "L1", name: "笔记本", online: true, silent: 10_000 }, { gid: "L2", name: "台式机", online: true, silent: 1_200_000, lost: true }] };
+  const t = roundText(r);
+  assert.match(t, /本地本该换 台式机 \| 失联 \(心跳超时\), 已 20 分钟 \(timeout\)/);
+  assert.match(t, /本地心跳 笔记本 10 秒前, 台式机 1200 秒前 失联/);
+});

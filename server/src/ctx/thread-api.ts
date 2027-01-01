@@ -1,14 +1,14 @@
-import { PATH_CHAT_THREAD, PATH_CHAT_TOPIC_THREADS, PATH_CTX_THREAD_ESCALATE, PATH_CTX_THREAD_INBOX, PATH_CTX_THREAD_MSGS, PATH_CTX_THREAD_ONE, PATH_CTX_TOPIC_THREADS, THREAD_ESCALATE_WHYS, THREAD_Q, THREAD_SAY_KINDS, THREAD_TEXT_MAX, parseThreadMsg, parseThreadOpen, threadCidOf, type Parsed, type Thread, type ThreadEscalateWhy, type Topic } from "@hx-aioa/protocol";
-import { canRead } from "../api-chats";
+import { PATH_CHAT_THREAD, PATH_CHAT_THREAD_ESCALATE, PATH_CHAT_TOPIC_THREADS, PATH_CTX_THREAD_ESCALATE, PATH_CTX_THREAD_INBOX, PATH_CTX_THREAD_MSGS, PATH_CTX_THREAD_ONE, PATH_CTX_TOPIC_THREADS, THREAD_ESCALATE_WHYS, THREAD_Q, THREAD_SAY_KINDS, THREAD_TEXT_MAX, parseThreadMsg, parseThreadOpen, threadCidOf, type Parsed, type Thread, type ThreadEscalateWhy, type Topic } from "@hx-aioa/protocol";
+import { canRead, ownAccount } from "../api-chats";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN, GET, POST } from "../constants";
 import { ROOM, route, type Core, type ReqCtx, type Route } from "../core";
 import { ApiFail, clampInt, json, pathParam, readJson } from "../http";
 import { errCtxPermMissing } from "./constants";
 import type { CtxReq, CtxRouteDef } from "./route";
-import { listThreads, openThread, readThread, sayThread, takeInbox, threadById, threadFor } from "./thread";
+import { listThreads, openThread, readThread, sayThread, takeInbox, threadById, threadFor, userThreadEscalate } from "./thread";
 import { seesTopic } from "./thread-points";
 
-// 协作线程接口 (#2425): Agent 走 /ctx (开, 发, 升级, 信箱, 读), 人走群路径 (只读, 两端议题页的协作分段); 读的两扇门挂同一个处理函数
+// 协作线程接口 (#2425): Agent 走 /ctx (开, 发, 升级, 信箱, 读), 人走群路径 (读, 两端议题页的协作分段; 主人与子号能 "升级给我", #2567); 读的两扇门挂同一个处理函数
 const ERR_TOPIC_GONE = "议题不存在, 或你看不到它";
 const ERR_SAY_KIND = `thread say 只发 ${THREAD_SAY_KINDS.join(" / ")}; 升级用 thread escalate`;
 const ERR_WHY = `why 只能是 ${THREAD_ESCALATE_WHYS.join(" / ")}`;
@@ -94,6 +94,16 @@ async function escalate(c: CtxReq): Promise<Response> {
   return json(await sayThread(c.core, c.grant, decodeURIComponent(pathParam(c.params, 0)), { kind: "escalate", why, to: "", text }, threadCidOf(b)));
 }
 
+/** 人点 "升级给我" (#2567): 主人与子号 (接入 key 不行), 线程在路径里的群。 */
+async function escalateMine(c: ReqCtx): Promise<Response> {
+  const uid = ownAccount(c);
+  if (!uid) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
+  const t = await chatDoor(c).thread();
+  const b = (await readJson(c.req)) as Record<string, unknown> | null;
+  const text = typeof b?.text === "string" ? b.text.slice(0, THREAD_TEXT_MAX) : "";
+  return json(await userThreadEscalate(c.core, t, uid, text));
+}
+
 const inbox = async (c: CtxReq): Promise<Response> => json(takeInbox(c.core, c.grant));
 
 const viaCtx = (h: (d: Door) => Promise<Response>) => (c: CtxReq) => h(ctxDoor(c));
@@ -108,4 +118,4 @@ export const CTX_THREAD_ROUTES: CtxRouteDef[] = [
   { method: POST, path: PATH_CTX_THREAD_ESCALATE, op: "thread.escalate", run: escalate },
 ];
 
-export const THREAD_ROUTES: Route[] = [route(GET, PATH_CHAT_TOPIC_THREADS, ROOM, viaChat(list)), route(GET, PATH_CHAT_THREAD, ROOM, viaChat(read))];
+export const THREAD_ROUTES: Route[] = [route(GET, PATH_CHAT_TOPIC_THREADS, ROOM, viaChat(list)), route(GET, PATH_CHAT_THREAD, ROOM, viaChat(read)), route(POST, PATH_CHAT_THREAD_ESCALATE, ROOM, escalateMine)];

@@ -51,7 +51,7 @@ fun GhQuotaRowShot(pct: Float? = 0.803f, tone: Color = Aioa.colors.warning, sub:
     KitRow(
         "GitHub 额度", sub, value = pct?.let { "${(it * 100).toInt()}%" } ?: "?", valueColor = if (pct == null) c.textSecondary else tone,
         lead = { GlassGlyph("gauge", if (pct == null) c.text else tone) }, end = if (open) ({ MetaChevron() }) else null, onClick = if (open) ({}) else null,
-        below = { pct?.let { TickMeter(listOf(TickPart(it, tone)), ticks = TICKS, height = METER) } },
+        below = { pct?.let { TickMeter(listOf(TickPart(it, tone)), height = METER) } },
     )
 }
 
@@ -87,7 +87,7 @@ fun GhQuotaPageShot(scope: Boolean = false) {
         QuotaGroup("分仓库 · ${REPOS.size}", "分钟来自账单; 次数准, 失败与平均时长按最近 100 次运行抽样。") {
             REPOS.forEach { r ->
                 KitRow(r.name, r.sub, value = if (scope) "-" else r.value, subLines = 2,
-                    below = { if (!scope) r.share?.let { TickMeter(listOf(TickPart(it, c.text)), ticks = TICKS, height = METER) } })
+                    below = { if (!scope) r.share?.let { TickMeter(listOf(TickPart(it, c.text)), height = METER) } })
             }
         }
     }

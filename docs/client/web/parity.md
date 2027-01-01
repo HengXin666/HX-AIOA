@@ -13,7 +13,7 @@ Agent / 探针 / Webhook 侧的接口 (`PATH_AGENT_NEXT`, `PATH_AGENT_DONE`, `PA
 | 群资料 (群名, 公告, 开关, 邀请, 清空, 删除, 退出) | `PATH_CHAT` `PATH_CHAT_INVITES` `PATH_CHAT_MEMBER` | 已做 (6e98447) |
 | 发送者头像, 成员头像, 自己的旧版头像 | `PATH_SENDERS` `PATH_CHAT_MEMBERS` `PATH_SETTINGS` | 已做 (765b9b2); 主人改发送者 `PATH_SENDER` (PATCH, `core/faces.ts`) 也已接 |
 | 群里 Agent 的设置与接入 (群成员的 +, #534) | `PATH_CHAT_AGENTS` `PATH_CHAT_AGENT*` | 已做 (69f379a) |
-| 单聊, 资料卡, 共同群, 按邀请码进群 | `PATH_DMS` `PATH_USER_ROOMS` `PATH_ROOM_JOIN` | 已接 (`ui/chat/SenderCard.tsx` 开单聊, `ui/chat/SenderFacts.tsx` 共同群, `core/chat-org.ts` 按邀请码进群) |
+| 单聊, 资料卡, 共同群, 按邀请码进群 | `PATH_DMS` `PATH_USER_ROOMS` `PATH_ROOM_JOIN` | 已做: 单聊与群共用同一个会话页 (`ui/Conversation.tsx`, 右栏只有对方一行与文件), 资料卡 `ui/chat/SenderCard.tsx` 开单聊, 共同群 `ui/chat/SenderFacts.tsx`, 按邀请码进群 `core/chat-org.ts`; 未读, 菜单, 会话行按 `docs/design/chat-rules.md`, 与群聊同一套 |
 | 账号, 成员与邀请, 邀请码注册 | `PATH_ME*` `PATH_USERS` `PATH_INVITES` `PATH_JOIN` | 已做 (4030f64) |
 | 数据源, 接入总览 | `PATH_SOURCES` `PATH_SOURCE_TYPES` `PATH_INTEGRATIONS` `PATH_KEYS` | 已做 (fca1a40); 规则 `PATH_RULES*` 未做 |
 | 存储与迁移 | `PATH_FILES` `PATH_FILES_MIGRATE` | 已做 (fca1a40) |

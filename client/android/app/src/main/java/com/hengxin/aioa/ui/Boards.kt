@@ -89,7 +89,7 @@ private fun DeviceTile(state: MetricsState, h: HostCard, modifier: Modifier) {
                 val x = v[key]
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(label, c.textSecondary, 11, Modifier.width(LABEL_W))
-                    TickMeter(listOf(TickPart(((x ?: 0.0) / PCT).toFloat(), x?.let { heat(it) } ?: c.textSecondary)), Modifier.weight(1f), ticks = TILE_TICKS, height = 10.dp)
+                    TickMeter(listOf(TickPart(((x ?: 0.0) / PCT).toFloat(), x?.let { heat(it) } ?: c.textSecondary)), Modifier.weight(1f), height = 10.dp)
                     Text(x?.let { "${it.roundToInt()}%" } ?: "-", x?.let { heat(it) } ?: c.textSecondary, 12, Modifier.width(PCT_W))
                 }
             }

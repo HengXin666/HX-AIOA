@@ -42,7 +42,7 @@ class AppShotsInnerTest {
         for (dark in listOf(false, true)) {
             val scene = ImageComposeScene((W * SCALE).toInt(), (h * SCALE).toInt(), Density(SCALE)) {
                 CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
-                    AioaTheme(Appearance(dark = dark)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { page() } }
+                    AioaTheme(Appearance(dark = dark, radius = AIOA_RADIUS)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { page() } }
                 }
             }
             var t = 0L

@@ -1,5 +1,6 @@
 import { MENTION_ALL, type ChatMeta, type Envelope, type OverviewItem, type TaskSnapshot } from "@hx-aioa/protocol";
 import { atMeChats, type BellInput, type ChatAlert, type ChatSource } from "./bell-model";
+import { badgeFor } from "./badge";
 import { notifyView, type Message } from "./notify-model";
 
 // 铃铛 (#270) 的假数据: 截图 harness 与 bell-model.check.ts 共用
@@ -76,5 +77,5 @@ export const NOISE_TASK_CHANNEL: Record<string, string> = { t7: NOISE_AT };
 const last = (ch: string): Message => NOISE_THREADS[ch]!.at(-1)!;
 export const NOISE_SOURCES: ChatSource[] = NOISE_METAS.map((c) => ({ chat: c, title: c.title!, msgs: NOISE_THREADS[c.channel]!, preview: (last(c.channel).data as { title: string }).title, ts: last(c.channel).ts }));
 const atMe = (m: Message): boolean => Boolean(m.mentions?.some((x) => x === NOISE_ME || x === MENTION_ALL));
-export const NOISE_CHATS: ChatAlert[] = atMeChats(NOISE_SOURCES, NOISE_ME, (c, msgs) => NOISE_NV.badge(c, msgs).alerts, atMe);
+export const NOISE_CHATS: ChatAlert[] = atMeChats(NOISE_SOURCES, NOISE_ME, (c, msgs) => badgeFor(c, msgs, NOISE_NV, NOISE_ME).alerts, atMe);
 export const NOISE_BELL: BellInput = { items: NOISE_ITEMS, waiting: NOISE_WAITING, chats: NOISE_CHATS, channelOf: (e) => e.channel ?? null, taskChannel: NOISE_TASK_CHANNEL };

@@ -1,0 +1,406 @@
+{
+  "fn": "alertOf",
+  "说明": "要不要提醒 (响铃, 横幅, 兜底推送; 规则 5 6): 人 / Agent / 外接机器人按 notifyOf, 其余来源按 pushNotifies; 群 > 域 > 全局",
+  "cases": [
+    {
+      "name": "默认: 普通群聊不响",
+      "in": {
+        "m": {
+          "kind": "text",
+          "source": {
+            "id": "user:u2",
+            "type": "user"
+          },
+          "by": "u2"
+        },
+        "c": {
+          "channel": "100",
+          "uid": "u1",
+          "owner": false,
+          "prefs": {
+            "modes": {}
+          }
+        }
+      },
+      "out": false
+    },
+    {
+      "name": "默认: @ 我响",
+      "in": {
+        "m": {
+          "kind": "text",
+          "source": {
+            "id": "user:u2",
+            "type": "user"
+          },
+          "by": "u2",
+          "mentions": [
+            "u1"
+          ]
+        },
+        "c": {
+          "channel": "100",
+          "uid": "u1",
+          "owner": false,
+          "prefs": {
+            "modes": {}
+          }
+        }
+      },
+      "out": true
+    },
+    {
+      "name": "默认: @全体响",
+      "in": {
+        "m": {
+          "kind": "text",
+          "source": {
+            "id": "user:u2",
+            "type": "user"
+          },
+          "by": "u2",
+          "mentions": [
+            "all"
+          ]
+        },
+        "c": {
+          "channel": "100",
+          "uid": "u1",
+          "owner": false,
+          "prefs": {
+            "modes": {}
+          }
+        }
+      },
+      "out": true
+    },
+    {
+      "name": "自己发的不响",
+      "in": {
+        "m": {
+          "kind": "text",
+          "source": {
+            "id": "user:u2",
+            "type": "user"
+          },
+          "by": "u1",
+          "mentions": [
+            "u1"
+          ]
+        },
+        "c": {
+          "channel": "100",
+          "uid": "u1",
+          "owner": false,
+          "prefs": {
+            "all": true,
+            "modes": {}
+          }
+        }
+      },
+      "out": false
+    },
+    {
+      "name": "单聊默认每条都响",
+      "in": {
+        "m": {
+          "kind": "text",
+          "source": {
+            "id": "user:u2",
+            "type": "user"
+          },
+          "by": "u2"
+        },
+        "c": {
+          "channel": "dm:u1:u2",
+          "uid": "u1",
+          "owner": false,
+          "prefs": {
+            "modes": {}
+          }
+        }
+      },
+      "out": true
+    },
+    {
+      "name": "免打扰时 @ 我也不响",
+      "in": {
+        "m": {
+          "kind": "text",
+          "source": {
+            "id": "user:u2",
+            "type": "user"
+          },
+          "by": "u2",
+          "mentions": [
+            "u1"
+          ]
+        },
+        "c": {
+          "channel": "100",
+          "uid": "u1",
+          "owner": false,
+          "prefs": {
+            "modes": {
+              "100": "mute"
+            }
+          }
+        }
+      },
+      "out": false
+    },
+    {
+      "name": "全局所有消息都提醒",
+      "in": {
+        "m": {
+          "kind": "text",
+          "source": {
+            "id": "user:u2",
+            "type": "user"
+          },
+          "by": "u2"
+        },
+        "c": {
+          "channel": "100",
+          "uid": "u1",
+          "owner": false,
+          "prefs": {
+            "all": true,
+            "modes": {}
+          }
+        }
+      },
+      "out": true
+    },
+    {
+      "name": "域设免打扰, 群显式 default 盖住",
+      "in": {
+        "m": {
+          "kind": "text",
+          "source": {
+            "id": "user:u2",
+            "type": "user"
+          },
+          "by": "u2",
+          "mentions": [
+            "u1"
+          ]
+        },
+        "c": {
+          "channel": "100",
+          "domain": "d1",
+          "uid": "u1",
+          "owner": false,
+          "prefs": {
+            "modes": {
+              "d:d1": "mute",
+              "100": "default"
+            }
+          }
+        }
+      },
+      "out": true
+    },
+    {
+      "name": "域免打扰管到群",
+      "in": {
+        "m": {
+          "kind": "text",
+          "source": {
+            "id": "user:u2",
+            "type": "user"
+          },
+          "by": "u2",
+          "mentions": [
+            "u1"
+          ]
+        },
+        "c": {
+          "channel": "100",
+          "domain": "d1",
+          "uid": "u1",
+          "owner": false,
+          "prefs": {
+            "modes": {
+              "d:d1": "mute"
+            }
+          }
+        }
+      },
+      "out": false
+    },
+    {
+      "name": "主账号: 自己接入的 Agent 发言响",
+      "in": {
+        "m": {
+          "kind": "text",
+          "source": {
+            "id": "ag1",
+            "type": "agent"
+          }
+        },
+        "c": {
+          "channel": "100",
+          "uid": "u1",
+          "owner": true,
+          "prefs": {
+            "modes": {}
+          }
+        }
+      },
+      "out": true
+    },
+    {
+      "name": "子号: Agent 发言不算它的",
+      "in": {
+        "m": {
+          "kind": "text",
+          "source": {
+            "id": "ag1",
+            "type": "agent"
+          }
+        },
+        "c": {
+          "channel": "100",
+          "uid": "u3",
+          "owner": false,
+          "prefs": {
+            "modes": {}
+          }
+        }
+      },
+      "out": false
+    },
+    {
+      "name": "外接机器人 @ 我响",
+      "in": {
+        "m": {
+          "kind": "text",
+          "source": {
+            "id": "ctx:k1",
+            "type": "ctx"
+          },
+          "mentions": [
+            "u1"
+          ]
+        },
+        "c": {
+          "channel": "100",
+          "uid": "u1",
+          "owner": false,
+          "prefs": {
+            "modes": {}
+          }
+        }
+      },
+      "out": true
+    },
+    {
+      "name": "推送源: 普通事件默认不响",
+      "in": {
+        "m": {
+          "kind": "event",
+          "source": {
+            "id": "gh",
+            "type": "github"
+          },
+          "priority": "happening",
+          "data": {
+            "title": "x"
+          }
+        },
+        "c": {
+          "channel": "100",
+          "uid": "u1",
+          "owner": true,
+          "prefs": {
+            "modes": {}
+          }
+        }
+      },
+      "out": false
+    },
+    {
+      "name": "推送源: need_me 响",
+      "in": {
+        "m": {
+          "kind": "event",
+          "source": {
+            "id": "gh",
+            "type": "github"
+          },
+          "priority": "need_me",
+          "data": {
+            "title": "x"
+          }
+        },
+        "c": {
+          "channel": "100",
+          "uid": "u1",
+          "owner": true,
+          "prefs": {
+            "modes": {}
+          }
+        }
+      },
+      "out": true
+    },
+    {
+      "name": "推送源: 定时提醒免打扰也响",
+      "in": {
+        "m": {
+          "kind": "event",
+          "source": {
+            "id": "todo",
+            "type": "todo"
+          },
+          "priority": "happening",
+          "data": {
+            "title": "x",
+            "remind": {
+              "at": 1
+            }
+          }
+        },
+        "c": {
+          "channel": "100",
+          "uid": "u1",
+          "owner": true,
+          "prefs": {
+            "modes": {
+              "100": "mute"
+            }
+          }
+        }
+      },
+      "out": true
+    },
+    {
+      "name": "推送源: 免打扰时 need_me 不响",
+      "in": {
+        "m": {
+          "kind": "event",
+          "source": {
+            "id": "gh",
+            "type": "github"
+          },
+          "priority": "need_me",
+          "data": {
+            "title": "x"
+          }
+        },
+        "c": {
+          "channel": "100",
+          "uid": "u1",
+          "owner": true,
+          "prefs": {
+            "modes": {
+              "100": "mute"
+            }
+          }
+        }
+      },
+      "out": false
+    }
+  ]
+}

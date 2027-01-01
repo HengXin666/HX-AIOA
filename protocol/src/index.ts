@@ -31,6 +31,7 @@ export * from "./v1/gif-decode";
 export * from "./v1/gif-encode";
 export * from "./v1/gif-crop";
 export * from "./v1/chat-ext";
+export * from "./v1/chat-rules";
 export * from "./v1/msg-card-run";
 export * from "./v1/turn-verbs";
 export * from "./v1/turn-run";

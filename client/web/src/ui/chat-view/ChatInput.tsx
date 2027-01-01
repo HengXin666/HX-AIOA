@@ -8,6 +8,7 @@ import type { RowAction } from "./ChatRow";
 import { useChatLook } from "../../core/appearance";
 import { CHAT_COLUMN, pendingSide } from "./model";
 import { hxRegion } from "../../core/constants";
+import { draftChanged } from "../../core/drafts";
 
 /** 草稿存本地 (刷新, 版本更新不丢), key 为空串时只在内存。 */
 export function useDraft(key: string): [string, (v: string) => void] {
@@ -15,8 +16,11 @@ export function useDraft(key: string): [string, (v: string) => void] {
   const set = (v: string) => {
     setText(v);
     if (!key) return;
+    const had = Boolean(localStorage.getItem(key));
     if (v) localStorage.setItem(key, v);
     else localStorage.removeItem(key);
+    // 会话行的 [草稿] 只看有没有; 正在输入的那个会话不标, 离开时整行会重画
+    if (had !== Boolean(v)) draftChanged();
   };
   return [text, set];
 }

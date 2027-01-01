@@ -51,6 +51,8 @@ internal fun UnreadLanding(g: ChatGroups, gr: GroupRoom) {
             line != null -> room.land(line)
             else -> room.unreadAbove = Unread.aboveLabel(st)
         }
+        // 停在哪定了 (land 在途时 ChatRoom 自己等它落地): 开始上屏即读 (#530)
+        room.reads = true
     }
 }
 

@@ -6,7 +6,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { compareErrors, compareRows } from "./theme/compare.mjs";
+import { compareErrors, compareRadius, compareRows, radiusErrors } from "./theme/compare.mjs";
 import { themeDoc } from "./theme/doc.mjs";
 import { ktHxVersion, ktLagErrors, lockErrors, tokensKt, variantsKt } from "./theme/hx-ui-kt.mjs";
 import { hxUiDist, hxUiKtSrc, hxUiKtVersion } from "./hx-ui-kt-src.mjs";
@@ -82,6 +82,7 @@ export function validate(theme, ctx) {
   for (const [old, sem] of entries(theme.legacy)) for (const t of sem) if (!isToken(t)) errs.push(`legacy.${old} 指向不存在的语义令牌 ${t}`);
   for (const t of theme.locked.tokens) if (!isToken(t)) errs.push(`locked 里的 ${t} 不是语义令牌`);
   for (const [t, m] of entries(theme.compare.reasons)) {
+    if (t === "radius") continue; // 默认圆角 (#533) 不是颜色, 由 radiusErrors 核
     if (!isToken(t)) errs.push(`compare.reasons.${t} 不是语义令牌`);
     for (const k of Object.keys(m)) if (!["light", "dark"].includes(k)) errs.push(`compare.reasons.${t}.${k}: 只能写 light / dark`);
   }
@@ -227,7 +228,8 @@ function kotlinAioa(theme) {
     const rows = entries(theme.android[mode]).map(([f, v]) => `        ${f} = ${ktValue(mode, v)},`);
     out.push(`    // ${theme.android[mode].$comment}`, `    val ${mode} = AioaColors(`, ...rows, "    )");
   }
-  out.push("}", "", "/** AIOA 的皮肤, 经 HxTheme(overrides = AioaSkin) 注入 HX-UI-KT。 */", "val AioaSkin = HxSkin(Minimal.light, Minimal.dark)", "");
+  out.push("}", "", "/** AIOA 的皮肤, 经 HxTheme(overrides = AioaSkin) 注入 HX-UI-KT。 */", "val AioaSkin = HxSkin(Minimal.light, Minimal.dark)");
+  out.push("", "/** 默认圆角 (#533): 用户没改过时的外观圆角, 同 Web HX-UI --radius (check:theme 核对); 库的 DEFAULT_RADIUS 不是 AIOA 的默认。 */", `const val APPEARANCE_RADIUS_DEFAULT: Int = ${theme.appearance.radiusDefault}`, "");
   return out.join("\n");
 }
 
@@ -403,6 +405,7 @@ function check(theme, ctx, files) {
   for (const [p, text] of Object.entries(render(theme, ctx.hx)))
     if (files.get(p) !== text) errs.push(p.startsWith(KIT) ? `${p.slice(p.lastIndexOf("/") + 1)} 不是最新: HX-UI-KT ${hxUiKtVersion()} 里的这份与 design/theme.json 对不上, 去 HengXin666/HX-UI-KT 改并发版, 再改 hxUiKt 版本` : `${p} 不是最新, 运行 pnpm run gen:theme`);
   errs.push(...compareErrors(compareRows(theme, ctx.hx.tokens, ctx.hx.lock.skin)));
+  errs.push(...radiusErrors(theme, compareRadius(theme, ctx.hx.tokens)));
   return [...errs, ...lint(files, ctx.webVars, ctx.seedVars, theme.web.seedVars.writers)];
 }
 
@@ -450,6 +453,9 @@ function selfTest(theme, ctx, files) {
     ["HX-UI 没有 seed 段", withHx((hx) => delete hx.tokens.seed), "没有 seed 段"],
     ["两端色值不同没写原因", (t) => (t.android.light.background = "#123456"), "compare: background light 两端不同"],
     ["两端已一致还留着原因", (t) => (t.compare.reasons.info = { light: "x" }), "compare.reasons.info.light: 两端已一致"],
+    ["默认圆角两端不同没写原因", (t) => (t.appearance.radiusDefault = 16), "compare: radius 默认圆角两端不同"],
+    ["默认圆角已一致还留着原因", (t) => (t.compare.reasons.radius = { default: "x" }), "compare.reasons.radius.default: 默认圆角两端已一致"],
+    ["默认圆角不在可选里", (t) => (t.appearance.radiusDefault = 13), "appearance.radiusDefault 13 不在"],
   ];
   let bad = 0;
   for (const [name, mutate, want] of cases) {

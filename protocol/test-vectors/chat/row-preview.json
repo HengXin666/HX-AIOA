@@ -1,0 +1,78 @@
+{
+  "fn": "rowPreview",
+  "说明": "会话列表行 (规则 7): [有人@我] + 发送人: 内容; 有草稿时正文换成草稿, [有人@我] 仍在",
+  "cases": [
+    {
+      "name": "群聊带发送人",
+      "in": {
+        "mention": false,
+        "sender": "小明",
+        "text": "今晚上线",
+        "group": true
+      },
+      "out": {
+        "at": false,
+        "draft": false,
+        "text": "小明: 今晚上线"
+      }
+    },
+    {
+      "name": "单聊只写内容",
+      "in": {
+        "mention": false,
+        "sender": "小明",
+        "text": "在吗",
+        "group": false
+      },
+      "out": {
+        "at": false,
+        "draft": false,
+        "text": "在吗"
+      }
+    },
+    {
+      "name": "有人 @ 我",
+      "in": {
+        "mention": true,
+        "sender": "小明",
+        "text": "@我 看下",
+        "group": true
+      },
+      "out": {
+        "at": true,
+        "draft": false,
+        "text": "小明: @我 看下"
+      }
+    },
+    {
+      "name": "草稿盖住摘要, @ 仍标",
+      "in": {
+        "mention": true,
+        "draft": " 还没写完 ",
+        "sender": "小明",
+        "text": "@我 看下",
+        "group": true
+      },
+      "out": {
+        "at": true,
+        "draft": true,
+        "text": "还没写完"
+      }
+    },
+    {
+      "name": "只有空白的草稿不算",
+      "in": {
+        "mention": false,
+        "draft": "   ",
+        "sender": "小明",
+        "text": "好",
+        "group": true
+      },
+      "out": {
+        "at": false,
+        "draft": false,
+        "text": "小明: 好"
+      }
+    }
+  ]
+}

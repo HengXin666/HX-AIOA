@@ -92,7 +92,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 
 | HX-UI | 模块 | 安卓对应 | 状态 | 优先级 | 说明 |
 | --- | --- | --- | --- | --- | --- |
-| AreaTrend | data | `AreaChart` (MiniCharts.kt), `LineChart` (Chart.kt) | 有 | - | Web 2 |
+| AreaTrend | data | `AreaTrend` (AreaTrend.kt, 多系列断点, HX-UI-KT 0.6.0 起在库里; AIOA 的本地副本已删), `AreaChart` (MiniCharts.kt), `LineChart` (Chart.kt) | 有 | - | Web 2 |
 | BarCompare | data | `app:report/WeekCharts.kt` `DayBars` / `StackBars` | 部分 | P1 | 柱图在周报页私有, 提升并加分组 / 横向 |
 | Donut | data | `Ring` (MiniCharts.kt, 单值), `app:report/WeekCharts.kt` `Donut` | 部分 | P1 | 多段环在 App 私有。Web 3 |
 | Sparkline | data | `Sparkline` (Chart.kt) | 有 | - | |

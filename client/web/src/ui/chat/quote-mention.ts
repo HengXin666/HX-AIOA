@@ -1,4 +1,7 @@
-import { CTX_MENTION_PREFIX, MENTION_AGENT_PREFIX, USER_SOURCE_PREFIX, chainAgent, type ChainMsg } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, MENTION_AGENT_PREFIX, USER_SOURCE_PREFIX, chainAgent, hasTag, type ChainMsg } from "@hx-aioa/protocol";
+
+// @ 判法 (后面得是空白或结尾) 与发出去的 mentions 在协议 chat-rules (#526)
+export { sentMentions } from "@hx-aioa/protocol";
 
 // 输入框里的一个 @: 文字 "@名字" 与发出去的目标 id (账号 id, agent:<keyId>, ctx:<id>, all)
 export type MentionTag = { tag: string; id: string };
@@ -8,14 +11,6 @@ export type QuoteChain = { get: (seq: number) => ChainMsg | undefined; name: (id
 type AgentRef = { keyId: string; sourceId?: string };
 
 export const tagOf = (name: string): string => `@${name}`;
-// "@小明" 不能算进 "@小明的助手": 后面得是空白或结尾
-const hasTag = (text: string, tag: string): boolean => {
-  for (let i = text.indexOf(tag); i >= 0; i = text.indexOf(tag, i + 1)) {
-    const after = text[i + tag.length];
-    if (after === undefined || /\s/.test(after)) return true;
-  }
-  return false;
-};
 
 /**
  * 引用即 @ (docs/api/chat.md "提醒", ctx.md 第 5 节, 与安卓 quoteMention 同规则):
@@ -65,11 +60,6 @@ export function pickMention(text: string, caret: number, name: string): Edit {
   const tag = `${tagOf(name)} `;
   const rest = text.slice(end).replace(/^ /, "");
   return { text: text.slice(0, start) + tag + rest, caret: start + tag.length };
-}
-
-/** 发出去的 mentions: 只带文字里还留着的 @, 删掉的就不带; 去重。 */
-export function sentMentions(text: string, picked: ReadonlyMap<string, string>): string[] {
-  return [...new Set([...picked].filter(([tag]) => hasTag(text, tag)).map(([, id]) => id))];
 }
 
 // 输入框里的 @ 实体 (#661, 对标微信 / QQ): 选中候选后 "@名字" 整段是一个实体, 光标进不去, 退格整段删; 名字里可以有空格

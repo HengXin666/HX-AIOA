@@ -36,11 +36,11 @@ enum class ChatGroup {
     val showsAvatar: Boolean get() = this == Single || this == First
 }
 
-/** 时间分隔: 插件给了就照写 ("" 不画), 否则第一条与隔 5 分钟以上的那条出 time。 */
-fun chatDividers(msgs: List<ChatMsg>): List<String?> = msgs.mapIndexed { i, m ->
+/** 时间分隔: 插件给了就照写 ("" 不画), 否则隔 gapMin 分钟以上的那条出 time; first 为真时第一条也出 (静排法不出, #2567)。 */
+fun chatDividers(msgs: List<ChatMsg>, gapMin: Int = TIME_GAP_MIN, first: Boolean = true): List<String?> = msgs.mapIndexed { i, m ->
     // 跨过零点时差值为负, 补一天再比
     val gap = (minutesOf(m.time) - minutesOf(msgs.getOrNull(i - 1)?.time ?: m.time)).let { if (it < 0) it + DAY_MIN else it }
-    val auto = i == 0 || gap >= TIME_GAP_MIN
+    val auto = (i == 0 && first) || (i > 0 && gap >= gapMin)
     m.divider ?: m.time.takeIf { auto }
 }
 
@@ -68,6 +68,8 @@ fun chatGroups(msgs: List<ChatMsg>, dividers: List<String?> = chatDividers(msgs)
 }
 
 private const val TIME_GAP_MIN = 5
+/** 静排法的时间分隔间隔 (#2567): 新稿 v5 一段对话里不出时间行。 */
+const val STILL_GAP_MIN = 30
 private const val DAY_MIN = 24 * 60
 
 private fun minutesOf(t: String): Int = t.split(":").let { (it.getOrNull(0)?.toIntOrNull() ?: 0) * 60 + (it.getOrNull(1)?.toIntOrNull() ?: 0) }

@@ -1,3 +1,4 @@
+import { badgeTotal } from "@hx-aioa/protocol";
 import { Stagger, StaggerItem } from "@hx/ui/motion";
 import { NumberRoll } from "@hx/ui/text/number-roll";
 import { Card } from "@hx/ui/ui/card";
@@ -108,10 +109,8 @@ function Stats() {
   const tasks = Object.values(snap.tasks);
   const running = tasks.filter((t) => t.state === "running").length;
   const metas = chats.ordered();
-  const unread = metas.reduce(
-    (n, c) => n + (nv.modeOf(c.channel) === "mute" ? 0 : Math.max(0, chats.unread(c))),
-    0,
-  );
+  // 角标只读 chats.badge (#527), 总数只加没免打扰的 (规则 6)
+  const unread = badgeTotal(metas.map((c) => chats.badge(c.channel, nv)));
   const agents = metas.reduce((n, c) => n + (c.agents?.length ?? 0), 0);
   const groups = metas.filter((c) => c.agents?.length).length;
   const live = new Set(probes);

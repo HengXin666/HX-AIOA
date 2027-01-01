@@ -74,7 +74,7 @@ fun workPillLabel(rows: List<WorkPillRow>): String = if (rows.size == 1) "${rows
 
 /** 一个 Agent 的头像: 种子与画法同消息里 (agentKitFace / agentSeed, #1147)。 */
 @Composable
-private fun WorkFace(r: WorkPillRow, size: Dp, photo: @Composable (String?) -> ImageBitmap?) =
+internal fun WorkFace(r: WorkPillRow, size: Dp, photo: @Composable (String?) -> ImageBitmap?) =
     KitAvatar(agentSeed(r.face, r.id), size, agentKitFace(r.face, photo(agentPhotoId(r.face))))
 
 /**

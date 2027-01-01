@@ -32,6 +32,7 @@ import com.hengxin.hxui.GlassGlyph
 import com.hengxin.hxui.pointerTap
 import com.hengxin.hxui.KitRow
 import com.hengxin.hxui.AppearanceEditor
+import com.hengxin.hxui.HxLook
 import com.hengxin.hxui.Icon
 import com.hengxin.hxui.Text
 
@@ -40,7 +41,7 @@ private val CHECK_DP = 18.dp
 private const val NAME_SP = 20
 private val ART_MAX = 320.dp
 
-/** 外观: 主题与自定义, 材质, 字号 (A1), 聊天样式 (#797), 强调色, 圆角, 密度与恢复默认 (组件库编辑器), 议题引用版式 (#1782), 外部链接版式 (#1852), 云 Agent 消息版式 (#1835)。 */
+/** 外观: 主题与自定义, 材质, 字号 (A1), 聊天样式 (#797), 强调色, 圆角, 密度与恢复默认 (组件库编辑器), 数据图表 (#2478), 议题引用版式 (#1782), 外部链接版式 (#1852), 云 Agent 消息版式 (#1835)。 */
 @Composable
 fun AppearancePage(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, onBack: (() -> Unit)?) {
     val themes by PluginTheme.flow.collectAsState()
@@ -55,6 +56,12 @@ fun AppearancePage(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, 
         SettingsGroup("样式", "改动立即生效并保存在本机。") {
             Box(Modifier.fillMaxWidth().padding(16.dp)) {
                 AppearanceEditor(prefs.resolve(themes)) { setPrefs(prefs.with(it)) }
+            }
+        }
+        // 数据图表 (#2478, 切点 ui.settings.data-look): 走势卡的字体, 线条, 颜色, 布局 A / B, 坐标轴; 选回默认不存
+        SettingsGroup(DataLooks.TITLE, DataLooks.NOTE) {
+            Box(Modifier.fillMaxWidth().padding(16.dp)) {
+                DataLookView(HxLook.decode(prefs.hxLook), { setPrefs(prefs.copy(hxLook = DataLooks.keyOf(it))) })
             }
         }
         TopicRefLookSection(prefs, setPrefs)

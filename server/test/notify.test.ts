@@ -3,7 +3,11 @@ import { test } from "node:test";
 import { MENTION_ALL, dmChannel, domainTarget, type ChatMeta, type Envelope, type Priority, type Project } from "@hx-aioa/protocol";
 import { Pipeline } from "../src/pipeline";
 import { migrateMuted } from "../src/projects/migrate";
-import { notifies } from "../src/projects/push";
+import { memberRecipients, notifies } from "../src/projects/push";
+import { b64url } from "../src/webpush/crypto";
+import { WebPush } from "../src/webpush/service";
+import { WebPushStore } from "../src/webpush/store";
+import { memSql } from "./sql";
 import { OWNER_UID, chatCore } from "./chat-core";
 import { TEAM, projectCore } from "./project-kit";
 
@@ -134,6 +138,108 @@ test("兜底推送按判定排: 群里没 @ 我的话不排, @ 我才排", async
   assert.deepEqual(armed, []);
   await p.fromInput({ ...input, mentions: [ME] }, { source, by: "u_a" }, route);
   assert.equal(armed.length, 1);
+});
+
+// 子号离线推送 (#532): Web Push 订阅按账号存, 推送按收件人自己的提醒设置判定; 子号只走 Web Push, 母号不变
+const SUB = "u_b";
+async function vapid() {
+  const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
+  const jwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
+  return { VAPID_PUBLIC_KEY: b64url(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))), VAPID_PRIVATE_KEY: jwk.d!, VAPID_SUBJECT: "mailto:ops@example.com", MIPUSH_APP_SECRET: "s", MIPUSH_PACKAGE: "p" };
+}
+async function subOf(endpoint: string) {
+  const ua = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;
+  return { endpoint, keys: { p256dh: b64url(new Uint8Array(await crypto.subtle.exportKey("raw", ua.publicKey))), auth: b64url(crypto.getRandomValues(new Uint8Array(16))) } };
+}
+const OWNER_EP = "https://push.example.com/owner";
+const SUB_EP = "https://push.example.com/sub";
+
+async function subSetup(online: string[] = []) {
+  const t = chatCore(["u_a", SUB]);
+  t.projects.ensureProject(proj("j:p"));
+  t.projects.joinProject("j:p", ME, "member");
+  t.projects.joinProject("j:p", SUB, "member");
+  t.projects.setPlace({ channel: G1, project: "j:p", ord: 0 });
+  const env = await vapid();
+  const web = new WebPush(env as never, new WebPushStore(memSql()), (d) => online.includes(d), () => ME);
+  web.store.put(ME, "web-owner", await subOf(OWNER_EP));
+  web.store.put(SUB, "web-sub", await subOf(SUB_EP));
+  Object.assign(t.core, { webpush: web });
+  const transport: number[] = [];
+  const storage = { put: async () => {}, get: async () => undefined, delete: async () => true } as never;
+  const p = new Pipeline(env as never, storage, t.store, { rules: async () => [] } as never, {} as never, t.core.sockets, { set: async () => {} } as never);
+  p.ext = { before: (ev) => ev, route: () => undefined, saved() {}, transport: async (job) => (transport.push(job.seq), true), hasTransport: () => true };
+  p.webpush = web;
+  p.core = () => t.core;
+  p.notifies = async (e) => notifies(t.core, e, ME, false);
+  p.recipients = (e) => memberRecipients(t.core, e);
+  const hits: string[] = [];
+  globalThis.fetch = (async (url: string) => (hits.push(url), new Response(null, { status: 201 }))) as typeof fetch;
+  const route = { action: "push" as const, channels: ["ws" as const, "mipush" as const, "webpush" as const], reason: "群聊" };
+  const say = async (m: { by?: string; mentions?: string[] }) => {
+    const by = m.by ?? "u_a";
+    await p.fromInput({ kind: "event", channel: G1, data: { title: "hi", severity: "normal" }, ...(m.mentions ? { mentions: m.mentions } : {}) }, { source: { id: `user:${by}`, name: by, type: "user" }, by }, route);
+    await new Promise((r) => setTimeout(r, 50));
+  };
+  return { t, web, p, say, hits, transport };
+}
+
+test("子号: 提醒按自己的设置判定 (默认只推 @ 我, 免打扰不推, 非成员不推, 自己发的不推)", async () => {
+  const { t } = await subSetup();
+  const push = (m: Msg) => notifies(t.core, ev(m), SUB, false);
+  assert.equal(push({ channel: G1 }), false);
+  assert.equal(push({ channel: G1, mentions: [SUB] }), true);
+  assert.equal(push({ channel: G1, mentions: [MENTION_ALL] }), true);
+  assert.equal(push({ channel: G1, mentions: [ME] }), false);
+  assert.equal(push({ channel: G1, by: SUB, mentions: [SUB] }), false);
+  assert.equal(push({ channel: G3, mentions: [SUB] }), false);
+  t.projects.setNotify(SUB, G1, "mute");
+  assert.equal(push({ channel: G1, mentions: [SUB] }), false);
+  t.projects.setNotify(SUB, G1, "all");
+  assert.equal(push({ channel: G1 }), true);
+});
+
+test("子号离线推送: 被 @ 只发子号自己的 Web 订阅, 不走厂商通道与推送插件; 没 @ 或免打扰不发; 母号照旧", async () => {
+  const realFetch = globalThis.fetch;
+  try {
+    const { t, web, say, hits, transport } = await subSetup();
+    assert.deepEqual(web.members(), [SUB]);
+    await say({ mentions: [SUB] });
+    assert.deepEqual(hits, [SUB_EP]);
+    assert.deepEqual(transport, []);
+    hits.length = 0;
+    await say({});
+    assert.deepEqual(hits, []);
+    t.projects.setNotify(SUB, G1, "mute");
+    await say({ mentions: [SUB] });
+    assert.deepEqual(hits, []);
+    t.projects.setNotify(SUB, G1, null);
+    // @ 母号: 母号走原来的兜底 (插件通道收到, 浏览器照发), 子号不发
+    await say({ mentions: [ME] });
+    assert.equal(transport.length, 1);
+    assert.deepEqual(hits, [OWNER_EP]);
+    hits.length = 0;
+    // 子号自己发的不推给自己
+    await say({ by: SUB, mentions: [SUB] });
+    assert.deepEqual(hits, []);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("子号离线推送: 页面开着的设备跳过; 退订后不再是收件人", async () => {
+  const realFetch = globalThis.fetch;
+  try {
+    const { web, say, hits } = await subSetup(["web-sub"]);
+    await say({ mentions: [SUB] });
+    assert.deepEqual(hits, []);
+    web.store.remove(SUB, "web-sub");
+    assert.deepEqual(web.members(), []);
+    assert.equal(web.ready(SUB), false);
+    assert.equal(web.ready(), true);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
 
 test("PUT /me/notify: 项目成员能设群与域, 非成员 403; null 清除; 域的设置进 DomainView.notify", async () => {

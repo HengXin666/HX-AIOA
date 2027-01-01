@@ -1,6 +1,6 @@
 // 用户外观的合成 (#230 #497): node --import tsx client/web/src/core/appearance.check.ts (不进应用包)
 import { parseThemeFile, SEED_VARS, THEME_ON_ACCENT, THEME_SEED_DEFAULT, THEME_SEEDS, type ThemeServed } from "@hx-aioa/protocol";
-import { APPEARANCE_DEFAULT, chatFlowOf, chatInfoLookOf, hostLookOf, chatLookOf, extLinkPrefsOf, parseAppearance, turnLayoutPref } from "./appearance-model";
+import { APPEARANCE_DEFAULT, chatFlowOf, chatInfoLookOf, hostLookOf, chatLookOf, chatLookPick, extLinkPrefsOf, parseAppearance, turnLayoutPref } from "./appearance-model";
 import { catalogOf, themeCacheOf, themeRoot } from "./theme-root";
 import { APPEARANCE } from "./theme.gen";
 import nordRaw from "../../../../plugins/hengxin666.theme-nord/themes/nord.json";
@@ -50,6 +50,8 @@ ok(same(parseAppearance({ topicRef: "bad", topicRefBody: "all" }), APPEARANCE_DE
 ok(parseAppearance({ chat: "wechat" }).chat === null, "认不出的聊天样式按默认");
 ok(chatLookOf(APPEARANCE_DEFAULT) === "qq", "默认消息行是 QQ 左右气泡 (#803)");
 ok(chatLookOf(parseAppearance({ chat: "multica" })) === "multica", "选了时间线保持时间线");
+ok(parseAppearance({ chat: "still" }).chat === "still" && chatLookPick(parseAppearance({ chat: "still" })) === "still", "安卓存的 静 读回不丢, 设置页显示 静");
+ok(chatLookOf(parseAppearance({ chat: "still" })) === "multica", "静在网页按时间线画 (回答不套气泡)");
 ok(same(parseAppearance(null), APPEARANCE_DEFAULT), "没存过按默认");
 ok(same(extLinkPrefsOf(APPEARANCE_DEFAULT), { look: "pill", title: true, card: true, site: true }), "外部链接默认胶囊, 三个开关都开 (#1852)");
 ok(same(parseAppearance({ extLink: "raw", extLinkTitle: false, extLinkCard: true, extLinkSite: false }), { ...APPEARANCE_DEFAULT, extLink: "raw", extLinkTitle: false, extLinkSite: false }), "外部链接版式读回, 开关只存关掉的");

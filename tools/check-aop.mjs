@@ -63,7 +63,7 @@ export const DIRECT = {
   sendFallback: "server/src/notify.ts",
   aggregateWindowSec: "server/src/rules/engine.ts",
   forwardText: "client/web/src/core/msg-actions.ts", // H15
-  RECALL_WINDOW_MS: "server/src/recall.ts", // H16
+  RECALL_WINDOW_MS: "protocol/src/v1/chat-rules.ts", // H16
   mayRecall: "server/src/recall.ts",
   mayAdmin: "server/src/recall.ts",
   TEXT_RECALLED: "server/src/recall.ts",
@@ -75,8 +75,8 @@ export const DIRECT = {
   runAdapter: "server/src/adapters/index.ts", // H20
   isHookAdapter: "protocol/src/v1/source.ts",
   BUILTIN_RULES: "server/src/rules/builtin.ts", // H21
-  unreadState: "client/web/src/core/unread.ts", // H22
-  isUnread: "client/web/src/core/unread.ts",
+  unreadState: "protocol/src/v1/chat-rules.ts", // H22
+  isUnread: "protocol/src/v1/chat-rules.ts",
   attentionOf: "client/web/src/core/attention.ts",
   CTX_PRODUCTS: "protocol/src/v1/ctx.ts", // H24
   CTX_PRODUCT_TITLE: "protocol/src/v1/ctx.ts",

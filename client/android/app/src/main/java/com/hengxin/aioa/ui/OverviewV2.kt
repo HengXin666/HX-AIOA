@@ -138,7 +138,7 @@ private fun AgentTile(meta: ChatMeta, a: ChatAgent, i: Int, onClick: () -> Unit)
     Panel(Modifier.width(TILE_W).pointerTap(onClick)) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
-                Ring(f, step.second, Modifier.size(TILE_RING), delayMs = 300 + i * 120) {
+                Ring(f, step.second, Modifier.size(TILE_RING)) {
                     // 主人给云 Agent 设了头像 (#121) 就放头像, 否则品牌头像或吉祥物 (不画通用机器人图标)
                     if (Senders.avatarOf(a.sourceId) != null) SenderFace(a.sourceId, "", TILE_FACE, agent = true) else AgentFace(MentionOps.agentName(a), a.keyId, TILE_FACE)
                 }
@@ -183,7 +183,7 @@ private fun Hosts(chat: ChatModel, open: (Tab) -> Unit, modifier: Modifier) {
                             HostUsage("CPU", cpuNow?.toDouble(), h.cores?.toDouble(), UNIT_CORE, tone, HOST_SEGMENTS)
                             HostUsage("内存", mem?.toDouble(), h.memTotal, null, tone, HOST_SEGMENTS)
                         }
-                        if (cpu.size >= 2) AreaChart(cpu.map { it.second }, tone, Modifier.width(TREND_W).height(TREND_H), delayMs = 500, grid = false)
+                        if (cpu.size >= 2) AreaChart(cpu.map { it.second }, tone, Modifier.width(TREND_W).height(TREND_H), grid = false)
                     }
                 }
             }

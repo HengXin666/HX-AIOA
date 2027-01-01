@@ -1,0 +1,306 @@
+{
+  "fn": "unreadState",
+  "说明": "未读条数与第一条未读 (规则 1 2): 本地够早就是准数; 不够早加服务端报的页前未读, 到 1000 封顶只是下限",
+  "cases": [
+    {
+      "name": "已读 11: 第一条未读 12, 自己的与撤回的不算",
+      "in": {
+        "items": [
+          {
+            "seq": 10,
+            "mine": false
+          },
+          {
+            "seq": 11,
+            "mine": true
+          },
+          {
+            "seq": 12,
+            "mine": false
+          },
+          {
+            "seq": 13,
+            "mine": false,
+            "gone": true
+          },
+          {
+            "seq": 14,
+            "mine": true
+          },
+          {
+            "seq": 15,
+            "mine": false
+          }
+        ],
+        "read": 11,
+        "more": true
+      },
+      "out": {
+        "count": 2,
+        "loaded": true,
+        "exact": true,
+        "first": 12
+      }
+    },
+    {
+      "name": "全读过: 没有分隔线",
+      "in": {
+        "items": [
+          {
+            "seq": 10,
+            "mine": false
+          },
+          {
+            "seq": 11,
+            "mine": true
+          },
+          {
+            "seq": 12,
+            "mine": false
+          },
+          {
+            "seq": 13,
+            "mine": false,
+            "gone": true
+          },
+          {
+            "seq": 14,
+            "mine": true
+          },
+          {
+            "seq": 15,
+            "mine": false
+          }
+        ],
+        "read": 15,
+        "more": true
+      },
+      "out": {
+        "count": 0,
+        "loaded": true,
+        "exact": true
+      }
+    },
+    {
+      "name": "未读开头还在服务端, 服务端没报: 条数是下限",
+      "in": {
+        "items": [
+          {
+            "seq": 10,
+            "mine": false
+          },
+          {
+            "seq": 11,
+            "mine": true
+          },
+          {
+            "seq": 12,
+            "mine": false
+          },
+          {
+            "seq": 13,
+            "mine": false,
+            "gone": true
+          },
+          {
+            "seq": 14,
+            "mine": true
+          },
+          {
+            "seq": 15,
+            "mine": false
+          }
+        ],
+        "read": 3,
+        "more": true
+      },
+      "out": {
+        "count": 3,
+        "loaded": false,
+        "exact": false
+      }
+    },
+    {
+      "name": "没有更早的页: 本地第一条就是开头",
+      "in": {
+        "items": [
+          {
+            "seq": 10,
+            "mine": false
+          },
+          {
+            "seq": 11,
+            "mine": true
+          },
+          {
+            "seq": 12,
+            "mine": false
+          },
+          {
+            "seq": 13,
+            "mine": false,
+            "gone": true
+          },
+          {
+            "seq": 14,
+            "mine": true
+          },
+          {
+            "seq": 15,
+            "mine": false
+          }
+        ],
+        "read": 3,
+        "more": false
+      },
+      "out": {
+        "count": 3,
+        "loaded": true,
+        "exact": true,
+        "first": 10
+      }
+    },
+    {
+      "name": "服务端报了页前未读",
+      "in": {
+        "items": [
+          {
+            "seq": 10,
+            "mine": false
+          },
+          {
+            "seq": 11,
+            "mine": true
+          },
+          {
+            "seq": 12,
+            "mine": false
+          },
+          {
+            "seq": 13,
+            "mine": false,
+            "gone": true
+          },
+          {
+            "seq": 14,
+            "mine": true
+          },
+          {
+            "seq": 15,
+            "mine": false
+          }
+        ],
+        "read": 3,
+        "more": true,
+        "gap": {
+          "after": 3,
+          "n": 7
+        }
+      },
+      "out": {
+        "count": 10,
+        "loaded": false,
+        "exact": true
+      }
+    },
+    {
+      "name": "服务端报的是按别的已读位置数的: 不认",
+      "in": {
+        "items": [
+          {
+            "seq": 10,
+            "mine": false
+          },
+          {
+            "seq": 11,
+            "mine": true
+          },
+          {
+            "seq": 12,
+            "mine": false
+          },
+          {
+            "seq": 13,
+            "mine": false,
+            "gone": true
+          },
+          {
+            "seq": 14,
+            "mine": true
+          },
+          {
+            "seq": 15,
+            "mine": false
+          }
+        ],
+        "read": 3,
+        "more": true,
+        "gap": {
+          "after": 2,
+          "n": 7
+        }
+      },
+      "out": {
+        "count": 3,
+        "loaded": false,
+        "exact": false
+      }
+    },
+    {
+      "name": "页前未读到了封顶 1000: 只是下限",
+      "in": {
+        "items": [
+          {
+            "seq": 10,
+            "mine": false
+          },
+          {
+            "seq": 11,
+            "mine": true
+          },
+          {
+            "seq": 12,
+            "mine": false
+          },
+          {
+            "seq": 13,
+            "mine": false,
+            "gone": true
+          },
+          {
+            "seq": 14,
+            "mine": true
+          },
+          {
+            "seq": 15,
+            "mine": false
+          }
+        ],
+        "read": 3,
+        "more": true,
+        "gap": {
+          "after": 3,
+          "n": 1000
+        }
+      },
+      "out": {
+        "count": 1003,
+        "loaded": false,
+        "exact": false
+      }
+    },
+    {
+      "name": "空会话",
+      "in": {
+        "items": [],
+        "read": 0,
+        "more": false
+      },
+      "out": {
+        "count": 0,
+        "loaded": true,
+        "exact": true
+      }
+    }
+  ]
+}

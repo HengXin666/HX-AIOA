@@ -35,8 +35,8 @@ fun Charts2Demo() {
         Card {
             Text("提交热力 · 近 140 天", c.text, 15)
             BigNumber("23", "次 本周")
-            HeatCells(HEAT, 7, p.green, highlight = 120)
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { HeatScale(p.green) }
+            HeatCells(HEAT, 7, highlight = 120)
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { HeatScale() }
         }
         DataCard("git-pull-request", "PR", "9", unit = "合入", meta = "14 天", delta = "新开 12", caption = "没合入就关 1", accent = p.success) {
             StackBars(

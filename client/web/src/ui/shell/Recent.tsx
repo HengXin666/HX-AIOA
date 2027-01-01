@@ -5,10 +5,11 @@ import { useMemo, useState } from "react";
 import { ListDialogs, type ListDialog } from "../chat-list/dialogs";
 import { scopeOf } from "../chat-list/layout";
 import { NotifyIcon } from "../chat-list/notify-menu";
-import { ChatTitle, useChatMenu, type RowCtx } from "../chat-list/rows";
+import { ChatTitle, RowText, useChatMenu, type RowCtx } from "../chat-list/rows";
 import { useChats, useUser } from "../../app/hooks";
 import { href, useLoc } from "../../app/router";
-import { chats, textOf, titleOf, type Message } from "../../core/chats";
+import { badgeText, type Badge } from "../../core/badge";
+import { chats, titleOf, type Message } from "../../core/chats";
 import { useNotifyView } from "../../core/notify";
 import { useProjects } from "../../core/projects";
 import { shortTime } from "../ChatList";
@@ -93,9 +94,9 @@ function Row({
   const items = useChatMenu(ctx);
   const title = titleOf(c);
   const mode = ctx.nv.modeOf(c.channel);
-  const muted = mode === "mute";
-  const unread = muted ? 0 : chats.unread(c);
-  const preview = last ? textOf(last).split("\n")[0] : "";
+  const b = chats.badge(c.channel, ctx.nv);
+  // 加粗与收起时的圆点只看进总数的 (免打扰的灰色数字不算, 规则 6)
+  const unread = b.muted ? 0 : b.unread;
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
@@ -104,10 +105,10 @@ function Row({
         tooltip={title}
         className="h-auto py-1.5 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!"
       >
-        <a href={href({ name: "chat", channel: c.channel })} onContextMenu={menu.open(() => items(c, chats.unread(c)))}>
+        <a href={href({ name: "chat", channel: c.channel })} onContextMenu={menu.open(() => items(c, b.unread))}>
           <span className="relative shrink-0">
             <KitAvatar face={{ kind: "chat", channel: c.channel, photo: c.avatar }} name={title} size="sm" />
-            {unread !== 0 && (
+            {unread > 0 && (
               <span className="absolute -top-0.5 -right-0.5 hidden size-2 rounded-full bg-brand ring-2 ring-sidebar group-data-[collapsible=icon]:block" />
             )}
           </span>
@@ -126,12 +127,9 @@ function Row({
             </span>
             <span className="flex items-center gap-1">
               <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
-                {preview || " "}
+                {last || b.mention ? <RowText c={c} last={last} badge={b} active={active} /> : " "}
               </span>
-              <Unread
-                n={unread}
-                muted={muted && chats.unread(c) !== 0}
-              />
+              <Unread b={b} />
             </span>
           </span>
         </a>
@@ -142,25 +140,12 @@ function Row({
   );
 }
 
-function Unread({ n, muted }: { n: number; muted: boolean }) {
-  if (muted)
-    return (
-      <span
-        className="size-1.5 shrink-0 rounded-full bg-muted-foreground/50"
-        aria-label="有未读"
-      />
-    );
-  if (n === 0) return null;
-  if (n < 0)
-    return (
-      <span
-        className="size-1.5 shrink-0 rounded-full bg-brand"
-        aria-label="有未读"
-      />
-    );
+// 侧栏行窄: 小一号的角标, 免打扰灰色, 不准写 n+ (规则 6)
+function Unread({ b }: { b: Badge }) {
+  if (!b.unread) return null;
   return (
-    <span className="min-w-4 shrink-0 rounded-full bg-brand px-1 text-center text-[10px] leading-4 font-medium text-brand-foreground tabular-nums">
-      {n > MAX_BADGE ? `${MAX_BADGE}+` : n}
+    <span className={`min-w-4 shrink-0 rounded-full px-1 text-center text-[10px] leading-4 font-medium tabular-nums ${b.muted ? "bg-muted-foreground/40 text-background" : "bg-brand text-brand-foreground"}`}>
+      {badgeText(b, MAX_BADGE)}
     </span>
   );
 }

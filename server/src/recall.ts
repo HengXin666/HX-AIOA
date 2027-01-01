@@ -3,6 +3,7 @@ import {
   PATH_EVENT_BY_SEQ,
   QUERY_MODE,
   TOMBSTONE_KEEP_MS,
+  withinRecall,
   type DeleteMode,
   type Envelope,
 } from "@hx-aioa/protocol";
@@ -54,9 +55,9 @@ function isAuthor(core: Core, who: Principal, ev: Envelope): boolean {
 function mayRecall(core: Core, who: Principal, ev: Envelope, now: number): boolean {
   if (who.owner || mayAdmin(core, who, ev)) return true;
   if (!isAuthor(core, who, ev)) return false;
-  // Agent 撤回自己的不限时; 真人 (子号) 限 2 分钟
+  // Agent 撤回自己的不限时; 真人 (子号) 限协议 RECALL_WINDOW_MS (2 分钟)
   const human = "member" in who && !!who.member;
-  return !human || now - ev.ts <= RECALL_WINDOW_MS;
+  return !human || withinRecall(ev.ts, now);
 }
 
 function mayAdmin(core: Core, who: Principal, ev: Envelope): boolean {
@@ -72,9 +73,6 @@ function mayDelete(core: Core, who: Principal, ev: Envelope): boolean {
   if (who.member) return !!grp && rank(roleIn(core, who, grp) ?? "member") >= rank("admin");
   return who.key.scopes.includes(SEND_SCOPE) && !!ev.channel && ev.channel === who.key.channels[0];
 }
-
-// 真人撤回自己的消息限 2 分钟 (规范 message-pages §8); 管理员与 Agent 不限
-export const RECALL_WINDOW_MS = 2 * 60_000;
 
 /** 撤回 (#139): 真人作者 2 分钟内, 主人 / 群管理员 / Agent 自己的随时; 删除: 主人删任何消息, 群管理员删本群的, Agent 删自己所在群的。墓碑换新 seq, 断线设备补拉时也能收到。 */
 export async function removeMessage(core: Core, who: Principal, seq: number, mode: DeleteMode, now = Date.now()): Promise<Envelope> {
