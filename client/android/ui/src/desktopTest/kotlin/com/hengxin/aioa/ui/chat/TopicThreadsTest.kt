@@ -32,6 +32,15 @@ class TopicThreadsTest {
         assertEquals(listOf("这是一条特别特别特别特别特别特别长的…", "1月3日 05:00 前"), TopicThreads.chips(t, now, zone))
     }
 
+    @Test fun 升级给我只给开着且没升级的线程() {
+        // #2567: 结束 (接受, 关闭, 评审驳回) 与已升级的不出
+        val t = thread("""{"goal":"g"}""")
+        assertEquals(true, TopicThreads.canEscalate(t))
+        assertEquals(listOf(false, false, false), listOf("accepted", "closed", "escalated").map { TopicThreads.canEscalate(t.copy(state = it)) })
+        assertEquals(false, TopicThreads.canEscalate(t.copy(mode = "review", state = "rejected")))
+        assertEquals(true, TopicThreads.canEscalate(t.copy(state = "rejected")))
+    }
+
     @Test fun 在干活一行写成第几步共几步() {
         val w = AgentWork("#789 安卓窗口", "blocked", FaceTag("需要你看", "warning"), "", now, issue = 789, step = "第 4/6 步 · 画胶囊弹层", fill = 0.66f)
         val r = workerOf(WorkPillRow("ctx:codex", "Codex", "Codex: 画胶囊弹层", w, true), null)

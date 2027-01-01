@@ -163,7 +163,9 @@ fun ChatThread(
     val menuNow by rememberUpdatedState(onMenu)
     val menuHost = remember { ChatMenuHost({ m, c -> bubbles[m.id] = c }, { m -> nested = m; menuNow(m.id) }) }
     LaunchedEffect(state.isScrollInProgress) { if (state.isScrollInProgress) onMenu(null) }
-    val dividers = chatDividers(msgs)
+    // 静排法 (#2567): 隔 30 分钟或跨天才出时间, 首条不出; 不满一屏时从顶上排
+    val still = LocalStillRoom.current
+    val dividers = if (still) chatDividers(msgs, STILL_GAP_MIN, first = false) else chatDividers(msgs)
     // Multica 排法 (#797): 时间写在每组头部那一行, 不再自动出居中的时间分隔, 只画插件给的 ("昨天 20:15")
     val flat = LocalChatLook.current == ChatLook.Multica
     val groups = chatGroups(msgs, dividers)
@@ -176,7 +178,7 @@ fun ChatThread(
     SideEffect { if (!atTail) played += freshOrder }
     Box(modifier.fillMaxSize().onGloballyPositioned { host = it }) {
         CompositionLocalProvider(LocalChatMenu provides menuHost) {
-        LazyColumn(Modifier.fillMaxSize(), state = state, reverseLayout = true, contentPadding = contentPadding) {
+        LazyColumn(Modifier.fillMaxSize(), state = state, reverseLayout = true, contentPadding = contentPadding, verticalArrangement = if (still) Arrangement.Top else Arrangement.Bottom) {
             if (shownTyping != null) item(key = "typing") {
                 Box(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) { TypingBubble(shownTyping, names, avatar(shownTyping)) }
             }
@@ -418,6 +420,8 @@ private fun JumpCapsule(visible: Boolean, modifier: Modifier, icon: String, labe
  */
 @Composable
 fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, onBack: () -> Unit = {}, onMore: () -> Unit = {}, badge: Int = 0, back: String = "chevron-left", onTitle: (() -> Unit)? = null, subLead: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
+    // 群聊静排法 (#2567, 新稿 v5): 居中标题 + 灰副行, 不写人数
+    if (LocalStillRoom.current) return StillHeader(title, sub, live, onBack, onMore, badge, back, onTitle, subLead, actions)
     val c = Aioa.colors
     Row(Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = BAR_EDGE), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.clip(RoundedCornerShape(AioaShape.control)).pressable(onBack).padding(end = if (badge > 0) 6.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -78,13 +78,14 @@ fun TopicPanelView(
     people: String = "",
     threads: TopicThreadList? = null,
     loadThread: (suspend (String) -> List<ThreadEntryRow>)? = null,
+    escalateThread: (suspend (String) -> Unit)? = null,
 ) = Point(Topics.POINT_PANEL) {
     StillChat {
         val bar = rememberRiseAnchor()
         HxContextBar("#${t.id}", t.title, TopicStill.status(t), progress = TopicStill.progress(t), anchor = bar, onClick = onToggle)
         RiseLayer(open, onToggle) {
             HxRisePage(open, anchor = bar) {
-                TopicPage(t, now, canEdit, onSave, onRef, onLink, face, edits, onRevert, people, threads, loadThread, onBack = onToggle)
+                TopicPage(t, now, canEdit, onSave, onRef, onLink, face, edits, onRevert, people, threads, loadThread, onBack = onToggle, escalateThread = escalateThread)
             }
         }
     }
@@ -106,10 +107,11 @@ fun TopicPage(
     threads: TopicThreadList?,
     loadThread: (suspend (String) -> List<ThreadEntryRow>)?,
     onBack: () -> Unit,
+    escalateThread: (suspend (String) -> Unit)? = null,
 ) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
     HxPageHeader("#${t.id} ${t.title}", sub = "${TopicStill.status(t)} · 开于 ${Topics.ago(t.at, now)}", onBack = onBack)
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = MessageMetrics.PAGE)) {
-        val collab: (@Composable ColumnScope.() -> Unit)? = if (threads != null && !threads.empty && loadThread != null) ({ TopicThreadsView(threads, t.id, now, loadThread) }) else null
+        val collab: (@Composable ColumnScope.() -> Unit)? = if (threads != null && !threads.empty && loadThread != null) ({ TopicThreadsView(threads, t.id, now, loadThread, escalateThread) }) else null
         TopicEvidence(t, now, onRef, { u -> onLink(TopicLink(Topics.KIND_URL, u)) }, face, collab)
         TopicCardFold(t, canEdit, onSave, onRef, onLink, face, people)
         if (!edits.isNullOrEmpty()) TopicEditsView(edits, now, canEdit, onRevert)
