@@ -430,7 +430,6 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         meta?.title ?: open,
         listOfNotNull(
             SheetAction("users", if (dm) "聊天信息" else "群信息") { moreOpen = false; g.page = ChatPage.SETTINGS },
-            SheetAction("star", "收藏") { moreOpen = false; g.favoritesOpen = true },
             model.notify.rules.mode(open).takeIf { canNotify }?.let { m -> SheetAction(notifyIcon(m), "提醒", notifyLabel(m)) { moreOpen = false; notifyOpen = true } },
         ),
         { moreOpen = false },

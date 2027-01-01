@@ -88,3 +88,18 @@ export function compareErrors(rows) {
   }
   return errs;
 }
+
+/** 默认圆角 (#533): 安卓 appearance.radiusDefault 对 Web 的 HX-UI --radius (tokens.json 的 radius.lg, 即 --radius-lg: var(--radius)); 不同时要写 compare.reasons.radius.default。 */
+export function compareRadius(theme, hx) {
+  const web = hx.radius?.lg;
+  const android = theme.appearance.radiusDefault;
+  return { web, android, same: web === android, reason: theme.compare.reasons.radius?.default };
+}
+
+export function radiusErrors(theme, r) {
+  const errs = Object.keys(theme.compare.reasons.radius ?? {}).filter((k) => k !== "default").map((k) => `compare.reasons.radius.${k}: 只能写 default`);
+  if (!theme.appearance.radius.includes(r.android)) errs.push(`appearance.radiusDefault ${r.android} 不在 appearance.radius 可选里`);
+  if (!r.same && !r.reason) errs.push(`compare: radius 默认圆角两端不同 (Web ${r.web}, 安卓 ${r.android}), 在 design/theme.json 的 compare.reasons.radius.default 写明原因或改成一致`);
+  if (r.same && r.reason) errs.push(`compare.reasons.radius.default: 默认圆角两端已一致 (${r.web}), 删掉这条原因`);
+  return errs;
+}

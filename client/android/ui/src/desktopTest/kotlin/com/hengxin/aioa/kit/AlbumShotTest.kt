@@ -40,7 +40,7 @@ class AlbumShotTest {
         val palette = liuliPalette(liuliSource(wall))
         val scene = ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
             CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
-                AioaTheme(Appearance(dark = true, liuli = palette)) {
+                AioaTheme(Appearance(dark = true, radius = AIOA_RADIUS, liuli = palette)) {
                     WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { LiuliPage { page() } } }
                 }
             }
@@ -54,7 +54,7 @@ class AlbumShotTest {
     @Test fun 网格() = shot("47-album-grid") { KitPage(ALBUM_TITLE, onBack = {}, subtitle = "后端开发") { AlbumGrid(TILES) {} } }
     @Test fun 空() = shot("47-album-empty") { KitPage(ALBUM_TITLE, onBack = {}, subtitle = "后端开发") { AlbumGrid(emptyList()) {} } }
 
-    /** 群信息首屏 (同 GroupSettingsShot): 入口是快捷格 查找 / 群文件 / 精选 下面紧贴的一行, 只给张数。 */
+    /** 群信息首屏 (同 GroupSettingsShot): 入口是快捷格 查找 / 群文件 下面紧贴的一行, 只给张数。 */
     @Test fun 入口() = shot("47-album-entry") { GroupSettingsShot() }
 
     @Test fun 看大图() = shot("47-album-viewer") {

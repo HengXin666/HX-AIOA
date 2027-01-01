@@ -44,7 +44,7 @@ internal fun appLiuliScene(warm: Boolean = false, page: @Composable () -> Unit):
     val palette = wall?.let { liuliPalette(liuliSource(it)) }
     return ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
         CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
-            AioaTheme(Appearance(dark = true, liuli = palette, kt = HxKtSkin.Indigo)) {
+            AioaTheme(Appearance(dark = true, radius = AIOA_RADIUS, liuli = palette, kt = HxKtSkin.Indigo)) {
                 WallpaperHost(wall?.let { Wallpaper(it, WALL_DIM, 0.dp) }) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { page() } }
             }
         }
@@ -62,7 +62,7 @@ class AppShotsTest {
         for (dark in listOf(false, true)) {
             val scene = ImageComposeScene((width * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
                 CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
-                    AioaTheme(Appearance(dark = dark, kt = HxKtSkin.Indigo)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { page() } }
+                    AioaTheme(Appearance(dark = dark, radius = AIOA_RADIUS, kt = HxKtSkin.Indigo)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { page() } }
                 }
             }
             var t = 0L
@@ -155,7 +155,7 @@ class AppShotsTest {
         val room = groupChatRoom()
         val scene = ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
             CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
-                AioaTheme(Appearance(dark = false)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { GroupChatPage(room) } }
+                AioaTheme(Appearance(dark = false, radius = AIOA_RADIUS)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { GroupChatPage(room) } }
             }
         }
         val start = scene.settle()

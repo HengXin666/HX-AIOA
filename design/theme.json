@@ -72,6 +72,7 @@
     "$comment": "用户外观 (#230 合成顺序的最后一层), 字段与安卓 AppearancePrefs 同名: 强调色 (两端唯一的一组颜色选择, #780; 不选 = 皮肤自己的), 圆角, 紧凑",
     "accents": ["#10A37F", "#3A7BF6", "#D97757", "#A86BFF"],
     "radius": [8, 12, 16, 20, 24],
+    "radiusDefault": 12,
     "compactSpacing": "0.21875rem"
   },
   "seed": {
@@ -292,7 +293,7 @@
     }
   },
   "compare": {
-    "$comment": "两端同皮肤同明暗的语义令牌色值 (#500): 安卓只有锁定的皮肤 (design/hx-ui.lock.json), 按它与 Web 对比; 色值不同的令牌要在 reasons 写明原因, check:theme 核对, 表在 docs/api/theme.md",
+    "$comment": "两端同皮肤同明暗的语义令牌色值 (#500): 安卓只有锁定的皮肤 (design/hx-ui.lock.json), 按它与 Web 对比; 色值不同的令牌要在 reasons 写明原因, check:theme 核对, 表在 docs/api/theme.md; 默认圆角 (#533) 同样核对: 安卓 appearance.radiusDefault 对 Web HX-UI --radius (tokens radius.lg), 不同要写 reasons.radius.default",
     "reasons": {
       "card": { "light": "安卓浅色沿用 HX-UI 接入时 (#121) 的映射: 卡片取 HX-UI muted, 次要底取 HX-UI accent; 安卓已只剩深色 (#230), 浅色去留待主人定" },
       "muted": { "light": "安卓浅色沿用 HX-UI 接入时 (#121) 的映射: 卡片取 HX-UI muted, 次要底取 HX-UI accent; 安卓已只剩深色 (#230), 浅色去留待主人定" },
