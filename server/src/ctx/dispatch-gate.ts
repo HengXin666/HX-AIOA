@@ -4,6 +4,7 @@ import { aop } from "../aop/run";
 import type { Core } from "../core";
 import { hintRoute } from "../rules/engine";
 import { budgetOver } from "./budget";
+import { syncBridge } from "./bridge-sync";
 
 // 全局急停 (#2424 i4, 切点 ctx.dispatch.gate): 所有往 Agent 发东西的出口先过这里; 被拦的在群里留一条静音提示, 不静默丢
 const ROUTE = hintRoute("quiet", DISPATCH_GATE_SOURCE.name);
@@ -40,7 +41,8 @@ export async function gateOut(core: Core, x: CtxGateIn): Promise<Extract<CtxGate
 /** 同 gateOut, 只要原因。 */
 export const passGate = async (core: Core, x: CtxGateIn): Promise<string | null> => (await gateOut(core, x))?.reason ?? null;
 
-// 群里 @ 转发被拦下的那条 (#2577): 没有转发记录, 投递状态按这里出 "已拦下" 而不是 "正在转发"; 只在内存, 按令牌与 seq, 留到转发记录同样的一周
+// 群里 @ 转发被拦下的那条 (#2577): 投递状态按这里出 "已拦下" 而不是 "正在转发"; 接了网关的 (桥接) 落成一行 failed 转发行带 hold (#2605),
+// 重启后投递状态照读这一行 (ctxStatus 原本就按主键读它, 不多读); 内存这份留给没接网关的与同一实例里的快路, 按令牌与 seq, 留到转发记录同样的一周
 export type MentionHold = { paused: boolean; reason: string; at: number };
 const holds = new Map<string, MentionHold>();
 const holdKey = (gid: string, seq: number): string => `${gid}\n${seq}`;
@@ -50,12 +52,24 @@ export function holdMention(gid: string, seq: number, h: MentionHold): void {
   holds.set(holdKey(gid, seq), h);
 }
 export const mentionHold = (gid: string, seq: number): MentionHold | undefined => holds.get(holdKey(gid, seq));
+/** 重发 (#2605) 前清掉内存这份, 再过门时重新判。 */
+export const dropHold = (gid: string, seq: number): boolean => holds.delete(holdKey(gid, seq));
+
+/** 拦下落库 (#2605): 桥接令牌记一行 failed 转发行, hold 写种类, 原因写门给的; 已有这条的转发行 (已转发过) 不盖。 */
+async function persistHold(core: Core, g: CtxGrant, room: string, seq: number, h: MentionHold): Promise<void> {
+  const store = core.ctx?.store;
+  if (!store || !g.target || store.bridgeOf(g.id, seq)) return;
+  store.bridge({ gid: g.id, seq, room, gateway: g.target.gateway, mid: "", state: "failed", reason: h.reason, at: h.at, done: h.at, hold: h.paused ? "paused" : "budget" });
+  await syncBridge(core, store);
+}
 
 /** 群里 @ 转发 (mention.forward) 先过门: 拦下记一笔并推投递状态 (两端从 正在转发 换成 已拦下), 返回是否拦下。 */
 export async function gateMention(core: Core, x: { grant: CtxGrant; channel: string; seq: number; by: string }): Promise<boolean> {
   const stop = await gateOut(core, { uid: x.grant.uid, exit: "mention.forward", by: x.by, room: x.channel, ...(x.grant.scope.kind === "room" && x.grant.scope.topic ? { topic: x.grant.scope.topic } : {}), to: x.grant.name });
   if (!stop) return false;
-  holdMention(x.grant.id, x.seq, { paused: stop.paused, reason: stop.reason, at: Date.now() });
+  const h = { paused: stop.paused, reason: stop.reason, at: Date.now() };
+  holdMention(x.grant.id, x.seq, h);
+  await persistHold(core, x.grant, x.channel, x.seq, h).catch((e: unknown) => console.warn("拦下记录没落库 (只在内存):", e));
   core.ctx?.told?.({ gid: x.grant.id, room: x.channel, seq: x.seq });
   return true;
 }

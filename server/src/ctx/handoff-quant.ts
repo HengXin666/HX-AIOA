@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, HANDOFF_FOLLOW_MS, HANDOFF_FROM_USER, HANDOFF_MSG, HANDOFF_TOPIC, SOURCE_TYPE_USER, bridgeFailKind, ctxMention, ctxTriggered, type CtxGrant, type Envelope, type HandoffDay, type HandoffEnd, type HandoffHit, type HandoffObs, type HandoffTopicDay } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, HANDOFF_FOLLOW_MS, HANDOFF_FROM_USER, HANDOFF_MSG, HANDOFF_TOPIC, SOURCE_TYPE_USER, bridgeFailKind, ctxMention, ctxTriggered, type CtxGrant, type Envelope, type HandoffDay, type HandoffEnd, type HandoffHit, type HandoffMissWhy, type HandoffObs, type HandoffTopicDay } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import { botIdentity, hopOf, senderUid } from "../bots";
 import type { Core } from "../core";
@@ -13,7 +13,7 @@ import { TURN_KEY } from "./supplement";
 export type HandoffPoints = {
   "handoff.observe": { in: { obs: HandoffObs }; out: { obs: HandoffObs | null } };
   "handoff.detect": { in: { day: string; topic: HandoffTopicDay; rows: HandoffObs[] }; out: { hits: HandoffHit[] } };
-  "handoff.quant.read": { in: { uid: string; days: number; now: number }; out: { since: number; now: number; days: HandoffDay[]; missing: string[] } };
+  "handoff.quant.read": { in: { uid: string; days: number; now: number }; out: { since: number; now: number; days: HandoffDay[]; missing: string[]; why?: Record<string, HandoffMissWhy> } };
 };
 
 /** 切点 handoff.observe; core:handoff-log 交 handoff-store 记下; 出错只记日志, 不影响派活。 */

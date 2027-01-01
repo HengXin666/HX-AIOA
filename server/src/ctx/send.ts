@@ -221,6 +221,14 @@ export async function postTurn(core: CtxReq["core"], g: CtxReq["grant"], room: s
   return true;
 }
 
+/** 回合卡接着的是线程消息 (#2595): 引用的那条是线程的一步, 或本身接着线程; 上一版已盖过的沿用。升级给人的不算。 */
+export function threadReplyOf(ev: Envelope | null | undefined): { id: string } | undefined {
+  if (!ev || ev.kind !== "event") return undefined;
+  if (ev.data.threadReply) return { id: ev.data.threadReply.id };
+  const t = ev.data.thread;
+  return t && t.kind !== "escalate" ? { id: t.id } : undefined;
+}
+
 /** 一张回合卡写进群时的消息 (core 写 ev 与插件的进行中卡同一份): 议题与引用沿用上一版, 第一张引用 ref; 正文是卡里的正文, 还没有时一个省略号。 */
 export async function turnInput(core: CtxReq["core"], g: CtxReq["grant"], room: string, key: string, w: TurnWrite, ref: Envelope | null): Promise<EventInput | null> {
   const input = messageInput({ text: (turnText(w.card) || TURN_EMPTY).slice(0, CTX_TEXT_MAX) });
@@ -228,7 +236,8 @@ export async function turnInput(core: CtxReq["core"], g: CtxReq["grant"], room: 
   input.channel = room;
   input.dedupeKey = w.key;
   const kb = await kbRefsForSend(core, g, room, turnText(w.card));
-  input.data = { ...input.data, card: w.card, ...(kb ? { kb } : {}) };
+  const tr = threadReplyOf(w.prev ?? ref);
+  input.data = { ...input.data, card: w.card, ...(kb ? { kb } : {}), ...(tr ? { threadReply: tr } : {}) };
   const topic = (w.prev ? w.prev.topic : ref && groupOf(ref) === room ? ref.topic : undefined) ?? homeTopic(topicReachStrict(core, g), g);
   if (topic) input.topic = topic;
   if (w.prev?.reply) input.reply = w.prev.reply;

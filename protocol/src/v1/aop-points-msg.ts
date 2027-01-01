@@ -232,7 +232,7 @@ export const AOP_POINTS_MSG = {
     subject: "viewer",
     subjectAt: "uid", reach: REACH_DEPLOY,
     input: { uid: ctx("string"), days: scalar("number"), now: scalar("number") },
-    output: { since: scalar("number"), now: scalar("number"), days: list("HandoffDay[]"), missing: list("string[]") },
+    output: { since: scalar("number"), now: scalar("number"), days: list("HandoffDay[]"), missing: list("string[]"), why: scalar("Record<string, HandoffMissWhy>?") },
     core: "core:handoff-days (server/src/ctx/handoff-day.ts)",
     issue: "#2420",
   },

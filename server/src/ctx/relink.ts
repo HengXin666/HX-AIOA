@@ -1,6 +1,6 @@
-import { PATH_CTX_GRANT_RELINK, RELINK_PENDING, RELINK_WHY, relinkFailText, type CtxGrant, type CtxGrantRelinked, type CtxGrantRelinkReq } from "@hx-aioa/protocol";
+import { PATH_CTX_GRANT_RELINK, PATH_CTX_GRANT_RESEND, RESEND_NONE, RESEND_PAUSED, RELINK_PENDING, RELINK_WHY, relinkFailText, type CtxGrant, type CtxGrantRelinked, type CtxGrantRelinkReq } from "@hx-aioa/protocol";
 import { senderUid } from "../bots";
-import { CODE_FORBIDDEN, CODE_NOT_FOUND, POST } from "../constants";
+import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, POST } from "../constants";
 import { ROOM, type Core, type ReqCtx, type Route, route } from "../core";
 import { eventText } from "../event-text";
 import { ApiFail, json } from "../http";
@@ -10,6 +10,7 @@ import { anchorOf, anchored, keyOf, markStale, offAnchor, OffAnchor } from "./br
 import { initOrigin } from "./bridge-init";
 import { forwardMention, resetBridge } from "./grant-points";
 import { attachedFiles } from "./supplement";
+import { dispatchPaused, dropHold, mentionHold } from "./dispatch-gate";
 
 // @ 时自动重接 (#2415): 群范围桥接的接入说明对话丢了或标过需重接时, 人 @ 它不再丢消息让人去跑命令; 服务端照重置接入的路 (切点 agent.bridge.reset:
 // 收回旧令牌换新令牌, 同一网关账号新开对话直送接入说明, 记新 anchor) 重接, 调用方再把这条 @ 送进新对话。令牌 id 不变, 这条 @ 的投递状态与成员行跟着走。
@@ -17,6 +18,7 @@ import { attachedFiles } from "./supplement";
 const ERR_GONE = "外接令牌不存在";
 const ERR_WHO = "只有发这条消息的人或接入它的人能重接";
 const ERR_MSG = "这条消息不在这个群或没有 @ 它";
+const ERR_WHO_RESEND = "只有主人, 发这条消息的人或接入它的人能重发";
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const inflight = new Map<string, Promise<CtxGrant>>();
 
@@ -86,4 +88,27 @@ async function relinkRoute(c: ReqCtx): Promise<Response> {
   return json(out);
 }
 
-export const CTX_RELINK_ROUTES: Route[] = [route(POST, PATH_CTX_GRANT_RELINK, ROOM, relinkRoute)];
+/** POST /ctx-grants/{id}/resend (#2605): 急停或预算拦下的 @ 上的 "重发"; 主人, 发这条的人或接入人点; 急停还开着 409, 没被拦下 409; 否则清掉内存那份, 重走转发切点 (再过门, 放行就转发并盖掉拦下行)。 */
+async function resendRoute(c: ReqCtx): Promise<Response> {
+  const uid = uidOf(c);
+  const g = c.core.ctx.store.grant(idParam(c));
+  if (!g) throw new ApiFail(404, CODE_NOT_FOUND, ERR_GONE);
+  const req = (await body(c)) as Partial<CtxGrantRelinkReq>;
+  if (typeof req.channel !== "string" || typeof req.seq !== "number") throw bad(ERR_MSG);
+  const ev = await c.core.store.bySeq(req.seq);
+  if (!ev || ev.deleted || groupOf(ev) !== req.channel) throw bad(ERR_MSG);
+  const by = senderUid(c.core, ev) ?? "";
+  if (uid !== g.uid && uid !== by && uid !== c.core.users.ownerId()) throw new ApiFail(403, CODE_FORBIDDEN, ERR_WHO_RESEND);
+  if (await dispatchPaused(c.core)) throw new ApiFail(409, CODE_CONFLICT, RESEND_PAUSED);
+  if (!c.core.ctx.store.bridgeOf(g.id, req.seq)?.hold && !mentionHold(g.id, req.seq)) throw new ApiFail(409, CODE_CONFLICT, RESEND_NONE);
+  dropHold(g.id, req.seq);
+  initOrigin.base ||= c.url.origin;
+  const files = await attachedFiles(c.core, ev);
+  await forwardMention(c.core, { grant: g, channel: req.channel, seq: req.seq, by, text: eventText(ev), ...(files.length ? { files } : {}) });
+  c.core.ctx.told?.({ gid: g.id, room: req.channel, seq: req.seq });
+  const row = c.core.ctx.store.bridgeOf(g.id, req.seq);
+  const out: CtxGrantRelinked = row?.state === "failed" ? { ok: false, reason: row.reason } : { ok: true };
+  return json(out);
+}
+
+export const CTX_RELINK_ROUTES: Route[] = [route(POST, PATH_CTX_GRANT_RELINK, ROOM, relinkRoute), route(POST, PATH_CTX_GRANT_RESEND, ROOM, resendRoute)];

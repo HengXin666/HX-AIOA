@@ -34,6 +34,7 @@ import { DeleteConfirm, SelectBar } from "../SelectBar";
 import { CloseAgents, releasable, releaseAll } from "./CloseAgents";
 import { Line, TopicTrackRows } from "./TopicChain";
 import { TopicThreads } from "./TopicThreads";
+import { ThreadFoldDialog, ThreadFoldLine, useThreadFold } from "./ThreadFold";
 import { hostOf, setTopicPinOpen, TOPIC_ICON, TOPIC_POINT, TopicPill, topicPeople, topicWhen, useTopicPinOpen, WhoStack } from "./parts";
 
 const ForwardDialog = lazy(() => import("../ForwardDialog"));
@@ -111,7 +112,9 @@ export function TopicView({ channel, id, focus }: { channel: string; id: number;
   const bots = useChatBots(channel);
   // 只 @ 一个 Agent 的那条收进它的回合卡卡顶 (#28146), 插进回合卡的补充只在卡里 (#29821); 切点 ui.chat.message.fold-into-card, 同群流: 不再单画
   const convs = useMemo(() => threadConvs(msgs, me?.id, bots), [msgs, me?.id, bots]);
-  const shown = useMemo(() => ((inCard) => msgs.filter((m) => !inCard.has(m.seq)))(convsInCard(convs)), [msgs, convs]);
+  // 协作线程只留在线程里 (#2595, 切点 ui.topic.thread.fold): 线程步骤与接着线程回的回合卡收成每线程一行, 点开线程弹层
+  const { shown, folds } = useThreadFold(useMemo(() => ((inCard) => msgs.filter((m) => !inCard.has(m.seq)))(convsInCard(convs)), [msgs, convs]));
+  const [threadOpen, setThreadOpen] = useState<string | null>(null);
   const bySeq = useMemo(() => new Map(msgs.map((m) => [m.seq, m])), [msgs]);
   const myId = me ? `user:${me.id}` : "";
   const people = t ? topicPeople(t, []) : [];
@@ -188,8 +191,10 @@ export function TopicView({ channel, id, focus }: { channel: string; id: number;
             {shown.map((m, i) => {
               const prev = shown[i - 1];
               const head = startsRun(prev && { sender: prev.source.id, ts: prev.ts, broken: prev.deleted !== undefined, card: isCard(prev) }, { sender: m.source.id, ts: m.ts, card: isCard(m) });
+              const fold = folds.get(i);
               return (
                 <Fragment key={m.id}>
+                  {fold?.map((f) => <ThreadFoldLine key={`f${f.thread}`} text={f.text} thread={f.thread} onOpen={setThreadOpen} />)}
                   <MessageItem
                     m={m}
                     mine={Boolean(me && m.by === me.id)}
@@ -207,6 +212,7 @@ export function TopicView({ channel, id, focus }: { channel: string; id: number;
                 </Fragment>
               );
             })}
+            {folds.get(shown.length)?.map((f) => <ThreadFoldLine key={`f${f.thread}`} text={f.text} thread={f.thread} onOpen={setThreadOpen} />)}
             {live.map((m) => (
               <MessageItem key={m.id} m={m} mine={false} role={role} owner={owner} act={LIVE_ACT} selecting={false} selected={false} head name={(bots?.find((b) => b.id === m.source.id)?.name) || faces.name(m)} tag={agentTag(m.source, meta?.agents, listening, bots)} picks={[]} />
             ))}
@@ -238,6 +244,7 @@ export function TopicView({ channel, id, focus }: { channel: string; id: number;
         </>
       )}
       {talkDialog}
+      {threadOpen && <ThreadFoldDialog channel={channel} thread={threadOpen} msgs={msgs} onClose={() => setThreadOpen(null)} />}
       {t && connect && <AgentConnect channel={channel} topic={{ id, title: t.title }} onClose={() => setConnect(false)} canPoll={false} />}
       {t && closing && <CloseTopic topic={t} channel={channel} agents={releasable(bots, id, me?.id, owner)} onClose={() => setClosing(false)} onDone={close} />}
       {removing && <DeleteConfirm open channel={channel} items={[removing]} kind={deleteKind(role, owner)} onDone={() => setRemoving(null)} />}

@@ -175,6 +175,7 @@ object ApiPaths {
     const val PATH_CTX_GRANT_RELEASE_BY_CTX = "api/v1/ctx/grants/{id}/release"
     const val PATH_CTX_GRANT_RELINK = "api/v1/ctx-grants/{id}/relink"
     const val PATH_CTX_GRANT_REPLACE = "api/v1/ctx-grants/{id}/replace"
+    const val PATH_CTX_GRANT_RESEND = "api/v1/ctx-grants/{id}/resend"
     const val PATH_CTX_GRANT_RESET = "api/v1/ctx-grants/{id}/reset"
     const val PATH_CTX_HANDOFF = "api/v1/ctx/handoff"
     const val PATH_CTX_HANDOFF_QUANT = "api/v1/ctx/dispatch/handoff-quant"

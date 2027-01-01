@@ -1,10 +1,11 @@
-import { PATH_CTX_GRANT_RELINK, RELINK_ACTION, type CtxGrantRelinked, ctxSourceId, TURN_CONV_STALE, TURN_CONV_TITLE, type MsgCardConv, MENTION_AGENT_PREFIX, MENTION_STATUS_FRAME, type MentionStatusFrame, pollChatNote, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotTag, PATH_CHAT_MENTION_STATUSES, MENTION_STATUS_SEQS_Q, type MentionDeliveriesAt, connectTargetPath, navHref, kindTitle, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDelivery, mentionName } from "@hx-aioa/protocol";
+import { PATH_CTX_GRANT_RELINK, PATH_CTX_GRANT_RESEND, RELINK_ACTION, RESEND_ACTION, RESEND_PAUSED, type CtxGrantRelinked, ctxSourceId, TURN_CONV_STALE, TURN_CONV_TITLE, type MsgCardConv, MENTION_AGENT_PREFIX, MENTION_STATUS_FRAME, type MentionStatusFrame, pollChatNote, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotTag, PATH_CHAT_MENTION_STATUSES, MENTION_STATUS_SEQS_Q, type MentionDeliveriesAt, connectTargetPath, navHref, kindTitle, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDelivery, mentionName } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Braces, ChevronRight, RefreshCw, CircleAlert, CircleCheck, CirclePause, Clock, ExternalLink, Forward, LocateFixed, MessageCircle, Reply } from "lucide-react";
+import { Braces, ChevronRight, RefreshCw, Send, CircleAlert, CircleCheck, CirclePause, Clock, ExternalLink, Forward, LocateFixed, MessageCircle, Reply } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useUser } from "../../app/hooks";
 import { api, fill } from "../../core/auth";
 import { useChatBots, useChatPolls } from "../../core/ctx";
+import { useDispatchPaused } from "../../core/dispatch-pause";
 import { NavLink } from "../../app/nav-link";
 import { link } from "../../app/router";
 import { chats } from "../../core/chats";
@@ -65,7 +66,26 @@ export function RelinkButton({ channel, seq, d }: { channel: string; seq: number
   );
 }
 
-/** 切点 ui.chat.mention.status (#661): 自己发的 @ 消息下面, 每个 @ 的 Agent 一行 "@名字 · 已送达 / 等它来取 / 送达失败: 原因", 贴气泡右对齐, 过长在气泡宽度内换行 (原因整句不截); 点开临时对话, 顶上回显这条消息 (text); 接入失效的另给 "重接" 按钮 (#2415)。 */
+/** 重发 (#2605): 急停或预算拦下的那一行 (retry=resend), 点了服务端重走转发 (再过门); 急停还开着时灰着, 悬停提示先关掉暂停; 新状态随 mention_status 帧回来。 */
+export function ResendButton({ channel, seq, d }: { channel: string; seq: number; d: MentionDelivery }) {
+  const paused = useDispatchPaused();
+  const [busy, setBusy] = useState(false);
+  const run = () => {
+    setBusy(true);
+    void api<CtxGrantRelinked>(fill(PATH_CTX_GRANT_RESEND, d.id.slice(CTX_MENTION_PREFIX.length)), { method: "POST", body: JSON.stringify({ channel, seq }) })
+      .then((r) => (r.ok ? kitToast.success(`这条已重新发给 ${mentionName(d)}`) : kitToast.error(r.reason ?? "")))
+      .catch((e: Error) => kitToast.error(e.message))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Button type="button" size="xs" variant="outline" className="h-auto gap-1 px-2 py-0.5 text-[11px]" disabled={busy || paused} title={paused ? RESEND_PAUSED : undefined} onClick={run} data-mention-resend={paused ? "paused" : ""}>
+      <Send className={busy ? "size-3 animate-pulse" : "size-3"} />
+      {RESEND_ACTION}
+    </Button>
+  );
+}
+
+/** 切点 ui.chat.mention.status (#661): 自己发的 @ 消息下面, 每个 @ 的 Agent 一行 "@名字 · 已送达 / 等它来取 / 送达失败: 原因", 贴气泡右对齐, 过长在气泡宽度内换行 (原因整句不截); 点开临时对话, 顶上回显这条消息 (text); 接入失效的另给 "重接" 按钮 (#2415), 急停拦下的给 "重发" (#2605)。 */
 export function MentionDeliveryLine({ channel, seq, text }: { channel: string; seq: number; text: string }) {
   const items = useMentionDeliveries(channel, seq, true);
   const bots = useChatBots(channel);
@@ -87,6 +107,7 @@ export function MentionDeliveryLine({ channel, seq, text }: { channel: string; s
           <ChevronRight className="size-4 shrink-0 text-foreground/70" aria-hidden />
         </Button>
         {d.state === "failed" && d.retry === "relink" && <RelinkButton channel={channel} seq={seq} d={d} />}
+        {d.retry === "resend" && <ResendButton channel={channel} seq={seq} d={d} />}
         </div>
       ))}
       {open && <AgentChat channel={channel} bot={bot} poll={poll} name={mentionName(open)} status={open} quote={text} onClose={() => setOpen(null)} />}

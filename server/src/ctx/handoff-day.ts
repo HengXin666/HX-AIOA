@@ -1,4 +1,4 @@
-import { HANDOFF_KEEP_DAYS, HANDOFF_QUANT_DAYS, PATH_HANDOFF_QUANT, QUANT_DAY_MS, handoffDayBody, handoffQuant, handoffShadowCore, quantDayOf, type HandoffDay, type HandoffDayBody, type HandoffQuant } from "@hx-aioa/protocol";
+import { HANDOFF_KEEP_DAYS, HANDOFF_QUANT_DAYS, HANDOFF_SINCE, PATH_HANDOFF_QUANT, QUANT_DAY_MS, handoffDayBody, handoffQuant, handoffShadowCore, quantDayOf, type HandoffDay, type HandoffDayBody, type HandoffMissWhy, type HandoffQuant } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, GET } from "../constants";
 import { type Core, OWNER, type Route, route } from "../core";
 import { SEP, vpsStore } from "../feed-store";
@@ -21,9 +21,9 @@ const PRUNE_BACK = 2;
 const dayKey = (day: string) => [KEY_DAY, day].join(SEP);
 
 /** 一天的样本: 这天起两天内的观测行按件算, 每件过检测器 handoff.detect (影子模式, 命中只记进样本)。 */
-export async function handoffDayOf(core: Core, dayStart: number, now = Date.now()): Promise<HandoffDayBody> {
+export async function handoffDayOf(core: Core, dayStart: number, now = Date.now(), miss?: { vps: boolean }): Promise<HandoffDayBody> {
   const day = quantDayOf(dayStart);
-  const rows = await obsRange(core, dayStart, Math.min(now + 1, dayStart + SETTLE_DAYS * QUANT_DAY_MS));
+  const rows = await obsRange(core, dayStart, Math.min(now + 1, dayStart + SETTLE_DAYS * QUANT_DAY_MS), miss);
   const body = handoffDayBody(rows, dayStart, QUANT_DAY_MS);
   for (const t of body.topics) {
     const mine = rows.filter((r) => r.topic === t.topic && r.at >= dayStart && r.at < dayStart + QUANT_DAY_MS);
@@ -59,24 +59,31 @@ export async function handoffDaysFill(core: Core, now = Date.now()): Promise<{ v
   return out;
 }
 
-/** 切点 handoff.quant.read 的 core:handoff-days: 近 days 天每天一份样本; 归档的优先, 观测行还在的现算, 都没有记进 missing。 */
-async function load(core: Core, x: { uid: string; days: number; now: number }): Promise<{ since: number; now: number; days: HandoffDay[]; missing: string[] }> {
+/** 切点 handoff.quant.read 的 core:handoff-days: 近 days 天每天一份样本; 归档的优先, 观测行还在的现算, 都没有记进 missing, 原因记进 why (只看已经读过的, 不多读一行)。 */
+async function load(core: Core, x: { uid: string; days: number; now: number }): Promise<{ since: number; now: number; days: HandoffDay[]; missing: string[]; why: Record<string, HandoffMissWhy> }> {
   const sql = core.ctx.store.sql;
   const today = dayStartOf(x.now);
   const since = today - (x.days - 1) * QUANT_DAY_MS;
   const local = new Map(quantDays(sql, "handoff", since, x.now).days.map((d) => [d.day, d.body]));
   const settled = today - SETTLE_DAYS * QUANT_DAY_MS;
-  const vps = since <= settled ? await vpsDays(core).catch(() => new Map<string, HandoffDayBody>()) : new Map<string, HandoffDayBody>();
+  let vpsOut = false;
+  const vps = since <= settled ? await vpsDays(core).catch(() => ((vpsOut = true), new Map<string, HandoffDayBody>())) : new Map<string, HandoffDayBody>();
   const days: HandoffDay[] = [];
   const missing: string[] = [];
+  const why: Record<string, HandoffMissWhy> = {};
   for (let d = since; d <= today; d += QUANT_DAY_MS) {
     const day = quantDayOf(d);
-    const body = local.get(day) ?? vps.get(day) ?? (d > x.now - HANDOFF_OBS_KEEP_MS ? await handoffDayOf(core, d, x.now) : undefined);
+    const miss = { vps: false };
+    const fresh = d > x.now - HANDOFF_OBS_KEEP_MS;
+    const body = local.get(day) ?? vps.get(day) ?? (fresh ? await handoffDayOf(core, d, x.now, miss) : undefined);
     if (body?.topics.length) days.push({ day, body });
-    else missing.push(day);
+    else (missing.push(day), (why[day] = missWhy(d, fresh ? miss.vps : vpsOut)));
   }
-  return { since, now: x.now, days, missing };
+  return { since, now: x.now, days, missing, why };
 }
+
+/** 缺的天的原因: 整天在起记前; 该读的 VPS 取不到; 否则就是这天没有交接。 */
+export const missWhy = (dayStart: number, vpsOut: boolean): HandoffMissWhy => (dayStart + QUANT_DAY_MS <= HANDOFF_SINCE ? "before" : vpsOut ? "unread" : "none");
 
 const daysOf = (url: URL): number => {
   const raw = url.searchParams.get("days");

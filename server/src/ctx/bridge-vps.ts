@@ -98,7 +98,7 @@ export class BridgeVps {
   keep(b: Bridge, pin = false): Bridge {
     const rk = rowKey(b.gid, b.seq);
     this.take([b]);
-    const row: Bridge = { gid: b.gid, seq: b.seq, room: b.room, gateway: b.gateway, mid: b.mid, state: b.state, reason: b.reason, at: b.at, done: b.done, turn: "", live: "" };
+    const row: Bridge = { gid: b.gid, seq: b.seq, room: b.room, gateway: b.gateway, mid: b.mid, state: b.state, reason: b.reason, at: b.at, done: b.done, turn: "", live: "", ...(b.hold ? { hold: b.hold } : {}) };
     this.fresh.set(rk, row);
     if (pin) this.pinned.add(rk);
     else (this.pinned.delete(rk), this.freshDirty.add(rk));

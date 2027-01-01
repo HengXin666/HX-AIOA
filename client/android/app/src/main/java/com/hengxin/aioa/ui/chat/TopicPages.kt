@@ -32,6 +32,8 @@ import com.hengxin.aioa.proto.Reactions
 import com.hengxin.aioa.proto.RevealLocal
 import com.hengxin.aioa.proto.RevealPlace
 import com.hengxin.aioa.proto.ServerFrame
+import com.hengxin.aioa.proto.ThreadFold
+import com.hengxin.aioa.proto.ThreadFoldRow
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.ChatPage
 import com.hengxin.aioa.ui.ForwardDialog
@@ -134,6 +136,10 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
     var error by remember(id) { mutableStateOf<String?>(null) }
     var edits by remember(id) { mutableStateOf<List<TopicEdit>?>(null) }
     var threads by remember(id) { mutableStateOf<TopicThreadList?>(null) }
+    // 议题流里线程折叠行 (#2595) 点开的线程: 弹层时间线点开时读一次, 群里的回复从已有消息里挑
+    var foldOpen by remember(id) { mutableStateOf<String?>(null) }
+    var foldEntries by remember(id) { mutableStateOf<List<ThreadEntryRow>?>(null) }
+    var foldFailed by remember(id) { mutableStateOf<String?>(null) }
     // 议题卡默认收成一行, 点了展开 (#30230, 同 Web TopicView 的 PinnedLine)
     var panelOpen by rememberSaveable(id) { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
@@ -195,7 +201,7 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
     LaunchedEffect(gr, owners, still, lead) {
         // 这个议题里进行中的回合卡 (#22166): 按 ev.topic 筛, 对上 ev 行的原地画, 其余画在最后
         snapshotFlow { liveMerge((loaded + g.messages.filter { it.topic == id }).distinctBy { it.seq }.sortedBy { it.seq }, g.live.of(group), id) to g.pendingHere(id) }.collect { (merged, wait) ->
-            gr.sync(merged.messages, wait, me, look, System.currentTimeMillis(), stream = false, tail = merged.tail, still = still)
+            gr.sync(foldThreads(merged.messages), wait, me, look, System.currentTimeMillis(), stream = false, tail = merged.tail, still = still)
         }
     }
     val base = GroupHandler(
@@ -242,6 +248,14 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
             val first = loaded.firstOrNull()?.seq ?: return
             if (head) return
             scope.launch { tps.page(group, id, first).onSuccess { (_, older) -> head = older.isEmpty(); loaded = (older + loaded).distinctBy { it.seq } } }
+        }
+        // 线程折叠行 (#2595, 切点 ui.topic.thread.fold): 点了开线程弹层
+        override fun onNotice(msg: ChatMsg): (() -> Unit)? = gr.source[msg.id]?.takeIf { it.systemLine }?.thread?.let { tid ->
+            {
+                foldOpen = tid; foldEntries = null; foldFailed = null
+                scope.launch { runCatching { tps.thread(group, tid).getOrThrow() }.onSuccess { foldEntries = it }.onFailure { foldFailed = it.message ?: TopicThreads.FAILED } }
+                Unit
+            }
         }
         override fun onQuote(quoted: String) { seqOf(quoted)?.let { s -> tps.focusId = loaded.firstNotNullOfOrNull { m -> m.reply?.takeIf { it.seq == s }?.id }; tps.focus = s } }
     }
@@ -298,6 +312,17 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
         { closing = false }, label = "结论", placeholder = "这件事最后怎么样了", confirmLabel = "结议题", description = "结论作为一条消息发回群流, 议题标为已结。",
         extra = { TopicReleaseRows(releasing, picks) },
     )
+    // 线程折叠行点开的弹层 (#2595): 同议题卡 协作 分段点开的那个, 对话后面接 群里的回复 (接着线程回的回合卡)
+    foldOpen?.let { tid ->
+        val row = threads?.threads?.firstOrNull { it.id == tid }
+        val replies = (loaded + g.messages).filter { it.topic == id && it.thread == tid && !it.systemLine && it.deleted == null && it.card != null }.distinctBy { it.seq }
+        val more = replies.map { ThreadEntryRow(it.seq, ThreadFold.REPLY, Names.of(it), it.text, it.ts) }
+        if (row != null) StillSheet(true, { foldOpen = null }) {
+            TopicThreadSheet(row, id, foldEntries?.let { it + more }, foldFailed, now, accepts = TopicThreads.accepts(t?.track?.acceptance.orEmpty(), tid), onOpenTopic = { foldOpen = null }) {
+                scope.launch { runCatching { tps.thread(group, tid).getOrThrow() }.onSuccess { foldEntries = it }.onFailure { foldFailed = it.message ?: TopicThreads.FAILED } }
+            }
+        }
+    }
     // 换人 (新稿 v5 议题页负责人行): 从在读的 Agent 里挑一个当负责人, 租约交给它自己续
     if (reassigning) ActionSheet(
         "换负责人",
@@ -316,6 +341,15 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
         KitConfirm(true, "删除这条消息?", onConfirm = { g.remove(m, MessageDb.LOCAL_MODE); removing = null }, onDismiss = { removing = null }, description = "只从本机删除, 议题里其他人仍能看到。", action = "删除", danger = true)
     }
 }
+
+/** 议题流里的协作线程收成每线程一行 (#2595, 切点 ui.topic.thread.fold, 同 Web TopicView): 折叠行是该线程最新一条换成系统提示行, 点了开线程弹层。 */
+internal fun foldThreads(list: List<ServerFrame.Msg>): List<ServerFrame.Msg> =
+    ThreadFold.fold(list, { it.seq }) { m -> m.thread?.takeIf { !m.systemLine && m.deleted == null } }.map { r ->
+        when (r) {
+            is ThreadFoldRow.Msg -> r.msg
+            is ThreadFoldRow.Fold -> list.first { it.seq == r.seq }.copy(text = r.text, systemLine = true, card = null, progress = null, reply = null, mentions = emptyList(), file = null, html = null, kb = null, reactions = null)
+        }
+    }
 
 // 拉到原消息后等议题列表重排出那一行再滚过去
 private const val FOCUS_TRIES = 20

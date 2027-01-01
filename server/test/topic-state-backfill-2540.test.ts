@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { args, ctxApi, defaultJournal, parseJournal, planRoom, rollbackTarget, runBackfill, runRollback } from "../../tools/topic-state-backfill.mjs";
+import { args, ctxApi, defaultJournal, field, parseJournal, planRoom, rollbackTarget, runBackfill, runRollback } from "../../tools/topic-state-backfill.mjs";
 
 type T = { id: number; title: string; status: string; state?: string; card?: { now: string } };
 type Call = [string, number, Record<string, unknown>];
@@ -114,5 +114,17 @@ test("ctxApi 走外接令牌议题接口, 单个议题只取一条消息", async
   await api.topics("r 1");
   assert.deepEqual(await api.topic(7), { id: 1 });
   await api.patch(7, { state: "doing" });
-  assert.deepEqual(seen, ["GET /api/v1/ctx/rooms", "GET /api/v1/ctx/topics?room=r%201", "GET /api/v1/ctx/topics/7?limit=1", 'PATCH /api/v1/ctx/topics/7 {"state":"doing"}']);
+  assert.deepEqual(seen, ["GET /api/v1/ctx/rooms?format=json", "GET /api/v1/ctx/topics?room=r%201&format=json", "GET /api/v1/ctx/topics/7?limit=1&format=json", 'PATCH /api/v1/ctx/topics/7 {"state":"doing"}']);
+});
+
+test("读接口回文本 (cli call 交回 { error: 正文 }) 时报错, 不当空: 预演不会恒 0, 回滚不会全跳过", async () => {
+  const text = async () => ({ error: "# 群 需求开发总群 (100008)\n议题 22 个" });
+  const api = ctxApi({}, text);
+  await assert.rejects(api.rooms(), /GET \/api\/v1\/ctx\/rooms\?format=json 回的不是 JSON \(缺 rooms\): # 群 需求开发总群/);
+  await assert.rejects(api.topics("100008"), /缺 topics/);
+  await assert.rejects(api.topic(7), /缺 topic/);
+  await assert.rejects(runBackfill(api, args([]), () => {}), /回的不是 JSON/);
+  await assert.rejects(runRollback(api, [{ room: "100008", id: 7, before: null, after: "wait_external" }], { apply: true }, () => {}), /缺 topic/);
+  assert.deepEqual(field({ topics: [] }, "topics", "x"), []);
+  assert.equal(field({ topic: null }, "topic", "x"), null, "接口明说没有 (null) 照旧当没有");
 });

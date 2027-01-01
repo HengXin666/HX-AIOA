@@ -12,8 +12,9 @@ import { dayStartOf, hasQuantDay, putQuantDay, quantDays } from "./quant-day";
 // 按群调度统计 (#1159): 读时算, 不建表不加写入; 落定的 done >= at, 所以 "窗口内派出且已落定" 都在 done > since 里
 // 读行 (#2065): 近 3 天落定的与开着的转发行读内存 (CtxStore.settledLong / openTurns, 同回执观测与派活没接成那份, 已叠好叠层), 不再每次整窗读 ctx_bridge
 const OPEN = new Set(["forwarded", "watching", "queued"]);
+// 急停或预算拦下的 @ (#2605, hold 非空) 没派出去, 不计入派活统计 (内存那份在 CtxStore.settledLong 已滤掉, 每日汇总这里 hold = '' 同口径; 开着的行不会是拦下行)
 // 每日汇总 (#1736): 一天派出的行, 只走两个部分索引 (ctx_bridge_settled, ctx_bridge_gopen); 过完一天以上才记 (开着的都已落定或超时), 往回补到转发行还留着的 6 天前
-export const DAY_SQL = `SELECT room, gid, seq, state, at, done, reason FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE state IN ('replied', 'failed') AND done >= ? AND at >= ? AND at < ?
+export const DAY_SQL = `SELECT room, gid, seq, state, at, done, reason FROM ctx_bridge INDEXED BY ctx_bridge_settled WHERE state IN ('replied', 'failed') AND hold = '' AND done >= ? AND at >= ? AND at < ?
   UNION ALL SELECT room, gid, seq, state, at, done, reason FROM ctx_bridge INDEXED BY ctx_bridge_gopen WHERE state IN ('forwarded', 'watching', 'queued') AND at >= ? AND at < ?`;
 const SETTLE_DAYS = 2;
 const BACK_DAYS = 6;
@@ -28,7 +29,7 @@ export function dispatchDaysFill(core: Core, now = Date.now()): void {
     if (hasQuantDay(sql, "dispatch", d)) continue;
     const e = d + QUANT_DAY_MS;
     const vp = core.ctx.store.vp; // 库里没有的登记行 (#1869) 按同样的条件并上
-    const rows = [...sql.exec<DispatchStatsRow>(DAY_SQL, d, d, e, d, e).toArray(), ...vp.freshBase().filter((r) => r.at >= d && r.at < e && (OPEN.has(r.state) || ((r.state === "replied" || r.state === "failed") && r.done >= d)))].map((r) => vp.over(r as never) as DispatchStatsRow);
+    const rows = [...sql.exec<DispatchStatsRow>(DAY_SQL, d, d, e, d, e).toArray(), ...vp.freshBase().filter((r) => !r.hold && r.at >= d && r.at < e && (OPEN.has(r.state) || ((r.state === "replied" || r.state === "failed") && r.done >= d)))].map((r) => vp.over(r as never) as DispatchStatsRow);
     putQuantDay(sql, "dispatch", d, dispatchDayBody(rows, d, now));
   }
 }

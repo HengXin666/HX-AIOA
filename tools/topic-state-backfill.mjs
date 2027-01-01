@@ -175,12 +175,20 @@ const cfgOf = () => {
   return p;
 };
 
-/** 真服务端: 外接令牌的议题接口。 */
+/** 读接口的 JSON 字段: 没带 format=json 时 rooms / topics 接口回文本, call 把它当 { error } 交回; 缺字段就报错, 不当空 (当空会预演恒 0, 回滚全跳过)。 */
+export function field(data, key, what) {
+  if (data && typeof data === "object" && key in data) return data[key];
+  const got = typeof data?.error === "string" ? data.error : JSON.stringify(data ?? null);
+  throw new Error(`${what} 回的不是 JSON (缺 ${key}): ${String(got).slice(0, 80)}`);
+}
+
+/** 真服务端: 外接令牌的议题接口; 读一律带 format=json。 */
 export function ctxApi(cfg, c = call) {
+  const get = async (path, key) => field(await c(cfg, "GET", path), key, `GET ${path}`);
   return {
-    rooms: async () => ((await c(cfg, "GET", "/api/v1/ctx/rooms")).rooms ?? []).map((r) => r.room),
-    topics: async (room) => (await c(cfg, "GET", `/api/v1/ctx/topics?room=${enc(room)}`)).topics ?? [],
-    topic: async (id) => (await c(cfg, "GET", `/api/v1/ctx/topics/${id}?limit=1`)).topic ?? null,
+    rooms: async () => ((await get("/api/v1/ctx/rooms?format=json", "rooms")) ?? []).map((r) => r.room),
+    topics: async (room) => (await get(`/api/v1/ctx/topics?room=${enc(room)}&format=json`, "topics")) ?? [],
+    topic: async (id) => (await get(`/api/v1/ctx/topics/${id}?limit=1&format=json`, "topic")) ?? null,
     patch: (id, body) => c(cfg, "PATCH", `/api/v1/ctx/topics/${id}`, body),
   };
 }

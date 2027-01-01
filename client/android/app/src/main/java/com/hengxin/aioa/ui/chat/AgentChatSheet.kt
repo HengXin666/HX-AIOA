@@ -60,12 +60,21 @@ internal fun rememberDeliveries(channel: String, seq: Long): List<MentionDeliver
     return items.orEmpty()
 }
 
-/** 气泡下面的投递状态行; 点一颗开临时对话; 接入失效的点 "重接" 直接调服务端重接并重投这条 (#2415), 结果随 mention_status 帧回来。 */
+/**
+ * 气泡下面的投递状态行; 点一颗开临时对话; 接入失效的点 "重接" 直接调服务端重接并重投这条 (#2415), 结果随 mention_status 帧回来;
+ * 急停拦下的点 "重发" (#2605) 重走转发, paused 是急停此刻开着 (DispatchPauseState.paused), 开着时按钮灰着; 没成的原话 toast。
+ */
 @Composable
-internal fun DeliveryLine(channel: String, seq: Long, onOpen: (MentionDelivery) -> Unit) {
+internal fun DeliveryLine(channel: String, seq: Long, paused: Boolean = false, onOpen: (MentionDelivery) -> Unit) {
     val ctx = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    MentionDeliveryLine(rememberDeliveries(channel, seq), onOpen, onRelink = { d -> scope.launch { com.hengxin.aioa.ui.ctx.CtxApi(ctx).relink(d.id.removePrefix(com.hengxin.aioa.proto.MentionDeliveries.CTX_PREFIX), channel, seq) } })
+    val id = { d: MentionDelivery -> d.id.removePrefix(com.hengxin.aioa.proto.MentionDeliveries.CTX_PREFIX) }
+    MentionDeliveryLine(
+        rememberDeliveries(channel, seq), onOpen,
+        onRelink = { d -> scope.launch { com.hengxin.aioa.ui.ctx.CtxApi(ctx).relink(id(d), channel, seq) } },
+        onResend = { d -> scope.launch { com.hengxin.aioa.ui.ctx.CtxApi(ctx).resend(id(d), channel, seq).onFailure { e -> com.hengxin.hxui.kitToast(e.message.orEmpty(), long = true) } } },
+        paused = paused,
+    )
 }
 
 /** Agent 的次行: 种类与谁接入, 没接入的再标一句。 */
