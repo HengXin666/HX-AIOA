@@ -137,7 +137,7 @@ private fun Usage(r: WeekReport, state: UsageState, modifier: Modifier) {
         }
         DayBars(perDay, perDay.map { if (it >= 60) "${it / 60}h${it % 60}" else "${it}m" }, emptyList(), DAYS.map { "周$it" }, pal.chart2, pal.chart5, Modifier.fillMaxWidth().height(170.dp))
         Text("一天里什么时候在用 (本周合计分钟)", c.textSecondary, 12)
-        com.hengxin.hxui.AreaChart(byHour.map { it.toFloat() }, pal.chart2, Modifier.fillMaxWidth().height(90.dp), delayMs = 300)
+        com.hengxin.hxui.AreaChart(byHour.map { it.toFloat() }, pal.chart2, Modifier.fillMaxWidth().height(90.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { listOf("0 点", "6 点", "12 点", "18 点", "23 点").forEach { Text(it, c.textSecondary, 11) } }
     }
 }
