@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -59,8 +60,8 @@ private const val PLACEHOLDER = "点了写"
 
 /**
  * 切点 ui.chat.topic.panel 的 core (新稿 v5 静): 议题内页顶上一条议题条 (编号, 标题, 状态, 验收进度), 点开从这一条长成议题页:
- * 证据链 (阶段, 负责人, 原话, 验收, 交付, 协作), 下面 "卡片" 折叠段是原有的改字段 (分类, 状态, 目标, 现在, 来龙去脉, 结论, 引用, 关联, 参与)
- * 与改动记录 (每行可回退)。open 是议题页开没开, onToggle 开关它 (返回键与页头返回都关)。
+ * 证据链 (阶段, 负责人, 原话, 验收, 交付, 协作); 页头 ⋯ 开出原有的改字段 (分类, 状态, 目标, 现在, 来龙去脉, 结论, 引用, 关联, 参与)
+ * 与改动记录 (每行可回退)。open 是议题页开没开, onToggle 开关它 (返回键与页头返回都关); group 是群名, atOf 按序号取那条的时间, onReassign 给了才有 换人。
  */
 @Composable
 fun TopicPanelView(
@@ -79,19 +80,22 @@ fun TopicPanelView(
     threads: TopicThreadList? = null,
     loadThread: (suspend (String) -> List<ThreadEntryRow>)? = null,
     escalateThread: (suspend (String) -> Unit)? = null,
+    group: String = "",
+    atOf: (Long) -> Long? = { null },
+    onReassign: (() -> Unit)? = null,
 ) = Point(Topics.POINT_PANEL) {
     StillChat {
         val bar = rememberRiseAnchor()
         HxContextBar("#${t.id}", t.title, TopicStill.status(t), progress = TopicStill.progress(t), anchor = bar, onClick = onToggle)
         RiseLayer(open, onToggle) {
             HxRisePage(open, anchor = bar) {
-                TopicPage(t, now, canEdit, onSave, onRef, onLink, face, edits, onRevert, people, threads, loadThread, onBack = onToggle, escalateThread = escalateThread)
+                TopicPage(t, now, canEdit, onSave, onRef, onLink, face, edits, onRevert, people, threads, loadThread, onBack = onToggle, escalateThread = escalateThread, group = group, atOf = atOf, onReassign = onReassign)
             }
         }
     }
 }
 
-/** 议题页 (新稿 v5 议题页 · 证据链): 页头 "#编号 标题", 证据链, 协作, 下面 "卡片" 折叠段与改动记录; 铺满, 由 TopicPanelView 从议题条长出来。 */
+/** 议题页 (新稿 v5 议题页 · 证据链): 页头 "#编号 标题" 与 "群名 · 开于 …", 证据链, 协作; 页头 ⋯ 开合 "卡片" 段与改动记录; 铺满, 由 TopicPanelView 从议题条长出来。 */
 @Composable
 fun TopicPage(
     t: Topic,
@@ -108,14 +112,20 @@ fun TopicPage(
     loadThread: (suspend (String) -> List<ThreadEntryRow>)?,
     onBack: () -> Unit,
     escalateThread: (suspend (String) -> Unit)? = null,
+    group: String = "",
+    atOf: (Long) -> Long? = { null },
+    onReassign: (() -> Unit)? = null,
 ) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
-    HxPageHeader("#${t.id} ${t.title}", sub = "${TopicStill.status(t)} · 开于 ${Topics.ago(t.at, now)}", onBack = onBack)
+    var card by rememberSaveable(t.id) { mutableStateOf(false) }
+    HxPageHeader("#${t.id} ${t.title}", sub = TopicStill.pageSub(group, t, now), onBack = onBack, onMore = { card = !card })
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = MessageMetrics.PAGE)) {
-        val collab: (@Composable ColumnScope.() -> Unit)? = if (threads != null && !threads.empty && loadThread != null) ({ TopicThreadsView(threads, t.id, now, loadThread, escalateThread, t.track.acceptance) }) else null
-        TopicEvidence(t, now, onRef, { u -> onLink(TopicLink(Topics.KIND_URL, u)) }, face, collab)
+        val collab: (@Composable ColumnScope.() -> Unit)? = if (threads != null && !threads.empty && loadThread != null) ({ TopicThreadsView(threads, t.id, now, loadThread, escalateThread, t.track.acceptance, TopicStill.rounds(t)) }) else null
+        TopicEvidence(t, now, onRef, { u -> onLink(TopicLink(Topics.KIND_URL, u)) }, face, collab, atOf, onReassign.takeIf { canEdit })
         TopicTreeBlock(t, now)
-        TopicCardFold(t, canEdit, onSave, onRef, onLink, face, people)
-        if (!edits.isNullOrEmpty()) TopicEditsView(edits, now, canEdit, onRevert)
+        if (card) {
+            TopicCardFold(t, canEdit, onSave, onRef, onLink, face, people)
+            if (!edits.isNullOrEmpty()) TopicEditsView(edits, now, canEdit, onRevert)
+        }
         Spacer(Modifier.height(PAGE_END))
     }
 }

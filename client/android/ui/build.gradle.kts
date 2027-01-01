@@ -13,6 +13,19 @@ plugins {
 
 if (!desktopOnly) apply(plugin = "com.android.library")
 
+// App 主源码里画群聊要用的几份 (相对 app/src/main/java/com/hengxin/aioa), 截图测试原样编进去; 不含摸安卓的 (Context, 数据库, 下载)
+val APP_MAIN_SHOTS = listOf(
+    "Constants.kt",
+    "link/NavTarget.kt", "link/NoticeCard.kt",
+    "proto/Ctx.kt", "proto/CtxJson.kt", "proto/Frames.kt", "proto/PlainText.kt", "proto/V1Decode.kt", "proto/V1Models.kt",
+    "ui/MaterialSkin.kt", "ui/ctx/CtxRoomBar.kt",
+    "ui/chat/GroupRoom.kt", "ui/chat/GroupRoomRows.kt", "ui/chat/Markdown.kt", "ui/chat/Names.kt",
+)
+val appMainShots = tasks.register<Sync>("appMainShots") {
+    from("../app/src/main/java/com/hengxin/aioa") { include(APP_MAIN_SHOTS) }
+    into(layout.buildDirectory.dir("generated/appMainShots/kotlin/com/hengxin/aioa"))
+}
+
 kotlin {
     jvmToolchain(17)
     jvm("desktop")
@@ -39,7 +52,10 @@ kotlin {
             kotlin.srcDir("../app/src/proto/kotlin")
             // App 页面的画法 (#572): 截图测试渲染真页面
             kotlin.srcDir("../app/src/pages/kotlin")
+            // 群聊对 v5 的截图 (#2584) 走 App 主源码里的消息管线与正文 (APP_MAIN_SHOTS 原样抄进来, 摸安卓的数据源在 desktopTest 的 appmain 换成假的)
+            kotlin.srcDir(appMainShots)
             dependencies {
+                implementation(compose.material3)
                 implementation(libs.org.json)
                 implementation(compose.desktop.currentOs)
                 implementation(compose.desktop.uiTestJUnit4)

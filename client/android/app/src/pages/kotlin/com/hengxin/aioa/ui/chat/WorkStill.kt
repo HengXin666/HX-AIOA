@@ -1,14 +1,25 @@
 package com.hengxin.aioa.ui.chat
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.proto.AgentWorks
+import com.hengxin.aioa.proto.Repo
 import com.hengxin.hxui.HxSheetCount
 import com.hengxin.hxui.HxSheetHeader
 import com.hengxin.hxui.HxWorker
 import com.hengxin.hxui.HxWorkerList
+import com.hengxin.hxui.KitRepoChip
+import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.Point
+import com.hengxin.hxui.Text
+import com.hengxin.hxui.pointerTap
 
 // 在干活 (#2559, 新稿 v5, 切点 ui.chat.work.pill): 工作中胶囊点开升起的弹层, 每个在干活或卡在做 / 需要你看的 Agent 一行, 行的数据同 WorkPillView
 
@@ -53,3 +64,20 @@ fun WorkSheetBody(rows: List<WorkPillRow>, onOpen: ((WorkPillRow) -> Unit)?, pho
     val byName = rows.associateBy { it.name }
     HxWorkerList(rows.map { workerOf(it, onOpen) }, avatar = { w -> byName[w.name]?.let { WorkFace(it, WORKER_FACE, photo) } })
 }
+
+/**
+ * 静下在干活的入口 (#2584): 静去掉了输入框上方的工作中胶囊, v5 把 "谁在做" 放在页头副行, 这里在副行前写 "n 个 Agent 工作中" (第二档字),
+ * 点了升起在干活弹层; 没人在干活时不出, 页头同 v5 只有 "n 人 · n 个 Agent"。
+ */
+@Composable
+fun WorkHeadLink(rows: List<WorkPillRow>, onClick: () -> Unit) = Point(POINT_WORK_PILL) {
+    Text(workPillLabel(rows), Aioa.colors.textSecondary, 12, Modifier.semantics { role = Role.Button }.pointerTap(onClick), maxLines = 1)
+}
+
+/** 群聊页头副行前的件: 群的 Git 仓库胶囊 (#845, 切点 ui.chat.header.repo, 点了用浏览器打开), 静下有人在干活时再接 [WorkHeadLink] (#2584); 都没有给 null。 */
+fun roomSubLead(repo: String?, working: List<WorkPillRow>, openUrl: (String) -> Unit, openWork: () -> Unit): (@Composable () -> Unit)? =
+    if (repo == null && working.isEmpty()) null else ({
+        repo?.let { u -> Point(Repo.POINT_HEADER) { KitRepoChip(Repo.label(u), { openUrl(u) }) } }
+        if (repo != null && working.isNotEmpty()) Spacer(Modifier.width(6.dp))
+        if (working.isNotEmpty()) WorkHeadLink(working, openWork)
+    })

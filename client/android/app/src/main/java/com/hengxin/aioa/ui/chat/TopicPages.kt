@@ -117,6 +117,7 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
     // 议题卡默认收成一行, 点了展开 (#30230, 同 Web TopicView 的 PinnedLine)
     var panelOpen by rememberSaveable(id) { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
+    var reassigning by remember { mutableStateOf(false) }
     var forwarding by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     var removing by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     // 谁贴了 (#999): 消息序号与点开的那种表情
@@ -167,11 +168,14 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
     val candidates = remember(meta, members, ctxRoom) { MentionOps.candidates(meta, members, Me.uid, ctxRoom?.polls.orEmpty()) + com.hengxin.aioa.ui.ctx.botTargets(ctxBots, id) }
     val atNames = remember(candidates) { MentionOps.names(candidates) }
     val owners = remember(ctxBots) { ctxBots.associateBy { it.id } }
-    val look = GroupLook(emptyMap(), meta?.agents?.mapNotNull { it.sourceId }?.toSet().orEmpty(), owners) { colorOf(it) }
-    LaunchedEffect(gr, owners) {
+    val lead = topic?.track?.owner?.id
+    val look = GroupLook(emptyMap(), meta?.agents?.mapNotNull { it.sourceId }?.toSet().orEmpty(), owners, lead) { colorOf(it) }
+    // 静 (新稿 v5) 套同群聊的静排法与时间分隔
+    val still = com.hengxin.hxui.LocalChatLook.current == com.hengxin.hxui.ChatLook.Still
+    LaunchedEffect(gr, owners, still, lead) {
         // 这个议题里进行中的回合卡 (#22166): 按 ev.topic 筛, 对上 ev 行的原地画, 其余画在最后
         snapshotFlow { liveMerge((loaded + g.messages.filter { it.topic == id }).distinctBy { it.seq }.sortedBy { it.seq }, g.live.of(group), id) to g.pendingHere(id) }.collect { (merged, wait) ->
-            gr.sync(foldThreads(merged.messages), wait, me, look, System.currentTimeMillis(), stream = false, tail = merged.tail)
+            gr.sync(foldThreads(merged.messages), wait, me, look, System.currentTimeMillis(), stream = false, tail = merged.tail, still = still)
         }
     }
     val base = GroupHandler(
@@ -233,10 +237,11 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
     val now = rememberNow()
     val atQuery = MentionOps.query(room.draft, candidates.map { it.label })
     androidx.compose.runtime.SideEffect {
-        room.hint = Topics.ROOM_HINT
-        room.subtitle = t?.let { Topics.roomSub(meta?.title ?: group, it) } ?: (meta?.title ?: group)
+        room.hint = if (still && t != null) Topics.sendHint(t) else Topics.ROOM_HINT
+        // 静的页头居中且右边有 结议题, 副行只写群名 (议题状态在议题条上)
+        room.subtitle = t?.takeUnless { still }?.let { Topics.roomSub(meta?.title ?: group, it) } ?: (meta?.title ?: group)
     }
-    ChatRoom(
+    com.hengxin.aioa.kit.StillChat(room = true, on = still) { ChatRoom(
         room, handler, t?.title ?: "议题", modifier = Modifier.imePadding(),
         banner = {
             when {
@@ -249,6 +254,9 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
                     threads = threads,
                     loadThread = { tid -> tps.thread(group, tid).getOrThrow() },
                     escalateThread = { tid -> tps.escalate(group, tid).getOrThrow() },
+                    group = meta?.title ?: group,
+                    atOf = { seq -> (loaded + g.messages).firstOrNull { it.seq == seq }?.ts },
+                    onReassign = { reassigning = true }.takeIf { candidates.any { it.agent } },
                 )
                 error != null -> KitError(error.orEmpty(), Modifier.padding(horizontal = 16.dp), title = "议题没取到", onRetry = { scope.launch { reload() } })
                 else -> KitLoading(Modifier.padding(horizontal = 16.dp), rows = 2)
@@ -260,12 +268,12 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
                 room.draft = room.draft.dropLast(q.length + 1) + "@${c.label} "
                 if (composer.picked.none { it.token == c.token }) composer.picked.add(c)
             }
-            else if (t != null) TopicSendLabel(t.title)
+            else if (t != null && !still) TopicSendLabel(t.title)
         },
         actions = {
-            if (t?.open == true) HxButton("结议题", { closing = true }, Modifier.padding(end = 4.dp), variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "topic-done")
+            if (t?.open == true) HxButton("结议题", { closing = true }, Modifier.padding(end = 4.dp), variant = if (still) HxButtonVariant.Ghost else HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "topic-done".takeUnless { still })
         },
-    )
+    ) }
     // 议题里我能处理的 Agent (#881): 结完逐个回到群里或一起删除
     val releasing = remember(ctxBots, id, meta?.role) { TopicRelease.releasable(ctxBots, id, meta?.role) }
     val picks = remember(id) { mutableStateMapOf<String, String>() }
@@ -289,6 +297,18 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
             }
         }
     }
+    // 换人 (新稿 v5 议题页负责人行): 从在读的 Agent 里挑一个当负责人, 租约交给它自己续
+    if (reassigning) ActionSheet(
+        "换负责人",
+        candidates.filter { it.agent }.map { a ->
+            SheetAction("user", a.label) {
+                reassigning = false
+                val owner = JSONObject().put("id", a.sid ?: a.token).put("name", a.label).put("lease", 0)
+                scope.launch { tps.patch(group, id, JSONObject().put(TopicField.Owner.wire, owner)).onSuccess { topic = it; tps.edits(group, id).onSuccess { e -> edits = e } }.onFailure { com.hengxin.hxui.kitToast(it.message ?: "没换成") } }
+            }
+        },
+        { reassigning = false },
+    )
     whoFor?.let { (seq, e) -> ReactWhoSheet(Reactions.parse(rxOf(seq)), Me.uid, e) { whoFor = null } }
     forwarding?.let { m -> ForwardDialog(model, m) { forwarding = null } }
     removing?.let { m ->

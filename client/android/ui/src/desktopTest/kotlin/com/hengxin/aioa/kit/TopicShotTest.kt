@@ -370,11 +370,11 @@ class TopicShotTest {
         onAllNodesWithText("目标").assertCountEquals(0)
     }) { TopicRoom() }
 
-    // 点开议题条 (#2534): 从条长成议题页 (窗口层), 证据链在上, 原有改字段收进 "卡片", 下面改动记录
+    // 点开议题条 (#2534): 从条长成议题页 (窗口层), 同 v5 只有证据链; 原有改字段 "卡片" 与改动记录收在页头 ⋯ (#2584)
     @Test fun 议题内页_展开_暗色() = shot("06-room-open-dark", last = true, test = {
         onNodeWithText("验收").assertExists()
-        onNodeWithText("卡片").assertExists()
-        onNodeWithText("改动记录").assertExists()
+        onAllNodesWithText("卡片").assertCountEquals(0)
+        onAllNodesWithText("改动记录").assertCountEquals(0)
         onAllNodesWithText("来龙去脉").assertCountEquals(0)
     }) { TopicRoom(open = true) }
 

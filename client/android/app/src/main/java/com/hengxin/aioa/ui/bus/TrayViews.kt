@@ -50,8 +50,6 @@ private const val HOUR_MS = 3_600_000L
 private const val LATER_SHORT = 1
 private const val LATER_LONG = 3
 private const val LATER_DAY = 24
-// "仅本机": 处理状态只在本机 (G5 前)
-const val TRAY_LOCAL_NOTE = "仅本机"
 private const val IGNORE = "忽略"
 private const val CLOCK = "clock"
 

@@ -190,6 +190,37 @@ function shadowOf(core: Core, uid: string, now: number): CtxIdleShadow {
   return out;
 }
 
+// 送达簿 (#1918) 一个 DO KV 值的体积上限 (#2604): Hub 是 SQLite 后端, 单值上限 8 MB (旧 KV 后端 128 KiB);
+// 每轮带进行中议题的 topicShadow, 本地心跳, 影子命中等, 议题与令牌多了整份会变大: 超了 put 抛错, 送达簿停更, GET /ctx/idle 也越拉越大
+/** 整份送达簿 JSON 最多这么多字节; 按新到旧留, 超了丢最旧的轮。 */
+export const IDLE_LOG_BYTES = 1024 * 1024;
+/** 单轮本身就超上限时 (几千条命中才会), 每个列表只留前这么多条。 */
+export const IDLE_ROUND_LIST_MAX = 200;
+
+const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
+
+/** 单轮列表截短: 顶层与 topicShadow 下的数组各留前 IDLE_ROUND_LIST_MAX 条, 计数字段 (items, localFails) 照旧是全量。 */
+export function trimRound(r: CtxIdleRound): CtxIdleRound {
+  const cut = <T>(a: readonly T[]): T[] => a.slice(0, IDLE_ROUND_LIST_MAX);
+  const out: Record<string, unknown> = { ...r };
+  for (const [k, v] of Object.entries(r)) if (Array.isArray(v)) out[k] = cut(v as unknown[]);
+  if (r.topicShadow) out.topicShadow = { lease: cut(r.topicShadow.lease), progress: cut(r.topicShadow.progress) };
+  return out as CtxIdleRound;
+}
+
+/** 这一轮放最前, 接上旧的: 最多 IDLE_LOG_MAX 轮, 且整份不超过 maxBytes (最新这一轮总留着, 必要时截短)。 */
+export function idleLogNext(round: CtxIdleRound, log: readonly CtxIdleRound[], maxBytes = IDLE_LOG_BYTES): CtxIdleRound[] {
+  const head = bytes(round) > maxBytes ? trimRound(round) : round;
+  const out = [head];
+  let used = bytes(head) + 2;
+  for (const r of log.slice(0, IDLE_LOG_MAX - 1)) {
+    used += bytes(r) + 1;
+    if (used > maxBytes) break;
+    out.push(r);
+  }
+  return out;
+}
+
 /** 跑一轮对账: 判卡点, 去重 (force 跳过), 按群各送一条, 这一轮写进送达簿并返回。 */
 export async function idleRound(core: Core, storage: DurableObjectStorage, now = Date.now(), opt: IdleOpt = {}): Promise<CtxIdleRound> {
   const uid = core.users.ownerId();
@@ -282,7 +313,7 @@ export async function idleRound(core: Core, storage: DurableObjectStorage, now =
   const next = opt.force ? { ...before, ...kept } : kept;
   if (due.length || !sameKeys(before, next)) await storage.put(KEY_SENT, next);
   const log = (await storage.get<CtxIdleRound[]>(IDLE_LOG_KEY)) ?? [];
-  await storage.put(IDLE_LOG_KEY, [round, ...log].slice(0, IDLE_LOG_MAX));
+  await storage.put(IDLE_LOG_KEY, idleLogNext(round, log)); // 轮数与字节双上限, 防超单值上限 (idleLogNext)
   return round;
 }
 
