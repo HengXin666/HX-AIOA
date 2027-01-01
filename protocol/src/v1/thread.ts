@@ -72,6 +72,8 @@ export const THREAD_PAGE_MAX = 200;
 // 人用 (群路径) 与外接令牌用; 线程 id 全局唯一
 export const PATH_CHAT_TOPIC_THREADS = `${API_V1}/chats/{channel}/topics/{id}/threads`;
 export const PATH_CHAT_THREAD = `${API_V1}/chats/{channel}/threads/{id}`;
+// 人在线程弹层点 "升级给我" (#2567): 原因记 manual, 收件人是点的人自己; 正文 {text?}
+export const PATH_CHAT_THREAD_ESCALATE = `${PATH_CHAT_THREAD}/escalate`;
 export const PATH_CTX_TOPIC_THREADS = `${API_V1}/ctx/topics/{id}/threads`;
 export const PATH_CTX_THREADS = `${API_V1}/ctx/threads`;
 export const PATH_CTX_THREAD_ONE = `${PATH_CTX_THREADS}/{id}`;

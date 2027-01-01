@@ -42,7 +42,7 @@ fun DockerList(list: List<DkContainer>, onOpen: (DkContainer) -> Unit, modifier:
         val parts = listOf(TickPart(up / total, c.success, "运行中"), TickPart((list.size - up) / total, c.textSecondary, "已停止"))
         Card {
             BigReadout("容器", "$up", unit = "/ ${list.size} 运行中", note = if (up == list.size) "全部在跑" else "${list.size - up} 个停着")
-            TickMeter(parts, ticks = (list.size * TICKS_PER).coerceIn(TICKS_PER, MAX_TICKS))
+            TickMeter(parts)
             TickLegend(parts)
             Readouts(
                 listOf(

@@ -146,7 +146,7 @@ private fun Gauge(value: Float, label: String, modifier: Modifier) {
         Text(label, c.textSecondary, AppleType.FOOTNOTE, weight = FontWeight.SemiBold)
         Spacer(Modifier.weight(1f))
         Text("${(value * 100).toInt()}%", c.text, AppleType.TITLE3, weight = FontWeight.SemiBold)
-        Meter(value, if (value > 0.8f) c.warning else c.accent, Modifier.fillMaxWidth().height(14.dp), segments = 10)
+        Meter(value, Modifier.fillMaxWidth().height(14.dp), color = if (value > 0.8f) c.warning else c.accent)
     }
 }
 

@@ -5,14 +5,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -114,6 +118,7 @@ data class HomeState(
 
 internal const val BELL_COLLAB = "collab"
 internal const val BELL_DATA = "data"
+private const val SHEET_FRACTION = 0.8f
 
 /** 首页 (v9 #256): 顶栏日期 + 搜索框 + 进行中折叠条 + 置顶组 + 会话列表 + 三岛 dock; sheet 给岛时画该岛的弹层。 */
 @Composable
@@ -160,7 +165,7 @@ private fun HomeBody(s: HomeState) {
         )
         val sheet = s.sheet ?: return@Box
         // 同 kit Sheet: 遮罩淡入 + 从岛长出 (islandEnterSpec); 截图里不开窗口, 直接画面; 同 WindowGlass 只取样壁纸: 弹层挂在 CONTENT_LAYER 里, 看不见列表层
-        Box(Modifier.fillMaxSize().glassBackdrop(backdrop, CONTENT_LAYER)) { SheetLayer(sheet, s) }
+        BoxWithConstraints(Modifier.fillMaxSize().glassBackdrop(backdrop, CONTENT_LAYER)) { SheetLayer(sheet, s, maxHeight * SHEET_FRACTION) }
     }
 }
 
@@ -168,7 +173,7 @@ private fun HomeBody(s: HomeState) {
 internal fun shotHome(project: String): List<String> = SHOT_PROJECTS.homeChannels(project, CONVS.map { it.channel })
 
 @Composable
-private fun BoxScope.SheetLayer(sheet: Island, s: HomeState) {
+private fun BoxScope.SheetLayer(sheet: Island, s: HomeState, maxH: Dp) {
     val k = remember(sheet) { Animatable(0f) }
     val veil = remember(sheet) { Animatable(0f) }
     LaunchedEffect(sheet) { veil.animateTo(1f, androidx.compose.animation.core.tween(LiuliMotion.DUR_MS, easing = LiuliMotion.cssEase)) }
@@ -178,10 +183,13 @@ private fun BoxScope.SheetLayer(sheet: Island, s: HomeState) {
         Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp).islandRise(k.value, false, islandOffset(sheet))
             .liuliShadow(RoundedCornerShape(Liuli.radius), float = true).liuli(RoundedCornerShape(Liuli.radius), OverlayTier.sheet),
     ) {
-        when (sheet) {
-            Island.Start -> NewSheetBody()
-            Island.Switch -> s.picker?.let { IconPickerBody(it) } ?: SwitchSheetBody(s.tab, s.project, s.closed, s.expanded, s.filter, s.long)
-            Island.Bell -> BellSheetBody(s.bell)
+        // 同 App SheetBody: 限高屏高 0.8, 多出的滚动; 不限高时长内容被挤扁, 末尾的卡叠在一起
+        Column(Modifier.fillMaxWidth().heightIn(max = maxH).verticalScroll(rememberScrollState())) {
+            when (sheet) {
+                Island.Start -> NewSheetBody()
+                Island.Switch -> s.picker?.let { IconPickerBody(it) } ?: SwitchSheetBody(s.tab, s.project, s.closed, s.expanded, s.filter, s.long)
+                Island.Bell -> BellSheetBody(s.bell)
+            }
         }
     }
 }

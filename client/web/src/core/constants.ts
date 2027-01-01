@@ -64,10 +64,9 @@ export const CACHE_WRITE_DELAY_MS = 800;
 export const CACHE_FEED = "feed";
 // 外部链接胶囊 (#1852) 的本机标题: 打开过的 GitHub 页里的 PR / issue / 提交 / 运行标题, 按账号存 IndexedDB kv, 不为它发请求
 export const CACHE_EXT_TITLES = "extlink";
-export const SEND_TIMEOUT_MS = 10_000;
+export { SEND_TIMEOUT_MS } from "@hx-aioa/protocol";
 // 只有附件的消息的正文 (与安卓 FILE_TEXT_PREFIX 同)
 export const FILE_TEXT_PREFIX = "[文件] ";
-export const READ_DELAY_MS = 1_500;
 
 // W4: 图表与资源
 export const LIVE_DRAW_GAP_MS = 1_000;

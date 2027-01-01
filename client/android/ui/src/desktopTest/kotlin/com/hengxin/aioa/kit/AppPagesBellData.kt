@@ -76,9 +76,9 @@ private fun IconCountShot(icon: String, text: String) {
 }
 
 @Composable
-internal fun BellDataLane(quiet: Boolean) {
+internal fun BellDataLane(quiet: Boolean) = StillData {
     val c = Aioa.colors
-    val p = chartPalette()
+    val st = stillInk()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BellBotBoard()
         if (!quiet) {
@@ -95,7 +95,7 @@ internal fun BellDataLane(quiet: Boolean) {
         }
         Card {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon("flame", p.green, 15.dp)
+                Icon("flame", c.textSecondary, 15.dp)
                 Text("提交热力", c.text, 15, Modifier.weight(1f))
                 Text("近 140 天 · 次", c.textSecondary, META_SP)
             }
@@ -104,10 +104,10 @@ internal fun BellDataLane(quiet: Boolean) {
                 SoftTag("连续 6 天", c.success)
             }
             Text("最高 11-18 · 31 次 · 近 140 天 亮了 87 天, 共 642 次", c.textSecondary, META_SP)
-            HeatCells(GH_HEAT, 7, p.green, Modifier.padding(top = 8.dp), highlight = 136)
+            HeatCells(GH_HEAT, 7, Modifier.padding(top = 8.dp), highlight = 136)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("历史提交已覆盖到 2021-03-02", c.textSecondary, 11, Modifier.weight(1f))
-                HeatScale(p.green)
+                HeatScale()
             }
         }
         Card(onClick = {}) {
@@ -121,9 +121,9 @@ internal fun BellDataLane(quiet: Boolean) {
                 Text(if (quiet) "最新 CI 成功 · android.yml · 18 分钟前" else "最新 CI 失败 · android.yml · 18 分钟前", c.textSecondary, META_SP)
             }
         }
-        DataCard("gauge", "CF 额度", "41", unit = "%", meta = "今天 · 最高一项", caption = "DO 请求 · 主要来自 hx-aioa", accent = c.warning, tone = DataTone.Ok, onClick = {}) { accent ->
+        DataCard("gauge", "CF 额度", "41", unit = "%", meta = "今天 · 最高一项", caption = "DO 请求 · 主要来自 hx-aioa", accent = st.level(0.41f), onClick = {}) { _ ->
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                RingMeter(listOf(TickPart(0.28f, accent), TickPart(0.13f, p.teal))) { Text("41k", c.text, 12) }
+                RingMeter(listOf(TickPart(0.28f, st.part(0)), TickPart(0.13f, st.part(1)))) { Text("41k", c.text, 12) }
             }
         }
     }

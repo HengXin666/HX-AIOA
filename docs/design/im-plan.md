@@ -57,9 +57,9 @@ notify_pref       (uid, target, mode TEXT 'mute'|'all'|'default', PRIMARY KEY (u
 
 ### P2 头像与群资料 (已完成)
 
-- `chats` 表: `channel PK, title, avatar, muted, pinned, updated`; `GET /api/v1/chats?since=` 增量, `PATCH /api/v1/chats/{channel}`。
+- `chats` 表: `channel PK, title, avatar, pinned, updated` (原 `muted` 列已迁进 `notify_pref`, 群资料只给 `notify`, 见 #259); `GET /api/v1/chats?since=` 增量, `PATCH /api/v1/chats/{channel}`。
 - 头像: 客户端裁成 256px WebP 上传 `PUT /api/v1/avatars` (≤64KB, 存 DO SQLite), 返回内容哈希 id; `GET /api/v1/avatars/{id}` 带 `Cache-Control: immutable`, 客户端按 id 永久磁盘缓存。本人头像存在用户资料里。
-- 置顶, 免打扰随群资料同步。
+- 置顶随群资料同步; 提醒 (免打扰 / 全部 / 默认) 按 群 > 域 > 全局 存 `notify_pref`, 群资料带 `notify` (#259)。
 
 ### P3 缓存优先, 增量动画 (已完成: 群, 收藏, GitHub, 数据源, 账号设置走 ApiCache; 列表项 animateItem)
 
@@ -80,7 +80,7 @@ notify_pref       (uid, target, mode TEXT 'mute'|'all'|'default', PRIMARY KEY (u
 - 每个群可接多个 Agent: 接入时服务端新建来源 (默认发到本群) 与专用 key, 返回完整接入提示词, 一键复制。
 - 使唤提示词存服务端; Agent 挂了点 "重新接入" 作废旧 key 拿新提示词。
 - 可授权 Agent 读别的群 (`events:read` + 群白名单), 用来做精选; 群可标成日报 / 周报, 长按消息可 "收录" 进去。
-- 免打扰的群照常收消息但不响铃 (:link 进程读 muted-groups.txt)。
+- 免打扰的群照常收消息但不响铃: :link 进程读界面进程写的 `notify-rules.json` (`NotifyRulesStore`), 判定同协议 `notifyOf` / `pushNotifies` (#259); 角标是灰色数字, 不计入总数 (`docs/design/chat-rules.md` 第 6 条)。
 - 接口见 `docs/api/chat.md`。
 
 ## 验收

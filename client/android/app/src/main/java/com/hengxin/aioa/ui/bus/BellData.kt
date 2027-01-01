@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.bus
 
+import com.hengxin.aioa.kit.StillData
 import com.hengxin.hxui.KitQuiet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -83,7 +84,8 @@ private fun openEvent(chat: ChatModel, d: BellData) {
 @Composable
 fun DataLane(chat: ChatModel, data: List<BellData>, overview: Boolean, open: (BusPage) -> Unit) {
     val alerts = dataGroups(data.filter { it.severity in TONE }).flatMap { it.items }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // 数据道整块是静皮 (切点 ui.data.skin): 灰阶, 过线才着色; 底仍是弹层自己的
+    StillData { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // 派活急停着 (#2491): 同总览顶部, 手机外壳的总览在这里
         com.hengxin.aioa.ui.DispatchPausedNotice(chat.pause)
         Point(POINT_BOT_BOARD) { com.hengxin.aioa.ui.overview.BotBoard() }
@@ -105,7 +107,7 @@ fun DataLane(chat: ChatModel, data: List<BellData>, overview: Boolean, open: (Bu
         }
         CfUsageCard()
         OverviewPluginCards(chat.views)
-    }
+    } }
 }
 
 /** 告警: 一条一行 (级别色图标 + 标题 + 来源 · 多久前 + 短说明), 超过 ALERTS_SHOWN 条折叠, 就地展开。 */

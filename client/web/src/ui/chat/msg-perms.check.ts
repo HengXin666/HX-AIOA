@@ -1,5 +1,6 @@
 // 消息操作权限自测, 表与安卓 canRecall / GroupHandler.actions 对照: node --import tsx client/web/src/ui/chat/msg-perms.check.ts (不进应用包)
-import { canRecall, DELETE_NOTE, msgPerms, RECALL_WINDOW_MS, type MsgPermsInput } from "./msg-perms";
+import { RECALL_WINDOW_MS } from "@hx-aioa/protocol";
+import { canRecall, DELETE_NOTE, msgPerms, type MsgPermsInput } from "./msg-perms";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {

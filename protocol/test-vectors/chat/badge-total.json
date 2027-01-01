@@ -1,0 +1,33 @@
+{
+  "fn": "badgeTotal",
+  "说明": "总数 (侧栏, 标签页标题, 安卓底栏) 只加没免打扰的 (规则 6)",
+  "cases": [
+    {
+      "name": "免打扰的灰数不计",
+      "in": {
+        "badges": [
+          {
+            "unread": 3,
+            "muted": false
+          },
+          {
+            "unread": 9,
+            "muted": true
+          },
+          {
+            "unread": 1,
+            "muted": false
+          }
+        ]
+      },
+      "out": 4
+    },
+    {
+      "name": "空",
+      "in": {
+        "badges": []
+      },
+      "out": 0
+    }
+  ]
+}

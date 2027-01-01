@@ -129,23 +129,38 @@ const issuerOf = (core: Core, t: Thread) => core.ctx.store.grant(t.from)?.uid ??
 /** 升级消息: 第一个收件人是 to, 多于一个时 rcpts 记全部 (#2545)。 */
 const escMsg = (why: ThreadEscalateWhy, text: string, to: readonly string[]): Extract<ThreadMsg, { kind: "escalate" }> => ({ kind: "escalate", why, to: to[0] ?? "", text, ...(to.length > 1 ? { rcpts: [...to] } : {}) });
 
-/** Hub 检测第一级 (#2421 ②, 多收件人 #2545): 以系统身份在线程里发 escalate 给全部总调度, 落成议题里 @ 它们的一条; 线程不在, 已结束或没有收件人回 null, 调用方退回对账卡点。 */
-export async function hubThreadEscalate(core: Core, id: string, x: { why: ThreadEscalateWhy; to: readonly string[]; text: string }, now = Date.now()): Promise<number | null> {
+/** 以系统身份 (或点的人) 在线程里发一条 escalate (总调度第一级与人点 "升级给我" 共用, 收件人可多个 #2545): 线程转已升级, 议题里落一条 @ 全部收件人, 升级账本记一条; 线程已结束回原因。 */
+async function escalateAs(core: Core, t: Thread, from: string, key: string, x: { why: ThreadEscalateWhy; to: readonly string[]; text: string }, now: number): Promise<ThreadEntry | string> {
   const s = store(core);
-  const t = s.get(id);
   const to = [...new Set(x.to)];
-  if (!t || !to.length) return null;
   const m = escMsg(x.why, x.text, to);
-  const step = threadStep(t, m, HUB_FROM, s.last(id)?.from, (n) => s.kindAt(id, n));
-  if (!step.ok) return null;
-  const e = { ...m, thread: id, seq: t.seq + 1, from: HUB_FROM, at: now } as ThreadEntry;
+  const step = threadStep(t, m, from, s.last(t.id)?.from, (n) => s.kindAt(t.id, n));
+  if (!step.ok) return step.error;
+  const e = { ...m, thread: t.id, seq: t.seq + 1, from, at: now } as ThreadEntry;
   const next: Thread = { ...t, state: step.value.state, round: step.value.round, seq: e.seq, last: now };
   s.put(next);
   s.add(e, rcptOf(m.to), to.slice(1).map(rcptOf));
   const room = roomOf(core, t);
   const sent = await deliver(core, next, e, null, room, m.to, to.slice(1));
-  s.escalate(`hub:${id}:${e.seq}`, { why: x.why, at: now, room, topic: t.topic, seq: sent.ev ?? 0, hop: t.hop, thread: id, to: m.to, ...(m.rcpts ? { rcpts: m.rcpts } : {}), tseq: e.seq, shadow: false });
-  return sent.ev ?? 0;
+  s.escalate(`${key}:${t.id}:${e.seq}`, { why: x.why, at: now, room, topic: t.topic, seq: sent.ev ?? 0, hop: t.hop, thread: t.id, to: m.to, ...(m.rcpts ? { rcpts: m.rcpts } : {}), tseq: e.seq, shadow: false });
+  return sent;
+}
+
+/** Hub 检测第一级 (#2421 ②, 多收件人 #2545): 以系统身份在线程里发 escalate 给全部总调度, 落成议题里 @ 它们的一条; 线程不在, 已结束或没有收件人回 null, 调用方退回对账卡点。 */
+export async function hubThreadEscalate(core: Core, id: string, x: { why: ThreadEscalateWhy; to: readonly string[]; text: string }, now = Date.now()): Promise<number | null> {
+  const t = store(core).get(id);
+  if (!t || !x.to.length) return null;
+  const sent = await escalateAs(core, t, HUB_FROM, "hub", x, now);
+  return typeof sent === "string" ? null : sent.ev ?? 0;
+}
+
+/** 人点 "升级给我" (#2567): 原因 manual, 收件人是他自己; 已由他升级过的线程回原来那条 (重复点不再落一条), 已结束的 409。 */
+export async function userThreadEscalate(core: Core, t: Thread, uid: string, text: string, now = Date.now()): Promise<ThreadSaid> {
+  const last = store(core).last(t.id);
+  if (t.state === "escalated" && last?.kind === "escalate" && last.from === uid) return { thread: viewOf(core, t), entry: last, dup: true };
+  const sent = await escalateAs(core, t, uid, "user", { why: "manual", to: [uid], text }, now);
+  if (typeof sent === "string") throw new ApiFail(409, CODE_CONFLICT, sent);
+  return { thread: viewOf(core, store(core).get(t.id) ?? t), entry: sent };
 }
 
 /** thread.claim (#2545): 升级收件人之一接手, 先到先得 (切点 thread.escalate.claim), 议题里留一条静音提示 @ 其余收件人。 */

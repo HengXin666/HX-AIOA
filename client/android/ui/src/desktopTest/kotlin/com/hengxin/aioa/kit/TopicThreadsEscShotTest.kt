@@ -52,7 +52,7 @@ class TopicThreadsEscShotTest {
                 AioaTheme(Appearance(dark = dark, liuli = palette)) {
                     WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) {
                         Box(Modifier.fillMaxSize().background(Aioa.colors.page)) {
-                            LiuliPage { Column(Modifier.padding(16.dp)) { TopicThreadsView(LIST, NOW) { emptyList() } } }
+                            LiuliPage { Column(Modifier.padding(16.dp)) { TopicThreadsView(LIST, 2011L, NOW, { emptyList() }) } }
                         }
                     }
                 }

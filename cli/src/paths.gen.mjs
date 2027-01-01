@@ -76,6 +76,7 @@ export const PATH_CHAT_SPACE = "/api/v1/chats/{channel}/space";
 export const PATH_CHAT_SPACE_HISTORY = "/api/v1/chats/{channel}/space/history";
 export const PATH_CHAT_SPACE_RAW = "/api/v1/chats/{channel}/space/raw";
 export const PATH_CHAT_THREAD = "/api/v1/chats/{channel}/threads/{id}";
+export const PATH_CHAT_THREAD_ESCALATE = "/api/v1/chats/{channel}/threads/{id}/escalate";
 export const PATH_CHAT_TOPIC = "/api/v1/chats/{channel}/topics/{id}";
 export const PATH_CHAT_TOPICS = "/api/v1/chats/{channel}/topics";
 export const PATH_CHAT_TOPIC_ANCHOR = "/api/v1/chats/{channel}/topic-anchor";

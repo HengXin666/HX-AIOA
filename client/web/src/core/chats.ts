@@ -9,8 +9,12 @@ import {
   QUERY_SINCE,
   QUERY_STREAM,
   QUERY_UNREAD_AFTER,
+  READ_FLUSH_MS, readAfterView,
   USER_SOURCE_PREFIX,
+  mentionsUser,
   messageText,
+  UNREAD_COUNT_MAX,
+  type ChatList,
   type ChatMeta,
   type ChatPage,
   type ChatPatch,
@@ -19,12 +23,13 @@ import {
 } from "@hx-aioa/protocol";
 import { api, apiRaw, currentUser, fill } from "./auth";
 import { cacheGet, cachePut } from "./cache";
-import { CACHE_KEEP, CACHE_WRITE_DELAY_MS, DEVICE_PREFIX, MEMO_GROUP, PAGE_SIZE, READ_DELAY_MS, RECENT_SIZE } from "./constants";
+import { CACHE_KEEP, CACHE_WRITE_DELAY_MS, DEVICE_PREFIX, MEMO_GROUP, PAGE_SIZE, RECENT_SIZE } from "./constants";
 import { Emitter } from "./emitter";
 import { link, type Frame } from "./link";
 import { upload } from "./files";
 import { Outbox } from "./outbox";
-import { pushTail, recentOf } from "./chat-tail";
+import { badgeFor, NONE, type Badge, type BadgeCount, type BadgeRule } from "./badge";
+import { pushTail, recentOf, TAIL_KEEP } from "./chat-tail";
 import { seenOf, unreadState, type UnreadGap } from "./unread";
 import { inTopic, streamLasts, streamPage, streamPos } from "./topic-model";
 // 表情反应 (#999 片2) 跟着聊天一起订推送, 群聊页还没打开时别人贴的也收得到
@@ -34,7 +39,9 @@ export type Message = Exclude<Envelope, { kind: "metric" }>;
 // synced: 已和服务端最新一页对过; 之前显示的是本地缓存; gap: 服务端报的本地最早一条之前的未读; cursor: 已取到的原始最早 seq (含议题内消息), 往前翻从它开始
 export type Thread = { items: Message[]; loaded: boolean; more: boolean; synced: boolean; gap?: UnreadGap; cursor?: number };
 type Snapshot = { chats: ChatMeta[]; last: Record<string, Message | undefined>; version: number };
-type CachedList = { chats: ChatMeta[]; etag: string | null; last: Record<string, Message | undefined> };
+// base: 服务端未读基线 (#529) 按的已读位置与 head, 随列表一起缓存 (ETag 含 head, 304 时缓存的基线仍准)
+type Base = { read: number; head: number };
+type CachedList = { chats: ChatMeta[]; etag: string | null; last: Record<string, Message | undefined>; base?: Record<string, Base> };
 
 // 与服务端 store.groupOf 同一规则: 没写 channel 的按来源名, 本机或本人发出的归备忘
 export function groupOf(ev: Envelope): string | null {
@@ -50,19 +57,19 @@ export const textOf = (m: Message): string => messageText(m.kind, m.data as { ti
 export const titleOf = (c: ChatMeta): string => c.title || c.channel;
 // 撤回的消息换了新 seq, 仍按原位置排; 其余都按自己的 seq, 议题卡也是 (#904 主流严格按时间)
 const posOf = (m: Message): number => streamPos(m);
-export const mentionsMe = (m: Message): boolean => {
-  const me = currentUser()?.id;
-  return Boolean(m.mentions?.some((x) => x === "all" || x === me));
-};
+// @ 我或 @全体: 协议 mentionsUser (#526), 与角标的 mention 同一个判法
+export const mentionsMe = (m: Message): boolean => mentionsUser(m.mentions, currentUser()?.id);
 
 class ChatStore {
   readonly changed = new Emitter<void>();
-  readonly outbox = new Outbox(() => this.bump(), { send: (f) => link.send(f), upload });
+  readonly outbox = new Outbox(() => this.bump(), { send: (f, cid) => link.send(f, cid), upload });
   private snap: Snapshot = { chats: [], last: {}, version: 0 };
   private threads = new Map<string, Thread>();
   // 没有线程的群收到的最近几条 (#17754), 只在内存; 角标与需要我按它数, 不再只看最后一条
   private tails = new Map<string, Message[]>();
   private etag: string | null = null;
+  // 每群服务端未读基线 (ChatMeta.unread) 是按哪个已读位置, 算到哪个 head 的; 已读变了就不再用
+  private base = new Map<string, Base>();
   private head = 0;
   private ready: Promise<void> = Promise.resolve();
   private uid = "";
@@ -107,24 +114,45 @@ class ChatStore {
     return this.head;
   }
 
-  // 未读条数, 与会话内浮条同一算法; 没缓存但有新消息时返回 -1 只显示圆点
-  unread(c: ChatMeta): number {
+  /** 会话角标 (#527 唯一来源): 条数 (与会话内浮条同一算法), 准不准, 有没有未读的 @ 我, 提醒数, 免打扰; 界面与总数只读它。 */
+  badge(channel: string, rule: BadgeRule): Badge {
+    const c = this.meta(channel);
+    return c ? badgeFor(c, this.recent(channel), rule, currentUser()?.id, this.count(c)) : NONE;
+  }
+
+  // 未读条数与准不准 (只给 badge 用), 与会话内浮条同一算法:
+  // 打开过 (已同步) 的群按本地线程; 否则以服务端基线为准 (#529), 加上基线之后收到的, 数到上限就是下限, 基线的 @ 我并进角标; 已读变了退回本地
+  // 只有最近几条时存满了就只是下限; 没缓存但有新消息时 n = -1, badge 写成下限
+  private count(c: ChatMeta): BadgeCount {
     const read = c.read ?? 0;
     const t = this.threads.get(c.channel);
     const me = currentUser()?.id;
-    if (t?.items.length) return unreadState(t.items.map((m) => seenOf(m, me)), read, t.more, t.gap).count;
-    const n = (this.tails.get(c.channel) ?? []).filter((m) => m.seq > read && m.by !== me && !m.deleted).length;
-    if (n) return n;
+    const tail = this.tails.get(c.channel) ?? [];
+    const b = this.base.get(c.channel);
+    const viaBase = b && b.read === read && !(t?.synced && t.items.length) ? b : undefined;
+    if (viaBase || t?.items.length) {
+      // 基线之后收到的 (线程或尾巴里 seq > 基线 head 的) 与本地线程同一算法数
+      const src = viaBase ? (t?.items.length ? t.items : tail).filter((m) => m.seq > viaBase.head) : t!.items;
+      const st = unreadState(src.map((m) => seenOf(m, me)), read, viaBase ? false : t!.more, viaBase ? undefined : t!.gap);
+      if (!viaBase) return { n: st.count, exact: st.exact };
+      const n = Math.min(UNREAD_COUNT_MAX, (c.unread ?? 0) + st.count);
+      return { n, exact: n < UNREAD_COUNT_MAX, mention: Boolean(c.mention) };
+    }
+    const n = tail.filter((m) => m.seq > read && m.by !== me && !m.deleted).length;
+    if (n) return { n, exact: tail.length < TAIL_KEEP };
     const last = this.snap.last[c.channel];
-    return last && last.seq > read && last.by !== me ? -1 : 0;
+    return { n: last && last.seq > read && last.by !== me ? -1 : 0, exact: true };
   }
 
   // 会话列表带 ETag, 没变时 304 不读全表; 只在连上与收到 chat_sync 时拉
   async loadChats(): Promise<void> {
     await this.ready;
-    const r = await apiRaw<{ chats: ChatMeta[] }>(PATH_CHATS, { headers: this.etag ? { "if-none-match": this.etag } : {} });
+    const r = await apiRaw<ChatList>(PATH_CHATS, { headers: this.etag ? { "if-none-match": this.etag } : {} });
     if (r.status === 304 || !r.data) return;
     this.etag = r.etag;
+    const head = r.data.head;
+    this.base.clear();
+    if (head !== undefined) for (const c of r.data.chats) this.base.set(c.channel, { read: c.read ?? 0, head });
     this.publish(r.data.chats.filter((c) => !c.deleted));
   }
 
@@ -173,22 +201,22 @@ class ChatStore {
     if (r?.chat) this.upsert(r.chat);
   }
 
-  // 打开会话与看到新消息时上报已读, 合并一小段时间内的多次; 只前进。upTo: 通知上点 "标为已读" 时那条的 seq (本地可能还没收到)
+  // 整群标已读 (列表 "标为已读", 通知上的 "标为已读", 信息流与邮件这类没有逐条上屏的会话): 推到最后一条。upTo: 通知上那条的 seq (本地可能还没收到)
   markRead(channel: string, upTo = 0): void {
-    const c = this.meta(channel);
     const t = this.threads.get(channel);
-    const top = Math.max(t?.items[t.items.length - 1]?.seq ?? 0, this.snap.last[channel]?.seq ?? 0, upTo);
+    this.readTo(channel, Math.max(t?.items[t.items.length - 1]?.seq ?? 0, this.snap.last[channel]?.seq ?? 0, upTo));
+  }
+
+  // 上屏即读 (#530, 规则 3): 已读位置推到看到的那条, 只前进; 本地立刻生效, READ_FLUSH_MS 内的多次前进合并成一次上报
+  readTo(channel: string, seq: number): void {
+    const c = this.meta(channel);
+    const top = readAfterView(c?.read ?? 0, [seq]);
     if (!c || top <= (c.read ?? 0)) return;
     this.upsert({ ...c, read: top }, false);
     const key = `read:${channel}`;
     clearTimeout(this.timers.get(key));
-    this.timers.set(
-      key,
-      setTimeout(() => {
-        this.timers.delete(key);
-        void api(fill(PATH_CHAT, channel), { method: "PATCH", body: JSON.stringify({ read: top }) }).catch(() => undefined);
-      }, READ_DELAY_MS),
-    );
+    const flush = () => void api(fill(PATH_CHAT, channel), { method: "PATCH", body: JSON.stringify({ read: top }) }).catch(() => undefined);
+    this.timers.set(key, setTimeout(() => { this.timers.delete(key); flush(); }, READ_FLUSH_MS));
   }
 
   // 非管理员删除 = 只从本机删 (#416): 不发服务端, 群里别人照样能看到
@@ -243,8 +271,9 @@ class ChatStore {
         const first = this.head === 0;
         this.head = Number(f.head) || 0;
         if (f.resync) this.dropThreads();
+        else if (f.trunc) this.unsyncThreads();
         void this.loadChats().catch(() => undefined);
-        if (first) void this.loadRecent().catch(() => undefined);
+        if (first || f.trunc) void this.loadRecent().catch(() => undefined);
         return;
       }
       case "ev":
@@ -253,7 +282,12 @@ class ChatStore {
         return this.outbox.sent(String(f.cid));
       case "chat_sync":
         if (f.topic !== "chats") return;
-        if (f.chat) return this.upsert(f.chat as ChatMeta);
+        if (f.chat) {
+          // chat_sync 不带未读基线 (#529): 沿用 GET /chats 给的, 基线按的已读位置变了 count() 自己退回本地算
+          const c = f.chat as ChatMeta;
+          const old = this.meta(c.channel);
+          return this.upsert(old?.unread === undefined ? c : { ...c, unread: old.unread, ...(old.mention ? { mention: old.mention } : {}), ...(old.unreadAt !== undefined ? { unreadAt: old.unreadAt } : {}) });
+        }
         return void this.loadChats().catch(() => undefined);
       case "chat_read": {
         const c = this.meta(String(f.channel));
@@ -335,6 +369,7 @@ class ChatStore {
     const list = await cacheGet<CachedList>(this.key("chats"));
     if (!list) return;
     this.etag = list.etag;
+    for (const [ch, b] of Object.entries(list.base ?? {})) this.base.set(ch, b);
     const last = streamLasts(list.last);
     await Promise.all(
       list.chats.map(async (c) => {
@@ -363,7 +398,7 @@ class ChatStore {
 
   private saveList(): void {
     if (!this.uid) return;
-    this.later("list", () => void cachePut(this.key("chats"), { chats: this.snap.chats, etag: this.etag, last: this.snap.last } satisfies CachedList));
+    this.later("list", () => void cachePut(this.key("chats"), { chats: this.snap.chats, etag: this.etag, last: this.snap.last, base: Object.fromEntries(this.base) } satisfies CachedList));
   }
 
   private saveThread(channel: string): void {
@@ -372,6 +407,15 @@ class ChatStore {
       const t = this.threads.get(channel);
       if (t) void cachePut(this.key(`t:${channel}`), t.items.slice(-CACHE_KEEP));
     });
+  }
+
+  // 重连补拉被截断 (#531): 本次打开过 (已同步) 的会话标未同步并重拉最新一页, 与缓存之间的缺口按 pageThread 的规则丢掉; 没打开过的等打开时再拉
+  private unsyncThreads(): void {
+    this.tails.clear();
+    const open = [...this.threads].filter(([, t]) => t.synced).map(([ch]) => ch);
+    for (const ch of open) this.threads.set(ch, { ...this.threads.get(ch)!, synced: false });
+    for (const ch of open) void this.loadThread(ch).catch(() => undefined);
+    this.bump();
   }
 
   private dropThreads(): void {
@@ -390,6 +434,7 @@ class ChatStore {
     this.outbox.clear();
     this.snap = { chats: [], last: {}, version: this.snap.version + 1 };
     this.etag = null;
+    this.base.clear();
     this.head = 0;
     this.uid = "";
   }

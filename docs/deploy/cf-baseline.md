@@ -124,7 +124,7 @@
 |---|---|---|---|---|
 | 子号长连接入补拉 `sinceIn` | 改前: 按主键扫全库增量, 凑满 500 才停, 最多 N; 改后: 每群走 `(grp, seq)`, 只读所在群的增量, 每群 ≤500 | 0 | L | 计划 ev-scan-1043 |
 | 子号重同步 `recentIn` | 改前: k 个群整群读出再排序 (Σ Gr); 改后: ≤ k·n, n = 500 | 0 | 带 resync 的 L | 计划 ev-scan-1043 |
-| 主人长连接入 `since` / `recent` | ≤500 (`recent` 走内存尾巴, 同一次唤醒 0) | 0 | L | 估 |
+| 主人长连接入 `since` / `recent` | ≤501 (多取 1 条判 welcome `trunc`, #531; `recent` 走内存尾巴, 同一次唤醒 0) | 0 | L | 估 |
 | CLI watch 接入 `chatBacklog` | ≤500 | 0 | 每次 watch 连上 | 估 |
 | 巡群 `next` 待处理 `pendingOf` | 改前: 游标后的群流 + T (议题行读了再丢); 改后: 游标后的群流 (`ev_stream`) | 0; 游标首次或本轮开始 1 | P | 计划 ev-scan-1043 |
 | 巡群 `done` 推进与剩余数 `advance` + `pendingOf(999)` | 同上, 剩余数最多再读 999 条群流 | 游标变化时 1 | P | 计划 ev-scan-1043 |
@@ -132,6 +132,7 @@
 | 触发包前文, `ctx read` 最新, 议题前文 `groupBefore(…, 群流)` | 改前: 倒读到凑够 n 条群流, 途经议题行都算; 改后: n | 0 | 每次触发 / 读 | 计划 ev-scan-1043 |
 | 游标初始化 `lastBy`, 按时间定位 `lastBefore` | 改前: Gr (MAX 整群); 改后: 命中点之后的行 | 0 | 新 Agent 第一次 next / `ctx read --at` | 计划 ev-scan-1043 |
 | 未读数 `unreadBetween` | ≤cap (走 `(grp, seq)`) | 0 | 打开群翻页 | 估 |
+| 会话列表未读基线 `unreadSum` (#529, 只 `GET /chats`) | `head` 1 + 每个 read < head 的群首次 ≤min(未读, 1000) (走 `ev_stream` 倒序, 条数, @我, 第一条未读一次读出), 之后记在 Hub 实例内存与边缘缓存 (Cache API, 冷唤醒接上) 只读上次之后的新行 (6 小时, 撤回或换号覆盖旧消息, 或边缘缓存没取到时整群重数); 实测 (workerd) 20 群 / 5 个封顶: 整群数 5,770 行, 记着时 48 到 132 行; 已读到最新的群 0 | 0 | `GET /chats` 只在 head 变了才重算 (ETag 含 head), 端上只在连上与 `chat_sync` 不带资料时拉; `chat_sync` 不算 | 估 |
 
 ### 卡片删插 (回合卡, 议题卡: `store.put` 先删后插)
 

@@ -1,5 +1,5 @@
 import type { CtxAdvanceRound } from "./advance";
-import type { LocalSwapShadow } from "./agent-local";
+import type { LocalBeat, LocalSwapShadow } from "./agent-local";
 import type { DispatchFailKind } from "./dispatch-fail";
 
 // 无人干活与假状态对账 (#1783): 半小时 cron 扫进行中议题, 桥接与看板, 卡点只静音 @ 调度方 (切点 ctx.idle.scan / ctx.idle.alert)
@@ -29,7 +29,8 @@ export type CtxIdleSkip = { key: string; room: string; topic?: number; why: "ded
 // topicShadow (#2423 影子模式, 与 #2421 Hub 的 shadow 分开存, 阈值等 L0 #2420 报告): lease 是负责人租约本该到期交回的议题; progress 是每个议题距上次真进展多久 (毫秒), 只记不判
 export type CtxIdleShadow = { lease: { topic: number; owner: string; to?: string; over: number }[]; progress: { topic: number; age: number }[] };
 // localSwap / localFails (#2492, L4 影子): 这一轮本地 Agent 本该换的记录, 按派活没接成分类的计数; 落在送达簿, DO 回收不丢
-export type CtxIdleRound = { at: number; by: string; force: boolean; items: number; sent: CtxIdleSent[]; skipped: CtxIdleSkip[]; stale?: CtxIdleStale[]; shadow?: HubShadowHit[]; topicShadow?: CtxIdleShadow; advance?: CtxAdvanceRound; localSwap?: LocalSwapShadow[]; localFails?: Partial<Record<DispatchFailKind, number>> };
+// localBeats (失联判定, 影子): 这一轮各本地令牌离最近心跳多久, 配了 ctx.local.lost.after 时超时的带 lost; 给 L0 定阈值
+export type CtxIdleRound = { at: number; by: string; force: boolean; items: number; sent: CtxIdleSent[]; skipped: CtxIdleSkip[]; stale?: CtxIdleStale[]; shadow?: HubShadowHit[]; topicShadow?: CtxIdleShadow; advance?: CtxAdvanceRound; localSwap?: LocalSwapShadow[]; localFails?: Partial<Record<DispatchFailKind, number>>; localBeats?: LocalBeat[] };
 /** 送达簿留最近这么多轮 (半小时一轮, 约一天)。 */
 export const IDLE_LOG_MAX = 48;
 export const PATH_CTX_IDLE = "/api/v1/ctx/idle";

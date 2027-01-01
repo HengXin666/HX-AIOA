@@ -31,6 +31,8 @@ wss://<域名>/api/v1/stream?token=<凭证>&role=<client|agent|probe|chat>&devic
   "user": { "id": "u_k3j9x2m1qa", "name": "hengxin", "display": "HengXin", "role": "owner", "status": "active", "created": 1763712000000 } }
 ```
 
+重连带 `?since=` 时, 服务端在 `welcome` 之后补发 `since` 之后的事件, 最多 500 条 (按 seq 升序取最早的, 子号只含自己所在的群)。超过 500 条时 `welcome` 带 `"trunc": true` (#531, 没截断时不带): 补拉不全, 客户端应把已加载的会话标为未同步并重拉 (Web 重拉会话列表与各群最新一页)。墓碑已清理时走 `resync` (见 [v1.md](v1.md) 4.3), 不带 `trunc`。旧客户端忽略该字段。
+
 **probes** 在线探针主体 (连上时一次, 变化时再发):
 
 ```json

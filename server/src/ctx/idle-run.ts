@@ -23,7 +23,8 @@ import { liveBridges } from "./pool";
 import { advanceRound } from "./advance";
 import { stallRound } from "./stall";
 import { IDLE_LOG_KEY } from "./constants";
-import { localSwapShadow } from "./local-swap";
+import { localBeats, localSwapShadow } from "./local-swap";
+import { localLostAfter } from "./local-pool";
 
 // 无人干活对账 (#1783): 搭半小时 cron, 判卡点经切点 ctx.idle.scan, 送达经 ctx.idle.alert; 去重记录一条 DO KV, 只在送了提醒时写
 const KEY_SENT = "idle_watch_sent";
@@ -197,7 +198,16 @@ export async function idleRound(core: Core, storage: DurableObjectStorage, now =
   const owner = ownerNameOf(core);
   await swapLate(core, uid, now, (topic) => topicWaitOf(core, topic) !== null).catch((e: unknown) => console.warn("对账自动换人失败:", e));
   // 本地令牌 (#2419 #2492): 影子期只记本该换, 这一轮的记录与按失败分类的计数写进送达簿
-  const local = await localSwapShadow(core, uid, now).catch((e: unknown) => (console.warn("本地 Agent 影子换人判定失败:", e), []));
+  const lostAfter = await localLostAfter(core);
+  const local = await localSwapShadow(core, uid, now, lostAfter).catch((e: unknown) => (console.warn("本地 Agent 影子换人判定失败:", e), []));
+  const beats = (() => {
+    try {
+      return localBeats(core, uid, now, lostAfter); // 失联判定的影子: 各本地令牌静默多久
+    } catch (e) {
+      console.warn("本地 Agent 心跳没记上:", e);
+      return [];
+    }
+  })();
   await replaceSweep(core, uid, now).catch((e: unknown) => console.warn("对账替换收尾失败:", e)); // 无损替换 (#2153): 没报到超时回滚, 宽限到点收尾, 出错不挡这一轮
   // 推进器 (#2424): 前置都 done 的看板行先派 (默认影子只记), 再判卡点; 停滞指纹只记候选; 出错不挡这一轮
   const adv = await advanceRound(core, uid, now).catch((e: unknown) => (console.warn("推进器这一轮没跑成:", e), null));
@@ -244,6 +254,7 @@ export async function idleRound(core: Core, storage: DurableObjectStorage, now =
   if (adv && (adv.advanced.length || stall.length)) round.advance = { ...adv, ...(stall.length ? { stall } : {}) };
   if (scan.shadow?.length) round.shadow = scan.shadow;
   if (local.length) Object.assign(round, { localSwap: local, localFails: localFailCounts(local) });
+  if (beats.length) round.localBeats = beats;
   if (scan.stale?.length) round.stale = scan.stale.map((s) => ({ from: nameOf(s.from), why: s.why, ...(s.to ? { to: nameOf(s.to) } : {}) }));
   // 等主人的 (#27783) 不 @ 人: to 只来自卡点
   const toOf = (part: CtxIdleItem[]) => [...new Set(part.flatMap((i) => (i.kind === "wait" ? [] : i.to)))];

@@ -1,5 +1,6 @@
 // 提醒判定自测, 与 server/test/notify.test.ts 同输入同结果: node --import tsx client/web/src/core/notify.check.ts (不进应用包)
 import { MENTION_ALL, dmChannel, type ChatMeta, type NotifyMode, type Priority, type ProjectView, type ProjectsView } from "@hx-aioa/protocol";
+import { badgeFor, totalOf } from "./badge";
 import { notifyView, type Message } from "./notify-model";
 
 let n = 0;
@@ -78,14 +79,16 @@ ok(!nv({ all: true }).alerts(G3, ev({ mentions: [ME] })), "看得到但不是项
   const mute = nv({ modes: { [GH]: "mute" } });
   ok(!mute.alerts(GH, push("need_me")) && mute.alerts(GH, push("happening", true)), "推送源群免打扰: 只提醒定时提醒");
   ok(nv({ modes: { [GH]: "all" } }).alerts(GH, push("worth_reading")), "推送源群全部提醒: 都提醒");
-  const b = v.badge({ channel: GH, updated: 1, read: 0 }, [push("happening"), push("need_me")]);
+  const b = badgeFor({ channel: GH, updated: 1, read: 0 }, [push("happening"), push("need_me")], v, ME);
   ok(b.unread === 2 && b.alerts === 1, "推送源群默认角标: 都计未读, 只有 need_me 计提醒");
 }
 {
   const v = nv({ modes: { [G1]: "mute" } });
   const c: ChatMeta = { channel: G1, updated: 1, read: 0, notify: "mute" };
-  const b = v.badge(c, [ev(), ev({ mentions: [ME] }), ev({ by: ME })]);
-  ok(b.unread === 0 && b.alerts === 0, "免打扰群: 不计未读, @ 我也不计提醒");
-  ok(nv().badge({ channel: G2, updated: 1, read: seq }, [ev()]).unread === 1 && nv().badge({ channel: G2, updated: 1, read: seq }, []).unread === 0, "已读之后的才算");
+  const b = badgeFor(c, [ev(), ev({ mentions: [ME] }), ev({ by: ME })], v, ME);
+  ok(b.muted && b.unread === 2 && b.mention && b.alerts === 0, "免打扰群 (规则 6): 灰色数字照数 2 条, 有 @ 我, 不计提醒");
+  ok(totalOf(b).unread === 0 && totalOf(b).alerts === 0, "免打扰群: 不进任何总数");
+  const g2 = { channel: G2, updated: 1, read: seq };
+  ok(badgeFor(g2, [ev()], nv(), ME).unread === 1 && badgeFor(g2, [], nv(), ME).unread === 0, "已读之后的才算");
 }
 console.log(`notify.check: ${n} 项通过`);
