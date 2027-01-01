@@ -27,7 +27,7 @@ function flowOf(run: DomainMigrationRunView | undefined, running: boolean, steps
 }
 
 /**
- * 域迁成项目 (#2541, 只给部署主人; 对照安卓 我 → 管理 → 域迁成项目): 先看 dry-run 计划 (每个域 → 同工作区新项目, 搬几个群, 下放几个提醒),
+ * 域迁成项目 (#2541, 只给部署主人; 对照安卓 我 → 维护 → 域迁成项目): 先看 dry-run 计划 (每个域 → 同工作区新项目, 搬几个群, 下放几个提醒),
  * 点执行才写库, 看结果, 不满意一键回滚。写库前服务端过切点 migrate.domain.apply; 本页切点 ui.settings.converge (data-point)
  */
 export default function ConvergeMigrate() {

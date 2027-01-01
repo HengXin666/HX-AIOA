@@ -27,7 +27,10 @@ fun MeRootPage() {
         }
         MeGroup("总线", listOf("bell" to ("通知" to "已开"), "activity" to ("来源" to "6 个"), "plug" to ("集成" to ""), "key-round" to ("外接令牌" to "2 个"), "link" to ("共享" to "1 条邀请")))
         MeGroup("插件", listOf("puzzle" to ("插件" to "已装 · 市场"), "layout-dashboard" to ("工作区" to "4 个")))
-        MeGroup("设备与服务器", listOf("server" to ("服务器" to "aioa.example.com"), "globe" to ("代理" to "直连"), "hard-drive" to ("存储" to "用量与路由"), "monitor" to ("系统" to "待设置")))
+        MeGroup("设备与服务器", listOf("server" to ("服务端" to "aioa.example.com"), "globe" to ("代理" to "直连"), "key-round" to ("网站与登录" to "内置浏览器"), "hard-drive" to ("存储" to "用量与路由"), "monitor" to ("系统权限" to "待设置")))
+        // 同 App MeRoot (#2601): 主人看到的 管理 5 行, 维护 收调试模式与域迁成项目; 每组不超过 5 行
+        MeGroup("管理", listOf("user" to ("成员与邀请" to ""), "folder" to ("工作区" to "1 个待审批"), "gauge" to ("CF 总览" to ""), "bell" to ("系统发送者" to ""), "scroll-text" to ("提示词" to "只读")))
+        MeGroup("维护", listOf("file-text" to ("调试模式" to ""), "folder" to ("域迁成项目" to "")))
         MeGroup("外观与关于", listOf("palette" to ("外观" to "壁纸与样式"), "download" to ("更新" to "0.1.512"), "circle-dot" to ("关于" to "")))
     }
     }

@@ -37,7 +37,7 @@ import com.hengxin.hxui.Paragraph
 import com.hengxin.hxui.Point
 import com.hengxin.hxui.Text
 
-// 我 → 管理 → 域迁成项目 (#2541, 同 Web ui/me/ConvergeMigrate.tsx): 看 dry-run 计划, 点执行才写库, 看结果, 回滚。
+// 我 → 维护 → 域迁成项目 (#2541, 同 Web ui/me/ConvergeMigrate.tsx): 看 dry-run 计划, 点执行才写库, 看结果, 回滚。
 // 无状态画法: 取数与接口在 App 的 ConvergeMigratePage.kt, :ui 截图测试直接渲染它
 
 private val PAD = 16.dp
