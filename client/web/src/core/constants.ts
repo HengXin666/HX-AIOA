@@ -67,7 +67,6 @@ export const CACHE_EXT_TITLES = "extlink";
 export { SEND_TIMEOUT_MS } from "@hx-aioa/protocol";
 // 只有附件的消息的正文 (与安卓 FILE_TEXT_PREFIX 同)
 export const FILE_TEXT_PREFIX = "[文件] ";
-export const READ_DELAY_MS = 1_500;
 
 // W4: 图表与资源
 export const LIVE_DRAW_GAP_MS = 1_000;

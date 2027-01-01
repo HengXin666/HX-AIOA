@@ -45,6 +45,20 @@ class ChatUnreadTest {
     }
 
     @Test
+    fun 新消息条数只数看到那条之后别人发的_同协议newSince() {
+        val msgs = room().messages + ChatMsg("n1", PEER, "撤回了一条消息", "20:01", notice = true)
+        // 看到 m30: 后面 10 条里 m35 是自己的, 提示行不算
+        assertEquals(9, freshAfter(msgs, "m30"))
+        // 一条都没看过: 全数 (40 条去掉自己的 1 条)
+        assertEquals(39, freshAfter(msgs, null))
+        // 看到的是最后一条, 或那条已被删: 0
+        assertEquals(0, freshAfter(msgs, "n1"))
+        assertEquals(0, freshAfter(msgs, "gone"))
+        // 停在分隔线 (m10) 时看到的是它上面那条, 与 freshFrom 同数
+        assertEquals(freshFrom(msgs, "m10"), freshAfter(msgs, "m9"))
+    }
+
+    @Test
     fun 落在第一条未读_分隔线在顶部_右下报下面的条数() = runDesktopComposeUiTest(W, H) {
         val room = room().apply { unreadLine = "m10"; land("m10") }
         setContent { AioaTheme(Appearance(dark = true)) { ChatRoom(room, handler, "群") } }

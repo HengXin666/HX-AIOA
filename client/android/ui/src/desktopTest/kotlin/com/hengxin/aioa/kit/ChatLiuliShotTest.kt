@@ -72,10 +72,11 @@ private val GROUP = listOf(
 private val MORE = listOf(ChatAction("image", "图片") {}, ChatAction("camera", "拍照") {}, ChatAction("folder", "文件") {}, ChatAction("agent", "接入 Agent") {})
 private val CA_MORE = listOf(ChatAction("file", "文件") {})
 
-// 同 App GroupRoomParts 与 GroupTopics 的长按菜单: 多选在这里, 不在 + 里; 图标同协议 FN_ICON (#846)
+// 同 App GroupRoomParts 与 GroupTopics 的长按菜单: 多选在这里, 不在 + 里; 图标同协议 FN_ICON (#846); 顺序两端同一张表 (#530), 精选与议题收进 更多
 private fun msgMenu(m: ChatMsg) = listOfNotNull(
-    ChatAction("forward", "转发") {}, ChatAction("topic-new", "拉出议题") {}, ChatAction("topic-put", "放进议题…") {}, ChatAction("star", "收藏") {}, ChatAction("square-check", "多选") {}, ChatAction("sparkles", "精选") {},
+    ChatAction("forward", "转发") {}, ChatAction("star", "收藏") {}, ChatAction("square-check", "多选") {},
     if (m.who.isMe) ChatAction("undo-2", "撤回") {} else null, ChatAction("trash-2", "删除", danger = true) {},
+    ChatAction("sparkles", "精选", more = true) {}, ChatAction("topic-new", "拉出议题", more = true) {}, ChatAction("topic-put", "放进议题…", more = true) {},
 )
 
 private val DM = listOf(

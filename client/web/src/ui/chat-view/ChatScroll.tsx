@@ -109,6 +109,9 @@ const seenIn = (box: HTMLElement): Seen => {
   return out;
 };
 
+/** 上屏即读 (#530): 滚动区里看得见的消息最大的 seq, 一条都没有是 0。 */
+export const seenTop = (box: HTMLElement): number => seenIn(box).reduce((a, [seq]) => Math.max(a, seq), 0);
+
 /** 群流会话卸载时调: 记下这个群停在哪。 */
 export function leaveStream(channel: string, box: HTMLElement | null): void {
   const seen = box ? seenIn(box) : [];

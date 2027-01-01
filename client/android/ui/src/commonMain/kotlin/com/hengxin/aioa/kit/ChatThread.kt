@@ -90,8 +90,8 @@ fun Modifier.threadRail(color: Color): Modifier = drawBehind {
     drawLine(color, Offset(x, 0f), Offset(x, size.height), THREAD_LINE_W.toPx())
 }.padding(start = CHAT_THREAD_INDENT)
 
-/** 长按菜单的一项。 */
-data class ChatAction(val icon: String, val label: String, val danger: Boolean = false, val run: () -> Unit)
+/** 长按菜单的一项; more: 收进 "更多" 里 (#530, 两端同一张表: 回复, 复制, 转发, 收藏, 多选, 撤回, 删除, 更多 (精选, 存到网盘 ...), docs/design/chat-rules.md 第 4 条)。 */
+data class ChatAction(val icon: String, val label: String, val danger: Boolean = false, val more: Boolean = false, val run: () -> Unit)
 
 /**
  * 线程。msgs 按时间正序给, 内部倒过来放进 reverseLayout 的列表 (index 0 = 最新, 贴底)。
@@ -303,6 +303,8 @@ private fun MessageMenu(anchor: Rect, host: IntSize, end: Boolean, actions: List
     val d = LocalDensity.current
     val motion = LocalChatMotion.current
     var size by remember { mutableStateOf(IntSize.Zero) }
+    var expanded by remember { mutableStateOf(false) }
+    val page = menuPage(actions, expanded) { expanded = true }
     val grow = remember { Animatable(if (motion == ChatMotion.Off) 1f else 0f) }
     LaunchedEffect(Unit) {
         when (motion) {
@@ -332,13 +334,13 @@ private fun MessageMenu(anchor: Rect, host: IntSize, end: Boolean, actions: List
                 }
                 .liuliShadow(shape, float = true).liuli(shape).padding(horizontal = MENU_PAD, vertical = MENU_PAD),
         ) {
-            top?.invoke()
-            actions.chunked(cols).forEach { row ->
+            if (!expanded) top?.invoke()
+            page.chunked(cols).forEach { row ->
                 Row {
                     row.forEach { a ->
                         val tone = if (a.danger) c.danger else c.text
                         Column(
-                            Modifier.width(MENU_ITEM_W).clip(RoundedCornerShape(12.dp)).pressable { a.run(); onDismiss() }.padding(vertical = 8.dp),
+                            Modifier.width(MENU_ITEM_W).clip(RoundedCornerShape(12.dp)).pressable { val opens = a.more && !expanded; a.run(); if (!opens) onDismiss() }.padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
@@ -351,15 +353,6 @@ private fun MessageMenu(anchor: Rect, host: IntSize, end: Boolean, actions: List
         }
     }
 }
-
-const val CHAT_NEW_BELOW = "以下为新消息"
-const val CHAT_TO_LATEST = "回到最新"
-
-/** 右下浮条的字 (同 Web chat-view/unread.ts belowLabel): 有新消息报条数, 否则只是回到最新。 */
-fun jumpLabel(fresh: Int): String = if (fresh > 0) "$fresh 条新消息" else CHAT_TO_LATEST
-
-/** id 那条及之后别人发的条数 (不算自己与系统提示): 跳到未读分隔线后它们都算新消息。 */
-fun freshFrom(msgs: List<ChatMsg>, id: String): Int = msgs.dropWhile { it.id != id }.count { !it.who.isMe && !it.notice }
 
 /** 打开会话时第一条未读上方的分隔线 (Web UnreadLine): 两段细线夹一行主色小字。 */
 @Composable

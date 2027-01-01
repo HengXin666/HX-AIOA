@@ -59,7 +59,7 @@ fun canRecall(msg: ServerFrame.Msg, admin: Boolean, now: Long = System.currentTi
 
 /**
  * 群聊对 ChatRoom 动作的回应; 每次组合新建, 拿到的都是最新的群资料与回调。
- * 长按菜单 (复制, 回复由 ChatRoom 内置) 对齐旧版 (#136): 转发, 收藏, 多选, 精选, 存到网盘, 撤回, 删除。
+ * 长按菜单 (回复, 复制由 ChatRoom 内置) 按两端同一张表 (#530): 转发, 收藏, 多选, 撤回, 删除, 更多 (精选, 存到网盘, 议题)。
  */
 internal class GroupHandler(
     private val g: ChatGroups,
@@ -138,16 +138,17 @@ internal class GroupHandler(
         // 一件事一张卡里折进卡的那几条 (#2394) 不在群流里, 也照它们自己给菜单
         val m = gr.msgOf(msg.id) ?: return emptyList()
         val dir = g.directory
+        // 两端同一张表 (#530, chat-rules 第 4 条, 同 Web #2563): 转发, 收藏, 多选, 撤回, 删除, 更多 (精选, 存到网盘, 议题); 回复 / 复制由 ChatRoom 放在最前
         return buildList {
             add(ChatAction("forward", "转发") { onForward(m) })
             add(ChatAction("star", if (dir.isFavorite(m.seq)) "取消收藏" else "收藏") { dir.toggleFavorite(m) })
             add(ChatAction("square-check", "多选") { gr.room.picked = setOf(msg.id) })
-            addAll(topicActions(m))
-            if (digests.size == 1) add(ChatAction("sparkles", "精选") { g.forward(m, digests[0].first) })
-            else if (digests.isNotEmpty()) add(ChatAction("sparkles", "精选") { onDigest(m) })
-            if (m.file != null) onSaveDrive?.let { save -> add(ChatAction("hard-drive", "存到网盘") { save(m) }) }
             if (canRecall(m, admin)) add(ChatAction("undo-2", "撤回") { g.remove(m, MessageDb.RECALL_MODE) })
             add(ChatAction("trash-2", "删除", danger = true) { onRemove(m) })
+            if (digests.size == 1) add(ChatAction("sparkles", "精选", more = true) { g.forward(m, digests[0].first) })
+            else if (digests.isNotEmpty()) add(ChatAction("sparkles", "精选", more = true) { onDigest(m) })
+            if (m.file != null) onSaveDrive?.let { save -> add(ChatAction("hard-drive", "存到网盘", more = true) { save(m) }) }
+            addAll(topicActions(m).map { it.copy(more = true) })
         }
     }
 
