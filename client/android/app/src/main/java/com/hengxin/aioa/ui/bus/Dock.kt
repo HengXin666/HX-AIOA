@@ -21,7 +21,6 @@ import com.hengxin.hxui.Sheet
 
 const val NEW_TITLE = "新建"
 const val SWITCH_TITLE = "切换项目"
-const val BELL_TITLE = "需要我"
 
 /** 三岛弹层的状态机: 至多一个开着; 点开着的岛 = 关上, 点别的岛 = 换过去。返回由弹层自己关。 */
 fun Island?.tap(island: Island): Island? = if (this == island) null else island
@@ -67,6 +66,11 @@ internal fun HomeDock(
     )
     val island = sheet ?: return
     val close = { setSheet(null) }
+    // 铃铛是新稿的实底升起弹层 (NeedSheet, #2559), 新建与切换项目仍是从岛长出的琉璃弹层
+    if (island == Island.Bell) {
+        BellSheet(chat, needs, data, view.ownsActivity(project, null), system, close) { p -> close(); open(p) }
+        return
+    }
     Sheet(close, rise = islandOffset(island)) {
         CompositionLocalProvider(LocalLiuli provides true) {
             when (island) {
@@ -75,7 +79,7 @@ internal fun HomeDock(
                     dialog(q.dialog)
                 }
                 Island.Switch -> SwitchSheet(chat, project, { setProject(it); close() }, { p -> close(); open(p) }, { id -> close(); open(BusPage(BusPage.Kind.PROJECT, id)) }) { id -> close(); open(BusPage(BusPage.Kind.WORKSPACE, id)) }
-                Island.Bell -> BellSheet(chat, needs, data, view.ownsActivity(project, null), system) { p -> close(); open(p) }
+                Island.Bell -> Unit
             }
         }
     }

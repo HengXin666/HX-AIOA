@@ -70,21 +70,12 @@ internal val CONVS = listOf(
     FakeConv("下载", "aria2", "3 个任务完成", "昨天", face = ShotFace.PHOTO, photo = 6, group = true),
 )
 
-// 铃铛弹层底下的 "系统" 会话 (本机, 不属于任何项目)
-private val SYSTEM_CONV = FakeConv("系统", null, "电池优化没关", "21:30", 2, face = ShotFace.SOURCE)
-
 @Composable
 internal fun FaceOf(r: FakeConv, size: Dp) = when (r.face) {
     ShotFace.BRAND -> BrandAvatar(brandOf(r.title)!!, size)
     ShotFace.PHOTO -> KitAvatar(r.title, size, if (r.group) Face.Place(PlaceKind.GROUP, samplePhoto(r.photo)) else Face.Person(samplePhoto(r.photo)))
     ShotFace.SOURCE -> KitAvatar(r.title, size, Face.Other())
 }
-
-private val DEPLOY = ChatApproval(
-    id = "deploy-42", title = "部署到生产", command = "切换生产流量?", who = Who("dsh", "DSH", WhoKind.Agent, Color(0xFF34D3B4)),
-    commandNote = "未声明命令", target = "web-prod", why = "镜像已推送, 健康检查通过", risk = ApprovalRisk.High,
-    once = ApprovalOption("approve", "批准一次"), deny = ApprovalOption("reject", "拒绝"), more = listOf(ApprovalOption("later", "稍后再切")), confirmOnce = true,
-)
 
 // 进行中 (#334): 同 BusRoot 用 inFold 过滤, 只放会话在本项目里的; 不在会话里的任务与别的项目的条目哪都不出现
 private val ACTIVITY = listOf(
@@ -119,6 +110,8 @@ data class HomeState(
 internal const val BELL_COLLAB = "collab"
 internal const val BELL_DATA = "data"
 private const val SHEET_FRACTION = 0.8f
+// 桌面窗口没有状态栏 inset: 铃铛弹层顶边按状态栏 24 + NEED_TOP 给 (同首页截图的顶栏位置)
+private val BELL_STATUS = 24.dp
 
 /** 首页 (v9 #256): 顶栏日期 + 搜索框 + 进行中折叠条 + 置顶组 + 会话列表 + 三岛 dock; sheet 给岛时画该岛的弹层。 */
 @Composable
@@ -164,6 +157,8 @@ private fun HomeBody(s: HomeState) {
             s.sheet, {}, Modifier.align(Alignment.BottomCenter), backdrop,
         )
         val sheet = s.sheet ?: return@Box
+        // 铃铛画 App 真用的 NeedSheet (KitOverlay Rise 实底弹层, 静皮, #2559) 与 NeedLane + 决策卡; 数据道仍是 BellDataLane 复刻 (真件要 ChatModel)
+        if (sheet == Island.Bell) return@Box BellNeed(s.bell)
         // 同 kit Sheet: 遮罩淡入 + 从岛长出 (islandEnterSpec); 截图里不开窗口, 直接画面; 同 WindowGlass 只取样壁纸: 弹层挂在 CONTENT_LAYER 里, 看不见列表层
         BoxWithConstraints(Modifier.fillMaxSize().glassBackdrop(backdrop, CONTENT_LAYER)) { SheetLayer(sheet, s, maxHeight * SHEET_FRACTION) }
     }
@@ -188,7 +183,7 @@ private fun BoxScope.SheetLayer(sheet: Island, s: HomeState, maxH: Dp) {
             when (sheet) {
                 Island.Start -> NewSheetBody()
                 Island.Switch -> s.picker?.let { IconPickerBody(it) } ?: SwitchSheetBody(s.tab, s.project, s.closed, s.expanded, s.filter, s.long)
-                Island.Bell -> BellSheetBody(s.bell)
+                Island.Bell -> Unit
             }
         }
     }
@@ -202,27 +197,12 @@ private fun ColumnScope.NewSheetBody() {
     Box(Modifier.padding(bottom = 16.dp))
 }
 
-/** 同 App BellSheet (#270, #431): KitTabs 协作 | 数据; 协作是需要我的卡 (审批卡, @我) 与系统会话, 数据是总览 (未处理告警, 设备, GitHub, CF, #574)。 */
+/** 同 App BellSheet (#2559): NeedSheet, 头 需要你 + 小分段 协作 n | 数据; 协作道是 NeedLane + 决策卡 (卡由 App 的 taskFace / remoteFace 拼) */
 @Composable
-private fun ColumnScope.BellSheetBody(tab: String) {
-    val c = Aioa.colors
-    SheetHeader("需要我") { if (tab == BELL_COLLAB) HxButton("全部逐条", {}, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm) }
-    KitTabs(listOf(KitTab(BELL_COLLAB, "协作", "2"), KitTab(BELL_DATA, "数据", bellDataBadge(false))), tab, {}, Modifier.padding(horizontal = 12.dp)) { cur ->
-        if (cur == BELL_DATA) { BellDataLane(false); return@KitTabs }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.liuliCascade(0)) { ChatApprovalCard(DEPLOY, {}) }
-            Box(Modifier.liuliCascade(1)) {
-                Card {
-                    CardHeader("at-sign", "Alice", "21:58")
-                    Text("Alice 里有人 @我", c.text, 15, weight = FontWeight.SemiBold)
-                    Paragraph("周末那个备份脚本跑通了吗", c.textSecondary, 13, maxLines = 3)
-                    HxButton("看会话", {}, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm)
-                }
-            }
-        }
-        SheetLabel("仅本机", Modifier.padding(top = 4.dp))
-        SYSTEM_CONV.let { r -> Box(Modifier.liuliCascade(2)) { ConvRow(ConvLine(r.title, r.text, "", r.unread), { FaceOf(r, CONV_AVATAR) }) } }
+private fun BellNeed(tab: String) {
+    val f = bellNeedFaces()
+    com.hengxin.aioa.ui.bus.NeedSheet({}, listOf("协作 ${f.size}", bellDataBadge(false)?.let { "数据 $it" } ?: "数据"), if (tab == BELL_DATA) 1 else 0, {}, top = BELL_STATUS + SheetMetrics.NEED_TOP) {
+        if (tab == BELL_DATA) BellDataLane(false) else com.hengxin.aioa.ui.bus.NeedLane(f.size, {}) { com.hengxin.aioa.ui.bus.NeedFaceCard(f[it]) }
     }
-    Box(Modifier.padding(bottom = 16.dp))
 }
 
