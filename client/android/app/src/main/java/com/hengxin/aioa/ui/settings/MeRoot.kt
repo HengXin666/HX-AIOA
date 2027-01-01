@@ -113,6 +113,8 @@ fun MeRoot(summary: MeSummary, selected: SettingsPage?, open: (SettingsPage) -> 
                 if (admin) PageRow(SettingsPage.CF_USAGE, "", selected, open)
                 if (account?.role == ROLE_OWNER) PageRow(SettingsPage.SENDERS, "", selected, open)
                 if (account?.role == ROLE_OWNER) PageRow(SettingsPage.PROMPTS, "只读", selected, open)
+                // 域迁成项目 (#2541, 同 Web 我的 → 管理): 看计划, 执行, 结果, 回滚
+                if (account?.role == ROLE_OWNER) PageRow(SettingsPage.CONVERGE, "", selected, open)
             }
         }
         SettingsGroup("外观与关于") {

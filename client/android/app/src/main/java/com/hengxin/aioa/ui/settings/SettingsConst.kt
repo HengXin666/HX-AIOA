@@ -36,6 +36,7 @@ enum class SettingsPage(val title: String, val icon: String) {
     CF_USAGE("CF 总览", "gauge"),
     SENDERS("系统发送者", "bell"),
     PROMPTS("提示词", "scroll-text"),
+    CONVERGE("域迁成项目", "folder"),
     STORAGE("存储", "hard-drive"),
     UPDATE("更新", ICON_REFRESH),
     ABOUT("关于", "scroll-text"),

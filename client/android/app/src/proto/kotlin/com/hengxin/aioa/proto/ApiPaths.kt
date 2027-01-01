@@ -129,6 +129,8 @@ object ApiPaths {
     const val PATH_CLOUD_AGENT_WORKSPACE = "api/v1/cloud-agent/gateways/{id}/workspace"
     const val PATH_COMPAT = "api/v1/compat"
     const val PATH_CONVERGE_INVENTORY = "api/v1/converge/inventory"
+    const val PATH_CONVERGE_MIGRATE = "api/v1/converge/migrate"
+    const val PATH_CONVERGE_MIGRATE_ROLLBACK = "api/v1/converge/migrate/rollback"
     const val PATH_CTX = "api/v1/ctx"
     const val PATH_CTX_AGENT = "api/v1/ctx/agents/{gateway}/{agentId}"
     const val PATH_CTX_AGENTS = "api/v1/ctx/agents"

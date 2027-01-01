@@ -1,12 +1,13 @@
-import { MIGRATE_DOMAIN_MODES, NEED_ME_TRIAGE_SETTING, PATH_CONVERGE_INVENTORY, PATH_NEED_ME, convergeInventory, convergeInventoryLine, needMeOfEvent, needMeOfTask, parseNeedMeTriage, type MigrateDomainMode, type NeedMeList, type TodoItem } from "@hx-aioa/protocol";
-import { GET, HISTORY_DEFAULT_LIMIT, OVERVIEW_SCAN } from "../constants";
+import { MIGRATE_DOMAIN_MODES, NEED_ME_TRIAGE_SETTING, PATH_CONVERGE_INVENTORY, PATH_CONVERGE_MIGRATE, PATH_CONVERGE_MIGRATE_ROLLBACK, migrationRunView, parseMigrationApply, PATH_NEED_ME, convergeInventory, convergeInventoryLine, needMeOfEvent, needMeOfTask, parseNeedMeTriage, type MigrateDomainMode, type NeedMeList, type TodoItem } from "@hx-aioa/protocol";
+import { CODE_CONFLICT, GET, HISTORY_DEFAULT_LIMIT, OVERVIEW_SCAN, POST } from "../constants";
 import { route, type ReqCtx, type Route } from "../core";
 import { buildOverview } from "../group";
 import { bad, uidOf } from "../projects/access";
 import { linksTopicId } from "./match";
 import { migrateDomain, needMeCollect } from "./points";
 import { ownerFeed } from "../room-access";
-import { json } from "../http";
+import { ApiFail, json, readJson } from "../http";
+import { applyDomainMigration, migrationView, planDomainMigration, rollbackDomainMigration } from "./migrate";
 import { todoSvc } from "../plugins/todo-svc";
 
 const OWNER = "owner";
@@ -42,4 +43,40 @@ async function needMe(c: ReqCtx): Promise<Response> {
   return json({ items: out.items, total: out.items.length } satisfies NeedMeList);
 }
 
-export const CONVERGE_ROUTES: Route[] = [route(GET, PATH_CONVERGE_INVENTORY, OWNER, inventory), route(GET, PATH_NEED_ME, OWNER, needMe)];
+const BUSY = "另一次迁移或回滚正在跑, 等它结束再点";
+const conflict = (text: string) => new ApiFail(409, CODE_CONFLICT, text);
+
+/** 域迁成项目 (#2541): GET 出 dry-run 计划与最近的执行记录, 不写库。 */
+async function migratePlan(c: ReqCtx): Promise<Response> {
+  return json(await migrationView(c.core, uidOf(c)));
+}
+
+/** 执行: 必须 { apply: true, steps } 且步数等于现在的计划 (计划变了就 409, 先刷新再点); 失败自动回滚, 结果写进记录。 */
+async function migrateApply(c: ReqCtx): Promise<Response> {
+  const uid = uidOf(c);
+  const a = parseMigrationApply(await readJson(c.req));
+  if (typeof a === "string") throw bad(a);
+  const plan = await planDomainMigration(c.core, uid);
+  if (!plan.steps.length) throw bad("没有要迁的域");
+  if (plan.steps.length !== a.steps) throw conflict(`计划变了 (现在 ${plan.steps.length} 步, 你看到的是 ${a.steps} 步), 刷新后再执行`);
+  const out = await applyDomainMigration(c.core, uid, plan);
+  if (out === "busy") throw conflict(BUSY);
+  if ("deny" in out) throw conflict(out.deny);
+  return json({ run: migrationRunView(out.run) });
+}
+
+/** 回滚最近一次还能回滚的迁移。 */
+async function migrateRollback(c: ReqCtx): Promise<Response> {
+  const out = await rollbackDomainMigration(c.core);
+  if (out === "busy") throw conflict(BUSY);
+  if (out === "none") throw bad("没有可回滚的迁移");
+  return json({ run: migrationRunView(out.run) });
+}
+
+export const CONVERGE_ROUTES: Route[] = [
+  route(GET, PATH_CONVERGE_INVENTORY, OWNER, inventory),
+  route(GET, PATH_NEED_ME, OWNER, needMe),
+  route(GET, PATH_CONVERGE_MIGRATE, OWNER, migratePlan),
+  route(POST, PATH_CONVERGE_MIGRATE, OWNER, migrateApply),
+  route(POST, PATH_CONVERGE_MIGRATE_ROLLBACK, OWNER, migrateRollback),
+];
