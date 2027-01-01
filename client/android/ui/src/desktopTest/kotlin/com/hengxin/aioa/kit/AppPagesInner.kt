@@ -191,7 +191,7 @@ private fun Quota(label: String, left: String, note: String, used: Float, tone: 
     }
 }
 
-/** 群信息 (#506, 同 App GroupSettingsPage): 头部不放计数, 快捷 查找聊天记录 / 群文件 / 精选, 消息 (置顶聊天, 提醒) 就地改, 群管理只给群主与管理员, 底部 解散群聊 / 退出群聊。 */
+/** 群信息 (#506, 同 App GroupSettingsPage): 头部不放计数, 快捷 查找聊天记录 / 群文件 (精选入口已去掉, #533), 消息 (置顶聊天, 提醒) 就地改, 群管理只给群主与管理员, 底部 解散群聊 / 退出群聊。 */
 @Composable
 fun GroupSettingsShot(owner: Boolean = true, listening: Boolean = true, scopeRead: Boolean = true, grouped: Boolean = false, fold: Boolean = true) {
     val c = Aioa.colors
@@ -209,7 +209,7 @@ fun GroupSettingsShot(owner: Boolean = true, listening: Boolean = true, scopeRea
                 }
             }
             // App 的真画法 (#691): 快捷格 + 紧贴下面一行群相册入口
-            com.hengxin.aioa.ui.groupinfo.ChatRecordsNav(7, Modifier.padding(top = 18.dp), {}, {}, {}) {}
+            com.hengxin.aioa.ui.groupinfo.ChatRecordsNav(7, Modifier.padding(top = 18.dp), {}, {}) {}
             // 同 App ui/ctx/CtxGroup.kt GroupAgentsSection (#534 #586 #591): 群里的 Agent 一段, 定时巡群在前 (群主可点进, 行尾 ›; 成员按服务端的只读名单列, 只看, 不在听不标, #601), 外接令牌的在后; 我接入的行尾 "结束" (群主是恒心, 成员视角是小红)
             val me = if (owner) "恒心" else "小红"
             ShotSection(AgentKinds.BOTS_TITLE, READERS.size + 1) {

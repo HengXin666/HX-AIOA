@@ -43,7 +43,6 @@ import com.hengxin.aioa.ui.groupinfo.GiValue
 import com.hengxin.aioa.ui.groupinfo.GroupHead
 import com.hengxin.aioa.ui.groupinfo.ChatRecords
 import com.hengxin.aioa.ui.groupinfo.GroupAlbumPage
-import com.hengxin.aioa.ui.groupinfo.GroupPicksPage
 import com.hengxin.aioa.ui.groupinfo.GroupSearchPage
 import com.hengxin.aioa.ui.groupinfo.GsDialog
 import com.hengxin.aioa.ui.groupinfo.GsDialogs
@@ -63,7 +62,7 @@ import com.hengxin.aioa.ui.groupinfo.placeName
 
 private const val AVATAR_FAIL = "头像上传失败: "
 
-/** 群信息 (#137 #506): 子页 (成员, Agent 设置, 查找, 群文件, 精选, 接入 Agent) 叠在这一页里, 返回逐级退。 */
+/** 群信息 (#137 #506): 子页 (成员, Agent 设置, 查找, 群文件, 接入 Agent) 叠在这一页里, 返回逐级退。 */
 @Composable
 fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit, onOpenPlugins: () -> Unit = {}) {
     var stack by remember(group) { mutableStateOf(GsStack()) }
@@ -102,7 +101,6 @@ fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit, onOpe
         GsPage.Files -> GroupSearchPage(model, group, true, pop) { push(GsPage.Context) }
         GsPage.Context -> com.hengxin.aioa.ui.groupinfo.SharedContextPage(model, group, pop)
         GsPage.Album -> GroupAlbumPage(model, group, pop)
-        GsPage.Picks -> GroupPicksPage(model, group, pop)
         GsPage.Topics -> com.hengxin.aioa.ui.chat.TopicListPage(model, group, pop) { stack = GsStack(); onBack() }
         // 定时巡群用群密钥, 只有群主能接 (同群资料的云 Agent 段)
         GsPage.Connect -> AgentConnectPage(
@@ -151,7 +149,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
         dir.error?.let { e -> ErrorNote(e, Modifier.padding(top = 8.dp), onDismiss = { dir.error = null }) }
         if (!memo) MemberStrip(group, meta, manage && !dm, !dm, { push(GsPage.Members()) }, doInvite, { push(GsPage.Connect) }, Modifier.enter(1))
         // 群相册是群文件旁的次级入口 (#691, 同 Web 群信息 "群文件" 下一行): 不占快捷格, 紧贴快捷格一行, 不另起卡片
-        ChatRecords(group, Modifier.padding(top = 18.dp).enter(3), { push(GsPage.Search) }, { push(GsPage.Files) }, { push(GsPage.Picks) }) { push(GsPage.Album) }
+        ChatRecords(group, Modifier.padding(top = 18.dp).enter(3), { push(GsPage.Search) }, { push(GsPage.Files) }) { push(GsPage.Album) }
         Column(Modifier.enter(4)) {
             // 群里的 Agent (#474 #591, 同 Web 群资料): 群主看得到的定时巡群与外接令牌的合成一段; 接入在输入卡 + 与群成员的 + (#534 #565)
             if (!memo && !dm) {

@@ -125,5 +125,5 @@
 ## 用户外观
 
 - 强调色可选: `#10A37F` `#3A7BF6` `#D97757` `#A86BFF`, 不选用皮肤自己的
-- 圆角可选: 8, 12, 16, 20, 24
+- 圆角可选: 8, 12, 16, 20, 24; 默认 12 (两端同值: Web 取 HX-UI `--radius`, 安卓 `APPEARANCE_RADIUS_DEFAULT`; 不同要写 `compare.reasons.radius.default`, `check:theme` 核对)
 - 紧凑: Web 间距 `0.21875rem`

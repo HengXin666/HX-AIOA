@@ -92,3 +92,6 @@ object Minimal {
 
 /** AIOA 的皮肤, 经 HxTheme(overrides = AioaSkin) 注入 HX-UI-KT。 */
 val AioaSkin = HxSkin(Minimal.light, Minimal.dark)
+
+/** 默认圆角 (#533): 用户没改过时的外观圆角, 同 Web HX-UI --radius (check:theme 核对); 库的 DEFAULT_RADIUS 不是 AIOA 的默认。 */
+const val APPEARANCE_RADIUS_DEFAULT: Int = 12

@@ -5,11 +5,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.Appearance
+import com.hengxin.aioa.kit.APPEARANCE_RADIUS_DEFAULT
 import com.hengxin.aioa.kit.TopicRefBody
 import com.hengxin.aioa.kit.TopicRefLook
 import com.hengxin.aioa.kit.TurnLayout
 import com.hengxin.hxui.ChatLook
-import com.hengxin.hxui.DEFAULT_RADIUS
 import com.hengxin.hxui.HxLook
 import com.hengxin.aioa.proto.ThemeDef
 import com.hengxin.aioa.proto.ThemeModel
@@ -24,12 +24,15 @@ const val WALL_DEFAULT = "none"
 const val WALL_DIM_DEFAULT = 35
 // HX-UI-KT 之前的默认壁纸 (琉璃内置渐变)
 private const val LEGACY_WALL = "liuli"
+// #533 之前的默认圆角 (库 DEFAULT_RADIUS): 没有 KEY_RADIUS_V 标记的旧文件里存的 16 当作没改过, 换成现在的默认
+private const val LEGACY_RADIUS = 16
 
 
 /** 用户的外观设置, 只存相对默认值的覆盖。 */
 data class AppearancePrefs(
     val accent: Int? = null,
-    val radius: Int = DEFAULT_RADIUS.value.toInt(),
+    // 默认同 Web (HX-UI --radius 12, design/theme.json appearance.radiusDefault, #533)
+    val radius: Int = APPEARANCE_RADIUS_DEFAULT,
     val compact: Boolean = false,
     // 新外壳 (侧栏 + 顶部标签, 无底栏, #121); 默认开, 只在手机宽度生效; 关掉回到底部五栏 (过渡期保留)
     val newShell: Boolean = true,
@@ -105,13 +108,15 @@ object AppearanceStore {
     private const val KEY_HX_LOOK = "hxLook"
     // HX-UI-KT 迁移标记 (#1107): 没有它的旧文件里那张默认琉璃壁纸换成不铺, 自己选过的壁纸保留
     private const val KEY_HXKT = "hxkt"
+    // 默认圆角改 12 的迁移标记 (#533): 旧版每次都存 radius, 存的 16 分不清是默认还是自己选的, 按默认算
+    private const val KEY_RADIUS_V = "radiusV"
 
     fun load(context: Context): AppearancePrefs {
         val o = JsonFile.read(file(context)) ?: return AppearancePrefs()
         val d = AppearancePrefs()
         return AppearancePrefs(
             accent = if (o.has(KEY_ACCENT)) o.getInt(KEY_ACCENT) else null,
-            radius = o.optInt(KEY_RADIUS, d.radius),
+            radius = o.optInt(KEY_RADIUS, d.radius).let { r -> if (!o.has(KEY_RADIUS_V) && r == LEGACY_RADIUS) d.radius else r },
             compact = o.optBoolean(KEY_COMPACT, d.compact),
             newShell = o.optBoolean(KEY_NEW_SHELL, d.newShell),
             wallpaper = o.optString(KEY_WALL, d.wallpaper).let { w -> if (!o.has(KEY_HXKT) && w == LEGACY_WALL) d.wallpaper else w },
@@ -134,7 +139,7 @@ object AppearanceStore {
 
     fun save(context: Context, p: AppearancePrefs) {
         val o = JSONObject().put(KEY_RADIUS, p.radius).put(KEY_COMPACT, p.compact).put(KEY_NEW_SHELL, p.newShell)
-            .put(KEY_WALL, p.wallpaper).put(KEY_WALL_DIM, p.wallDim).put(KEY_WALL_BLUR, p.wallBlur).put(KEY_HXKT, true)
+            .put(KEY_WALL, p.wallpaper).put(KEY_WALL_DIM, p.wallDim).put(KEY_WALL_BLUR, p.wallBlur).put(KEY_HXKT, true).put(KEY_RADIUS_V, 1)
         p.accent?.let { o.put(KEY_ACCENT, it) }
         p.chat?.let { o.put(KEY_CHAT, it) }
         p.topicRef?.let { o.put(KEY_TOPIC_REF, it) }

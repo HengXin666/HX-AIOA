@@ -4,7 +4,6 @@ import com.hengxin.aioa.proto.fileSizeText
 import com.hengxin.hxui.META_LEAD
 import com.hengxin.hxui.Field
 import com.hengxin.hxui.GlassGlyph
-import com.hengxin.hxui.MetaChevron
 import com.hengxin.hxui.KitRow
 import com.hengxin.hxui.Point
 import androidx.compose.foundation.background
@@ -122,10 +121,10 @@ private fun albumOf(db: MessageDb, group: String): List<ServerFrame.Msg> =
 
 /** 群信息的聊天记录一段: 快捷格与群相册入口, 张数从本机库数。 */
 @Composable
-internal fun ChatRecords(group: String, modifier: Modifier, onSearch: () -> Unit, onFiles: () -> Unit, onPicks: () -> Unit, onAlbum: () -> Unit) {
+internal fun ChatRecords(group: String, modifier: Modifier, onSearch: () -> Unit, onFiles: () -> Unit, onAlbum: () -> Unit) {
     val db = MessageDb.get(LocalContext.current)
     val n by produceState<Int?>(null, group) { value = withContext(Dispatchers.IO) { albumOf(db, group).size } }
-    ChatRecordsNav(n, modifier, onSearch, onFiles, onPicks, onAlbum)
+    ChatRecordsNav(n, modifier, onSearch, onFiles, onAlbum)
 }
 
 /** 群相册 (#691, 切点 ui.chat.info.album): 小图自动下载做缩略图, 点开 KitImageViewer 看大图可左右翻, 底部 "在聊天中查看" 回到那一条。 */
@@ -149,22 +148,4 @@ internal fun GroupAlbumPage(model: ChatModel, group: String, onBack: () -> Unit)
     val images = list.map { m -> m.file.let { f -> KitImage(f?.let { big[it.id] ?: thumbs[it.id] }, f?.name.orEmpty(), file = f?.takeIf { big[it.id] != null }?.let { FileTransfer.cached(context, it)?.path }) } }
     val back = KitViewerAction(ALBUM_BACK, "message-square") { k -> at = null; open(model, group, list[k]) }
     KitImageViewer(images, i, onClose = { at = null }, actions = listOf(back), onIndex = { at = it })
-}
-
-/** 精选: 收录目标 (日报 / 周报群) 一览, 点进去看; 消息长按 "收录" 到这些群。 */
-@Composable
-internal fun GroupPicksPage(model: ChatModel, group: String, onBack: () -> Unit) {
-    val c = Aioa.colors
-    val g = model.groups
-    val digests = g.directory.digests()
-    GiPage("精选", g.directory.title(group), onBack) {
-        GiSection("日报 / 周报群", digests.size) {
-            if (digests.isEmpty()) GiNote("还没有日报 / 周报群。在某个群的设置里把群类型标成日报或周报, 这里的消息长按就能收录过去。")
-            digests.forEachIndexed { i, m ->
-                KitRow(m.title ?: m.channel, com.hengxin.aioa.ui.chat.digestLabel(m.digest).orEmpty(), lead = { com.hengxin.aioa.ui.chat.GroupAvatar(m.channel, m, FACE) },
-                    onClick = { g.page = ChatPage.CHAT; g.openGroup(m.channel) }, end = { MetaChevron() })
-            }
-        }
-        GiNote("在群里长按一条消息, 选 \"精选\" 收录到上面的群。")
-    }
 }
