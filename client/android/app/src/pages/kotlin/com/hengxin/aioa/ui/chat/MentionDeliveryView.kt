@@ -76,9 +76,15 @@ private fun tint(s: MentionState): Color = when (s) {
     MentionState.FAILED, MentionState.PAUSED -> Aioa.colors.danger
 }
 
-/** 切点 ui.chat.mention.status (#661): 自己发的 @ 消息下面一行, 每个 @ 的 Agent 一颗 "@名字 · 已送达 / 等它来取 / 送达失败: 原因"; 点了开临时对话; 接入失效且自动重接没成的另给 "重接" 按钮 (#2415)。 */
+/**
+ * 切点 ui.chat.mention.status (#661): 自己发的 @ 消息下面一行, 每个 @ 的 Agent 一颗 "@名字 · 已送达 / 等它来取 / 送达失败: 原因"; 点了开临时对话; 接入失效且自动重接没成的另给 "重接" 按钮 (#2415);
+ * 急停或预算拦下的给 "重发" (#2605, 同 Web ResendButton), paused (急停还开着) 时灰着, 下面一行提示先关掉暂停。
+ */
 @Composable
-fun MentionDeliveryLine(items: List<MentionDelivery>, onOpen: (MentionDelivery) -> Unit, modifier: Modifier = Modifier, onRelink: ((MentionDelivery) -> Unit)? = null) {
+fun MentionDeliveryLine(
+    items: List<MentionDelivery>, onOpen: (MentionDelivery) -> Unit, modifier: Modifier = Modifier, onRelink: ((MentionDelivery) -> Unit)? = null,
+    onResend: ((MentionDelivery) -> Unit)? = null, paused: Boolean = false,
+) {
     if (items.isEmpty()) return
     val c = Aioa.colors
     // 两种排法都靠右 (同 Web MentionDelivery.tsx items-end), 每个 Agent 一行; 失败原因在限宽内换行, 不截掉下一步
@@ -91,6 +97,10 @@ fun MentionDeliveryLine(items: List<MentionDelivery>, onOpen: (MentionDelivery) 
                 Icon("chevron-right", c.textSecondary, CHIP_ICON)
             }
             if (onRelink != null && d.relinkable) HxButton(MentionDelivery.RELINK_ACTION, { onRelink(d) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "refresh-cw")
+            if (onResend != null && d.resendable) {
+                HxButton(MentionDelivery.RESEND_ACTION, { onResend(d) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "send", enabled = !paused)
+                if (paused) Text(MentionDelivery.RESEND_PAUSED, c.textSecondary, CHIP_SP, Modifier.padding(horizontal = 4.dp))
+            }
         }
     }
 }

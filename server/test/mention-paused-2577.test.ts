@@ -54,7 +54,10 @@ test("急停开着 @ 云 Agent: 投递状态是 已拦下 · 派活已暂停, �
   ]);
   assert.equal(mentionStatusLine(items[0]!), "已拦下 · 派活已暂停");
   assert.equal(mentionPending(items[0]!), false, "已拦下不再变, 端上不等推送");
-  assert.ok(!t.ctx.store.bridgeOf(cloud, seq), "没有登记转发");
+  const row = t.ctx.store.bridgeOf(cloud, seq);
+  assert.equal(row?.hold, "paused", "拦下落成带 hold 的转发行 (#2605), 没有真转发");
+  assert.equal(row?.state, "failed");
+  assert.equal(row?.mid, "");
   const notice = (await t.core.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 20)).filter((e) => JSON.stringify(e.data ?? {}).includes(DISPATCH_PAUSED_TEXT));
   assert.equal(notice.length, 2, "两个被拦的各留一条静音提示");
   delete t.settings[SETTING_DISPATCH_PAUSED];
