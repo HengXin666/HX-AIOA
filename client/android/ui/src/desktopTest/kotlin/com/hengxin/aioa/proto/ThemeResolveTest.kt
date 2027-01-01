@@ -3,6 +3,7 @@ package com.hengxin.aioa.proto
 import com.hengxin.aioa.kit.AioaThemeSeed
 import com.hengxin.aioa.kit.aioaTokensOf
 import com.hengxin.aioa.ui.settings.ThemeInput
+import com.hengxin.aioa.ui.settings.ThemeMode
 import com.hengxin.aioa.ui.settings.lookState
 import com.hengxin.aioa.ui.settings.withTheme
 import com.hengxin.hxui.Appearance
@@ -13,6 +14,7 @@ import org.json.JSONObject
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -103,9 +105,27 @@ class ThemeResolveTest {
         assertEquals(HxShellLook.Inset, a.look)
         assertNull(a.kt)
         assertEquals(HxSeed.color(AioaThemeSeed.DEFAULT.getValue("dark").getValue("sheet")), aioaTokensOf(a).colors.background)
-        val s = ThemeInput(null, null, catalog).lookState()
+        val s = ThemeInput(null, null, catalog).lookState(ThemeColor.DARK)
         assertEquals(ThemeLook.BUILTIN, s.picked)
         assertTrue(s.presets.first { it.id == "a.base--base" }.darkOnly)
         assertEquals(0, s.contrastFails)
+    }
+
+    @Test
+    fun 浅色用同一个seed主题的浅色那份() {
+        val a = Appearance(dark = false).withTheme(ThemeInput(null, null, emptyMap()))
+        assertFalse(aioaTokensOf(a).dark)
+        assertEquals(HxSeed.color(AioaThemeSeed.DEFAULT.getValue("light").getValue("sheet")), aioaTokensOf(a).colors.background)
+        assertEquals(ThemeLook.BUILTIN, ThemeInput(null, null, catalog).lookState(ThemeColor.LIGHT).picked)
+    }
+
+    @Test
+    fun 明暗没选过跟随系统() {
+        assertEquals(ThemeMode.System, ThemeMode.of(null))
+        assertEquals(ThemeMode.System, ThemeMode.of("sepia"))
+        assertTrue(ThemeMode.System.dark(systemDark = true))
+        assertFalse(ThemeMode.System.dark(systemDark = false))
+        assertFalse(ThemeMode.Light.dark(systemDark = true))
+        assertTrue(ThemeMode.Dark.dark(systemDark = false))
     }
 }
