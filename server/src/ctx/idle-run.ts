@@ -201,10 +201,11 @@ const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length
 
 /** 单轮列表截短: 顶层与 topicShadow 下的数组各留前 IDLE_ROUND_LIST_MAX 条, 计数字段 (items, localFails) 照旧是全量。 */
 export function trimRound(r: CtxIdleRound): CtxIdleRound {
-  const cut = <T>(a: T[] | undefined) => (a && a.length > IDLE_ROUND_LIST_MAX ? a.slice(0, IDLE_ROUND_LIST_MAX) : a);
-  const out = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Array.isArray(v) ? cut(v) : v])) as CtxIdleRound;
-  if (r.topicShadow) out.topicShadow = { lease: cut(r.topicShadow.lease) ?? [], progress: cut(r.topicShadow.progress) ?? [] };
-  return out;
+  const cut = <T>(a: readonly T[]): T[] => a.slice(0, IDLE_ROUND_LIST_MAX);
+  const out: Record<string, unknown> = { ...r };
+  for (const [k, v] of Object.entries(r)) if (Array.isArray(v)) out[k] = cut(v as unknown[]);
+  if (r.topicShadow) out.topicShadow = { lease: cut(r.topicShadow.lease), progress: cut(r.topicShadow.progress) };
+  return out as CtxIdleRound;
 }
 
 /** 这一轮放最前, 接上旧的: 最多 IDLE_LOG_MAX 轮, 且整份不超过 maxBytes (最新这一轮总留着, 必要时截短)。 */
