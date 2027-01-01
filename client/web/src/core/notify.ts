@@ -1,7 +1,8 @@
-import { NOTIFY_ALL_SETTING, PATH_ME_NOTIFY, PATH_SETTINGS, type ChatMeta, type NotifyMode, type NotifyPut } from "@hx-aioa/protocol";
+import { NOTIFY_ALL_SETTING, PATH_ME_NOTIFY, PATH_SETTINGS, type NotifyMode, type NotifyPut } from "@hx-aioa/protocol";
 import { useMemo, useSyncExternalStore } from "react";
 import { api, authChanged, currentUser } from "./auth";
-import { chats, type Message } from "./chats";
+import { totalOf } from "./badge";
+import { chats } from "./chats";
 import { Emitter } from "./emitter";
 import { link } from "./link";
 import { notifyView, type NotifyView } from "./notify-model";
@@ -74,13 +75,10 @@ export function useNotifyView(): NotifyView {
   return useMemo(() => notifyView({ view, chats: list, all, me: { uid: user?.id ?? "", owner: user?.role === "owner" } }), [view, list, all, user]);
 }
 
-// 本地有的消息里数; 没缓存时只有最后一条
-const messagesOf = (c: ChatMeta): readonly Message[] => chats.recent(c.channel);
-
-/** 每个项目节点 (含私聊与未归类) 的 {unread, alerts}。 */
+/** 每个项目节点 (含私聊与未归类) 的 {unread, alerts}: 每群取 chats.badge 进总数的部分 (免打扰不计, 规则 6)。 */
 export function useProjectBadges(): ReadonlyMap<string, ProjectBadge> {
   const snap = useChatSnap();
   const { view } = useProjects();
   const nv = useNotifyView();
-  return useMemo(() => projectBadges(view, snap.chats, (c) => nv.badge(c, messagesOf(c))), [view, snap, nv]);
+  return useMemo(() => projectBadges(view, snap.chats, (c) => totalOf(chats.badge(c.channel, nv))), [view, snap, nv]);
 }

@@ -14,9 +14,8 @@ import { MEMO_GROUP } from "../core/constants";
 import { link } from "../core/link";
 import { composeBus } from "../core/compose-bus";
 import { findProject, joinedProject, projectKeyOf, useProjects } from "../core/projects";
+import { draftKey } from "../core/drafts";
 import { ChatInput, useDraft, type RowAction } from "./chat-view";
-
-const DRAFT = "aioa.draft.";
 
 // extras: + 弹出的竖排菜单, 发送内容的入口 (图片, 文件), 群里另有 接入 Agent (#565)
 // 议题 (#832): topic 发进这个议题 (scope 是输入卡左侧的 "发到议题"); onAgentAt 报文字里有没有 @Agent (开成议题开关);
@@ -67,7 +66,7 @@ function useJoinHint(channel: string): string | undefined {
 
 // 输入框 (外观与按键在 chat-view/ChatInput, 与云 Agent 对话共用): 草稿存本地 (刷新, 版本更新不丢); 输入时最多每 4 秒报一次 "正在输入"; @ 候选; 引用即 @
 export function Composer({ channel, meta, reply, onClearReply, extras, topic, scope, placeholder, onAgentAt, intercept, handle, pasteImages }: Props) {
-  const [text, setDraft] = useDraft(DRAFT + channel + (topic ? `.t${topic}` : ""));
+  const [text, setDraft] = useDraft(draftKey(channel, topic));
   const lastTyping = useRef(0);
   const box = useRef<HTMLTextAreaElement>(null);
   // @ 选择: 光标前有 "@词" 时弹出; picked 记 "@名字" 对应的 id, 发送时只带还留在文字里的
