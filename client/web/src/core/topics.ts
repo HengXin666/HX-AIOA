@@ -5,6 +5,7 @@ import {
   PATH_CHAT_TOPIC_EDITS,
   PATH_CHAT_TOPIC_REVERT,
   PATH_CHAT_TOPICS,
+  PATH_CTX_GRANT_ATTACH,
   TOPIC_Q,
   type Envelope,
   type Topic,
@@ -16,6 +17,8 @@ import {
   type TopicUnsortedItem,
   type TopicPatch,
   type TopicSaved,
+  type TopicUnsortedAttach,
+  type TopicUnsortedAttached,
 } from "@hx-aioa/protocol";
 import { useSyncExternalStore } from "react";
 import { api, currentUser, fill } from "./auth";
@@ -129,6 +132,15 @@ class TopicStore {
     const r = await api<TopicSaved>(fill(PATH_CHAT_TOPICS, channel), { method: "POST", body: JSON.stringify(body) });
     this.saved(r);
     return r.topic;
+  }
+
+  /** 未归类一行挂到议题 (#2594): 成功后就地从本群未归类去掉, 不重取列表。 */
+  async attachUnsorted(channel: string, gid: string, topic: number): Promise<void> {
+    const body: TopicUnsortedAttach = { topic };
+    await api<TopicUnsortedAttached>(fill(PATH_CTX_GRANT_ATTACH, gid), { method: "POST", body: JSON.stringify(body) });
+    const l = this.lists.get(channel);
+    if (l) this.lists.set(channel, { ...l, unsorted: l.unsorted.filter((u) => u.gid !== gid) });
+    this.bump();
   }
 
   async patch(channel: string, id: number, p: TopicPatch): Promise<void> {

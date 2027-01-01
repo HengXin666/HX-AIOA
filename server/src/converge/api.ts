@@ -9,6 +9,7 @@ import { ownerFeed } from "../room-access";
 import { ApiFail, json, readJson } from "../http";
 import { applyDomainMigration, migrationView, planDomainMigration, rollbackDomainMigration } from "./migrate";
 import { todoSvc } from "../plugins/todo-svc";
+import { UNSORTED_ATTACH_ROUTES } from "./attach";
 
 const OWNER = "owner";
 
@@ -83,4 +84,5 @@ export const CONVERGE_ROUTES: Route[] = [
   route(GET, PATH_CONVERGE_MIGRATE, OWNER, migratePlan),
   route(POST, PATH_CONVERGE_MIGRATE, OWNER, migrateApply),
   route(POST, PATH_CONVERGE_MIGRATE_ROLLBACK, OWNER, migrateRollback),
+  ...UNSORTED_ATTACH_ROUTES,
 ];

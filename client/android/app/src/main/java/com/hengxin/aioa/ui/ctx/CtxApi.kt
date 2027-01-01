@@ -117,6 +117,10 @@ class CtxApi(private val context: Context) {
     suspend fun relink(id: String, channel: String, seq: Long): Result<Unit> =
         call("POST", listOf(Ctx.SEG_GRANTS, id, "relink"), org.json.JSONObject().put("channel", channel).put("seq", seq)).toResult { }
 
+    /** 未归类挂到议题 (#2594, 同协议 PATH_CTX_GRANT_ATTACH): 把这把整群派活令牌收进本群进行中的议题。 */
+    suspend fun attach(id: String, topic: Long): Result<Unit> =
+        call("POST", listOf(Ctx.SEG_GRANTS, id, "attach"), org.json.JSONObject().put("topic", topic)).toResult { }
+
     suspend fun release(id: String, action: String): Result<Unit> =
         call("POST", listOf(Ctx.SEG_GRANTS, id, "release"), org.json.JSONObject().put("action", action)).toResult { }
 

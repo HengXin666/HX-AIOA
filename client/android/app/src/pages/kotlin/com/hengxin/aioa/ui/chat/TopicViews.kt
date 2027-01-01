@@ -36,6 +36,7 @@ import com.hengxin.hxui.KitTagChip
 import com.hengxin.hxui.KitTone
 import com.hengxin.hxui.Point
 import com.hengxin.hxui.SectionTitle
+import com.hengxin.hxui.SheetHeader
 import com.hengxin.hxui.Text
 import com.hengxin.hxui.color
 import com.hengxin.hxui.pointerTap
@@ -125,7 +126,7 @@ fun TopicEntry(open: Int, onClick: () -> Unit) =
  * 取到后最下面 "未归类" 一组 (没挂议题的派活, 切点 ui.chat.topic.unsorted)。
  */
 @Composable
-fun TopicListView(topics: List<Topic>?, error: String?, filter: TopicFilter, onFilter: (TopicFilter) -> Unit, now: Long, onOpen: (Topic) -> Unit, onRetry: () -> Unit, rail: TopicRail? = null, unsorted: List<TopicUnsorted> = emptyList(), onNew: () -> Unit) = Point(Topics.POINT_LIST) {
+fun TopicListView(topics: List<Topic>?, error: String?, filter: TopicFilter, onFilter: (TopicFilter) -> Unit, now: Long, onOpen: (Topic) -> Unit, onRetry: () -> Unit, rail: TopicRail? = null, unsorted: List<TopicUnsorted> = emptyList(), onAttach: ((TopicUnsorted) -> Unit)? = null, onNew: () -> Unit) = Point(Topics.POINT_LIST) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val all = topics.orEmpty()
         KitChips(TopicFilter.entries, { it == filter }, { it.text }, onFilter, count = { f -> if (topics == null || f == TopicFilter.All) null else Topics.count(all, f) })
@@ -144,21 +145,40 @@ fun TopicListView(topics: List<Topic>?, error: String?, filter: TopicFilter, onF
                 }
             }
         }
-        if (topics != null) TopicUnsortedView(unsorted)
+        if (topics != null) TopicUnsortedView(unsorted, onAttach)
     }
 }
 
-/** 切点 ui.chat.topic.unsorted 的 core (同 Web TopicRail UnsortedGroup): 议题列表下 "未归类" 一组, 本群没挂议题的派活, 次行照画服务端状态句; 只列不开议题, 没有不画。 */
+/** 切点 ui.chat.topic.unsorted 的 core (同 Web TopicRail UnsortedGroup): 议题列表下 "未归类" 一组, 本群没挂议题的派活, 次行照画服务端状态句; 不自动开议题, 行尾 挂到议题 (#2594); 没有不画。 */
 @Composable
-fun TopicUnsortedView(items: List<TopicUnsorted>) {
+fun TopicUnsortedView(items: List<TopicUnsorted>, onAttach: ((TopicUnsorted) -> Unit)? = null) {
     if (items.isEmpty()) return
     Point(Topics.POINT_UNSORTED) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionTitle(Topics.UNSORTED_TITLE, count = items.size)
             Text(Topics.UNSORTED_HINT, Aioa.colors.textSecondary, 12)
             KitRowGroup {
-                items.forEach { u -> key(u.gid) { KitRow(u.name, u.line, lead = { GlassGlyph("inbox") }) } }
+                items.forEach { u ->
+                    key(u.gid) {
+                        KitRow(u.name, u.line, lead = { GlassGlyph("inbox") }, end = onAttach?.let { a -> { HxButton(Topics.UNSORTED_ATTACH, { a(u) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm) } })
+                    }
+                }
             }
+        }
+    }
+}
+
+/** 挂到议题… 的弹层内容 (#2594, 同 Web UnsortedAttach): 第一行 新议题…, 下面列本群进行中的议题, 点一个把这条派活收进去。 */
+@Composable
+fun ColumnScope.UnsortedAttachBody(item: TopicUnsorted, topics: List<Topic>?, now: Long, onNew: () -> Unit, onPick: (Topic) -> Unit) {
+    SheetHeader(Topics.UNSORTED_ATTACH)
+    Text(Topics.attachNote(item.name), Aioa.colors.textSecondary, 12, Modifier.padding(horizontal = 20.dp), maxLines = 2)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+        val open = topics?.filter { it.open }
+        if (open == null) com.hengxin.hxui.KitLoading(rows = 3)
+        else KitRowGroup {
+            KitRow(Topics.UNSORTED_ATTACH_NEW, lead = { GlassGlyph("plus") }, onClick = onNew)
+            open.forEach { t -> TopicRow(t, now) { onPick(t) } }
         }
     }
 }

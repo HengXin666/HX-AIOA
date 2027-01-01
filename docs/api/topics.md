@@ -79,6 +79,7 @@ type TopicGate = { kind: "review"; state: "pending" | "approved" | "changes"; by
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/v1/chats/{channel}/topics[?all=1]` | `TopicList { topics, hidden }`: 进行中在前按最近动静从新到旧 (切点 `topic.list.order`); 默认不列已结与放弃, `hidden` 是没列的个数; 可选 `unsorted: [{gid, name, at, line}]` 是本群没挂议题的派活 (未归类视图, 切点 `topic.unsorted.list`, 接了网关账号的整群令牌, 新的在前最多 50), 只列不开议题, 两端议题页 "未归类" 一组 |
+| POST | `/api/v1/ctx-grants/{id}/attach` | 未归类挂到议题 (#2594, 切点 `topic.unsorted.attach`): 正文 `TopicUnsortedAttach { topic }`, 回 `TopicUnsortedAttached { gid, topic }`; 只放行派活人或群主, 令牌须仍在未归类 (接了网关, 整群, 没过期, 非影子), 议题须在本群且进行中, 否则 409 带原因; 挂上后令牌范围收进议题 (同 `moveBridge`: 直送过接入说明的留在原上游对话, 其余下一次 @ 按议题新开), 议题里记一句 "X 把 Y 从未归类挂到了本议题"。"新建" 由客户端先 `POST .../topics` 再挂 |
 | POST | `/api/v1/chats/{channel}/topics` | 开议题, 正文 `TopicCreate { title, goal?, links?, anchor?, quote?, seqs? }`; 给了 `anchor` / `quote` / `seqs` 任一就从群流收消息 (切点 `topic.anchor.collect`), 回 `TopicSaved { topic }` |
 | GET | `/api/v1/chats/{channel}/topics/{id}[?before=<seq>&limit=N]` | 议题 + 议题里 `before` 之前最近 `limit` 条 (默认 30, 最多 200), `{ topic, messages: Envelope[], head }` |
 | PATCH | `/api/v1/chats/{channel}/topics/{id}` | 改卡 `TopicPatch { title?, goal?, now?, story?, conclusion?, refs?, links?, status?, state?, owner?, acceptance?, delivery?, source?, budget?, heartbeat? }` (`status` 只能 `open` 重开或 `dropped` 放弃; 结构化字段见第 1 节, 闸不过 403 带原因); 每个真变了的字段记一行 `TopicEdit`, 回 `{ topic, edits }` |

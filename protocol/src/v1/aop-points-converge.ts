@@ -59,6 +59,17 @@ export const AOP_POINTS_CONVERGE = {
     core: "core:topic-unsorted (协议 unsortedListCore)",
     issue: ISSUE,
   },
+  // 未归类挂到议题 (#2594): 主人把未归类的一把整群派活令牌收进本群进行中的议题; core: 令牌仍在未归类, 议题在本群且进行中, 只放行派活人或群主; 插件可加限制 (如只许挂到带某标签的议题)
+  "topic.unsorted.attach": {
+    run: "server",
+    sync: true,
+    subject: "sender",
+    subjectAt: "by", reach: REACH_ROOM,
+    input: { grant: ctx("CtxGrant"), by: ctx("string"), topic: ctx("Topic?"), issuer: ctx("boolean"), owner: ctx("boolean"), now: ctx("number") },
+    output: { deny: scalar("string?") },
+    core: "core:topic-unsorted-attach (协议 unsortedAttachCore)",
+    issue: "#2594",
+  },
   // 域迁移: 按主人选的方式 (迁成项目 / 迁成标签) 给每个域出一步; core: 只出计划不写库; 插件可改计划 (如某些域留着)
   "migrate.domain": {
     run: "server",
