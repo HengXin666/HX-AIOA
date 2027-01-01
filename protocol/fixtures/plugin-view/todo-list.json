@@ -71,7 +71,7 @@
      {
       "id": "a0",
       "title": "生活",
-      "badge": "2",
+      "count": "2",
       "nodes": [
        {
         "t": "flow",
@@ -106,7 +106,7 @@
      {
       "id": "a1",
       "title": "开发",
-      "badge": "3",
+      "count": "3",
       "nodes": [
        {
         "t": "flow",
@@ -149,7 +149,7 @@
      {
       "id": "a2",
       "title": "工作",
-      "badge": "1",
+      "count": "1",
       "nodes": [
        {
         "t": "flow",
