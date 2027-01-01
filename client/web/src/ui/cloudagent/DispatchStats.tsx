@@ -1,6 +1,6 @@
-import { DISPATCH_STATS_COLUMNS, DISPATCH_STATS_TITLE, PATH_DISPATCH_STATS, ctxWorkOf, dispatchDoneText, dispatchQueuedText, dispatchRunningOf, dispatchStatsAsOf, navHref, quantDescription, type RoomDispatchStats, type DispatchStatsRoom, type PresenceEntry } from "@hx-aioa/protocol";
+import { DISPATCH_STATS_COLUMNS, DISPATCH_STATS_TITLE, HANDOFF_REPORT_TITLE, PATH_DISPATCH_STATS, ctxWorkOf, dispatchDoneText, dispatchQueuedText, dispatchRunningOf, dispatchStatsAsOf, navHref, quantDescription, type RoomDispatchStats, type DispatchStatsRoom, type PresenceEntry } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { RefreshCw } from "lucide-react";
+import { ChartNoAxesColumn, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../core/auth";
 import { link } from "../../core/link";
@@ -8,8 +8,10 @@ import { NavLink } from "../../app/nav-link";
 import { presence } from "../../core/presence";
 import { KitError, KitLoading, KitOverlay, KitQuiet, KitTable } from "../kit";
 import { msgOf } from "./errors";
+import { HandoffReportDialog } from "./HandoffReport";
 
 // 按群调度统计 (#1159): 打开, 回到前台, 点刷新各读一次 GET /dispatch/stats (服务端切点 dispatch.stats.read 现算); 不设定时器
+// 页脚 "交接报告" 进十四天交接量化报告 (#2540)
 // 开着时 "在跑" 跟着已有的群在线状态推送 (typing 的工作状态) 在本地变, 推送没提到的群保持打开时的数
 const EMPTY = "近 3 天群里没有 @ 网关 Agent 派的活。";
 const working = (e: { id: string; work?: unknown }) => ctxWorkOf(e as PresenceEntry, Date.now()).state === "working";
@@ -58,6 +60,7 @@ const cellOf = (r: DispatchStatsRoom, key: (typeof DISPATCH_STATS_COLUMNS)[numbe
 /** 云 Agent 页的调度统计弹窗: 一行一个群, 群名点了进群。 */
 export function DispatchStatsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { data, fail, busy, load } = useDispatchStats(open);
+  const [report, setReport] = useState(false);
   const rows = (data?.rooms ?? []).map((r) => [
     <Button key={r.room} asChild size="sm" variant="link" className="h-auto p-0">
       <NavLink href={navHref({ to: "chat", channel: r.room })} onNav={onClose}>
@@ -68,15 +71,24 @@ export function DispatchStatsDialog({ open, onClose }: { open: boolean; onClose:
   ]);
   const body = fail && !data ? <KitError title="调度统计取不到" reason={fail} onRetry={load} /> : !data ? <KitLoading rows={4} /> : rows.length ? <KitTable cols={["群", ...DISPATCH_STATS_COLUMNS.map((c) => c.label)]} rows={rows} /> : <KitQuiet>{EMPTY}</KitQuiet>;
   return (
-    <KitOverlay open={open} onClose={onClose} title={DISPATCH_STATS_TITLE} description={data ? quantDescription(dispatchStatsAsOf(data.now), data.quant) : undefined} size="lg"
-      footer={
-        <Button variant="outline" onClick={load}>
-          <RefreshCw />
-          刷新
-        </Button>
-      }
-    >
-      {body}
-    </KitOverlay>
+    <>
+      <KitOverlay open={open} onClose={onClose} title={DISPATCH_STATS_TITLE} description={data ? quantDescription(dispatchStatsAsOf(data.now), data.quant) : undefined} size="lg"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setReport(true)}>
+              <ChartNoAxesColumn />
+              {HANDOFF_REPORT_TITLE}
+            </Button>
+            <Button variant="outline" onClick={load}>
+              <RefreshCw />
+              刷新
+            </Button>
+          </>
+        }
+      >
+        {body}
+      </KitOverlay>
+      <HandoffReportDialog open={report} onClose={() => setReport(false)} />
+    </>
   );
 }
