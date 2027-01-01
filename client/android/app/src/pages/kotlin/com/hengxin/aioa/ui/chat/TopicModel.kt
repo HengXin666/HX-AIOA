@@ -46,6 +46,8 @@ data class Topic(
     val tag: String? = null,
     // 结构化字段 (#2423): 状态, 负责人, 验收, 交付, 原话; 老服务端没有时都是空, 两端显示 "未填"
     val track: TopicTrackData = TopicTrackData(),
+    // 子项与关卡 (#2426 L7, 界面 #2543): 老服务端或没挂时为空, 议题卡不出那两行
+    val tree: TopicTreeData = TopicTreeData(),
 ) {
     val open: Boolean get() = status == TopicStatus.Open
     /** 参与人数: 列出的加没列出的。 */
@@ -118,6 +120,7 @@ object Topics {
             peopleMore = o.optInt("peopleMore"),
             tag = str(o, "tag"),
             track = TopicTrack.parse(o),
+            tree = TopicTree.parse(o),
         )
     }
 

@@ -113,6 +113,7 @@ fun TopicPage(
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = MessageMetrics.PAGE)) {
         val collab: (@Composable ColumnScope.() -> Unit)? = if (threads != null && !threads.empty && loadThread != null) ({ TopicThreadsView(threads, t.id, now, loadThread, escalateThread) }) else null
         TopicEvidence(t, now, onRef, { u -> onLink(TopicLink(Topics.KIND_URL, u)) }, face, collab)
+        TopicTreeBlock(t, now)
         TopicCardFold(t, canEdit, onSave, onRef, onLink, face, people)
         if (!edits.isNullOrEmpty()) TopicEditsView(edits, now, canEdit, onRevert)
         Spacer(Modifier.height(PAGE_END))
@@ -120,6 +121,16 @@ fun TopicPage(
 }
 
 private val PAGE_END = 24.dp
+
+/** 子项与关卡 (#2543): 证据链下面直接露出, 不收进 "卡片"; 有才出。 */
+@Composable
+private fun TopicTreeBlock(t: Topic, now: Long) {
+    val tree = TopicTree.view(t.tree)
+    if (tree.gate != null || tree.rows.isNotEmpty()) Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tree.gate?.let { g -> PanelRow("关卡") { TopicGateLine(g, now) } }
+        if (tree.rows.isNotEmpty()) PanelRow("子项") { TopicChildrenView(tree) }
+    }
+}
 
 /** 原有的改字段, 收在证据链下面一段; 分类, 状态, 目标, 现在, 来龙去脉点了就地改, 引用点了回群流定位, 关联点了打开。 */
 @Composable
