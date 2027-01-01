@@ -60,19 +60,20 @@ private fun icon(s: MentionState): String = when (s) {
     MentionState.FORWARDED -> "forward"
     MentionState.REPLIED -> "corner-up-left"
     MentionState.FAILED -> "alert-triangle"
+    MentionState.PAUSED -> "circle-pause"
 }
 
 private fun tone(s: MentionState): KitTone = when (s) {
     MentionState.DELIVERED, MentionState.REPLIED -> KitTone.Success
     MentionState.WAITING, MentionState.FORWARDED -> KitTone.Muted
-    MentionState.FAILED -> KitTone.Danger
+    MentionState.FAILED, MentionState.PAUSED -> KitTone.Danger
 }
 
 @Composable
 private fun tint(s: MentionState): Color = when (s) {
     MentionState.DELIVERED, MentionState.REPLIED -> Aioa.colors.success
     MentionState.WAITING, MentionState.FORWARDED -> Aioa.colors.textSecondary
-    MentionState.FAILED -> Aioa.colors.danger
+    MentionState.FAILED, MentionState.PAUSED -> Aioa.colors.danger
 }
 
 /** 切点 ui.chat.mention.status (#661): 自己发的 @ 消息下面一行, 每个 @ 的 Agent 一颗 "@名字 · 已送达 / 等它来取 / 送达失败: 原因"; 点了开临时对话; 接入失效且自动重接没成的另给 "重接" 按钮 (#2415)。 */
@@ -86,7 +87,7 @@ fun MentionDeliveryLine(items: List<MentionDelivery>, onOpen: (MentionDelivery) 
             Row(Modifier.pointerTap { onOpen(d) }.padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(icon(d.state), tint(d.state), CHIP_ICON)
                 Text("@${d.shown} · ", c.textSecondary, CHIP_SP)
-                Text(d.line, if (d.state == MentionState.FAILED) c.danger else c.textSecondary, CHIP_SP, Modifier.widthIn(max = LINE_MAX), maxLines = 2)
+                Text(d.line, if (d.state == MentionState.FAILED || d.state == MentionState.PAUSED) c.danger else c.textSecondary, CHIP_SP, Modifier.widthIn(max = LINE_MAX), maxLines = 2)
                 Icon("chevron-right", c.textSecondary, CHIP_ICON)
             }
             if (onRelink != null && d.relinkable) HxButton(MentionDelivery.RELINK_ACTION, { onRelink(d) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "refresh-cw")

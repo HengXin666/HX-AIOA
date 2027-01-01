@@ -1,6 +1,6 @@
 import { PATH_CTX_GRANT_RELINK, RELINK_ACTION, type CtxGrantRelinked, ctxSourceId, TURN_CONV_STALE, TURN_CONV_TITLE, type MsgCardConv, MENTION_AGENT_PREFIX, MENTION_STATUS_FRAME, type MentionStatusFrame, pollChatNote, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotTag, PATH_CHAT_MENTION_STATUSES, MENTION_STATUS_SEQS_Q, type MentionDeliveriesAt, connectTargetPath, navHref, kindTitle, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDelivery, mentionName } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Braces, ChevronRight, RefreshCw, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, LocateFixed, MessageCircle, Reply } from "lucide-react";
+import { Braces, ChevronRight, RefreshCw, CircleAlert, CircleCheck, CirclePause, Clock, ExternalLink, Forward, LocateFixed, MessageCircle, Reply } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useUser } from "../../app/hooks";
 import { api, fill } from "../../core/auth";
@@ -22,6 +22,7 @@ const ICON: Record<MentionDelivery["state"], ReactNode> = {
   forwarded: <Forward className="size-3 text-muted-foreground" />,
   replied: <Reply className="size-3 text-sem-success" />,
   failed: <CircleAlert className="size-3 text-sem-danger" />,
+  paused: <CirclePause className="size-3 text-sem-danger" />, // 急停拦下 (#2577)
 };
 
 // 全局一份 (#1578): 同一页的各条并成一批问, 问过的留着; 帧与重连只接一次
@@ -81,7 +82,7 @@ export function MentionDeliveryLine({ channel, seq, text }: { channel: string; s
         <Button type="button" size="xs" variant="ghost" className="h-auto max-w-full gap-1 rounded-md bg-muted/50 px-2 py-0.5 text-[11px] font-normal text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => setOpen(d)} data-mention-state={d.state} title={mentionStatusLine(d)}>
           {ICON[d.state]}
           <span className="max-w-80 whitespace-normal text-right">
-            @{mentionName(d)} · <span className={d.state === "failed" ? "text-sem-danger" : ""}>{mentionStatusLine(d)}</span>
+            @{mentionName(d)} · <span className={d.state === "failed" || d.state === "paused" ? "text-sem-danger" : ""}>{mentionStatusLine(d)}</span>
           </span>
           <ChevronRight className="size-4 shrink-0 text-foreground/70" aria-hidden />
         </Button>
@@ -159,7 +160,7 @@ export function AgentChat({ channel, bot, poll, name, status, quote, at, conv, t
       }
     >
       {status && (
-        <KitNotice tone={status.state === "failed" ? "danger" : status.state === "delivered" || status.state === "replied" ? "success" : "muted"} icon={ICON[status.state]} title={quote === undefined ? undefined : MENTION_STATE_LABEL[status.state]}>
+        <KitNotice tone={status.state === "failed" || status.state === "paused" ? "danger" : status.state === "delivered" || status.state === "replied" ? "success" : "muted"} icon={ICON[status.state]} title={quote === undefined ? undefined : MENTION_STATE_LABEL[status.state]}>
           {quote === undefined ? (
             mentionStatusLine(status)
           ) : (

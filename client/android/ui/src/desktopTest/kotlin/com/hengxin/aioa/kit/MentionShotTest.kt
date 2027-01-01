@@ -181,6 +181,9 @@ private const val ASK_GROK = "@Grok 帮我看下登录页的截图, 按钮间距
 private const val ASK_CODEX = "@Codex 顺便更新周报"
 private const val ASK_HARK = "@Hark 登录页报错帮看下原因"
 
+// 急停开着时那条 @Hark 被拦下 (#2577): 同协议 MENTION_STATE_LABEL.paused / MENTION_REASON.paused, 危险色, 不再显示 已转发
+private val PAUSED = DELIVERY + ("m7" to listOf(MentionDelivery("ctx:h1", "Hark", MentionState.PAUSED, "派活已暂停 (急停), 这条没转给它; 恢复派活后再 @ 一次")))
+
 // 出错与超时时那条 @Hark 的投递状态也是送达失败, 同一句原因 (#681)
 private fun hark7(reason: String) = DELIVERY + ("m7" to listOf(MentionDelivery("ctx:h1", "Hark", MentionState.FAILED, reason)))
 
@@ -329,6 +332,10 @@ class MentionShotTest {
     @Test fun 桥接工作中() = shot(true, "09-bridge-working", { onNodeWithText("Hark, 小明的助手 工作中").assertExists(); onNodeWithText("Hark: 正在执行 generate_image · 小明的助手 工作中").assertExists() }) { DeliveryRoom(BRIDGE_WORKING, rail = BRIDGE_RAIL) }
 
     @Test fun 桥接出错() = shot(true, "09-bridge-failed", { onNodeWithText("Hark 出错: $FAIL_REASON", substring = true).assertExists(); onNodeWithText("${MentionState.FAILED.label}: $FAIL_REASON", substring = true).assertExists() }) { DeliveryRoom(BRIDGE_FAILED, hark7(FAIL_REASON)) }
+
+    @Test fun 急停拦下() = shot(true, "09-mention-paused", { assertTrue(onAllNodesWithText(MentionState.PAUSED.label).fetchSemanticsNodes().isNotEmpty(), "拦下的 @ 写 已拦下"); onAllNodesWithText(MentionState.FORWARDED.label).assertCountEquals(0) }) { DeliveryRoom(delivery = PAUSED) }
+
+    @Test fun 急停拦下_亮色() = shot(false, "09-mention-paused-light", { assertTrue(onAllNodesWithText(MentionState.PAUSED.label).fetchSemanticsNodes().isNotEmpty()) }) { DeliveryRoom(delivery = PAUSED) }
 
     @Test fun 桥接超时() = shot(false, "09-bridge-timeout", { onNodeWithText("Hark 掉线: ${CtxWork.TIMEOUT_REASON}", substring = true).assertExists() }) { DeliveryRoom(BRIDGE_TIMEOUT, hark7(CtxWork.TIMEOUT_REASON)) }
 

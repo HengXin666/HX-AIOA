@@ -23,6 +23,8 @@ enum class MentionState(val wire: String, val label: String) {
     FORWARDED("forwarded", "已转发"),
     REPLIED("replied", "已回复"),
     FAILED("failed", "送达失败"),
+    // 急停 (dispatch.paused) 拦下没转 (#2577), 同协议 MENTION_STATE_LABEL.paused; 两端危险色
+    PAUSED("paused", "已拦下 · 派活已暂停"),
 }
 
 // retry (#2415, 同协议): "relink" 是接入失效且自动重接没成, 这一行给 "重接" 按钮

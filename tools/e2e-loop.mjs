@@ -150,14 +150,19 @@ try {
   r = await api("PATCH", "/settings", O, { "dispatch.paused": true });
   check("暂停", "主人开 暂停所有派活", r.status === 200, r);
   const before = gw.calls.filter((c) => c.method === "POST" && /\/messages$/.test(c.path)).length;
-  await owner.say(CH, `@${CLOUD} 再看一眼白屏`, { mentions: [`ctx:${CID}`], topic: TOPIC });
+  const held = await owner.say(CH, `@${CLOUD} 再看一眼白屏`, { mentions: [`ctx:${CID}`], topic: TOPIC });
   await sleep(QUIET_MS);
   check("暂停", "急停时网关收不到派活", gw.calls.filter((c) => c.method === "POST" && /\/messages$/.test(c.path)).length === before);
   const notice = ((await topicCard())?.messages ?? []).concat(owner.frames.filter((f) => f.t === "ev" && f.ev?.channel === CH).map((f) => f.ev)).find((m) => JSON.stringify(m.data ?? m.body ?? m).includes(PAUSED));
   check("暂停", "被拦的派活在群里留提示", !!notice);
+  // #2577: 那条 @ 的投递状态是 已拦下 · 派活已暂停, 不能显示 已转发
+  const heldOf = async () => ((held ? (await api("GET", `/chats/${CH}/mentions/${held.seq}`, O)).data?.items : null) ?? []).find((d) => d.id === `ctx:${CID}`);
+  const hs = await until(async () => ((await heldOf())?.state === "paused" ? heldOf() : null), 10_000);
+  check("暂停", "被拦的 @ 显示 已拦下 · 派活已暂停, 不是已转发", hs?.state === "paused", (await heldOf()) ?? held);
   await shots?.shot("06-paused-overview", "#/overview", { text: PAUSED, note: "总览顶部: 已暂停所有派活" });
   await shots?.shot("07-paused-topic", `#/chat/${CH}/topic/${TOPIC}`, { text: PAUSED, note: "议题里被拦的派活留了一条提示" });
-  await api("PATCH", "/settings", O, { dispatchPaused: null });
+  await shots?.shot("08-paused-mention", `#/chat/${CH}/topic/${TOPIC}`, { text: "已拦下", note: "被拦的 @ 下面写 已拦下 · 派活已暂停 (危险色)" });
+  await api("PATCH", "/settings", O, { "dispatch.paused": null });
   owner.close();
 } catch (e) {
   check("异常", "脚本中断", false, e instanceof Error ? e.stack : String(e));

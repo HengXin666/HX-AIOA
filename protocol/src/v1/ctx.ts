@@ -281,13 +281,13 @@ export const CTX_BRIDGE_SLOTS = 3;
 export const ctxQueueText = (n: number): string => `排队中 第${n}`;
 // 桥接失败的两半: 出了什么事, 下一步; 网关给的错误插在中间 (#681)
 const BRIDGE_FAIL = { sendFail: ["网关没送到", "请接入它的人看下网关后再 @"], replyFail: ["它回复出错", "可以稍后再 @ 一次"] } as const;
-export type MentionDeliveryState = "delivered" | "waiting" | "forwarded" | "replied" | "failed";
+export type MentionDeliveryState = "delivered" | "waiting" | "forwarded" | "replied" | "failed" | "paused"; // paused (#2577): 急停 (dispatch.paused) 拦下没转, 两端危险色
 export type MentionDelivery = { id: string; name: string; state: MentionDeliveryState; reason?: string; retry?: "relink" }; // retry (#2415): "relink" 是接入失效且自动重接没成, 两端在这一行给 "重接" 按钮
 export type MentionDeliveries = { items: MentionDelivery[] };
 // 令牌结束后找不到名字时状态行显示的字 (#671): 服务端给空, 或老服务端给回令牌 id (id 是 ctx:<令牌 id>) 时都换成它
 export const MENTION_ENDED_NAME = "已结束的 Agent";
 export const mentionName = (d: Pick<MentionDelivery, "id" | "name">): string => (!d.name || `${CTX_MENTION_PREFIX}${d.name}` === d.id ? MENTION_ENDED_NAME : d.name);
-export const MENTION_STATE_LABEL: Record<MentionDeliveryState, string> = { delivered: "已送达", waiting: "等它来取", forwarded: "已转发", replied: "已回复", failed: "送达失败" };
+export const MENTION_STATE_LABEL: Record<MentionDeliveryState, string> = { delivered: "已送达", waiting: "等它来取", forwarded: "已转发", replied: "已回复", failed: "送达失败", paused: "已拦下 · 派活已暂停" };
 /** 还会变的状态: 变了服务端推 mention_status 帧 (#1169), 端上不再定时问。 */
 export const mentionPending = (d: Pick<MentionDelivery, "state">): boolean => d.state === "waiting" || d.state === "forwarded";
 // 失败原因写成用户能照着做的: 为什么没送到, 下一步找谁做什么
@@ -302,7 +302,7 @@ export const MENTION_REASON = {
   waiting: "它现在没在听, 上线后会收到",
   forwarding: "正在经网关转给它",
   forwarded: "已经网关以接入它的人的身份转给它, 回复会发回本群",
-  replied: "它的回复已发回本群",
+  replied: "它的回复已发回本群", paused: "派活已暂停 (急停), 这条没转给它; 恢复派活后再 @ 一次",
   sendFail: `${BRIDGE_FAIL.sendFail[0]}, ${BRIDGE_FAIL.sendFail[1]}`,
   replyFail: `${BRIDGE_FAIL.replyFail[0]}, ${BRIDGE_FAIL.replyFail[1]}`,
   timeout: `${CTX_BRIDGE_TIMEOUT_MS / 60_000} 分钟没等到网关回调, 网关可能离线, 可以再 @ 一次`,

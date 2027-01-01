@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, TOPIC_STATE_TEXT, TURN_UNSURE_CAP_MS, TURN_UNSURE_LABEL, MENTION_AGENT_PREFIX, PROGRESS_LANE_LABEL, ctxWorkOf, globalProgress, messageText, topicMsgKind, type Envelope, type MentionDelivery, type MsgCardConv, type MsgCardMedia, type MsgCardPart, type PresenceEntry, type Topic } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, MENTION_STATE_LABEL, TOPIC_STATE_TEXT, TURN_UNSURE_CAP_MS, TURN_UNSURE_LABEL, MENTION_AGENT_PREFIX, PROGRESS_LANE_LABEL, ctxWorkOf, globalProgress, messageText, topicMsgKind, type Envelope, type MentionDelivery, type MsgCardConv, type MsgCardMedia, type MsgCardPart, type PresenceEntry, type Topic } from "@hx-aioa/protocol";
 
 // #2340 群流 "一件事一张卡" 的分组层 (纯函数, 自测 model.check.ts): 群流消息 -> 画什么。
 // 人 (或 Agent) @ Agent 的那条是锚, 之后回它的回复, 回执, 送达出错, 引用它的补充, 回合里 Agent 再 @ Agent 的转派与它的回复 (@ 链) 都收进锚下的一张卡;
@@ -231,7 +231,8 @@ export function cardView(g: OneCardGroup, deliveries: readonly MentionDelivery[]
   const nameOf = (id: string) => g.agents.find((a) => a.id === id)?.name ?? [g.anchor, ...g.folded].find((f) => f.source.id === id)?.source.name ?? id.replace(/^ctx:(ctx_)?/, "");
   for (const d of deliveries ?? []) {
     const back = g.folded.some((f) => f.source.id === d.id && !ERR_RCPT.test(textOf(f)));
-    if (d.state === "failed") add({ key: `d:${d.id}`, at: g.anchor.ts, who: d.name, kind: "delivery", text: `${plainError(d.reason)}${back ? ", 已自动重试, 后来回复了" : d.retry === "relink" ? ", 可点重接" : ", 可再 @ 一次"}`, tone: back ? "muted" : "danger" });
+    if (d.state === "paused") add({ key: `d:${d.id}`, at: g.anchor.ts, who: d.name, kind: "delivery", text: MENTION_STATE_LABEL.paused, tone: "danger" }); // 急停拦下 (#2577), 同安卓 OneCardModel
+    else if (d.state === "failed") add({ key: `d:${d.id}`, at: g.anchor.ts, who: d.name, kind: "delivery", text: `${plainError(d.reason)}${back ? ", 已自动重试, 后来回复了" : d.retry === "relink" ? ", 可点重接" : ", 可再 @ 一次"}`, tone: back ? "muted" : "danger" });
     else add({ key: `d:${d.id}`, at: g.anchor.ts, who: d.name, kind: d.state === "forwarded" ? "echo" : "delivery", text: d.state === "forwarded" ? "已转发给它" : d.state === "replied" ? "已回复" : d.state === "waiting" ? "等它来取" : "已送达", tone: d.state === "replied" ? "success" : "muted" });
   }
   let wait: { m: Msg; text: string } | undefined;
@@ -291,6 +292,7 @@ export function cardView(g: OneCardGroup, deliveries: readonly MentionDelivery[]
     if (wait?.m.source.id === a.id) return { ...base, state: "wait" };
     if (reply && (!errs.length || reply.seq > errs[errs.length - 1]!.seq)) return { ...base, state: cardOf(reply)?.state === "going" ? "run" : "done" };
     if (errs.length || d?.state === "failed") return { ...base, state: "error", live: plainError(errs.length ? reasonOf(errs[errs.length - 1]!) : d?.reason) };
+    if (d?.state === "paused") return { ...base, state: "error", live: MENTION_STATE_LABEL.paused }; // 急停拦下 (#2577): 不当进行中
     if (d?.state === "replied") return { ...base, state: "done" };
     return { ...base, state: "run", live: d?.state === "waiting" ? "等它来取" : d ? "已送达, 还没回" : "已发出" };
   });

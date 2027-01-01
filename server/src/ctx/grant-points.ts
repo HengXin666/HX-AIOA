@@ -20,7 +20,7 @@ import type { EvPoints } from "../store-ev";
 import type { NoticePoints } from "../notice/emit";
 import type { DispatchPoints } from "./dispatch-points";
 import type { AdvancePoints } from "./advance-points";
-import { passGate } from "./dispatch-gate";
+import { gateMention } from "./dispatch-gate";
 import type { LocalPoints } from "./local-points";
 import type { HandoffPoints } from "./handoff-quant";
 import { handoffTick } from "./handoff-quant";
@@ -422,8 +422,8 @@ export const resetBridge = (core: Core, x: In<typeof BRIDGE_RESET>, inner: (y: I
 
 export const grantMode = (core: Core, grant: CtxGrant) => aop.run(core, MODE, { grant }, async (y) => ({ mode: ctxAgentMode(y.grant) }));
 
-/** 桥接转发 (#672): 先过急停门 (#2424, 拦下算已处理, 不再按 listen 送); core 见 CtxService.forward, 接了网关就以接入人身份发到 target 并记下, 否则不接。 */
-export const forwardMention = async (core: Core, x: In<typeof FORWARD>): Promise<Out<typeof FORWARD>> => (await passGate(core, { uid: x.grant.uid, exit: "mention.forward", by: x.by, room: x.channel, ...(x.grant.scope.kind === "room" && x.grant.scope.topic ? { topic: x.grant.scope.topic } : {}), to: x.grant.name })) ? { handled: true } : aop.run(core, FORWARD, x, (y) => core.ctx.forward(y));
+/** 桥接转发 (#672): 先过急停门 (#2424, 拦下算已处理, 不再按 listen 送; 记下拦下的这条, 投递状态出 已拦下 #2577); core 见 CtxService.forward, 接了网关就以接入人身份发到 target 并记下, 否则不接。 */
+export const forwardMention = async (core: Core, x: In<typeof FORWARD>): Promise<Out<typeof FORWARD>> => ((await gateMention(core, x)) ? { handled: true } : aop.run(core, FORWARD, x, (y) => core.ctx.forward(y)));
 
 /** 补充判定 (#778): core 只认人说的, 被引用那条 @ 了它或是它发的。 */
 export const supplementMention = (core: Core, x: In<typeof SUPPLEMENT>) => aop.run(core, SUPPLEMENT, x, async (y) => ({ supplement: y.hop === 0 && (y.ref.mentioned || y.ref.own) }));
