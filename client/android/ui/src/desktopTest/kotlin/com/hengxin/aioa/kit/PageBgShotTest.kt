@@ -3,6 +3,7 @@ package com.hengxin.aioa.kit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -58,6 +59,10 @@ private const val NOW = 1767197280000L
 // 页底取样: 左缘 1 dp, 竖向 55% (消息区与正文都让出左边距, 这里只有页底)
 private const val PAGE_X_DP = 1
 private const val PAGE_Y = 0.55f
+// 系统栏条: 让出 24 dp, 在条里取样 (上 / 下各离边 4 dp)
+private val STRIP = 24.dp
+private const val STRIP_TOP = 4f / H
+private const val STRIP_BOTTOM = 1f - 4f / H
 // 弹层面取样: 横向居中, 弹层底部留白 (34 dp) 里离底 12 dp
 private const val SHEET_BOTTOM_DP = 12
 
@@ -109,13 +114,17 @@ private fun TopicRoom(open: Boolean) = ChatRoom(rememberRoom(), RoomHandler, TOP
     TopicPanelView(TOPIC, open, {}, true, { _, _ -> }, {}, {}, face, null, NOW, {})
 })
 
-private class Scene(val name: String, val sheet: Boolean, val body: @Composable () -> Unit)
+// y: 页底取样的竖向位置; 默认 PAGE_Y
+private class Scene(val name: String, val sheet: Boolean, val y: Float = PAGE_Y, val body: @Composable () -> Unit)
 
 private val SCENES = listOf(
     // 首页: App 根 (MainActivity 的根容器), 首页层自己不画底
     Scene("home", false) { KitRowGroup { KitRow("AIOA 开发群", sub = "Codex: 收到") } },
     Scene("data", false) { StillData(page = true) { HxPageHeader("资源站", onBack = {}) } },
     Scene("group-room", false) { GroupRoom() },
+    // 状态栏与手势条: 同 BusShell 会话层, 根 page 铺满再让出系统栏 (桌面没有 inset, 按 STRIP 让), 取让出的那条
+    Scene("status-strip", false, STRIP_TOP) { Box(Modifier.padding(vertical = STRIP)) { GroupRoom() } },
+    Scene("gesture-strip", false, STRIP_BOTTOM) { Box(Modifier.padding(vertical = STRIP)) { GroupRoom() } },
     Scene("topic-page", false) { TopicRoom(open = true) },
     Scene("topic-room", false) { TopicRoom(open = false) },
     Scene("thread-sheet", true) {
@@ -159,7 +168,7 @@ class PageBgShotTest {
         val sheets = mutableMapOf<String, Int>()
         for (s in SCENES) {
             val img = render(s, dark)
-            val page = img.getRGB((PAGE_X_DP * SCALE).toInt(), (img.height * PAGE_Y).toInt())
+            val page = img.getRGB((PAGE_X_DP * SCALE).toInt(), (img.height * s.y).toInt())
             if (s.sheet) {
                 val surf = img.getRGB(img.width / 2, img.height - ((SheetMetrics.INSET.value + SHEET_BOTTOM_DP) * SCALE).toInt())
                 sheets[s.name] = surf
