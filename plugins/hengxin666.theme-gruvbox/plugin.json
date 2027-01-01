@@ -2,7 +2,7 @@
   "id": "hengxin666.theme-gruvbox",
   "name": "Gruvbox Material",
   "summary": "sainnhe/gruvbox-material 深色 medium + material 前景: 暖棕灰底, 柔和绿色强调。",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "icon": "palette",
   "category": [
     "外观"
@@ -23,7 +23,7 @@
   },
   "engines": {
     "aioa": "^2",
-    "android": ">=1475",
+    "android": ">=1689",
     "web": ">=1254"
   },
   "clients": [

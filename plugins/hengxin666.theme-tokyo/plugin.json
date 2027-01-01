@@ -2,7 +2,7 @@
   "id": "hengxin666.theme-tokyo",
   "name": "Tokyo Night",
   "summary": "folke/tokyonight.nvim 的 Night 配色: 深蓝紫底, 蓝色强调, 青色链接。",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "icon": "palette",
   "category": [
     "外观"
@@ -23,7 +23,7 @@
   },
   "engines": {
     "aioa": "^2",
-    "android": ">=1475",
+    "android": ">=1689",
     "web": ">=1254"
   },
   "clients": [

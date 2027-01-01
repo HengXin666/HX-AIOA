@@ -32,7 +32,7 @@ export function parseClient(kind: string | null, cb: string | null): ClientRef |
 }
 
 // 只有客户端渲染的扩展点与权限要看端; 其余 (数据集合, 推送管线, 消息管线) 在服务端执行, 与端无关
-// themes (hxTheme 1): 端接上后在 points 登记构建号, 没登记的端上声明了主题的插件按 "缺能力" 显示 (Web 自 web-1254 起, 安卓自 ANDROID_THEMES_SINCE 起)
+// themes (hxTheme 1): 端接上后在 points 登记构建号, 没登记的端上声明了主题的插件按 "缺能力" 显示 (Web 自 web-1254 起, 安卓自 android-1689 起)
 export const CLIENT_POINTS: readonly ExtPoint[] = ["commands", "widgets", "settings", "core.theme.base", "core.chat.renderer", "themes"];
 export const CLIENT_PERMS: readonly string[] = ["ui.webview"];
 
@@ -58,13 +58,12 @@ const SPACE_SINCE = 17;
 const WEB_EXT_SINCE = 185;
 const WEB_THEMES_SINCE = 1254;
 const ANDROID_EXT_SINCE = 167;
-// TODO(A1): 主题插件 themes 在安卓的起始构建号, 合入后换成那次 android.yml 的运行号; 占位比已发布的大, 旧端照旧按缺能力显示
-const ANDROID_THEMES_SINCE = 99999;
+const ANDROID_THEMES_SINCE = 1689;
 export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
   // 安卓: 工作台全部组件 android-17 (#16), todo 组件已退役由待办插件的精简列表接管 (#1311), 主题插件 android-125 (令牌与 kit/Tokens.kt 的 AioaColors 同名);
   // GitHub 接入的卡片与同步命令是手写页面, 跟插件启用走从 android-121 起 (#1361 迁过插槽, #1776 按主人要求恢复原版); ui.webview 插槽还没做
   android: {
-    known: 1475,
+    known: ANDROID_THEMES_SINCE,
     space: SPACE_SINCE,
     items: {
       value: SPACE_SINCE,
@@ -84,7 +83,7 @@ export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
       plugin_view: 186,
     },
     // #176: 命令 (插件详情与搜索), 设置 (插件详情), 聊天呈现自 android-167 起
-    // 主题插件 themes (seed 合成, 方案 v5 A1) 自 ANDROID_THEMES_SINCE 起
+    // 主题插件 themes (seed 合成, 方案 v5 A1) 自 android-1689 起 (A1 #2513 合入后的 android.yml 运行号)
     points: { "core.theme.base": 125, commands: ANDROID_EXT_SINCE, settings: ANDROID_EXT_SINCE, "core.chat.renderer": ANDROID_EXT_SINCE, themes: ANDROID_THEMES_SINCE },
     // 实时通知 (#223, data.live 原地更新常驻通知, 通知按钮) 自 android-213 起, 通知撤回 / 本机提醒 / 通知里输入 / 桌面快捷方式自 android-216 起; 都由服务端填写, 不是清单权限, 不进 perms
     perms: {},
