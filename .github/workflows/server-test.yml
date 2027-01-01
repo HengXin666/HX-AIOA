@@ -23,9 +23,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
+      # 24: Node 22 的测试运行器遇测试往 stdout 打非 ASCII 会报 Unable to deserialize cloned data (nodejs/node#65934)
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # 破坏性迁移门禁 (#2460): PR 新增的 DROP / RENAME 要标契约, 收缩要抬 SCHEMA_MIN_READER; 诊断写进产物
