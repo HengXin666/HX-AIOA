@@ -4,17 +4,32 @@
   "v": 1,
   "nodes": [
    {
+    "t": "metric",
+    "label": "14 天提交",
+    "value": "40",
+    "unit": "次",
+    "spark": [
+     2,
+     2,
+     0,
+     5,
+     3,
+     1,
+     8,
+     0,
+     0,
+     1,
+     0,
+     7,
+     5,
+     6
+    ],
+    "hint": "日均 2.9",
+    "tone": "primary"
+   },
+   {
     "t": "stats",
     "items": [
-     {
-      "label": "14 天提交",
-      "value": "40",
-      "tone": "primary"
-     },
-     {
-      "label": "日均",
-      "value": "2.9"
-     },
      {
       "label": "PR 合入",
       "value": "5",

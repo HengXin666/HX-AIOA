@@ -3334,7 +3334,7 @@
                     "detail": [
                       {
                         "t": "text",
-                        "text": "只能用: stats, list, banner, empty, kv, progress, bars, heat",
+                        "text": "只能用: stats, list, banner, empty, kv, progress, bars, heat, metric, chart",
                         "tone": "muted",
                         "size": "s"
                       }
@@ -3378,7 +3378,7 @@
                     "detail": [
                       {
                         "t": "text",
-                        "text": "只能用: stats, list, banner, empty, kv, progress, bars, heat",
+                        "text": "只能用: stats, list, banner, empty, kv, progress, bars, heat, metric, chart",
                         "tone": "muted",
                         "size": "s"
                       }
@@ -3406,7 +3406,7 @@
                     "detail": [
                       {
                         "t": "text",
-                        "text": "只能用: stats, list, banner, empty, kv, progress, bars, heat, tabs, section, link, actions",
+                        "text": "只能用: stats, list, banner, empty, kv, progress, bars, heat, metric, chart, tabs, section, link, actions",
                         "tone": "muted",
                         "size": "s"
                       }
@@ -3506,7 +3506,7 @@
                     "detail": [
                       {
                         "t": "text",
-                        "text": "只能用: stats, list, banner, empty, kv, progress, bars, heat, tabs, section",
+                        "text": "只能用: stats, list, banner, empty, kv, progress, bars, heat, metric, chart, tabs, section",
                         "tone": "muted",
                         "size": "s"
                       }
