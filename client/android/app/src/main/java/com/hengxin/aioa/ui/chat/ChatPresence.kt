@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.compose.runtime.mutableStateMapOf
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.proto.CtxWork
+import com.hengxin.aioa.proto.NeedMeView
 import com.hengxin.aioa.proto.PresenceEntry
 import com.hengxin.aioa.proto.PresenceClock
 import com.hengxin.aioa.proto.PresenceLine
@@ -78,6 +79,9 @@ class ChatPresence {
 
     /** 这个群此刻的 typing (没过期的), 议题列表的 "N 个在干活" 按它判谁在工作中 (切点 ui.chat.topic.rail)。 */
     fun typingIn(channel: String, now: Long): List<PresenceEntry> = frames[channel]?.typing?.filter { it.until == 0L || it.until > now }.orEmpty()
+
+    /** 各群里回合 blocked 的 Agent (群:id), "需要我" 签名并入它, 本地 Agent 要人时立即重拉 (#2544 后续)。 */
+    fun blocked(): List<String> = NeedMeView.blocked(frames.mapValues { it.value.typing })
 
     /** 这个群里正在监听的 id (Agent 为 keyId)。 */
     fun listening(channel: String, now: Long): Set<String> = listeners(channel, now).map { it.id }.toSet()
