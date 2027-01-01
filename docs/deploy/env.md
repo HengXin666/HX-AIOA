@@ -20,6 +20,8 @@
 | — | `PRIVATE_PLUGINS_REPO` (variable) | 可选 | 私有插件源仓库 `owner/name`, 不配默认 `HengXin666/aioa-private-plugins` |
 | — | `ANDROID_KEYSTORE_BASE64` (secret) | 可选 | 安卓正式签名的 keystore, 见 [android/signing.md](android/signing.md)。缺了安卓构建在还原签名一步失败 (本地构建没有时才退回 debug 签名) |
 | — | `ANDROID_KEYSTORE_PASSWORD` (secret) | 可选 | 上面 keystore 的密码 |
+| — | `AIOA_CTX_SERVER` (variable) | 可选 | 交接量化报告工作流 (`handoff-report.yml`, #2540) 读的服务地址 (Worker 根地址), 和下一项一起配。缺了每天的报告产物只写 "没配外接令牌", 任务不红 |
+| — | `AIOA_CTX_TOKEN` (secret) | 可选 | 上面工作流用的外接令牌 (`hxc_...`, 只给 read): 出十四天交接报告与老议题 state 回填预演, 不写任何数据。缺了同上 |
 | — | `SITE_GH_PAGES` (variable) | 可选 | 设为 `1` 时官网 (site.yml, #2125) 合入 main 后发布到 GitHub Pages (仓库设置里 Pages 来源选 GitHub Actions)。不设只构建不发布 |
 | — | `SITE_CF_PAGES` (variable) | 可选 | 设为 `1` 时官网发布到 Cloudflare Pages, 复用上面的 `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` (令牌要 Cloudflare Pages 编辑权限)。纯静态, 不用 Pages Functions, 不占 Workers 额度。不设只构建不发布 |
 | — | `SITE_CF_PROJECT` (variable) | 可选 | 官网的 Cloudflare Pages 项目名, 不配默认 `hx-aioa-site`, 首次发布时自动创建 |

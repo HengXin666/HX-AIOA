@@ -1,0 +1,64 @@
+name: 交接量化报告
+
+# #2540 (数据底座 #2420, 回填 #2423): 每天读交接量化接口出十四天报告 (满 14 天给阈值建议), 顺带跑老议题 state 回填预演 (只读); 都传成产物留 30 天
+# 要仓库变量 AIOA_CTX_SERVER 与 secret AIOA_CTX_TOKEN (外接令牌, 要 read); 没配时产物里写明缺什么, 任务不红; 阈值仍由主人看报告拍板, 本工作流不写任何线上数据
+on:
+  schedule:
+    - cron: "40 1 * * *"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "看几天 (1 到 30)"
+        default: "14"
+  pull_request:
+    paths:
+      - "server/scripts/handoff-report.ts"
+      - "tools/topic-state-backfill.mjs"
+      - ".github/workflows/handoff-report.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: handoff-report-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  report:
+    name: 交接量化报告
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      AIOA_CTX_SERVER: ${{ vars.AIOA_CTX_SERVER }}
+      AIOA_CTX_TOKEN: ${{ secrets.AIOA_CTX_TOKEN }}
+      DAYS: ${{ inputs.days || '14' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: 十四天报告
+        working-directory: server
+        run: node --import tsx scripts/handoff-report.ts --days "$DAYS" --out ../handoff-report
+      - name: 老议题 state 回填预演 (只读)
+        run: |
+          if [ -z "$AIOA_CTX_SERVER" ] || [ -z "$AIOA_CTX_TOKEN" ]; then
+            echo "没配外接令牌, 跳过回填预演" | tee handoff-report/topic-state-backfill-dry-run.txt
+            exit 0
+          fi
+          if node tools/topic-state-backfill.mjs --json > handoff-report/topic-state-backfill-dry-run.json; then
+            node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));console.log(`回填预演: 会写 ${r.total} 个议题 ${JSON.stringify(r.states)}; 进行中 ${r.open}, 已有 state ${r.had}`)' handoff-report/topic-state-backfill-dry-run.json | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::回填预演失败, 见日志"
+          fi
+      - name: 上传报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: handoff-report
+          path: handoff-report/
+          retention-days: 30
+          if-no-files-found: warn

@@ -139,3 +139,84 @@ export function handoffQuant(days: readonly HandoffDay[], x: { since: number; no
     shadow,
   };
 }
+
+// 十四天报告 (#2540): 满 HANDOFF_QUANT_DAYS 天有数才给阈值建议, 取影子规则分布的 P90 (大于才拦); 只是建议, 常量由主人看报告后另开 PR 写进协议, 之前仍只记不拦
+export const HANDOFF_REPORT_TITLE = "交接报告";
+export const HANDOFF_SUGGEST_PCT: Pct = "p90";
+// 样本少于这个的建议标 "样本不足"
+export const HANDOFF_SUGGEST_MIN_N = 30;
+export const HANDOFF_REPORT_FILE = "handoff-report";
+type Unit = "count" | "ms";
+const COUNT: Unit = "count";
+const MS: Unit = "ms";
+// 每条影子规则对应 #2420 方案里将来要写的协议常量
+export const HANDOFF_RULE_META: Record<HandoffRule, { key: string; label: string; unit: Unit }> = {
+  switch: { key: "HANDOFF_SWITCH_MAX", label: "转手次数", unit: COUNT },
+  pingpong: { key: "PINGPONG_ROUNDS_MAX", label: "同一对来回", unit: COUNT },
+  depth: { key: "HOP_ESCALATE_AT", label: "链路深度", unit: COUNT },
+  idle: { key: "IDLE_STALL_MS", label: "空转时长", unit: MS },
+};
+export type HandoffSuggestItem = { rule: HandoffRule; key: string; label: string; unit: Unit; pct: Pct; value: number; n: number; over: number; thin: boolean };
+// have 有数的天, need 要满几天, readyOn 按现在的进度哪天满 (UTC 日, 没数时空)
+export type HandoffSuggest = { ready: boolean; have: number; need: number; readyOn: string; items: HandoffSuggestItem[] };
+
+const DAY_MS = 86_400_000;
+const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+
+/** 阈值建议: 每条规则取影子分布的 P90 与 "按它拦会拦多少件"; 不满 14 天 ready 为 false, 数照给供预览。 */
+export function handoffSuggest(q: HandoffQuant, need = HANDOFF_QUANT_DAYS): HandoffSuggest {
+  const have = q.days.length;
+  const last = [...q.days].sort().at(-1);
+  const items = HANDOFF_RULES.map((rule) => {
+    const s = q.shadow.find((x) => x.rule === rule);
+    const dist = s?.dist ?? handoffDist([]);
+    const pct = HANDOFF_SUGGEST_PCT;
+    return { rule, ...HANDOFF_RULE_META[rule], pct, value: dist[pct], n: dist.n, over: s?.over[pct] ?? 0, thin: dist.n < HANDOFF_SUGGEST_MIN_N };
+  });
+  return { ready: have >= need, have, need, readyOn: last ? addDays(last, Math.max(0, need - have)) : "", items };
+}
+
+/** 量的文字: 时长按分钟, 次数原样。 */
+export const handoffValueText = (unit: Unit, v: number): string => (unit === MS ? `${Math.round(v / 6_000) / 10} 分钟` : String(v));
+
+const distRow = (label: string, d: HandoffDist, unit: Unit) => `| ${label} | ${d.n} | ${[d.p50, d.p90, d.p95, d.max].map((v) => handoffValueText(unit, v)).join(" | ")} |`;
+export const handoffFakeText = (f: HandoffQuant["fake"]): string => `${f.num}/${f.den}${f.den ? ` (${Math.round((f.num / f.den) * 1000) / 10}%)` : ""}`;
+
+/** 报告正文 (Markdown): 分布, 影子命中, 阈值建议; 工作流产物与 Web 下载共用。 */
+export function handoffReportMd(q: HandoffQuant, s: HandoffSuggest, at: string): string {
+  const span = q.days.length ? `${[...q.days].sort()[0]} 到 ${[...q.days].sort().at(-1)}` : "无";
+  const out = [
+    `# 交接量化${s.need}天报告`,
+    "",
+    `生成: ${at} · 有数的天: ${span} (${s.have} 天, 缺 ${q.missing.length} 天) · 件数 ${q.topics}`,
+    "",
+    "## 分布",
+    "",
+    "| 量 | 样本 | P50 | P90 | P95 | 最大 |",
+    "| --- | --- | --- | --- | --- | --- |",
+    distRow("转手次数", q.switches, COUNT),
+    distRow("链路深度 (第几手)", q.hops, COUNT),
+    distRow("同一对来回", q.pingpong, COUNT),
+    distRow("回合内最长静默", q.quiet, MS),
+    distRow("落定到下一手", q.gaps, MS),
+    "",
+    `断链 ${q.cuts} 次; 假完成代理 (落定完成后 24 小时内再派或被追问) ${handoffFakeText(q.fake)}`,
+    "",
+    "## 影子检测: 阈值取某分位时会拦多少件",
+    "",
+    "| 规则 | 样本 | P50 拦 | P90 拦 | P95 拦 |",
+    "| --- | --- | --- | --- | --- |",
+    ...s.items.map((i) => {
+      const o = q.shadow.find((x) => x.rule === i.rule)?.over;
+      return `| ${i.label} (${i.rule}) | ${i.n} | ${o?.p50 ?? 0} | ${o?.p90 ?? 0} | ${o?.p95 ?? 0} |`;
+    }),
+    "",
+    "## 阈值建议",
+    "",
+  ];
+  if (!s.ready) out.push(`还差 ${s.need - s.have} 天才满 ${s.need} 天${s.readyOn ? `, 按现在的进度约 ${s.readyOn} 满` : ""}; 满了再按 ${HANDOFF_SUGGEST_PCT.toUpperCase()} 给建议。下面是到今天为止的预览, 不作数。`, "");
+  out.push("| 常量 | 规则 | 取 | 值 | 样本 | 按它拦 | 备注 |", "| --- | --- | --- | --- | --- | --- | --- |");
+  for (const i of s.items) out.push(`| \`${i.key}\` | ${i.label} | ${i.pct.toUpperCase()} | ${handoffValueText(i.unit, i.value)} | ${i.n} | ${i.over} | ${i.thin ? `样本不足 ${HANDOFF_SUGGEST_MIN_N}` : ""} |`);
+  out.push("", "仍是影子模式: 检测器只记不拦; 常量由主人看过报告拍板后另开 PR 写进协议, 注释引用本报告与所取分位。", "");
+  return out.join("\n");
+}
