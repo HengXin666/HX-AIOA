@@ -243,8 +243,9 @@ class ChatStore {
         const first = this.head === 0;
         this.head = Number(f.head) || 0;
         if (f.resync) this.dropThreads();
+        else if (f.trunc) this.unsyncThreads();
         void this.loadChats().catch(() => undefined);
-        if (first) void this.loadRecent().catch(() => undefined);
+        if (first || f.trunc) void this.loadRecent().catch(() => undefined);
         return;
       }
       case "ev":
@@ -372,6 +373,15 @@ class ChatStore {
       const t = this.threads.get(channel);
       if (t) void cachePut(this.key(`t:${channel}`), t.items.slice(-CACHE_KEEP));
     });
+  }
+
+  // 重连补拉被截断 (#531): 本次打开过 (已同步) 的会话标未同步并重拉最新一页, 与缓存之间的缺口按 pageThread 的规则丢掉; 没打开过的等打开时再拉
+  private unsyncThreads(): void {
+    this.tails.clear();
+    const open = [...this.threads].filter(([, t]) => t.synced).map(([ch]) => ch);
+    for (const ch of open) this.threads.set(ch, { ...this.threads.get(ch)!, synced: false });
+    for (const ch of open) void this.loadThread(ch).catch(() => undefined);
+    this.bump();
   }
 
   private dropThreads(): void {

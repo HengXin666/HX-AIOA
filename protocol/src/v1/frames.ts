@@ -85,6 +85,8 @@ export type StreamWelcome = {
   // 断线太久 (since 早于已清理的墓碑) 时为 true: 本地 seq < floor 的缓存可能漏了删除, 应丢掉后重拉
   resync?: boolean;
   floor?: number;
+  // 重连补拉被截断 (#531): since 之后的消息超过补拉上限 (500 条), 只补了最早的 500 条; 客户端应把已加载的会话标未同步并重拉。旧客户端忽略
+  trunc?: boolean;
   // 客户端带了协议版本 (pv) 时给出握手档位
   compat?: Compat;
 };
