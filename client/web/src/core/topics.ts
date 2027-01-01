@@ -13,6 +13,7 @@ import {
   type TopicEdit,
   type TopicEdits,
   type TopicList,
+  type TopicUnsortedItem,
   type TopicPatch,
   type TopicSaved,
 } from "@hx-aioa/protocol";
@@ -26,7 +27,8 @@ import { topicKind, topicOf, topicUnread } from "./topic-model";
 // 议题数据 (#832, 接口 docs/api/topics.md): 每个群的议题列表, 打开过的议题 (卡, 议题里的消息, 改卡记录); 增量只认 ev 帧:
 // 议题卡与结论消息是群消息 (data.topic, 同 id 原地重发 = upsert), 发进议题的消息带 topic。排序照服务端 (切点 topic.list.order), 端里不重排。
 type Msg = Exclude<Envelope, { kind: "metric" }>;
-export type TopicListState = { topics: Topic[]; hidden: number; all: boolean };
+// unsorted: 本群没挂议题的派活 (未归类视图, 服务端 topic.unsorted.list 列好, 只读)
+export type TopicListState = { topics: Topic[]; hidden: number; all: boolean; unsorted: TopicUnsortedItem[] };
 export type TopicDetail = { topic: Topic; messages: Msg[]; more: boolean; edits?: TopicEdit[] };
 const SEEN_KEY = "aioa.topic.seen";
 const PREVIEW_LIMIT = 30;
@@ -92,7 +94,7 @@ class TopicStore {
     this.loading.add(key);
     try {
       const r = await api<TopicList>(`${fill(PATH_CHAT_TOPICS, channel)}${all ? `?${TOPIC_Q.all}=1` : ""}`);
-      this.lists.set(channel, { topics: r.topics, hidden: r.hidden, all });
+      this.lists.set(channel, { topics: r.topics, hidden: r.hidden, all, unsorted: r.unsorted ?? [] });
       this.bump();
     } finally {
       this.loading.delete(key);

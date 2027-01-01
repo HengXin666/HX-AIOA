@@ -42,6 +42,8 @@ class TopicState(private val context: Context) {
     val unfolded = mutableStateMapOf<String, Set<Long>>()
     /** 每个群的议题 (all=1 全量, 由 topic.list.order 排好), 列表页与群流的 "议题 N" 共用。 */
     val lists = mutableStateMapOf<String, List<Topic>>()
+    /** 每个群没挂议题的派活 (未归类视图, 切点 topic.unsorted.list 服务端列好), 议题列表页底下一组。 */
+    val unsorted = mutableStateMapOf<String, List<TopicUnsorted>>()
     var pick by mutableStateOf<TopicPick?>(null)
 
     fun openIn(group: String): Long? = open?.takeIf { it.first == group }?.second
@@ -65,8 +67,9 @@ class TopicState(private val context: Context) {
     /** 议题卡新版的旁听者 (正文里 议题#号 的胶囊跟着换状态, #1782)。 */
     var onTopic: ((Topic) -> Unit)? = null
 
-    suspend fun load(group: String): Result<List<Topic>> = call(GET, group, listOf(TOPICS), query = mapOf("all" to "1")) { Topics.list(it).first }
-        .onSuccess { lists[group] = it }
+    suspend fun load(group: String): Result<List<Topic>> = call(GET, group, listOf(TOPICS), query = mapOf("all" to "1")) { Topics.list(it).first to Topics.unsorted(it) }
+        .onSuccess { (l, u) -> lists[group] = l; unsorted[group] = u }
+        .map { it.first }
 
     suspend fun create(group: String, body: JSONObject): Result<Topic> = call(POST, group, listOf(TOPICS), body) { o -> Topics.parse(o.optJSONObject("topic")) ?: error(FAILED) }
         .onSuccess(::upsertOrAdd)

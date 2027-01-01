@@ -1,13 +1,29 @@
 import { Button } from "@hx/ui/ui/button";
-import { Plus } from "lucide-react";
+import { TOPIC_UNSORTED_HINT, TOPIC_UNSORTED_TITLE, type TopicUnsortedItem } from "@hx-aioa/protocol";
+import { Inbox, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePresence } from "../../../app/hooks";
 import { topicFilter, TOPIC_FILTERS, TOPIC_TONE, type TopicFilter } from "../../../core/topic-model";
 import { topics, useTopics } from "../../../core/topics";
 import { textOf } from "../../../core/chats";
-import { KitChips, KitError, KitLoading, KitNameDialog, KitQuiet, KitRow, KitRowGroup, kitToast, KIT_DOT } from "../../kit";
+import { KitChips, KitError, KitLoading, KitNameDialog, KitQuiet, KitRow, KitRowGroup, KitSection, kitToast, KIT_DOT } from "../../kit";
 import { openTopic, topicHref, TOPIC_ICON, TOPIC_POINT, topicPeople, topicWhen, WhoStack } from "./parts";
 import { RailWorkers } from "./RailWorkers";
+
+/** 切点 ui.chat.topic.unsorted 的 core: 议题列表下 "未归类" 一组, 本群没挂议题的派活 (服务端拼好状态句), 只列不开议题; 同安卓 TopicUnsortedView。 */
+function UnsortedGroup({ items }: { items: TopicUnsortedItem[] }) {
+  return (
+    <div className="contents" data-point={TOPIC_POINT.unsorted}>
+      <KitSection title={TOPIC_UNSORTED_TITLE} count={items.length} summary={TOPIC_UNSORTED_HINT}>
+        <KitRowGroup empty={false}>
+          {items.map((i) => (
+            <KitRow key={i.gid} size="sm" media={<Inbox />} icon title={i.name} sub={i.line} attrs={{ "data-unsorted": i.gid }} />
+          ))}
+        </KitRowGroup>
+      </KitSection>
+    </div>
+  );
+}
 
 // 列表里每个进行中的议题先取一页消息 (最新一句, 参与者, 未读); 最多这么多个
 const PREVIEW_MAX = 10;
@@ -92,6 +108,7 @@ export function TopicRail({ channel, current }: { channel: string; current?: num
           })}
         </KitRowGroup>
       )}
+      {list?.unsorted.length ? <UnsortedGroup items={list.unsorted} /> : null}
       <KitNameDialog open={naming} onClose={() => setNaming(false)} title="新议题" description="议题跟群走, 群里的人都看得到" placeholder="这件事叫什么" confirm="开议题" onSubmit={create} />
     </div>
   );

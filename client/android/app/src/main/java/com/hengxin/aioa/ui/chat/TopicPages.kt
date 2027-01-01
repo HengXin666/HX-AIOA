@@ -79,7 +79,7 @@ fun TopicListPage(model: ChatModel, group: String, onBack: () -> Unit, onOpened:
     val cards = if (g.open == group) com.hengxin.aioa.ui.ctx.threadCards(g.messages) else emptyList()
     val rail = TopicRail({ tp -> RailWorkers.of(tp.id, tp.people.map { it.id to it.name }, bots, typing, cards, now) }, { tp -> t.railOpen(group, tp.id) }, { tp -> t.toggleRail(group, tp.id) }, topicFace)
     PageFrame("议题", onBack, sub = meta?.title ?: group, action = PageAction("新议题", "plus") { creating = true }) {
-        TopicListView(t.lists[group], error, filter, { filter = it }, now, { open(it.id) }, load, rail) { creating = true }
+        TopicListView(t.lists[group], error, filter, { filter = it }, now, { open(it.id) }, load, rail, t.unsorted[group].orEmpty()) { creating = true }
     }
     if (creating) TopicCreateSheet("新议题", "", meta?.effectiveRepo?.url, "开议题", { creating = false }) { title, links ->
         val created = t.create(group, Topics.createBody(title, links)).getOrThrow()

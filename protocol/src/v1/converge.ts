@@ -1,4 +1,5 @@
 import { API_V1 } from "./constants";
+import type { CtxGrant } from "./ctx";
 import type { TodoItem } from "./plugin";
 import type { ChatPlace, Domain, StarRef } from "./projects";
 import { DOMAIN_TARGET_PREFIX } from "./projects";
@@ -80,4 +81,20 @@ export function turnAttachCore(x: { topic?: number; unsorted?: number }): { topi
   if (x.topic) return { topic: x.topic };
   if (x.unsorted) return { topic: x.unsorted };
   return { open: TOPIC_UNSORTED_TITLE };
+}
+
+// 未归类视图 (#2426 遗留): 没挂议题的派活 (接了网关账号, 范围是整群, 没过期) 只列在两端议题页的 "未归类" 一组, 不自动开 "未归类" 议题, 不写议题行
+// line 由服务端拼好 (两端照画): "已接入 · 01/01 19:30 派" / "待报到 · ..."; 最多列 TOPIC_UNSORTED_MAX 条, 新的在前
+export type TopicUnsortedItem = { gid: string; name: string; at: number; line: string };
+export const TOPIC_UNSORTED_MAX = 50;
+export const TOPIC_UNSORTED_HINT = "没挂议题的派活, 只列出来, 不会自动开议题";
+const UNSORTED_FMT = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+export const unsortedClock = (at: number): string => UNSORTED_FMT.format(at);
+type UnsortedGrant = Pick<CtxGrant, "id" | "name" | "scope" | "created" | "expires" | "joined" | "target" | "shadowOf">;
+
+/** 切点 topic.unsorted.list 的 core: 本群没挂议题的派活 (桥接令牌), 不含议题范围, 别的群, 过期与替换中的影子行。 */
+export function unsortedListCore(x: { room: string; now: number; grants: readonly UnsortedGrant[] }, clock: (at: number) => string = unsortedClock): { items: TopicUnsortedItem[] } {
+  const mine = x.grants.filter((g) => !!g.target && !g.shadowOf && g.expires > x.now && g.scope.kind === "room" && g.scope.channel === x.room && !g.scope.topic);
+  const items = mine.sort((a, b) => b.created - a.created || a.id.localeCompare(b.id)).slice(0, TOPIC_UNSORTED_MAX);
+  return { items: items.map((g) => ({ gid: g.id, name: g.name, at: g.created, line: `${g.joined ? "已接入" : "待报到"} · ${clock(g.created)} 派` })) };
 }

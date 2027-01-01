@@ -18,6 +18,7 @@ export const TOPIC_POINT = {
   card: "ui.chat.topic.card",
   menu: "ui.chat.topic.menu",
   rail: "ui.chat.topic.rail",
+  unsorted: "ui.chat.topic.unsorted",
   open: "ui.chat.topic.open",
   anchor: "ui.chat.topic.anchor",
   view: "ui.chat.topic.view",

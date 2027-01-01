@@ -58,6 +58,7 @@ import com.hengxin.aioa.ui.chat.TopicSendLabel
 import com.hengxin.aioa.ui.chat.TopicSlot
 import com.hengxin.aioa.ui.chat.TopicStatus
 import com.hengxin.aioa.ui.chat.TopicSwitchRow
+import com.hengxin.aioa.ui.chat.TopicUnsorted
 import com.hengxin.aioa.ui.chat.Topics
 import com.hengxin.hxui.*
 import io.github.takahirom.roborazzi.captureRoboImage
@@ -255,11 +256,17 @@ private val RAIL_PEOPLE = mapOf(WHITE.id to listOf("hong" to "小红", "ctx:bot"
 private fun railWorkers(t: Topic) = RailWorkers.of(t.id, RAIL_PEOPLE[t.id].orEmpty(), RAIL_BOTS, RAIL_TYPING, emptyList(), NOW)
 
 @Composable
-private fun ListPage(filter: TopicFilter, railOpen: Set<Long> = emptySet()) = PageFrame("议题", {}, sub = "AIOA 开发群", action = PageAction("新议题", "plus") {}) {
+private fun ListPage(filter: TopicFilter, railOpen: Set<Long> = emptySet(), unsorted: List<TopicUnsorted> = emptyList()) = PageFrame("议题", {}, sub = "AIOA 开发群", action = PageAction("新议题", "plus") {}) {
     var opened by remember { mutableStateOf(railOpen) }
     val rail = TopicRail(::railWorkers, { (it.id in opened) != RailWorkers.OPEN }, { t -> opened = if (t.id in opened) opened - t.id else opened + t.id }, face)
-    TopicListView(listOf(WHITE, BUILD, REGRESS, DROPPED), null, filter, {}, NOW, {}, {}, rail) {}
+    TopicListView(listOf(WHITE, BUILD, REGRESS, DROPPED), null, filter, {}, NOW, {}, {}, rail, unsorted) {}
 }
+
+// 未归类视图 (切点 topic.unsorted.list): 本群没挂议题的派活, 次行是服务端拼好的状态句
+private val UNSORTED = listOf(
+    TopicUnsorted("g2", "Codex 修登录", NOW - 5 * MIN, "待报到 · 12/12 08:35 派"),
+    TopicUnsorted("g1", "Claude 看构建", NOW - 90 * MIN, "已接入 · 12/12 07:10 派"),
+)
 
 @OptIn(ExperimentalTestApi::class)
 class TopicShotTest {
@@ -325,6 +332,21 @@ class TopicShotTest {
     }) { ListPage(TopicFilter.Open, setOf(WHITE.id, REGRESS.id)) }
 
     @Test fun 议题列表_全部_亮色() = shot("05-list-all-light", dark = false) { ListPage(TopicFilter.All) }
+
+    // 没挂议题的派活列在最下面 "未归类" 一组, 只列不开议题
+    @Test fun 议题列表_未归类_暗色() = shot("04-list-unsorted-dark", test = {
+        onNodeWithText(Topics.UNSORTED_TITLE).assertExists()
+        onNodeWithText("Codex 修登录").assertExists()
+        onNodeWithText("已接入 · 12/12 07:10 派").assertExists()
+    }) { ListPage(TopicFilter.Open, unsorted = UNSORTED) }
+
+    @Test fun 议题列表_未归类_亮色() = shot("05-list-unsorted-light", dark = false) { ListPage(TopicFilter.Open, unsorted = UNSORTED) }
+
+    @Test fun 未归类_解析() {
+        val o = org.json.JSONObject("""{"topics":[],"hidden":0,"unsorted":[{"gid":"g1","name":"Claude","at":5,"line":"已接入 · 01/01 19:30 派"},{"name":"没 gid"}]}""")
+        assertEquals(listOf(TopicUnsorted("g1", "Claude", 5, "已接入 · 01/01 19:30 派")), Topics.unsorted(o))
+        assertEquals(emptyList<TopicUnsorted>(), Topics.unsorted(org.json.JSONObject("""{"topics":[],"hidden":0}""")))
+    }
 
     // 议题卡默认收成一行 (#30230, 同 Web PinnedLine): 只写 现在: ..., 改动记录跟着收
     @Test fun 议题内页_暗色() = shot("06-room-dark", test = {
