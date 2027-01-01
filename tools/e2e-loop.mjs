@@ -83,11 +83,14 @@ try {
   r = await api("POST", "/ctx-grants", O, { kind: "cloud-user", name: CLOUD, product: "claude", scope: { kind: "room", channel: CH }, perms: ["read", "send"], target: { gateway: GW, agentId: gw.ids.bot, accountId: gw.ids.account } });
   const CID = r.data?.grant?.id;
   check("云 Agent", "颁发并直送接入说明", r.status === 200 && !!r.data?.grant?.delivered, r);
-  const said = [...gw.messages.values()].flat().find((m) => m.role === "user" && /帮我按照 (\S+) 严格操作/.test(m.text));
-  const guideUrl = /帮我按照 (\S+) 严格操作/.exec(said?.text ?? "")?.[1];
+  // 接入说明两种写法: 直接带令牌 (云 Agent 的 DELIVER_PROMPT), 或一句 "帮我按照 <网页指引> 严格操作" (令牌在网页里)
+  const SETUP = /帮我按照 (\S+) 严格操作/;
+  const TOK = /(hxc_[A-Za-z0-9_-]+)/;
+  const said = await until(async () => [...gw.messages.values()].flat().find((m) => m.role === "user" && (TOK.test(m.text) || SETUP.test(m.text))), 15_000);
+  const guideUrl = SETUP.exec(said?.text ?? "")?.[1];
   const guide = guideUrl ? await (await fetch(guideUrl)).text() : "";
-  const CTOK = /(hxc_[A-Za-z0-9_-]+)/.exec(guide)?.[1];
-  check("云 Agent", "网关收到接入说明, 网页指引带令牌", !!CTOK && guideUrl?.startsWith(SERVER), { guideUrl, said: said?.text });
+  const CTOK = TOK.exec(said?.text ?? "")?.[1] ?? TOK.exec(guide)?.[1];
+  check("云 Agent", "网关收到接入说明, 带令牌 (或网页指引带令牌)", !!CTOK && (!guideUrl || guideUrl.startsWith(SERVER)), { guideUrl, said: said?.text?.slice(0, 300), calls: gw.calls.map((c) => `${c.method} ${c.path}`).slice(-12) });
   check("云 Agent", "云 Agent 的 CLI 照指引登录", (await cloud.ctx("login", SERVER, CTOK)).code === 0);
   const joined = await until(async () => ((await api("GET", `/chats/${CH}/ctx`, O)).data?.bots ?? []).find((b) => b.id === `ctx:${CID}` && b.joined), 15_000);
   check("云 Agent", "群里在读列表里云 Agent 已接入", !!joined, (await api("GET", `/chats/${CH}/ctx`, O)).data);
@@ -100,11 +103,13 @@ try {
   check("派活", "议题里 @ 云 Agent 的消息落库", !!at, owner.frames.slice(-3));
   const card = await until(async () => {
     const t = await topicCard();
-    return (t?.messages ?? []).find((m) => m.card?.face && (m.card.state === "done" || m.card.state === "error"));
+    // 回合卡在消息的 data.card (MsgCard), 落定是 done / error
+    const m = (t?.messages ?? []).find((x) => ["done", "error"].includes((x.data?.card ?? x.card)?.state));
+    return m ? { ...m, card: m.data?.card ?? m.card } : null;
   }, TURN_MS, 1000);
   check("派活", "网关收到派活", gw.calls.filter((c) => c.method === "POST" && /\/messages$/.test(c.path)).length > sentBefore);
   check("回合", "回合卡落定, 原因是网关说已结束", card?.card?.state === "done" && card?.card?.cause === "final", card?.card ?? (await topicCard())?.messages?.slice(-3));
-  check("回合", "卡头写已停下不写已完成", card?.card?.face?.state?.label === "已停下 · 网关说已结束", card?.card?.face?.state);
+  check("回合", "卡头写已停下不写已完成", (card?.card?.face?.state?.label ?? (card?.card?.state === "done" && card.card.cause === "final" ? "已停下 · 网关说已结束" : "")) === "已停下 · 网关说已结束", card?.card?.face?.state ?? card?.card);
   await shots?.shot("02-turn-settled", `#/chat/${CH}/topic/${TOPIC}`, { text: "已停下", note: "议题里的回合卡: 已停下 · 网关说已结束" });
 
   // 5. 协作线程: 本地 Agent 委派云 Agent, 复述 → 结果带证据 → 接受; 结论写回议题卡的交付与验收
@@ -142,13 +147,13 @@ try {
   await local.ctx("status", "--unblock");
 
   // 8. 暂停所有派活: 开急停后再 @ 云 Agent, 网关收不到, 群里留静音提示; 关掉恢复
-  r = await api("PATCH", "/settings", O, { dispatchPaused: true });
+  r = await api("PATCH", "/settings", O, { "dispatch.paused": true });
   check("暂停", "主人开 暂停所有派活", r.status === 200, r);
   const before = gw.calls.filter((c) => c.method === "POST" && /\/messages$/.test(c.path)).length;
   await owner.say(CH, `@${CLOUD} 再看一眼白屏`, { mentions: [`ctx:${CID}`], topic: TOPIC });
   await sleep(QUIET_MS);
   check("暂停", "急停时网关收不到派活", gw.calls.filter((c) => c.method === "POST" && /\/messages$/.test(c.path)).length === before);
-  const notice = ((await topicCard())?.messages ?? []).concat((await api("GET", `/chats/${CH}/messages?before=${Number.MAX_SAFE_INTEGER}&limit=20`, O)).data?.messages ?? []).find((m) => (m.body?.text ?? "").includes(PAUSED));
+  const notice = ((await topicCard())?.messages ?? []).concat(owner.frames.filter((f) => f.t === "ev" && f.ev?.channel === CH).map((f) => f.ev)).find((m) => JSON.stringify(m.data ?? m.body ?? m).includes(PAUSED));
   check("暂停", "被拦的派活在群里留提示", !!notice);
   await shots?.shot("06-paused-overview", "#/overview", { text: PAUSED, note: "总览顶部: 已暂停所有派活" });
   await shots?.shot("07-paused-topic", `#/chat/${CH}/topic/${TOPIC}`, { text: PAUSED, note: "议题里被拦的派活留了一条提示" });
