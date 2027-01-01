@@ -1,4 +1,4 @@
-import { topicCardKey, topicEndKey, type Topic, type TopicEdit, type TopicPatch } from "@hx-aioa/protocol";
+import { topicCardKey, topicEndKey, type ThreadEntry, type ThreadView, type Topic, type TopicEdit, type TopicPatch } from "@hx-aioa/protocol";
 import { topicRefs } from "../../core/topic-refs";
 
 // 议题 (#832) 的截图假数据, 给 ?chatmock&topic=1..4 用 (同样图 docs/design/mockups/topic.html 四帧):
@@ -71,6 +71,24 @@ export function topicScenario({ ev, ch, now, me, lin, xm, helper, fresh }: { ev:
     { id: 1, topic: open.id, by: "u_xm", name: "小明", at: now - 2.3 * MIN, field: "goal", before: "查登录页白屏", after: open.card.goal },
     { id: 2, topic: open.id, by: helper.id, name: helper.name, at: now - 1.2 * MIN, field: "now", before: null, after: open.card.now ?? null },
   ];
+  // &accept (#2548): 评审线程 t7 (小明的助手 → Hark) 通过, 评审包没列验收, 议题卡上没过的三条标通过并记 谁 / 何时 / 来自 t7 的 #3; 两端截图同一组 (安卓 TopicAcceptShotTest)
+  const accept = q.has("accept") && !fresh;
+  const packet = { goal: "评审登录页白屏的修复", acceptance: [], done_so_far: "SW 版本号跟构建号走, PR 已提", decisions: [], open_questions: [], artifacts: [], constraints: [], grants: [] };
+  const review: ThreadView = { id: "t7", topic: open.id, mode: "review", from: helper.id, to: "ctx:ctx_hark", state: "accepted", seq: 3, round: 1, hop: 1, packet, at: now - 6 * MIN, last: now - 3 * MIN, fromName: helper.name, toName: "Hark" };
+  const reviewLog: ThreadEntry[] = [
+    { kind: "request", packet, thread: "t7", seq: 1, from: helper.id, at: now - 6 * MIN },
+    { kind: "ack", restate: "我来评审, 验收按议题卡上还没过的几条", thread: "t7", seq: 2, from: "ctx:ctx_hark", at: now - 5 * MIN },
+    { kind: "accept", re: 1, thread: "t7", seq: 3, from: "ctx:ctx_hark", at: now - 3 * MIN },
+  ];
+  if (accept) {
+    const via = { thread: "t7", seq: 3, name: "Hark" };
+    open.acceptance = [
+      { id: "a1", text: "给出根因与复现步骤", passes: "yes", by: "ctx:ctx_hark", at: now - 3 * MIN, via },
+      { id: "a2", text: "附一条能跑的命令与退出码", passes: "yes", by: "ctx:ctx_hark", at: now - 3 * MIN, via },
+      { id: "a3", text: "两端截图", passes: "yes", by: "HX", at: now - 40 * MIN },
+      { id: "a4", text: "单测覆盖", passes: "yes", by: "ctx:ctx_hark", at: now - 3 * MIN, via },
+    ];
+  }
   const saved = (t: Topic) => (topics.set(t.id, t), { topic: t, edits });
   const base = `/chats/${ch}/`;
   function route(path: string, init?: RequestInit): unknown {
@@ -80,6 +98,8 @@ export function topicScenario({ ev, ch, now, me, lin, xm, helper, fresh }: { ev:
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
     // 默认起点是最近一个 5 分钟空档后的第一条; 截图里演示用户去掉了一条闲聊
     if (rest === "topic-anchor") return { anchor: r1.seq, seqs: [r1.seq, r2.seq, after.seq] };
+    if (accept && rest === `topics/${open.id}/threads`) return { threads: [review], escalations: [] };
+    if (accept && rest === "threads/t7") return { thread: review, entries: reviewLog };
     if (rest === "topics") {
       if (init?.method === "POST") {
         const t: Topic = { id: 900, room: ch, title: String(body.title), status: "open", card: { goal: String(body.goal ?? body.title), refs: [] }, links: (body.links as Topic["links"]) ?? [], by: "u1", at: Date.now(), last: Date.now(), count: 0, collected: (body.seqs as number[]) ?? [] };
