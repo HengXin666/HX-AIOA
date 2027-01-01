@@ -9,6 +9,7 @@ import {
   QUERY_SINCE,
   QUERY_STREAM,
   QUERY_UNREAD_AFTER,
+  READ_FLUSH_MS, readAfterView,
   USER_SOURCE_PREFIX,
   mentionsUser,
   messageText,
@@ -22,7 +23,7 @@ import {
 } from "@hx-aioa/protocol";
 import { api, apiRaw, currentUser, fill } from "./auth";
 import { cacheGet, cachePut } from "./cache";
-import { CACHE_KEEP, CACHE_WRITE_DELAY_MS, DEVICE_PREFIX, MEMO_GROUP, PAGE_SIZE, READ_DELAY_MS, RECENT_SIZE } from "./constants";
+import { CACHE_KEEP, CACHE_WRITE_DELAY_MS, DEVICE_PREFIX, MEMO_GROUP, PAGE_SIZE, RECENT_SIZE } from "./constants";
 import { Emitter } from "./emitter";
 import { link, type Frame } from "./link";
 import { upload } from "./files";
@@ -200,22 +201,22 @@ class ChatStore {
     if (r?.chat) this.upsert(r.chat);
   }
 
-  // 打开会话与看到新消息时上报已读, 合并一小段时间内的多次; 只前进。upTo: 通知上点 "标为已读" 时那条的 seq (本地可能还没收到)
+  // 整群标已读 (列表 "标为已读", 通知上的 "标为已读", 信息流与邮件这类没有逐条上屏的会话): 推到最后一条。upTo: 通知上那条的 seq (本地可能还没收到)
   markRead(channel: string, upTo = 0): void {
-    const c = this.meta(channel);
     const t = this.threads.get(channel);
-    const top = Math.max(t?.items[t.items.length - 1]?.seq ?? 0, this.snap.last[channel]?.seq ?? 0, upTo);
+    this.readTo(channel, Math.max(t?.items[t.items.length - 1]?.seq ?? 0, this.snap.last[channel]?.seq ?? 0, upTo));
+  }
+
+  // 上屏即读 (#530, 规则 3): 已读位置推到看到的那条, 只前进; 本地立刻生效, READ_FLUSH_MS 内的多次前进合并成一次上报
+  readTo(channel: string, seq: number): void {
+    const c = this.meta(channel);
+    const top = readAfterView(c?.read ?? 0, [seq]);
     if (!c || top <= (c.read ?? 0)) return;
     this.upsert({ ...c, read: top }, false);
     const key = `read:${channel}`;
     clearTimeout(this.timers.get(key));
-    this.timers.set(
-      key,
-      setTimeout(() => {
-        this.timers.delete(key);
-        void api(fill(PATH_CHAT, channel), { method: "PATCH", body: JSON.stringify({ read: top }) }).catch(() => undefined);
-      }, READ_DELAY_MS),
-    );
+    const flush = () => void api(fill(PATH_CHAT, channel), { method: "PATCH", body: JSON.stringify({ read: top }) }).catch(() => undefined);
+    this.timers.set(key, setTimeout(() => { this.timers.delete(key); flush(); }, READ_FLUSH_MS));
   }
 
   // 非管理员删除 = 只从本机删 (#416): 不发服务端, 群里别人照样能看到

@@ -46,6 +46,11 @@ const MESSAGES = [
   ev(MOCK_ME, "好, 截图发群里看看", 6),
 ];
 
+// &read=<n> (#530 上屏即读): 本群在已读位置之后又来 n 条别人发的; 打开停在 "以下为新消息", 列表与侧栏的未读数只随露出来的消息往下走, 滚到底才清零
+const READ_N = Number(params.get("read")) || 0;
+const READ_AT = seq;
+for (let i = 0; i < READ_N; i++) MESSAGES.push(ev(i % 2 ? "u_xh" : "u_xm", `竞品跟进第 ${i + 1} 条: ${["定价页改了", "截图在群文件", "我晚点整理成表"][i % 3]}`, 5 - i * 0.05));
+
 // &flow=1: 工作流 "需求到 PR" 停在等我确认, 群里一张待点的卡与一张早先已继续的卡 (#819)
 const FLOW_SRC = { id: "workflow:fl_demo", name: "工作流 需求到 PR", type: "workflow" };
 const confirmMsg = (state: string, text: string, at: number, by?: string) =>
@@ -78,6 +83,7 @@ mockApi(MOCK_USERS[0]!, (path, init, url) => {
   // 与服务端 brief 同形: 设了头像才带 avatar; 小雨没设头像 (#462 看中性人形)
   if (path.includes(`/chats/${CH}/members`)) return { members: MEMBERS.map((u) => ({ id: u.id, name: u.name, display: u.display, role: "member", joined: MOCK_NOW, ...(u.id === NO_FACE ? {} : { avatar: u.avatar }) })) };
   const r = withRepos(path, adminRoute(path, init, url));
+  if (READ_N && path === PATH_CHATS) return { chats: (r as { chats: ChatMeta[] }).chats.map((c) => (c.channel === CH ? { ...c, read: READ_AT } : c)) };
   if (UNREAD && path === PATH_CHATS) return { chats: (r as { chats: ChatMeta[] }).chats.map((c) => (c.channel === "1004" ? { ...c, notify: "mute" } : c)) };
   if (r === undefined && (init?.method === "PUT" || init?.method === "PATCH")) return {};
   return r;
