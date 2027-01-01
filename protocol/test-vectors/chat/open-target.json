@@ -1,0 +1,65 @@
+{
+  "fn": "openTarget",
+  "说明": "打开群停在哪 (规则 2): 深链接 > 第一条未读 > 往前取 > 底部",
+  "cases": [
+    {
+      "name": "深链接定位优先",
+      "in": {
+        "st": {
+          "count": 3,
+          "loaded": true,
+          "exact": true,
+          "first": 12
+        },
+        "focus": 8
+      },
+      "out": {
+        "at": "focus",
+        "seq": 8
+      }
+    },
+    {
+      "name": "停在第一条未读",
+      "in": {
+        "st": {
+          "count": 3,
+          "loaded": true,
+          "exact": true,
+          "first": 12
+        }
+      },
+      "out": {
+        "at": "unread",
+        "seq": 12
+      }
+    },
+    {
+      "name": "未读开头不在本地: 右上 n 条未读",
+      "in": {
+        "st": {
+          "count": 30,
+          "loaded": false,
+          "exact": false
+        }
+      },
+      "out": {
+        "at": "fetch",
+        "count": 30,
+        "exact": false
+      }
+    },
+    {
+      "name": "没有未读: 底部",
+      "in": {
+        "st": {
+          "count": 0,
+          "loaded": true,
+          "exact": true
+        }
+      },
+      "out": {
+        "at": "bottom"
+      }
+    }
+  ]
+}

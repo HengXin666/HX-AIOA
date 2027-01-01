@@ -1,0 +1,51 @@
+{
+  "fn": "isUnread",
+  "说明": "一条算不算未读: 别人发的, 没撤回也没删除, seq 大于已读位置 (规则 1)",
+  "cases": [
+    {
+      "name": "别人发的新消息",
+      "in": {
+        "m": {
+          "seq": 12,
+          "mine": false
+        },
+        "after": 11
+      },
+      "out": true
+    },
+    {
+      "name": "等于已读位置",
+      "in": {
+        "m": {
+          "seq": 11,
+          "mine": false
+        },
+        "after": 11
+      },
+      "out": false
+    },
+    {
+      "name": "自己发的",
+      "in": {
+        "m": {
+          "seq": 12,
+          "mine": true
+        },
+        "after": 11
+      },
+      "out": false
+    },
+    {
+      "name": "撤回或删除的墓碑",
+      "in": {
+        "m": {
+          "seq": 12,
+          "mine": false,
+          "gone": true
+        },
+        "after": 11
+      },
+      "out": false
+    }
+  ]
+}
