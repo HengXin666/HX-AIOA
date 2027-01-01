@@ -1,12 +1,12 @@
-import { DM_PROJECT_NAME, GLOBAL_PROGRESS_TITLE, LEDGER_TITLE, type PresenceEntry, type TaskSnapshot } from "@hx-aioa/protocol";
+import { AGENT_BOARD_TITLE, DM_PROJECT_NAME, POINT_AGENT_BOARD, POINT_WORK_GLOBAL, type TaskSnapshot } from "@hx-aioa/protocol";
 import { LiveDot } from "@hx/ui/effects/live-dot";
 import { Button } from "@hx/ui/ui/button";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@hx/ui/ui/sidebar";
-import { Activity, AtSign, BellRing, CheckCheck, Inbox, ListChecks, ScrollText, type LucideIcon } from "lucide-react";
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@hx/ui/ui/sidebar";
+import { Activity, AtSign, BellRing, CheckCheck, Inbox, ListChecks, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useAttention, useChats, useFeed, useWorkingAgents } from "../../app/hooks";
-import { link, nav } from "../../app/router";
+import { useAttention, useChats, useFeed } from "../../app/hooks";
+import { link } from "../../app/router";
 import { totalOf } from "../../core/badge";
 import { chats, textOf, titleOf } from "../../core/chats";
 import { useNotifyView } from "../../core/notify";
@@ -19,16 +19,13 @@ import { choicesOf } from "../agent/task-opts";
 import { ago } from "../chat/agent-status";
 import { shortTime } from "../ChatList";
 import { KitAvatar, KitQuiet, KitRow, KitRowGroup } from "../kit";
-import { BOT_BOARD_TITLE, BoardIcon } from "../overview/BotBoard";
-import { railRows, useAgentTalk } from "../chat/agent-rail";
-import { cardsOf } from "../chat/AgentWork";
-import { AgentRailList } from "../chat-view";
-import { ctx, useCtxSnap } from "../../core/ctx";
 import { useNeedMe } from "../bell/use-need-me";
 import { hxRegion } from "../../core/constants";
+import { AgentBoardList, useAgentBoard, useBoardMenu, useGrantsWhen } from "./AgentBoard";
 
-// 侧栏的右侧弹层 (#736): 需要我 / 进行中 / 收件箱都从侧栏右缘向右弹出, 只列真数据, 不改当前页; 点里面的一条才跳转
-// 切点 (#578 P4 落地时按 id 包 withPoint): ui.shell.status (状态芯片), ui.shell.need (需要我弹层), ui.shell.running (进行中弹层), ui.shell.inbox (收件箱)
+// 侧栏的右侧弹层 (#736): 需要我 / 进行中从侧栏右缘向右弹出, 只列真数据, 不改当前页; 点里面的一条才跳转
+// 精简 (#2549): 全局入口只剩这两枚芯片: 收件箱 (提醒我的会话) 并进 需要我 弹层下半段, 左下角 Agent 状态并进 进行中 弹层
+// 切点 (#578 P4 落地时按 id 包 withPoint): ui.shell.status (状态芯片), ui.shell.need (需要我弹层), ui.shell.running (进行中弹层, 含 ui.shell.work.global 的 Agent 状态段); 原 ui.shell.inbox 的 core 并进 ui.shell.need 下段 (#2549)
 // 行到侧栏外缘 = 分组内边距 8 + inset 外边距 8, 再留 2px, 弹层贴着侧栏右缘
 export const FLY_OFFSET = 18;
 const FLY_CLASS = "max-h-[70vh] w-[24rem] overflow-y-auto p-2";
@@ -60,61 +57,65 @@ function FlyHead({ title, action }: { title: string; action?: ReactNode }) {
   );
 }
 
-function Chip({ icon: Icon, label, n, tone, on }: { icon: LucideIcon; label: string; n: number; tone: "destructive" | "success"; on: () => void }) {
+function Chip({ icon: Icon, label, n, tone, dot, open, on }: { icon: LucideIcon; label: string; n: number; tone: "destructive" | "success"; dot?: boolean; open: boolean; on: () => void }) {
   return (
-    <SidebarMenuItem className="w-auto">
-      <SidebarMenuButton
-        data-tall
-        tooltip={`${label} ${n}`}
-        aria-label={`${label} ${n}`}
-        onClick={on}
-        className="h-7 w-auto gap-1 rounded-lg border border-sidebar-border px-1.5 text-xs group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:p-0!"
-      >
-        <Icon className="size-3.5! shrink-0" />
-        <span className={`font-medium text-muted-foreground ${HIDE_IN_ICON}`}>{label}</span>
-        <span className={`font-semibold tabular-nums text-foreground ${HIDE_IN_ICON}`}>{capped(n)}</span>
-        {n > 0 && (
-          <span className="flex group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:top-1 group-data-[collapsible=icon]:right-1">
-            <LiveDot tone={tone} live={tone === "success"} />
-          </span>
-        )}
-      </SidebarMenuButton>
-    </SidebarMenuItem>
+    <PopoverAnchor asChild>
+      <SidebarMenuItem className="w-auto">
+        <SidebarMenuButton
+          data-tall
+          tooltip={`${label} ${n}`}
+          aria-label={`${label} ${n}`}
+          aria-expanded={open}
+          isActive={open}
+          onClick={on}
+          className="h-7 w-auto gap-1 rounded-lg border border-sidebar-border px-1.5 text-xs group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:p-0!"
+        >
+          <Icon className="size-3.5! shrink-0" />
+          <span className={`font-medium text-muted-foreground ${HIDE_IN_ICON}`}>{label}</span>
+          <span className={`font-semibold tabular-nums text-foreground ${HIDE_IN_ICON}`}>{capped(n)}</span>
+          {(dot ?? n > 0) && (
+            <span className="flex group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:top-1 group-data-[collapsible=icon]:right-1">
+              <LiveDot tone={tone} live={tone === "success"} />
+            </span>
+          )}
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </PopoverAnchor>
   );
 }
 
-/** 需要我 / 进行中 两枚芯片; 点开右侧弹层 (同一个锚点: 整行, 弹层贴侧栏右缘)。 */
+/** 需要我 / 进行中 两枚芯片; 各自一个弹层, 从被点的芯片下方弹出, 左缘对齐芯片 (#2549); 收成图标栏时从芯片右侧弹出。 */
 export function StatusPair() {
   const [fly, setFly] = useState<Fly>(null);
+  const { state } = useSidebar();
+  const side = state === "collapsed" ? "right" : "bottom";
   // 服务端 /need-me 那一份 (#2502), 与总览计数, 安卓底栏铃铛同源
   const need = useNeedMe();
   const running = useRunning();
-  // 进行中 = 在跑的 Agent 任务 + 各群此刻在工作的 Agent (#773), 与左下角同一份, 两处数字一致
-  const working = useWorkingAgents();
+  // 进行中 = 在跑的 Agent 任务 + 各群此刻在工作的 Agent (#773); Agent 那份就是弹层里的 Agent 状态 (#1490 并进来, #2549), 数字与弹层段头一致; 有 Agent 出错或超时时点变红
+  const board = useAgentBoard();
+  const abnormal = board.count.abnormal > 0;
+  const runN = running.length + board.count.working;
   const toggle = (f: Exclude<Fly, null>) => setFly(fly === f ? null : f);
+  const close = () => setFly(null);
   useEffect(() => {
     const on = () => setFly("need");
     window.addEventListener(OPEN_NEED_ME, on);
     return () => window.removeEventListener(OPEN_NEED_ME, on);
   }, []);
-  // 和它的窗口挂在弹层外: 点一行先收起弹层, 窗口还在
-  const [withTalk, talkDialog] = useAgentTalk();
-  return (
-    <>
-    {talkDialog}
-    <Popover open={fly !== null} onOpenChange={(o) => !o && setFly(null)}>
-      <PopoverAnchor asChild>
-        <SidebarMenu data-fly-anchor="status" className="flex-row flex-wrap gap-1 group-data-[collapsible=icon]:flex-col">
-          <Chip icon={BellRing} label="需要我" n={need.length} tone="destructive" on={() => toggle("need")} />
-          <Chip icon={Activity} label="进行中" n={running.length + working.length} tone="success" on={() => toggle("run")} />
-        </SidebarMenu>
-      </PopoverAnchor>
-      <PopoverContent side="right" align="start" sideOffset={FLY_OFFSET} className={FLY_CLASS} onInteractOutside={keepOn("status")} {...hxRegion("popover")}>
-        {fly === "need" && <NeedList items={need} done={() => setFly(null)} />}
-        {fly === "run" && <RunList tasks={running} working={working} withTalk={withTalk} done={() => setFly(null)} />}
+  const pop = (f: Exclude<Fly, null>, icon: LucideIcon, label: string, n: number, tone: "destructive" | "success", body: ReactNode, dot?: boolean) => (
+    <Popover open={fly === f} onOpenChange={(o) => !o && close()}>
+      <Chip icon={icon} label={label} n={n} tone={tone} open={fly === f} on={() => toggle(f)} {...(dot !== undefined ? { dot } : {})} />
+      <PopoverContent side={side} align="start" sideOffset={side === "right" ? FLY_OFFSET : 6} className={FLY_CLASS} onInteractOutside={keepOn("status")} data-fly={f} {...hxRegion("popover")}>
+        {fly === f && body}
       </PopoverContent>
     </Popover>
-    </>
+  );
+  return (
+    <SidebarMenu data-fly-anchor="status" className="flex-row flex-wrap gap-1 group-data-[collapsible=icon]:flex-col">
+      {pop("need", BellRing, "需要我", need.length, "destructive", <NeedList items={need} done={close} />)}
+      {pop("run", Activity, "进行中", runN, abnormal ? "destructive" : "success", <RunList tasks={running} done={close} />, runN > 0 || abnormal)}
+    </SidebarMenu>
   );
 }
 
@@ -184,12 +185,30 @@ function NeedList({ items, done }: { items: CollabItem[]; done: () => void }) {
           if (it.channel) pageAlert.open(it.channel);
           done();
         }}
+        {...(chat && it.channel ? { reveal: "hover" as const, actions: <ReadOne channel={it.channel} /> } : {})}
       />
     );
   };
+  // 原侧栏 收件箱 (#736) 并到这里 (#2549): 提醒我的会话 (@我, 我接入的 Agent 回话) 排在要我处理的事下面; 已在上面成行的会话不再列第二遍
+  const mails = useInbox();
+  const atMe = items.flatMap((it) => (it.kind === "chat" && it.channel ? [it.channel] : []));
+  const listed = new Set(atMe);
+  const rest = mails.filter((m) => !listed.has(m.channel));
+  // 全部已读常驻段头 (盲审 1): 只要还有未读提醒 (上段 @我 或下段会话), 去重后下段为空也在; 只标会话已读, 不碰要我批准的任务
+  const unread = [...new Set([...atMe, ...mails.map((m) => m.channel)])];
   return (
     <>
-      <FlyHead title={`需要我 · ${items.length}`} />
+      <FlyHead
+        title={`需要我 · ${items.length}`}
+        action={
+          unread.length > 0 && (
+            <Button size="xs" variant="ghost" data-need-read-all="" onClick={() => unread.forEach((ch) => chats.markRead(ch))}>
+              <CheckCheck />
+              全部已读
+            </Button>
+          )
+        }
+      />
       {items.length ? (
         <KitRowGroup>{items.map(row)}</KitRowGroup>
       ) : (
@@ -197,13 +216,55 @@ function NeedList({ items, done }: { items: CollabItem[]; done: () => void }) {
           没有等你回应的事
         </KitQuiet>
       )}
+      {rest.length > 0 && <MailRows mails={rest} done={done} />}
       {dialog}
     </>
   );
 }
 
-function RunList({ tasks, working, withTalk, done }: { tasks: TaskSnapshot[]; working: Working[]; withTalk: WithTalk; done: () => void }) {
+// 会话行尾悬停出的 标为已读 (上段 @我 与下段会话同一个)
+function ReadOne({ channel }: { channel: string }) {
+  return (
+    <Button size="icon-sm" variant="ghost" aria-label="标为已读" title="标为已读" data-read-one="" onClick={() => chats.markRead(channel)}>
+      <CheckCheck />
+    </Button>
+  );
+}
+
+// 提醒我的会话 (原收件箱): 每行点进会话, 悬停可单独标为已读; 全部已读在弹层段头
+function MailRows({ mails, done }: { mails: Mail[]; done: () => void }) {
+  return (
+    <section data-need-mail="">
+      <FlyHead title={`提醒我的会话 · ${mails.length}`} />
+      <KitRowGroup>
+        {mails.map((m) => (
+          <KitRow
+            key={m.channel}
+            title={m.title}
+            sub={`${m.where} · ${m.preview}`}
+            lines={1}
+            media={<KitAvatar face={{ kind: "chat", channel: m.channel, photo: m.photo }} name={m.title} size="sm" />}
+            value={`${capped(m.n)} · ${shortTime(m.ts)}`}
+            onOpen={() => {
+              pageAlert.open(m.channel);
+              done();
+            }}
+            reveal="hover"
+            actions={<ReadOne channel={m.channel} />}
+          />
+        ))}
+      </KitRowGroup>
+    </section>
+  );
+}
+
+// 进行中 (#2549): 在跑的 Agent 任务在上, 下面是原左下角 Agent 状态 (#1490, 切点 ui.shell.work.global 的 core 挂到这里) 同一份分段;
+// 默认只展开 工作中 / 异常, 待命与空闲合成 其他 Agent N 默认收起; 段头写数字口径 "进行中 · N (x 任务 · y Agent)"
+function RunList({ tasks, done }: { tasks: TaskSnapshot[]; done: () => void }) {
   const snap = useFeed();
+  const board = useAgentBoard();
+  const menu = useBoardMenu(done);
+  useGrantsWhen(true);
   // 任务在哪个会话就链到哪, 不知道就链到 Agent 工作台 (中键新标签页, #856); 左键先切项目再收起浮层
   const taskHref = (t: TaskSnapshot) => {
     const ch = snap.taskChannel[t.id];
@@ -217,15 +278,14 @@ function RunList({ tasks, working, withTalk, done }: { tasks: TaskSnapshot[]; wo
   return (
     <>
       <FlyHead
-        title={`进行中 · ${tasks.length + working.length}`}
+        title={`进行中 · ${tasks.length + board.count.working} (${tasks.length} 任务 · ${board.count.working} Agent)`}
         action={
           <Button asChild size="xs" variant="ghost" onClick={done}>
             <a href={link("agent")}>Agent 工作台</a>
           </Button>
         }
       />
-      {working.length > 0 && <WorkRows items={working} withTalk={withTalk} done={done} />}
-      {tasks.length ? (
+      {tasks.length > 0 && (
         <KitRowGroup>
           {tasks.map((t) => (
             <KitRow
@@ -241,9 +301,12 @@ function RunList({ tasks, working, withTalk, done }: { tasks: TaskSnapshot[]; wo
             />
           ))}
         </KitRowGroup>
-      ) : working.length ? null : (
-        <KitQuiet icon={<Activity />}>没有在跑的 Agent 任务</KitQuiet>
       )}
+      <section data-point={POINT_WORK_GLOBAL} data-point-board={POINT_AGENT_BOARD}>
+        <FlyHead title={AGENT_BOARD_TITLE} />
+        <AgentBoardList board={board} done={done} menu={menu} moving />
+      </section>
+      {menu.node}
     </>
   );
 }
@@ -268,38 +331,7 @@ export function useInbox(): Mail[] {
   }, [list, nv, view]);
 }
 
-/** 工作台第一行: 收件箱 (角标 = 提醒数), 点开右侧弹层, 每行可单独标为已读。 */
-/** 工作台第二项 (#17938): 任务看板整页入口, 一眼看得到, 不再藏在总览与铃铛里。 */
-export function BotBoardItem({ active }: { active: boolean }) {
-  return (
-    <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={active} tooltip={BOT_BOARD_TITLE}>
-        <a href={link("overview", "bots")} aria-current={active ? "page" : undefined}>
-          <BoardIcon />
-          <span>{BOT_BOARD_TITLE}</span>
-        </a>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
-  );
-}
-
-function OverviewItem({ active, seg, title, icon }: { active: boolean; seg: string; title: string; icon: ReactNode }) {
-  return (
-    <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={active} tooltip={title}>
-        <a href={link("overview", seg)} aria-current={active ? "page" : undefined}>
-          {icon}
-          <span>{title}</span>
-        </a>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
-  );
-}
-
-export const ProgressItem = ({ active }: { active: boolean }) => <OverviewItem active={active} seg="progress" title={GLOBAL_PROGRESS_TITLE} icon={<ListChecks />} />;
-// 落实总账 (#2259): 跨群每句原话落实到哪一步
-export const LedgerItem = ({ active }: { active: boolean }) => <OverviewItem active={active} seg="ledger" title={LEDGER_TITLE} icon={<ScrollText />} />;
-
+/** 旧侧栏 收件箱 一行 (#736); 侧栏已并进 需要我 (#2549), 只留给 sidebar-sync 截图入口。 */
 export function InboxItem() {
   const [open, setOpen] = useState(false);
   const mails = useInbox();
@@ -370,20 +402,4 @@ export function UnreadBadge({ n }: { n: number }) {
       {capped(n)}
     </span>
   );
-}
-
-
-type Working = { channel: string; entry: PresenceEntry };
-type WithTalk = ReturnType<typeof useAgentTalk>[0];
-
-// 各群此刻在工作的 Agent 一行一个 (#773): 进行中 弹层用, 与输入框左上胶囊同一份行 (#1064);
-// 在读名单按群懒加载, 弹层打开时才读; 名单里还没它的行进那个群
-function WorkRows({ items, withTalk, done }: { items: Working[]; withTalk: WithTalk; done: () => void }) {
-  useChats();
-  useCtxSnap();
-  const rows = items.flatMap(({ channel, entry }) => {
-    const meta = chats.meta(channel);
-    return railRows(channel, [entry], ctx.chatBots(channel), cardsOf(chats.thread(channel)?.items), false).map((r) => ({ ...r, ...(meta ? { where: titleOf(meta) } : {}) }));
-  });
-  return <AgentRailList items={withTalk(rows, (r) => () => nav("chat", r.channel))} onPicked={done} />;
 }

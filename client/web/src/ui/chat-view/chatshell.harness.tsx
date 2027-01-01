@@ -1,5 +1,7 @@
-import { BRIDGE_REASON, CTX_BRIDGE_TIMEOUT_MS, MENTION_REASON, PATH_AVATAR, PATH_CHATS, PATH_CTX_GRANTS, PATH_SETTINGS, type ChatMeta, type CtxGrant, type ProjectsView } from "@hx-aioa/protocol";
+import { BRIDGE_REASON, CTX_BRIDGE_TIMEOUT_MS, MENTION_REASON, PATH_AVATAR, PATH_CHATS, PATH_CTX_GRANTS, PATH_SETTINGS, type ChatMeta, type CtxGrant, type Envelope, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
 import { link } from "../../core/link";
+import { feed } from "../../core/feed";
+import { MOCK_ITEMS, MOCK_WAITING } from "../../core/bell-mock";
 import { presence } from "../../core/presence";
 import { useEffect, useState } from "react";
 import { setPane } from "../../app/hooks";
@@ -131,6 +133,20 @@ async function boot(): Promise<void> {
     } else {
       link.frames.emit({ t: "presence", channel: "1002", listening: [], typing: [{ id: "ctx:ctx_d1", name: "调度统计-衡渚", until: now + 120_000, work: { state: "failed", reason: MENTION_REASON.sendFail, at: now - 70_000 } }] });
     }
+  }
+  // &feed: 灌一份总览快照, 侧栏 需要我 / 进行中 有数 (同 ?mock=settings&feed); &inbox: 别的群两条 @我, 侧栏收件箱 (#2549 并进需要我) 有行
+  if (params.has("feed")) {
+    feed.attach();
+    const running = { id: "t2", title: "整理本周 issue", agent: "Claude Code", state: "running", updated: Date.now() - 60_000, progress: 0.4 } as unknown as TaskSnapshot;
+    link.frames.emit({ t: "overview", overview: { generatedAt: Date.now(), layers: { need_me: MOCK_ITEMS.filter((i) => i.ev.priority === "need_me") }, tasks: [...MOCK_WAITING, running] } });
+  }
+  if (params.has("inbox")) {
+    const at = (id: string, channel: string, by: string, title: string): Envelope => {
+      const u = MOCK_USERS.find((x) => x.id === by) ?? MOCK_USERS[1]!;
+      return { id, seq: 900 + Number(id.slice(2)), ts: Date.now() - 5 * MIN, kind: "event", channel, priority: "happening", by: u.id, source: { type: "user", id: `user:${u.id}`, name: u.display }, data: { title, severity: "info" }, mentions: [MOCK_ME] } as Envelope;
+    };
+    link.frames.emit({ t: "ev", ev: at("ib1", "1002", MOCK_USERS[1]!.id, "@恒心 竞品表我更新了, 帮忙看下第三列") } as never);
+    link.frames.emit({ t: "ev", ev: at("ib2", "1004", MOCK_USERS[2]!.id, "@恒心 周会改到周五下午 3 点") } as never);
   }
   if (params.has("work")) {
     presence.attach();
