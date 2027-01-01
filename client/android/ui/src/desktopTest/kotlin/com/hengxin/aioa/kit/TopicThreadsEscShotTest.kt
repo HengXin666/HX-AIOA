@@ -24,7 +24,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-// 议题卡 "协作" 分段的升级行 (#2545): 多收件人升级带收件人, 已读与接手; 渲染 App 真画法 TopicThreadsView (app/src/pages), 文字与协议 thread-view.ts threadEscRcpts / threadEscClaim 同口径; 亮暗各一张
+// 议题卡 "协作" 分段的升级行 (#2545): 多收件人升级带收件人, 已读与接手 (#2582 起单独第二行, 不再被省略号截掉); 渲染 App 真画法 TopicThreadsView (app/src/pages), 文字与协议 thread-view.ts threadEscRcpts / threadEscClaim 同口径; 亮暗各一张
 private const val W = 412
 private const val H = 520
 private const val SCALE = 2f
@@ -72,7 +72,12 @@ class TopicThreadsEscShotTest {
         assertEquals("总调度乙 接手", TopicThreads.escClaim(claimed))
         assertEquals("待接手", TopicThreads.escClaim(open))
         assertEquals("", TopicThreads.escClaim(shadow))
-        assertEquals("#2011 接力第 5 层 · 线程 t9a1", TopicThreads.escSubFull(shadow))
+        assertEquals("#2011 接力第 5 层 · 线程 t9a1", TopicThreads.escSub(shadow))
+        // 第二行 (#2582): 收件人与接手单独一行, 首行不再带
+        assertEquals("#2051 接力第 1 层 · 线程 t9a1", TopicThreads.escSub(claimed))
+        assertEquals("收件人: 总调度甲 已读 · 总调度乙 已读 · 总调度丙 未读 · 总调度乙 接手", TopicThreads.escWho(claimed))
+        assertEquals("收件人: 总调度甲 未读 · 总调度乙 已读 · 待接手", TopicThreads.escWho(open))
+        assertEquals("", TopicThreads.escWho(shadow))
         val parsed = TopicThreads.list(JSONObject("""{"threads":[],"escalations":[{"id":3,"why":"rounds","seq":9,"hop":1,"thread":"t1","shadow":false,"at":1,"to":"ctx:a","rcpts":["ctx:a","ctx:b"],"reads":[{"id":"ctx:a","name":"甲","read":true},{"id":"ctx:b","name":"乙","read":false}],"claim":{"by":"a","name":"甲","at":2}}]}""")).escalations.single()
         assertEquals(listOf(ThreadEscRead("甲", true), ThreadEscRead("乙", false)), parsed.reads)
         assertEquals("甲", parsed.claim)
