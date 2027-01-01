@@ -1,23 +1,25 @@
 package com.hengxin.aioa.ui.chat
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.kit.StillChat
 import com.hengxin.hxui.HxBrief
 import com.hengxin.hxui.HxDialogue
 import com.hengxin.hxui.HxEntry
+import com.hengxin.hxui.HxPill
 import com.hengxin.hxui.HxResult
 import com.hengxin.hxui.HxResultList
-import com.hengxin.hxui.HxRiseSheet
 import com.hengxin.hxui.HxSection
 import com.hengxin.hxui.HxSheetHeader
 import com.hengxin.hxui.KitError
@@ -28,11 +30,19 @@ import com.hengxin.hxui.Point
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 // 切点 ui.topic.threads (#2425, 登记 #2507, 同 Web TopicThreads.tsx): 议题页的 "协作" 分段, 每条协作线程一行, 点一行升起弹层看类型化时间线 (#2534)
 // core 是协议 thread-view.ts topicThreadsView; 这里 title / escTitle / escSub / summary 逐字移植它的 threadTitle / threadEscTitle / threadEscSub / summary
 
-data class ThreadRow(val id: String, val fromName: String, val toName: String, val mode: String, val state: String, val round: Int, val goal: String, val seq: Long)
+/** 线程一行; accept / constraints / turns / until 读自交接包 (acceptance 条数, 约束, budget.turns 轮数上限, budget.until 或 reply_by 截止), 没写的为空。 */
+data class ThreadRow(
+    val id: String, val fromName: String, val toName: String, val mode: String, val state: String, val round: Int, val goal: String, val seq: Long,
+    val accept: Int = 0, val constraints: List<String> = emptyList(), val turns: Int? = null, val until: Long? = null,
+)
 data class ThreadEsc(val id: Long, val why: String, val seq: Long, val hop: Int, val thread: String?, val shadow: Boolean, val at: Long)
 data class ThreadEntryRow(val seq: Long, val kind: String, val from: String, val text: String, val at: Long)
 data class TopicThreadList(val threads: List<ThreadRow>, val escalations: List<ThreadEsc>) {
@@ -49,10 +59,19 @@ object TopicThreads {
     private val TONE = mapOf("accepted" to KitTone.Success, "rejected" to KitTone.Danger, "escalated" to KitTone.Warning, "resulted" to KitTone.Primary)
 
     private fun objs(a: JSONArray?): List<JSONObject> = (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it) }
+    private fun strs(a: JSONArray?): List<String> = (0 until (a?.length() ?: 0)).mapNotNull { a?.optString(it)?.trim()?.ifEmpty { null } }
 
     fun list(o: JSONObject): TopicThreadList = TopicThreadList(
         objs(o.optJSONArray("threads")).map {
-            ThreadRow(it.optString("id"), it.optString("fromName"), it.optString("toName"), it.optString("mode"), it.optString("state"), it.optInt("round", 1), it.optJSONObject("packet")?.optString("goal").orEmpty(), it.optLong("seq"))
+            val p = it.optJSONObject("packet")
+            val budget = p?.optJSONObject("budget")
+            ThreadRow(
+                it.optString("id"), it.optString("fromName"), it.optString("toName"), it.optString("mode"), it.optString("state"), it.optInt("round", 1), p?.optString("goal").orEmpty(), it.optLong("seq"),
+                accept = p?.optJSONArray("acceptance")?.length() ?: 0,
+                constraints = strs(p?.optJSONArray("constraints")),
+                turns = budget?.optInt("turns")?.takeIf { n -> n > 0 },
+                until = budget?.optLong("until")?.takeIf { n -> n > 0 } ?: p?.optLong("reply_by")?.takeIf { n -> n > 0 },
+            )
         },
         objs(o.optJSONArray("escalations")).map {
             ThreadEsc(it.optLong("id"), it.optString("why"), it.optLong("seq"), it.optInt("hop"), it.optString("thread").ifBlank { null }, it.optBoolean("shadow"), it.optLong("at"))
@@ -85,6 +104,28 @@ object TopicThreads {
     const val ESC = "升级"
     const val FAILED = "线程没取到"
     fun summary(l: TopicThreadList): String = "${l.threads.size} 条线程${if (l.escalations.isNotEmpty()) " · ${l.escalations.size} 次升级" else ""}"
+
+    // 弹层 (新稿 v5 线程): 副行 "委派 · #2423 · 第 2 轮，上限 6 轮"; 要做下的约束标签最多这么多条约束, 每条这么多字
+    private const val CHIP_RULES = 3
+    private const val CHIP_CHARS = 18
+    const val OPEN_TOPIC = "打开议题"
+    const val ESCALATE_ME = "升级给我"
+
+    fun sheetSub(t: ThreadRow, topic: Long): String = "${MODE[t.mode] ?: t.mode} · #$topic · 第 ${t.round} 轮${t.turns?.let { "，上限 $it 轮" }.orEmpty()}"
+
+    /** 约束标签: 验收 n 条, 前几条约束 (太长截断), 截止 "今天 03:00 前" / "明天 …" / "1月3日 …"。 */
+    fun chips(t: ThreadRow, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<String> =
+        listOfNotNull("验收 ${t.accept} 条".takeIf { t.accept > 0 }) +
+            t.constraints.take(CHIP_RULES).map { if (it.length > CHIP_CHARS) it.take(CHIP_CHARS) + "…" else it } +
+            listOfNotNull(t.until?.let { deadline(it, now, zone) })
+
+    fun deadline(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val d = Instant.ofEpochMilli(at).atZone(zone)
+        val days = ChronoUnit.DAYS.between(Instant.ofEpochMilli(now).atZone(zone).toLocalDate(), d.toLocalDate())
+        val hm = "%02d:%02d".format(Locale.ROOT, d.hour, d.minute)
+        val day = when (days) { 0L -> "今天"; 1L -> "明天"; else -> "${d.monthValue}月${d.dayOfMonth}日" }
+        return "$day $hm 前"
+    }
 }
 
 /**
@@ -108,26 +149,38 @@ fun TopicThreadsView(list: TopicThreadList, topic: Long, now: Long, load: suspen
         })
     } + list.escalations.map { e -> HxResult(TopicThreads.ESC, TopicThreads.WHY[e.why] ?: e.why, Topics.ago(e.at, now), detail = TopicThreads.escSub(e)) }
     HxSection("协作", meta = TopicThreads.summary(list), last = true) { HxResultList(rows, framed = false) }
-    val inset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     pick?.let { t ->
-        RiseLayer(open, { open = false }) {
-            StillChat {
-                HxRiseSheet(open, { open = false }, top = inset + SHEET_TOP) { TopicThreadSheet(t, topic, entries, failed) { fetch(t) } }
-            }
-        }
+        // 弹层就开在议题页上: 打开议题即收起弹层回到议题; 人用的升级接口还没有, 升级给我先不出 (#2559)
+        StillSheet(open, { open = false }) { TopicThreadSheet(t, topic, entries, failed, now, onOpenTopic = { open = false }) { fetch(t) } }
     }
 }
 
-// 新稿的线程弹层顶边在状态栏之下 68
-private val SHEET_TOP = 68.dp
-
+/**
+ * 线程弹层 (新稿 v5): 标题 "甲 → 乙", 副行 模式 · #议题 · 第 n 轮 (有上限写上限), 要做块 (目标 + 约束标签), 类型化对话;
+ * 底部两个按钮 升级给我 / 打开议题, 各自给了去处才出。
+ */
 @Composable
-fun ColumnScope.TopicThreadSheet(t: ThreadRow, topic: Long, entries: List<ThreadEntryRow>?, failed: String?, onRetry: () -> Unit) {
-    HxSheetHeader("${t.fromName} → ${t.toName}", sub = "${TopicThreads.MODE[t.mode] ?: t.mode} · #$topic · 第 ${t.round} 轮")
-    if (t.goal.isNotEmpty()) HxBrief(t.goal)
+fun ColumnScope.TopicThreadSheet(
+    t: ThreadRow, topic: Long, entries: List<ThreadEntryRow>?, failed: String?, now: Long,
+    onOpenTopic: (() -> Unit)? = null, onEscalate: (() -> Unit)? = null, onRetry: () -> Unit,
+) {
+    HxSheetHeader("${t.fromName} → ${t.toName}", sub = TopicThreads.sheetSub(t, topic))
+    if (t.goal.isNotEmpty()) HxBrief(t.goal, chips = TopicThreads.chips(t, now))
     when {
         failed != null -> KitError(failed, title = TopicThreads.FAILED, onRetry = onRetry)
         entries == null -> KitLoading(rows = 3)
         else -> HxDialogue(entries.map { HxEntry(TopicThreads.KIND[it.kind] ?: it.kind, it.from, it.text) })
     }
+    val actions = listOfNotNull(onEscalate?.let { TopicThreads.ESCALATE_ME to it }, onOpenTopic?.let { TopicThreads.OPEN_TOPIC to it })
+    if (actions.isNotEmpty()) {
+        Spacer(Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(SHEET_GAP)) {
+            actions.forEach { (label, go) -> HxPill(label, Modifier.weight(1f), height = SHEET_PILL, textSp = SHEET_PILL_SP, onClick = go) }
+        }
+    }
 }
+
+// 弹层底部的按钮 (同库 HxPill 的弹层档): 高 46, 字 15, 两个之间 14
+private val SHEET_PILL = 46.dp
+private const val SHEET_PILL_SP = 15f
+private val SHEET_GAP = 14.dp

@@ -2,6 +2,7 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.Appearance
 import com.hengxin.hxui.HxSkin
@@ -17,7 +18,9 @@ val StillChatSkin = HxSkin(
     dark = HxStillSkin.dark.copy(border = StillTone.Dark.fill, accent = StillTone.Dark.crit, onAccent = StillTone.Dark.bg),
 )
 
-/** 把里面的聊天面换成静皮, 明暗, 字体与消息排法跟外层走。 */
+/** 把里面的聊天面换成静皮, 明暗, 字体与消息排法跟外层走; room 为真时消息行也换成静排法 (群聊整页, #2559); on 为假时原样画 (群里换成邮件, 信息流, 待办看法时)。 */
 @Composable
-fun StillChat(content: @Composable () -> Unit) =
-    HxTheme(Appearance(dark = Aioa.tokens.dark, chat = LocalChatLook.current, hxLook = LocalHxLook.current), overrides = StillChatSkin, content = content)
+fun StillChat(room: Boolean = false, on: Boolean = true, content: @Composable () -> Unit) =
+    if (!on) content() else HxTheme(Appearance(dark = Aioa.tokens.dark, chat = LocalChatLook.current, hxLook = LocalHxLook.current), overrides = StillChatSkin) {
+        if (room) CompositionLocalProvider(LocalStillRoom provides true, content = content) else content()
+    }
