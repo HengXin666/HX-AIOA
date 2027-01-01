@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ctxMention, handoffDayBody, handoffDist, handoffPingpong, handoffQuant, handoffShadowCore, handoffSwitches, handoffTopicDay, type Envelope, type HandoffObs, type HandoffQuant, type Project } from "@hx-aioa/protocol";
+import { HANDOFF_SINCE, ctxMention, handoffDayBody, handoffDist, handoffPingpong, handoffQuant, handoffShadowCore, handoffSwitches, handoffTopicDay, type Envelope, type HandoffObs, type HandoffQuant, type Project } from "@hx-aioa/protocol";
 import { handleCtx } from "../src/ctx/route";
 import { ctxSource } from "../src/ctx/mention";
 import { ctxParts } from "../src/ctx/wire";
-import { HANDOFF_QUANT_ROUTES, handoffDaysFill } from "../src/ctx/handoff-day";
+import { HANDOFF_QUANT_ROUTES, handoffDaysFill, missWhy } from "../src/ctx/handoff-day";
 import { handoffObsSchema, obsRange } from "../src/ctx/handoff-store";
 import { turnSettled } from "../src/ctx/receipt";
 import { dayStartOf, putQuantDay, quantDays } from "../src/ctx/quant-day";
@@ -209,4 +209,33 @@ test("quant_day 的 handoff 行第 9 天后还在, dispatch 仍按 8 天删", ()
   }
   const kinds = t.sql.exec<{ kind: string; n: number }>("SELECT kind, count(*) AS n FROM quant_day WHERE day = ? GROUP BY kind", new Date(d0).toISOString().slice(0, 10)).toArray();
   assert.deepEqual(kinds.map((r) => [r.kind, r.n]), [["handoff", 1]]);
+});
+
+test("无样本原因: 起记前的天记 before, 记着但这天没交接记 none, VPS 取不到记 unread; 有样本的天不记", async () => {
+  const kv = new Map<string, { value: unknown; rev: number }>();
+  let rev = 0;
+  const vps = { plugin: "hxoa", run: async (input: { req: VpsStoreReq }) => {
+    const r = input.req;
+    if (r.op === "put") return (r.records.forEach((x) => kv.set(x.key, { value: x.value, rev: ++rev })), { n: r.records.length });
+    if (r.op === "list") return { records: [...kv].filter(([k, v]) => k.startsWith(r.seg) && v.rev > r.since).map(([key, v]) => ({ key, ...v })) };
+    return { records: [] };
+  } };
+  const now = Date.now();
+  const today = new Date(dayStartOf(now)).toISOString().slice(0, 10);
+  const before = new Date(HANDOFF_SINCE - DAY).toISOString().slice(0, 10);
+  const up = setup({ "store.vps.call": [vps] });
+  const a = await up.bot(BOSS, "巡检");
+  await up.say(BOSS, { mentions: [a.at] });
+  const q = (await call(up.core, HANDOFF_QUANT_ROUTES, ownerWho, "GET", "/api/v1/dispatch/handoff-quant?days=30")).body as unknown as HandoffQuant;
+  assert.ok(q.days.includes(today), "今天有派活, 有样本");
+  assert.equal(q.why?.[today], undefined, "有样本的天没有原因");
+  assert.deepEqual(Object.keys(q.why!).sort(), [...q.missing].sort(), "每个缺的天都有原因");
+  if (q.missing.includes(before)) assert.equal(q.why![before], "before");
+  const quiet = q.missing.filter((d) => Date.parse(`${d}T00:00:00Z`) + DAY > HANDOFF_SINCE);
+  assert.ok(quiet.every((d) => q.why![d] === "none"), JSON.stringify(q.why));
+  const down = setup();
+  const d = (await call(down.core, HANDOFF_QUANT_ROUTES, ownerWho, "GET", "/api/v1/dispatch/handoff-quant?days=2")).body as unknown as HandoffQuant;
+  assert.deepEqual(d.days, []);
+  assert.deepEqual(d.missing.map((x) => d.why![x]), ["unread", "unread"], "VPS 取不到只查了 Hub 表, 不说成没有交接");
+  assert.equal(missWhy(HANDOFF_SINCE - DAY - 1, true), "before", "起记前优先于读不到");
 });

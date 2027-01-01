@@ -116,11 +116,12 @@ export async function obsDone(core: Core, topic: string, since: number, now: num
   return mergeAll([vps, db, mem]);
 }
 
-/** [from, to) 派出的行: VPS 按天列, 加退化写进表的; VPS 不在时只有表里的。 */
-export async function obsRange(core: Core, from: number, to: number): Promise<HandoffObs[]> {
+/** [from, to) 派出的行: VPS 按天列, 加退化写进表的; VPS 不在时只有表里的, 这时 miss.vps 记 true (无样本原因 #2420 用, 不多读)。 */
+export async function obsRange(core: Core, from: number, to: number, miss?: { vps: boolean }): Promise<HandoffObs[]> {
   const days: string[] = [];
   for (let d = Math.floor(from / QUANT_DAY_MS) * QUANT_DAY_MS; d < to; d += QUANT_DAY_MS) days.push(quantDayOf(d));
-  const vps = (await Promise.all(days.map((d) => listOr(core, key(ROW, d, ""))))).flat();
+  const listed = (seg: string) => list(core, seg).catch(() => ((miss && (miss.vps = true)), [] as HandoffObs[]));
+  const vps = (await Promise.all(days.map((d) => listed(key(ROW, d, ""))))).flat();
   const db = core.ctx.store.sql.exec<Row>(RANGE, from, to).toArray().map(obsOf);
   return mergeAll([vps, db]).filter((o) => o.at >= from && o.at < to);
 }
