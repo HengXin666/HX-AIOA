@@ -378,6 +378,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
                 if (meta?.isFeed == true && picked == null) com.hengxin.aioa.ui.feed.FeedModeTabs(feedChat) { feedChat = it }
                 // 装了待办插件的群: 顶上切 聊天 / 待办
                 if (todoGroup && meta?.isMail != true && meta?.isFeed != true) com.hengxin.aioa.ui.todo.ChatTodoTabs(todo) { todo = it }
+                // 群里有进行中的议题时顶栏下常驻议题条 (#2534, 新稿 v5), 点开进议题页
+                if (tp.enabled && picked == null && other == null) g.topics.lists[open]?.firstOrNull { it.open }?.let { t -> TopicBarView(t) { g.topics.show(open, t.id) } }
                 if (picked == null && other == null && ctxItems.isNotEmpty()) {
                     ChatContextBar(ctxItems, { ctxOpen = true })
                     // 点工作轨: 有任务进工作台, 否则是 Agent 资料 (同一张可读范围表)
