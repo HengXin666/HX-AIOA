@@ -40,6 +40,13 @@ class LiuliChatTest {
     }
 
     @Test
+    fun 静排法隔三十分钟才出分隔首条不出() {
+        // #2567: 新稿 v5 一段对话里不出时间行; 隔半小时或跨天才出, 插件明写的照出
+        val msgs = listOf(msg("1", a, "21:01"), msg("2", a, "21:07"), msg("3", a, "21:40"), msg("4", a, "21:41", divider = "昨天 20:15"), msg("5", a, "09:00"))
+        assertEquals(listOf(null, null, "21:40", "昨天 20:15", "09:00"), chatDividers(msgs, STILL_GAP_MIN, first = false))
+    }
+
+    @Test
     fun 剧透套在粗体里() {
         val d = parseInline("**前 ||答案|| 后**")
         assertEquals("前 答案 后", d.text)

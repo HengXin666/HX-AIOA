@@ -58,6 +58,8 @@ private const val SETTLE_MS = 1600L
 private const val MIN = 60_000L
 private const val NOW = 1767197280000L
 private val STATUS = 52.dp
+// 底部手势条让出 22 (新稿输入胶囊离屏幕底 30, 胶囊自己留 8)
+private val NAV = 22.dp
 // 新稿线程弹层顶边离状态栏 68; 背后的群聊压暗
 private val SHEET_TOP = 68.dp
 private const val BEHIND = 0.35f
@@ -125,16 +127,19 @@ private fun Room() {
             append(ChatMsg("m3", CODEX.copy(role = null), "", "21:07"), animate = false)
             names = true
             subtitle = "3 人 · 2 个 Agent"
+            // 同 App GroupRoomPage 群里的占位字
+            hint = "发消息, 输入 @ 叫人或 Agent"
         }
     }
     val handler = object : ChatRoomHandler {
         override suspend fun send(msg: ChatMsg) = true
+        override val onMention: (() -> Unit) get() = {}
         override fun avatar(who: Who): @Composable (Dp) -> Unit = { size: Dp -> KitAvatar(who.name, size, fallbackFace(who)) }
         override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? = TURNS[msg.id]?.let { card ->
             { fg: Color -> MsgCardView(card, fg, { HxAnswerText(it) }, {}, now = NOW) }
         }
     }
-    StillChat(room = true) { ChatRoom(room, handler, "AIOA 开发群", count = 3, banner = { TopicBarView(TOPIC) {} }) }
+    StillChat(room = true) { ChatRoom(room, handler, "AIOA 开发群", banner = { TopicBarView(TOPIC) {} }) }
 }
 
 // 在干活: 三个 Agent, 两个工作中, 一个卡在等你
@@ -147,12 +152,12 @@ private val WORKERS = listOf(
 @OptIn(ExperimentalTestApi::class)
 class TopicStillShotTest {
     // inset 为假时内容铺满整窗 (弹层的遮罩要盖住状态栏那 52), 由内容自己让出状态栏
-    private fun shot(name: String, dark: Boolean, inset: Boolean = true, test: DesktopComposeUiTest.() -> Unit = {}, content: @Composable () -> Unit) =
+    private fun shot(name: String, dark: Boolean, inset: Boolean = true, bottom: Dp = 0.dp, test: DesktopComposeUiTest.() -> Unit = {}, content: @Composable () -> Unit) =
         runDesktopComposeUiTest((W * SCALE).toInt(), (H * SCALE).toInt()) {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(SCALE), LocalReduceMotion provides true) {
                     AioaTheme(Appearance(dark = dark)) {
-                        StillChat { Box(Modifier.fillMaxSize().background(Aioa.colors.background).padding(top = if (inset) STATUS else 0.dp)) { content() } }
+                        StillChat { Box(Modifier.fillMaxSize().background(Aioa.colors.background).padding(top = if (inset) STATUS else 0.dp, bottom = bottom)) { content() } }
                     }
                 }
             }
@@ -161,7 +166,7 @@ class TopicStillShotTest {
             onRoot().captureRoboImage("$OUT/$name.png")
         }
 
-    private fun room(dark: Boolean) = shot(if (dark) "room-dark" else "room-light", dark, test = {
+    private fun room(dark: Boolean) = shot(if (dark) "room-dark" else "room-light", dark, bottom = NAV, test = {
         onNodeWithText("#2423").assertExists()
         onNodeWithText("验收 1/3").assertExists()
         onNodeWithText("在跑服务端测试").assertExists()
@@ -185,10 +190,11 @@ class TopicStillShotTest {
                 onNodeWithText("验收 2 条").assertExists()
                 onNodeWithText("今天 03:00 前").assertExists()
                 onNodeWithText("打开议题").assertExists()
+                onNodeWithText("升级给我").assertExists()
             }) {
                 Column(Modifier.fillMaxSize().padding(top = STATUS).alpha(BEHIND)) { HxConversationHeader("AIOA 开发群") }
-                // 同 App: 弹层就开在议题页上, 只给 打开议题; 升级给我等人用的升级接口
-                HxRiseSheet(true, {}, top = STATUS + SHEET_TOP) { TopicThreadSheet(DELEGATE, TOPIC.id, ENTRIES, null, NOW, onOpenTopic = {}) {} }
+                // 同 App: 弹层就开在议题页上, 线程还在做, 两个按钮都出 (升级给我 #2567)
+                HxRiseSheet(true, {}, top = STATUS + SHEET_TOP) { TopicThreadSheet(DELEGATE, TOPIC.id, ENTRIES, null, NOW, onOpenTopic = {}, onEscalate = {}) {} }
             }
         } finally {
             java.util.TimeZone.setDefault(was)

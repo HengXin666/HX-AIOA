@@ -27,6 +27,7 @@ import com.hengxin.hxui.KitLoading
 import com.hengxin.hxui.KitTag
 import com.hengxin.hxui.KitTone
 import com.hengxin.hxui.Point
+import com.hengxin.hxui.kitToast
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -110,6 +111,12 @@ object TopicThreads {
     private const val CHIP_CHARS = 18
     const val OPEN_TOPIC = "打开议题"
     const val ESCALATE_ME = "升级给我"
+    const val ESCALATE_FAILED = "没升级成"
+    // 已结束 (同协议 threadOpen) 或已升级的线程不再出 升级给我
+    private val NO_ESCALATE = setOf("accepted", "closed", "escalated")
+
+    /** 线程弹层出不出 "升级给我" (#2567): 还开着 (评审驳回算结束) 且还没升级。 */
+    fun canEscalate(t: ThreadRow): Boolean = t.state !in NO_ESCALATE && !(t.mode == "review" && t.state == "rejected")
 
     fun sheetSub(t: ThreadRow, topic: Long): String = "${MODE[t.mode] ?: t.mode} · #$topic · 第 ${t.round} 轮${t.turns?.let { "，上限 $it 轮" }.orEmpty()}"
 
@@ -133,7 +140,7 @@ object TopicThreads {
  * 点一行从下升起弹层: 标题 "甲 → 乙", 副行 模式 · #议题 · 第 n 轮, 要做包裹块, 类型化对话; load 点开时才取时间线。
  */
 @Composable
-fun TopicThreadsView(list: TopicThreadList, topic: Long, now: Long, load: suspend (String) -> List<ThreadEntryRow>) = Point(TopicThreads.POINT) {
+fun TopicThreadsView(list: TopicThreadList, topic: Long, now: Long, load: suspend (String) -> List<ThreadEntryRow>, escalate: (suspend (String) -> Unit)? = null) = Point(TopicThreads.POINT) {
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     var pick by remember { mutableStateOf<ThreadRow?>(null) }
@@ -150,8 +157,16 @@ fun TopicThreadsView(list: TopicThreadList, topic: Long, now: Long, load: suspen
     } + list.escalations.map { e -> HxResult(TopicThreads.ESC, TopicThreads.WHY[e.why] ?: e.why, Topics.ago(e.at, now), detail = TopicThreads.escSub(e)) }
     HxSection("协作", meta = TopicThreads.summary(list), last = true) { HxResultList(rows, framed = false) }
     pick?.let { t ->
-        // 弹层就开在议题页上: 打开议题即收起弹层回到议题; 人用的升级接口还没有, 升级给我先不出 (#2559)
-        StillSheet(open, { open = false }) { TopicThreadSheet(t, topic, entries, failed, now, onOpenTopic = { open = false }) { fetch(t) } }
+        // 弹层就开在议题页上: 打开议题即收起弹层回到议题; 升级给我 (#2567) 升给自己, 成了就重取时间线
+        val up = escalate?.takeIf { TopicThreads.canEscalate(t) }?.let { e ->
+            {
+                scope.launch {
+                    runCatching { e(t.id) }.onSuccess { pick = t.copy(state = "escalated"); fetch(t) }.onFailure { kitToast(it.message ?: TopicThreads.ESCALATE_FAILED) }
+                }
+                Unit
+            }
+        }
+        StillSheet(open, { open = false }) { TopicThreadSheet(t, topic, entries, failed, now, onOpenTopic = { open = false }, onEscalate = up) { fetch(t) } }
     }
 }
 

@@ -78,6 +78,7 @@ object ApiPaths {
     const val PATH_CHAT_SPACE_HISTORY = "api/v1/chats/{channel}/space/history"
     const val PATH_CHAT_SPACE_RAW = "api/v1/chats/{channel}/space/raw"
     const val PATH_CHAT_THREAD = "api/v1/chats/{channel}/threads/{id}"
+    const val PATH_CHAT_THREAD_ESCALATE = "api/v1/chats/{channel}/threads/{id}/escalate"
     const val PATH_CHAT_TOPIC = "api/v1/chats/{channel}/topics/{id}"
     const val PATH_CHAT_TOPICS = "api/v1/chats/{channel}/topics"
     const val PATH_CHAT_TOPIC_ANCHOR = "api/v1/chats/{channel}/topic-anchor"

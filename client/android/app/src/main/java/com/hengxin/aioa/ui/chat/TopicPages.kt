@@ -234,6 +234,7 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
                     people = loaded.map { Names.of(it) }.distinct().joinToString(", "),
                     threads = threads,
                     loadThread = { tid -> tps.thread(group, tid).getOrThrow() },
+                    escalateThread = { tid -> tps.escalate(group, tid).getOrThrow() },
                 )
                 error != null -> KitError(error.orEmpty(), Modifier.padding(horizontal = 16.dp), title = "议题没取到", onRetry = { scope.launch { reload() } })
                 else -> KitLoading(Modifier.padding(horizontal = 16.dp), rows = 2)
