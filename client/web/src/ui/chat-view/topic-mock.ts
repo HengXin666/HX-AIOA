@@ -41,6 +41,18 @@ export function topicScenario({ ev, ch, now, me, lin, xm, helper, fresh }: { ev:
   // 线上的卡 (#864): &sys 卡由系统 "议题" 发 (快照带服务端算的参与者); &nopeople 再去掉快照里的参与者 (#864 之前的服务端)
   const q = new URLSearchParams(location.search);
   const sys = q.has("sys") || q.has("nopeople");
+  // &tree (#2543): 议题挂了看板四行子项与一个待评审的关卡, 展开议题卡看 关卡 / 子项 两行
+  if (q.has("tree")) localStorage.setItem("aioa.topic.pin.open", "1");
+  if (q.has("tree"))
+    Object.assign(open, {
+      gate: { kind: "review", state: "pending" },
+      children: [
+        { id: "repro", title: "复现白屏", state: "done", who: "小红" },
+        { id: "fix", title: "SW 缓存改按构建号", state: "doing", who: helper.name, issue: 831, after: ["repro"] },
+        { id: "test", title: "回归登录页", state: "open", after: ["fix"] },
+        { id: "doc", title: "写进发版清单", state: "hold" },
+      ],
+    } satisfies Pick<Topic, "gate" | "children">);
   Object.assign(card, { dedupeKey: topicCardKey(open.id), data: { title: "议题: 登录页白屏", severity: "info", topic: q.has("nopeople") ? { ...open, people: undefined } : open }, ...(sys ? { source: { id: "system:topic", name: "议题" } } : {}) });
   // 议题里的消息: 带 topic, 群流不显示
   const inside = [

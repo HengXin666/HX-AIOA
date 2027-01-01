@@ -127,3 +127,36 @@ export function topicChildSummary(children: readonly TopicChild[] | undefined): 
   if (!all.length) return "";
   return `子项 ${all.filter((c) => c.state === "done").length}/${all.length} 完成`;
 }
+
+// 议题卡 "关卡" 与 "子项" 两行 (#2543, L7 验收 3 界面层): 两端同一份文案与配色, 安卓 TopicTree.kt 照此写; 子项状态字与看板列同名
+export type TopicTreeTone = "default" | "muted" | "primary" | "success" | "warning" | "danger";
+export const TOPIC_CHILD_STATE_TEXT: Record<TopicChildState, string> = { open: "待进行", hold: "挂起", doing: "进行中", needs_verify: "待验收", done: "已完成", dropped: "已完成" };
+const CHILD_TONE: Record<TopicChildState, TopicTreeTone> = { open: "muted", hold: "warning", doing: "primary", needs_verify: "default", done: "success", dropped: "success" };
+// 在做的排前面, 做完的沉底; 同一档保持写入顺序
+const CHILD_RANK: Record<TopicChildState, number> = { doing: 0, needs_verify: 1, hold: 2, open: 3, done: 4, dropped: 4 };
+const GATE_TONE: Record<TopicGateState, TopicTreeTone> = { pending: "warning", approved: "success", changes: "danger" };
+export type TopicTreeRow = { id: string; title: string; sub: string; state: string; tone: TopicTreeTone };
+// gate.by / at 原样给, 时间两端各按自己的相对时间写
+export type TopicTreeView = { gate?: { text: string; tone: TopicTreeTone; by?: string; at?: number }; summary: string; rows: TopicTreeRow[] };
+
+const ended = (s: TopicChildState) => s === "done" || s === "dropped";
+
+/** 议题卡两行的显示模型: 关卡 chip (有关卡才有), 子项头一句 "子项 x/y 完成" 与每行 标题 / 谁 · issue #N · 等 前置 / 状态 chip。 */
+export function topicTreeView(t: { children?: readonly TopicChild[]; gate?: TopicGate }): TopicTreeView {
+  const all = t.children ?? [];
+  const byId = new Map(all.map((c) => [c.id, c] as const));
+  const rows = all
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => CHILD_RANK[a.c.state] - CHILD_RANK[b.c.state] || a.i - b.i)
+    .map(({ c }): TopicTreeRow => {
+      const wait = ended(c.state) ? [] : (c.after ?? []).flatMap((a) => { const p = byId.get(a); return p && !ended(p.state) ? [p.title] : []; });
+      const sub = [c.who, c.issue ? `issue #${c.issue}` : "", wait.length ? `等 ${wait.join(", ")}` : ""].filter(Boolean).join(" · ");
+      return { id: c.id, title: c.title, sub, state: TOPIC_CHILD_STATE_TEXT[c.state], tone: CHILD_TONE[c.state] };
+    });
+  const g = t.gate;
+  return {
+    ...(g ? { gate: { text: TOPIC_GATE_TEXT[g.state], tone: GATE_TONE[g.state], ...(g.by ? { by: g.by } : {}), ...(g.at ? { at: g.at } : {}) } } : {}),
+    summary: topicChildSummary(all),
+    rows,
+  };
+}

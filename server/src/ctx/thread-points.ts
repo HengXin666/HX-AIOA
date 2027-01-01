@@ -1,4 +1,4 @@
-import { ctxHearsMention, ctxMentionAllows, ctxSourceId, ctxAgentMode, threadTransferOwner, threadWriteback, type CtxGrant, type Envelope, type EventInput, type HandoffPacket, type SourceRef, type Thread, type ThreadEntry, type ThreadEscalateWhy, type ThreadMode, type ThreadWriteback, type ThreadWritebackCtx, type Topic, type TopicOwner } from "@hx-aioa/protocol";
+import { ctxHearsMention, ctxMentionAllows, ctxSourceId, ctxAgentMode, escalateRcpts, threadTransferOwner, threadWriteback, THREAD_ESCALATE_LABEL, ERR_THREAD_CLAIMED, type CtxGrant, type Envelope, type EventInput, type HandoffPacket, type SourceRef, type Thread, type ThreadEntry, type ThreadEscalateWhy, type ThreadEscalation, type ThreadMode, type ThreadWriteback, type ThreadWritebackCtx, type Topic, type TopicOwner } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import type { Core } from "../core";
 import { joinOnSend } from "../projects/sync";
@@ -12,9 +12,10 @@ import { CtxReader } from "./view";
 // 协作线程的切点类型 (#2425, 契约在协议 aop-points-thread.ts) 与各自的 core:
 export type ThreadPoints = {
   "thread.open.allow": { in: { from: CtxGrant; to: CtxGrant; topic: Topic; mode: ThreadMode; owner?: string }; out: { allow: boolean; why?: string } };
-  "thread.deliver": { in: { thread: Thread; entry: ThreadEntry; from: CtxGrant | null; to?: CtxGrant; mention?: string; room: string; text: string }; out: { via: "listen" | "bridge" | "none"; ev?: number } };
+  "thread.deliver": { in: { thread: Thread; entry: ThreadEntry; from: CtxGrant | null; to?: CtxGrant; mention?: string; mentions?: string[]; room: string; text: string }; out: { via: "listen" | "bridge" | "none"; ev?: number } };
   "thread.ack.check": { in: { thread: Thread; by: CtxGrant; packet: HandoffPacket; restate: string }; out: { ok: boolean; why?: string } };
-  "thread.escalate.route": { in: { uid: string; thread: Thread; why: ThreadEscalateWhy; parent?: Thread; owner?: string }; out: { to: string } };
+  "thread.escalate.route": { in: { uid: string; thread: Thread; why: ThreadEscalateWhy; parent?: Thread; owner?: string }; out: { to: string; rcpts?: string[] } };
+  "thread.escalate.claim": { in: { thread: Thread; escalation: ThreadEscalation; by: CtxGrant; name: string }; out: { allow: boolean; why?: string; notice?: string; mentions: string[] } };
   "thread.result.writeback": { in: { uid: string; thread: Thread; result?: ThreadEntry; accept: ThreadEntry; topic: Topic }; out: ThreadWriteback };
   "thread.transfer.owner": { in: { uid: string; thread: Thread; topic: Topic; owner?: TopicOwner; from: string; to: string; toName: string; now: number }; out: { owner?: TopicOwner; why?: string } };
   "ctx.hop.overflow": { in: { grant: CtxGrant; ev: Envelope; hop: number; max: number; thread?: Thread }; out: { escalate: boolean; notice?: string; mentions: string[] } };
@@ -70,7 +71,8 @@ export const deliverCore =
   (core: Core) =>
   async (x: P<"thread.deliver">["in"]): Promise<P<"thread.deliver">["out"]> => {
     if (!x.thread.topic) return { via: "none" };
-    const ev = await postInTopic(core, x.from, x.room, x.thread.topic, x.text, { mentions: x.mention ? [x.mention] : [], hop: x.thread.hop, thread: { id: x.thread.id, seq: x.entry.seq, kind: x.entry.kind } });
+    const mentions = x.mentions?.length ? x.mentions : x.mention ? [x.mention] : [];
+    const ev = await postInTopic(core, x.from, x.room, x.thread.topic, x.text, { mentions, hop: x.thread.hop, thread: { id: x.thread.id, seq: x.entry.seq, kind: x.entry.kind } });
     const via = !x.to ? "none" : ctxAgentMode(x.to) === "bridge" ? "bridge" : "listen";
     return { via, ...(ev ? { ev } : {}) };
   };
@@ -79,6 +81,13 @@ export const deliverCore =
 export const escalateRouteCore = async (x: P<"thread.escalate.route">["in"]): Promise<P<"thread.escalate.route">["out"]> => ({
   to: x.parent ? ctxSourceId(x.parent.from) : x.owner || x.uid,
 });
+
+/** thread.escalate.claim 的 core (#2545): 没人接手就放行, 议题里提示其余收件人; 已有别人接手给原因。 */
+export const claimCore = async (x: P<"thread.escalate.claim">["in"]): Promise<P<"thread.escalate.claim">["out"]> => {
+  if (x.escalation.claim && x.escalation.claim.by !== x.by.id) return { allow: false, why: ERR_THREAD_CLAIMED(x.escalation.claim.name), mentions: [] };
+  const others = escalateRcpts(x.escalation).filter((m) => m !== x.by.id && m !== ctxSourceId(x.by.id));
+  return { allow: true, notice: `${x.name} 接手了升级 (${THREAD_ESCALATE_LABEL[x.escalation.why]}, 线程 ${x.thread.id})`, mentions: others };
+};
 
 /** thread.result.writeback 的 core: 协议 threadWriteback 算议题卡改动 (delivery / acceptance / 来龙去脉), 写卡在 thread.ts (#2501)。 */
 export const writebackCore =
