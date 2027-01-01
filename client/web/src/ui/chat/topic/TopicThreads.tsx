@@ -5,7 +5,7 @@ import { KitError, KitFold, KitLoading, KitQuiet, KitRow, KitRowGroup, type KitT
 import { topicWhen } from "./parts";
 
 // 切点 ui.topic.threads (#2425, 登记 #2507, 常量 POINT_TOPIC_THREADS): 议题卡里的 "协作" 分段, 列挂在本议题下的协作线程, 点开一行是它的类型化时间线;
-// 画什么由协议 core topicThreadsView (thread-view.ts) 算, 安卓 TopicThreads.kt 同名实现; 升级行带收件人, 已读与接手 (#2545)
+// 画什么由协议 core topicThreadsView (thread-view.ts) 算, 安卓 TopicThreads.kt 同名实现; 升级行带收件人, 已读与接手 (#2545; 收件人单独第二行, 同安卓, #2582)
 const STATE_TONE: Partial<Record<ThreadState, KitTone>> = { accepted: "success", rejected: "danger", escalated: "warning", resulted: "primary" };
 
 /** 时间线一条的正文: 只陈述内容。 */
@@ -69,7 +69,7 @@ export function TopicThreads({ channel, topic, last }: { channel: string; topic:
           <KitRow key={r.id} size="sm" title={r.title} sub={r.sub} badges={STATE_TONE[r.state] ? [{ text: THREAD_STATE_LABEL[r.state], tone: STATE_TONE[r.state] }] : undefined} attrs={{ "data-thread": r.id, "data-point": POINT_TOPIC_THREADS }} open={<Timeline channel={channel} thread={list.threads[i]!} />} />
         ))}
         {view.escalations.map((e) => (
-          <KitRow key={`e${e.id}`} size="sm" title={e.title} sub={[e.sub, topicWhen(e.at), e.rcpts].filter(Boolean).join(" · ")} lines={3} tone="warning" badges={e.claim ? [{ text: e.claim, tone: e.claimed ? "success" : "warning" }] : undefined} attrs={{ "data-thread-esc": String(e.id) }} />
+          <KitRow key={`e${e.id}`} size="sm" title={e.title} sub={<>{[e.sub, topicWhen(e.at)].join(" · ")}{e.rcpts && <><br />{e.rcpts}</>}</>} lines={3} tone="warning" badges={e.claim ? [{ text: e.claim, tone: e.claimed ? "success" : "warning" }] : undefined} attrs={{ "data-thread-esc": String(e.id) }} />
         ))}
       </KitRowGroup>
       {!list.threads.length && <KitQuiet>还没有协作线程。Agent 之间交接时在这里出现</KitQuiet>}

@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +14,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.HxBrief
 import com.hengxin.hxui.HxDialogue
@@ -27,7 +30,9 @@ import com.hengxin.hxui.KitLoading
 import com.hengxin.hxui.KitTag
 import com.hengxin.hxui.KitTone
 import com.hengxin.hxui.Point
+import com.hengxin.hxui.Text
 import com.hengxin.hxui.kitToast
+import com.hengxin.hxui.messageInk
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -109,7 +114,8 @@ object TopicThreads {
     fun escSub(e: ThreadEsc): String = "#${e.seq} 接力第 ${e.hop} 层${e.thread?.let { " · 线程 $it" }.orEmpty()}"
     fun escRcpts(e: ThreadEsc): String = if (e.reads.isEmpty()) "" else "收件人: " + e.reads.joinToString(" · ") { "${it.name} ${if (it.read) "已读" else "未读"}" }
     fun escClaim(e: ThreadEsc): String = e.claim?.let { "$it 接手" } ?: if (e.reads.isNotEmpty() && !e.shadow) "待接手" else ""
-    fun escSubFull(e: ThreadEsc): String = listOf(escSub(e), escRcpts(e)).filter { it.isNotBlank() }.joinToString(" · ")
+    /** 升级行第二行 (#2582): 收件人与已读, 再接手; 没有收件人 (影子期, 旧的单收件人记录) 为空, 不出第二行。 */
+    fun escWho(e: ThreadEsc): String = listOf(escRcpts(e), escClaim(e)).filter { it.isNotBlank() }.joinToString(" · ")
     const val ESC = "升级"
     const val FAILED = "线程没取到"
     fun summary(l: TopicThreadList): String = "${l.threads.size} 条线程${if (l.escalations.isNotEmpty()) " · ${l.escalations.size} 次升级" else ""}"
@@ -162,8 +168,13 @@ fun TopicThreadsView(list: TopicThreadList, topic: Long, now: Long, load: suspen
         HxResult(TopicThreads.MODE[t.mode] ?: t.mode, t.toName, TopicThreads.STATE[t.state] ?: t.state, detail = t.goal.ifEmpty { null }, onClick = {
             pick = t; entries = null; open = true; fetch(t)
         })
-    } + list.escalations.map { e -> HxResult(TopicThreads.ESC, TopicThreads.WHY[e.why] ?: e.why, Topics.ago(e.at, now), detail = listOf(TopicThreads.escSubFull(e), TopicThreads.escClaim(e)).filter { it.isNotBlank() }.joinToString(" · ")) }
-    HxSection("协作", meta = TopicThreads.summary(list), last = true) { HxResultList(rows, framed = false) }
+    }
+    HxSection("协作", meta = TopicThreads.summary(list), last = true) {
+        Column {
+            if (rows.isNotEmpty()) HxResultList(rows, framed = false)
+            list.escalations.forEachIndexed { i, e -> TopicEscRow(e, now, divider = i > 0 || rows.isNotEmpty()) }
+        }
+    }
     pick?.let { t ->
         // 弹层就开在议题页上: 打开议题即收起弹层回到议题; 升级给我 (#2567) 升给自己, 成了就重取时间线
         val up = escalate?.takeIf { TopicThreads.canEscalate(t) }?.let { e ->
@@ -177,6 +188,28 @@ fun TopicThreadsView(list: TopicThreadList, topic: Long, now: Long, load: suspen
         StillSheet(open, { open = false }) { TopicThreadSheet(t, topic, entries, failed, now, onOpenTopic = { open = false }, onEscalate = up) { fetch(t) } }
     }
 }
+
+/**
+ * 升级一行 (#2582): 首行同线程行 (升级 · 原因 · #seq 接力第 n 层 · 线程 x · 多久前, 库 HxResult 固定单行),
+ * 有收件人时下面单独一行 "收件人: 甲 已读 · 乙 未读 · 乙 接手", 与原因左对齐, 长了折行不截断 (同 Web 升级行的第二行)。
+ */
+@Composable
+private fun TopicEscRow(e: ThreadEsc, now: Long, divider: Boolean) {
+    val k = messageInk()
+    val who = TopicThreads.escWho(e)
+    Column(Modifier.fillMaxWidth().then(if (divider) Modifier.drawBehind { drawLine(k.line, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1.dp.toPx()) } else Modifier)) {
+        HxResultList(listOf(HxResult(TopicThreads.ESC, TopicThreads.WHY[e.why] ?: e.why, Topics.ago(e.at, now), detail = TopicThreads.escSub(e))), framed = false)
+        if (who.isNotEmpty()) {
+            Text(who, k.ink3, ESC_WHO_SP, Modifier.padding(start = ESC_INDENT, bottom = ESC_BOTTOM), maxLines = ESC_WHO_LINES)
+        }
+    }
+}
+
+// 升级行第二行: 缩进 = 库结果行的类型标签宽 30 + 间距 10 (对齐原因), 字取 12 档, 最多三行 (同 Web lines=3)
+private val ESC_INDENT = 40.dp
+private val ESC_BOTTOM = 8.dp
+private const val ESC_WHO_SP = 12
+private const val ESC_WHO_LINES = 3
 
 /**
  * 线程弹层 (新稿 v5): 标题 "甲 → 乙", 副行 模式 · #议题 · 第 n 轮 (有上限写上限), 要做块 (目标 + 约束标签), 类型化对话;
