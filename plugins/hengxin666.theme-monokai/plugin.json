@@ -2,7 +2,7 @@
   "id": "hengxin666.theme-monokai",
   "name": "Monokai",
   "summary": "经典 Monokai (VS Code 内置版): 橄榄黑底, 绿色强调, 粉红关键字。",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "icon": "palette",
   "category": [
     "外观"
@@ -23,7 +23,7 @@
   },
   "engines": {
     "aioa": "^2",
-    "android": ">=1475",
+    "android": ">=1689",
     "web": ">=1254"
   },
   "clients": [
