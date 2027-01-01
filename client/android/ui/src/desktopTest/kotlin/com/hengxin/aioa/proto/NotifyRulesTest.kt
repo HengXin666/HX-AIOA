@@ -79,13 +79,24 @@ class NotifyRulesTest {
     }
 
     @Test
-    fun 本机库里的系统发送者按推送源的普通消息算_人说话按设置() {
-        val rules = NotifyRules.of(view(), emptyMap(), false, me, setOf(bot))
-        assertFalse(rules.notifiesStored(g1, "system:cf", emptyList()))
-        assertFalse(rules.notifiesStored(g1, "user:u_a", emptyList()))
-        assertTrue(rules.notifiesStored(g1, "user:u_a", listOf(me)))
-        assertTrue(rules.notifiesStored(g1, bot, emptyList()))
-        assertTrue(rules.notifiesStored(dm, "user:u_a", emptyList()))
+    fun 本机库里的一条照协议alertOf() {
+        // #528: 来源类型随消息存库; 插件推送与数据源告警按 pushNotifies, 人与 Agent 按 notifyOf (同 Web)
+        val rules = NotifyRules.of(view(), emptyMap(), false, me, setOf(bot), owner = true)
+        assertEquals(rules, NotifyRules.decode(JSONObject(rules.encode().toString())))
+        val user = { ch: String, m: List<String> -> AlertMsg("text", "user:u_a", ChatRules.SOURCE_USER, by = "u_a", mentions = m) }
+        assertFalse(rules.alerts(g1, user(g1, emptyList())))
+        assertTrue(rules.alerts(g1, user(g1, listOf(me))))
+        assertTrue(rules.alerts(dm, user(dm, emptyList())))
+        // 主账号: 群里 Agent 的发言算自己的; 子号不算
+        assertTrue(rules.alerts(g1, AlertMsg("text", "s_any", ChatRules.SOURCE_AGENT)))
+        assertFalse(rules.copy(owner = false).alerts(g1, AlertMsg("text", "s_any", ChatRules.SOURCE_AGENT)))
+        // 推送源: 普通事件不响, need_me 与定时提醒响; 系统发送者不再当人说话
+        assertFalse(rules.alerts(g1, AlertMsg("event", "system:cf", "system", priority = "happening")))
+        assertTrue(rules.alerts(g1, AlertMsg("event", "probe:x", "probe", priority = PRIORITY_NEED_ME)))
+        assertTrue(rules.alerts(g1, AlertMsg("event", "todo", "todo", priority = "happening", remind = true)))
+        // 未加入的项目里不响, 没有群照推
+        assertFalse(rules.alerts(g3, user(g3, listOf(me))))
+        assertTrue(rules.alerts(null, AlertMsg("text", "x")))
     }
 
     @Test

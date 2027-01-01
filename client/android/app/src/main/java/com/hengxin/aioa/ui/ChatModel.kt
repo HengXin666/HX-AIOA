@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import com.hengxin.aioa.data.NotifyRulesStore
+import com.hengxin.aioa.data.alertMsg
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 
@@ -233,6 +234,11 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         // 共享邀请的角标 (#204): 连上就拉一次, 之后跟 share_sync
         if (frame is ServerFrame.Welcome) com.hengxin.aioa.ui.share.ShareState.refreshAsync(getApplication())
         if (frame is ServerFrame.Welcome && frame.resync && frame.floor > 0) groups.dropBefore(frame.floor)
+        // 补拉被截断 (#531, 离线期间超过上限): 正在看的群重拉一页, 不静默缺消息; 群列表的未读以 GET /chats 基线为准 (#529)
+        if (frame is ServerFrame.Welcome && frame.trunc) {
+            groups.refetchOpen()
+            groups.directory.refreshChats()
+        }
         if (frame is ServerFrame.Settings) runCatching { org.json.JSONObject(frame.raw) }.getOrNull()?.let { groups.applySettings(it) }
         if (frame is ServerFrame.Ev) {
             sources.onEvent(frame.ev.source.id, frame.ev.title)
@@ -251,7 +257,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     private fun maybeBanner(frame: ServerFrame.Msg) {
         val key = frame.groupKey()
         if (isMine(frame) || groups.open == key || System.currentTimeMillis() - frame.ts > BANNER_FRESH_MS) return
-        if (!NotifyRulesStore.get(getApplication()).notifies(frame.group, null, frame.sid, frame.mentions)) return
+        if (!NotifyRulesStore.get(getApplication()).alerts(frame.group, frame.alertMsg())) return
         banner = frame
         bannerJob?.cancel()
         bannerJob = viewModelScope.launch {
