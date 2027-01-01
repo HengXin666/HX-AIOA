@@ -102,6 +102,8 @@ data class Envelope(
     val topicData: String? = null,
     // 系统提示行 data.systemLine (#894 额度预警与同组切换): 画成居中小字, 同撤回那行
     val systemLine: Boolean = false,
+    // 属于哪条协作线程 (#2595, proto/ThreadFold): 线程步骤或接着线程回的回合卡, 议题流里收成一行
+    val thread: String? = null,
     // 知识库引用 data.kb (#953): 服务端按发消息的令牌核对过的 KbRef 数组原文, 由 proto/KbRefs.kt 解
     val kb: String? = null,
     // 表情反应 (#999): 信封上的 reactions 原文 (JSON 数组), 由 proto/Reactions.kt 解; 没人贴时为 null

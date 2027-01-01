@@ -138,6 +138,32 @@ try {
   check("写回", "评审接受后两条验收都通过", (t2?.acceptance ?? []).length === 2 && t2.acceptance.every((a) => a.passes === "yes"), t2?.acceptance);
   await shots?.shot("04-review-passes", `#/chat/${CH}/topic/${TOPIC}`, { text: "评审", note: "评审线程接受: 验收全部通过" });
 
+  // 6b. #2595: 线程里云 Agent (桥接) 回的回合卡只留在线程 (带 data.threadReply), 议题流里每条线程只剩一行 "t.. 新回复 · 打开线程"
+  const threadOf = (m) => (m.data?.thread && m.data.thread.kind !== "escalate" ? m.data.thread.id : m.data?.threadReply?.id);
+  const foldMsgs = await until(async () => {
+    const ms = (await topicCard())?.messages ?? [];
+    return ms.some((m) => m.data?.threadReply?.id === TH && m.data?.card) ? ms : null;
+  }, TURN_MS, 1000);
+  const msgs = foldMsgs ?? (await topicCard())?.messages ?? [];
+  check("线程折叠", "云 Agent 接着线程 @ 回的回合卡带 threadReply", !!foldMsgs, msgs.slice(-6).map((m) => ({ seq: m.seq, src: m.source?.id, reply: m.reply?.seq, thread: m.data?.thread, threadReply: m.data?.threadReply })));
+  const steps_ = new Set(msgs.filter((m) => m.data?.thread && m.data.thread.kind !== "escalate").map((m) => m.seq));
+  const leak = msgs.filter((m) => m.reply && steps_.has(m.reply.seq) && m.data?.card && !m.data?.threadReply);
+  check("线程折叠", "接着线程消息的回合卡没有漏进议题流", leak.length === 0, leak.map((m) => m.seq));
+  const lines = new Set(msgs.map(threadOf).filter(Boolean));
+  check("线程折叠", "议题流里每条线程只剩一行折叠 (两条线程两行)", lines.has(TH) && lines.has(rv.thread.id) && lines.size === 2, [...lines]);
+  if (shots) {
+    const seen = await shots.shot("09-thread-fold", `#/chat/${CH}/topic/${TOPIC}`, { text: "打开线程", note: "议题流里线程只留一行: t.. 新回复 · 打开线程" });
+    check("线程折叠", "Web 议题流出现折叠行", seen);
+    if (seen) {
+      await shots.page.locator(`[data-thread-fold="${TH}"] button`).click().catch(() => {});
+      const open = await shots.page.getByTestId("thread-fold-dialog").waitFor({ timeout: 15_000 }).then(() => true, () => false);
+      await shots.page.waitForTimeout(1500);
+      await shots.page.screenshot({ path: join(SHOTS, "10-thread-fold-open.png") });
+      shots.shots.push({ name: "10-thread-fold-open", hash: `#/chat/${CH}/topic/${TOPIC}`, text: "", seen: open, note: "点折叠行开线程弹层: 时间线 + 群里的回复" });
+      check("线程折叠", "点折叠行开线程弹层", open);
+    }
+  }
+
   // 7. 需要我: 本地 Agent 上报阻塞 要人 → 主人的 需要我 里有这一件
   r = await local.ctx("status", "--blocked", "need_human", "--detail", "旧迁移表要不要删");
   check("需要我", "本地 Agent 上报阻塞 · 要人", r.code === 0, r);

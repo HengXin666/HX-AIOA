@@ -14,6 +14,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -128,6 +129,8 @@ fun ChatThread(
     content: (ChatMsg) -> (@Composable (Color) -> Unit)? = { null },
     after: (ChatMsg) -> (@Composable () -> Unit)? = { null },
     before: (ChatMsg) -> (@Composable () -> Unit)? = { null },
+    // 系统提示行可点 (#2595 议题里的线程折叠行 "打开线程"): 给了就整行可点
+    onNotice: (ChatMsg) -> (() -> Unit)? = { null },
     // 挂在桥接线程里 (#861): 这一行 (含上方的开合行) 缩进并画线程竖线
     inThread: (ChatMsg) -> Boolean = { false },
     // 同一个根下前面已有别的 Agent 的一串 (#867 评审 r3): 这串上方留一道空, 竖线断开, 不读成同一串
@@ -202,7 +205,7 @@ fun ChatThread(
                     if (!m.notice) before(m)?.invoke()
                     // 被引用的那条没加载时用插件给的摘要画引用, 点了照样交给 onQuote (插件去翻页)
                     val quote = m.replyTo?.let { r -> byId[r] ?: m.quote?.let { q -> ChatMsg(r, Who(r, q.name, WhoKind.Person, Color.Transparent), q.text, "") } }
-                    if (m.notice) NoticeLine(m.text)
+                    if (m.notice) NoticeLine(m.text, onNotice(m))
                     else PickRow(picked?.let { m.id in it }, { onPick(m) }) {
                         SwipeQuote(onSwipe?.takeIf { picked == null && m.state == SendState.Sent }?.let { s -> { s(m) } }) { ChatMessage(
                             m, groups.getOrElse(i) { ChatGroup.Single }, enter, names, me,
@@ -260,11 +263,12 @@ private const val HEADER_SP = 16
 
 /** 系统提示行 (撤回...): 与时间分隔同一种胶囊 (liuli.css .gray-tip-message__inner.babble), 居中。 */
 @Composable
-private fun NoticeLine(text: String) {
+private fun NoticeLine(text: String, onClick: (() -> Unit)? = null) {
     // 系统行可能较长 (额度切换, #894): 换行显示, 不截掉 "交接包已保存" 这类结尾; 多行时圆角块而不是胶囊
     val c = Aioa.colors
     Box(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 24.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.clip(RoundedCornerShape(10.dp)).background(c.surfaceHigh).padding(horizontal = 8.dp, vertical = 2.dp)) { Text(text, c.textSecondary, NOTICE_SP, maxLines = NOTICE_LINES) }
+        val tap = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+        Box(Modifier.clip(RoundedCornerShape(10.dp)).background(c.surfaceHigh).then(tap).padding(horizontal = 8.dp, vertical = 2.dp)) { Text(text, if (onClick != null) c.accent else c.textSecondary, NOTICE_SP, maxLines = NOTICE_LINES) }
     }
 }
 

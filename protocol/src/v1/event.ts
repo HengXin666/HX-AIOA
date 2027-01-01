@@ -88,6 +88,8 @@ export type EventData = {
   rcpt?: { seq: number; to: string; state?: "done" | "error" };
   // 协作线程消息 (#2425, thread.ts): 这条群消息是哪条线程的第几条, 两端按它画进议题的协作分段; 只由服务端填写
   thread?: { id: string; seq: number; kind: ThreadKind };
+  // 接着线程回的回合卡 (#2595, thread-fold.ts): 云 Agent 回的是线程消息 (或接着线程的卡) 时盖上, 两端只在线程里画, 议题流留一行折叠; 只由服务端填写
+  threadReply?: { id: string };
 };
 // confirm (#819): 等我确认节点在群里那张卡, 放行后同 id 重发换状态
 export type FlowMark = { run: string; node: string; fresh?: boolean; confirm?: FlowConfirm };
