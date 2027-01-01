@@ -59,4 +59,15 @@ export const AOP_POINTS_CONVERGE = {
     core: "core:migrate-domain (协议 migrateDomainCore)",
     issue: ISSUE,
   },
+  // 域迁移写库前最后一关 (#2541): 主人点了执行, 步骤交给写库前过这里; core: 原样放行; 插件可删步 (某些域先留着) 或回 deny 拦下
+  "migrate.domain.apply": {
+    run: "server",
+    sync: true,
+    subject: "deploy",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), steps: list("MigrateStep[]") },
+    output: { steps: list("MigrateStep[]"), deny: scalar("string?") },
+    core: "core:migrate-apply (协议 migrateApplyCore)",
+    issue: "#2541",
+  },
 } as const satisfies Record<string, AopPointDef>;
