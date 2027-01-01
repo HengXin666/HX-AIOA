@@ -11,6 +11,7 @@ import { reachHas, topicReach } from "./topic-scope";
 import { nudgeHeld } from "./nudge";
 import { CtxReader } from "./view";
 import { relinkDue } from "./relink";
+import { dispatchPaused, mentionHold } from "./dispatch-gate";
 
 /** 切点 agent.mention.status 的 core (#661): 令牌没了, 没接入, 不收 @ (只读或只接主人对话), 不收这人的 @, 没触发 (看不到或被过滤) 是失败; 送达记录到了这条是已送达, 否则等它来取。 */
 export async function ctxStatus(core: Core, store: CtxStore, x: { id: string; channel: string; seq: number }): Promise<MentionDelivery> {
@@ -29,6 +30,9 @@ export async function ctxStatus(core: Core, store: CtxStore, x: { id: string; ch
   if (ev.deleted || !ctxTriggered(ev, g.id) || !rd.sees(groupOf(ev) ?? undefined) || await rd.msg(ev) === null) return out("failed", MENTION_REASON.missed);
   // 上面都过了还不触发 (#33421): 剩下的是机器人接力超过上限 (切点 agent.trigger.fire 同一判据), 不判这里会一直显示正在转发
   if (!triggerFires(rd, ev)) return out("failed", MENTION_REASON.depth);
+  // 急停或预算拦下的 (#2577): 没转给它, 不能显示 已转发
+  const hold = store.bridgeOf(g.id, x.seq) ? undefined : mentionHold(g.id, x.seq);
+  if (hold) return hold.paused ? out("paused", MENTION_REASON.paused) : out("failed", hold.reason);
   if (g.target) {
     const b = store.bridgeOf(g.id, x.seq);
     // 转发记录一周后清掉 (#1043): 更早的 @ 回合早已结束, 不再当转发中
@@ -38,6 +42,7 @@ export async function ctxStatus(core: Core, store: CtxStore, x: { id: string; ch
     if (!b && ev && (await nudgeHeld(core, g, x.channel, ev))) return out("delivered", NUDGE_HELD_REASON); // 在忙时拦下的催促 (#2350)
     // 盯梢中首段已发回, 就是已回复
     const st = b?.state === "watching" ? "replied" : b?.state;
+    if (!st && (await dispatchPaused(core))) return out("paused", MENTION_REASON.paused); // 重启后拦下记录没了: 急停还开着就仍是拦下
     return !st ? out("forwarded", MENTION_REASON.forwarding) : st === "failed" ? out("failed", b!.reason, !!relinkDue(g)) : out(st, st === "forwarded" && b!.done ? MENTION_REASON.still : MENTION_REASON[st]);
   }
   const cause = store.causeOf(g.id, x.channel);

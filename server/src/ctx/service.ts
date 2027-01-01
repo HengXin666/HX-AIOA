@@ -263,8 +263,8 @@ export class CtxService {
     }
   }
 
-  // @ 投递状态变了 (#1169): 推给发这条 @ 的人, 不等
-  private told(b: Pick<Bridge, "gid" | "room" | "seq">): void { void pushMention(this.core(), b.gid, b.room, b.seq); }
+  // @ 投递状态变了 (#1169): 推给发这条 @ 的人, 不等; 急停拦下 (gateMention, #2577) 也调
+  told(b: Pick<Bridge, "gid" | "room" | "seq">): void { void pushMention(this.core(), b.gid, b.room, b.seq); }
 
   private serial<T>(key: string, fn: () => Promise<T>): Promise<T> {
     const out = (this.gates.get(key) ?? Promise.resolve()).then(fn, fn);

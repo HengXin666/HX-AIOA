@@ -12,7 +12,7 @@ const SCRIPT = /\.(ts|mts|cts)$/;
 const TEST = /(^|\/)(test|tests)\/|\.(test|spec)\.[cm]?ts$/;
 // 出口: 切点调用写在同一行, 转发 core 直调
 export const SINKS = [/aop\.run\([^\n]*"ctx\.dispatch\.(send|bridge)"/, /\bcore\.ctx\.forward\(/];
-export const GATE = /\bpassGate\(/;
+export const GATE = /\b(passGate|gateMention)\(/; // gateMention (#2577): 群里 @ 转发过门并记下被拦的那条
 // 顶层声明从第 0 列开始 (仓库统一格式化)
 const DECL = /^(export\s+)?(default\s+)?(async\s+)?(function|const|let|class)\b/;
 
@@ -40,6 +40,7 @@ function selfTest() {
   const ok = [
     'export async function a(core) {\n  if (await passGate(core, x)) return;\n  return aop.run(core, "ctx.dispatch.send", x, sendCore(core));\n}',
     "export async function f(core, x) {\n  if (await passGate(core, g)) return { handled: true };\n  return aop.run(core, FORWARD, x, (y) => core.ctx.forward(y));\n}",
+    "export const f = async (core, x) => ((await gateMention(core, x)) ? { handled: true } : aop.run(core, FORWARD, x, (y) => core.ctx.forward(y)));",
     'const DEF = { "ctx.dispatch.bridge": async (hub, jp, next) => next() };',
   ];
   const bad = [

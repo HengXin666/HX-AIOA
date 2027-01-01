@@ -202,6 +202,19 @@ class OneCardModelTest {
     }
 
     @Test
+    fun 急停拦下是已拦下不是已转发() {
+        // #2577 (同 Web onecard model): 急停拦下的 @ 过程行写 已拦下 · 派活已暂停 (危险色), 卡不当进行中
+        val anchor = out.filterIsInstance<OneRow.Card>().first().g.anchor
+        val g = OneCardGroup(anchor, listOf(CardAgent("ctx:ctx_yun", "云助手", true)), emptyList())
+        val v = OneCards.view(g, listOf(MentionDelivery("ctx:ctx_yun", "云助手", MentionState.PAUSED, "派活已暂停 (急停), 这条没转给它; 恢复派活后再 @ 一次")), emptyList(), { false }, OneFx.now)
+        val row = v.system.single { it.key == "d:ctx:ctx_yun" }
+        assertEquals("已拦下 · 派活已暂停", row.text)
+        assertEquals(ProcTone.Danger, row.tone)
+        assertEquals("已拦下 · 派活已暂停", v.error?.text, "卡上是拦下, 不是 已送达, 还没回")
+        assertNull(v.error?.relink)
+    }
+
+    @Test
     fun 外观默认一件事一张卡() {
         assertEquals(OneCards.FLOW_CARD, OneCards.flowOf(null), "群流没选过是 一件事一张卡 (#2340 主人定版默认开, 同 Web)")
         assertEquals(OneCards.FLOW_CARD, OneCards.flowOf("card"))

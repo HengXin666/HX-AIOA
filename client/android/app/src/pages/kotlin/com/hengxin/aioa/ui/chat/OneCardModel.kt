@@ -329,7 +329,9 @@ object OneCards {
         val conv = ArrayList<ConvEntry>()
         for (d in deliveries.orEmpty()) {
             val back = g.folded.any { it.srcId == d.id && !ERR_RCPT.containsMatchIn(it.text) }
-            system += if (d.state == MentionState.FAILED) {
+            system += if (d.state == MentionState.PAUSED) {
+                ProcEntry("d:${d.id}", g.anchor.ts, d.name, ProcKind.Delivery, d.state.label, tone = ProcTone.Danger) // 急停拦下 (#2577), 同 Web onecard
+            } else if (d.state == MentionState.FAILED) {
                 ProcEntry("d:${d.id}", g.anchor.ts, d.name, ProcKind.Delivery, plainError(d.reason) + if (back) ", 已自动重试, 后来回复了" else if (d.relinkable) ", 可点重接" else ", 可再 @ 一次", tone = if (back) ProcTone.Muted else ProcTone.Danger)
             } else {
                 val text = when (d.state) {
@@ -383,6 +385,7 @@ object OneCards {
                 waitNow?.first?.srcId == a.id -> base.copy(state = CardState.Wait)
                 reply != null && (errs.isEmpty() || reply.seq > errs.last().seq) -> base.copy(state = if (reply.cardState == "going") CardState.Run else CardState.Done)
                 errs.isNotEmpty() || d?.state == MentionState.FAILED -> base.copy(state = CardState.Error, summary = plainError(if (errs.isNotEmpty()) reasonOf(errs.last()) else d?.reason))
+                d?.state == MentionState.PAUSED -> base.copy(state = CardState.Error, summary = d.state.label) // 急停拦下 (#2577), 同 Web: 不当进行中
                 d?.state == MentionState.REPLIED -> base.copy(state = CardState.Done, summary = "回复落在议题或对话里, 群流没有这条")
                 else -> base.copy(state = CardState.Run, summary = when { d?.state == MentionState.WAITING -> "等它来取"; d != null -> "已送达, 还没回"; else -> "已发出" })
             }
