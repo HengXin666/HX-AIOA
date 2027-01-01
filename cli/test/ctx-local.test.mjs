@@ -46,3 +46,30 @@ test("ctlApply: 不是 ACP 会话, 或探针不认, 都写成触发包交给 Age
   const refused = await ctlApply(F, { [ORCH_ENV_URL]: "http://x", [ORCH_ENV_TOKEN]: "t" }, async () => ({ status: 200, json: async () => ({ ok: false, err: "未知操作" }) }));
   assert.equal(refused.via, "packet");
 });
+
+test("statusBody 带群 (#2544): --room 优先, 不写取 ctx listen 给的 AIOA_CTX_ROOM, 都没有不带; 只给群不算一项", () => {
+  assert.equal(statusBody({ phase: "x", room: "g1" }, 1, { AIOA_CTX_ROOM: "g2" }).room, "g1");
+  assert.equal(statusBody({ phase: "x" }, 1, { AIOA_CTX_ROOM: "g2" }).room, "g2");
+  assert.equal("room" in statusBody({ phase: "x" }, 1, {}), false);
+  assert.throws(() => statusBody({ room: "g1" }, 1, {}), /至少给一项/);
+});
+
+test("命令行 (#2544): ctx status / ctx ctl 的选项都登记了, strict 解析不报 Unknown option (没登录时报没登录)", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const main = fileURLToPath(new URL("../src/main.mjs", import.meta.url));
+  const env = { ...process.env, HXAIOA_HOME: mkdtempSync(join(tmpdir(), "hx-local-")), HXAIOA_NO_SELF_UPDATE: "1" };
+  for (const args of [
+    ["ctx", "status", "--room", "g1", "--phase", "写", "--task", "#1", "--progress", "1/2", "--blocked", "need_human", "--detail", "x", "--until", "10:00", "--product", "claude", "--models", "a,b", "--run-tests", "--write-repo", "--quota-left", "3", "--quota-reset", "11:00"],
+    ["ctx", "status", "--idle", "--unblock"],
+    ["ctx", "ctl", "a", "cancel", "--thread", "t1"],
+    ["ctx", "ctl", "a", "resume", "s1", "--checkpoint", "3"],
+  ]) {
+    const r = spawnSync(process.execPath, [main, ...args], { env, encoding: "utf8", timeout: 20_000 });
+    assert.doesNotMatch(`${r.stderr}${r.stdout}`, /Unknown option|unknown option/i, args.join(" "));
+    assert.notEqual(r.status, 0, "没登录应失败");
+  }
+});

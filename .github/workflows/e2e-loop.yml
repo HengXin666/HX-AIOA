@@ -1,0 +1,65 @@
+name: 端到端实测
+
+# LoLi-PR 端到端 (#2544): 本地 wrangler dev + 假云 Agent 网关, 真 CLI 扮本地 Agent 与云 Agent 走
+# 派活 → 回合落定 → 协作线程写回验收 → 需要我 → 暂停派活; Playwright 逐步截 Web; 产物是截图与 result.md
+# 非必需检查: 不挡合入, 只在改了相关代码或本流程时跑, 也能手动跑; 不发布任何东西
+on:
+  pull_request:
+    paths:
+      - "server/src/ctx/**"
+      - "server/src/converge/**"
+      - "server/src/cloud-agent/**"
+      - "protocol/src/v1/agent-local.ts"
+      - "protocol/src/v1/need-me.ts"
+      - "cli/src/**"
+      - "tools/e2e-loop.mjs"
+      - "tools/e2e-loop/**"
+      - ".github/workflows/e2e-loop.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-loop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Web 与部署同源: 构建进 server/public, wrangler dev 一起出页面供截图
+      - name: 构建 Web 到 server/public
+        run: |
+          pnpm -C client/web build
+          cp -r client/web/dist/. server/public/
+
+      # 仓库不装 Playwright: 临时装 playwright-core, 用 runner 自带的 Chrome
+      - name: 装 playwright-core
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright-core@1
+          echo "PW_MODULE=$RUNNER_TEMP/pw/node_modules/playwright-core" >> "$GITHUB_ENV"
+
+      - name: 跑端到端
+        run: node tools/e2e-loop.mjs --shots "$RUNNER_TEMP/shots" --out "$RUNNER_TEMP/shots/result.md"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-loop-${{ github.run_number }}
+          path: ${{ runner.temp }}/shots/
+
+      - name: 结果
+        if: always()
+        run: cat "${{ runner.temp }}/shots/result.md" >> "$GITHUB_STEP_SUMMARY" || true
