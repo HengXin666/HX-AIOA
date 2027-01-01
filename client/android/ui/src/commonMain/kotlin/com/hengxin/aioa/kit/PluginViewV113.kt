@@ -73,6 +73,9 @@ val LocalPvFace = staticCompositionLocalOf<@Composable (uid: String?, name: Stri
     { uid, name, size -> KitAvatar(uid ?: name, size, if (uid != null) Face.Person(null) else Face.Other()) }
 }
 
+/** 画一段 Markdown: 宿主可换成 App 消息同一套 (MarkdownText: 行内粗斜体与代码, 链接可点, 分隔线); 默认 KitMarkdown 子集。 */
+val LocalPvMarkdown = staticCompositionLocalOf<@Composable (text: String) -> Unit> { { KitMarkdown(it) } }
+
 /** 外面已经是卡片 (区块): 指标卡与计量条不再自带卡片, 同 Web InCardCtx。 */
 internal val LocalPvInCard = compositionLocalOf { false }
 
@@ -188,12 +191,12 @@ internal fun PvV113View(n: PvV113) {
             val chart = @Composable { KitChart(n.kind, n.labels, n.series.map { KitChartSeries(it.name, it.values, it.series) }, unit = n.unit, height = n.height) }
             if (n.title != null) KitBlock(n.title) { chart() } else chart()
         }
-        is PvV113.Md -> KitMarkdown(n.text)
+        is PvV113.Md -> LocalPvMarkdown.current(n.text)
         is PvV113.Toolbar -> KitToolbar(
             search = n.search?.let { s -> KitSearch(s.placeholder, s.value) { q -> host.act(s.action, mapOf(s.id to q)) {} } },
             segment = n.seg?.let { s -> { PvSegView(s) } },
             actions = n.actions.takeIf { it.isNotEmpty() }?.let { a -> { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { a.forEach { PvActionOne(it, host, small = true) } } } },
         )
-        is PvV113.Columns -> KitColumns(n.cols) { n.nodes.forEach { PvNodes(listOf(it)) } }
+        is PvV113.Columns -> KitColumns(n.cols, n.nodes.map { c -> @Composable { PvNodes(listOf(c)) } })
     }
 }

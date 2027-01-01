@@ -2,11 +2,13 @@ package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hengxin.hxui.*
 
@@ -167,8 +170,25 @@ fun KitToolbar(modifier: Modifier = Modifier, search: KitSearch? = null, segment
     }
 }
 
-/** 并排列: 安卓只有手机宽度, 一律竖排 (同 Web 窄屏)。 */
+// 并排列每列至少这么宽才横排 (手机竖屏 412 放不下两列, 平板与横屏放得下); 列距同 Web gap-4
+private val COL_MIN = 280.dp
+private val COL_GAP = 16.dp
+
+/** 并排列能不能横排: cols 列加列距放得进 width。 */
+fun kitColumnsFit(cols: Int, width: Dp): Boolean = cols > 1 && width >= COL_MIN * cols + COL_GAP * (cols - 1)
+
+/** 并排列 (对齐 Web KitColumns): 宽度放得下 cols 列时等宽横排 (平板, 横屏), 放不下竖排 (同 Web 窄屏)。 */
 @Composable
-fun KitColumns(cols: Int, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (cols > 2) 8.dp else 10.dp), content = content)
+fun KitColumns(cols: Int, items: List<@Composable () -> Unit>, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // 多于 cols 个时按 cols 一行折下去, 末行不足的留空格子 (同 grid)
+        if (kitColumnsFit(cols, maxWidth)) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(COL_GAP)) {
+            items.chunked(cols).forEach { line ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(COL_GAP)) {
+                    line.forEach { Column(Modifier.weight(1f)) { it() } }
+                    repeat(cols - line.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (cols > 2) 8.dp else 10.dp)) { items.forEach { it() } }
+    }
 }

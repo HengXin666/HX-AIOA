@@ -16,6 +16,7 @@ import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.ui.pview.PvFeats
 import com.hengxin.aioa.ui.pview.PvJson
+import com.hengxin.aioa.ui.pview.PvJsonV113
 import com.hengxin.hxui.*
 import io.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
@@ -29,6 +30,7 @@ private val FX = JSONObject(File("../../../protocol/fixtures/plugin-view/v113.js
 private val VIEW = PvJson.view(FX.getJSONObject("view"))
 private const val NOW = 1_764_633_600_000L
 private const val PHONE = 412
+private const val TABLET = 900
 private const val SHOT_H = 3600
 private const val OUT = "build/outputs/roborazzi/compare"
 
@@ -80,12 +82,30 @@ class PluginViewV113Test {
         assertEquals(2, pop.pop.size)
     }
 
-    // 安卓报上的 1.13 能力 = 样例的全部标记, 只差还没接的回执 toastx (宿主替它剥掉)
+    // 安卓报上的 1.13 能力 = 样例的全部标记 (A2f 接上回执 toastx)
     @Test
     fun feats() {
         val feats = FX.getJSONArray("feats").let { a -> (0 until a.length()).map { a.getString(it) } }
-        assertEquals(feats - "toastx", PvFeats.V113)
+        assertEquals(feats, PvFeats.V113)
         assertTrue(PvFeats.ALL.containsAll(PvFeats.V113))
+    }
+
+    // 回执 toastx: 语气与撤销动作才走 toast; 只有一句话的不算 1.13 回执 (照旧写在界面上方)
+    @Test
+    fun toast() {
+        val t = PvJsonV113.toast(JSONObject("""{"toast":"已删除","tone":"danger","undo":{"call":"restore","label":"撤销","args":{"id":"b1"}}}"""))!!
+        assertEquals(Triple("已删除", true, true), Triple(t.text, t.error, t.rich))
+        assertEquals("restore" to mapOf<String, Any>("id" to "b1"), t.undo?.call to t.undo?.args)
+        val plain = PvJsonV113.toast(JSONObject("""{"toast":"已保存"}"""))!!
+        assertEquals(false to false, plain.rich to plain.error)
+        assertEquals(null, PvJsonV113.toast(JSONObject("""{"toast":""}""")))
+        assertEquals(false, PvJsonV113.toast(JSONObject("""{"toast":"提醒","tone":"warning"}"""))!!.error)
+    }
+
+    // 并排列: 手机竖屏 (412 减边距) 竖排, 平板与横屏宽度放得下才横排 (同 Web KitColumns)
+    @Test
+    fun columnsFit() {
+        assertEquals(listOf(false, true, false, true, false), listOf(kitColumnsFit(2, 380.dp), kitColumnsFit(2, 600.dp), kitColumnsFit(3, 600.dp), kitColumnsFit(3, 900.dp), kitColumnsFit(1, 900.dp)))
     }
 
     @Test
@@ -113,7 +133,7 @@ class PluginViewV113Test {
         for (t in listOf("构建", "灰度", "进行中", "回滚预案", "出错", "请求量")) onAllNodesWithText(t, substring = true).fetchSemanticsNodes().let { assertTrue(it.isNotEmpty(), "页签 上线 里有 $t") }
     }
 
-    private fun shot(name: String, dark: Boolean) = runDesktopComposeUiTest(PHONE, SHOT_H) {
+    private fun shot(name: String, dark: Boolean, width: Int = PHONE) = runDesktopComposeUiTest(width, SHOT_H) {
         setContent {
             AioaTheme(Appearance(dark = dark)) {
                 Box(Modifier.fillMaxSize().background(Aioa.colors.background).verticalScroll(rememberScrollState()).padding(16.dp)) { PluginViewBody(VIEW, V113Host()) }
@@ -124,4 +144,6 @@ class PluginViewV113Test {
 
     @Test fun light() = shot("light", dark = false)
     @Test fun dark() = shot("dark", dark = true)
+    // 平板宽度: columns 横排, 标签页带图标 (A2f, 交 CI screenshots 看 compare/v113-wide.png)
+    @Test fun wide() = shot("wide", dark = false, width = TABLET)
 }

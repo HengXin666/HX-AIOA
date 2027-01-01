@@ -2,7 +2,10 @@ package com.hengxin.aioa.kit
 
 import com.hengxin.hxui.*
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -140,10 +143,27 @@ private fun textSize(s: String?) = when (s) {
 private fun PvTabs(n: PvNode.Tabs) {
     if (n.items.isEmpty()) return
     var sel by rememberSaveable(n.items.joinToString { it.id }) { mutableStateOf(n.items.first().id) }
+    if (n.items.any { it.icon != null }) return PvIconTabs(n.items, sel) { sel = it }
     KitTabs(n.items.map { KitTab(it.id, it.title, it.count ?: it.badge) }, sel, { sel = it }) { id ->
         n.items.firstOrNull { it.id == id }?.let { PvNodes(it.nodes) }
     }
 }
+
+/** 带图标的标签页 (1.13 tabx): KitTab 没有图标, 选择片换成 Chip 的带图标写法, 其余同 KitTabs (可横滑, 换页交叉淡入)。 */
+@Composable
+private fun PvIconTabs(items: List<PvTab>, sel: String, onSelect: (String) -> Unit) {
+    val cur = items.firstOrNull { it.id == sel } ?: items.first()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TABS_GAP)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.forEach { t -> Chip(listOfNotNull(t.title, t.count ?: t.badge).joinToString(" "), t.id == cur.id, t.icon) { onSelect(t.id) } }
+        }
+        KitSwap(cur.id, Modifier.fillMaxWidth(), label = "pv-tabs") { id ->
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TABS_GAP)) { items.firstOrNull { it.id == id }?.let { PvNodes(it.nodes) } }
+        }
+    }
+}
+
+private val TABS_GAP = 10.dp
 
 /** 动作 -> KitButton: 执行交给宿主, 回调结束解除禁用。 */
 internal fun pvButton(a: PvAction, host: PvHost, form: (() -> Map<String, Any>)? = null) =

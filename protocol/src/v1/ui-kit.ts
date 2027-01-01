@@ -93,7 +93,7 @@ export const UI_KIT: readonly KitEntry[] = [
   { name: "KitChart", use: "折线 / 面积 / 柱 / 饼 / 环图: 标签, 至多 6 个系列 (series 取系列色), 单位; 与消息里的 chart 围栏同一份 spec", avoid: "每天的次数 (用 bars); 表格里的大量数字画成图", nodes: ["chart"], todo: { android: "A2 已画 (kit/PluginViewV113.kt), 等 pnpm run kit:shots 两端截图后去掉" } },
   { name: "KitMarkdown", use: "一段 Markdown 正文 (至多 8000 字): 关掉原生 HTML, 链接走 KitLink 规则", avoid: "标题与列表拼成多段 text; 塞 HTML", nodes: ["md"], todo: { android: "A2 已画 (kit/PluginViewV113.kt), 等 pnpm run kit:shots 两端截图后去掉" } },
   { name: "KitToolbar", use: "工具条: 搜索框, 一个分段, 至多 6 个动作, 一行排在内容上方", avoid: "每个区块各放一排按钮; 页内导航 (用 tabs)", nodes: ["toolbar"], todo: { android: "A2 已画 (kit/PluginViewV113.kt), 等 pnpm run kit:shots 两端截图后去掉" } },
-  { name: "KitColumns", use: "桌面并排 2 或 3 列, 窄屏与安卓竖排", avoid: "用 table 排版; 列里再套列", nodes: ["columns"], todo: { android: "A2 已画 (kit/PluginViewV113.kt), 等 pnpm run kit:shots 两端截图后去掉" } },
+  { name: "KitColumns", use: "宽屏并排 2 或 3 列 (Web 桌面, 安卓平板与横屏), 窄屏与手机竖排", avoid: "用 table 排版; 列里再套列", nodes: ["columns"], todo: { android: "A2 已画 (kit/PluginViewV113.kt), 等 pnpm run kit:shots 两端截图后去掉" } },
   { name: "KitNameDialog", use: "新建时取名 (还没有名字可点): 一个输入框一个主键, 与 KitInlineEdit 同一套提交规则", avoid: "拿它改已有的名字 (用 KitInlineEdit)", nodes: [] },
 ];
 
