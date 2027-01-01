@@ -48,6 +48,17 @@ export const AOP_POINTS_CONVERGE = {
     core: "core:turn-attach (协议 turnAttachCore)",
     issue: ISSUE,
   },
+  // 未归类视图: 本群没挂议题的派活列给两端议题页; core: 接了网关账号, 整群范围, 没过期的令牌, 新的在前; 只读, 不开议题; 插件可加减条目或改状态句
+  "topic.unsorted.list": {
+    run: "server",
+    sync: true,
+    subject: "viewer",
+    subjectAt: "viewer", reach: REACH_ROOM,
+    input: { room: ctx("string"), viewer: ctx("string"), now: ctx("number"), grants: ctx("CtxGrant[]") },
+    output: { items: list("TopicUnsortedItem[]") },
+    core: "core:topic-unsorted (协议 unsortedListCore)",
+    issue: ISSUE,
+  },
   // 域迁移: 按主人选的方式 (迁成项目 / 迁成标签) 给每个域出一步; core: 只出计划不写库; 插件可改计划 (如某些域留着)
   "migrate.domain": {
     run: "server",

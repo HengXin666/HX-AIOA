@@ -1,4 +1,4 @@
-import { migrateApplyCore, migrateDomainCore, type MigrateStep, needMeCollectCore, topicChildWriteCore, topicGateSetCore, turnAttachCore, type ChatPlace, type Domain, type DomainMove, type MigrateDomainMode, type NeedMeItem, type NeedMeTriage, type TopicChild, type TopicGate, type TopicGateState } from "@hx-aioa/protocol";
+import { migrateApplyCore, migrateDomainCore, type MigrateStep, needMeCollectCore, topicChildWriteCore, topicGateSetCore, turnAttachCore, unsortedListCore, type ChatPlace, type CtxGrant, type TopicUnsortedItem, type Domain, type DomainMove, type MigrateDomainMode, type NeedMeItem, type NeedMeTriage, type TopicChild, type TopicGate, type TopicGateState } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { aop } from "../aop/run";
 
@@ -8,6 +8,7 @@ export type ConvergePoints = {
   "topic.gate.set": { in: { topic: number; by: string; main: boolean; now: number; gate?: TopicGate; next: TopicGateState }; out: { gate?: TopicGate; deny?: string } };
   "need_me.collect": { in: { uid: string; now: number; triage: NeedMeTriage; items: NeedMeItem[] }; out: { items: NeedMeItem[] } };
   "turn.attach": { in: { room: string; by: string; topic?: number; unsorted?: number }; out: { topic?: number; open?: string } };
+  "topic.unsorted.list": { in: { room: string; viewer: string; now: number; grants: CtxGrant[] }; out: { items: TopicUnsortedItem[] } };
   "migrate.domain": { in: { uid: string; mode: MigrateDomainMode; domains: Domain[]; places: ChatPlace[] }; out: { moves: DomainMove[] } };
   "migrate.domain.apply": { in: { uid: string; steps: MigrateStep[] }; out: { steps: MigrateStep[]; deny?: string } };
 };
@@ -19,3 +20,4 @@ export const needMeCollect = (core: Core, x: In<"need_me.collect">) => aop.runSy
 export const turnAttach = (core: Core, x: In<"turn.attach">) => aop.runSync(core, "turn.attach", x, turnAttachCore);
 export const migrateDomain = (core: Core, x: In<"migrate.domain">) => aop.runSync(core, "migrate.domain", x, migrateDomainCore);
 export const migrateApply = (core: Core, x: In<"migrate.domain.apply">) => aop.runSync(core, "migrate.domain.apply", x, migrateApplyCore);
+export const unsortedList = (core: Core, x: In<"topic.unsorted.list">) => aop.runSync(core, "topic.unsorted.list", x, (v) => unsortedListCore(v));

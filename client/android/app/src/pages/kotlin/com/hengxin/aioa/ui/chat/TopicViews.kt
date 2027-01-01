@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -19,6 +20,7 @@ import com.hengxin.aioa.proto.RailWorkers
 import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.Card
 import com.hengxin.hxui.Dot
+import com.hengxin.hxui.GlassGlyph
 import com.hengxin.hxui.HxButton
 import com.hengxin.hxui.HxButtonSize
 import com.hengxin.hxui.HxButtonVariant
@@ -33,6 +35,7 @@ import com.hengxin.hxui.KitTag
 import com.hengxin.hxui.KitTagChip
 import com.hengxin.hxui.KitTone
 import com.hengxin.hxui.Point
+import com.hengxin.hxui.SectionTitle
 import com.hengxin.hxui.Text
 import com.hengxin.hxui.color
 import com.hengxin.hxui.pointerTap
@@ -118,10 +121,11 @@ fun TopicEntry(open: Int, onClick: () -> Unit) =
 
 /**
  * 切点 ui.chat.topic.list 的 core: 议题列表 (群顶栏 "议题 N" 与群信息 "议题" 行进来是同一页)。顶上筛选 进行中 / 已结 / 全部 带个数;
- * 每行 状态点 + 标题, 次行 "现在" (已结写结论), 再一行 参与 · 条数 · 多久前; 四态: 加载骨架, 出错重试, 空 (分清筛选造成的空), 有内容。
+ * 每行 状态点 + 标题, 次行 "现在" (已结写结论), 再一行 参与 · 条数 · 多久前; 四态: 加载骨架, 出错重试, 空 (分清筛选造成的空), 有内容;
+ * 取到后最下面 "未归类" 一组 (没挂议题的派活, 切点 ui.chat.topic.unsorted)。
  */
 @Composable
-fun TopicListView(topics: List<Topic>?, error: String?, filter: TopicFilter, onFilter: (TopicFilter) -> Unit, now: Long, onOpen: (Topic) -> Unit, onRetry: () -> Unit, rail: TopicRail? = null, onNew: () -> Unit) = Point(Topics.POINT_LIST) {
+fun TopicListView(topics: List<Topic>?, error: String?, filter: TopicFilter, onFilter: (TopicFilter) -> Unit, now: Long, onOpen: (Topic) -> Unit, onRetry: () -> Unit, rail: TopicRail? = null, unsorted: List<TopicUnsorted> = emptyList(), onNew: () -> Unit) = Point(Topics.POINT_LIST) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val all = topics.orEmpty()
         KitChips(TopicFilter.entries, { it == filter }, { it.text }, onFilter, count = { f -> if (topics == null || f == TopicFilter.All) null else Topics.count(all, f) })
@@ -138,6 +142,22 @@ fun TopicListView(topics: List<Topic>?, error: String?, filter: TopicFilter, onF
                         TopicRow(t, now, if (workers.isEmpty() || rail == null) null else { { TopicRailWorkers(workers, rail.open(t), { rail.toggle(t) }, rail.face) } }) { onOpen(t) }
                     }
                 }
+            }
+        }
+        if (topics != null) TopicUnsortedView(unsorted)
+    }
+}
+
+/** 切点 ui.chat.topic.unsorted 的 core (同 Web TopicRail UnsortedGroup): 议题列表下 "未归类" 一组, 本群没挂议题的派活, 次行照画服务端状态句; 只列不开议题, 没有不画。 */
+@Composable
+fun TopicUnsortedView(items: List<TopicUnsorted>) {
+    if (items.isEmpty()) return
+    Point(Topics.POINT_UNSORTED) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionTitle(Topics.UNSORTED_TITLE, count = items.size)
+            Text(Topics.UNSORTED_HINT, Aioa.colors.textSecondary, 12)
+            KitRowGroup {
+                items.forEach { u -> key(u.gid) { KitRow(u.name, u.line, lead = { GlassGlyph("inbox") }) } }
             }
         }
     }

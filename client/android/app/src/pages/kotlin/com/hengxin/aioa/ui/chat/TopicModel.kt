@@ -67,6 +67,9 @@ data class TopicEdit(val id: Long, val topic: Long, val by: String, val name: St
 
 data class TopicAnchor(val anchor: Long, val seqs: List<Long>)
 
+/** 未归类视图一条 (同协议 TopicUnsortedItem): 本群没挂议题的派活, line 服务端拼好 ("已接入 · 01/01 19:30 派"), 只列不开议题。 */
+data class TopicUnsorted(val gid: String, val name: String, val at: Long, val line: String)
+
 /** 议题列表的筛选: 进行中 / 已结 (含放弃) / 全部。 */
 enum class TopicFilter(val text: String) { Open("进行中"), Done("已结"), All("全部") }
 
@@ -89,6 +92,10 @@ object Topics {
     const val POINT_PANEL = "ui.chat.topic.panel"
     const val POINT_COMPOSE = "ui.chat.topic.compose"
     const val POINT_REPO = "ui.group.repo"
+    const val POINT_UNSORTED = "ui.chat.topic.unsorted"
+    // 同协议 TOPIC_UNSORTED_TITLE / TOPIC_UNSORTED_HINT
+    const val UNSORTED_TITLE = "未归类"
+    const val UNSORTED_HINT = "没挂议题的派活, 只列出来, 不会自动开议题"
     const val SEND_LABEL = "发到议题"
     const val ROOM_HINT = "在议题里说话, @ Agent 就是派活"
     const val PANEL_NOTE = "Agent 只读这张卡和议题里的消息"
@@ -127,6 +134,11 @@ object Topics {
     /** GET topics 的回应: 议题们与没列出的个数。 */
     fun list(o: JSONObject): Pair<List<Topic>, Int> =
         (0 until (o.optJSONArray("topics")?.length() ?: 0)).mapNotNull { parse(o.optJSONArray("topics")?.optJSONObject(it)) } to o.optInt("hidden")
+
+    /** GET topics 回应里的 unsorted (旧服务端没有, 给空)。 */
+    fun unsorted(o: JSONObject): List<TopicUnsorted> = (0 until (o.optJSONArray("unsorted")?.length() ?: 0)).mapNotNull { i ->
+        o.optJSONArray("unsorted")?.optJSONObject(i)?.let { u -> u.optString("gid").ifEmpty { null }?.let { TopicUnsorted(it, u.optString("name").ifEmpty { it }, u.optLong("at"), u.optString("line")) } }
+    }
 
     fun edits(o: JSONObject): List<TopicEdit> = (0 until (o.optJSONArray("edits")?.length() ?: 0)).mapNotNull { i -> o.optJSONArray("edits")?.optJSONObject(i)?.let(::edit) }
 

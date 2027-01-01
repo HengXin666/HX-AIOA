@@ -49,6 +49,7 @@ import { topicReach } from "../ctx/topic-scope";
 import { CtxReader, outOf, textRes } from "../ctx/view";
 import { ApiFail, clampInt, json, pathParam, readJson } from "../http";
 import { listBindings } from "./ledger";
+import { unsortedOf } from "../converge/unsorted";
 import { anchorOf, closeTopic, createTopic, listTopics, patchTopic, revertEdit, topicGone, topicIn, topicPage, type TopicWho } from "./service";
 
 // 议题接口 (#830, docs/api/topics.md): 每个接口一份处理, 两扇门只管鉴权与出参;
@@ -155,7 +156,8 @@ function chatDoor(c: ReqCtx): Door {
     if (!uid) throw forbidden();
     return (w = { room, who: { by: uid, name: nameOf(c.core, uid), writer: uid === c.core.users.ownerId() ? "owner" : "member" } });
   };
-  const shown: Shown = { viewer: ownAccount(c) ?? "", list: (r) => json(r), page: async (p) => json({ ...p, head: await c.core.store.head() }) };
+  const viewer = ownAccount(c) ?? "";
+  const shown: Shown = { viewer, list: (r) => json({ ...r, ...unsortedOf(c.core, pathParam(c.params, 0), viewer) }), page: async (p) => json({ ...p, head: await c.core.store.head() }) };
   return {
     core: c.core,
     req: c.req,

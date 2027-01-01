@@ -91,7 +91,8 @@ export type TopicClose = { conclusion: string; status: "done" | "dropped" };
 // 服务端内部的改动 (改卡, 结议题, 回退都经它): 比 TopicPatch 多了任意状态
 export type TopicChange = Omit<TopicPatch, "status" | "heartbeat"> & { status?: TopicStatus };
 // 回应
-export type TopicList = { topics: Topic[]; hidden: number };
+// unsorted: 人用群路径才带, 本群没挂议题的派活 (未归类视图, 只列不写议题), 见 converge.ts
+export type TopicList = { topics: Topic[]; hidden: number; unsorted?: import("./converge").TopicUnsortedItem[] };
 export type TopicSaved = { topic: Topic; edits?: TopicEdit[]; conclusion?: number };
 export type TopicEdits = { edits: TopicEdit[] };
 export type TopicAnchor = { anchor: number; seqs: number[] };
