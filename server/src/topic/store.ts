@@ -38,6 +38,7 @@ const parseMents = (raw: string | null): string[] => {
 // 改过卡的议题 (#1794) 按标记列 hc 建部分索引 (#1989): 原来按 card IS NOT NULL, 每次改卡 SET card 都连带重写一个索引行; hc 只在有无卡翻转时进 SET
 const CARD_INDEX = "CREATE INDEX IF NOT EXISTS topic_hc ON topic (id) WHERE hc IS NOT NULL";
 const GATE_PENDING = "json_extract(body, '$.gate.state') = 'pending'"; // 关卡待主人评审 (needMeOfGate): 部分索引只收这几行, "需要我" 不扫议题表
+export const GATES_PENDING_SQL = `SELECT body FROM topic WHERE ${GATE_PENDING} AND status = 'open'`; // gatesPending: 全部群里关卡待评审且开着的议题, 走部分索引 topic_gate_pending (EXPLAIN 单测防退回扫全表)
 
 /** 上线前建的库还挂着旧 ev 触发器, Hub 启动迁移删一次 (#1435)。 */
 export function dropStatTriggers(sql: SqlStorage): void {
@@ -365,8 +366,7 @@ export class TopicStore {
     return got.map((t) => structuredClone(t));
   }
 
-  /** 全部群里关卡待主人评审且还开着的议题 ("需要我" 的关卡类); 走部分索引 topic_gate_pending, 只读这几行。 */
-  gatesPending = (): Topic[] => this.db().exec<TopicRow>(`SELECT body FROM topic WHERE ${GATE_PENDING} AND status = 'open'`).toArray().map((r) => JSON.parse(r.body) as Topic);
+  gatesPending = (): Topic[] => this.db().exec<TopicRow>(GATES_PENDING_SQL).toArray().map((r) => JSON.parse(r.body) as Topic);
 
   /** 本群不在 statuses 里的议题有几个 (列表底部 "已结 N 个")。 */
   countOther(room: string, statuses: readonly TopicStatus[]): number {

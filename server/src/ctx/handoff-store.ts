@@ -13,13 +13,16 @@ export const HANDOFF_OBS_KEEP_MS = 7 * QUANT_DAY_MS;
 const TABLE = "CREATE TABLE IF NOT EXISTS handoff_obs (room TEXT NOT NULL, seq INTEGER NOT NULL, to_id TEXT NOT NULL, at INTEGER NOT NULL, topic TEXT NOT NULL, from_id TEXT NOT NULL, hop INTEGER NOT NULL, cut INTEGER NOT NULL, settled INTEGER, fin TEXT, quiet INTEGER, chased INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (room, seq, to_id)) WITHOUT ROWID";
 // 退化时主人在议题里追问按议题找; 其余按主键 (群, seq) 前缀
 const INDEX = "CREATE INDEX IF NOT EXISTS handoff_obs_topic ON handoff_obs (topic)";
+// VPS 掉线退化时的两条读 (#2604): 上一手按 (群, 接活方) 倒着取一条, 报告与每天清理按时刻范围; 没索引时前者扫全群, 后者扫全表
+const INDEX_TO = "CREATE INDEX IF NOT EXISTS handoff_obs_to ON handoff_obs (room, to_id, seq)";
+const INDEX_AT = "CREATE INDEX IF NOT EXISTS handoff_obs_at ON handoff_obs (at)";
 const PUT = `INSERT INTO handoff_obs (room, seq, to_id, at, topic, from_id, hop, cut, settled, fin, quiet, chased) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT (room, seq, to_id) DO UPDATE SET settled = excluded.settled, fin = excluded.fin, quiet = excluded.quiet, chased = excluded.chased`;
 const COLS = "room, seq, to_id, at, topic, from_id, hop, cut, settled, fin, quiet, chased";
 const BY_KEY = `SELECT ${COLS} FROM handoff_obs WHERE room = ? AND seq = ?`;
-const LAST_TO = "SELECT topic FROM handoff_obs WHERE room = ? AND to_id = ? ORDER BY seq DESC LIMIT 1";
+export const LAST_TO = "SELECT topic FROM handoff_obs INDEXED BY handoff_obs_to WHERE room = ? AND to_id = ? ORDER BY seq DESC LIMIT 1";
 const DONE_IN = `SELECT ${COLS} FROM handoff_obs WHERE topic = ? AND fin = 'done' AND settled >= ?`;
-const RANGE = `SELECT ${COLS} FROM handoff_obs WHERE at >= ? AND at < ?`;
+export const RANGE = `SELECT ${COLS} FROM handoff_obs WHERE at >= ? AND at < ?`;
 
 type Row = { room: string; seq: number; to_id: string; at: number; topic: string; from_id: string; hop: number; cut: number; settled: number | null; fin: string | null; quiet: number | null; chased: number };
 const obsOf = (r: Row): HandoffObs => ({
@@ -38,7 +41,7 @@ const obsOf = (r: Row): HandoffObs => ({
 });
 
 /** 建表: Hub 的 init 里跑一次 (#1751); VPS 在时这张表一直是空的。 */
-export const handoffObsSchema = (sql: SqlStorage): void => void (sql.exec(TABLE), sql.exec(INDEX));
+export const handoffObsSchema = (sql: SqlStorage): void => void (sql.exec(TABLE), sql.exec(INDEX), sql.exec(INDEX_TO), sql.exec(INDEX_AT));
 
 const key = (...parts: (string | number)[]) => parts.map(String).join(SEP);
 const rowKey = (o: Pick<HandoffObs, "at" | "room" | "seq" | "to">) => key(ROW, quantDayOf(o.at), o.room, o.seq, o.to);
