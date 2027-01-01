@@ -114,7 +114,7 @@ export function useBridge(items: readonly Message[] | undefined, me: string | un
 
 /**
  * 切点 ui.chat.message.fold-into-card 的界面 (#904, core 是协议 chatConvs): 一个框画在框锚 (首条) 的位置, 框里是桥接 Agent 一回合的回复 (非桥接不进框, #1059); 每条都是普通消息 (draw, 附件, 菜单, 跳转同群流)。
- * 一个根下的回复画成一块 (切点 ui.chat.thread.multi, core 协议 threadBlock, #877 盲审): 左缩进 + 一条竖线, 块头在块里; 一条 @ 了几个 Agent 时块内按回复人分小段 (每段的消息带名字头像, 段间留空不断线),
+ * 一个根下的回复画成一块 (切点 ui.chat.thread.multi, core 协议 threadBlock, #877 盲审): 不缩进不画竖线 (头像与普通消息对齐), 上下留白成组, 块头在块里; 一条 @ 了几个 Agent 时块内按回复人分小段 (每段的消息带名字头像, 段间留空不断线),
  * 块头 "2 个 Agent 回复 · 展开前面 1 条" (收起时每个 Agent 只露最新一条) / "收起"; 只 @ 一个时同 ui.message.card.fold 的 "展开前面 N 条"。
  */
 export function BridgeReplies({ list, open, onToggle, draw }: { list: readonly BridgeThread[]; open: ReadonlySet<string>; onToggle: (key: string) => void; draw: (seq: number) => ReactNode }) {
@@ -122,7 +122,7 @@ export function BridgeReplies({ list, open, onToggle, draw }: { list: readonly B
   const b = threadBlock(list, open.has(key));
   return (
     // 同 Slack / 飞书 / Discord 的线程: 一个根一块, 块结束后群流照常
-    <div className="ml-3.5 min-w-0 border-l-2 border-border pl-3" data-thread-block={b.key} data-point={POINT_THREAD_MULTI} data-thread-agents={list.length}>
+    <div className="my-1 min-w-0" data-thread-block={b.key} data-point={POINT_THREAD_MULTI} data-thread-agents={list.length}>
       {b.line && (
         <div className="flex min-w-0 justify-start py-0.5" data-point={FOLD_INTO_CARD_POINT} data-thread={b.key}>
           {b.toggle ? (

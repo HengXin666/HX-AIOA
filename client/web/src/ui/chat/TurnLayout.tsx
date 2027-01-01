@@ -32,8 +32,7 @@ export function useTurnRows<R extends { m: Message }>(rows: readonly R[], layout
   }, [rows, layout, hidden]);
 }
 
-// 虚线连接 (#29821): 离得近时原位一个空心点起头, 中间几条左侧一条虚线, 到卡为止; 线在消息左边的头像栏, 不挤动消息
-const LINK_LINE = "pointer-events-none absolute -left-3 w-0 border-l-2 border-dashed border-sem-text-muted/45";
+// 近处连接 (#29821): 离得近时原位一个空心点标出, 点了跳到卡; 头像栏旁不画竖线 (#noline), 中间经过的消息不加线
 
 /** A 版式原位那一行: 远时一行字 "Hark 的消息已移到最新 ↓ (14:52 更新)"; 近时 (near) 只画虚线起点, 文字收进提示与读屏; 点了都跳过去亮一下。 */
 export function MovedHint({ name, card, upd, near }: { name: string; card: number; upd: number; near?: boolean }) {
@@ -42,7 +41,6 @@ export function MovedHint({ name, card, upd, near }: { name: string; card: numbe
     return (
       <Button variant="ghost" size="xs" className="relative block h-4 w-full rounded-none p-0 hover:bg-transparent" data-slot="turn-moved-link" data-point={TURN_LAYOUT_POINT} title={line} aria-label={line} onClick={() => goToMsg(card)}>
         <span aria-hidden className="absolute top-1 -left-4 size-2.5 rounded-full border-2 border-sem-text-muted/60 bg-sem-card" />
-        <span aria-hidden className={`${LINK_LINE} top-3.5 bottom-0`} />
       </Button>
     );
   return (
@@ -54,11 +52,10 @@ export function MovedHint({ name, card, upd, near }: { name: string; card: numbe
   );
 }
 
-/** 虚线经过的那条消息 (协议 turnLayout 的 link): 外面包一层, 左侧画一段虚线, 上下接起来。 */
+/** 原位与卡之间经过的那条消息 (协议 turnLayout 的 link): 外面包一层留锚点, 不画线 (#noline: 头像旁不要竖线)。 */
 export function LinkPass({ children }: { children: ReactNode }) {
   return (
     <div className="relative" data-slot="turn-link-pass" data-point={TURN_LAYOUT_POINT}>
-      <span aria-hidden className={`${LINK_LINE} inset-y-0`} />
       {children}
     </div>
   );

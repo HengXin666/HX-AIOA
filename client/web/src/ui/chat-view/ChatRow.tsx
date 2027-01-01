@@ -23,7 +23,7 @@ type Props = {
   quote?: ReactNode;
   // 气泡内容
   children: ReactNode;
-  // 被 @ 到时给气泡加描边 (multica 排法是整行淡底加左边线)
+  // 被 @ 到时给气泡加描边 (multica 排法是整行淡底圆角, 不画左边线)
   hit?: boolean;
   // 纯文本按原样换行; 富内容 (Markdown) 自己排版时关掉
   plain?: boolean;

@@ -14,7 +14,7 @@ import { DISC_KEY } from "./BridgeConv";
 
 // 讨论块 (切点 ui.chat.message.fold-into-card 的扩展, 协议 runStreams, 设计 v5 multi 规则 3): Agent 之间接力到 DISCUSS_MIN_HOP 的往来收成一块, 锚在首条的位置, 默认收起;
 // 收起时露出人话, @我 的 Agent 消息与最后一条 (协议给的 shown), 其余连着的收成 "N 条 Agent 往来"; 每条紧凑一行, 点了就地展开成普通消息 (draw)
-// QQ 排法: 头像位叠两个 Agent 头像, 名字行写 "Hark 与 Mmai · 讨论", 内容在浅底细边胶囊里; 时间线排法: 名字位直接是标题, 下面缩进的小线程
+// QQ 排法: 头像位叠两个 Agent 头像, 名字行写 "Hark 与 Mmai · 讨论", 内容在浅底细边胶囊里; 时间线排法: 名字位直接是标题, 下面是小线程, 小头像对齐标题字 (#noline: 头像旁不画竖线, @我 那条只给淡底圆角)
 export const DISCUSS_POINT = FOLD_INTO_CARD_POINT;
 const TXT_TAG = "讨论";
 const TXT_HIDDEN = (n: number) => `${n} 条 Agent 往来`;
@@ -51,7 +51,7 @@ function Row({ m, d, bySeq, mine, draw }: { m: Message; d: RunDiscussion; bySeq:
   const to = m.reply ? bySeq.get(m.reply.seq) : undefined;
   const atMe = d.atMe.includes(m.seq);
   return (
-    <div id={`m-${m.seq}`} className={`flex min-w-0 gap-2 rounded-md px-1.5 py-1 ${atMe ? "border-l-2 border-warning bg-warning/10" : ""}`} data-slot="disc-row" data-at-me={atMe || undefined}>
+    <div id={`m-${m.seq}`} className={`flex min-w-0 gap-2 rounded-md px-1.5 py-1 ${atMe ? "bg-warning/10" : ""}`} data-slot="disc-row" data-at-me={atMe || undefined}>
       <span className="shrink-0 pt-0.5">
         <SenderAvatar m={m} mine={mine} name={m.source.name} size={AV_SMALL} />
       </span>
@@ -141,7 +141,7 @@ export function DiscussBlock({ d, bySeq, open, onToggle, draw, mine }: Props) {
         <div className="flex min-w-0 flex-1 flex-col items-start">
           {/* 标题行只给最小高: 窄屏 @你 N 会折到第二行, 定高会叠到下面的 "N 条 Agent 往来" 上 */}
           <div className="flex min-h-7 min-w-0 items-center py-0.5 text-xs text-muted-foreground">{head}</div>
-          <div className="flex w-full min-w-0 max-w-[600px] flex-col gap-0.5 border-l-2 border-border pl-3">
+          <div className="-ml-1.5 flex w-full min-w-0 max-w-[600px] flex-col gap-0.5">
             {body}
             {foot}
           </div>
