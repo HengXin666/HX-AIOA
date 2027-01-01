@@ -3,7 +3,6 @@ package com.hengxin.aioa.browser
 import com.hengxin.aioa.ui.clipCopy
 import com.hengxin.hxui.kitToast
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
@@ -26,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.hengxin.aioa.config.AppearancePrefs
 import com.hengxin.aioa.config.AppearanceStore
+import com.hengxin.aioa.config.systemDark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -52,7 +52,7 @@ class BrowserActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         prefs = AppearanceStore.load(this)
-        webDark = prefs.resolve().dark
+        webDark = prefs.resolve(systemDark()).dark
         web = newWeb(webDark)
         val restored = savedInstanceState?.let { web.restoreState(it) } != null
         if (!restored) queued = intent.getStringExtra(Browser.EXTRA_URL)
@@ -66,7 +66,7 @@ class BrowserActivity : ComponentActivity() {
         val actions = BrowserActions(::finish, ::load, ::reloadOrStop, ::copyLink, ::openExternal, ::toggleForceDark, ::openSites, BrowserDark.supported())
         setContent {
             BrowserTheme(prefs) {
-                val dark = prefs.resolve().dark
+                val dark = prefs.resolve(isSystemInDarkTheme()).dark
                 LaunchedEffect(dark) { switchDark(dark) }
                 BackHandler { if (web.canGoBack()) web.goBack() else finish() }
                 webGen
@@ -104,9 +104,6 @@ class BrowserActivity : ComponentActivity() {
         web.destroy()
         super.onDestroy()
     }
-
-    private fun systemDark() =
-        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     private fun newWeb(dark: Boolean) =
         createWebView(this, dark, page, BrowserHooks(::keepProxy, ::chooseFile, ::onStarted, ::onFinished, ::onIcon))

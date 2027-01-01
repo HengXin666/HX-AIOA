@@ -92,7 +92,7 @@ private fun ThemesBlock(s: LookThemeState, on: LookThemeHandler) {
                     repeat(COLS - row.size) { Box(Modifier.weight(1f)) }
                 }
             }
-            Text("内置主题与已启用的主题插件, 安卓只画深色; 去插件市场启用更多主题。", Aioa.colors.textSecondary, 12, maxLines = 3)
+            Text("内置主题与已启用的主题插件, 改的是当前明暗那一套; 去插件市场启用更多主题。", Aioa.colors.textSecondary, 12, maxLines = 3)
         }
     }
 }
