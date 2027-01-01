@@ -168,7 +168,7 @@ test("只挂宿主原生页的 mounts 不算插槽需求, 旧端照常 (#1359)",
   assert.ok(missingCaps(v, "web", 1).some((n) => n.kind === "slot" && n.name === "app.page"), "挂 view 的照样算");
 });
 
-test("端还没接上的扩展点 (能力表没登记, 如安卓的 themes) 只提示缺能力, 不拦; 别的缺口照拦", () => {
+test("端还没接上的扩展点 (能力表没登记, 或登记的构建号还没发布, 如安卓 A1 的 themes) 只提示缺能力, 不拦; 别的缺口照拦", () => {
   const th = base({ base: true, kind: "theme", clients: ["android", "web"], engines: { aioa: "^2", android: ">=201", web: ">=1254" }, contributes: { themes: [{ id: "alice.notes.t", file: "themes/t.json" }] } });
   const r = checkManifest(th);
   assert.deepEqual(r.errors, []);
@@ -179,6 +179,18 @@ test("端还没接上的扩展点 (能力表没登记, 如安卓的 themes) 只�
   const e = checkManifest(both).errors.join();
   assert.match(e, /android 构建号 100 不支持: 组件 cloud_agent/);
   assert.doesNotMatch(e, /themes/);
+});
+
+test("安卓 themes 那一版发布后 (known 到了登记的构建号), engines.android 低于它的主题插件照拦 (A1)", () => {
+  const caps = CLIENT_CAPS.android;
+  const known = caps.known;
+  caps.known = caps.points.themes!;
+  try {
+    const th = base({ base: true, kind: "theme", clients: ["android"], engines: { aioa: "^2", android: ">=201" }, contributes: { themes: [{ id: "alice.notes.t", file: "themes/t.json" }] } });
+    assert.match(checkManifest(th).errors.join(), /android 构建号 201 不支持: 扩展点 themes/);
+  } finally {
+    caps.known = known;
+  }
 });
 
 test("Web 登记了 themes 后, engines.web 低于 1254 的主题插件照拦 (W1)", () => {

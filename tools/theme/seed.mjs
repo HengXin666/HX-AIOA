@@ -8,6 +8,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 export const SEED_FORMULA = "hx-ui-seed/2";
 export const SEED_TS = "protocol/src/v1/theme-seed.gen.ts";
 export const SEED_FIXTURE = "protocol/fixtures/theme/derive.json";
+export const SEED_KT = "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/AioaThemeSeed.kt";
 const HX_SEED_FN = "client/web/node_modules/@hx/ui/dist/hooks/seed-theme.js";
 const SEED_HEX = /^#(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/;
 const MODES = ["dark", "light"];
@@ -97,6 +98,41 @@ export function seedTs(theme, tokens, header) {
     `export const THEME_SIZES = ${tsList(seed.sizes)} as const;`,
     "export type ThemeSize = (typeof THEME_SIZES)[number];",
     `export const THEME_SIZE_DEFAULT: ThemeSize = ${seed.size};`,
+    "",
+  ].join("\n");
+}
+
+/** 安卓的同一份 (A1): 合成链底两层 (HX-UI 默认, core: 默认) 与输入变量名, 安卓 ThemeResolve 读它, 不手抄色值。 */
+export function seedKt(theme, tokens, header) {
+  const s = tokens.seed;
+  const seed = theme.seed;
+  const kv = (o, pad) => s.keys.map((k) => `${pad}"${k}" to "${o[k].toUpperCase()}",`);
+  const modes = (o) => MODES.flatMap((m) => [`        "${m}" to mapOf(`, ...kv(o[m], "            "), "        ),"]);
+  return [
+    `// ${header}`,
+    "package com.hengxin.aioa.kit",
+    "",
+    "/** seed 主题的底 (同协议 theme-seed.gen.ts): 切点 ui.theme.resolve 合成链最里两层与 ui.theme.apply 的输入变量名。 */",
+    "object AioaThemeSeed {",
+    `    const val VERSION = "${tokens.version}"`,
+    `    const val CONTRAST_DEFAULT = ${s.contrast}`,
+    `    val SIZES = listOf(${seed.sizes.join(", ")})`,
+    `    const val SIZE_DEFAULT = ${seed.size}`,
+    `    const val CONTRAST_VAR = "${s.contrastVar}"`,
+    `    const val FONT_SIZE_VAR = "${tokens.material.fontSizeVar}"`,
+    `    const val MATERIAL_ATTR = "${tokens.material.attribute}"`,
+    "    val VARS: Map<String, String> = mapOf(",
+    ...s.keys.map((k) => `        "${k}" to "${s.vars[k]}",`),
+    "    )",
+    "    /** HX-UI seed 皮肤自己的默认 seed。 */",
+    "    val HX: Map<String, Map<String, String>> = mapOf(",
+    ...modes(s.defaults),
+    "    )",
+    "    /** AIOA 的 core: 默认主题 (design/theme.json seed.default)。 */",
+    "    val DEFAULT: Map<String, Map<String, String>> = mapOf(",
+    ...modes(seed.default),
+    "    )",
+    "}",
     "",
   ].join("\n");
 }

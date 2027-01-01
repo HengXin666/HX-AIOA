@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,13 +40,21 @@ private val CHECK_DP = 18.dp
 private const val NAME_SP = 20
 private val ART_MAX = 320.dp
 
-/** 外观: 聊天样式 (#797), 强调色, 圆角, 密度与恢复默认 (组件库编辑器), 议题引用版式 (#1782), 外部链接版式 (#1852), 云 Agent 消息版式 (#1835)。 */
+/** 外观: 主题与自定义, 材质, 字号 (A1), 聊天样式 (#797), 强调色, 圆角, 密度与恢复默认 (组件库编辑器), 议题引用版式 (#1782), 外部链接版式 (#1852), 云 Agent 消息版式 (#1835)。 */
 @Composable
 fun AppearancePage(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, onBack: (() -> Unit)?) {
+    val themes by PluginTheme.flow.collectAsState()
+    val input = prefs.themeInput(themes)
     SettingsPageFrame(SettingsPage.APPEARANCE.title, onBack) {
+        // 主题, 自定义三色与对比度, 材质, 字号 (A1, 同 Web 外观页): 都落到 theme / tweak, 经切点 ui.theme.resolve 生效
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            LookThemeView(input.lookState(), input.lookHandler { pick, tweak, clearAccent ->
+                setPrefs(prefs.copy(theme = pick, tweak = tweak, accent = if (clearAccent) null else prefs.accent))
+            })
+        }
         SettingsGroup("样式", "改动立即生效并保存在本机。") {
             Box(Modifier.fillMaxWidth().padding(16.dp)) {
-                AppearanceEditor(prefs.resolve()) { setPrefs(prefs.with(it)) }
+                AppearanceEditor(prefs.resolve(themes)) { setPrefs(prefs.with(it)) }
             }
         }
         TopicRefLookSection(prefs, setPrefs)

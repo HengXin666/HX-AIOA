@@ -102,11 +102,11 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) { com.hengxin.aioa.data.StartTrace.mark("首次组合完成") }
             // 插件扩展点 (主题, 命令, 消息渲染): 本地缓存先用, 连上或插件变化时重拉
             PluginContrib.load(this)
-            val theme by PluginTheme.flow.collectAsState()
+            val themes by PluginTheme.flow.collectAsState()
             val pluginRev by PluginEvents.rev.collectAsState()
             LaunchedEffect(pluginRev, chat.online) { if (chat.configured && chat.online) PluginContrib.refresh(this@MainActivity) }
             val wall = rememberWallpaper(prefs)
-            val appearance = prefs.resolve().copy(theme = theme, dynamic = rememberMonet(), liuli = rememberLiuli(wall))
+            val appearance = prefs.resolve(themes).copy(dynamic = rememberMonet(), liuli = rememberLiuli(wall))
             AioaTheme(appearance) { CompositionLocalProvider(LocalReduceMotion provides rememberReduceMotion(), com.hengxin.aioa.kit.LocalTopicRefLook provides com.hengxin.aioa.kit.TopicRefLook.of(prefs.topicRef), com.hengxin.aioa.kit.LocalTopicRefBody provides com.hengxin.aioa.kit.TopicRefBody.of(prefs.topicRefBody), com.hengxin.aioa.kit.LocalTurnLayout provides com.hengxin.aioa.kit.TurnLayout.of(prefs.turn), com.hengxin.aioa.ui.chat.LocalChatFlow provides com.hengxin.aioa.ui.chat.OneCards.flowOf(prefs.chatFlow), com.hengxin.aioa.kit.LocalExtLinkPrefs provides prefs.extLinkPrefs(), com.hengxin.aioa.kit.LocalExtLinks provides extLinks) { WallpaperHost(wall) {
                 SystemBars(appearance.dark)
                 AioaMaterial(appearance.dark) {
