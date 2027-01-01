@@ -46,7 +46,8 @@ export type SlotDef = {
   extra?: boolean;
 };
 
-const CARD_NODES: readonly ViewNodeType[] = ["stats", "list", "banner", "empty", "kv", "progress", "bars", "heat"];
+// 1.13 (T2): 卡片里也能放指标卡与图表 (两端都画); 老端由宿主降级成 stats 与表, 插件不用分端
+const CARD_NODES: readonly ViewNodeType[] = ["stats", "list", "banner", "empty", "kv", "progress", "bars", "heat", "metric", "chart"];
 const OVERVIEW_MIN_POLL_S = 60;
 const PAGE_LIMIT = 3;
 const RES_NAV_LIMIT = 4;

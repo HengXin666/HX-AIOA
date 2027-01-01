@@ -20,7 +20,21 @@ const sum = (ps: GithubTrendPoint[], f: (p: GithubTrendPoint) => number) => ps.r
 const short = (label: string) => label.slice(MONTH_AT) || label;
 const mean = (n: number, k: number) => (k ? Math.round((n * TENTH) / k) / TENTH : 0);
 
-/** 走势结果 → 界面: 一排合计, 提交热力 (heat 给了才有, #1196), 近 14 天提交 (今天高亮, 日均虚线), PR / Issue 堆叠, 评论, 近 12 周提交; 都是 0 时一句空态。 */
+/**
+ * 头部 (1.13, #2438): 14 天提交是一张指标卡 (带每天的小走势, 日均写在提示), PR 合入与 Issue 关闭仍是一排小格;
+ * 老端由宿主把指标卡降级成单格的 stats。
+ */
+function headNodes(ps: GithubTrendPoint[], commits: number, merged: number, closed: number): ViewNode[] {
+  return [
+    { t: "metric", label: "14 天提交", value: String(commits), unit: "次", spark: ps.map((p) => p.commits), hint: `日均 ${mean(commits, ps.length)}`, tone: "primary" },
+    ui.stats([ui.cell("PR 合入", String(merged), merged ? "success" : "muted"), ui.cell("Issue 关闭", String(closed), closed ? "success" : "muted")]),
+  ];
+}
+
+/** 近 12 周提交: 面积图 (1.13 chart), 老端宿主降级成两列的表。 */
+const weeksChart = (ws: GithubTrendPoint[], weekly: number): ViewNode => ({ t: "chart", kind: "area", title: `近 12 周提交 · ${weekly} 次`, unit: "次", labels: ws.map((p) => short(p.label)), series: [{ name: "提交", values: ws.map((p) => p.commits) }] });
+
+/** 走势结果 → 界面: 指标卡与一排合计, 提交热力 (heat 给了才有, #1196), 近 14 天提交 (今天高亮, 日均虚线), PR / Issue 堆叠, 评论, 近 12 周提交面积图; 都是 0 时一句空态。 */
 export function dailyView(t: GithubTrendResult, heat: ViewNode[] = [], sync = ""): PluginView {
   const opt = { refresh: { data: true } };
   const ps = t.days.points;
@@ -38,7 +52,7 @@ export function dailyView(t: GithubTrendResult, heat: ViewNode[] = [], sync = ""
   const avg = mean(commits, ps.length);
   const best = ps.reduce((a, b) => (b.commits > a.commits ? b : a), ps[0]!);
   const nodes: ViewNode[] = [
-    ui.stats([ui.cell("14 天提交", String(commits), "primary"), ui.cell("日均", String(avg)), ui.cell("PR 合入", String(merged), merged ? "success" : "muted"), ui.cell("Issue 关闭", String(closed), closed ? "success" : "muted")]),
+    ...headNodes(ps, commits, merged, closed),
     ...heat,
     ui.bars(labels, [{ label: "提交", values: ps.map((p) => p.commits) }], {
       title: "提交",
@@ -67,7 +81,7 @@ export function dailyView(t: GithubTrendResult, heat: ViewNode[] = [], sync = ""
     const note = t.days.received > 0 ? `新开的 Issue / PR 收到 ${t.days.received} 条评论` : "PR 与 Issue 里我发的评论";
     nodes.push(ui.bars(labels, [{ label: "评论", values: ps.map((p) => p.prComments + p.issueComments), tone: "warning" }], { title: "评论", value: `${comments} 条`, note }));
   }
-  if (ws.length) nodes.push(ui.bars(ws.map((p) => short(p.label)), [{ label: "提交", values: ws.map((p) => p.commits) }], { title: "近 12 周提交", value: `${weekly} 次`, note: "每格是一周, 标的是那周周一" }));
+  if (ws.length) nodes.push(weeksChart(ws, weekly));
   return ui.view(nodes, opt);
 }
 
@@ -128,7 +142,7 @@ function spanNodes(ps: GithubTrendPoint[], unit: string, received: number, backf
   return nodes;
 }
 
-/** 单仓库页 (#1291, #1300): 一排合计, 再分 "14 天" "12 周" 两页, 各带收起的双轴 "详细" (迁移前两端都有的切换与合一图)。 */
+/** 单仓库页 (#1291, #1300): 指标卡与一排合计, 再分 "14 天" "12 周" 两页, 各带收起的双轴 "详细" (迁移前两端都有的切换与合一图)。 */
 export function repoView(t: GithubTrendResult, sync = ""): PluginView {
   const opt = { refresh: { data: true } };
   const ps = t.days.points;
@@ -141,7 +155,7 @@ export function repoView(t: GithubTrendResult, sync = ""): PluginView {
   const tabs = [ui.tab("d14", "14 天", spanNodes(ps, "天", t.days.received, t.backfill.done, sync))];
   if (ws.length) tabs.push(ui.tab("w12", "12 周", spanNodes(ws, "周", t.weeks.received, t.backfill.done, sync), `${sum(ws, (p) => p.commits)} 提交`));
   return ui.view([
-    ui.stats([ui.cell("14 天提交", String(commits), "primary"), ui.cell("日均", String(mean(commits, ps.length))), ui.cell("PR 合入", String(merged), merged ? "success" : "muted"), ui.cell("Issue 关闭", String(closed), closed ? "success" : "muted")]),
+    ...headNodes(ps, commits, merged, closed),
     ui.tabs(tabs),
   ], opt);
 }

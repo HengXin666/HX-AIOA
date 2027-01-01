@@ -1,4 +1,5 @@
 import { MAX_VIEW_TEXT, type ViewAction, type ViewNode, type ViewRow } from "./plugin-view";
+import { MAX_BARS } from "./plugin-view-bars";
 import { VIEW_STEP_STATE, type ViewConfirm, type ViewSegmented, type ViewStep, type ViewV113Node } from "./plugin-view-v113";
 
 // 1.13 的老客户端降级 (方案 v5 第 3.3 节最后一列): 客户端在 ?vf= 里列出画得了的标记, 没列的新节点换成老节点, 新字段换成老写法或去掉;
@@ -14,6 +15,7 @@ const MASK = "••••••";
 const CUT = "…";
 const MORE = "更多";
 const SEP_KBD = " + ";
+const BAR_KINDS: readonly string[] = ["line", "area", "bar"];
 const keyed = (n: O): { key?: string } => (typeof n.key === "string" ? { key: n.key } : {});
 const cut = (s: string, max = MAX_VIEW_TEXT) => (s.length > max ? `${s.slice(0, max - 1)}${CUT}` : s);
 const omit = (o: O, keys: readonly string[]): O => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
@@ -76,6 +78,9 @@ function newNode(n: O, has: Has): O | undefined {
     }
     case "chart": {
       const c = n as Extract<ViewV113Node, { t: "chart" }>;
+      // 单系列的折线 / 面积 / 柱状退成老柱状图 (卡片插槽也收它), 别的退成表
+      const s0 = c.series[0]!;
+      if (c.series.length === 1 && BAR_KINDS.includes(c.kind) && c.labels.length <= MAX_BARS && s0.values.every((x) => x >= 0)) return { t: "bars", ...k, labels: c.labels, series: [{ label: s0.name, values: s0.values }], ...(c.title ? { title: c.title } : {}) };
       const unit = c.unit ? ` ${c.unit}` : "";
       const table: ViewNode = { t: "table", cols: ["", ...c.series.map((s) => s.name)], rows: c.labels.map((l, i) => [l, ...c.series.map((s) => `${s.values[i]}${unit}`)]) };
       return c.title ? section(n, [table], c.title) : { ...table, ...k };

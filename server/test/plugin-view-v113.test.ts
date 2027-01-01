@@ -64,6 +64,17 @@ test("旧端降级: 等于样例 legacy, 只含老节点与老字段, 仍合法;
   assert.equal(old.nodes[0]!.t, "section");
 });
 
+test("旧端降级: 单系列的折线 / 面积 / 柱状退成老柱状图 (卡片插槽收它), 多系列与饼图退成表", () => {
+  const chart = (kind: string, series: object[]): PluginView => ({ v: 1, nodes: [{ t: "chart", kind, title: "提交", labels: ["a", "b"], series } as never] });
+  const one = [{ name: "提交", values: [1, 2] }];
+  const bars = downgradeView(chart("area", one), NONE);
+  assert.deepEqual(bars.nodes[0], { t: "bars", labels: ["a", "b"], series: [{ label: "提交", values: [1, 2] }], title: "提交" });
+  expectView(bars, { slot: "overview.card" });
+  assert.equal(downgradeView(chart("donut", one), NONE).nodes[0]!.t, "section");
+  assert.equal(downgradeView(chart("line", [...one, { name: "失败", values: [0, 1] }]), NONE).nodes[0]!.t, "section");
+  assert.equal(downgradeView(chart("line", [{ name: "差", values: [-1, 2] }]), NONE).nodes[0]!.t, "section");
+});
+
 test("新端带全部能力原样下发; 只带部分能力只降没带的", () => {
   assert.deepEqual(downgradeView(FX.view, ALL), FX.view);
   const part = downgradeView(FX.view, parseViewFeats("columns,metric,nope"));
