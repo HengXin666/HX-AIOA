@@ -17,8 +17,10 @@ import com.hengxin.aioa.ui.chat.LiveTurnState
 import com.hengxin.aioa.ui.chat.OpenRead
 import com.hengxin.aioa.ui.chat.pageUnread
 import com.hengxin.aioa.ui.chat.takeIn
+import com.hengxin.aioa.proto.ChatRules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -26,6 +28,7 @@ import kotlinx.coroutines.withContext
 /**
  * 正在看的那个群 (#528): 打开 / 关闭, 先读本机库再向云端翻页, 已读位置, 撤回与只删本机, 引用与跳转
  * 列表角标在 ConvList, 待发与重试在 ChatSender
+ * 已读 (#530, 同 Web): 上屏才算 (seen), 本机立刻生效, READ_FLUSH_MS 内的多次前进合并成一次上报; 打开群不再全读, 也不等关群才同步
  */
 class RoomSession(
     context: Context,
@@ -57,12 +60,18 @@ class RoomSession(
         private set
     // 这次打开的群流会话状态 (#1088): 离开群流页 (进议题, 群设置) 时页面拆掉, 它留着, 回来接着用
     private var stream: Pair<Int, GroupRoom>? = null
+    // 这次打开读到的位置 (只前进) 与还没报给服务端的那次前进
+    private var readHere = 0L
+    private var readJob: Job? = null
+    /** 进群时撤掉这个群的消息通知 (#530 按会话清, 不再一开 App 清全部); ChatModel 接到 Notifier */
+    var onEnter: (String) -> Unit = {}
 
     internal fun streamOf(visit: Int, make: () -> GroupRoom): GroupRoom =
         stream?.takeIf { it.first == visit }?.second ?: make().also { stream = visit to it }
 
     fun openGroup(key: String) {
         if (open == key) return
+        flushRead()
         visit += 1
         open = key
         page = ChatPage.CHAT
@@ -72,6 +81,8 @@ class RoomSession(
         cloudEnd = false
         opened = null
         deep = false
+        readHere = maxOf(directory.metas[key]?.read ?: 0L, 0L)
+        onEnter(key)
         fromDb(key, first = true)
         live.load(key)
     }
@@ -83,7 +94,7 @@ class RoomSession(
 
     /** 回到前台时重读正在看的群: 后台期间 :link 进程收进库的消息, 界面连接不会再补发 */
     fun refreshOpen() {
-        open?.let { fromDb(it, first = false); live.load(it) }
+        open?.let { onEnter(it); fromDb(it, first = false); live.load(it) }
     }
 
     private fun fromDb(key: String, first: Boolean) = scope.launch {
@@ -95,7 +106,7 @@ class RoomSession(
         if (open != key) return@launch
         // 本地不满一页也允许继续上翻, 由云端补
         if (first) hasMore = true
-        at?.let { (read, total) -> opened = OpenRead(read, total, deep) }
+        at?.let { (read, total) -> opened = OpenRead(read, total, deep); readHere = maxOf(readHere, read) }
         // 未读开头不在本页: 页前条数以服务端为准 (本机库可能缺装机前的消息)
         if (at != null && (rows.firstOrNull()?.seq ?: 0L) > at.first) launch {
             val n = withContext(Dispatchers.IO) { pageUnread(history, key, rows, at.first) } ?: return@launch
@@ -107,8 +118,6 @@ class RoomSession(
             messages.clear()
             messages.addAll(merged)
         }
-        // 进群就算读到最后一条, 不管这次有没有新行
-        merged.lastOrNull()?.let { list.markRead(key, it.seq) }
         if (first && rows.size < Constants.HISTORY_PAGE) loadOlder()
     }
 
@@ -188,8 +197,7 @@ class RoomSession(
     }
 
     fun close() {
-        val key = open
-        if (key != null) messages.lastOrNull()?.let { directory.reportRead(key, it.seq) }
+        flushRead()
         open = null
         stream = null
         page = ChatPage.CHAT
@@ -197,19 +205,40 @@ class RoomSession(
         messages.clear()
     }
 
-    fun flushRead() {
+    /**
+     * 上屏即读 (#530, 协议 readAfterView): 屏上看得见的最新一条是 seq; 已读只前进, 本机库与列表角标立刻跟上,
+     * 上报服务端合并 READ_FLUSH_MS (1 秒) 内的多次前进
+     */
+    fun seen(seq: Long) {
         val key = open ?: return
-        messages.lastOrNull()?.let { directory.reportRead(key, it.seq) }
+        val top = ChatRules.readAfterView(readHere, listOf(seq))
+        if (top <= readHere) return
+        readHere = top
+        list.markRead(key, top)
+        readJob?.cancel()
+        readJob = scope.launch {
+            delay(ChatRules.READ_FLUSH_MS)
+            readJob = null
+            ConvList.channelOf(key)?.let { directory.reportRead(it, top) }
+        }
     }
 
-    /** 新消息已入库后: 正在看的群直接追加并标已读; 墓碑替换或删掉原消息 */
-    fun onMessage(msg: ServerFrame.Msg, read: Boolean) {
+    /** 切到后台, 换群, 关群时: 还在合并窗口里的那次已读马上报, 不丢 */
+    fun flushRead() {
+        val key = open ?: return
+        val job = readJob ?: return
+        job.cancel()
+        readJob = null
+        ConvList.channelOf(key)?.let { directory.reportRead(it, readHere) }
+    }
+
+    /** 新消息已入库后: 正在看的群直接追加 (算不算已读看它上没上屏, seen); 墓碑替换或删掉原消息 */
+    fun onMessage(msg: ServerFrame.Msg) {
         val key = msg.groupKey()
         if (open == key) messages.takeIn(msg)
         if (replyTo?.replacedBy(msg) == true) replyTo = null
         if (open == key && msg.deleted != MessageDb.DELETE_MODE && messages.none { it.seq == msg.seq }) {
             messages.add(msg)
-            if (read) list.markRead(key, msg.seq)
         }
     }
 

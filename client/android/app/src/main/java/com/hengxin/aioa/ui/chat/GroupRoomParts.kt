@@ -164,6 +164,11 @@ internal class GroupHandler(
     override fun extras(): List<ChatAction> = extras
     override fun onReachTop() = g.loadOlder()
     override fun onUnreadAbove() = unreadAbove()
+    // 上屏即读 (#530): 贴底 (最后一行) 时整页都算看到, 含折进卡里的与没有自己一行的; 往上翻时只认露出来的那条
+    override fun onSeen(id: String) {
+        val top = if (id == gr.room.messages.lastOrNull()?.id) g.messages.maxOfOrNull { it.seq } else gr.msgOf(id)?.seq ?: seqOf(id)
+        top?.let(g::seen)
+    }
     override fun onQuote(id: String) { seqOf(id)?.let { s -> g.jumpTo(s, g.replyIdOf(s)) } }
 
     // 每条都由 App 画 (#462): 自己是账号头像, 别人是主人设的图 > 成员头像 > 品牌 > 中性人形; 不落回组件库只认 id 的默认

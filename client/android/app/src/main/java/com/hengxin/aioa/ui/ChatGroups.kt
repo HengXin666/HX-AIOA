@@ -237,10 +237,13 @@ class ChatGroups(
 
     fun flushRead() = room.flushRead()
 
-    /** 新消息已入库后调用: 待发换成回显, 正在看的群直接追加并标已读, 群列表重算; 墓碑替换或删掉原消息。 */
-    fun onMessage(msg: ServerFrame.Msg, read: Boolean = true) {
+    /** 上屏即读 (#530): 正在看的群里看得见的最新一条。 */
+    fun seen(seq: Long) = room.seen(seq)
+
+    /** 新消息已入库后调用: 待发换成回显, 正在看的群直接追加 (上屏才算已读, #530), 群列表重算; 墓碑替换或删掉原消息。 */
+    fun onMessage(msg: ServerFrame.Msg) {
         sender.echoed(msg.cid)
-        room.onMessage(msg, read)
+        room.onMessage(msg)
         reload()
     }
 

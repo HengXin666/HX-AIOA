@@ -31,6 +31,8 @@ class ChatUnreadTest {
         var asked = 0
         override suspend fun send(msg: ChatMsg) = true
         override fun onUnreadAbove() { asked++ }
+        val seen = mutableListOf<String>()
+        override fun onSeen(id: String) { seen += id }
         override fun avatar(who: Who): @Composable (Dp) -> Unit = { size -> KitAvatar(who.name, size, Face.Person(null)) }
     }
 
@@ -84,5 +86,22 @@ class ChatUnreadTest {
         assertEquals(1, handler.asked)
         onNodeWithText("60+ 条未读").assertDoesNotExist()
         assertTrue(onNodeWithText(CHAT_NEW_BELOW).getBoundsInRoot().top < 90.dp)
+    }
+
+    @Test
+    fun 上屏即读_定位前不报_停在未读只报露出来的_贴底报最后一条() = runDesktopComposeUiTest(W, H) {
+        val room = room().apply { reads = false; unreadLine = "m10" }
+        setContent { AioaTheme(Appearance(dark = true)) { ChatRoom(room, handler, "群") } }
+        waitForIdle()
+        assertTrue(handler.seen.isEmpty(), "定位前不该报已读: ${handler.seen}")
+        room.land("m10")
+        room.reads = true
+        waitForIdle()
+        val n = handler.seen.last().removePrefix("m").toInt()
+        // 一屏十来条: 露出来的最新一条在 m10 之后不远, 不是最后的 m40
+        assertTrue(n in 10..30, "停在未读时只报看得见的, 实际 m$n")
+        onNodeWithText("30 条新消息").performClick()
+        waitForIdle()
+        assertEquals("m40", handler.seen.last())
     }
 }
