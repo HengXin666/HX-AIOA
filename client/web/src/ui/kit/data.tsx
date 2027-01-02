@@ -4,13 +4,14 @@ import { Progress } from "@hx/ui/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@hx/ui/ui/table";
 import { isInAppHref } from "@hx-aioa/protocol";
 import { ChevronRight, ExternalLink, ImageIcon, Maximize2 } from "lucide-react";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode, type SyntheticEvent } from "react";
 import { KitCopy } from "./feedback";
 import { KitImageViewer } from "./image-viewer";
+import { KIT_GAP, KIT_RATIO, KIT_STAT_GRID, KIT_TYPE, KIT_W, kitRatioOf, type KitRatio } from "./layout";
 import { KIT_ALERT, KIT_BADGE, KIT_BAR, KIT_DOT, KIT_TEXT, type KitTone } from "./tone";
 
 // 数据与提示件 (#214): 数字格, 小事实, 进度, 表格, 图片, 链接, 文字, 提示条
-const MUTED = "text-xs text-sem-text-muted";
+const MUTED = KIT_TYPE.sub;
 const PERCENT = 100;
 const TEXT_SIZE = { s: "text-xs", m: "text-sm", l: "text-base font-semibold" } as const;
 const SEP = " · ";
@@ -23,8 +24,8 @@ export type KitCell = { label: string; value: ReactNode; tone?: KitTone; hint?: 
 export function KitStat({ value, label, color }: { value: ReactNode; label: string; color?: string }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-lg font-semibold tabular-nums">{value ?? "-"}</span>
-      <span className="flex items-center gap-1.5 text-xs text-sem-text-muted">
+      <span className={KIT_TYPE.stat}>{value ?? "-"}</span>
+      <span className={`flex items-center gap-1.5 ${KIT_TYPE.sub}`}>
         <span aria-hidden className="size-1.5 rounded-full" style={{ background: color ?? "var(--sem-text-muted)" }} />
         {label}
       </span>
@@ -32,12 +33,12 @@ export function KitStat({ value, label, color }: { value: ReactNode; label: stri
   );
 }
 
-/** 一排数字格。 */
+/** 一排数字格: 等宽列 (每列至少 KIT_TRACK.stat), 折行后上下也成列。 */
 export function KitStats({ items }: { items: KitCell[] }) {
   return (
-    <div className="flex flex-wrap gap-x-8 gap-y-3">
+    <div data-kit="stats" className={`grid ${KIT_GAP.stat}`} style={KIT_STAT_GRID}>
       {items.map((c, i) => (
-        <div key={`${c.label}-${i}`} title={c.hint}>
+        <div key={`${c.label}-${i}`} title={c.hint} className="min-w-0">
           <KitStat value={c.value} label={c.label} color={c.tone && c.tone !== "default" ? KIT_DOT[c.tone] : undefined} />
         </div>
       ))}
@@ -134,10 +135,25 @@ export function KitTable({ cols, rows }: { cols: ReactNode[]; rows: ReactNode[][
   );
 }
 
-/** 一张图: 按内容宽度显示, 点开 KitImageViewer 看大图 (image.md); onOpen 返回 true 表示宿主已处理; 取不到退回 "图片: 说明" 链接行。 */
+// 三种框的宽: 竖图与方图固定 12rem, 横图占满但不过 40rem; 横图用 contain 放在底色上, 截图不被裁
+const MEDIA_BOX: Record<KitRatio, string> = {
+  poster: `${KIT_RATIO.poster.cls} ${KIT_W.media} max-w-full`,
+  square: `${KIT_RATIO.square.cls} ${KIT_W.media} max-w-full`,
+  wide: `${KIT_RATIO.wide.cls} ${KIT_W.mediaWide}`,
+};
+
+/**
+ * 一张图 (#2625): 固定比例框, 圆角与边框同海报; 取到前是同尺寸骨架, 按原图宽高分到竖 (2:3, 宽 12rem), 横 (16:9, 最宽 40rem, 不裁), 方 (12rem) 三种框, 取到前按竖框;
+ * 给了 height 时高按它, 宽按比例; 点开 KitImageViewer 看大图 (image.md); onOpen 返回 true 表示宿主已处理; 取不到退回 "图片: 说明" 链接行。
+ */
 export function KitMedia({ url, alt, height, onOpen }: { url: string; alt?: string; height?: number; onOpen?: () => boolean }) {
   const [view, setView] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [ratio, setRatio] = useState<KitRatio | null>(null);
+  const measure = (img: HTMLImageElement | null) => {
+    if (img?.complete && img.naturalWidth) setRatio(kitRatioOf(img.naturalWidth, img.naturalHeight));
+  };
+  const onLoad = (e: SyntheticEvent<HTMLImageElement>) => measure(e.currentTarget);
   if (failed)
     return (
       <a href={url} {...EXTERNAL} className="inline-flex items-center gap-1.5 text-sm text-sem-info hover:underline">
@@ -145,10 +161,13 @@ export function KitMedia({ url, alt, height, onOpen }: { url: string; alt?: stri
         {alt ? `图片: ${alt}` : "查看图片"}
       </a>
     );
+  const box = ratio ?? "poster";
+  const size = height ? `${KIT_RATIO[box].cls} w-auto max-w-full` : MEDIA_BOX[box];
   return (
     <>
-      <button type="button" aria-label={alt ? `看大图: ${alt}` : "看大图"} onClick={() => onOpen?.() || setView(true)} className="group relative block w-full cursor-zoom-in overflow-hidden rounded-md border border-sem-border">
-        <img src={url} alt={alt ?? ""} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="max-h-[40rem] w-full object-contain" style={height ? { height } : undefined} />
+      <button type="button" data-kit="media" data-ratio={box} aria-label={alt ? `看大图: ${alt}` : "看大图"} onClick={() => onOpen?.() || setView(true)} className={`group relative block shrink-0 cursor-zoom-in overflow-hidden rounded-md border border-sem-border bg-sem-muted ${size}`} style={height ? { height } : undefined}>
+        {!ratio && <span aria-hidden className="absolute inset-0 animate-pulse bg-sem-muted" />}
+        <img ref={measure} src={url} alt={alt ?? ""} loading="lazy" referrerPolicy="no-referrer" onLoad={onLoad} onError={() => setFailed(true)} className={`relative size-full ${box === "wide" ? "object-contain" : "object-cover"} ${ratio ? "" : "opacity-0"}`} />
         <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-md bg-sem-background/85 px-2 py-1 text-xs text-sem-text shadow-sm group-hover:bg-sem-background">
           <Maximize2 className="size-3.5" />
           看大图

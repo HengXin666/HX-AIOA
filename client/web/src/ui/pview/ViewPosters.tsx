@@ -2,7 +2,7 @@ import { confirmParts, type ViewAction, type ViewNode, type ViewPoster } from "@
 import { Button } from "@hx/ui/ui/button";
 import { Ellipsis } from "lucide-react";
 import { useContext, useState, type MouseEvent } from "react";
-import { KitConfirm, KitMenu, KitMenuItems, KitPoster, KitPosterGrid } from "../kit";
+import { KIT_POSTER_SPAN, KitConfirm, KitMenu, KitMenuItems, KitPoster, KitPosterGrid } from "../kit";
 import { ActCtx, useAsk } from "./ctx";
 
 type Point = { x: number; y: number };
@@ -41,7 +41,8 @@ function Poster({ p, row }: { p: ViewPoster; row: boolean }) {
     setMenu({ x: r.right, y: r.bottom });
   };
   return (
-    <div className="group relative min-w-0" onContextMenu={items ? openAt : undefined}>
+    // 墙里这一层也要接上海报的五行子网格 (#2625), 否则同行对齐断在这里
+    <div className={`group relative min-w-0 ${row ? "" : KIT_POSTER_SPAN}`} onContextMenu={items ? openAt : undefined}>
       <KitPoster
         title={p.title}
         cover={p.cover}

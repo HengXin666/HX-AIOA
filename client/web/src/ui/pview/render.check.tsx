@@ -84,4 +84,9 @@ ok(!mt.includes("05") && !mt.includes("选集 · 全 12 话"), "sheet 里的集�
 ok(media.includes('aria-pressed="true"'), "带 action 的标签可点, on 标选中");
 ok((media.match(/role="img" aria-label="(9|7) \/ 10"/g) ?? []).length === 2, "评价行的只读星级");
 ok(/class="[^"]*w-full[^"]*"[^>]*>看完第 13 话/.test(media), "actions.block 是全宽按钮");
+// #2625: 段首图左图右文, 图是固定比例框, 数字格是等宽栅格
+const lead = renderToStaticMarkup(<Nodes nodes={[{ t: "section", title: "条目", nodes: [{ t: "image", url: "https://example.com/c.jpg", alt: "封面" }, { t: "kv", items: [{ label: "放送", value: "2023" }] }, { t: "text", text: "简介" }] }, { t: "section", title: "只有图", nodes: [{ t: "image", url: "https://example.com/d.jpg" }] }, { t: "stats", items: [{ label: "在看", value: "3" }] }]} />);
+ok((lead.match(/data-kit="media-lead"/g) ?? []).length === 1 && lead.includes("放送") && lead.includes("简介"), "段首图且后面还有内容才左图右文, 只有图的段照常");
+ok((lead.match(/data-ratio="poster"/g) ?? []).length === 2 && lead.includes("aspect-[2/3]") && lead.includes("animate-pulse"), "图取到前按竖框画同尺寸骨架");
+ok(/data-kit="stats" class="grid/.test(lead), "数字格是栅格");
 console.log(`render.check: ${n} 项通过`);

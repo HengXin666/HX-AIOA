@@ -3,6 +3,7 @@ import { EXT_LINK_KIND_TEXT, extLinkHostHint, extLinkTitle, type ExtLink, type E
 import { BookOpen, CircleDot, FileCode, GitCommitHorizontal, GitPullRequest, Globe, MessagesSquare, PlayCircle, Tag, User, FolderGit2, type LucideIcon } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { TopicIcon } from "./agent-icon";
+import { KIT_COLS } from "./layout";
 import { KIT_TEXT } from "./tone";
 
 // 消息正文里一条外部链接 (#1852, 安卓同名 KitExtLink), 版式 (外观 → 外部链接, 默认胶囊):
@@ -90,7 +91,7 @@ export function KitExtLinkCard({ value, title, from, actions }: { value: ExtLink
         <span className="truncate">{value.short}</span>
       </div>
       <div className="font-mono text-xs break-all text-sem-text-muted">{value.url}</div>
-      <dl className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-xs">
+      <dl className={`grid ${KIT_COLS.labelValue} gap-x-2 gap-y-0.5 text-xs`}>
         {rows.map(([k, v]) => (
           <div key={k} className="contents">
             <dt className="text-sem-text-muted">{k}</dt>

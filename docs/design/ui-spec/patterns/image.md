@@ -64,6 +64,13 @@
 - 缩放, 拖动, 双击放大 / 复位, 多张时左右翻页 (安卓没放大时横滑也翻); 返回键 / Esc / 点空白关闭; 主要动作放底部 (更换, 保存, 发到群), 分享一类放右上 ⋯ 次级菜单, 点图本身只看图 (#1090)。头像, 群聊消息图片 (文件卡), 云 Agent 图片, 网盘图片 (同一文件夹左右翻), 群相册, 回合卡宫格, 插件界面与信息流详情里的图片 (`KitMedia` 件内点开, 右下角 "看大图" 标, #666) 都用它; 安卓任何图片都不再点了就交给外部应用。
 - 切点 (#578): 整个查看器包在 `Point("ui.image.viewer")`; 右上 ⋯ 的项是切点 `ui.image.menu`, 切面 `KitImageMenuAdvice = (image, next) -> 项` 经 `LocalKitImageMenu` 一层层包 (后挂的在外层, 最里层是调用方的 `menu`), App 根上 (`ImagePickerRoot`) 挂默认切面 `core:image-share` (`ui/ImageShare.kt`): "分享" 与 "用其他应用打开", 有原文件交原文件, 没有就把看到的图存成 PNG。来源不同的入口不写 "交给系统还是 App 内看" 的分支。Web 端的 ⋯ 菜单是跟进 (#1090)。
 
+### KitMedia
+
+- Web: `<KitMedia url alt? height? onOpen? />` (插件界面 `image` 节点); 安卓同名。
+- 一律固定比例框 (#2625, 比例与宽取 `client/web/src/ui/kit/layout.ts` 的 `KIT_RATIO` / `KIT_W`), 圆角与边框同海报: 取到原图后按宽高分三种框, 高比宽大 15% 以上是竖框 2:3 宽 12rem (`object-cover`), 宽比高大 15% 以上是横框 16:9 占满但最宽 40rem (`object-contain` 放在 muted 底上, 截图不被裁), 否则方框 12rem; 取到前按竖框画同尺寸骨架 (muted 底 + `animate-pulse`), 取到后换成对应的框。
+- 给了 `height` (协议字段) 时高按它, 宽按框比例; 右下角 "看大图" 标, 点开 `KitImageViewer`; 取不到退回 "图片: 说明" 链接行。
+- 段 (`section`) 的第一个节点是图且后面还有内容时 (番剧详情, 声优页的 [图, 资料, 简介]), 渲染器排成左图右文 (`pview/MediaLead.tsx`, 图列宽 12rem, 图文间距 20px), 容器窄于 36rem 时上下排; 只有一张图的段照常。
+
 ### KitAlbum
 
 - Web: `<KitAlbum tiles={[{ key, src, alt, caption?, wait?, note? }]} cols? max? onOpen={(i) => ...} />` (`src` 是 undefined 还在取, null 取不到); 安卓: `KitAlbum(tiles: List<KitAlbumTile>, modifier, cols, max, onOpen)`, `KitAlbumTile(key, bitmap, alt, caption, wait, note)`。

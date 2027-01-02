@@ -19,7 +19,7 @@ import { Textarea } from "@hx/ui/ui/textarea";
 import { useContext, useEffect, useRef, useState } from "react";
 import { formInit, formOut, type FormValues } from "../../core/pview-fmt";
 import { Button } from "@hx/ui/ui/button";
-import { KitForm, KitOverlay } from "../kit";
+import { KIT_COLS, KitForm, KitOverlay } from "../kit";
 import { AccentCtx, accentStyle, ActCtx, ActionButton } from "./ctx";
 
 type FormNode = Extract<ViewNode, { t: "form" }>;
@@ -230,7 +230,7 @@ function SheetForm({ n }: { n: FormNode }) {
               key={f.name}
               label={f.label}
               description={f.hint}
-              className="w-full min-w-0 grid-cols-[minmax(0,1fr)]"
+              className={`w-full min-w-0 ${KIT_COLS.fill}`}
             >
               <Input1
                 f={f}
@@ -274,7 +274,7 @@ function FullForm({ n }: { n: FormNode }) {
           description={f.hint}
           className={
             f.type === "textarea"
-              ? "w-full min-w-0 grid-cols-[minmax(0,1fr)]"
+              ? `w-full min-w-0 ${KIT_COLS.fill}`
               : "w-auto min-w-0"
           }
         >

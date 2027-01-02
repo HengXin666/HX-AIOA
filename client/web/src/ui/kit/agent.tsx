@@ -7,6 +7,7 @@ import { BellRing, CircleCheck, CirclePause, Clock, Eye, ListChecks, SquareTermi
 import { useState, type ReactNode } from "react";
 import { KitChevron } from "./block";
 import { KitFacts, type KitCell } from "./data";
+import { KIT_GAP, KIT_TYPE } from "./layout";
 import { KitRow, KitRowGroup } from "./rows";
 import { KIT_BADGE, KIT_DOT, KIT_TEXT, seriesOf, type KitTone } from "./tone";
 
@@ -123,7 +124,7 @@ export function KitAgentCard({
     </>
   );
   return (
-    <Card className="relative min-w-0 gap-2.5 overflow-hidden py-3.5 pr-4 pl-5">
+    <Card className="relative h-full min-w-0 gap-2.5 overflow-hidden py-3.5 pr-4 pl-5">
       {series !== undefined && <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: seriesOf(series) }} />}
       {quote}
       {head ? (
@@ -177,22 +178,22 @@ export function KitOrbit({ running, children }: { running: boolean; children: Re
   );
 }
 
-/** 卡片网格: 电脑宽度两列。 */
+/** 卡片网格: 电脑宽度两列; 同一行的卡片等高 (#2625), 卡片撑满格子。 */
 export function KitAgentCards({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-2">{children}</div>;
+  return <div className={`grid grid-cols-1 items-stretch ${KIT_GAP.card} xl:grid-cols-2 [&>*]:h-full`}>{children}</div>;
 }
 
 /** 分组头: 图标, 组名, 标签, 一条细线, 计数; 下面是这一组的内容, 不套卡片。 */
 export function KitGroup({ title, icon, badge, count, children }: { title: string; icon?: ReactNode; badge?: { text: string; tone?: KitTone }; count?: ReactNode; children: ReactNode }) {
   return (
-    <section className="flex min-w-0 flex-col gap-2.5">
+    <section className={`flex min-w-0 flex-col ${KIT_GAP.section}`}>
       <div className="flex min-w-0 items-center gap-2">
         {icon && (
           <span aria-hidden className="grid size-4 shrink-0 place-items-center text-sem-text-muted [&>svg]:size-4">
             {icon}
           </span>
         )}
-        <h2 className="truncate text-sm font-semibold">{title}</h2>
+        <h2 className={`truncate ${KIT_TYPE.group}`}>{title}</h2>
         {badge && (
           <Badge variant="outline" dot={KIT_BADGE[badge.tone ?? "muted"]} className="shrink-0">
             {badge.text}

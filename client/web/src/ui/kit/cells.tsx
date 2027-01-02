@@ -1,12 +1,9 @@
 import { KIT_DOT, type KitTone } from "./tone";
 import { KitQuiet } from "./states";
+import { KIT_CELL_GRID, KIT_GAP, KIT_TYPE } from "./layout";
 import type React from "react";
 
-// 格子 (#942): 集数, 章节, 签到日通用; 不认哪种媒体, 字段由调用方给
-// 每格至少 2.75rem 见方, 按宽度排满 (手机 390 宽一排约 7 格)
-const GRID = {
-  gridTemplateColumns: "repeat(auto-fill, minmax(2.75rem, 1fr))",
-} as const;
+// 格子 (#942): 集数, 章节, 签到日通用; 不认哪种媒体, 字段由调用方给; 列宽与间距取 layout.ts (#2625)
 
 export type KitGridCell = {
   id: string;
@@ -106,18 +103,18 @@ export function KitCellGrid({
 }) {
   if (!items.length) return <KitQuiet>{empty ?? "暂时没有"}</KitQuiet>;
   return (
-    <div className="flex flex-col gap-2">
+    <div className={`flex flex-col ${KIT_GAP.tight}`}>
       {(title || note) && (
         <div className="flex items-baseline justify-between gap-2">
           {title && (
-            <span className="text-sm font-medium text-sem-text">{title}</span>
+            <span className={`${KIT_TYPE.title} text-sem-text`}>{title}</span>
           )}
           {note && (
-            <span className="truncate text-xs text-sem-text-muted">{note}</span>
+            <span className={`truncate ${KIT_TYPE.sub}`}>{note}</span>
           )}
         </div>
       )}
-      <div className="grid gap-1.5" style={GRID}>
+      <div className={`grid ${KIT_GAP.cell}`} style={KIT_CELL_GRID}>
         {items.map((c) => (
           <Cell key={c.id} c={c} />
         ))}

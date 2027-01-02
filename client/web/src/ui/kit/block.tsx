@@ -4,6 +4,7 @@ import { Item, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle, Ite
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
 import { ChevronDown } from "lucide-react";
 import { useState, type MouseEvent, type ReactNode } from "react";
+import { KIT_GAP, KIT_TYPE } from "./layout";
 
 // 区块件 (#214): 区块卡片, 折叠段, 标签页; 总览, 资源页, 插件界面与插槽外框共用
 
@@ -36,9 +37,9 @@ export function KitBlock({
   children: ReactNode;
 }) {
   return (
-    <Card className={`h-full min-w-0 gap-4 py-5 ${className ?? ""}`}>
+    <Card className={`h-full min-w-0 ${KIT_GAP.block} py-5 ${className ?? ""}`}>
       <CardHeader className="px-5">
-        <CardTitle className="flex items-center gap-2 text-sm">
+        <CardTitle className={`flex items-center gap-2 ${KIT_TYPE.block}`}>
           {icon && (
             <span aria-hidden className="grid size-4 place-items-center text-sem-text-muted [&>svg]:size-4">
               {icon}
@@ -51,7 +52,7 @@ export function KitBlock({
         {hint && <CardDescription className="truncate text-xs">{hint}</CardDescription>}
         {action && <CardAction>{action}</CardAction>}
       </CardHeader>
-      <CardContent className="flex min-h-0 flex-1 flex-col gap-2 px-5">{children}</CardContent>
+      <CardContent className={`flex min-h-0 flex-1 flex-col ${KIT_GAP.tight} px-5`}>{children}</CardContent>
     </Card>
   );
 }
@@ -88,8 +89,8 @@ export function KitFold({ title, summary, defaultOpen = false, boxed, children }
 export function KitSection({ title, summary, icon, count, badge, action, children }: { title?: ReactNode; summary?: ReactNode; icon?: ReactNode; count?: number | string; badge?: ReactNode; action?: ReactNode; children: ReactNode }) {
   const head = icon || shown(count) || badge || action;
   return (
-    <section className="flex min-w-0 flex-col gap-2.5">
-      {title && !head && <h4 className="text-sm font-medium">{title}</h4>}
+    <section className={`flex min-w-0 flex-col ${KIT_GAP.section}`}>
+      {title && !head && <h4 className={KIT_TYPE.section}>{title}</h4>}
       {title && head && (
         <div className="flex min-h-8 items-center gap-2">
           {icon && (
@@ -97,13 +98,13 @@ export function KitSection({ title, summary, icon, count, badge, action, childre
               {icon}
             </span>
           )}
-          <h4 className="text-sm font-medium">{title}</h4>
+          <h4 className={KIT_TYPE.section}>{title}</h4>
           {shown(count) && <span className="text-xs text-sem-text-muted tabular-nums">{count}</span>}
           {badge}
           {action && <span className="ml-auto flex items-center gap-1">{action}</span>}
         </div>
       )}
-      {summary && <p className="text-xs text-sem-text-muted">{summary}</p>}
+      {summary && <p className={KIT_TYPE.sub}>{summary}</p>}
       {children}
     </section>
   );
