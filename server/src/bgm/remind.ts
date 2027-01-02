@@ -1,10 +1,11 @@
-import { BGM_CODE_BAD_TOKEN, type BgmCollection, type BgmDay, type PluginView, type ViewNode, type ViewReply, type ViewRow } from "@hx-aioa/protocol";
+import { BGM_CODE_BAD_TOKEN, type BgmCollection, type BgmDay, type BgmReply, type PluginView, type ViewNode, type ViewReply, type ViewRow } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import type { PluginContext, ViewArgs } from "../plugins/sdk/types";
 import { ui } from "../plugins/sdk/view";
 import { weekdayCn } from "./browse";
 import { LIVE, PAGE_MAX } from "./constants";
+import { joined } from "./model";
 import { changed } from "./live";
 import type { BgmService } from "./service";
 
@@ -53,17 +54,27 @@ export class BgmRemind {
 
 /** 今日更新: 在看里今天放送的, 本地待写的进度叠上去; 待看是还没看到总集数的 (不知道总集数也算)。 */
 export async function todayItems(svc: BgmService, uid: string, now: number): Promise<BgmTodayItem[]> {
-  const [cal, mine] = await Promise.all([svc.calendar(), svc.collections(uid, WATCHING, PAGE_MAX, 0)]);
-  return todayOf(svc, uid, cal.data, mine.data.items, now);
+  return (await todayReply(svc, uid, now)).data.map(itemOf);
 }
+
+/** 今日更新的收藏原样 (前端接口 #2624 也用): 放送表 6 小时与在看 5 分钟两份缓存, 任一份是旧的整份标旧。 */
+export async function todayReply(svc: BgmService, uid: string, now: number): Promise<BgmReply<BgmCollection[]>> {
+  const [cal, mine] = await Promise.all([svc.calendar(), svc.collections(uid, WATCHING, PAGE_MAX, 0)]);
+  return { ...joined([cal, mine]), data: todayWatching(svc, uid, cal.data, mine.data.items, now) };
+}
+
+const itemOf = (c: BgmCollection): BgmTodayItem => ({ id: c.subject.id, title: c.subject.nameCn || c.subject.name || `#${c.subject.id}`, ep: c.ep, ...(c.subject.eps ? { eps: c.subject.eps } : {}) });
 
 /** 纯拼装: 主页已经取到放送表与在看时直接用, 不再并发重取一次。 */
 export function todayOf(svc: BgmService, uid: string, days: readonly BgmDay[], watching: readonly BgmCollection[], now: number): BgmTodayItem[] {
+  return todayWatching(svc, uid, days, watching, now).map(itemOf);
+}
+
+/** 在看里今天 (东八区星期) 放送的, 看到第几集叠上本地待写; 卡片, 主页与前端接口 (#2624) 同一份。 */
+export function todayWatching(svc: BgmService, uid: string, days: readonly BgmDay[], watching: readonly BgmCollection[], now: number): BgmCollection[] {
   const day = new Set(days.find((d) => d.weekday === weekdayCn(now))?.items.map((s) => s.id) ?? []);
   const pend = new Map(svc.store.pending(uid).map((p) => [p.subject, p.ep]));
-  return watching
-    .filter((c) => day.has(c.subject.id))
-    .map((c) => ({ id: c.subject.id, title: c.subject.nameCn || c.subject.name || `#${c.subject.id}`, ep: Math.max(c.ep, pend.get(c.subject.id) ?? 0), ...(c.subject.eps ? { eps: c.subject.eps } : {}) }));
+  return watching.filter((c) => day.has(c.subject.id)).map((c) => ({ ...c, ep: Math.max(c.ep, pend.get(c.subject.id) ?? 0) }));
 }
 
 export const unwatched = (x: BgmTodayItem) => !x.eps || x.ep < x.eps;

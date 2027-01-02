@@ -106,7 +106,8 @@ export function KitPoster({ title, cover, sub, badge, progress, dim, onOpen, qui
       )}
     </>
   );
-  const look = `flex min-w-0 flex-col gap-1.5 text-left ${dim ? "opacity-60" : ""}`;
+  // w-full: 按钮默认按内容收缩宽度 (网格与横滑里不拉伸), 不写就每张随最长那行字变宽, 封面跟着大小不一
+  const look = `flex w-full min-w-0 flex-col gap-1.5 text-left ${dim ? "opacity-60" : ""}`;
   const card = onOpen ? (
     <button type="button" data-kit={quick ? undefined : "poster"} onClick={onOpen} aria-label={title} className={`${look} cursor-pointer rounded-md outline-none focus-visible:ring-2 focus-visible:ring-sem-accent [&:hover_img]:scale-[1.03] [&_img]:transition-transform`}>
       {body}
@@ -119,7 +120,7 @@ export function KitPoster({ title, cover, sub, badge, progress, dim, onOpen, qui
   if (!quick) return card;
   // 按钮不能套在整张可点的 button 里, 所以外面再包一层; 变淡只作用在卡片, 快捷按钮照常可点
   return (
-    <div data-kit="poster" className="flex min-w-0 flex-col gap-2">
+    <div data-kit="poster" className="flex w-full min-w-0 flex-col gap-2">
       {card}
       <QuickButton q={quick} />
     </div>

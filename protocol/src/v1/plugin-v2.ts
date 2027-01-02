@@ -11,6 +11,7 @@ import { PERM_LOCATION } from "./sense";
 import { THEME_LOCKED, THEME_TOKENS, isThemePalette } from "./theme";
 import { ACTIONS_POINT, actionError, type ActionCall, type ActionInput } from "./plugin-actions";
 import { MAX_THEMES, PLUGIN_KIND_THEME, THEME_FILE_RE, THEMES_POINT } from "./plugin-theme";
+import { PLUGIN_FRONTENDS_POINT, frontendDeclError } from "./plugin-frontend";
 
 // 清单 v2 (定稿见 docs/design/plugin-arch.md): 只在 v1 字段上加, 不写 api 的旧清单按 "1" 理解
 export const PLUGIN_API_LEGACY = "1";
@@ -60,6 +61,8 @@ export const EXT_POINTS = {
   mounts: { card: "multiple", run: "server" },
   // 通用动作 (#1170): Agent 经内核一个口调, 映射到插件自己的路由或服务端插件代码 (plugin-actions.ts)
   actions: { card: "multiple", run: "server" },
+  // 插件自带前端 (#2624, plugin-frontend.ts): 整页插槽里的沙箱 iframe, 要权限 ui.webview 与一个 views 里的 fallback
+  frontends: { card: "multiple", run: "client" },
 } as const satisfies Record<string, { card: Cardinality; run: "client" | "server" | "data"; scoped?: boolean; fields?: readonly string[] }>;
 export type ExtPoint = keyof typeof EXT_POINTS;
 export const isExtPoint = (v: string): v is ExtPoint => Object.hasOwn(EXT_POINTS, v);
@@ -117,12 +120,15 @@ export type Contribution = {
   view?: string;
   // mounts: 宿主原生页 (host-pages.ts HOST_PAGES), 与 view 二选一
   host?: string;
+  // frontends: 不支持自带前端的端画的 views 界面 (plugin-frontend.ts FrontendDecl; 网页入口写在 entry, 见下)
+  fallback?: string;
   summary?: string;
   order?: number;
   // mounts: overview.card 默认勾上 (ui-slots.ts MountDecl.pin)
   pin?: boolean;
   // mounts: app.page 只作别处的子页, 插件栏不列入口 (ui-slots.ts MountDecl.entry)
-  entry?: boolean;
+  // frontends: 网页入口, 插件目录里 web/ 下的 .html (与 mounts 同名字段, 按扩展点区分类型)
+  entry?: boolean | string;
   // core.chat.renderer: 消息列表的呈现方式, 没写的沿用默认
   density?: ChatDensity;
   bubble?: ChatBubble;
@@ -270,6 +276,10 @@ function contribution(id: string, point: ExtPoint, c: unknown): string | null {
     if (errs.length) return `${where}: panel 不合法: ${errs[0]}`;
   }
   if (point === MOUNTS_POINT) return null;
+  if (point === PLUGIN_FRONTENDS_POINT) {
+    const e = frontendDeclError(c);
+    return e ? `${where}: ${e}` : null;
+  }
   if (point === ACTIONS_POINT) {
     const e = actionError(c);
     return e ? `${where}: ${e}` : null;
@@ -335,7 +345,7 @@ export function checkExtras(raw: Record<string, unknown>): string | null {
   if (raw.server !== undefined && typeof raw.server !== "boolean") return "server 只能是 true / false";
   const net = ((raw.permissions as string[] | undefined) ?? []).find(isServerPerm);
   if (net && raw.server !== true) return `${net} 只给带服务端代码的插件 ("server": true)`;
-  return kindError(raw) ?? tenancyError(raw) ?? sharesError(raw) ?? shareRunError(raw) ?? viewRefError(raw) ?? mountRefError(raw) ?? budget(raw.budget);
+  return kindError(raw) ?? tenancyError(raw) ?? sharesError(raw) ?? shareRunError(raw) ?? viewRefError(raw) ?? mountRefError(raw) ?? frontendRefError(raw) ?? budget(raw.budget);
 }
 
 /** themes 的一项: id 是 <插件 id>.<主题 id>, file 是 themes/<主题 id>.json; 文件内容由 parseThemeFile 查 (市场 CI 与服务端拉源)。 */
@@ -372,6 +382,17 @@ function viewRefError(raw: Record<string, unknown>): string | null {
     if (bad) return `widgets/${w.id}: 组件 ${bad.id} 的 props.view 要写本插件 contributes.views 里的 id`;
   }
   return null;
+}
+
+/** 自带前端 (#2624): fallback 是本插件 views 里的界面, 声明了就要高危权限 ui.webview。 */
+function frontendRefError(raw: Record<string, unknown>): string | null {
+  const contrib = (raw.contributes ?? {}) as Partial<Record<ExtPoint, Contribution[]>>;
+  const list = contrib[PLUGIN_FRONTENDS_POINT] ?? [];
+  if (!list.length) return null;
+  if (!((raw.permissions as unknown[] | undefined) ?? []).includes(PERM_WEBVIEW)) return `contributes.${PLUGIN_FRONTENDS_POINT} 需要权限 ${PERM_WEBVIEW}`;
+  const views = new Set((contrib.views ?? []).map((v) => v.id));
+  const bad = list.find((f) => !views.has(String(f.fallback)));
+  return bad ? `${PLUGIN_FRONTENDS_POINT}/${bad.id}: fallback 要写本插件 contributes.views 里的 id` : null;
 }
 
 /** 插槽挂载 (#214): 插槽登记过, 界面是本插件的, 图标在目录里, 每插槽不超限。 */

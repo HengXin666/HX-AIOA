@@ -34,6 +34,7 @@ pnpm run dev
 | `src/charts/` | 图表层: `palette.ts` (令牌取色 + 对比度补正, 移植自安卓 `ChartPalette.kt`), `source.ts` (时序缓冲), `timechart.ts` (Canvas 时序图), `TimeSeries.tsx` (图例与悬停提示), `svg.tsx` (迷你图, 环, 热力格) |
 | `src/app/` | hash 路由 (`router.ts`) 与 hooks (`useSyncExternalStore` 订阅 core) |
 | `src/ui/` | 页面与组件: `Shell` (三档布局, 快捷键), `ChatList`, `Conversation` + `Composer` + `MessageItem` / `MessageParts`, `Inspector` (群聊右栏: 成员, 群公告, 群文件; 设置在 `chat/info/` 群信息页), `CommandPalette`, `Overview`, `Settings`, `resources/` (主机, CF 额度, GitHub) |
+| `plugin-web.ts` | 插件自带前端 (`plugins/<id>/web/`) 的构建: 打到 `dist/plugin-web/<id>/<版本>/` 并往 `dist/_headers` 追加 CSP (#2624) |
 | `public/` | `_headers` 缓存头, `manifest.webmanifest` 与图标 (PWA) |
 
 ## 路由

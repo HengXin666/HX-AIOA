@@ -1,4 +1,4 @@
-import { BGM_CODE_BAD_TOKEN, BGM_CODE_UNLINKED, MAX_VIEW_LIST, type ViewGridCell, type ViewNode, type ViewReply } from "@hx-aioa/protocol";
+import { BGM_CODE_BAD_TOKEN, BGM_CODE_UNLINKED, MAX_VIEW_LIST, type BgmEpisode, type BgmProgress, type BgmReply, type ViewGridCell, type ViewNode, type ViewReply } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import type { ViewArgs } from "../plugins/sdk/types";
@@ -28,7 +28,7 @@ const WB_EP: WbKind = "e";
 export type EpPending = { subject: number; ep: number; type: number; at: number; error: string };
 
 /** 东八区今天 (bgm 放送日按东八区), 形如 2026-12-22, 与 airdate 直接比字符串。 */
-const todayCn = (now: number) => new Date(now + CN_OFFSET).toISOString().slice(0, 10);
+export const todayCn = (now: number) => new Date(now + CN_OFFSET).toISOString().slice(0, 10);
 const num = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : 0);
 // 格子菜单 (#2204) 带的是 cell: 格子 id (章节 id 的字符串)
 const epOf = (a: ViewArgs) => num(a.ep) || num(Number(a.cell));
@@ -46,6 +46,12 @@ const epNote = (svc: BgmService, u: string, ps: EpPending[]) => {
   const p = ps.find((x) => x.error) ?? ps[0];
   return p ? wbNote(svc, u, WB_EP, p.ep, p.error) : "";
 };
+
+/** 一集叠上本地待写后的状态: 看过, 没看过且放送日在今天之后是未播; 格子与前端接口同一套判定。 */
+export function epState(e: BgmEp, p: EpPending | undefined, today: string): { done: boolean; unaired: boolean } {
+  const done = p ? p.type === EP_WATCHED : e.done;
+  return { done, unaired: !done && !!e.air && e.air > today };
+}
 
 export class BgmEpisodes {
   private ready = false;
@@ -132,6 +138,40 @@ export class BgmEpisodes {
     return left;
   }
 
+  /** 正片章节给插件前端 (#2624): 读的是详情集数段同一份缓存, 单集待写叠上; ep 是正片里第几集。 */
+  async list(u: string, subject: number): Promise<BgmReply<BgmEpisode[]>> {
+    const r = await this.svc.episodes(u, subject);
+    const pend = new Map(this.pending(u, subject).map((p) => [p.ep, p]));
+    const today = todayCn(this.now());
+    const data = r.data.map((e, i): BgmEpisode => {
+      const { done } = epState(e, pend.get(e.id), today);
+      return { ep: i + 1, sort: e.sort, name: e.name ?? "", nameCn: e.nameCn ?? "", ...(e.air ? { airdate: e.air } : {}), done, aired: !e.air || e.air <= today };
+    });
+    return { ...r, data };
+  }
+
+  /**
+   * 看到第 upto 集 (#2624, 0 是清空): 前 upto 集走进度写入 (一次 PATCH), 之后已看过的逐集标回没看 (与在格子上点看过的集同一条写回);
+   * 清空时连这部番没写上的进度待写一起丢掉, 免得写回时又标回去。
+   */
+  async upto(u: string, subject: number, upto: number): Promise<BgmProgress> {
+    if (!this.svc.store.link(u)) throw new ApiFail(400, BGM_CODE_UNLINKED, "还没连接 bgm.tv");
+    const eps = (await this.svc.episodes(u, subject)).data;
+    if (upto > eps.length) throw new ApiFail(400, CODE_BAD_REQUEST, `bgm.tv 上这部番只有 ${eps.length} 集正片`);
+    const pend = new Map(this.pending(u, subject).map((p) => [p.ep, p]));
+    const today = todayCn(this.now());
+    const undo = eps.slice(upto).filter((e) => epState(e, pend.get(e.id), today).done);
+    let r: BgmProgress = { subject, ep: upto, synced: true };
+    if (upto > 0) r = await this.svc.progress(u, subject, upto);
+    else if (this.svc.store.pending(u).some((p) => p.subject === subject)) {
+      this.svc.store.dropPending(u, subject, Number.MAX_SAFE_INTEGER);
+      this.svc.wb?.drop(u, "p", subject);
+    }
+    let ok = r.synced;
+    for (const e of undo) ok = (await this.mark(u, subject, e.id, false)) && ok;
+    return ok ? r : { ...r, synced: false, error: r.error ?? "有几集还没写回 bgm.tv, 先记在本地" };
+  }
+
   /** 详情页的集数段: 未连接给引导连接; 读不到给说清原因的错误条; 否则格子 + 收成一个按钮的批量标到某集 + 待写回条。 */
   async nodes(u: string, subject: number): Promise<ViewNode[]> {
     const st = this.svc.status(u);
@@ -203,8 +243,7 @@ export function epCells(subject: number, eps: readonly BgmEp[], pend: ReadonlyMa
   let nextSet = false;
   return eps.map((e, i) => {
     const p = pend.get(e.id);
-    const done = p ? p.type === EP_WATCHED : e.done;
-    const unaired = !done && !!e.air && e.air > today;
+    const { done, unaired } = epState(e, p, today);
     const next = !done && !unaired && !nextSet;
     if (next) nextSet = true;
     const name = `第 ${labelOf(e)} 话`;

@@ -1,4 +1,4 @@
-import type { BgmCast, BgmCollection, BgmCollectionType, BgmDay, BgmMine, BgmPage, BgmSubject, BgmSubjectDetail } from "@hx-aioa/protocol";
+import type { BgmCast, BgmCollection, BgmCollectionType, BgmDay, BgmMine, BgmPage, BgmReply, BgmSubject, BgmSubjectDetail } from "@hx-aioa/protocol";
 import { BGM_COLLECTION_TYPES, BGM_SUBJECT_TAGS, MAX_VIEW_TEXT } from "@hx-aioa/protocol";
 import { COVER_HOST } from "./constants";
 
@@ -129,8 +129,8 @@ export function collectionsOf(v: unknown): BgmPage<BgmCollection> {
   return { total: num(b?.total) ?? 0, items };
 }
 
-/** 一集: id 是 bgm 的章节 id, done 是我标过看过; comments 是这一话的讨论数 (#2204)。 */
-export type BgmEp = { id: number; sort: number; done: boolean; air?: string; comments?: number };
+/** 一集: id 是 bgm 的章节 id, done 是我标过看过; comments 是这一话的讨论数 (#2204); name / nameCn 是标题 (#2624, 旧缓存里没有)。 */
+export type BgmEp = { id: number; sort: number; done: boolean; air?: string; comments?: number; name?: string; nameCn?: string };
 
 /** 章节收藏回包: 只留正片, 按 sort 排好; 坏条目丢掉。 */
 export function episodesOf(v: unknown): BgmEp[] {
@@ -141,7 +141,9 @@ export function episodesOf(v: unknown): BgmEp[] {
       if (!e || id === undefined || (num(e.type) ?? 0) !== 0) return [];
       const air = str(e.airdate);
       const comments = num(e.comment);
-      return [{ id, sort: num(e.sort) ?? num(e.ep) ?? 0, done: num(obj(x)?.type) === 2, ...(air ? { air } : {}), ...(comments ? { comments } : {}) }];
+      const name = str(e.name);
+      const nameCn = str(e.name_cn);
+      return [{ id, sort: num(e.sort) ?? num(e.ep) ?? 0, done: num(obj(x)?.type) === 2, ...(air ? { air } : {}), ...(comments ? { comments } : {}), ...(name ? { name } : {}), ...(nameCn ? { nameCn } : {}) }];
     })
     .sort((a, b) => a.sort - b.sort);
 }
@@ -157,3 +159,11 @@ export function grantOf(v: unknown, now: number): Grant | null {
 }
 
 export const usernameOf = (v: unknown): string => str(obj(v)?.username) || String(num(obj(v)?.id) ?? "");
+
+/** 几份读穿缓存拼成一份回包的头: at 取最旧的, 有一份是旧数据就标旧并带它的原因。 */
+export function joined(rs: readonly BgmReply<unknown>[]): Omit<BgmReply<never>, "data"> {
+  const at = Math.min(...rs.map((r) => r.at));
+  const bad = rs.filter((r) => r.stale);
+  const error = bad.map((r) => r.error).filter(Boolean).join("; ");
+  return bad.length ? { at, stale: true, ...(error ? { error } : {}) } : { at };
+}

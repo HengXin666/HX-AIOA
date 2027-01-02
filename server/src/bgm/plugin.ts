@@ -1,10 +1,10 @@
 import { type PluginView, type ViewReply, BGM_COLLECTION_TYPES, BGM_PLUGIN, BGM_VIEW, PATH_BGM_CALENDAR, PATH_BGM_COLLECTIONS, PATH_BGM_OAUTH_CALLBACK, PATH_BGM_OAUTH_START, PATH_BGM_PROGRESS, PATH_BGM_SEARCH, PATH_BGM_STATUS, PATH_BGM_TOKEN } from "@hx-aioa/protocol";
 import manifest from "../../../plugins/hengxin666.bgm/plugin.json";
-import { CODE_BAD_REQUEST, DELETE, GET, POST, PUT } from "../constants";
+import { DELETE, GET, POST, PUT } from "../constants";
 import { ROOM, route, type ReqCtx } from "../core";
+import { acct, bad, bgmApiRoutes, svcOf } from "./api";
 import type { Env } from "../env";
-import { ApiFail, json, readJson } from "../http";
-import { dataAcctOf } from "../plugins/who";
+import { json, readJson } from "../http";
 import { defineServerPlugin, type PluginRoute } from "../plugins/sdk/types";
 import { BgmClient, type OAuthApp } from "./client";
 import { BgmEpisodes } from "./episodes";
@@ -25,10 +25,6 @@ import { PERSON_CALL } from "./person";
 import { REVIEW_CALL } from "./review";
 import { SHELF_CALL } from "./shelf";
 
-// 显式标类型: 经登记表推断会成环
-const svcOf = (c: ReqCtx): BgmService => (c.core.l2a as { get: (id: string) => unknown }).get(BGM_PLUGIN) as BgmService;
-const acct = (c: ReqCtx) => dataAcctOf(c.core, c.who);
-const bad = (text: string) => new ApiFail(400, CODE_BAD_REQUEST, text);
 
 // 番剧记录整页按博客粉 (#2204): 主页, 详情, 今日更新 (#2271) 与回包里的新界面都带上插件主色
 const tint = (v: PluginView): PluginView => ({ ...v, accent: BGM_ACCENT });
@@ -92,7 +88,7 @@ export const bgmPlugin = defineServerPlugin({
   },
   timer: { names: [WB_TIMER], soft: [WB_TIMER], fire: async (svc) => void (await retryDue(svc)) },
   cron: { halfHourly: (svc) => retryDue(svc) },
-  routes: (): PluginRoute[] => [
+  routes: (ctx): PluginRoute[] => [
     route(GET, PATH_BGM_STATUS, ROOM, (c) => json(svcOf(c).status(acct(c)))),
     route(POST, PATH_BGM_OAUTH_START, ROOM, (c) => json(svcOf(c).start(acct(c)))),
     route(POST, PATH_BGM_OAUTH_CALLBACK, ROOM, async (c) => {
@@ -117,7 +113,11 @@ export const bgmPlugin = defineServerPlugin({
       const ep = b?.ep;
       if (!Number.isInteger(subject) || (subject as number) <= 0) throw bad("subject 要是条目 id");
       if (ep !== undefined && (!Number.isInteger(ep) || (ep as number) <= 0)) throw bad("ep 要是正整数 (看完第几集)");
-      return json(await svcOf(c).progress(acct(c), subject as number, ep as number | undefined));
+      const u = acct(c);
+      const r = await svcOf(c).progress(u, subject as number, ep as number | undefined);
+      // 先记本地就算数据变了, 与界面动作一样当场推一次 (后台写回落定再推一次)
+      changed(ctx, u);
+      return json(r);
     }),
     route(GET, PATH_BGM_COLLECTIONS, ROOM, async (c) => {
       const t = Number(c.url.searchParams.get("type")) || undefined;
@@ -125,6 +125,7 @@ export const bgmPlugin = defineServerPlugin({
       const p = paging(c.url.searchParams);
       return json(await svcOf(c).collections(acct(c), t, p.limit, p.offset));
     }),
+    ...bgmApiRoutes(ctx),
   ],
   // 共享 (#1192): 片单一个资源, 只读; 连上 Bangumi 才列出
   shares: {

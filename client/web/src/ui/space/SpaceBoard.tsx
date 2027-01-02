@@ -20,6 +20,8 @@ import { useSlotMounts, type MountItem } from "../../core/slots";
 import { spacePageOf } from "../../core/space-mounts";
 import { KitLoading, KitPage } from "../kit";
 import { PluginView } from "../pview/PluginView";
+import { FrontendGate } from "../pview/FrontendGate";
+import { WIDGETS_SPACE } from "../../core/nav";
 import { SpaceActions } from "./SpaceActions";
 
 // 插件空间整页挂的宿主原生页 (#1359, 插槽 space.page): 漏登记 tsc 报错
@@ -44,8 +46,35 @@ export function SpaceBoard({ space }: { space: SpaceWithState }) {
   return <PluginSpace space={space} />;
 }
 
-// 插件在 space.page 挂了整页 (云 Agent 网关 #187 是宿主原生页) 就整页画它, 否则面板网格; 挂载没取到前不先画网格
+// 插件带了 space.page 的自带前端 (#2624) 就整页是它的 iframe (回落时画清单的 fallback 界面);
+// 否则插件在 space.page 挂了整页 (云 Agent 网关 #187 是宿主原生页) 就整页画它, 再否则面板网格
 function PluginSpace({ space }: { space: SpaceWithState }) {
+  const plugin = space.id.startsWith(WIDGETS_SPACE) ? space.id.slice(WIDGETS_SPACE.length) : undefined;
+  const icon = <NavIcon icon={spaceIcon(space)} fallback={Puzzle} />;
+  return (
+    <FrontendGate
+      plugin={plugin}
+      slot="space.page"
+      frame={(body, d) => (
+        <KitPage title={space.title} sub={d.title === space.title ? undefined : d.title} icon={icon} actions={<SpaceActions space={space} />} fill>
+          {body}
+        </KitPage>
+      )}
+      views={(view) =>
+        view && plugin ? (
+          <KitPage title={space.title} icon={icon} actions={<SpaceActions space={space} />}>
+            <PluginView plugin={plugin} view={view} bare opts={{ slot: "space.page" }} />
+          </KitPage>
+        ) : (
+          <MountedSpace space={space} />
+        )
+      }
+    />
+  );
+}
+
+// 挂载没取到前不先画网格
+function MountedSpace({ space }: { space: SpaceWithState }) {
   const { items, ready } = useSlotMounts("space.page");
   const m = spacePageOf(space.id, items);
   if (!m) return ready ? <Grid space={space} /> : <KitLoading />;
