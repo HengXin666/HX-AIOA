@@ -18,7 +18,6 @@ const DETAIL_ORDER: DetailKey[] = [DETAIL_KEY.head, DETAIL_KEY.rounds, DETAIL_KE
 type Call = (typeof CR_VIEW_CALL)[keyof typeof CR_VIEW_CALL];
 // 每个改数据的按钮会换哪几块: 总览里点的换 home, 台账详情里点的 (from = pr.open) 换 detail
 const TOUCHES: Partial<Record<Call, { home: HomeKey[]; detail?: DetailKey[] }>> = {
-  [CR_VIEW_CALL.edit]: { home: [HOME_KEY.repos] },
   [CR_VIEW_CALL.save]: { home: [HOME_KEY.repos, HOME_KEY.kpi] },
   [CR_VIEW_CALL.toggle]: { home: [HOME_KEY.repos, HOME_KEY.kpi] },
   [CR_VIEW_CALL.drop]: { home: [HOME_KEY.repos, HOME_KEY.kpi] },
@@ -69,11 +68,10 @@ async function existing(store: ReviewStore, uid: string, args: ViewArgs): Promis
   return old;
 }
 
-/** 仓库配置的按钮; 回 toast (编辑不改数据, 没有 toast)。 */
-async function repoAct(svc: CodeReviewService, store: ReviewStore, uid: string, call: Call, args: ViewArgs, now: number): Promise<string | undefined> {
+/** 仓库配置的按钮 (编辑在每张卡自己的弹层表单里, 保存走 save); 回 toast。 */
+async function repoAct(svc: CodeReviewService, store: ReviewStore, uid: string, call: Call, args: ViewArgs, now: number): Promise<string> {
   if (call === CR_VIEW_CALL.save) return (await saveRepo(svc, store, uid, args, now), "已保存");
   const old = await existing(store, uid, args);
-  if (call === CR_VIEW_CALL.edit) return undefined;
   if (call === CR_VIEW_CALL.toggle) await store.saveRepo({ ...old, enabled: on(args.on), updated: now });
   else await store.dropRepo(uid, old.repo);
   svc.forgetRepos(uid);
@@ -102,7 +100,6 @@ export async function actCodeReview(svc: CodeReviewService, uid: string, call: s
       const k = keyOf(uid, args);
       return { view: detailView(await detailData(store, k), k) };
     }
-    case CR_VIEW_CALL.edit:
     case CR_VIEW_CALL.save:
     case CR_VIEW_CALL.toggle:
     case CR_VIEW_CALL.drop:

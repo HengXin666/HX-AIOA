@@ -257,9 +257,7 @@ test("仓库卡的分组与评审要点: 下拉列网关分组 (全部账号为�
   const form = Object.fromEntries(sheets({ ...home, nodes: [card] })[0]!.fields.map((f) => [f.name, f.value]));
   assert.deepEqual([form.repo, form.pool, form.notes, form.rounds], [save.repo, "g_rev", "重点看并发", 3]);
   assert.equal(sheets(home).find((f) => f.sheet !== "添加仓库")!.sheet, "编辑 HX-AIOA");
-  patchOk(await t.act(CALL.edit, { repo: save.repo }, true), home, ["cr-repos"]);
-  expectView((await t.act(CALL.edit, { repo: save.repo })).view!, SLOT);
-  await assert.rejects(t.act(CALL.edit, { repo: "o/none" }), /不在评审配置/);
+  await assert.rejects(t.act(CALL.toggle, { repo: "o/none", on: true }), /不在评审配置/);
   await t.store.saveRepo({ ...(await t.store.repo(OWNER, save.repo))!, pool: "g_gone" });
   const gone = walk((await renderCodeReview(t.svc, OWNER, t.ctx)).nodes).flatMap((n) => (n.t === "kv" ? n.items : [])).find((c) => c.label === "派给");
   assert.equal(gone?.value, "分组 g_gone (现在读不到)");
