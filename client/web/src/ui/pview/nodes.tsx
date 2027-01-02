@@ -29,8 +29,10 @@ const blocky = (n: Extract<ViewNode, { t: "section" }>) => !!n.title && !n.nodes
 function SectionBody({ nodes }: { nodes: ViewNode[] }) {
   const [first, ...rest] = nodes;
   if (first?.t !== "image" || !rest.length) return <Nodes nodes={nodes} />;
+  // 段首图一律按标准框 (竖图 12rem 海报), 不吃插件给的 height, 各插件详情页的封面才同一尺寸
+  const { height: _h, ...lead } = first;
   return (
-    <MediaLead media={<Node n={first} />}>
+    <MediaLead media={<Node n={lead} />}>
       <Nodes nodes={rest} />
     </MediaLead>
   );
