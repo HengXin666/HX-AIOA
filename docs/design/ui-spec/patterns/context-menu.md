@@ -34,7 +34,7 @@
 
 ## 3. 组件
 
-| | Web (`client/web/src/ui/kit/KitMenu.tsx`) | 安卓 (`kit/KitMenu.kt`) |
+| | Web (`client/web/src/ui/kit/KitMenu.tsx`) | 安卓 (HX-UI-KT `KitMenu.kt`) |
 | --- | --- | --- |
 | 菜单项 | `KitMenuItem`: `{ label, icon?, onSelect, danger?, hidden?, disabled?, checked?, hint?, shortcut? }` / 子菜单 `{ label, icon?, items }` / `"sep"` / `{ title }` | `KitMenuItem(label, icon?, danger, enabled, hidden, checked?, onClick)`, 分组线 `KitMenuItem.Sep` |
 | 一页一个菜单 | `const menu = useKitMenu(className?)`; 行上 `onContextMenu={menu.open(items)}`, ⋯ 上 `onClick={menu.openFrom(items)}`, 页面里放一次 `{menu.node}`; `menu.shown` 给行保持高亮 | `KitMenuBox(items) { open -> 行.combinedClickable(onLongClick = open) }` |

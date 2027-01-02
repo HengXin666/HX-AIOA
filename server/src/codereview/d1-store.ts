@@ -1,6 +1,6 @@
 import type { CrFinding, CrLedgerOp, CrRepo, CrRound, CrRoundNo, CrRoundState, CrRun, CrRunKey, CrRunState } from "@hx-aioa/protocol";
 import { FINDING_T, REPO_T, REVIEW_SCHEMA, ROUND_T, RUN_T } from "./schema";
-import type { ReviewStore } from "./store";
+import type { CrRoundBrief, ReviewStore } from "./store";
 
 type Arg = string | number | null;
 type Row = Record<string, Arg>;
@@ -22,6 +22,8 @@ const FINDING: Table<CrFinding> = {
   key: [...RUN_KEY, "fp"],
   json: ["body"],
 };
+// meta 里只取评审 Agent 与两个条数, 走 (uid, at) 索引, 读的行数不超过 limit
+const RECENT_ROUNDS = `SELECT uid, repo, number, n, state, at, coalesce(json_extract(meta, '$.agent'), '') AS agent, coalesce(json_array_length(meta, '$.submission.findings'), 0) AS found, (SELECT count(*) FROM json_each(meta, '$.submission.verdicts') WHERE json_extract(value, '$.verdict') = 'resolved') AS resolved FROM ${ROUND_T} WHERE uid = ? ORDER BY at DESC LIMIT ?`;
 const OPEN_ROUND_STATES: readonly CrRoundState[] = ["dispatched", "submitted"];
 
 function toRow<T>(t: Table<T>, v: T): Arg[] {
@@ -161,5 +163,10 @@ export class D1ReviewStore implements ReviewStore {
   runs(uid: string, limit: number, before?: number): Promise<CrRun[]> {
     if (before === undefined) return this.all(RUN, "uid = ? ORDER BY updated DESC LIMIT ?", [uid, limit]);
     return this.all(RUN, "uid = ? AND updated < ? ORDER BY updated DESC LIMIT ?", [uid, before, limit]);
+  }
+
+  async recentRounds(uid: string, limit: number): Promise<CrRoundBrief[]> {
+    await this.ready();
+    return (await this.stmt(RECENT_ROUNDS, [uid, limit]).all<CrRoundBrief>()).results;
   }
 }

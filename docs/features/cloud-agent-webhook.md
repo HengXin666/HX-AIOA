@@ -171,7 +171,7 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 
 主人 2026-12-16: 上游通信要推送式 (网关处理完 POST 给我们, 我们经长连推给用户), 不要我们轮询; 省 Cloudflare 请求, CPU 与 DO 用量。
 
-**网关现在推什么**: BotArk (`src/main/web/webhookStore.ts`) 有 `message.completed`, 以及 #1055 起的 `run.started` / `run.failed` (第 16 节)。1.8.6 起 (#756) 首条之后继续盯同一会话 (`followReplies`, 在 VPS 上跑, 不占 Cloudflare), 每条回复落定都投, 回合结束再投 `final: true`; 1.8.5 及以前只投首条。还没有: Agent 动态 (思考 / 正在执行), 附件可下载。原路径与现在路径的对比 (耗时与 Cloudflare 用量): [bridge-push.svg](../design/mockups/bridge-push/bridge-push.svg)。
+**网关现在推什么**: BotArk (`src/main/web/webhookStore.ts`) 有 `message.completed`, 以及 #1055 起的 `run.started` / `run.failed` (第 16 节)。1.8.6 起 (#756) 首条之后继续盯同一会话 (`followReplies`, 在 VPS 上跑, 不占 Cloudflare), 每条回复落定都投, 回合结束再投 `final: true`; 1.8.5 及以前只投首条。还没有: Agent 动态 (思考 / 正在执行), 附件可下载。原路径与现在路径的对比 (耗时与 Cloudflare 用量): [bridge-push.svg](../design/mockups/bridge-push/bridge-push.svg)。 <!-- check-docs: ignore -->
 
 **AIOA 还剩的取**:
 

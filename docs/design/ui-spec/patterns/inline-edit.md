@@ -8,7 +8,7 @@
 
 ## 一个件
 
-| | Web (`client/web/src/ui/kit/inline-edit.tsx`) | 安卓 (`kit/KitInlineEdit.kt`) |
+| | Web (`client/web/src/ui/kit/inline-edit.tsx`) | 安卓 (HX-UI-KT `KitInlineEdit.kt`) |
 | --- | --- | --- |
 | 改名 / 改字段 | `KitInlineEdit` | `KitInlineEdit` |
 | 新建取名 | `KitNameDialog` | `KitNameDialog` (套 `TextDialog`) |
