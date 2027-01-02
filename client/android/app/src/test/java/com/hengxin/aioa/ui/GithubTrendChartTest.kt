@@ -2,8 +2,20 @@ package com.hengxin.aioa.ui
 
 import androidx.compose.ui.graphics.Color
 import com.hengxin.aioa.kit.MixStyle
+import com.hengxin.hxui.Appearance
+import com.hengxin.hxui.HxSeed
+import com.hengxin.hxui.HxStillSkin
+import com.hengxin.hxui.chartPaletteOf
+import com.hengxin.hxui.tokensOf
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** 两色在 OKLab 里至少差这么多才算一眼分得开 (#2610)。 */
+private const val MIN_GAP = 0.06
 
 /** #145: 走势合一图的系列, 左右轴, 显隐, 点同一格收起。 */
 class GithubTrendChartTest {
@@ -56,5 +68,31 @@ class GithubTrendChartTest {
     @Test
     fun 明细一行带未完成关闭() {
         assertEquals("11-27: 提交 80 · PR 新开 2 合入 1 关闭 1 · Issue 新开 3 关闭 2 未完成关 1 · 评论 5", trendLine(pts[0], false))
+    }
+
+    @Test
+    fun 静皮深浅八条系列颜色两两分得开() {
+        // #2610: 静下 success / teal / amber / green 是几档灰, 详细图 8 条系列曾撞成同色
+        for (dark in listOf(false, true)) {
+            val t = tokensOf(Appearance(dark = dark), HxStillSkin)
+            val c = trendColors(chartPaletteOf(t.colors, t.dark))
+            val all = listOf(c.commit, c.pr, c.merged, c.prDrop, c.issue, c.closed, c.issueDrop, c.comment)
+            for (i in all.indices) for (j in i + 1..all.lastIndex) {
+                val d = oklabGap(all[i], all[j])
+                assertTrue(d >= MIN_GAP, "dark=$dark 系列 $i / $j 太近: ${all[i]} ${all[j]} (OKLab 距离 $d)")
+            }
+        }
+    }
+
+    private fun oklabGap(a: Color, b: Color): Double {
+        fun lab(c: Color): DoubleArray {
+            val hex = "#" + listOf(c.red, c.green, c.blue).joinToString("") { (it * 255 + 0.5f).toInt().toString(16).padStart(2, '0') }
+            val (l, ch, h) = HxSeed.hexOklch(hex)
+            val r = Math.toRadians(h)
+            return doubleArrayOf(l, ch * cos(r), ch * sin(r))
+        }
+        val x = lab(a)
+        val y = lab(b)
+        return hypot(x[0] - y[0], hypot(x[1] - y[1], x[2] - y[2]))
     }
 }
