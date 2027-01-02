@@ -23,7 +23,7 @@
 
 ## 件
 
-| | Web (`client/web/src/ui/kit/glow.tsx`, 样式 `index.css` 的 `.aioa-glow`) | 安卓 (`kit/KitGlow.kt`) |
+| | Web (`client/web/src/ui/kit/glow.tsx`, 样式 `index.css` 的 `.aioa-glow`) | 安卓 (HX-UI-KT `KitGlow.kt`) |
 | --- | --- | --- |
 | 包一块内容 | `<KitGlow trigger? play? look? className?>{内容}</KitGlow>` | `KitGlow(modifier, trigger, play, look) { 内容 }` |
 | 给现成件加光 | 同上 | `Modifier.kitGlow(KitGlowTrigger.Once, n)` |

@@ -133,7 +133,7 @@ Web 端只做电脑宽度, 终端页是唯一例外 (#206): 手机宽度的 `App
 - 左栏 (`TermSide`): 顶部标题 "文件" (手机上带收起), 中间文件树, 底部 `HostStats` (CPU / 内存 / 下行 / 上行, 取资源页 `MetricsState` 的实时点; 终端从资源页打开, 那里 watch 着全部在线主机)。终端窗口固定深色, 左栏在亮色主题下也用组件库的深色令牌 (`TermDark`)。
 - Docker (#206): 资源页里的独立页面 (`ui/docker`), 见 [docker.md](docker.md); 从那里 "进入终端" 开的标签带 `TermTab.init` (接上后先发 `execCommand`), 标题是 "主机 · 容器名"。
 - 分端 (按窗口宽度, 对应 WindowSizeClass): 宽度 840dp 起左栏常驻终端左边, 更窄时盖在终端上 (标签栏 "侧栏" 打开, 点进入 / 日志 / cd 后自动收起); 600dp 起连接状态写在标签栏右边。
-- 组件库新件 (#214, 文件头写对齐的 HX-UI 件, 进画廊 "终端侧栏" 页与 `KitScreenshotTest`, 登记在 `client/android/AGENTS.md`): `Tabs` / `TabItem` (HX-UI Tabs), `ConfirmDialog` / `ConfirmTone` (HX-UI ConfirmDialog, `onConfirm` 可挂起, 失败留在框里)。图标补了 `container` `rotate-cw` `scroll-text` `square-terminal` `arrow-down` (与 lucide-react 同名, `tools/gen_icons.py`)。
+- 组件库新件 (#214, 文件头写对齐的 HX-UI 件, 进画廊 "终端侧栏" 页与 `KitScreenshotTest`, 登记在 `client/android/AGENTS.md`): `Tabs` / `TabItem` (HX-UI Tabs), `KitConfirm` (HX-UI ConfirmDialog, `danger`, `onConfirm` 可挂起, 失败留在框里; 它与 `Tabs` 现在都由 HX-UI-KT 提供)。图标补了 `container` `rotate-cw` `scroll-text` `square-terminal` `arrow-down` (与 lucide-react 同名, `tools/gen_icons.py`)。
 - 字体: `assets/term/` 是 xterm 6 + unicode11, 字体用与 Web 同一份 JetBrainsMono Nerd Font Mono (Regular / Bold, `fonts/OFL.txt`), 中文回退系统字体。
 
 旧版安卓不回 `term_ack`: 探针只在客户端回过一次 ack 后才对该会话做流控, 所以旧版不会因输出多而卡住; 但旧版断线时本地就关了窗口, 探针上的会话要等 30 分钟才回收。

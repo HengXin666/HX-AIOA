@@ -220,7 +220,7 @@ before / after 只是写法糖, 内部都转成 around
 - `perm.check` 登记 `monotone: "deny-wins"`, 由宿主强制而不是靠自觉: 非 `core` 切面每一层的结果都和它从 `next` 拿到的取与 (`allowed = inner.allowed && own.allowed`), 不调 `next` 就按拒绝算; 想放宽只能是主人私有源且在放行页单独确认的高危权限 `perm:loosen`, 宿主只对带这条权限的切面跳过取与。`monotone` 的切点入参 (谁, 动作, 资源) 全是 `ctx`, 清单校验拒带 `in.*` 的 `writes`, 所以切面也不能靠改入参 (把 "撤回" 换成 "看") 让内核判成允许
 - 切面拿不到它没权限读的数据: `jp` 里的消息, 群, 账号按插件 `tenancy` 与 `data:` 权限裁剪
 
-### 3.10 可观测: 能查某个切点挂了谁
+### 3.10 可观测: 能查某个切点挂了谁 (接口未做)
 
 - `GET /api/v1/aop/points`: 全部切点, 各自的链长与最近错误
 - `GET /api/v1/aop/points/{id}?uid=&room=`: 这个主体账号在这个群的整条链 (顺序, 来源, 插件, 模式, `reach`, 调用 / 短路 / 出错次数, 内存计数, 不落库)
