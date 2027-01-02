@@ -17,7 +17,7 @@ const RATIO_SLACK = 1.15;
 export const kitRatioOf = (w: number, h: number): KitRatio => (h > w * RATIO_SLACK ? "poster" : w > h * RATIO_SLACK ? "wide" : "square");
 
 /** 栅格列宽 (rem): poster 海报墙一列, posterRow 横卡封面, hero 条目头封面, card 卡片栅格最小列, stat 数字格最小列, cell 格子最小边, media 详情竖图与方图, mediaWide 横图最大宽。 */
-export const KIT_TRACK = { poster: "8rem", posterRow: "5rem", hero: "7rem", card: "20rem", stat: "8rem", cell: "2.75rem", media: "12rem", mediaWide: "40rem" } as const;
+export const KIT_TRACK = { poster: "8rem", posterRow: "5rem", hero: "7rem", card: "20rem", stat: "6rem", cell: "2.75rem", media: "12rem", mediaWide: "40rem" } as const;
 
 /** 同一组宽度的 tailwind 类 (与 KIT_TRACK 同值)。 */
 export const KIT_W = { poster: "w-32", posterRow: "w-20", hero: "w-28", media: "w-48", mediaWide: "w-full max-w-[40rem]" } as const;
@@ -33,7 +33,7 @@ export const KIT_GAP = {
   rail: "gap-3",
   rows: "gap-3",
   card: "gap-3",
-  stat: "gap-x-8 gap-y-3",
+  stat: "gap-x-6 gap-y-3",
   cell: "gap-1.5",
   tile: "gap-1.5",
   tight: "gap-2",

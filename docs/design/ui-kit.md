@@ -168,8 +168,8 @@ L4 插槽      ui-slots.ts 登记的位置; 清单 contributes.mounts 把界面�
 | 令牌 | 值 | 用在 |
 | --- | --- | --- |
 | `KIT_RATIO` | poster 2:3 (`aspect-[2/3]`), square 1:1 (`aspect-square`), wide 16:9 (`aspect-video`); `kitRatioOf(w, h)` 宽高差过 15% 才算竖 / 横 | 海报封面, 条目头封面, `KitMedia`, 宫格 |
-| `KIT_TRACK` / `KIT_W` | 海报列 8rem (`w-32`), 横卡封面 5rem, 条目头封面 7rem, 卡片栅格最小列 20rem, 数字格最小列 8rem, 格子最小边 2.75rem, 详情竖图 / 方图 12rem (`w-48`), 横图最宽 40rem | 见下 |
-| `KIT_GAP` (4px 网格) | 海报墙横向 12px (`gap-x-3`), 卡间纵向 20px (卡底 `pb-5`, 行间 gap 为 0), 横滑与横卡 12px, 卡片栅格 12px, 数字格 32 x 12px, 格子与宫格 6px, 段内 8 / 10 / 12 / 16px, 段首图图文之间 20px | 全部栅格与段 |
+| `KIT_TRACK` / `KIT_W` | 海报列 8rem (`w-32`), 横卡封面 5rem, 条目头封面 7rem, 卡片栅格最小列 20rem, 数字格最小列 6rem (400 宽卡片里一排 3 格), 格子最小边 2.75rem, 详情竖图 / 方图 12rem (`w-48`), 横图最宽 40rem | 见下 |
+| `KIT_GAP` (4px 网格) | 海报墙横向 12px (`gap-x-3`), 卡间纵向 20px (卡底 `pb-5`, 行间 gap 为 0), 横滑与横卡 12px, 卡片栅格 12px, 数字格 24 x 12px, 格子与宫格 6px, 段内 8 / 10 / 12 / 16px, 段首图图文之间 20px | 全部栅格与段 |
 | `KIT_TYPE` | 标题 `text-sm font-medium`, 次行 `text-xs text-sem-text-muted`, 数字 `tabular-nums`, 数字格 `text-lg font-semibold tabular-nums`, 区块标题 `text-sm`, 分组标题 `text-sm font-semibold`, 段标题 `text-sm font-medium` | 海报, 格子, 区块, 分组, 段 |
 | 栅格 | `KIT_POSTER_GRID` `repeat(auto-fill, min(8rem, (100% - 2 * 12px) / 3))` + `justify-content: start`; `KIT_CARD_GRID` / `KIT_STAT_GRID` `repeat(auto-fill, minmax(min(最小列, 100%), 1fr))`; `KIT_CELL_GRID`; `kitCols(n)`; 类 `KIT_COLS` (表单项一列占满, 小资料表标签列); 段首图 `KIT_LEAD` (`@container`, 宽过 36rem 才左右排) | |
 
