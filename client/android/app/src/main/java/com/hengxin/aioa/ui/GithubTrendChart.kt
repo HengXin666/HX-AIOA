@@ -36,13 +36,20 @@ private val SPLIT_H = 112.dp
 /** 一条走势线: 系列, 是否用右轴, 拆分时归哪张小图。 */
 data class TrendLine(val series: MixSeries, val right: Boolean, val group: String)
 
-/** 各系列的颜色, 从 chartPalette() 取。 */
+/** 各系列的颜色, 从 chartPalette() 取; 8 条画在一张图里只能靠图例认, 两两都要不同 (#2610)。 */
 data class TrendColors(
     val commit: Color, val pr: Color, val merged: Color, val prDrop: Color,
     val issue: Color, val closed: Color, val issueDrop: Color, val comment: Color,
 )
 
-fun trendColors(p: ChartPalette) = TrendColors(p.primary, p.accent, p.success, p.danger, p.amber, p.teal, p.neutral, p.green)
+/**
+ * 提交是历史灰 (右轴面积), 其余用分类色 hues; 没合入就关用危险色, 未完成就关用主字色 (点)。
+ * success / teal / amber / green 在静下是几档灰, 这张图不能拿来区分系列 (#2610)。
+ */
+fun trendColors(p: ChartPalette) = TrendColors(
+    commit = p.primary, pr = p.hue(0), merged = p.hue(3), prDrop = p.danger,
+    issue = p.hue(4), closed = p.hue(2), issueDrop = p.accent, comment = p.hue(1),
+)
 
 /** 全部走势线, 图例按这个顺序; 新开 = 线, 合入 / 关闭完成 = 柱, 没合入就关 / 未完成就关 = 点。 */
 fun trendLines(points: List<GhTrendPoint>, c: TrendColors): List<TrendLine> {
