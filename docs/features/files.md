@@ -22,7 +22,7 @@
 - 附件一律放在 Drive 的 `/aioa/YYYY-MM/`: 服务端按令牌根自动适配 (#157), 根是 `/aioa` 时写 `/YYYY-MM`, 主人在 Drive 后台把 `CFD_TOKEN` 的根改成 `/` (整盘) 后写 `/aioa/YYYY-MM`。令牌根每个 isolate 问一次 (`/fs/stat?path=/`, 缓存 10 分钟)。老附件按 Drive 节点 id 读删, 改根目录不受影响。
 - 迁移任务 (主人): `POST /api/v1/files/migrate { to: "r2" | "cfd" }` 开始, `GET` 看进度, `DELETE` 停止。一次只有一个任务, 状态存在 Hub 里, 由闹钟每 10 秒搬 3 个 (DO 重启后接着跑)。每个文件先写新后端, 再一次 UPDATE 改 `store` / `ext`, 最后删旧字节; 文件 id 不变, 已发的消息不用改。搬回 R2 只搬 95 MB 以内的 (大的计入 skipped), R2 满了就停。失败的文件记下不再重试, 超过 200 个就停。旧地址随之失效, 安卓遇到 403 / 404 / 410 会换一次地址。
 - 冷迁移: 每天 03:00 (UTC+8) 的清理任务里, `coldDays` 大于 0 且没有任务在跑时, 开一轮只搬冷文件的迁移。"最近下载" 按换下载地址的时间算, 一天最多写一次。
-- TG 直连 (主人设备): 安卓 "存储" 页存 Bot 令牌 (只在本机, Android Keystore 加密) 并打开 `direct`。下载 Drive 上的文件时 `GET /files/{id}/link?direct=1`, 服务端校验是主人且开了 `direct` 后向 Drive 要分片清单 (`/api/v1/fs/manifest`, Drive v0.3.1), 返回 `direct: { size, chunkSize, chunks: [{ bot, fileId, size }] }`。手机按 bot 对上令牌, `getFile` 后从 TG 3 片并发下载, 按偏移写入, 完成的片记在本地, 中断后只补缺的片; 走 App 的代理。只有某片的 Bot 令牌手机上没有, 或 TG 说 file_id 无效时, 这一片用 `url` 加 Range 从 Drive 取; 其他错误直接报错。上传不走直连。
+- TG 直连 (主人设备): 安卓 "存储" 页存 Bot 令牌 (只在本机, Android Keystore 加密) 并打开 `direct`。下载 Drive 上的文件时 `GET /files/{id}/link?direct=1`, 服务端校验是主人且开了 `direct` 后向 Drive 要分片清单 (`/api/v1/fs/manifest`, Drive v0.3.1), 返回 `direct: { size, chunkSize, chunks: [{ bot, fileId, size }] }`。手机按 bot 对上令牌, `getFile` 后从 TG 3 片并发下载, 按偏移写入, 完成的片记在本地, 中断后只补缺的片; 走 App 的代理。只有某片的 Bot 令牌手机上没有, 或 TG 说 file_id 无效时, 这一片用 `url` 加 Range 从 Drive 取; 其他错误直接报错。上传不走直连。 <!-- check-docs: ignore -->
 - 撤销 Drive 令牌前先把文件迁回 R2: 令牌吊销后 Drive 直链 60 秒内失效。
 - `GET /api/v1/files` (主人) 返回分后端用量 `byStore`, 各后端是否就绪 `ready`, 当前路由 `storage`。R2 的 8 GB 上限只算 R2 里的字节。
 

@@ -1,13 +1,13 @@
 // 高占用告警 (#2128, 议题 #29480 方案 C): 探针本地判超限, 服务端不改
 // 连续 sustain 次采样超限才算触发; 同一项触发后冷却 cooldownMs 内不再发; 同一次采样里新触发的几项合并成一条
-// 配了外接令牌 (hxc_) 和群就经 /api/ctx/send 发进群并 @ 调度方, 否则只走原来的 /api/send
+// 配了外接令牌 (hxc_) 和群就经 /api/v1/ctx/send 发进群并 @ 调度方, 否则只走原来的 /api/send
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import os from "node:os";
 
 const MEMINFO = "/proc/meminfo";
 const PSI_MEMORY = "/proc/pressure/memory";
-const CTX_SEND = "/api/ctx/send";
+const CTX_SEND = "/api/v1/ctx/send";
 const CTX_ID_PREFIX = "ctx_";
 const CTX_MENTION = "ctx:";
 export const ALERT_SUSTAIN = 3;

@@ -19,7 +19,7 @@
 
 ## 件
 
-| | Web (`client/web/src/ui/kit/feedback.tsx`) | 安卓 (`kit/KitFeedback.kt`) |
+| | Web (`client/web/src/ui/kit/feedback.tsx`) | 安卓 (HX-UI-KT `KitFeedback.kt`) |
 | --- | --- | --- |
 | 提示 | `kitToast(文本)` / `.success` / `.error(原因, { retry })` / `.success(文本, { undo })` | `kitToast(文本, error, long, retry, undo)`; 页面里 `rememberKitToast()` 的 `success` / `error` |
 | 根上 | `<KitToaster />` (`App.tsx`, 截图 harness) | `KitToastHost()` (`WallpaperHost` 里) |
@@ -36,7 +36,7 @@
 
 ## 守卫
 
-`pnpm run check:kit` 跑 `tools/check-feedback.ts` (`--self-test` 先自测规则): 上面 "不许" 的写法报错; 旧位置表 `LEGACY` 已清空, 只准减不准增。实现本身 (Web `ui/kit/feedback.tsx`, 安卓 `kit/KitFeedback.kt` 与 `ui/Clip.kt`) 不算。
+`pnpm run check:kit` 跑 `tools/check-feedback.ts` (`--self-test` 先自测规则): 上面 "不许" 的写法报错; 旧位置表 `LEGACY` 已清空, 只准减不准增。实现本身 (Web `ui/kit/feedback.tsx`, 安卓 HX-UI-KT `KitFeedback.kt` 与 `ui/Clip.kt`) 不算。
 
 ## 主流 IM 怎么做
 

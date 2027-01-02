@@ -24,7 +24,7 @@ wss://<域名>/api/v1/stream?token=<凭证>&role=<client|agent|probe|chat>&devic
 
 ### 2.1 服务端 → 客户端
 
-**welcome** 连接成功后第一帧 (多账号未实现前没有 `user` 与 `session`):
+**welcome** 连接成功后第一帧; 账号登录的连接带 `user` 与 `session` (旧 `AUTH_TOKEN` 与接入 key 不带), `role=client` 另带 `uid`; 墓碑已清理时带 `resync` 与 `floor`, 客户端版本需要兼容提示时带 `compat`:
 
 ```json
 { "t": "welcome", "v": 2, "head": 42, "now": 1763712000000, "role": "client", "session": "s_9f2k1m0c7x",

@@ -76,7 +76,7 @@ api 1 清单写了下面任一字段都报 `用 X 需要 "api": "2"`。
 | `data:read:<插件>.<集合>` | 读别的插件的集合 | 是 | pdata 接口校验调用方清单 |
 | `push:send` | 发推送 | 否 | 目前只有常量, 没有执行点 |
 | `net:<域名>` | 服务端出网, `net:*.example.com` 放行子域, `net:*` 全放 | 是 | 只给 `"server": true`; `ctx.fetch` 按它拦截 |
-| `ui.webview` | 插件自带前端 (`contributes.frontends`, 整页插槽里的沙箱 iframe) | 是 | Web 自 web-1312 起; 安卓没做, 画 `fallback`; 三方源要进 `tools/webview-allow.json` |
+| `ui.webview` | 插件自带前端 (`contributes.frontends`, 整页插槽里的沙箱 iframe) | 是 | Web 自 web-1315 起; 安卓没做, 画 `fallback`; 三方源要进 `tools/webview-allow.json` |
 | `core.replace` | 替换 single 核心扩展点 | 是 | 清单校验强制 |
 | `device.location` | 手机感知 (#223): `ctx.sense(uid, { fences: [{ id, lat, lon, r }], pressure?, view, call })` 告诉安卓端盯哪些地点 (至多 20 个, 半径 100 到 2000 米), 进出时读一次定位与气压, 调本插件界面动作 `call` 上报 (`args` 是 `SenseArgs`: `fence enter ts lat? lon? acc? hpa?`); `null` 撤掉 | 是 | 只给 `"server": true`; 没声明时 `ctx.sense` 抛错; 用户还要在手机通知里单独允许并给定位权限; 安卓用系统地理围栏, 不依赖谷歌服务, 没有活动识别 |
 

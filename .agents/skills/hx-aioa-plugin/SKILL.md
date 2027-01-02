@@ -18,7 +18,7 @@ HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一�
 |---|---|---|---|
 | L0 声明 | 清单, 提示词模板 `prompt.md`, 工作台 `space`, `settings`, `collections`, 主题令牌 | 宿主解释 | 任何源; 管理员放行即生效, 不部署 |
 | L1 客户端扩展点 | `commands` `widgets` `themes` `core.theme.base` `core.chat.renderer` 的声明 | 各端按 `/api/v1/plugin-contrib/{point}` 渲染, 不加载插件代码 | 同 L0, 但要客户端能力表支持该端 |
-| L1 自带前端 | `contributes.frontends`: 插件 `web/` 下的网页, 在整页插槽的沙箱 iframe 里跑, 数据只经宿主的桥 | Web (web-1312 起) 画 iframe, 其它端画 `fallback` 界面 | 官方源与主人私有源; 三方源要进白名单 `tools/webview-allow.json`; 权限 `ui.webview` (高危) |
+| L1 自带前端 | `contributes.frontends`: 插件 `web/` 下的网页, 在整页插槽的沙箱 iframe 里跑, 数据只经宿主的桥 | Web (web-1315 起) 画 iframe, 其它端画 `fallback` 界面 | 官方源与主人私有源; 三方源要进白名单 `tools/webview-allow.json`; 权限 `ui.webview` (高危) |
 | L2a 服务端代码 | `defineServerPlugin`: 路由, 定时, webhook, 服务, 事件, pipeline, 推送通道 | Hub DO 内, 编进部署 | 只有合进主仓或主人私有源 (构建时编入, #207) 的受信代码; 清单 `"server": true` |
 | L3 外部 Agent | 群 + 接入的 Agent + 插件数据 pdata | 用户自己的 Agent | 任何源; 第三方要跑逻辑只能走这层 |
 

@@ -124,18 +124,20 @@ internal fun StillMessage(
             if (msg.state == SendState.Failed) { FailMark(onRetry); Spacer(Modifier.width(8.dp)) }
             Column(Modifier.widthIn(max = BUBBLE_MAX).alpha(if (msg.state == SendState.Sending) SENDING_ALPHA else 1f), horizontalAlignment = Alignment.End) {
                 if (!msg.card) quote?.let { FlatQuote(it, onQuote, onLongPress, if (msg.quote?.whole == true) Int.MAX_VALUE else 1) }
-                Box(press.clip(RoundedCornerShape(BUBBLE_RADIUS)).background(k.surface2).padding(horizontal = 14.dp, vertical = 10.dp)) { body() }
+                if (msg.bare) Box(press) { body() } else Box(press.clip(RoundedCornerShape(BUBBLE_RADIUS)).background(k.surface2).padding(horizontal = 14.dp, vertical = 10.dp)) { body() }
             }
         }
         return@Point
     }
     Row(Modifier.fillMaxWidth().padding(top = top, start = SIDE, end = SIDE), horizontalArrangement = Arrangement.spacedBy(AVATAR_GAP)) {
         FaceSlot(msg.who, head, busy, face, onAvatar, onAvatarLong, AVATAR)
-        Column(Modifier.weight(1f, fill = agent).widthIn(max = if (agent) WIDE_MAX else BUBBLE_MAX)) {
+        // 自带外框的 (议题条, 派活进度卡: ChatMsg.bare) 不再套气泡, 同 Agent 回答占满宽, 议题条标题不被气泡宽截短
+        val wide = agent || msg.bare
+        Column(Modifier.weight(1f, fill = wide).widthIn(max = if (wide) WIDE_MAX else BUBBLE_MAX)) {
             if (head) StillWho(msg.who.name, msg.who.role, k.ink3)
             if (!msg.card) quote?.let { FlatQuote(it, onQuote, onLongPress, if (msg.quote?.whole == true) Int.MAX_VALUE else 1) }
             if (agent && content == null && msg.text.isEmpty() && status != null) AgentStatusLine(phase, status.batch, k.ink2)
-            if (agent) Box(press.fillMaxWidth()) { body() }
+            if (wide) Box(press.fillMaxWidth()) { body() }
             else {
                 val shape = RoundedCornerShape(BUBBLE_RADIUS)
                 Box(press.clip(shape).background(k.surface).then(if (!k.dark) Modifier.border(1.dp, k.line, shape) else Modifier).padding(horizontal = 14.dp, vertical = 10.dp)) { body() }

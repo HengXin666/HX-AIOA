@@ -126,7 +126,9 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val owners = remember(ctxBots) { ctxBots.associateBy { it.id } }
     // 接入 Agent 的头像: 外接令牌在在读名单, 定时巡群在 polls (#711); 消息与工作中胶囊同一份 (#1147)
     val agentFaceOf: (String) -> com.hengxin.aioa.proto.AgentFace? = { id -> owners[id]?.face ?: ctxRoom?.polls?.firstOrNull { it.sourceId == id }?.face }
-    val look = GroupLook(roles, agentSids, owners) { colorOf(it) }
+    // 静 (v5): 群里进行中的议题的负责人名字后写 负责人, 别的 Agent 不写种类
+    val lead = if (com.hengxin.hxui.LocalChatLook.current == com.hengxin.hxui.ChatLook.Still) g.topics.lists[open]?.firstOrNull { it.open }?.track?.owner?.id else null
+    val look = GroupLook(roles, agentSids, owners, lead) { colorOf(it) }
     // 走字之外, 在线状态到点 (until 过期, 等回调的截止翻超时) 那一刻也重画 (#2403): 卡头行与顶栏不停在 工作中 等下一次走字
     val tick = rememberNow()
     val now = com.hengxin.aioa.ui.rememberNowAt(tick) { g.presence.nextChange(open, it) }
@@ -138,7 +140,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val chatFlow = LocalChatFlow.current
     // 静 (新稿 v5): 时间分隔按静规则; 顶上与输入框上方不出在读名单, 议题胶囊, 工作中胶囊 (在做到哪画在回合行里, 议题走议题条)
     val stillLook = com.hengxin.hxui.LocalChatLook.current == com.hengxin.hxui.ChatLook.Still
-    LaunchedEffect(gr, roles, agentSids, owners, turnLayout, chatFlow, stillLook) {
+    LaunchedEffect(gr, roles, agentSids, owners, lead, turnLayout, chatFlow, stillLook) {
         // 点开 / 收起群流的框 (#904), 展开收进议题的消息, 开成议题选择态的起点, 都重排一次
         // 进行中的回合卡 (#22166): 对上 ev 行的画在那一行的位置, 还没有 ev 行的画在最后 (liveMerge)
         snapshotFlow { Triple(liveMerge(g.messages.toList(), g.live.of(open)), g.pendingHere(), Triple(gr.threadOpen.keys.toSet(), g.topics.unfoldedIn(open), g.topics.pick?.anchor)) }.collect { (merged, wait, x) ->
@@ -388,7 +390,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
                 if (todoGroup && meta?.isMail != true && meta?.isFeed != true) com.hengxin.aioa.ui.todo.ChatTodoTabs(todo) { todo = it }
                 // 群里有进行中的议题时顶栏下常驻议题条 (#2534, 新稿 v5), 点开进议题页
                 if (tp.enabled && picked == null && other == null) g.topics.lists[open]?.firstOrNull { it.open }?.let { t -> TopicBarView(t) { g.topics.show(open, t.id) } }
-                if (picked == null && other == null && ctxItems.isNotEmpty()) {
+                // 静 (v5) 没有上下文条与工作轨: 谁在读看群信息, 在做到哪画在回合行里, 在干活从页头副行进
+                if (picked == null && other == null && ctxItems.isNotEmpty() && !still) {
                     ChatContextBar(ctxItems, { ctxOpen = true })
                     // 点工作轨: 有任务进工作台, 否则是 Agent 资料 (同一张可读范围表)
                     rail?.let { r -> ChatWorkRail(r, { tasks.firstOrNull()?.let { bench = it.id } ?: run { ctxOpen = true } }) }

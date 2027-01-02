@@ -1,6 +1,6 @@
 import type { ViewCell, ViewNode } from "@hx-aioa/protocol";
 import { KitActions, KitBadge, KitBlock, KitFacts, KitFold, KitLink, KitMedia, KitNotice, KitQuiet, KitSection, KitStats, KitSteps, KitTable, KitTabs, KitText, type KitCell } from "../kit";
-import { useContext } from "react";
+import { memo, useContext } from "react";
 import { ActionButton, OpenCtx, TimeText } from "./ctx";
 import { ViewForm } from "./ViewForm";
 import { ViewList } from "./ViewList";
@@ -24,8 +24,15 @@ export const cellsOf = (items: ViewCell[]): KitCell[] => items.map((c) => ({ lab
 const CARDISH = new Set<ViewNode["t"]>(["cards", "group", "attention", "digest"]);
 const blocky = (n: Extract<ViewNode, { t: "section" }>) => !!n.title && !n.nodes.some((x) => CARDISH.has(x.t));
 
-/** top: 页面 (app.page) 的顶层; 这一层的段画成区块卡片 (KitBlock, 收起的是带框的 KitFold), 段里再分段才是 KitSection。 */
-function Node({ n, top }: { n: ViewNode; top?: boolean }) {
+/** 自测探针 (#2623): live.check 数每个节点画了几次; 应用里不挂, 是空操作。 */
+export const pvProbe: { node?: (n: ViewNode) => void } = {};
+
+/**
+ * top: 页面 (app.page) 的顶层; 这一层的段画成区块卡片 (KitBlock, 收起的是带框的 KitFold), 段里再分段才是 KitSection。
+ * memo 按引用比 n: 界面经 shareView 并进来, 没变的节点引用不变就不重画 (#2623)。
+ */
+const Node = memo(function Node({ n, top }: { n: ViewNode; top?: boolean }) {
+  pvProbe.node?.(n);
   const open = useContext(OpenCtx);
   switch (n.t) {
     case "section": {
@@ -155,7 +162,7 @@ function Node({ n, top }: { n: ViewNode; top?: boolean }) {
       // 1.13 新节点 (ViewV113.tsx); 再不认识的新节点不画 (协议只加不改)
       return <V113Node n={n} top={top} />;
   }
-}
+});
 
 /** 节点的 React key: 插件给的 key, 否则 "类型-同类第几个"; 前面多出或少了一条提示不会让后面的段与页签重挂 (折叠, 选中页签, 滚动都保住)。 */
 export function nodeKeys(nodes: readonly ViewNode[]): string[] {
@@ -168,8 +175,8 @@ export function nodeKeys(nodes: readonly ViewNode[]): string[] {
   });
 }
 
-/** 一串节点, 竖排; top 见 Node。 */
-export function Nodes({ nodes, top }: { nodes: ViewNode[]; top?: boolean }) {
+/** 一串节点, 竖排; top 见 Node; 同一串 (引用不变) 不重画。 */
+export const Nodes = memo(function Nodes({ nodes, top }: { nodes: ViewNode[]; top?: boolean }) {
   const keys = nodeKeys(nodes);
   const list = (
     <div className="flex min-w-0 flex-col gap-4">
@@ -180,4 +187,4 @@ export function Nodes({ nodes, top }: { nodes: ViewNode[]; top?: boolean }) {
   );
   // 整页顶层不在卡片里: 指标卡与计量条自带卡片
   return top ? <InCardCtx.Provider value={false}>{list}</InCardCtx.Provider> : list;
-}
+});

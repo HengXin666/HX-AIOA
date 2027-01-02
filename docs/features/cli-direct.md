@@ -35,7 +35,7 @@ hxaioa direct logout
 - `send` 的目标本地锁定时本地拒发, 不打网关 (网关也会回 403 `account_locked_local_only`)。`--wait` 时先连事件流再发, 连不上就不发; 等到这条 `messageId` (或同一新建会话里的 assistant 回复) 的 `message_delta` `done:true`, 打印正文退出 0, 超时退出 2。同一条 `done` 网关会推两次, 按 `messageId` 去重只打一次。
 - `listen` 一行一条 NDJSON (回复落定), 去重跨重连, 断线 1 到 30 秒退避加抖动, 4xx 停止退出 1。
 
-本地锁定口径与服务端 `server/src/cloud-agent/workspace.ts` 的 `isLocalLockedAgent` 相同: Agent 或账号 `localLocked`, 分组链上任一组 `localLocked` 或名为「本地锁定」, 或 handle 在 `localLocks` (不分大小写)。
+本地锁定口径与服务端同一份协议 `protocol/src/v1/cloud-agent-shape.ts` 的 `isLocalLockedAgent` 相同: Agent 或账号 `localLocked`, 分组链上任一组 `localLocked` 或名为「本地锁定」, 或 handle 在 `localLocks` (不分大小写)。
 
 ## 密钥怎么配
 

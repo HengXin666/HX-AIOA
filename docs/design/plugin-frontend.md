@@ -16,7 +16,7 @@
 
 - 扩展点 `frontends` (`protocol/src/v1/plugin-frontend.ts` 的 `FrontendDecl`, 校验在 `plugin-v2.ts`): `slot` 只能是整页插槽 `app.page` / `space.page`; `entry` 只能是插件目录里 `web/` 下的 `.html`; `fallback` 必须是同插件 `contributes.views` 里的界面; 声明了就必须有高危权限 `ui.webview` (放行与启用时单独确认)。
 - `space.page` 的前端接管整个插件空间页 (`#/plugins/widgets:<id>`, 原来的面板网格与 `space.page` 挂载都不画); `app.page` 的前端接管该插件的 `#/plugins/_page/<挂载>` 页, 子路径作为 `ctx` 交给前端。
-- 按端兼容 (`plugin-clients.ts`): `frontends` 与它要的 `ui.webview` 不算界面需求 (总有 fallback), 安卓与旧 Web 照常可用, 画 fallback。能力表 Web 自 web-1312 起 `perms["ui.webview"]` 与 `points.frontends`。
+- 按端兼容 (`plugin-clients.ts`): `frontends` 与它要的 `ui.webview` 不算界面需求 (总有 fallback), 安卓与旧 Web 照常可用, 画 fallback。能力表 Web 自 web-1315 起 `perms["ui.webview"]` 与 `points.frontends`。
 
 ## 2. 宿主怎么画 (切点)
 
@@ -52,6 +52,6 @@
 
 ## 6. 端差异与跟进
 
-- Web: 本文全部 (web-1312 起)。
+- Web: 本文全部 (web-1315 起)。
 - 安卓 (还没做, 跟进): `WebView` + `WebViewAssetLoader` 从应用内路径加载前端包, 桥用 `WebMessagePort` (`postWebMessage` 建通道, 只认自己建的端口), 不用 `addJavascriptInterface`; JS 开, 文件访问与内容访问关, 不给 Cookie; 同一套 `HostMsg` / `FrameMsg` 与两个切点。做好前安卓画 fallback (能力表不登记 `ui.webview`)。
 - 不做: `app.page` / `space.page` 之外的插槽 (卡片, 消息下方等仍只用声明式界面); 前端直接联网; 插件前端读别的插件的数据。

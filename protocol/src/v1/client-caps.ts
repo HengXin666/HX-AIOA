@@ -33,7 +33,7 @@ export function parseClient(kind: string | null, cb: string | null): ClientRef |
 
 // 只有客户端渲染的扩展点与权限要看端; 其余 (数据集合, 推送管线, 消息管线) 在服务端执行, 与端无关
 // themes (hxTheme 1): 端接上后在 points 登记构建号, 没登记的端上声明了主题的插件按 "缺能力" 显示 (Web 自 web-1254 起, 安卓自 android-1689 起)
-// frontends (#2624, 插件自带前端): Web 自 web-1312 起是整页插槽里的沙箱 iframe (要权限 ui.webview), 安卓还没做 (WebViewAssetLoader + WebMessagePort 跟进)
+// frontends (#2624, 插件自带前端): Web 自 web-1315 起是整页插槽里的沙箱 iframe (要权限 ui.webview), 安卓还没做 (WebViewAssetLoader + WebMessagePort 跟进)
 export const CLIENT_POINTS: readonly ExtPoint[] = ["commands", "widgets", "settings", "core.theme.base", "core.chat.renderer", "themes", "frontends"];
 export const CLIENT_PERMS: readonly string[] = ["ui.webview"];
 
@@ -59,7 +59,7 @@ const SPACE_SINCE = 17;
 const WEB_EXT_SINCE = 185;
 const WEB_THEMES_SINCE = 1254;
 // 插件自带前端 (#2624): 写本 PR 时 main 最新的 deploy.yml 运行号是 1311, 取下一个; 合入前按 main 上真实的下一个运行号改
-const WEB_FRAME_SINCE = 1312;
+const WEB_FRAME_SINCE = 1315;
 const ANDROID_EXT_SINCE = 167;
 const ANDROID_THEMES_SINCE = 1689;
 export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
@@ -98,7 +98,7 @@ export const CLIENT_CAPS: Record<ClientKind, ClientCaps> = {
     slots: { "space.panel": 186, "app.page": 201, "overview.card": 201, "plugin.detail": 201, "repo.detail": 1116, "res.detail": 1138, "res.nav": 1150, "space.page": 1150, "space.action": 1150, "chat.message": 1170 },
   },
   // Web (React 版): 插件工作台页 web-163 (#167), todo 组件已退役由待办插件的精简列表接管 (#1311);
-  // 其余组件接上后在这里登记, ui.webview 在 Web 上是整页插槽里只给脚本的沙箱 iframe (插件自带前端 contributes.frontends, #2624, 自 web-1312 起)
+  // 其余组件接上后在这里登记, ui.webview 在 Web 上是整页插槽里只给脚本的沙箱 iframe (插件自带前端 contributes.frontends, #2624, 自 web-1315 起)
   // #176: 命令 (命令面板), 设置 (插件详情), 主题, 聊天呈现自 web-185 起; 主题插件 themes (seed 合成, 方案 v5 W1) 自 web-1254 起 (W1 #2459 合入后的部署运行号); 带 panel 的 widgets 落成插件空间, 按工作台与组件类型算
   // 插槽 (#214) 自 web-258 起, 主机详情 host.detail 自 web-336 起 (#416), 资源页详情 res.detail 自 web-682 起 (#1196 足迹, 同下), 仓库详情 repo.detail 自 web-662 起 (#1291, 本 PR 合入后的部署构建; github 清单 engines.web 跟着升到 662, Web 与服务端同一次部署, 旧标签页刷新即新版); 资源子项 res.nav, 插件空间整页 space.page, 页头动作 space.action 自 web-700 起 (#1359, 本 PR 合入后的部署构建); 群消息下方 chat.message 自 web-722 起 (#1311, 写本 PR 时 main 部署到 web-721, 取下一个运行号); 云 Agent 网关整页 (cloud_agent) 自 web-198 起 (#187); 列表 list 随插件工作台页 web-163 一起画 (#167 的 items.tsx), 当时漏登记, #2284 邮件空间的面板要它时补上; 插件界面 plugin_view 自 android-186 / web-240 起 (#209); hxoa 管理的手写分组 (web-115 起, #155) 已退役, 改走 views + app.page (#216)
   web: { known: WEB_FRAME_SINCE, space: 163, items: { cloud_agent: 198, plugin_view: 240, list: 163 }, points: { commands: WEB_EXT_SINCE, settings: WEB_EXT_SINCE, "core.theme.base": WEB_EXT_SINCE, "core.chat.renderer": WEB_EXT_SINCE, themes: WEB_THEMES_SINCE, frontends: WEB_FRAME_SINCE }, perms: { "ui.webview": WEB_FRAME_SINCE }, native: {}, slots: { "space.panel": 240, "app.page": 258, "overview.card": 258, "plugin.detail": 258, "host.detail": 336, "repo.detail": 662, "res.detail": 682, "res.nav": 700, "space.page": 700, "space.action": 700, "chat.message": 722 } },

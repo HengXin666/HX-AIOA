@@ -1,4 +1,5 @@
 import { applyViewPatch, type PluginView, type SlotId, type ViewAction, type ViewPatch } from "@hx-aioa/protocol";
+import { shareView } from "./pview-merge";
 
 // 插件界面秒开与乐观 (#2351 u3) 的纯逻辑, 不碰浏览器: 存取经 PvStore 注入, 自测用内存表
 // 切点 ui.pview.cache (入参: 账号, 插件, 界面, ctx; 结果: 先画哪份), core: 是本机缓存 + ETag 校对 (#578 P4 落地时按 id 包)
@@ -64,4 +65,19 @@ export function pviewMerge(s: PvShown, f: PvFrame): PvShown {
   if (f.from === "net") return { view: f.view, error: null, loading: false };
   if (s.view && s.view !== f.view) return { view: s.view, error: f.error, loading: f.loading && s.loading };
   return { view: f.view ?? s.view, error: f.error, loading: f.loading };
+}
+
+export type PvPaged = PvShown & { page: string };
+
+/**
+ * 按页并帧 (#2623): page 是这一帧所属的缓存键。同一页时照 pviewMerge 并, 新界面与手上的结构共享 (没变的节点不重画);
+ * 切了子页时别页的缓存帧直接换上, 没缓存就留着旧页等网络那帧, 取不到才报错。
+ */
+export function pviewMergeAt(s: PvPaged, f: PvFrame, page: string): PvPaged {
+  if (s.page !== page) {
+    if (f.view) return { view: f.view, error: f.error, loading: f.loading, page };
+    return f.loading ? s : { view: null, error: f.error, loading: false, page };
+  }
+  const m = pviewMerge(s, f);
+  return { ...m, view: m.view && shareView(s.view, m.view), page };
 }

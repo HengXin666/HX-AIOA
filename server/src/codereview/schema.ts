@@ -20,5 +20,7 @@ export const REVIEW_SCHEMA = [
   // 每个 CLI 动作按令牌认轮, 超时扫描按状态取
   `CREATE INDEX IF NOT EXISTS ${ROUND_T}_grant ON ${ROUND_T} ("grant")`,
   `CREATE INDEX IF NOT EXISTS ${ROUND_T}_state ON ${ROUND_T} (state)`,
+  // 界面总览取最近几轮
+  `CREATE INDEX IF NOT EXISTS ${ROUND_T}_uid ON ${ROUND_T} (uid, at)`,
   `CREATE TABLE IF NOT EXISTS ${FINDING_T} (${RUN_PK}, fp TEXT NOT NULL, track TEXT NOT NULL, path TEXT NOT NULL, line INTEGER NOT NULL, side TEXT NOT NULL ${oneOf("side", CR_SIDES)}, "window" TEXT NOT NULL, severity TEXT NOT NULL ${oneOf("severity", CR_SEVERITIES)}, title TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL ${oneOf("status", CR_FINDING_STATUSES)}, first INTEGER NOT NULL, last INTEGER NOT NULL, thread TEXT NOT NULL, root INTEGER NOT NULL, url TEXT NOT NULL, seen INTEGER NOT NULL, ours INTEGER NOT NULL, hint TEXT NOT NULL ${oneOf("hint", CR_HINTS)}, reason TEXT NOT NULL, reopened INTEGER NOT NULL, PRIMARY KEY (uid, repo, number, fp)) WITHOUT ROWID`,
 ];

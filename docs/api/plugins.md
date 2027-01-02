@@ -232,6 +232,7 @@
 | `hengxin666.cloud-agent` (云 Agent 网关, 清单在主人私有源) | 调用者账号没启用时: `/api/v1/cloud-agent/*` 404; 只有账号本人能用; 回调按接入 id 找到所属账号; 不挂长连接, 见 `docs/api/cloud-agent.md` | `p_hengxin666_cloud_agent_gateway` 表按 `u` 列分账号 (#200 前的行归主人), 发送与回调记录跟着接入走; 子号的回复通知发到只有它自己在的 "云 Agent" 群; 停用带 `?purge=1` 清这个账号的 |
 | `hengxin666.todo` (待办) | 按调用者自己的账号 (个人归属), 见下文 | pdata |
 | `hengxin666.gh` (GitHub 授权, 旧 id `gh`) | 调用者账号没启用时: `/api/v1/gh/*` 404; 配置接口只给账号本人; issue 代办给账号本人与它的定时巡群的云 Agent (用这个账号的令牌与 Agent 开关); 提供 `service:gh.issues` (按用服务的账号给它自己的授权); 待办 issue 同步依次用授权了且启用了的账号查它看得到的群 | `gh_u` 表 (`u`, `k`, `v`): 每个账号的加密令牌, 规则, Agent 开关, 操作记录; #200 前的 `gh` 表第一次用到时整表归主人后删掉; 停用带 `?purge=1` 清这个账号的 |
+| `hengxin666.kit` (组件库, #219), `hengxin666.metro` (地铁, [metro.md](metro.md)), `hengxin666.bgm` (番剧, [bgm.md](bgm.md)), `hengxin666.mail` (邮件), `hengxin666.codereview` (代码评审) | 同一套宿主门控 (`server/src/plugins/sdk/gate.ts`): 调用者账号没启用时各自路由 404 | 按账号, 见各自文档; 全部内置服务端插件以 `BUILTIN_L2A` (`protocol/src/v1/plugin-l2a.ts`) 为准 |
 
 - 内置插件清单补 `"server": true` 后各升了一个补丁版本 (待办 2.1.1, GitHub 接入 1.0.1, GitHub 授权 2.0.1, hxoa 接入 1.0.1); 已迁移的部署快照还是旧版本, 管理员会看到 "可更新", 重新放行即可, 不放行也照常工作。
 - 升级迁移 (`server/src/plugins/builtins.ts`, 只针对插件化之前就有的待办, GitHub 接入, GitHub 授权; 新的服务端插件部署后要管理员放行): 第一次唤醒时若不在白名单, 用打包的清单放进白名单并为主人启用 (`by: "升级迁移"`), 只做一次, 之后撤销或停用都不会被改回。GitHub 授权只在升级前装过旧 base 插件 `gh` 时迁移, 并删掉旧安装记录。

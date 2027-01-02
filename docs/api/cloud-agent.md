@@ -169,7 +169,7 @@ Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin`
 
 ## 后台提醒 (Webhook)
 
-离开页面后的提醒是每条接入的开关 (两端输入框旁 "后台提醒", 状态存服务端)。现状 (#187 常开): 列表与新接入时服务端给没开的接入自动打开 (`ensureNotify`), 手动关掉后过 10 分钟 (`HOOK_RETRY_MS`) 下一次列表会再打开。打开时服务端向远端 `POST <base>/api/v1/webhooks` 注册 `{url: "https://<AIOA 服务地址>/api/v1/cloud-agent/hook/{接入 id}", events: ["message.completed", "run.started", "run.failed"]}` (旧网关回 400 `invalid_events` 时退回只订 `message.completed`, 已有回调补订 `PATCH {events}`, #1055), 保存返回的 webhook id 与 secret (secret 用 `TOKEN_SECRET` / `AUTH_TOKEN` 派生的密钥 AES-GCM 加密落库); 关闭时 `DELETE <base>/api/v1/webhooks/{id}`。远端已有的同 url 回调优先复用, 本地没有 secret 时用 `PATCH rotateSecret: true` 取新的。
+离开页面后的提醒是每条接入的开关 (两端输入框旁 "后台提醒", 状态存服务端)。现状 (#187 常开): 列表与新接入时服务端给没开的接入自动打开 (`ensureNotify`), 手动关掉后过 10 分钟 (`HOOK_RETRY_MS`) 下一次列表会再打开。打开时服务端向远端 `POST <base>/api/v1/webhooks` 注册 `{url: "https://<AIOA 服务地址>/api/v1/cloud-agent/hook/{接入 id}", events: ["message.completed", "run.started", "run.failed"]}` (旧网关回 400 `invalid_events` 时退回只订 `message.completed`, 已有回调补订 `PATCH {events}`, #1055), 保存返回的 webhook id 与 secret (secret 用 `TOKEN_SECRET` / `AUTH_TOKEN` 派生的密钥 AES-GCM 加密落库); 关闭时 `DELETE <base>/api/v1/webhooks/{id}`。远端已有的同 url 回调优先复用, 本地没有 secret 时用 `PATCH rotateSecret: true` 取新的。 <!-- check-docs: ignore -->
 
 | 方法 路径 | 说明 |
 | --- | --- |
@@ -178,7 +178,7 @@ Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin`
 
 回调签名是 `HMAC-SHA256(secret, timestamp + "." + 原始请求体)` 的 `sha256=<hex>`, 轮换 24 小时内允许逗号分隔多个值。运行事件 `run.started` / `run.failed` 的处理见 [features/cloud-agent-webhook.md](../features/cloud-agent-webhook.md) 第 16 节 (#1055); `type=message.completed`: 用 `replyTo` 对上发送时登记的 `messageId`, 再用 `messages(id, botId, {accountId, projectId})` 取回复; 取不到退回 `preview`。结果 (包括 `status=error` / `interrupted`) 往接入所属账号的通知群 (主人是 `plugin-hengxin666.cloud-agent`, 子号见上) 发一条带推送的消息, 群不存在时自动建。
 
-发送接口在 notify 打开时把 `messageId` 记进 `cloud_agent_sent`; `?watch=1` 是旧客户端的兼容写法, 没开提醒时先自动打开再登记, 不再创建插件闹钟。旧 `GET /api/v1/cloud-agent/watches` 仍保留, 返回空数组; `DELETE .../watches/{watchId}` 也兼容返回。云端回调按 `X-Webhook-Delivery` 在内存去重 (#1360, 不再落 `cloud_agent_delivery`), 处理成功后重复投递直接 200; DO 回收后再来的由处理幂等兜住 (首次落定才响, 状态不回退, 归档按回复 id 记一次)。桥接转发 (`agent.session.send` 带 `bridge`) 不记 `cloud_agent_sent`, 状态看 `ctx_bridge`。
+发送接口每次发送都把 `messageId` 记进 `cloud_agent_sent` (不论 notify 开没开); `?watch=1` 是旧客户端的兼容写法, 没开提醒时先自动打开再登记, 不再创建插件闹钟。旧 `GET /api/v1/cloud-agent/watches` 仍保留, 返回空数组; `DELETE .../watches/{watchId}` 也兼容返回。云端回调按 `X-Webhook-Delivery` 在内存去重 (#1360, 不再落 `cloud_agent_delivery`), 处理成功后重复投递直接 200; DO 回收后再来的由处理幂等兜住 (首次落定才响, 状态不回退, 归档按回复 id 记一次)。桥接转发 (`agent.session.send` 带 `bridge`) 不记 `cloud_agent_sent`, 状态看 `ctx_bridge`。
 
 ### 提醒直达 (跳转目标 open)
 
@@ -190,7 +190,7 @@ Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin`
 | --- | --- |
 | `GET /api/v1/cloud-agent/gateways/{id}/quota` | `{accounts: QuotaAccount[], totals: QuotaMeter[]}` |
 
-额度不依赖固定平台字段: 服务端递归扫描远端返回里的几组固定字段对 (`dailyUsed / dailyLimit`, `poolUsed / poolLimit`, `usedTokens / limitTokens`, `used / limit`, `used / total`, `spent / budget`) 与 `*Percent` / `*Ratio` 数值 (0 到 1 的 ratio 换成百分比), 归一出 `{id, label, used, limit, unit, percent, resetAt?}`。`resetAt` (毫秒) 先认同层与字段对同前缀的 `<前缀>ResetsAt` / `<前缀>ResetAt` (`dailyUsed` 配 `dailyResetsAt`, `poolUsed` 配 `poolResetsAt`, BotArk 转发的 Hark billing summary), 没有再认同层通用的 `resetAt` / `periodEnd` / `renewAt` / `expiresAt`; 秒与毫秒的数字, 能被 `Date.parse` 的字符串都认 (#688)。群右栏 (Web) 与成员页 (安卓) 的云 Agent 行按它每项一段 "今日 剩 72% · 00:00 刷新" (协议 `cloudQuotaLines`, 切点 `ui.chat.rail.agent.quota`), 只查我接入且接了网关账号的。 刷新时机 (#861, 协议 `CLOUD_QUOTA_*`, 两端同表): 服务端不缓存额度; 客户端有界面在看的账号 (插件里选中的, 右栏 / 成员页我接入的) 每 2 分钟, 其余 10 分钟补, 页面在后台不取; 发出消息, 回合开始或落定 (回调写回, 事件流落定, 群里桥接 Agent 的工作状态变化) 后该账号失效, 3 秒后重取一次, 同一账号期间多次失效只取一次; 并发上限 2 与同账号去重不变。单个账号失败只影响该账号的 `error`, 失败行即使没有 `accountId` 也保留。`totals` 按 id 相加, 百分比不相加而取最高的一个。
+额度不依赖固定平台字段: 服务端递归扫描远端返回里的几组固定字段对 (`dailyUsed / dailyLimit`, `poolUsed / poolLimit`, `usedTokens / limitTokens`, `used / limit`, `used / total`, `spent / budget`) 与 `*Percent` / `*Ratio` 数值 (0 到 1 的 ratio 换成百分比), 归一出 `{id, label, used, limit, unit, percent, resetAt?}`。`resetAt` (毫秒) 先认同层与字段对同前缀的 `<前缀>ResetsAt` / `<前缀>ResetAt` (`dailyUsed` 配 `dailyResetsAt`, `poolUsed` 配 `poolResetsAt`, BotArk 转发的 Hark billing summary), 没有再认同层通用的 `resetAt` / `periodEnd` / `renewAt` / `expiresAt`; 秒与毫秒的数字, 能被 `Date.parse` 的字符串都认 (#688)。群右栏 (Web) 与成员页 (安卓) 的云 Agent 行按它每项一段 "今日 剩 72% · 00:00 刷新" (协议 `cloudQuotaLines`, 切点 `ui.chat.rail.agent.quota`), 只查我接入且接了网关账号的。 刷新时机 (#861 #1495 #23241, 协议 `CLOUD_QUOTA_*`, 两端同表): 服务端 Hub 内存里同一账号读数复用 60 秒 (`CLOUD_QUOTA_SERVE_MS`), 多个界面与派活候选共用一次网关请求; 客户端有界面在看的账号 (插件里选中的, 右栏 / 成员页我接入的) 每 20 分钟 (`CLOUD_QUOTA_WATCH_MS`), 其余 30 分钟 (`CLOUD_QUOTA_STALE_MS`) 补, 页面在后台不取; 回合落定 (回调写回, 事件流落定, 群里桥接 Agent 停止工作) 后该账号失效, 至少等 3 秒且离上次读数满 20 分钟再重取 (`cloudQuotaSettleDelay`), 回合开始不算, 同一账号期间多次失效只取一次; 并发上限 2 与同账号去重不变。单个账号失败只影响该账号的 `error`, 失败行即使没有 `accountId` 也保留。`totals` 按 id 相加, 百分比不相加而取最高的一个。
 
 ## 界面 (#187)
 
@@ -226,7 +226,7 @@ Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin`
 | 进行中 `runs` | 30 秒, 另在发送, 落定与 `message` 事件后重取 (3 秒内合成一次) | 否 |
 | 会话列表 `projects` | 60 秒 | 是 |
 | 当前会话消息 | 事件流通着 120 秒, 断着 30 秒; 事件, 落定, 发送触发的重取合流, 1.5 秒内最多一次 | 是 |
-| 选中账号额度 | 5 分钟 | 是 |
-| 其它账号额度 | 15 分钟内不重取 | 是 |
+| 选中账号额度 | 20 分钟 | 是 |
+| 其它账号额度 | 30 分钟内不重取 | 是 |
 
 页面开着且事件流通着时约 280 次/小时 (7 个账号时), 以前约 830 次。退到后台都停 (安卓会话列表以前不停)。

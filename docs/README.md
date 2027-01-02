@@ -7,6 +7,7 @@
 | 文档 | 内容 |
 |---|---|
 | [v1.md](api/v1.md) | 总契约: 账号, 邀请与多人群, 接入 key, 事件模型, 规则, Agent, 工作台, 设置 |
+| [agent-tasks.md](api/agent-tasks.md) | Agent 与任务 (#4): 注册与心跳, `TaskOp`, 用户动作, 排队与查询 (从 v1.md §6 拆出) |
 | [stream.md](api/stream.md) | `/api/v1/stream` WebSocket 帧 |
 | [projects.md](api/projects.md) | 工作区与项目 (#259): 层级, 身份, 可见性, 权限表, 接口, projects 帧, 迁移 |
 | [chat.md](api/chat.md) | 群资料, 群消息, 群里的 Agent, 引用转发, 收藏, HTML 卡片 |
@@ -189,6 +190,24 @@
 | 文档 | 内容 |
 |---|---|
 | [research/README.md](research/README.md) | 常驻调研沉淀 (议题 #31332): 放哪, 怎么加载复用, 更新怎么通知, 条目目录与批次; 条目在 `research/entries/`, 每条 = 来源链接 + 做法 + 落点 |
+
+## 文档体检
+
+`pnpm run check:docs` (即 `node tools/check-docs.mjs`) 扫所有 `AGENTS.md`, `docs/`, `skills/` 与根 `README.md`, 按文件列出行号:
+
+| 检查 | 级别 | 查什么 |
+|---|---|---|
+| `paths` | 错误 (`design/` 下为警告) | 行内代码里的仓库路径存在; 按仓库根, 文档目录, 最近子项目 `src` 解析 |
+| `api` | 警告 | `GET /xxx`, `/api/v1/...` 在 `server/src`, `protocol/src` 或插件源码里出现 |
+| `ports` | 禁用端口报错 | 汇总 `127.0.0.1:NNNN` / `localhost:NNNN` 各在哪些文件 |
+| `banned` | 错误 | 主人否过的说法 (`tools/check-docs/tables.mjs`, 每条带日期与原因) |
+
+- 选项: `--json`, `--only paths,api`, `--errors-only`, `--self-test` (先自测规则), 跟路径只查那部分 (`node tools/check-docs.mjs docs/api`); 有错误退出码 1, 警告不影响
+- 不算死引用的: 源码常量里的应用内路径 (`context/SKILL.md`), `类名.成员` (`browser/Browser.open`), 带 `:param` 的路由 (归 `api` 查); 写过去状态的行 (已删, 改名为, 已勾的清单项, 表头 "盘点时 / 当时" 的列), 表头点名别的仓库 (t3code 等) 的列; 开头 `状态: 草案 / 设计稿 / 调研` 的文档不查路径与接口
+- `api` 不查: 开头有 `<!-- arch-patrol: upstream -->` 的上游网关文档, 行里写了未做 / 没有这个接口, 或小节标题标了未实现 / 草案 / 未做
+- 定期跑: 每周一次或大改 (改名, 删文件, 改路由) 之后, 把输出贴进文档体检 issue, 按条改文档或登记例外
+- 确实不是本仓库的东西 (外部接口, 别的仓库路径) 在那行写 `<!-- check-docs: ignore -->`, 或上一行写 `<!-- check-docs: ignore-next-line -->`
+- 主人新否掉的说法或端口加进 `tools/check-docs/tables.mjs`, 写明日期与原因
 
 ## 新增文档
 

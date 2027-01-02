@@ -18,7 +18,7 @@
 | `core.push.transport` | single | server | `core.replace`, `"server": true` | 与端无关 |
 | `views` | multiple | server | `"server": true`; 代码 `views[<贡献 id>]` | 按组件 `plugin_view` 算 (能力表 `items`) |
 | `mounts` | multiple | server | 挂 `view` 的要 `"server": true`, 只挂 `host` 的不要; `slot` 登记过, `view` 是本插件的界面或 `host` 是 `HOST_PAGES` 里这个插槽的原生页 | 按插槽算 (能力表 `slots`) |
-| `frontends` | multiple | client | `slot` 是 `space.page` / `app.page`, `entry` 是 `web/` 下的 `.html`, `fallback` 是本插件 `views` 里的界面; 要权限 `ui.webview` (#2624) | Web 1312 (能力表 `points.frontends` 与 `perms["ui.webview"]`); 安卓没做, 画 `fallback` |
+| `frontends` | multiple | client | `slot` 是 `space.page` / `app.page`, `entry` 是 `web/` 下的 `.html`, `fallback` 是本插件 `views` 里的界面; 要权限 `ui.webview` (#2624) | Web 1315 (能力表 `points.frontends` 与 `perms["ui.webview"]`); 安卓没做, 画 `fallback` |
 | `actions` | multiple | server | `title`; `input` 可选 (一层 object 的 JSON Schema 子集); 写 `call` 映射到本插件路由, 不写由服务端插件代码 `actions` 实现 (#1170, `protocol/src/v1/plugin-actions.ts`) | 与端无关 (Agent 经 `hxaioa plugin` 与 MCP 用) |
 
 能力表随客户端发布变化, 以 `protocol/src/v1/client-caps.ts` 为准; 维护规则见 `references/clients.md`。

@@ -107,7 +107,7 @@
 | 层 | 内容 | 生效方式 |
 | --- | --- | --- |
 | L0 声明 | 提示词, 布局, 主题 token, 文案, 集合 schema | 宿主解释, 收到 `plugin_update` 即生效 |
-| L1 客户端 | 设计: Web 动态 `import()`; 安卓服务端驱动 UI。v1 现状: 两端都不把插件代码加载进宿主, 只按 `/plugin-contrib` 渲染声明 (命令, 设置, 主题, 聊天呈现), 带 `panel` 的组件落成插件空间走工作台渲染; Web 自 web-1312 起整页插槽可画插件自带前端 (`contributes.frontends`, 沙箱 iframe, #2624, 已做) | 同上, 拉取失败当没有贡献 |
+| L1 客户端 | 设计: Web 动态 `import()`; 安卓服务端驱动 UI。v1 现状: 两端都不把插件代码加载进宿主, 只按 `/plugin-contrib` 渲染声明 (命令, 设置, 主题, 聊天呈现), 带 `panel` 的组件落成插件空间走工作台渲染; Web 自 web-1315 起整页插槽可画插件自带前端 (`contributes.frontends`, 沙箱 iframe, #2624, 已做) | 同上, 拉取失败当没有贡献 |
 | L2a 服务端 | 白名单代码编进部署 | 代码变化走 PR 合进主仓再部署; 白名单变化不触发部署, 只能放行这次部署里有的 (否则 `plugin_needs_deploy`); 账号开关不部署 |
 | L3 Agent | 插件逻辑跑在用户的 Agent 上 | Agent 长连收到带 `guide` 的 `plugin_update`, `hxaioa watch` 立即提示重拉 (`--once` 时立即醒来), 不再等每天一次 |
 

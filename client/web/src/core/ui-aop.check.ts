@@ -71,7 +71,7 @@ resetUi(BR);
 ok(frontendCsp(["net:evil.com; script-src *"]).includes("img-src 'self' data: blob:;"), "权限里夹带的指令不进 CSP");
 
 // 清单: 要 ui.webview, fallback 是本插件界面, entry 在 web/ 下
-const man = (c: Record<string, unknown>, perms = ["ui.webview"]) => ({ id: "acme.demo", name: "演示", summary: "演示插件", version: "1.0.0", icon: "tv", category: ["媒体"], author: "acme", readme: "README.md", prompt: "prompt.md", group: { title: "演示" }, api: "2", server: true, tenancy: { audience: "all", data: "own" }, engines: { aioa: "^2", web: ">=1312" }, clients: ["web"], permissions: perms, contributes: { views: [{ id: "acme.demo.page" }], frontends: [{ ...decl, ...c }] } });
+const man = (c: Record<string, unknown>, perms = ["ui.webview"]) => ({ id: "acme.demo", name: "演示", summary: "演示插件", version: "1.0.0", icon: "tv", category: ["媒体"], author: "acme", readme: "README.md", prompt: "prompt.md", group: { title: "演示" }, api: "2", server: true, tenancy: { audience: "all", data: "own" }, engines: { aioa: "^2", web: ">=1315" }, clients: ["web"], permissions: perms, contributes: { views: [{ id: "acme.demo.page" }], frontends: [{ ...decl, ...c }] } });
 const errs = (m: unknown) => checkManifest(m, {}).errors.join("; ");
 ok(!/frontends/.test(errs(man({}))), `合法清单: ${errs(man({}))}`);
 ok(/ui\.webview/.test(errs(man({}, []))), "没有 ui.webview 报错");
