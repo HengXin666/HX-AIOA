@@ -67,7 +67,7 @@ fun batteryWhitelisted(context: Context) =
     context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
 
 /**
- * S14 "我" 根页: 账号卡 (右侧 ⇄ 打开身份 sheet, S18) + 分组 (总线 / 插件 / 设备与服务器 / 管理 / 外观与关于);
+ * S14 "我" 根页: 账号卡 (右侧 ⇄ 打开身份 sheet, S18) + 分组 (总线 / 插件 / 设备与服务器 / 管理 / 维护 / 外观与关于), 每组不超过 5 行 (settings-map.md);
  * 行是 40 玻璃图标块 + 标题 + 右侧当前值, 行间不画线。selected 用于平板两栏时高亮右侧正在看的项。
  */
 @Composable
@@ -104,7 +104,6 @@ fun MeRoot(summary: MeSummary, selected: SettingsPage?, open: (SettingsPage) -> 
             NavRow("key-round", SITES_TITLE, "内置浏览器") { BrowserSites.open(context) }
             PageRow(SettingsPage.STORAGE, if (account?.role == ROLE_OWNER) "用量与路由" else "本机缓存", selected, open)
             PageRow(SettingsPage.SYSTEM, if (battery) "已加白名单" else "待设置", selected, open)
-            PageRow(SettingsPage.LINK_LOG, "", selected, open)
         }
         if (admin || summary.manages > 0) {
             SettingsGroup("管理") {
@@ -114,6 +113,12 @@ fun MeRoot(summary: MeSummary, selected: SettingsPage?, open: (SettingsPage) -> 
                 if (account?.role == ROLE_OWNER) PageRow(SettingsPage.SENDERS, "", selected, open)
                 if (account?.role == ROLE_OWNER) PageRow(SettingsPage.PROMPTS, "只读", selected, open)
             }
+        }
+        // 维护 (#2601): 低频的诊断与一次性操作, 管理与设备两组各回到 5 行以内; 同 Web 我的 → 维护
+        SettingsGroup(MAINTAIN_GROUP) {
+            PageRow(SettingsPage.LINK_LOG, "", selected, open)
+            // 域迁成项目 (#2541): 看计划, 执行, 结果, 回滚
+            if (account?.role == ROLE_OWNER) PageRow(SettingsPage.CONVERGE, "", selected, open)
         }
         SettingsGroup("外观与关于") {
             PageRow(SettingsPage.APPEARANCE, "壁纸与样式", selected, open)

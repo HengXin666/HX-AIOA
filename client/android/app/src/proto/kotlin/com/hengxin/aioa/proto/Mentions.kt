@@ -23,22 +23,38 @@ enum class MentionState(val wire: String, val label: String) {
     FORWARDED("forwarded", "已转发"),
     REPLIED("replied", "已回复"),
     FAILED("failed", "送达失败"),
+    // 急停 (dispatch.paused) 拦下没转 (#2577), 同协议 MENTION_STATE_LABEL.paused; 两端危险色
+    PAUSED("paused", "已拦下 · 派活已暂停"),
 }
 
-data class MentionDelivery(val id: String, val name: String, val state: MentionState, val reason: String? = null) {
+// retry (#2415, 同协议): "relink" 是接入失效且自动重接没成, 这一行给 "重接" 按钮; "resend" (#2605) 是急停或预算拦下的, 给 "重发" 按钮 (急停还开着时禁用)
+data class MentionDelivery(val id: String, val name: String, val state: MentionState, val reason: String? = null, val retry: String? = null) {
     /** 同协议 mentionName (#671): 令牌结束后服务端给空, 或老服务端给回令牌 id 时显示 "已结束的 Agent"。 */
     val shown: String get() = if (name.isEmpty() || "ctx:$name" == id) ENDED_NAME else name
+
+    /** 能一键重接 (#2415): 失败且服务端给了 retry=relink。 */
+    val relinkable: Boolean get() = state == MentionState.FAILED && retry == RELINK
+
+    /** 能重发 (#2605): 服务端给了 retry=resend (急停拦下是 paused, 预算拦下是 failed)。 */
+    val resendable: Boolean get() = retry == RESEND
 
     companion object {
         /** 同协议 MENTION_ENDED_NAME (#671)。 */
         const val ENDED_NAME = "已结束的 Agent"
+        /** 同协议 MentionDelivery.retry 与 RELINK_ACTION (#2415)。 */
+        const val RELINK = "relink"
+        const val RELINK_ACTION = "重接"
+        /** 同协议 MentionDelivery.retry, RESEND_ACTION, RESEND_PAUSED 与 PATH_CTX_GRANT_RESEND (#2605)。 */
+        const val RESEND = "resend"
+        const val RESEND_ACTION = "重发"
+        const val RESEND_PAUSED = "暂停所有派活还开着, 关掉后再重发"
     }
     /** 同协议 mentionStatusLine: 失败带原因, 其余只写状态。 */
     val line: String get() = if (reason != null && state == MentionState.FAILED) "${state.label}: $reason" else state.label
 }
 
 /** 群成员栏里 Agent 的状态 (#661, 同 Web RailAgents): 没接入 > 工作中 (同协议 CTX_WORK_LABEL, #681) > 在线 > 离线。 */
-enum class RailState(val label: String) { NOT_JOINED("未接入"), BUSY(CtxWork.LABEL.getValue(CtxWork.WORKING)), ONLINE(GatewayOnline.LABEL.getValue(GatewayOnline.STANDBY)), OFFLINE(GatewayOnline.LABEL.getValue(GatewayOnline.OFFLINE)) }
+enum class RailState(val label: String) { NOT_JOINED("未接入"), BUSY(CtxWork.LABEL.getValue(CtxWork.WORKING)), ONLINE(GatewayOnline.LABEL.getValue(GatewayOnline.STANDBY)), OFFLINE(GatewayOnline.LABEL.getValue(GatewayOnline.OFFLINE)), RELINK(GatewayOnline.LABEL.getValue(GatewayOnline.RELINK)) }
 
 object MentionDeliveries {
     const val SEG = "mentions"
@@ -88,7 +104,7 @@ object MentionDeliveries {
     fun item(x: JSONObject): MentionDelivery? {
         val state = MentionState.entries.firstOrNull { it.wire == x.optString("state") } ?: return null
         val id = x.optString("id").ifEmpty { return null }
-        return MentionDelivery(id, x.optString("name").ifEmpty { id }, state, x.optString("reason").ifEmpty { null })
+        return MentionDelivery(id, x.optString("name").ifEmpty { id }, state, x.optString("reason").ifEmpty { null }, x.optString("retry").ifEmpty { null })
     }
 
     /** 消息上 @ 到的外接 Agent (ctx:<id>) 与定时巡群 (agent:<keyId>, #752); 自己发的有这些才查投递状态。 */
@@ -118,6 +134,7 @@ object MentionDeliveries {
         !joined -> RailState.NOT_JOINED
         o.state == GatewayOnline.WORKING -> RailState.BUSY
         o.state == GatewayOnline.STANDBY -> RailState.ONLINE
+        o.state == GatewayOnline.RELINK -> RailState.RELINK
         else -> RailState.OFFLINE
     }
 

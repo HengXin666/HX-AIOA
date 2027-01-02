@@ -1,5 +1,7 @@
-import { BRIDGE_REASON, CTX_BRIDGE_TIMEOUT_MS, MENTION_REASON, PATH_AVATAR, PATH_CHATS, PATH_CTX_GRANTS, PATH_SETTINGS, type ChatMeta, type CtxGrant, type ProjectsView } from "@hx-aioa/protocol";
+import { BRIDGE_REASON, CTX_BRIDGE_TIMEOUT_MS, MENTION_REASON, PATH_AVATAR, PATH_CHATS, PATH_CTX_GRANTS, PATH_SETTINGS, type ChatMeta, type CtxGrant, type Envelope, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
 import { link } from "../../core/link";
+import { feed } from "../../core/feed";
+import { MOCK_ITEMS, MOCK_WAITING } from "../../core/bell-mock";
 import { presence } from "../../core/presence";
 import { useEffect, useState } from "react";
 import { setPane } from "../../app/hooks";
@@ -11,6 +13,7 @@ import { adminRoute } from "../project/admin-mock";
 import { Shell } from "../Shell";
 
 // ?mock=chatshell: 整个外壳打开一个群 (#417 看列表与消息区的比例); &pane=1 打开右栏群资料; &work=1 本群两个与别的群一个 Agent 在工作 (#773 输入框左上角胶囊与侧栏左下角全局进度)
+// &unread=<n> (#527 角标单一来源): 不开群停在消息列表, 竞品分析来 n 条别人发的, 视觉稿 3 条其中一条 @我, 产品周会设成免打扰来 6 条 (灰色不计总数) 且有草稿; 列表, 侧栏最近与项目树的数字应一致
 // &board=25885: 线上 2026-12-26 19:50 UTC 那 5 个 "异常" (@ 后 5 分钟没开工, 网关其实在忙前一件); &board=25885fix: 同一幕修后, 截止核对网关忙闲, 5 个是工作中写排在后面
 // &board=busy: 侧栏 Agent 状态 (#1490) 有桥接工作中 (在议题里), 读写 Agent 自报处理中, 出错, 超时, 在线待命与空闲; &board=idle: 没人在跑, 只有空闲与一个出错; 加 &hash=%23/overview/bots 看 Agent 看板整页; 两种都给各群在读里我接入的那几个, 行右键 / ⋯ 菜单 (#1507) 是全的
 const params = new URLSearchParams(location.search);
@@ -42,6 +45,11 @@ const MESSAGES = [
   ev(NO_FACE, "我还没设头像", 8),
   ev(MOCK_ME, "好, 截图发群里看看", 6),
 ];
+
+// &read=<n> (#530 上屏即读): 本群在已读位置之后又来 n 条别人发的; 打开停在 "以下为新消息", 列表与侧栏的未读数只随露出来的消息往下走, 滚到底才清零
+const READ_N = Number(params.get("read")) || 0;
+const READ_AT = seq;
+for (let i = 0; i < READ_N; i++) MESSAGES.push(ev(i % 2 ? "u_xh" : "u_xm", `竞品跟进第 ${i + 1} 条: ${["定价页改了", "截图在群文件", "我晚点整理成表"][i % 3]}`, 5 - i * 0.05));
 
 // &flow=1: 工作流 "需求到 PR" 停在等我确认, 群里一张待点的卡与一张早先已继续的卡 (#819)
 const FLOW_SRC = { id: "workflow:fl_demo", name: "工作流 需求到 PR", type: "workflow" };
@@ -75,9 +83,26 @@ mockApi(MOCK_USERS[0]!, (path, init, url) => {
   // 与服务端 brief 同形: 设了头像才带 avatar; 小雨没设头像 (#462 看中性人形)
   if (path.includes(`/chats/${CH}/members`)) return { members: MEMBERS.map((u) => ({ id: u.id, name: u.name, display: u.display, role: "member", joined: MOCK_NOW, ...(u.id === NO_FACE ? {} : { avatar: u.avatar }) })) };
   const r = withRepos(path, adminRoute(path, init, url));
+  if (READ_N && path === PATH_CHATS) return { chats: (r as { chats: ChatMeta[] }).chats.map((c) => (c.channel === CH ? { ...c, read: READ_AT } : c)) };
+  if (UNREAD && path === PATH_CHATS) return { chats: (r as { chats: ChatMeta[] }).chats.map((c) => (c.channel === "1004" ? { ...c, notify: "mute" } : c)) };
   if (r === undefined && (init?.method === "PUT" || init?.method === "PATCH")) return {};
   return r;
 });
+
+const UNREAD = Number(params.get("unread")) || 0;
+const LINE = ["对标那家的定价页改了", "截图在群文件里", "我晚点整理成表"];
+const inbox = (channel: string, uid: string, title: string, extra: Record<string, unknown> = {}) => link.frames.emit({ t: "ev", ev: { ...ev(uid, title, 1), channel, ...extra } });
+let scened = false;
+function unreadScene(): void {
+  if (scened) return;
+  scened = true;
+  localStorage.setItem("aioa.draft.1004", "周会纪要我来写");
+  for (let i = 0; i < UNREAD; i++) inbox("1002", i % 2 ? "u_xh" : "u_xm", LINE[i % LINE.length]!);
+  inbox("1003", "u_xh", "稿子换了一版");
+  inbox("1003", "u_lw", "@恒心 这版你看下", { mentions: [MOCK_ME] });
+  inbox("1003", "u_xh", "按钮颜色再调一下");
+  for (let i = 0; i < 6; i++) inbox("1004", "u_lw", `周会议程第 ${i + 1} 条`);
+}
 
 async function boot(): Promise<void> {
   setPane(params.get("pane") === "1");
@@ -87,7 +112,8 @@ async function boot(): Promise<void> {
   await projects.reload();
   projects.enter("j:product");
   await chats.loadChats().catch(() => undefined);
-  location.hash = params.get("hash") ?? `#/chat/${CH}`;
+  if (UNREAD) unreadScene();
+  location.hash = params.get("hash") ?? (UNREAD ? "#/chat" : `#/chat/${CH}`);
   if (BOARD) {
     presence.attach();
     const now = Date.now();
@@ -113,6 +139,20 @@ async function boot(): Promise<void> {
     } else {
       link.frames.emit({ t: "presence", channel: "1002", listening: [], typing: [{ id: "ctx:ctx_d1", name: "调度统计-衡渚", until: now + 120_000, work: { state: "failed", reason: MENTION_REASON.sendFail, at: now - 70_000 } }] });
     }
+  }
+  // &feed: 灌一份总览快照, 侧栏 需要我 / 进行中 有数 (同 ?mock=settings&feed); &inbox: 别的群两条 @我, 侧栏收件箱 (#2549 并进需要我) 有行
+  if (params.has("feed")) {
+    feed.attach();
+    const running = { id: "t2", title: "整理本周 issue", agent: "Claude Code", state: "running", updated: Date.now() - 60_000, progress: 0.4 } as unknown as TaskSnapshot;
+    link.frames.emit({ t: "overview", overview: { generatedAt: Date.now(), layers: { need_me: MOCK_ITEMS.filter((i) => i.ev.priority === "need_me") }, tasks: [...MOCK_WAITING, running] } });
+  }
+  if (params.has("inbox")) {
+    const at = (id: string, channel: string, by: string, title: string): Envelope => {
+      const u = MOCK_USERS.find((x) => x.id === by) ?? MOCK_USERS[1]!;
+      return { id, seq: 900 + Number(id.slice(2)), ts: Date.now() - 5 * MIN, kind: "event", channel, priority: "happening", by: u.id, source: { type: "user", id: `user:${u.id}`, name: u.display }, data: { title, severity: "info" }, mentions: [MOCK_ME] } as Envelope;
+    };
+    link.frames.emit({ t: "ev", ev: at("ib1", "1002", MOCK_USERS[1]!.id, "@恒心 竞品表我更新了, 帮忙看下第三列") } as never);
+    link.frames.emit({ t: "ev", ev: at("ib2", "1004", MOCK_USERS[2]!.id, "@恒心 周会改到周五下午 3 点") } as never);
   }
   if (params.has("work")) {
     presence.attach();

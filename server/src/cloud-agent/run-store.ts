@@ -50,9 +50,9 @@ export class RunStore {
     });
   }
 
-  private async persist(rows: RunRow[]): Promise<void> {
+  private async persist(rows: RunRow[], now: number): Promise<void> {
     const out = await this.via()({ op: "put", uid: this.uid, rows });
-    if (out.by && !this.moved) await this.migrate();
+    if (out.by && !this.moved) await this.migrate(now);
   }
 
   private async migrate(now = Date.now()): Promise<void> {
@@ -66,10 +66,10 @@ export class RunStore {
     if (old.length < PRUNE_BATCH) this.moved = true;
   }
 
-  /** 整行覆盖写: 内存当场改, 后端排队写。 */
-  put(r: RunRow): void {
+  /** 整行覆盖写: 内存当场改, 后端排队写; now 定存量迁移的一周界线, 调用方有时钟就传 (测试不随真实日期变)。 */
+  put(r: RunRow, now = Date.now()): void {
     this.keep(r);
-    this.enqueue(() => this.persist([r]));
+    this.enqueue(() => this.persist([r], now));
   }
 
   /** 只看内存 (同步调用方用, 如回收后推盯梢行)。 */

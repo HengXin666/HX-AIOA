@@ -181,7 +181,8 @@ function SwitchBody({ enter, leave, create, newWorkspace, join }: { enter: (id: 
 function ProjectRow({ p, current, starred, badge, enter, leave }: { p: ProjectView; current: boolean; starred: boolean; badge: ProjectBadge; enter: (id: string) => void; leave: () => void }) {
   const dm = p.id === DM_PROJECT_ID;
   const tags = [ACCESS_LABEL[p.access], p.status === "pending" ? "等审批" : undefined, p.role === undefined ? "未加入" : undefined].filter((t): t is string => Boolean(t));
-  const n = badge.alerts || badge.unread;
+  // 数字与消息列表 "未读" 同数 (#527, 都来自 chats.badge); 有提醒时亮色
+  const n = badge.unread;
   return (
     <KitRow
       size="sm"

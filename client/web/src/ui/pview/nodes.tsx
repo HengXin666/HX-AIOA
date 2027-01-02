@@ -1,5 +1,5 @@
 import type { ViewCell, ViewNode } from "@hx-aioa/protocol";
-import { KitActions, KitBlock, KitFacts, KitFold, KitLink, KitMedia, KitNotice, KitQuiet, KitSection, KitStats, KitSteps, KitTable, KitTabs, KitText, type KitCell } from "../kit";
+import { KitActions, KitBadge, KitBlock, KitFacts, KitFold, KitLink, KitMedia, KitNotice, KitQuiet, KitSection, KitStats, KitSteps, KitTable, KitTabs, KitText, type KitCell } from "../kit";
 import { useContext } from "react";
 import { ActionButton, OpenCtx, TimeText } from "./ctx";
 import { ViewForm } from "./ViewForm";
@@ -13,11 +13,12 @@ import { ViewHeat } from "./ViewHeat";
 import { ViewKanban } from "./ViewKanban";
 import { ViewFlow } from "./ViewFlow";
 import { ViewHero, ViewRating, ViewSheet } from "./ViewMedia";
+import { HeadActions, InCardCtx, PvIcon, V113Node } from "./ViewV113";
 
 // 插件界面 (#209) 渲染器: 每种节点一一映射到 AIOA Kit 的同名件 (#214, 目录 protocol/src/v1/ui-kit.ts), 这里不再自拼样式
 
 /** 协议的格子转成 Kit 的格子: 时刻按 fmt 每秒走。 */
-export const cellsOf = (items: ViewCell[]): KitCell[] => items.map((c) => ({ label: c.label, value: c.time ? <TimeText t={c.time} /> : (c.value ?? "-"), tone: c.tone, hint: c.hint }));
+export const cellsOf = (items: ViewCell[]): KitCell[] => items.map((c) => ({ label: c.label, value: c.time ? <TimeText t={c.time} /> : (c.value ?? "-"), tone: c.tone, hint: c.hint, copy: c.copy && c.value ? c.value : undefined }));
 
 // 自己就是卡片的节点: 段里有它们时段不再套 KitBlock, 免得卡片套卡片
 const CARDISH = new Set<ViewNode["t"]>(["cards", "group", "attention", "digest"]);
@@ -27,24 +28,47 @@ const blocky = (n: Extract<ViewNode, { t: "section" }>) => !!n.title && !n.nodes
 function Node({ n, top }: { n: ViewNode; top?: boolean }) {
   const open = useContext(OpenCtx);
   switch (n.t) {
-    case "section":
+    case "section": {
+      // 1.13 段头: 图标, 计数, 一个标签, 右上至多 3 个动作与 ⋯ 菜单
+      const head = { icon: n.icon && <PvIcon icon={n.icon} />, count: n.count, badge: n.badge && <KitBadge items={[n.badge]} />, action: n.actions || n.menu ? <HeadActions actions={n.actions} menu={n.menu} /> : undefined };
       if (top && !n.fold && blocky(n))
         return (
-          <KitBlock title={n.title} hint={n.summary}>
-            <Nodes nodes={n.nodes} />
+          <KitBlock title={n.title} hint={n.summary} {...head}>
+            <InCardCtx.Provider value={true}>
+              <Nodes nodes={n.nodes} />
+            </InCardCtx.Provider>
           </KitBlock>
         );
       return n.fold ? (
         <KitFold title={n.title} summary={n.summary} boxed={top}>
-          <Nodes nodes={n.nodes} />
+          <InCardCtx.Provider value={true}>
+            <Nodes nodes={n.nodes} />
+          </InCardCtx.Provider>
         </KitFold>
       ) : (
-        <KitSection title={n.title} summary={n.summary}>
+        <KitSection title={n.title} summary={n.summary} {...head}>
           <Nodes nodes={n.nodes} />
         </KitSection>
       );
+    }
     case "tabs":
-      return <KitTabs items={n.items.map((p) => ({ id: p.id, title: p.title, badge: p.badge, content: <Nodes nodes={p.nodes} /> }))} />;
+      return (
+        <KitTabs
+          items={n.items.map((p) => ({
+            id: p.id,
+            title: p.icon ? (
+              <>
+                <PvIcon icon={p.icon} className="size-3.5" />
+                {p.title}
+              </>
+            ) : (
+              p.title
+            ),
+            badge: p.count ?? p.badge,
+            content: <Nodes nodes={p.nodes} />,
+          }))}
+        />
+      );
     case "text":
       return (
         <KitText size={n.size} tone={n.tone}>
@@ -54,7 +78,7 @@ function Node({ n, top }: { n: ViewNode; top?: boolean }) {
     case "stats":
       return <KitStats items={cellsOf(n.items)} />;
     case "kv":
-      return <KitFacts items={cellsOf(n.items)} />;
+      return <KitFacts items={cellsOf(n.items)} grid={n.layout === "grid"} />;
     case "list":
       return <ViewList rows={n.rows} empty={n.empty} />;
     case "tree":
@@ -91,7 +115,12 @@ function Node({ n, top }: { n: ViewNode; top?: boolean }) {
         </KitNotice>
       );
     case "empty":
-      return <KitQuiet tone={n.tone === "success" ? "success" : "muted"}>{n.text}</KitQuiet>;
+      // 1.13: 有 title 时 title 是一句话, text 退成次行说明; 一个图标与一个动作
+      return (
+        <KitQuiet tone={n.tone === "success" ? "success" : "muted"} icon={n.icon && <PvIcon icon={n.icon} />} hint={n.title ? n.text : undefined} action={n.action && <ActionButton a={n.action} />}>
+          {n.title ?? n.text}
+        </KitQuiet>
+      );
     case "cards":
       return <ViewCards n={n} />;
     case "group":
@@ -123,8 +152,8 @@ function Node({ n, top }: { n: ViewNode; top?: boolean }) {
     case "sheet":
       return <ViewSheet n={n} />;
     default:
-      // 老客户端不认识的新节点不画 (协议只加不改)
-      return null;
+      // 1.13 新节点 (ViewV113.tsx); 再不认识的新节点不画 (协议只加不改)
+      return <V113Node n={n} top={top} />;
   }
 }
 
@@ -142,11 +171,13 @@ export function nodeKeys(nodes: readonly ViewNode[]): string[] {
 /** 一串节点, 竖排; top 见 Node。 */
 export function Nodes({ nodes, top }: { nodes: ViewNode[]; top?: boolean }) {
   const keys = nodeKeys(nodes);
-  return (
+  const list = (
     <div className="flex min-w-0 flex-col gap-4">
       {nodes.map((n, i) => (
         <Node key={keys[i]} n={n} top={top} />
       ))}
     </div>
   );
+  // 整页顶层不在卡片里: 指标卡与计量条自带卡片
+  return top ? <InCardCtx.Provider value={false}>{list}</InCardCtx.Provider> : list;
 }

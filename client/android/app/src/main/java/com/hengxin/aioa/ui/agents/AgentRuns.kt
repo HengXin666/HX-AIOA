@@ -109,7 +109,7 @@ fun AgentVersionSection(group: String, a: ChatAgent, now: Long, setAuto: (Boolea
                 have == null -> "未装 · 应有 $w"
                 have == w -> "$have · 已是最新"
                 miss != null -> "$have · 应有 $w" + (miss.deadline?.let { " · 兼容到 ${dateText(it)}" } ?: "")
-                else -> "$have · 应有 $w (小更新, Agent 下一轮运行 hxaioa update)"
+                else -> "$have · 应有 $w (小更新, Agent 下一轮自己更新)"
             }
             val m = miss?.takeIf { it.changes.isNotEmpty() }
             KitRow(id, sub, subLines = 2, lead = { GlassGlyph("puzzle") }, end = { SoftTag(gap, if (miss != null) c.danger else if (have == w) c.success else pal.chart2) })

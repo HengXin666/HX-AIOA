@@ -1,17 +1,18 @@
-import type { Envelope, FileRef, SendFrame } from "@hx-aioa/protocol";
+import { retryCid, type Envelope, type FileRef, type SendFrame } from "@hx-aioa/protocol";
 import { FILE_TEXT_PREFIX, MEMO_GROUP, SEND_TIMEOUT_MS } from "./constants";
 
 type Msg = Exclude<Envelope, { kind: "metric" }>;
 // 附件: 传了多少字节; 传完才发消息
 export type Upload = { file: File; done: number };
-// 还没确认的发送: 连不上或超时没回 sent 就标失败, 用户点重试再发一次 (新 cid); 带附件的重试会重新上传
-export type Pending = { cid: string; channel: string; text: string; reply?: Msg; mentions?: string[]; topic?: number; at: number; failed: boolean; error?: string; upload?: Upload };
+// 还没确认的发送: 连不上或超时没回 sent 就标失败, 用户点重试再发一次, 沿用原 cid (协议 retryCid, 服务端去重, 不会多出一条);
+// 附件传完拿到的文件 id 记在 file, 之后失败只重发不重传; 没传完的重试重新上传
+export type Pending = { cid: string; channel: string; text: string; reply?: Msg; mentions?: string[]; topic?: number; at: number; failed: boolean; error?: string; upload?: Upload; file?: string };
 // 附件消息可带的: 引用, 正文 (不给就是 "[文件] 名字"), @ 与议题
 export type FileExtra = { reply?: Msg; text?: string; mentions?: string[]; topic?: number };
 export type PendingPhase = { s: "uploading"; ratio: number } | { s: "sending" } | { s: "failed"; error?: string };
 export type OutboxDeps = {
-  // 交给连接发送, 返回 cid; 连不上返回 null
-  send: (frame: Omit<SendFrame, "t" | "cid">) => string | null;
+  // 交给连接发送, 返回 cid (给了 cid 就用它); 连不上返回 null
+  send: (frame: Omit<SendFrame, "t" | "cid">, cid?: string) => string | null;
   upload: (file: File, channel: string | undefined, progress: (done: number) => void, signal: AbortSignal) => Promise<FileRef>;
 };
 const SETTLE_MS = 1_500;
@@ -47,7 +48,7 @@ export class Outbox {
   }
 
   send(channel: string, text: string, extra: { reply?: Msg; mentions?: string[]; topic?: number }): void {
-    const cid = this.post(channel, text, extra) ?? `x${Date.now().toString(36)}`;
+    const cid = this.post(channel, text, extra) ?? `x${Date.now().toString(36)}${(local++).toString(36)}`;
     const failed = cid.startsWith("x");
     this.items = [...this.items, { cid, channel, text, ...extra, at: Date.now(), failed }];
     if (!failed) this.arm(cid, SEND_TIMEOUT_MS, () => this.fail(cid));
@@ -81,9 +82,9 @@ export class Outbox {
       if (ctl.signal.aborted) return;
       this.uploads.delete(p.cid);
       const cid = this.post(p.channel, p.text, { reply: p.reply, mentions: p.mentions, topic: p.topic }, ref.id);
-      if (!cid) return this.patch(p.cid, { failed: true, error: "连接断开, 没发出去" });
+      if (!cid) return this.patch(p.cid, { failed: true, file: ref.id, error: "连接断开, 没发出去" });
       // 换成连接给的 cid, 回显才认得出
-      this.patch(p.cid, { cid, upload: { file: p.upload!.file, done: size } });
+      this.patch(p.cid, { cid, file: ref.id, upload: { file: p.upload!.file, done: size } });
       this.arm(cid, SEND_TIMEOUT_MS, () => this.fail(cid));
     } catch (e) {
       if (ctl.signal.aborted || (e as { aborted?: boolean }).aborted) return;
@@ -95,9 +96,15 @@ export class Outbox {
   retry(cid: string): void {
     const p = this.items.find((x) => x.cid === cid);
     if (!p) return;
-    this.drop(cid);
-    if (p.upload) return void this.sendFile(p.channel, p.upload.file, { reply: p.reply, mentions: p.mentions, topic: p.topic, ...(p.text.startsWith(FILE_TEXT_PREFIX) ? {} : { text: p.text }) });
-    this.send(p.channel, p.text, { reply: p.reply, mentions: p.mentions, topic: p.topic });
+    if (p.upload && !p.file) {
+      this.drop(cid);
+      return void this.sendFile(p.channel, p.upload.file, { reply: p.reply, mentions: p.mentions, topic: p.topic, ...(p.text.startsWith(FILE_TEXT_PREFIX) ? {} : { text: p.text }) });
+    }
+    // 原地重发, 沿用原 cid; 服务端已收过的按 cid 去重
+    const same = retryCid(cid);
+    const sent = this.post(p.channel, p.text, { reply: p.reply, mentions: p.mentions, topic: p.topic }, p.file, same);
+    this.patch(cid, { failed: !sent, at: Date.now(), ...(sent ? { error: undefined } : {}) });
+    if (sent) this.arm(cid, SEND_TIMEOUT_MS, () => this.fail(cid));
   }
 
   // 放弃: 还在传的一并取消
@@ -124,7 +131,7 @@ export class Outbox {
     this.items = [];
   }
 
-  private post(channel: string, text: string, extra: { reply?: Msg; mentions?: string[]; topic?: number }, file?: string): string | null {
+  private post(channel: string, text: string, extra: { reply?: Msg; mentions?: string[]; topic?: number }, file?: string, cid?: string): string | null {
     return this.deps.send({
       body: { kind: "text", text },
       channel: channelOf(channel),
@@ -132,7 +139,7 @@ export class Outbox {
       ...(extra.mentions?.length ? { mentions: extra.mentions } : {}),
       ...(extra.topic ? { topic: extra.topic } : {}),
       ...(file ? { file } : {}),
-    });
+    }, cid);
   }
 
   private patch(cid: string, next: Partial<Pending>): void {

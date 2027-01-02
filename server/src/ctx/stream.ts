@@ -144,6 +144,7 @@ export async function eventOf(core: Core, sub: StreamSub, ev: Envelope, relay = 
     kind: m.kind,
     ts: m.ts,
     ...(m.bot ? { bot: true } : {}),
+    ...(m.turn ? { turnState: m.turn } : {}),
   };
   const r = await streamMatch(core, {
     ...whoOf(sub),

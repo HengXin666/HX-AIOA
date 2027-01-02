@@ -99,7 +99,7 @@ internal fun Pulse(chat: ChatModel, agentSids: Set<String>, needMe: Int, modifie
         }
         ComboChart(
             d.labels, series, Modifier.padding(start = 12.dp, end = 16.dp, top = 6.dp),
-            marker = d.peak, markerColor = pal.warning, ticks = d.ticks, delayMs = 150,
+            marker = d.peak, markerColor = pal.warning, ticks = d.ticks,
         )
         val today = LocalDate.now()
         val agentPct = if (life.total == 0) 0 else life.agent * HUNDRED / life.total
@@ -116,7 +116,7 @@ internal fun Pulse(chat: ChatModel, agentSids: Set<String>, needMe: Int, modifie
 @Composable
 private fun Feat(n: Int, label: String, tone: Color, delay: Int, modifier: Modifier) {
     Card(modifier) {
-        CountUp(n, 18, tone, delayMs = delay)
+        CountUp(n, 18, tone)
         Text(label, Aioa.colors.textSecondary, 11)
     }
 }

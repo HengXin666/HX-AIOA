@@ -16,6 +16,7 @@ import { HookFetchCache, HookVpsCache, HEADER_HOOK_FETCH, HEADER_HOOK_HITS, hook
 import { hookRoute } from "../src/cloud-agent/hook-kind";
 import { gwReplay } from "../src/cloud-agent/gw-prefetch";
 import { CLOUD_AGENT_HOOK_VPS_HEADER } from "@hx-aioa/protocol";
+import { sentMid } from "./bridge-wait";
 
 const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual?: (a: ArrayBufferView, b: ArrayBufferView) => boolean };
 subtle.timingSafeEqual ??= (a, b) => Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) === 0;
@@ -115,8 +116,11 @@ async function setup(plugin: boolean, vps?: ReturnType<typeof fakePstore>) {
   const sayPm = async (text: string) => {
     const input = messageInput({ text }) as EventInput;
     Object.assign(input, { channel: G1, mentions: [ctxMention(r.grant.id)], hop: 1 });
-    await t.core.pipeline.fromInput(input, { source: { id: ctxMention(pm.grant.id), name: "PM", type: "ctx" } } as never, ROUTE_ROOM as never);
-    await new Promise((res) => setTimeout(res, 30));
+    const ev = await t.core.pipeline.fromInput(input, { source: { id: ctxMention(pm.grant.id), name: "PM", type: "ctx" } } as never, ROUTE_ROOM as never);
+    // 转发行先记 forwarded, 假网关回了 messageId 才有 mid; 按这条 @ 的转发行等 (最多 5 秒)
+    const mid = await sentMid(ctx, r.grant.id, ev.seq);
+    assert.ok(mid, "转发拿到网关 mid");
+    return mid;
   };
   const hook = async (body: Record<string, unknown>, delivery: string) => {
     const rawb = JSON.stringify({ id: `evt_${delivery}`, createdAt: 1, botId: "a1", accountId: "acc", projectId: "p1", ...body });
@@ -148,8 +152,7 @@ async function setup(plugin: boolean, vps?: ReturnType<typeof fakePstore>) {
 // #23241 hook 回调撑醒: 网关回调里 Hub 陪等取会话 (首条约 1.9 秒/次) 改由 Worker 先取, DO 按地址重放; 回合卡与库里每行同改前
 type S = Awaited<ReturnType<typeof setup>>;
 async function turnVia(s: S, via: "hub" | "worker", k: number) {
-  await s.sayPm(`@Hark 跑一遍单测 ${k}`);
-  const mid = s.ctx.store.openTurns().at(-1)!.mid;
+  const mid = await s.sayPm(`@Hark 跑一遍单测 ${k}`);
   const send = (b: Record<string, unknown>, d: string) => (via === "hub" ? s.hook({ accountId: "acc", projectId: "p1", ...b }, d) : s.viaWorker(b, d).then((r) => (assert.equal(r.leaked, false, "内部头不出 Worker"), r.status)));
   const g0 = gets.n;
   assert.equal(await send({ type: "run.started", replyTo: mid }, `${mid}a`), 200);
@@ -172,6 +175,7 @@ test("#23241 首条经 Worker 先取会话: DO 里取会话 0 次 (改前 1 次)
   assert.equal(before.doGets, 1, "改前首条 DO 陪等取会话 1 次");
   assert.equal(after1.doGets, 0, "改后 DO 不出网取会话");
   assert.equal(b.workerGets.n, 1, "Worker 取了 1 次");
+  assert.equal(cardRows(a.sql).length, 1, "改前首段卡落库");
   assert.deepEqual(cardRows(b.sql), cardRows(a.sql), "首段卡同改前");
   console.log(`HOOK_PREFETCH_23241 ${JSON.stringify({ doGetsPerFirst: { before: before.doGets, after: after1.doGets }, workerGets: b.workerGets.n })}`);
 });
@@ -179,8 +183,7 @@ test("#23241 首条经 Worker 先取会话: DO 里取会话 0 次 (改前 1 次)
 test("#23241 Worker 取不到 (网关 500): 不交, Hub 照原路自己取, 首段同改前; 地址忘掉下次再学", async () => {
   const b = await setup(true);
   await b.warm();
-  await b.sayPm("@Hark 一");
-  const mid = b.ctx.store.openTurns().at(-1)!.mid;
+  const mid = await b.sayPm("@Hark 一");
   await b.viaWorker({ type: "run.started", replyTo: mid }, `${mid}a`);
   const real = b.gw.fetch;
   let fail = true;
@@ -198,8 +201,7 @@ test("#23241 Worker 取不到 (网关 500): 不交, Hub 照原路自己取, 首�
 test("#23241 hxoad 回调, 没带会话的回调: 不要地址不先取; 外部伪造的包体头在入口剥掉 (index.ts 名单)", async () => {
   const b = await setup(true);
   await b.warm();
-  await b.sayPm("@Hark 二");
-  const mid = b.ctx.store.openTurns().at(-1)!.mid;
+  const mid = await b.sayPm("@Hark 二");
   await b.viaWorker({ type: "message.completed", via: "hxoad", replyTo: mid, status: "done", messages: [] }, `${mid}x`);
   await b.viaWorker({ type: "run.started", replyTo: mid, accountId: "", projectId: "" }, `${mid}y`);
   assert.deepEqual(b.asked.map((x) => [x.fetch, x.hits]), [[false, false], [false, false]]);

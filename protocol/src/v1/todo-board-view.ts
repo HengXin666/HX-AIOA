@@ -2,6 +2,7 @@ import type { TodoState } from "./plugin";
 import type { PluginView, ViewAction, ViewField, ViewNode, ViewTone } from "./plugin-view";
 import type { ViewFlowItem, ViewFlowState } from "./plugin-view-flow";
 import { MAX_KANBAN_CARDS, type ViewKanbanCard } from "./plugin-view-kanban";
+import { MAX_SEGMENTS, type ViewSegmented } from "./plugin-view-v113";
 import { nextOrder, todoFlow, type TodoFlow } from "./todo-next";
 import {
   BOARD_CALL,
@@ -30,7 +31,7 @@ import {
 } from "./todo-board-model";
 import { REVIEW_AXIS, reviewBanner, reviewMeta, reviewQueueNodes } from "./todo-review-view";
 
-// 待办看板 (#1309) 拼成插件界面: 顶上一个自动提交的表单切 看法 / 范围 / 来源, 折起的 筛选, 完成进度, 再按看法画
+// 待办看板 (#1309) 拼成插件界面: 顶上工具条分段切 范围 / 来源, 自动提交的表单切 看法, 折起的 筛选, 完成进度, 再按看法画
 // 接下来与列表类看法是依赖流节点 (行首勾选圈, 点行打开), 看板 (按状态) 是 kanban 节点; 两端只按通用节点画
 export type BoardSource = { owner: string; label: string };
 export type BoardInput = {
@@ -58,9 +59,10 @@ const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const MIN_MS = 60_000;
 const RING: Partial<Record<number, ViewTone>> = { 1: "danger", 2: "warning" };
-const COL_TONE: Record<string, ViewTone> = { open: "muted", doing: "primary", hold: "warning", done: "success" };
+const COL_TONE: Record<string, ViewTone> = { open: "muted", doing: "primary", hold: "warning", needs_verify: "default", done: "success" };
 const EVERY: Record<string, string> = { day: "天", week: "周", month: "个月", year: "年" };
-const STATE: Record<TodoFlow["status"], ViewFlowState> = { next: "next", blocked: "wait", hold: "hold", done: "done" };
+// 待验收 (#2422) 画成等待中: 负责人已停下, 等评审加 CI 或主人
+const STATE: Record<TodoFlow["status"], ViewFlowState> = { next: "next", blocked: "wait", hold: "hold", verify: "wait", done: "done" };
 
 const act = (call: string, label: string, args?: Record<string, string>): ViewAction => ({ call, label, ...(args ? { args } : {}) });
 
@@ -155,16 +157,18 @@ function nextBody(c: Ctx, rows: BoardRow[], ro: boolean, o: LineOpt): ViewNode[]
   const status = (r: BoardRow) => c.flow.get(r.key)?.status;
   const blocked = rows.filter((r) => status(r) === "blocked").sort(boardOrder);
   const hold = rows.filter((r) => status(r) === "hold").sort(boardOrder);
+  const verify = rows.filter((r) => status(r) === "verify").sort(boardOrder);
   const done = rows.filter((r) => boardEnded(r.t)).sort((a, b) => (b.t.doneAt ?? b.t.updated) - (a.t.doneAt ?? a.t.updated));
   const head: ViewNode = next.length
     ? flowNode(take(c, next).map((r) => itemOf(c, r, o)), "接下来", `${next.length} 条`, ro)
     : { t: "empty", text: blocked.length ? "现在没有能做的待办; 下面这些在等前置, 前置做完会挪上来。" : "现在没有能做的待办。", tone: "success" };
   const fold = (title: string, rs: BoardRow[]): ViewNode[] => (rs.length ? [{ t: "section", title: `${title} ${rs.length} 条`, fold: true, nodes: [flowNode(take(c, rs).map((r) => itemOf(c, r, o)), undefined, undefined, ro)] }] : []);
-  return [head, ...fold("在等前置", blocked), ...fold("挂起", hold), ...fold("已完成", done)];
+  return [head, ...fold("在等前置", blocked), ...fold("挂起", hold), ...fold("待验收", verify), ...fold("已完成", done)];
 }
 
 function kanbanBody(c: Ctx, rows: BoardRow[], ro: boolean, o: LineOpt): ViewNode {
-  const cols = TODO_BOARD_COLS.filter((col) => col.state !== "done" || rows.some((r) => boardEnded(r.t))).map((col) => {
+  // 已完成与待验收 (#2422) 没有行时不出列
+  const cols = TODO_BOARD_COLS.filter((col) => (col.state !== "done" && col.state !== "needs_verify") || rows.some((r) => boardColumnOf(r.t) === col.state)).map((col) => {
     const own = rows.filter((r) => boardColumnOf(r.t) === col.state);
     const flat = boardFlat(boardForest(own, c.idx));
     const cards: ViewKanbanCard[] = take(c, flat, MAX_KANBAN_CARDS).map(({ n, depth }) => {
@@ -189,11 +193,23 @@ function listBody(c: Ctx, rows: BoardRow[], st: TodoBoardState, ro: boolean, o: 
   });
 }
 
-function pickForm(st: TodoBoardState, channel?: string, sources: BoardSource[] = []): ViewNode {
+const srcItems = (sources: BoardSource[]) => [{ value: MINE, label: "我的" }, ...sources.map((s) => ({ value: s.owner, label: s.label }))];
+const SRC_LABEL = "来源";
+
+// 范围 / 来源用工具条上的分段 (1.13, #2438): 一键切, 不用先点开下拉; 来源多于分段上限时仍放进看法表单
+function pickSeg(st: TodoBoardState, channel?: string, sources: BoardSource[] = []): ViewSegmented | undefined {
+  const pick = act(BOARD_CALL.pick, "切换");
+  if (channel) return { id: "scope", label: "范围", value: st.all ? "all" : "chat", items: [{ value: "chat", label: "本群" }, { value: "all", label: "全部" }], action: pick };
+  if (!sources.length || sources.length >= MAX_SEGMENTS) return undefined;
+  return { id: "src", label: SRC_LABEL, value: st.src || MINE, items: srcItems(sources), action: pick };
+}
+
+function pickNodes(st: TodoBoardState, channel?: string, sources: BoardSource[] = []): ViewNode[] {
+  const seg = pickSeg(st, channel, sources);
   const fields: ViewField[] = [{ name: "axis", label: "看法", type: "select", value: st.axis, options: TODO_BOARD_AXES.map((a) => ({ value: a.id, label: a.label })) }];
-  if (channel) fields.push({ name: "scope", label: "范围", type: "select", value: st.all ? "all" : "chat", options: [{ value: "chat", label: "本群" }, { value: "all", label: "全部" }] });
-  if (!channel && sources.length) fields.push({ name: "src", label: "来源", type: "select", value: st.src || MINE, options: [{ value: MINE, label: "我的" }, ...sources.map((s) => ({ value: s.owner, label: s.label }))] });
-  return { t: "form", id: "board", fields, actions: [act(BOARD_CALL.pick, "切换")], auto: true };
+  if (!channel && !seg && sources.length) fields.push({ name: "src", label: SRC_LABEL, type: "select", value: st.src || MINE, options: srcItems(sources) });
+  const form: ViewNode = { t: "form", id: "board", fields, actions: [act(BOARD_CALL.pick, "切换")], auto: true };
+  return seg ? [{ t: "toolbar", segmented: seg }, form] : [form];
 }
 
 function filterSummary(st: TodoBoardState): string {
@@ -242,7 +258,7 @@ export function todoBoardView(inp: BoardInput): PluginView {
   const keepDone = st.axis === "lead" || st.axis === "next";
   const shown = mine.filter(boardKeep(keepDone ? { ...st.f, done: true } : st.f));
   const c: Ctx = { idx: new BoardIndex(inp.rows), flow: flowOf(inp.rows), now, left: BOARD_MAX_ITEMS, cut: 0 };
-  const top: ViewNode[] = [pickForm(st, inp.channel, inp.sources), filterNode(st, mine)];
+  const top: ViewNode[] = [...pickNodes(st, inp.channel, inp.sources), filterNode(st, mine)];
   if (mine.length) {
     const done = mine.filter((r) => boardEnded(r.t)).length;
     top.push({ t: "progress", i: done, n: mine.length, label: `完成 ${done} / ${mine.length}`, tone: "success" });

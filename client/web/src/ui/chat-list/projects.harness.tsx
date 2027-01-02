@@ -15,7 +15,7 @@ import { Recent } from "../shell/Recent";
 import { presence } from "../../core/presence";
 
 // ?mock=projects: 项目切换与项目内列表 (#347 验收截图)。&enter=<项目 id> 进入哪个项目 (默认产品组), &open=switch 打开切换弹层,
-// &menu=<群号> 或 &menu=d:<域 id> / &menu=p:<项目 id> 打开右键菜单, &sub=1 再展开其中的 "提醒" 子菜单; &side=icon 侧栏收成图标栏 (页头变回切换弹层), &more=1 展开每个工作区的 "更多"
+// &menu=<群号> 或 &menu=p:<项目 id> 打开右键菜单, &sub=1 再展开其中的 "提醒" 子菜单; &side=icon 侧栏收成图标栏 (页头变回切换弹层), &more=1 展开每个工作区的 "更多"
 const params = new URLSearchParams(location.search);
 const ENTER = params.get("enter") ?? "j:product";
 const OPEN_DELAY_MS = 600;
@@ -107,7 +107,6 @@ async function boot(): Promise<void> {
   projects.attach();
   await projects.reload();
   projects.enter(ENTER);
-  localStorage.setItem("aioa.chatList.open", JSON.stringify(MOCK_PROJECTS.projects.flatMap((p) => p.domains.map((d) => d.id))));
   localStorage.setItem("aioa.nav.topics.open", JSON.stringify(params.get("topics") ? [TOPIC_CH] : []));
   localStorage.setItem("aioa.nav.ws.more", JSON.stringify(params.get("more") ? MOCK_PROJECTS.workspaces.map((w) => w.id) : []));
   await chats.loadChats();
@@ -126,7 +125,7 @@ function openForShot(): void {
   if (params.get("agent")) document.querySelector<HTMLElement>("[data-topic-agent]")?.click();
   if (params.get("open") === "switch") document.querySelector<HTMLElement>("[aria-label='切换项目']")?.click();
   if (!menu) return;
-  const el = document.querySelector<HTMLElement>(menu.startsWith("p:") ? `[data-project='${menu.slice(2)}'] button` : menu.startsWith("d:") ? `[data-domain='${menu.slice(2)}'] button` : `[data-chat='${menu}'] a`);
+  const el = document.querySelector<HTMLElement>(menu.startsWith("p:") ? `[data-project='${menu.slice(2)}'] button` : `[data-chat='${menu}'] a`);
   const r = el?.getBoundingClientRect();
   if (!el || !r) return;
   el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: r.left + 60, clientY: r.top + r.height / 2 }));

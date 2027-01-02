@@ -4,10 +4,10 @@
 // --all: 每个插件都按严格规则查端声明与 tenancy (官方源与主人私有源的 CI, #198)
 import { existsSync, readdirSync, readFileSync, appendFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { bumpedSince, checkAssets, checkBumps, checkClosures, checkCycles, checkIndex, depTable, type IndexEntry } from "./plugin-index";
+import { bumpedSince, checkAssets, checkThemeIndex, checkBumps, checkClosures, checkCycles, checkIndex, depTable, type IndexEntry } from "./plugin-index";
 import { releasedLookup } from "./client-builds";
 import { checkSkillBumps, checkSkills } from "./skill-check";
-import { CLIENT_KINDS, OFFICIAL_MIN_VIEW_POLL_S, PERM_WEBVIEW, PLUGIN_DAILY_BUDGET, PROTOCOL_VERSION, checkManifest, checkPlugins, dailyRequests, isL2a, matrixCell, pluginNamespace, type PluginManifest, tenancyLabel } from "@hx-aioa/protocol";
+import { CLIENT_KINDS, THEMES_POINT, assetError, parseThemeFile, themeContrast, themeModes, wallAssetError, OFFICIAL_MIN_VIEW_POLL_S, PERM_WEBVIEW, PLUGIN_DAILY_BUDGET, PROTOCOL_VERSION, checkManifest, checkPlugins, dailyRequests, isL2a, matrixCell, pluginNamespace, type PluginManifest, tenancyLabel } from "@hx-aioa/protocol";
 
 const args = process.argv.slice(2);
 const all = args.includes("--all");
@@ -40,8 +40,10 @@ for (const dir of dirs) {
   if (!m) continue;
   if (m.id !== dir.name) errors.push(`${dir.name}: 目录名与 id ${m.id} 不一致`);
   if (listed.get(m.id) !== m.version) errors.push(`${m.id}: index.json 里的版本 ${listed.get(m.id) ?? "缺失"} 与清单 ${m.version} 不一致`);
-  for (const f of [m.readme, m.prompt]) if (!existsSync(join(root, dir.name, f))) errors.push(`${m.id}: 缺少文件 ${f}`);
+  for (const f of [m.readme, m.prompt]) if (f && !existsSync(join(root, dir.name, f))) errors.push(`${m.id}: 缺少文件 ${f}`);
   checkAssets(root, m, index.plugins.find((p) => p.id === m.id), errors);
+  checkThemeIndex(root, m, index.plugins.find((p) => p.id === m.id), errors);
+  for (const c of m.contributes?.[THEMES_POINT] ?? []) checkTheme(join(root, dir.name), m.id, String(c.file));
   if (author && changed.has(dir.name) && !maintainer) {
     const ns = pluginNamespace(m.id);
     if (ns !== author) errors.push(`${m.id}: 命名空间必须是 PR 作者的 GitHub 登录名 ${author}`);
@@ -55,6 +57,26 @@ for (const dir of dirs) {
   if (vp && vp.everySec < OFFICIAL_MIN_VIEW_POLL_S) errors.push(`${m.id}: budget.viewPoll.everySec 不能小于 ${OFFICIAL_MIN_VIEW_POLL_S} 秒, 数据变化改用 refresh.data 推送`);
   raws.set(m.id, json);
   ms.push(m);
+}
+
+/** 主题文件 (hxTheme 1): 能解析, id 与文件名一致, 图片在且合规; 对比度不达标官方源 (--all) 拦, 别的源只提示。 */
+function checkTheme(dir: string, id: string, file: string): void {
+  const at = `${id}: ${file}`;
+  if (!existsSync(join(dir, file))) return void errors.push(`${at} 不存在`);
+  const r = parseThemeFile(JSON.parse(readFileSync(join(dir, file), "utf8")) as unknown);
+  if ("error" in r) return void errors.push(`${at}: ${r.error}`);
+  if (`themes/${r.theme.id}.json` !== file) errors.push(`${at}: 主题 id ${r.theme.id} 与文件名不一致`);
+  for (const w of r.ignored) warns.push(`${at}: 忽略 ${w}`);
+  for (const m of themeModes(r.theme)) {
+    const fails = themeContrast(r.theme, m)!.pairs.filter((p) => !p.ok).map((p) => `${p.fg}/${p.bg} ${p.ratio}`);
+    if (fails.length) (all ? errors : warns).push(`${at}: ${m} 对比度不达标 ${fails.join(", ")}`);
+    const wall = r.theme[m]!.wallpaper?.src;
+    const wallErr = wall && (existsSync(join(dir, wall)) ? wallAssetError(wall, readFileSync(join(dir, wall))) : `${wall} 不存在`);
+    if (wallErr) errors.push(`${at}: ${wallErr}`);
+    const pv = r.theme.previews[m];
+    const pvErr = pv && (existsSync(join(dir, pv)) ? assetError(pv, readFileSync(join(dir, pv)), "shot") : `${pv} 不存在`);
+    if (pvErr) errors.push(`${at}: ${pvErr}`);
+  }
 }
 
 const engine = `${PROTOCOL_VERSION}.0.0`;

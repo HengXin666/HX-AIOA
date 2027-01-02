@@ -36,3 +36,19 @@ export function hxUiKtSrc() {
   }
   return relative(ROOT, join(dir, "commonMain", PKG));
 }
+
+/** 某一版 HX-UI 发布包里的 tokens.json 与 components.json (HX-UI-KT 比 Web 落后时核对库用), 解到 client/android/build/hx-ui/<版本>/。 */
+export function hxUiDist(v) {
+  const dir = join(ROOT, "client/android/build/hx-ui", v);
+  if (!existsSync(join(dir, "package/dist/tokens.json"))) {
+    const tmp = `${dir}.tmp`;
+    rmSync(tmp, { recursive: true, force: true });
+    mkdirSync(tmp, { recursive: true });
+    execFileSync("curl", ["-fsSL", "-o", join(tmp, "hx-ui.tgz"), `https://github.com/HengXin666/HX-UI/releases/download/v${v}/hx-ui-${v}.tgz`], { stdio: "inherit" });
+    execFileSync("tar", ["-xzf", join(tmp, "hx-ui.tgz"), "-C", tmp, "package/dist/tokens.json", "package/dist/components.json"], { stdio: "inherit" });
+    rmSync(dir, { recursive: true, force: true });
+    renameSync(tmp, dir);
+  }
+  const json = (f) => JSON.parse(readFileSync(join(dir, "package/dist", f), "utf8"));
+  return { tokens: json("tokens.json"), components: json("components.json") };
+}

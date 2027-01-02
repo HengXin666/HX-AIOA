@@ -2,6 +2,7 @@ package com.hengxin.aioa.link
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.os.Handler
 import android.os.HandlerThread
@@ -13,6 +14,7 @@ import com.hengxin.aioa.config.Auth
 import com.hengxin.aioa.config.ConfigStore
 import com.hengxin.aioa.net.Net
 import com.hengxin.aioa.proto.Frames
+import com.hengxin.aioa.proto.NetRecheck
 import com.hengxin.aioa.proto.ServerFrame
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
@@ -80,10 +82,25 @@ class LinkSocket(
     private val keepAlive = Runnable { keepAlive() }
     private val edgeKeep = Runnable { edgeKeep() }
 
+    // 默认网络上次看到的地址 (#2403 换网探活), 只在 handler 线程读写
+    private var addrs: Pair<Network, Set<String>>? = null
+
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             handler.post { log("网络可用"); reconnectNow() }
             main.post { listener.onNetwork() }
+        }
+
+        // 同一个默认网络地址变了 (#2403, 同 Web 换网探活): 不等心跳, 当场发 ping, 5 秒没 pong 就带 since 重建补拉
+        override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) {
+            val now = lp.linkAddresses.map { it.toString() }.toSet()
+            handler.post {
+                val before = addrs?.takeIf { it.first == network }?.second
+                addrs = network to now
+                if (!NetRecheck.changed(before, now)) return@post
+                log("网络地址变了, 探活")
+                check(0L) { if (it == Probe.DEAD) log("换网探活: 连接已死, 已重连") }
+            }
         }
 
         override fun onLost(network: Network) {

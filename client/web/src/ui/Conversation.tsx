@@ -39,6 +39,7 @@ import { ChatApprovals, ChatWorkRail } from "./chat/ChatTasks";
 import { useAnswer } from "./agent/useAnswer";
 import { LIVE_ACT, MessageItem, PendingItem, type MessageActions } from "./MessageItem";
 import { BridgeReplies, RootReplies, useBridge } from "./chat/BridgeConv";
+import { DiscussBlock } from "./chat/DiscussBlock";
 import { useRevealFocus } from "./chat/reveal";
 import { LinkPass, LocateKey, MovedHint, railJump, turnUpd, useTurnRows } from "./chat/TurnLayout";
 import { ChatImages, isImage } from "./MessageParts";
@@ -46,7 +47,7 @@ import { DEFAULT_TODO_GROUP } from "../core/todos";
 import { useTodosIf } from "./todo/actions";
 import { MessageSlot, MessageSlots } from "./pview/MessageSlot";
 import { ChatAgentRail, ChatScroll, ChatStatusLine, JumpPill, startsRun, type RowAction, UNREAD_MAX_PAGES, UnreadLine, useChatScroll, useUnreadJump } from "./chat-view";
-import { dropSpot, holdSpot, leaveStream, peekSpot } from "./chat-view/ChatScroll";
+import { dropSpot, holdSpot, leaveStream, peekSpot, seenTop } from "./chat-view/ChatScroll";
 import { readersLine, typingLine, workRail } from "./chat/bot-presence";
 import { useThreadCards } from "./chat/AgentWork";
 import { railRows, useAgentTalk } from "./chat/agent-rail";
@@ -143,11 +144,11 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   }, [channel]);
   const jump = useUnreadJump({ items: seenItems, read: meta ? (meta.read ?? 0) : undefined, more: Boolean(thread?.more), gap: thread?.gap, synced: Boolean(thread?.synced), skip: Boolean(focus || back), reach, box, away, measure, toBottom });
 
-  // 看得见才算读过: 页面在前台时上报, 切回来再补
+  // 上屏即读 (#530, 规则 3): 页面在前台时, 看得见的消息推进已读位置 (滚动, 新消息, 切回来都再看一眼); 贴底时整页都算看到
+  // (折进卡里的, 系统行这些没有自己的行), 往上翻时只认露出来的; 上报 1 秒合并在 chats.readTo
   const top = thread?.items[thread.items.length - 1]?.seq ?? 0;
-  useEffect(() => {
-    if (visible && meta) chats.markRead(channel);
-  }, [channel, top, visible, meta]);
+  const readOnScreen = () => void (visible && meta && box.current && chats.readTo(channel, stick.current ? top : seenTop(box.current)));
+  useEffect(readOnScreen, [channel, top, visible, meta, away]);
 
   // 定位 (#2118, 切点 ui.chat.message.reveal): 缓存里有就先滚过去; 第一页到了再走 revealMsg, 没加载的往前取, 在议题或别的群换过去, 找不到给原因
   const loaded = Boolean(thread?.synced);
@@ -403,7 +404,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
       <ChatImages.Provider value={images}>
       <ChatScroll
         box={box}
-        onScroll={onScroll}
+        onScroll={() => (onScroll(), readOnScreen())}
         lead={!thread && <KitLoading />}
         float={
           <>
@@ -416,7 +417,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
             <MessageSlots channel={channel}>
             <div className="contents" data-point={TOPIC_POINT.stream}>
               {/* #2340 一件事一张卡 (外观 → 群聊信息 → 群流): 分组层 onecard/model.ts, 不走下面的桥接框与回合挪位 */}
-              {flow === "card" ? <OneFlow channel={channel} rows={rows.map((r) => r.m)} all={items ?? []} typing={typing} me={me?.id} unread={jump.line} draw={(m, head, card) => draw(m, head, undefined, act, card)} /> : laid.map((x, i) => {
+              {flow === "card" ? <OneFlow channel={channel} rows={rows.map((r) => r.m)} all={items ?? []} typing={typing} me={me?.id} unread={jump.line} draw={(m, head, card) => draw(m, head, undefined, act, card)} act={act} /> : laid.map((x, i) => {
                 if (x.moved) return <MovedHint key={`mv-${x.moved.card}`} name={(bySeq.get(x.moved.card) && nameOf(bySeq.get(x.moved.card)!)) || x.moved.from} card={x.moved.card} upd={x.moved.upd} near={x.moved.near} />;
                 const { m, folded } = x.row;
                 // 收进框里的 (#904) 只在框里画, 框在它首条的时间位置
@@ -424,13 +425,12 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
                 const prev = laid[i - 1]?.row?.m;
                 // 同一发送者 5 分钟内连发只在第一条画头像与名字; 回合卡与议题卡总画
                 const head = startsRun(prev && { sender: prev.source.id, ts: prev.ts, broken: prev.deleted !== undefined || (prev.kind === "event" && !!prev.data.systemLine), card: isTurnCard(prev) }, { sender: m.source.id, ts: m.ts, card: isTurnCard(m) });
-                const box = bridge.threads.get(m.seq);
-                const replied = bridge.roots.get(m.seq);
+                const box = bridge.threads.get(m.seq), disc = bridge.discussions.get(m.seq), replied = bridge.roots.get(m.seq);
                 const body = (
                   <>
                     {m.seq === jump.line && <UnreadLine />}
                     {pick && m.seq === pick.anchor && <AnchorLine cands={cands} anchor={pick.anchor} onMove={(a) => setTray((t) => (t?.pick ? { ...t, pick: { ...t.pick, anchor: a } } : t))} />}
-                    {box ? <BridgeReplies list={box} open={bridge.open} onToggle={bridge.toggle} draw={(s) => { const x = bySeq.get(s); return x && draw(x, true); }} /> : draw(m, head, folded)}
+                    {box ? <BridgeReplies list={box} open={bridge.open} onToggle={bridge.toggle} draw={(s) => { const x = bySeq.get(s); return x && draw(x, true); }} /> : disc ? <DiscussBlock d={disc} bySeq={bySeq} open={bridge.open} onToggle={bridge.toggle} mine={mineOf} draw={(s) => { const x = bySeq.get(s); return x && draw(x, true); }} /> : draw(m, head, folded)}
                     {turnOut.locate.has(m.seq) && <LocateKey card={turnOut.locate.get(m.seq)!} mine={mineOf(m)} />}
                     {!m.deleted && <MessageSlot seq={m.seq} mine={mineOf(m)} />}
                     {replied && <RootReplies list={replied} nameOf={(id) => bots?.find((b) => b.id === id)?.name ?? id} />}

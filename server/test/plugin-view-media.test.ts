@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { applyViewPatch, checkPluginView, checkSlotView, checkViewPatch, downgradeReply, downgradeView, kitGaps, lintPluginView, parseViewFeats, UI_KIT, VIEW_FEATS, VIEW_NODE_TYPES, type PluginView, type ViewNode } from "@hx-aioa/protocol";
+import { applyViewPatch, checkPluginView, checkSlotView, checkViewPatch, downgradeReply, downgradeView, kitGaps, lintPluginView, parseViewFeats, UI_KIT, VIEW_FEATS, VIEW_FEATS_V113, VIEW_NODE_TYPES, type PluginView, type ViewNode } from "@hx-aioa/protocol";
 import { expectView } from "./expect-view";
 
 // #2351 富节点与乐观补丁契约: 样例两端渲染 (u1 / u2) 共读, legacy 是宿主给旧端降级后的样子
@@ -18,7 +18,8 @@ test("样例合法, 写法干净, expectView 过; 新节点都登记了 Kit 件"
   expectView(FX.view, { slot: "app.page" });
   assert.deepEqual(kitGaps(VIEW_NODE_TYPES), []);
   for (const [name, t] of [["KitHero", "hero"], ["KitRating", "rating"], ["KitSheet", "sheet"]] as const) assert.ok(UI_KIT.find((k) => k.name === name)?.nodes.includes(t));
-  assert.deepEqual(FX.feats, [...VIEW_FEATS]);
+  // 1.13 的标记另有样例 (plugin-view/v113.json)
+  assert.deepEqual(FX.feats, VIEW_FEATS.filter((f) => !(VIEW_FEATS_V113 as readonly string[]).includes(f)));
 });
 
 test("旧端降级: 结果等于样例 legacy, 只含老节点与老字段, 仍合法; key 保留", () => {

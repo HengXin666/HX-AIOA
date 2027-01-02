@@ -1416,6 +1416,28 @@
   "v": 1,
   "nodes": [
    {
+    "t": "toolbar",
+    "segmented": {
+     "id": "scope",
+     "label": "范围",
+     "value": "all",
+     "items": [
+      {
+       "value": "chat",
+       "label": "本群"
+      },
+      {
+       "value": "all",
+       "label": "全部"
+      }
+     ],
+     "action": {
+      "call": "pick",
+      "label": "切换"
+     }
+    }
+   },
+   {
     "t": "form",
     "id": "board",
     "fields": [
@@ -1456,22 +1478,6 @@
        {
         "value": "repo",
         "label": "仓库"
-       }
-      ]
-     },
-     {
-      "name": "scope",
-      "label": "范围",
-      "type": "select",
-      "value": "all",
-      "options": [
-       {
-        "value": "chat",
-        "label": "本群"
-       },
-       {
-        "value": "all",
-        "label": "全部"
        }
       ]
      }

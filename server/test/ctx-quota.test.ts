@@ -6,6 +6,7 @@ import { quotaFailed, quotaSeen, resetQuotaReadings } from "../src/ctx/quota-wat
 import { handoffOf } from "../src/ctx/register";
 import { CtxService } from "../src/ctx/service";
 import { chatCore, said } from "./chat-core";
+import { forwarded } from "./bridge-wait";
 
 // #894: 额度越过预警线群里说一次 (回到线下再越线才再说); 用完时交接包存服务端, 同组有备用就切给剩得最多的并把卡住的那条转过去, 没有就说卡点
 const ROOM = "2001";
@@ -146,7 +147,7 @@ test("端到端: 真管线里 @甲 转给网关, 回调说额度用完, 同组�
   const input = messageInput({ text: "@甲 把额度预警写完" }) as EventInput;
   Object.assign(input, { channel: ROOM, mentions: [ctxMention(a)] });
   const ev = await t.core.pipeline.fromInput(input, { source: { id: `user:${ISSUER}`, name: ISSUER, type: "user" }, by: ISSUER } as never);
-  await new Promise((r) => setTimeout(r, 30));
+  await forwarded(ctx, a, ev.seq);
   assert.equal(sent.length, 1);
   assert.equal(sent[0]!.projectId, "p_acc_a");
   const row = ctx.store.bridgeOf(a, ev.seq)!;

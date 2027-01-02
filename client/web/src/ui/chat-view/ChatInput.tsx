@@ -7,6 +7,8 @@ import { tagRanges } from "../chat/quote-mention";
 import type { RowAction } from "./ChatRow";
 import { useChatLook } from "../../core/appearance";
 import { CHAT_COLUMN, pendingSide } from "./model";
+import { hxRegion } from "../../core/constants";
+import { draftChanged } from "../../core/drafts";
 
 /** 草稿存本地 (刷新, 版本更新不丢), key 为空串时只在内存。 */
 export function useDraft(key: string): [string, (v: string) => void] {
@@ -14,8 +16,11 @@ export function useDraft(key: string): [string, (v: string) => void] {
   const set = (v: string) => {
     setText(v);
     if (!key) return;
+    const had = Boolean(localStorage.getItem(key));
     if (v) localStorage.setItem(key, v);
     else localStorage.removeItem(key);
+    // 会话行的 [草稿] 只看有没有; 正在输入的那个会话不标, 离开时整行会重画
+    if (had !== Boolean(v)) draftChanged();
   };
   return [text, set];
 }
@@ -100,7 +105,7 @@ export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, p
     <div className="px-5 pb-4 pt-1">
       <div className={`relative ${CHAT_COLUMN}`}>
         {overlay}
-        <div className="aioa-composer flex flex-col rounded-2xl bg-card/85 backdrop-blur-xl">
+        <div className="aioa-composer flex flex-col rounded-2xl bg-card/85 backdrop-blur-xl" {...hxRegion("composer")}>
           {quote && (
             <div className="mx-3 mt-2.5 flex items-center gap-2 text-xs text-muted-foreground">
               <span aria-hidden className="h-7 w-0.5 shrink-0 rounded-full bg-[var(--chat-accent)]" />

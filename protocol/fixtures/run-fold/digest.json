@@ -1,0 +1,123 @@
+[
+ {
+  "name": "短回复不折",
+  "md": "合了, 10:56 合进 main, CI 全绿。",
+  "me": "恒心",
+  "expect": {
+   "title": "合了, 10:56 合进 main, CI 全绿",
+   "lines": [],
+   "long": false,
+   "askMe": false,
+   "code": [],
+   "tables": 0,
+   "approx": 20
+  }
+ },
+ {
+  "name": "一句状态",
+  "md": "[工作中... 启动专家 代码审查]",
+  "me": "恒心",
+  "expect": {
+   "title": "[工作中... 启动专家 代码审查]",
+   "lines": [],
+   "long": false,
+   "askMe": false,
+   "code": [],
+   "tables": 0,
+   "approx": 16
+  }
+ },
+ {
+  "name": "长段落无结构",
+  "md": "这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 结论是先不改。",
+  "me": "恒心",
+  "expect": {
+   "title": "这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我看了一下, 这个问题我…",
+   "lines": [],
+   "long": true,
+   "askMe": false,
+   "code": [],
+   "tables": 0,
+   "approx": 330
+  }
+ },
+ {
+  "name": "小标题并入下一行, 结论与需要你优先",
+  "md": "目前应该先修 `bridge-watch` 的落定判断, 再补一条回归测试。卡停在工作中不是网关没回, 是我们自己没收尾。\n\n## 原因\n- 逐条回调的网关 final 丢了时, 盯梢靠 `CTX_BRIDGE_IDLE_MS` 落定, 但 `stillRunning` 把排队中的块也当成在跑, 于是一直等到 6 小时上限。\n- 回收后冷启动的盯梢行 (`cold`) 第一轮重建卡时没有带上 `final`, 落定条件永远不满足。\n- Cloudflare 日志里近 24 小时有 7 次, 全是 Hark 超过 20 分钟的长回合。\n\n## 修法\n1. `stillRunning` 只认 running 的工具块, queued 不算。\n2. 冷行重建时从 ctx_bridge 读回 `final`。\n3. 补 `bridge-watch.check.ts` 两条用例: final 丢失, 冷启动。\n\n```diff\n export function stillRunning(m: CloudMessage): boolean {\n-  return m.blocks.some((b) => b.status !== \"done\");\n+  return m.blocks.some((b) => b.type === \"tool\" && b.status === \"running\");\n }\n@@ bridge-watch.ts\n-  const row: BridgeWatch = { ...cold, cur: last.id };\n+  const row: BridgeWatch = { ...cold, cur: last.id, final: open.final };\n```\n\n**结论**: 改动只在 server, 不动协议, 半天能合。补丁在附件里。\n需要你 @恒心 确认: 冷行补 final 要不要这次一起做, 它会改 ctx_bridge 的读法。",
+  "me": "恒心",
+  "expect": {
+   "title": "目前应该先修 bridge-watch 的落定判断, 再补一条回归测试",
+   "lines": [
+    "key|原因: 逐条回调的网关 final 丢了时, 盯梢靠 CTX_BRIDGE_IDLE_MS 落定, 但 stillRunning 把排队中的块…",
+    "key|结论: 改动只在 server, 不动协议, 半天能合。",
+    "key|需要你 @恒心 确认: 冷行补 final 要不要这次一起做, 它会改 ctx_bridge 的读法。"
+   ],
+   "long": true,
+   "askMe": true,
+   "code": [
+    "diff:7"
+   ],
+   "tables": 0,
+   "approx": 390
+  }
+ },
+ {
+  "name": "表格 + 日志 + 代码",
+  "md": "## 安卓聊天页卡顿: 原因与方案\n\n卡顿集中在打开有回合卡的群后的前 3 秒, 主线程每帧 40 到 70 毫秒, 掉帧 30 到 70 帧。\n\n| 环节 | 每帧耗时 | 占比 |\n| --- | --- | --- |\n| Markdown 解析 (每次重组都重解析) | 22 ms | 41% |\n| 回合卡测高 (LazyColumn 无稳定 key) | 14 ms | 26% |\n| 头像解码 (未缓存) | 9 ms | 17% |\n| 其它 | 9 ms | 16% |\n\n### 原因\n- `MsgCardView` 在每次重组里调用 `parseMarkdown`, 长回合卡 40 段就要解析 40 次。\n- 回合卡更新时没有稳定 key, LazyColumn 把后面所有项重新测高。\n- 头像每次从网络解码, 没走 `ImageLoader` 的内存缓存。\n\n### 建议\n- **先做**: Markdown 结果按 `(partId, upd)` 记忆化, 预计省 20 ms。\n- **再做**: 回合卡用 turn id 作 key, 更新走 `animateItem`。\n- 头像走共享缓存, 顺手把 36dp 的缩略图在服务端出好。\n\n```log\n12-30 09:10:00 I/Choreographer: Skipped 30 frames!  The application may be doing too much work on its main thread.\n12-30 09:10:07 I/Choreographer: Skipped 43 frames!  The application may be doing too much work on its main thread.\n12-30 09:10:14 I/Choreographer: Skipped 56 frames!  The application may be doing too much work on its main thread.\n12-30 09:10:21 I/Choreographer: Skipped 69 frames!  The application may be doing too much work on its main thread.\n12-30 09:11:28 I/Choreographer: Skipped 42 frames!  The application may be doing too much work on its main thread.\n12-30 09:11:35 I/Choreographer: Skipped 55 frames!  The application may be doing too much work on its main thread.\n12-30 09:11:42 I/Choreographer: Skipped 68 frames!  The application may be doing too much work on its main thread.\n12-30 09:11:49 I/Choreographer: Skipped 41 frames!  The application may be doing too much work on its main thread.\n12-30 09:12:56 I/Choreographer: Skipped 54 frames!  The application may be doing too much work on its main thread.\n12-30 09:12:03 I/Choreographer: Skipped 67 frames!  The application may be doing too much work on its main thread.\n12-30 09:12:10 I/Choreographer: Skipped 40 frames!  The application may be doing too much work on its main thread.\n12-30 09:12:17 I/Choreographer: Skipped 53 frames!  The application may be doing too much work on its main thread.\n12-30 09:13:24 I/Choreographer: Skipped 66 frames!  The application may be doing too much work on its main thread.\n12-30 09:13:31 I/Choreographer: Skipped 39 frames!  The application may be doing too much work on its main thread.\n12-30 09:13:38 I/Choreographer: Skipped 52 frames!  The application may be doing too much work on its main thread.\n12-30 09:13:45 I/Choreographer: Skipped 65 frames!  The application may be doing too much work on its main thread.\n12-30 09:14:52 I/Choreographer: Skipped 38 frames!  The application may be doing too much work on its main thread.\n12-30 09:14:59 I/Choreographer: Skipped 51 frames!  The application may be doing too much work on its main thread.\n12-30 09:14:06 I/Choreographer: Skipped 64 frames!  The application may be doing too much work on its main thread.\n12-30 09:14:13 I/Choreographer: Skipped 37 frames!  The application may be doing too much work on its main thread.\n12-30 09:15:20 I/Choreographer: Skipped 50 frames!  The application may be doing too much work on its main thread.\n12-30 09:15:27 I/Choreographer: Skipped 63 frames!  The application may be doing too much work on its main thread.\n12-30 09:15:34 I/Choreographer: Skipped 36 frames!  The application may be doing too much work on its main thread.\n12-30 09:15:41 I/Choreographer: Skipped 49 frames!  The application may be doing too much work on its main thread.\n12-30 09:16:48 I/Choreographer: Skipped 62 frames!  The application may be doing too much work on its main thread.\n12-30 09:16:55 I/Choreographer: Skipped 35 frames!  The application may be doing too much work on its main thread.\n12-30 09:16:02 I/Choreographer: Skipped 48 frames!  The application may be doing too much work on its main thread.\n12-30 09:16:09 I/Choreographer: Skipped 61 frames!  The application may be doing too much work on its main thread.\n12-30 09:17:16 I/Choreographer: Skipped 34 frames!  The application may be doing too much work on its main thread.\n12-30 09:17:23 I/Choreographer: Skipped 47 frames!  The application may be doing too much work on its main thread.\n12-30 09:17:30 I/Choreographer: Skipped 60 frames!  The application may be doing too much work on its main thread.\n12-30 09:17:37 I/Choreographer: Skipped 33 frames!  The application may be doing too much work on its main thread.\n12-30 09:18:44 I/Choreographer: Skipped 46 frames!  The application may be doing too much work on its main thread.\n12-30 09:18:51 I/Choreographer: Skipped 59 frames!  The application may be doing too much work on its main thread.\n12-30 09:18:58 I/Choreographer: Skipped 32 frames!  The application may be doing too much work on its main thread.\n12-30 09:18:05 I/Choreographer: Skipped 45 frames!  The application may be doing too much work on its main thread.\n12-30 09:19:12 I/Choreographer: Skipped 58 frames!  The application may be doing too much work on its main thread.\n12-30 09:19:19 I/Choreographer: Skipped 31 frames!  The application may be doing too much work on its main thread.\n12-30 09:19:26 I/Choreographer: Skipped 44 frames!  The application may be doing too much work on its main thread.\n12-30 09:19:33 I/Choreographer: Skipped 57 frames!  The application may be doing too much work on its main thread.\n12-30 09:20:40 I/Choreographer: Skipped 30 frames!  The application may be doing too much work on its main thread.\n12-30 09:20:47 I/Choreographer: Skipped 43 frames!  The application may be doing too much work on its main thread.\n12-30 09:20:54 I/Choreographer: Skipped 56 frames!  The application may be doing too much work on its main thread.\n12-30 09:20:01 I/Choreographer: Skipped 69 frames!  The application may be doing too much work on its main thread.\n12-30 09:21:08 I/Choreographer: Skipped 42 frames!  The application may be doing too much work on its main thread.\n12-30 09:21:15 I/Choreographer: Skipped 55 frames!  The application may be doing too much work on its main thread.\n12-30 09:21:22 I/Choreographer: Skipped 68 frames!  The application may be doing too much work on its main thread.\n12-30 09:21:29 I/Choreographer: Skipped 41 frames!  The application may be doing too much work on its main thread.\n12-30 09:22:36 I/Choreographer: Skipped 54 frames!  The application may be doing too much work on its main thread.\n12-30 09:22:43 I/Choreographer: Skipped 67 frames!  The application may be doing too much work on its main thread.\n12-30 09:22:50 I/Choreographer: Skipped 40 frames!  The application may be doing too much work on its main thread.\n12-30 09:22:57 I/Choreographer: Skipped 53 frames!  The application may be doing too much work on its main thread.\n12-30 09:23:04 I/Choreographer: Skipped 66 frames!  The application may be doing too much work on its main thread.\n12-30 09:23:11 I/Choreographer: Skipped 39 frames!  The application may be doing too much work on its main thread.\n12-30 09:23:18 I/Choreographer: Skipped 52 frames!  The application may be doing too much work on its main thread.\n12-30 09:23:25 I/Choreographer: Skipped 65 frames!  The application may be doing too much work on its main thread.\n12-30 09:24:32 I/Choreographer: Skipped 38 frames!  The application may be doing too much work on its main thread.\n12-30 09:24:39 I/Choreographer: Skipped 51 frames!  The application may be doing too much work on its main thread.\n12-30 09:24:46 I/Choreographer: Skipped 64 frames!  The application may be doing too much work on its main thread.\n12-30 09:24:53 I/Choreographer: Skipped 37 frames!  The application may be doing too much work on its main thread.\n12-30 09:25:00 I/Choreographer: Skipped 50 frames!  The application may be doing too much work on its main thread.\n12-30 09:25:07 I/Choreographer: Skipped 63 frames!  The application may be doing too much work on its main thread.\n12-30 09:25:14 I/Choreographer: Skipped 36 frames!  The application may be doing too much work on its main thread.\n12-30 09:25:21 I/Choreographer: Skipped 49 frames!  The application may be doing too much work on its main thread.\n```\n\n```kotlin\n@Composable\nfun MsgCardView(card: MsgCard) {\n    val parts = remember(card.id, card.upd) { card.parts.map { it.toUi() } }\n    LazyColumn {\n        items(parts, key = { it.id }) { part ->\n            when (part) {\n                is UiPart.Md -> MdText(part.cached)\n                is UiPart.Steps -> StepsRow(part)\n                is UiPart.Media -> MediaRow(part)\n            }\n        }\n    }\n}\n```\n\n### 风险\n- 记忆化键漏掉 `upd` 会让流式回复不刷新, 要加一条自测。\n\n**结论**: 三处都改后首屏掉帧预计从 70 帧降到 10 帧以内, 两天工作量。需要你 @恒心 决定先合第一项还是三项一起合。",
+  "me": "恒心",
+  "expect": {
+   "title": "安卓聊天页卡顿: 原因与方案",
+   "lines": [
+    "key|建议: 先做: Markdown 结果按 (partId, upd) 记忆化, 预计省 20 ms。",
+    "key|结论: 三处都改后首屏掉帧预计从 70 帧降到 10 帧以内, 两天工作量。",
+    "key|需要你 @恒心 决定先合第一项还是三项一起合。"
+   ],
+   "long": true,
+   "askMe": true,
+   "code": [
+    "log:64",
+    "kotlin:13"
+   ],
+   "tables": 1,
+   "approx": 450
+  }
+ },
+ {
+  "name": "巡群报告 (加粗条目, 子条目不入选)",
+  "md": "## 巡群 11:00 · 处理了 3 条\n\n- **地铁插件 changelog**: 按 v0.4.0 以来的 6 个 PR 起草好了, 放在群文件, 林 看一眼再发。\n  - 新增 2 项, 修复 3 项, 文档 1 项; 没写进去的 #2279 是内部重构。\n- **安卓 nightly 没出**: 签名密钥 12-29 过期, 构建停在 sign 步骤。需要你 @恒心 在 Secrets 里换新密钥, 换完我重跑。\n  - 已确认不是代码问题, 12-28 的包正常。\n- **插件市场图标 404**: CDN 路径大小写不一致, 已提 #2297 修复, 等 CI。\n\n```log\n> Task :app:signReleaseBundle FAILED\nExecution failed for task ':app:signReleaseBundle'.\n> A failure occurred while executing SigningWorker\n   > Certificate expired on Mon Dec 29 00:00:00 UTC 2026\nBUILD FAILED in 4m 12s\n```\n\n下一轮 11:30。",
+  "me": "恒心",
+  "expect": {
+   "title": "巡群 11:00 · 处理了 3 条",
+   "lines": [
+    "item|地铁插件 changelog: 按 v0.4.0 以来的 6 个 PR 起草好了, 放在群文件, 林 看一眼再发。",
+    "key|安卓 nightly 没出: 签名密钥 12-29 过期, 构建停在 sign 步骤。需要你 @恒心 在 Secrets 里换新密钥, 换完我…",
+    "item|插件市场图标 404: CDN 路径大小写不一致, 已提 #2297 修复, 等 CI。"
+   ],
+   "long": true,
+   "askMe": true,
+   "code": [
+    "log:5"
+   ],
+   "tables": 0,
+   "approx": 220
+  }
+ },
+ {
+  "name": "@ 了别人不算 askMe",
+  "md": "需要 @林 确认一下\n\n- 第一条\n- 第二条\n- 第三条\n- 第四条\n- 第五条\n- 第六条\n- 第七条\n- 第八条\n- 第九条",
+  "me": "恒心",
+  "expect": {
+   "title": "需要 @林 确认一下",
+   "lines": [
+    "item|第一条",
+    "item|第二条",
+    "item|第三条"
+   ],
+   "long": true,
+   "askMe": false,
+   "code": [],
+   "tables": 0,
+   "approx": 35
+  }
+ }
+]

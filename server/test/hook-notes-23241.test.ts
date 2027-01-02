@@ -12,6 +12,7 @@ import { ApiFail } from "../src/http";
 import { LiveTurns, TURN_LIVE_ASPECTS } from "../src/cloud-agent/turn-live";
 import { OWNER_UID, chatCore } from "./chat-core";
 import { memSql } from "./sql";
+import { sentMid } from "./bridge-wait";
 
 const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual?: (a: ArrayBufferView, b: ArrayBufferView) => boolean };
 subtle.timingSafeEqual ??= (a, b) => Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) === 0;
@@ -110,8 +111,8 @@ async function setup(plugin: boolean, vps?: ReturnType<typeof fakePstore>) {
   const sayPm = async (text: string) => {
     const input = messageInput({ text }) as EventInput;
     Object.assign(input, { channel: G1, mentions: [ctxMention(r.grant.id)], hop: 1 });
-    await t.core.pipeline.fromInput(input, { source: { id: ctxMention(pm.grant.id), name: "PM", type: "ctx" } } as never, ROUTE_ROOM as never);
-    await new Promise((res) => setTimeout(res, 30));
+    const ev = await t.core.pipeline.fromInput(input, { source: { id: ctxMention(pm.grant.id), name: "PM", type: "ctx" } } as never, ROUTE_ROOM as never);
+    return sentMid(ctx, r.grant.id, ev.seq);
   };
   const hook = async (body: Record<string, unknown>, delivery: string) => {
     const rawb = JSON.stringify({ id: `evt_${delivery}`, createdAt: 1, botId: "a1", accountId: "acc", projectId: "p1", ...body });
@@ -128,8 +129,7 @@ async function setup(plugin: boolean, vps?: ReturnType<typeof fakePstore>) {
 // #23241: 回合落定的该不该回执 (ctx_rcpt_due) 与回执送达因果 (ctx_cause) 是非消息状态, 叠层可用时只存叠层 + VPS, 不写 CF; VPS 不通照改前写库
 const rows = (log: string[], t: string) => log.filter((l) => l.includes(`INTO ${t} `)).length;
 async function oneTurn(s: Awaited<ReturnType<typeof setup>>) {
-  await s.sayPm("@Hark 跑一遍单测");
-  const mid = s.ctx.store.openTurns().at(-1)!.mid;
+  const mid = await s.sayPm("@Hark 跑一遍单测");
   const b = s.ctx.store.bridgeByMid(s.id, mid)!;
   s.log.length = 0;
   s.setOn(true);

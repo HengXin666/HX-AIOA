@@ -44,8 +44,8 @@ fun ProgressCardView(card: ProgressCard, now: Long, modifier: Modifier = Modifie
     val f = ProgressCards.face(card)
     val uri = LocalUriHandler.current
     KitAgentCard(
-        // Multica 排法不画侧色条 (#797, 同 Web), 状态只看状态词
-        f.title, tag(f.state), modifier, prefix = f.prefix, series = f.series.takeIf { LocalChatLook.current == ChatLook.Qq },
+        // Multica 排法不画侧色条 (#797, 同 Web), 状态只看状态词; 静在群聊外按 QQ 画
+        f.title, tag(f.state), modifier, prefix = f.prefix, series = f.series.takeIf { LocalChatLook.current != ChatLook.Multica },
         plan = f.plan?.let { Triple(it.i, it.n, it.step) }, ckpt = line(f.ckpt, now), now = line(f.now, now), err = line(f.err, now),
         facts = f.facts.map { KitFact(it.label, it.value) },
         // issue 与 PR 外链在卡头右侧, 同 Web (#636)

@@ -16,6 +16,7 @@ import com.hengxin.aioa.data.AvatarIndex
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.data.NotifyRulesStore
+import com.hengxin.aioa.data.alertMsg
 import com.hengxin.aioa.net.NodePicker
 import com.hengxin.aioa.proto.Envelope
 import com.hengxin.aioa.proto.Frames
@@ -197,17 +198,14 @@ class LinkService : Service(), LinkSocket.Listener {
         val replayed = maxOf(ev.seq, ev.rev) <= replayHead && ev.remind == null
         // 只给服务端真在等的那些 ack (#23111): 补拉的与按提醒设置不提醒的不报
         val rulesKnown = NotifyRulesStore.get(this).uid != null
-        if (!store(msg, LinkPolicy.needsAck(ringing(ev), maxOf(ev.seq, ev.rev) <= replayHead, quiet(msg, ev), rulesKnown))) return
+        if (!store(msg, LinkPolicy.needsAck(ringing(ev), maxOf(ev.seq, ev.rev) <= replayHead, quiet(msg), rulesKnown))) return
         val mode = LinkPolicy.replay(replayed, replayed && LinkPolicy.notifyReplay(replaySince, replayResync, ev.ts, System.currentTimeMillis(), replayNotified))
         if (mode == LinkPolicy.Replay.NOTIFY) replayNotified++
-        notifier.event(ev, msg, loud = mode != LinkPolicy.Replay.SETTLE && ev.shouldNotify() && !quiet(msg, ev) && !AioaApp.uiForeground(application))
+        notifier.event(ev, msg, loud = mode != LinkPolicy.Replay.SETTLE && ev.shouldNotify() && !quiet(msg) && !AioaApp.uiForeground(application))
     }
 
-    // 按提醒设置不响 (#259): 群 > 域 > 全局, 人与 Agent 说的话按 @, 推送源按优先级与定时提醒 (#573)
-    private fun quiet(msg: ServerFrame.Msg, ev: Envelope? = null): Boolean {
-        val chat = ev == null || ev.source.type in Constants.CHAT_SOURCE_TYPES
-        return !NotifyRulesStore.get(this).notifies(msg.group, ev?.by, msg.sid, msg.mentions, chat, ev?.priority, ev?.remind != null)
-    }
+    // 按提醒设置不响 (#259): 群 > 域 > 全局, 照协议 alertOf (#528, 同 Web): 人 / Agent / 外接机器人按 @, 推送源按优先级与定时提醒 (#573)
+    private fun quiet(msg: ServerFrame.Msg): Boolean = !NotifyRulesStore.get(this).alerts(msg.group, msg.alertMsg())
 
     // 服务端只对会响的 (路由 push / alert) 等 ack 再决定走不走厂商推送, 其余不用确认 (#1592)
     private fun ringing(ev: Envelope): Boolean = ev.route != null && ev.route !in Constants.QUIET_ROUTES

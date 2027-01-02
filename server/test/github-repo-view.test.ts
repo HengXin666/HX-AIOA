@@ -30,8 +30,8 @@ test("仓库页: 带 ctx repo 只取这个仓库的走势, 画法同每日动态
   expectView(v, { slot: "repo.detail" });
   assert.deepEqual(calls, [{ uid: "u1", tz: "Asia/Shanghai", repo: REPO }]);
   assert.deepEqual(v.refresh, { data: true });
-  assert.deepEqual(v.nodes.map((n) => n.t), ["stats", "tabs"]);
-  const tabs = v.nodes[1]!;
+  assert.deepEqual(v.nodes.map((n) => n.t), ["metric", "stats", "tabs"]);
+  const tabs = v.nodes[2]!;
   assert.ok(tabs.t === "tabs");
   // #1300: 14 天 / 12 周 切换补回; 每页末尾一段收起的 "详细", 柱 (右轴) + 提交线 (左轴)
   assert.deepEqual(tabs.items.map((p) => p.title), ["14 天", "12 周"]);

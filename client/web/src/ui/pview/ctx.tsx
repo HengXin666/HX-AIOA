@@ -15,9 +15,10 @@ import {
 import type React from "react";
 import { SECOND, timeText, type FormValues } from "../../core/pview-fmt";
 import { THEME_VARS } from "../../core/theme.gen";
-import { Puzzle } from "lucide-react";
+import { Ellipsis, Puzzle } from "lucide-react";
 import { KitConfirm, KitMenu, KitMenuItems, KitOverlay } from "../kit";
 import { NavIcon } from "../shell/NavIcon";
+import { PopAction } from "./ViewV113";
 
 // 插件界面 (#209) 的共享上下文: 动作交回 usePluginView, 时刻每秒走 (只有用到时刻的格子订阅它)
 export type Act = (a: ViewAction, form?: FormValues) => Promise<boolean>;
@@ -63,8 +64,10 @@ export function useAsk(form?: () => FormValues) {
   const accent = useContext(AccentCtx);
   const [ask, setAsk] = useState<ViewAction | null>(null);
   const run = (a: ViewAction) => act(a, form?.());
-  const go = (a: ViewAction) => (a.confirm ? setAsk(a) : void run(a));
-  const parts = ask?.confirm ? confirmParts(ask.confirm, ask.label) : null;
+  const go = (a: ViewAction) => (a.confirm || a.ask ? setAsk(a) : void run(a));
+  // 1.13 的对象形确认 (ask): 标题, 后果, 确认键与语气都由插件给; 字符串 confirm 照旧按问句拆
+  const parts = ask?.ask ? { title: ask.ask.title, description: ask.ask.text } : ask?.confirm ? confirmParts(ask.confirm, ask.label) : null;
+  const yes = ask ? (ask.ask?.yes ?? ask.yes ?? ask.label) : "";
   const close = () => setAsk(null);
   const pick = (a: ViewAction) => (close(), void run(a));
   const dialog =
@@ -92,7 +95,7 @@ export function useAsk(form?: () => FormValues) {
                 {ask.alt.label}
               </Button>
               <Button type="button" onClick={() => pick(ask)}>
-                {ask.yes ?? ask.label}
+                {yes}
               </Button>
             </div>
           }
@@ -103,8 +106,8 @@ export function useAsk(form?: () => FormValues) {
           onOpenChange={(o) => !o && close()}
           title={parts.title}
           description={parts.description}
-          action={ask.yes ?? ask.label}
-          danger={ask.tone === "danger"}
+          action={yes}
+          danger={(ask.ask?.tone ?? ask.tone) === "danger"}
           onConfirm={() => run(ask)}
         />
       )
@@ -133,6 +136,7 @@ export function ActionButton({
   disabled,
   quiet,
   block,
+  more,
 }: {
   a: ViewAction;
   form?: () => FormValues;
@@ -141,12 +145,14 @@ export function ActionButton({
   quiet?: boolean;
   // actions.block (#2351): 全宽按钮 (如 "看完第 n 话")
   block?: boolean;
+  // 段头的 ⋯ 菜单 (1.13 section.menu): 只有图标的幽灵按钮, label 给读屏
+  more?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const ask = useAsk(form);
   const go = async (x: ViewAction) => {
-    if (x.confirm) return ask.go(x);
+    if (x.confirm || x.ask) return ask.go(x);
     setBusy(true);
     try {
       await ask.run(x);
@@ -162,11 +168,13 @@ export function ActionButton({
     const r = e.currentTarget.getBoundingClientRect();
     setAt({ x: r.left, y: r.bottom + MENU_GAP });
   };
+  if (a.pop) return <PopAction a={a} size={size} />;
   return (
     <>
       <Button
-        size={size}
-        variant={variant}
+        size={more ? "icon-xs" : size}
+        variant={more ? "ghost" : variant}
+        aria-label={more ? a.label : undefined}
         className={[a.tone === "danger" && !quiet ? DANGER_TEXT : "", block ? "w-full" : ""].join(" ").trim() || undefined}
         disabled={busy || disabled}
         aria-haspopup={a.menu ? "menu" : undefined}
@@ -179,7 +187,7 @@ export function ActionButton({
             className={ICON_SIZE[size]}
           />
         )}
-        {busy && a.pending ? a.pending : a.label}
+        {more ? <Ellipsis className={ICON_SIZE[size]} /> : busy && a.pending ? a.pending : a.label}
       </Button>
       {a.menu && (
         <KitMenu at={at} onClose={() => setAt(null)} label={a.label}>

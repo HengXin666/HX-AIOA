@@ -12,9 +12,11 @@ import {
 } from "react";
 import { useLayout, type Layout } from "../app/hooks";
 import { useLoc, type AreaId, type Loc } from "../app/router";
-import { SHELL_INSET } from "../core/constants";
+import { hxRegion, SHELL_INSET } from "../core/constants";
 import { newVersion, reloadFresh, updateState } from "../core/version";
 import { SidebarInset, SidebarProvider } from "@hx/ui/ui/sidebar";
+import { ShellBackdrop } from "@hx/ui/ui/shell-backdrop";
+import { useShellLook } from "../core/appearance";
 import { PageAlerts } from "./shell/PageAlerts";
 import { ReleaseNotesDialog } from "./ReleaseNotesDialog";
 import { AppSidebar, TopBar, useSidebarWidth } from "./shell/Sidebar";
@@ -47,6 +49,7 @@ export function Shell() {
   // Agent 工作台自带会话栏 (同 t3code 只有一列侧栏): 进 Agent 栏时外壳侧栏收成图标条, 离开时恢复用户在别处的开关
   const [open, setOpen] = useState(layout === "wide");
   const width = useSidebarWidth();
+  const look = useShellLook();
   const keep = useRef(open);
   useEffect(
     () => setOpen(loc.area === "agent" ? false : keep.current),
@@ -60,12 +63,16 @@ export function Shell() {
     <SidebarProvider
       open={open}
       onOpenChange={onOpen}
-      className={`h-full min-h-0 ${width.className}`}
+      className={`h-full min-h-0 ${look === "wallpaper" ? "isolate" : ""} ${width.className}`}
       style={width.style}
+      {...hxRegion("window")}
     >
+      {/* 外观 → 材质 选壁纸时铺壁纸层 (HX-UI glass 材质让侧栏与内容面透出来; isolate 让 -z-10 的壁纸层压在 body 底色之上); 主题自带壁纸图等资源代理接上后再换 */}
+      {look === "wallpaper" && <ShellBackdrop variant="aurora" calm="start" />}
       <AppSidebar area={loc.area} resize={width.resize} />
       <SidebarInset
         className={`min-h-0 min-w-0 overflow-hidden ${SHELL_INSET}`}
+        {...hxRegion("sheet")}
       >
         <UpdateBar />
         <ReleaseNotesDialog />

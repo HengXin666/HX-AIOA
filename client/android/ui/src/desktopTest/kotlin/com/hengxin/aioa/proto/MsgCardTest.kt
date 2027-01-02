@@ -47,7 +47,7 @@ class MsgCardTest {
         assertEquals(listOf("群晖 DSM 7 桌面", "飞牛 fnOS 桌面"), pics.map { it.caption }, "图前一行说明收进图里")
         assertTrue(pics[1].wait, "还在取的附件带 wait")
         val done = turn("done")
-        assertEquals("已完成", done.face!!.label)
+        assertEquals("已停下 · 网关说已结束", done.face!!.label)
         assertNull(done.face!!.live)
         assertEquals("用时" to "2 分", done.face!!.facts.last())
         assertTrue(done.parts.any { it is MsgCardPart.Md && it.fold }, "长结论默认折叠")

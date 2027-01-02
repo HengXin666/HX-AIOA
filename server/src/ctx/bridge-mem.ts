@@ -10,8 +10,9 @@ const MEM_CAP = 2000;
 
 const rowKey = (gid: string, seq: number) => `${gid}|${seq}`;
 const turnKey = (gid: string, gateway: string, turn: string) => `${gid}|${gateway}|${turn}`;
-// 回合事实 (#2350, 协议 turnStateOf 的入参): beat 最近心跳, seg 已到段数, probe 最近一次问网关的结论; 只在内存, 休眠丢了由下一轮盯梢再记
-export type TurnFactsMem = TurnFacts;
+// 回合事实 (#2350, 协议 turnStateOf 的入参): beat 最近心跳, seg 已到段数, probe 最近一次问网关的结论, unsure 问不清忙闲 (#2403); 只在内存, 休眠丢了由下一轮盯梢再记
+// pushed (#2403): 上次因盯梢心跳推在线状态帧的时刻, 隔够了才再推
+export type TurnFactsMem = TurnFacts & { pushed?: number };
 type TurnRef = Pick<Bridge, "gid" | "gateway" | "mid" | "turn">;
 const factKey = (b: TurnRef) => turnKey(b.gid, b.gateway, b.turn || b.mid);
 
@@ -80,6 +81,29 @@ export class BridgeMem {
   all(rows: Bridge[]): Bridge[] {
     return !this.live.size && !this.seen.size ? rows : rows.map((r) => this.over(r));
   }
+}
+
+// 回合还开着: 等回调或盯梢中 (#2403 内存心跳只续这两种)
+const workOpen = (r: Pick<Bridge, "state">): boolean => r.state === "forwarded" || r.state === "watching";
+
+/**
+ * 本群在线状态要算的转发行, 按令牌分 (#681): rows 是库里近 31 + 2 分钟的 (bridgeRoom); 网关说还在跑却久没新回复的回合 (#2403, 跑测试, 跑子任务)
+ * 转发行的 done 早出了窗口, 盯梢记在内存的心跳还在窗口里 (晚于 lo) 就从 opens (开着的转发, 读内存) 补上, 不多读库。
+ */
+export function workRows(rows: readonly Bridge[], opens: readonly Bridge[], mem: BridgeMem, room: string, lo: number): Map<string, Bridge[]> {
+  const by = new Map<string, Bridge[]>();
+  const put = (r: Bridge) => by.set(r.gid, [...(by.get(r.gid) ?? []), r]);
+  rows.forEach(put);
+  for (const r of opens) if (r.room === room && workOpen(r) && (mem.factsOf(r).beat ?? 0) > lo && !by.get(r.gid)?.some((x) => x.seq === r.seq)) put(r);
+  return by;
+}
+
+/** 切点 agent.mention.work 的 facts (#2403): 最新一回合还开着时盯梢记的心跳与问不清; 落定的不带 (停在落定那刻)。 */
+export function workFacts(mem: BridgeMem, rows: readonly Bridge[]): TurnFacts {
+  const top = rows.reduce<Bridge | null>((a, r) => (!a || r.at > a.at ? r : a), null);
+  if (!top || !workOpen(top)) return {};
+  const f = mem.factsOf(top);
+  return { ...(f.beat ? { beat: f.beat } : {}), ...(f.unsure ? { unsure: f.unsure } : {}) };
 }
 
 // 各令牌送达过触发的群 (ctx_cause) 留内存 (#1718): 读防护 (任务群, 到期时刻) 每次外接读都要, 原来每次按令牌读表再逐条读 ev;

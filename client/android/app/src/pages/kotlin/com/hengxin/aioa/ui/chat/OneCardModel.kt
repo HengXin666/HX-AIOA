@@ -2,9 +2,11 @@ package com.hengxin.aioa.ui.chat
 
 import com.hengxin.aioa.proto.CtxKeys
 import com.hengxin.aioa.proto.CtxWork
+import com.hengxin.aioa.proto.TurnState
 import com.hengxin.aioa.proto.MentionDelivery
 import com.hengxin.aioa.proto.MentionState
 import com.hengxin.aioa.proto.Mentions
+import com.hengxin.hxui.ChatLook
 import org.json.JSONObject
 
 // #2340 群流 "一件事一张卡" 的分组层 (纯函数, 照 Web client/web/src/ui/chat/onecard/model.ts 移植, 单测 OneCardModelTest 与 Web model.check.ts 读同一份样例 sample.json):
@@ -57,15 +59,18 @@ sealed interface OneRow {
 /** 本群在线状态的一项 (同协议 PresenceEntry 的子集): topic 是它此刻在干的议题, at 是 work 的时间 (没有给 0)。 */
 data class OnePresence(val id: String, val name: String, val work: CtxWork? = null, val topic: Long? = null, val at: Long = 0L)
 
-enum class CardState(val key: String, val text: String) { Run("run", "进行中"), Done("done", "已回复"), Error("error", "出错"), Wait("wait", "等你确认") }
+// Check (#2403, 同 Web check): 服务端问网关忙闲问不清, 正退避再问 (presence 的 work.unsure), 回合仍开着; 不写成 已回复 也不写成 出错
+enum class CardState(val key: String, val text: String) { Run("run", "进行中"), Check("check", TurnState.UNSURE_LABEL), Done("done", "已回复"), Error("error", "出错"), Wait("wait", "等你确认") }
+/** 确认中 的说明 (同 Web CARD_CHECK_HINT; 安卓没有悬停, 写在卡里 在做 一行): 为什么还没落定, 最迟什么时候落定。 */
+val CARD_CHECK_HINT = "网关一时说不清它闲没闲, 按 1, 2, 5 分钟再问; 最后一条回复后安静满 ${TurnState.UNSURE_CAP_MS / 60_000L} 分钟才算落定"
 enum class SummaryKind(val text: String) { Doing("在做"), None("状态") }
 /** 卡头一位 Agent: 名字 + 状态胶囊 (等你确认 / 出错 也只在这里); summary 只给 在做 (presence 的此刻) 与 出错 的人话原因, 不再有 结论 一行。 */
 data class CardLine(val id: String, val name: String, val asked: Boolean, val state: CardState, val at: Long, val summary: String, val summaryKind: SummaryKind, val face: OneMsg? = null)
 data class CardRetry(val id: String, val name: String)
 /** 等你确认: 哪位问的, 问的那一句 (卡上只画胶囊, 这句给无障碍与单测)。 */
 data class CardWait(val id: String, val who: String, val ask: String)
-/** 出错: 卡头下面一行 (人话, 一行, 带 再 @)。 */
-data class CardErr(val id: String, val name: String, val text: String, val retry: CardRetry)
+/** 出错: 卡头下面一行 (人话, 一行, 带 再 @); relink 是接入失效且自动重接没成的那条投递, 有它就给 重接 不给 再 @ (#2415, 同 Web onecard CardError.relink)。 */
+data class CardErr(val id: String, val name: String, val text: String, val retry: CardRetry, val relink: MentionDelivery? = null)
 // 对话 (#2340 二版, 默认展开, 正文不折不截): Agent 的回复, Agent 在这一回合里 @ 别的 Agent 派活, 人的补充; 按时间穿插
 enum class ConvKind(val text: String) { Reply("回复"), Dispatch("派活"), Add("补充") }
 data class ConvEntry(val key: String, val seq: Long, val at: Long, val id: String, val who: String, val human: Boolean, val kind: ConvKind, val to: List<String>, val text: String)
@@ -76,14 +81,13 @@ data class ProcEntry(val key: String, val at: Long?, val who: String, val kind: 
 data class CardView(val lines: List<CardLine>, val conversation: List<ConvEntry>, val system: List<ProcEntry>, val wait: CardWait?, val error: CardErr?, val refs: String)
 
 object OneCards {
-    /** 外观里的值 (与 Web 外观 chatFlow 同名同值): card 一件事一张卡 (默认, #2340 主人定版) / event 逐条。 */
+    /** 外观里的值 (与 Web 外观 chatFlow 同名同值): card 一件事一张卡 / event 逐条。 */
     const val FLOW_EVENT = "event"
     const val FLOW_CARD = "card"
     val FLOWS = listOf(FLOW_EVENT, FLOW_CARD)
-    const val FLOW_DEFAULT = FLOW_CARD
-    val FLOW_TEXT = mapOf(FLOW_EVENT to "逐条", FLOW_CARD to "一件事一张卡 (推荐)")
-    /** 外观里存的值 -> 生效值 (不认识的按默认)。 */
-    fun flowOf(v: String?): String = v?.takeIf { it in FLOWS } ?: FLOW_DEFAULT
+    val FLOW_TEXT = mapOf(FLOW_EVENT to "逐条", FLOW_CARD to "一件事一张卡")
+    /** 外观里存的值 -> 生效值: 选过的照用; 没选过时 静 逐条 (一回合一行, 同 v5), QQ / Multica 一件事一张卡 (#2340)。 */
+    fun flowOf(v: String?, look: ChatLook): String = v?.takeIf { it in FLOWS } ?: if (look == ChatLook.Still) FLOW_EVENT else FLOW_CARD
     // 定版时登记的切点 (预览期不挂, 见文件头)
     const val POINT = "ui.chat.flow.card"
 
@@ -133,8 +137,8 @@ object OneCards {
         )
     }
 
-    // 回执段: "@派活的 它的名字 已完成 · 用时 2 分" 起到结尾 (回合卡把回执贴在 summary 尾巴上, 气泡里不重复)
-    private val RCPT_TAIL = Regex("(^|\\n)@\\S+\\s+\\S+\\s+(已完成|完成|出错|超时)\\s*·\\s*用时[\\s\\S]*$")
+    // 回执段: "@派活的 它的名字 已停下 (安静 2 分钟) · 用时 2 分" 起到结尾 (回合卡把回执贴在 summary 尾巴上, 气泡里不重复; 落定写已停下带原因, #2422)
+    private val RCPT_TAIL = Regex("(^|\\n)@\\S+\\s+\\S+\\s+(已完成|已停下|完成|出错|超时)(\\s*\\([^)]*\\))?\\s*·\\s*用时[\\s\\S]*$")
     fun bodyOf(s: String): String = s.trim().replace(RCPT_TAIL, "").trim()
 
     private val MENTION_HEAD = Regex("^(?:@\\S+\\s+)+")
@@ -261,26 +265,22 @@ object OneCards {
         return out
     }
 
-    // ---- 议题的一个词 (同 Web topicState; 进行中的按全局进展的分道推断, 照协议 global-progress.ts 只取用得到的几条) ----
+    // ---- 议题的一个词 (同 Web topicState; 进行中的按全局进展的分道, #2423 起只读 state, 不解析 "现在") ----
 
-    private val HOLD = Regex("暂停|等口径|拒接|搁置")
-    private val GP_WAIT_ME = Regex("""等\s*(你|主人|Heng_?Xin)|点头|确认前|待确认|放行""", RegexOption.IGNORE_CASE)
-    private val VERIFY = Regex("待实测|差.{0,8}实测|待结单|实测后结单")
-    private val TESTED = Regex("实测(通过|过了|已)|已实测|已验|回填")
     // 协议 PROGRESS_LANE_LABEL.idle 的 " · " 前半
     private const val IDLE_WORD = "空闲"
 
-    /** 已结 / 已放弃; 进行中: working 里的写 在干, 暂停, 卡在你写 等你确认, 待实测, 其余 空闲 (没有看板, 不算真在干)。 */
+    /** 已结 / 已放弃; 进行中: working 里的写 在干, 等主人写 等你确认, 等外部照 state 字, 待验收与已结写 待实测, 其余 空闲 (没有看板, 不算真在干)。 */
     fun topicState(t: Topic, working: Set<Long> = emptySet()): String {
         if (t.status == TopicStatus.Done) return "已结"
         if (t.status == TopicStatus.Dropped) return "已放弃"
         if (t.id in working) return "在干"
-        val now = (t.card.now ?: "").trim()
-        val text = listOf(now, t.card.conclusion ?: "").joinToString(" ")
-        if (HOLD.containsMatchIn(now)) return "暂停"
-        if (GP_WAIT_ME.containsMatchIn(now)) return "等你确认"
-        if (VERIFY.containsMatchIn(now) && !TESTED.containsMatchIn(text)) return "待实测"
-        return IDLE_WORD
+        return when (t.track.state) {
+            TopicStage.WaitOwner -> "等你确认"
+            TopicStage.WaitExternal -> TopicStage.WaitExternal.text
+            TopicStage.Verify, TopicStage.Closed -> "待实测"
+            else -> IDLE_WORD
+        }
     }
 
     // ---- 卡上的状态 (单一来源) ----
@@ -296,6 +296,8 @@ object OneCards {
     private fun sentences(s: String): List<String> = s.split(Regex("(?<=[。！？?!\\n])")).map { it.trim() }.filter { it.isNotEmpty() }
     private fun reasonOf(m: OneMsg): String? = REASON.find(m.text)?.groupValues?.get(1)
 
+    // #2415: 接入失效且自动重接没成 (协议 relinkFailText), 写清是重接没成, 后面跟原因的人话
+    private val RELINK_FAIL = Regex("自动重接没成[:：]\\s*(.*)$")
     private val MID_REPLY = Regex("mid-reply|did not recover|stream (closed|ended)", RegexOption.IGNORE_CASE)
     private val NO_GATEWAY = Regex("502|bad gateway|网关没送到|ECONN|fetch failed", RegexOption.IGNORE_CASE)
     private val TIMEOUT = Regex("timeout|timed out|超时|没开工", RegexOption.IGNORE_CASE)
@@ -305,6 +307,7 @@ object OneCards {
     /** 上游原样英文 / 带路径的报错写成人话 (#2340): mid-reply 断开 -> "回到一半断了"; 括号里的接口路径与账号去掉。 */
     fun plainError(reason: String?): String {
         val r = (reason ?: "").trim()
+        RELINK_FAIL.find(r)?.let { m -> val why = m.groupValues[1]; return "接入失效, 自动重接没成" + if (why.isNotEmpty()) ": ${plainError(why)}" else "" }
         if (MID_REPLY.containsMatchIn(r)) return "回到一半断了"
         if (NO_GATEWAY.containsMatchIn(r)) return "网关没送到"
         if (TIMEOUT.containsMatchIn(r)) return "一直没开工, 超时了"
@@ -313,7 +316,7 @@ object OneCards {
     }
 
     // 纯回执 (首行 "@谁 它 已完成 · 用时", 后面没有正文): 系统
-    private val RCPT_HEAD = Regex("""^@\S+\s+\S+\s+(已完成|完成|超时)\s*·\s*用时""")
+    private val RCPT_HEAD = Regex("""^@\S+\s+\S+\s+(已完成|已停下|完成|超时)(\s*\([^)]*\))?\s*·\s*用时""")
 
     /**
      * 一张卡的显示模型 (#2340 二版): 卡头每个 Agent 一个名字 + 状态胶囊 (等你确认 / 出错 只在这里), 出错时卡头下一行人话;
@@ -326,8 +329,10 @@ object OneCards {
         val conv = ArrayList<ConvEntry>()
         for (d in deliveries.orEmpty()) {
             val back = g.folded.any { it.srcId == d.id && !ERR_RCPT.containsMatchIn(it.text) }
-            system += if (d.state == MentionState.FAILED) {
-                ProcEntry("d:${d.id}", g.anchor.ts, d.name, ProcKind.Delivery, plainError(d.reason) + if (back) ", 已自动重试, 后来回复了" else ", 可再 @ 一次", tone = if (back) ProcTone.Muted else ProcTone.Danger)
+            system += if (d.state == MentionState.PAUSED) {
+                ProcEntry("d:${d.id}", g.anchor.ts, d.name, ProcKind.Delivery, d.state.label, tone = ProcTone.Danger) // 急停拦下 (#2577), 同 Web onecard
+            } else if (d.state == MentionState.FAILED) {
+                ProcEntry("d:${d.id}", g.anchor.ts, d.name, ProcKind.Delivery, plainError(d.reason) + if (back) ", 已自动重试, 后来回复了" else if (d.relinkable) ", 可点重接" else ", 可再 @ 一次", tone = if (back) ProcTone.Muted else ProcTone.Danger)
             } else {
                 val text = when (d.state) {
                     MentionState.FORWARDED -> "已转发给它"
@@ -372,17 +377,22 @@ object OneCards {
             val at = maxOf(g.anchor.ts, mine.maxOfOrNull { it.ts } ?: 0L, if (w != null) p?.at ?: 0L else 0L)
             val base = CardLine(a.id, reply?.srcName ?: a.name, a.asked, CardState.Run, at, "", SummaryKind.None, reply)
             when {
+                // 在线状态 (服务端推的帧) 说在跑就是在跑 (#2403, 同 Web): Agent 明确声明等人 (turn blocked) 写 等你确认, 问不清忙闲写 确认中, 其余 进行中
+                w?.state == CtxWork.WORKING && w.turn == TurnState.BLOCKED -> base.copy(state = CardState.Wait, summary = w.live.orEmpty(), summaryKind = if (w.live != null) SummaryKind.Doing else SummaryKind.None)
+                w?.state == CtxWork.WORKING && w.unsure -> base.copy(state = CardState.Check, summary = w.live?.let { "$it · $CARD_CHECK_HINT" } ?: CARD_CHECK_HINT, summaryKind = SummaryKind.Doing)
                 w?.state == CtxWork.WORKING -> base.copy(state = CardState.Run, summary = w.live ?: "已接手", summaryKind = SummaryKind.Doing)
                 w != null -> base.copy(state = CardState.Error, summary = plainError(w.reason))
                 waitNow?.first?.srcId == a.id -> base.copy(state = CardState.Wait)
                 reply != null && (errs.isEmpty() || reply.seq > errs.last().seq) -> base.copy(state = if (reply.cardState == "going") CardState.Run else CardState.Done)
                 errs.isNotEmpty() || d?.state == MentionState.FAILED -> base.copy(state = CardState.Error, summary = plainError(if (errs.isNotEmpty()) reasonOf(errs.last()) else d?.reason))
+                d?.state == MentionState.PAUSED -> base.copy(state = CardState.Error, summary = d.state.label) // 急停拦下 (#2577), 同 Web: 不当进行中
                 d?.state == MentionState.REPLIED -> base.copy(state = CardState.Done, summary = "回复落在议题或对话里, 群流没有这条")
                 else -> base.copy(state = CardState.Run, summary = when { d?.state == MentionState.WAITING -> "等它来取"; d != null -> "已送达, 还没回"; else -> "已发出" })
             }
         }
         val err = lines.firstOrNull { it.state == CardState.Error }
-        val error = err?.let { CardErr(it.id, it.name, "${it.summary}${if ("网关" in it.summary) ", 请接入它的人看下网关" else ""}", CardRetry(it.id, it.name)) }
+        val relink = err?.let { e -> deliveries?.firstOrNull { it.id == e.id && it.relinkable } }
+        val error = err?.let { CardErr(it.id, it.name, "${it.summary}${if (relink == null && "网关" in it.summary) ", 请接入它的人看下网关" else ""}", CardRetry(it.id, it.name), relink) }
         // 产出只看 Agent 回过来的 (锚里提到的号是人在问, 不算产出)
         val refs = g.folded.filter { !isHuman(it) }.joinToString("\n") { it.text }
         return CardView(lines, conv.sortedWith(compareBy({ it.at }, { it.seq })), system.sortedBy { it.at ?: 0L }, waitNow?.let { CardWait(it.first.srcId, it.first.srcName, it.second) }, error, refs)

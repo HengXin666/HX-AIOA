@@ -2,7 +2,10 @@ package com.hengxin.aioa.kit
 
 import com.hengxin.hxui.*
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -88,13 +91,15 @@ internal fun PvNodes(nodes: List<PvNode>) {
 private fun PvNodeView(n: PvNode) {
     val host = LocalPvHost.current
     when (n) {
-        is PvNode.Section -> if (n.fold && n.title != null) KitFold(n.title, n.summary) { PvNodes(n.nodes) }
+        is PvNode.Section -> if (n.fold && n.title != null) KitFold(n.title, n.summary) { PvInCard { PvNodes(n.nodes) } }
+        // 1.13 head: 头部图标, 标签, 计数与右上动作 (PluginViewV113.kt)
+        else if (n.title != null && n.hasHead()) PvHeadSection(n)
         // 只装列表的段: 行直接贴在块里, 不在卡片里再套一层板 (与 Web 同)
         else if (n.title != null && n.nodes.isNotEmpty() && n.nodes.all { it is PvNode.Rows && it.rows.isNotEmpty() }) KitBlock(n.title, flush = true) { n.nodes.forEach { PvRows((it as PvNode.Rows).rows, it.empty, flat = true) } }
-        else KitBlock(n.title) { PvNodes(n.nodes) }
+        else KitBlock(n.title) { PvInCard { PvNodes(n.nodes) } }
         is PvNode.Text -> KitText(n.text, size = textSize(n.size), color = kitTone(n.tone).color())
         is PvNode.Stats -> KitStats(n.items.map { KitStat(cellText(it), it.label, kitTone(it.tone)) })
-        is PvNode.Kv -> KitFacts(facts(n.items))
+        is PvNode.Kv -> PvKv(n)
         is PvNode.Rows -> PvRows(n.rows, n.empty)
         is PvNode.Tree -> PvTree(n.nodes, n.empty)
         is PvNode.Progress -> KitSteps(n.i, n.n, label = n.label, tone = kitTone(n.tone).takeIf { it != KitTone.Default } ?: KitTone.Primary, live = n.live)
@@ -104,7 +109,7 @@ private fun PvNodeView(n: PvNode) {
         is PvNode.Actions -> if (n.block) PvBlockActions(n.items, host) else PvActions(n.items, host)
         is PvNode.Form -> PvForm(n)
         is PvNode.Banner -> KitNotice(n.text, kitTone(n.tone), title = n.title, action = n.action?.let { a -> { KitActions(listOf(pvButton(a, host)), small = true) } })
-        is PvNode.Empty -> KitQuiet(n.text, tone = kitTone(n.tone).takeIf { it != KitTone.Default } ?: KitTone.Muted)
+        is PvNode.Empty -> PvEmpty(n)
         is PvNode.Tabs -> PvTabs(n)
         is PvNode.Cards -> PvCards(n)
         is PvNode.Group -> PvGroup(n)
@@ -122,6 +127,8 @@ private fun PvNodeView(n: PvNode) {
         is PvNode.Hero -> PvHero(n)
         is PvNode.Rating -> PvRatingView(n.body)
         is PvNode.Sheet -> PvSheet(n)
+        // 1.13 (P3): 指标, 计量, 状态, 分段, 代码, 时间线等 (PluginViewV113.kt)
+        is PvV113 -> PvV113View(n)
     }
 }
 
@@ -136,10 +143,27 @@ private fun textSize(s: String?) = when (s) {
 private fun PvTabs(n: PvNode.Tabs) {
     if (n.items.isEmpty()) return
     var sel by rememberSaveable(n.items.joinToString { it.id }) { mutableStateOf(n.items.first().id) }
-    KitTabs(n.items.map { KitTab(it.id, it.title, it.badge) }, sel, { sel = it }) { id ->
+    if (n.items.any { it.icon != null }) return PvIconTabs(n.items, sel) { sel = it }
+    KitTabs(n.items.map { KitTab(it.id, it.title, it.count ?: it.badge) }, sel, { sel = it }) { id ->
         n.items.firstOrNull { it.id == id }?.let { PvNodes(it.nodes) }
     }
 }
+
+/** 带图标的标签页 (1.13 tabx): KitTab 没有图标, 选择片换成 Chip 的带图标写法, 其余同 KitTabs (可横滑, 换页交叉淡入)。 */
+@Composable
+private fun PvIconTabs(items: List<PvTab>, sel: String, onSelect: (String) -> Unit) {
+    val cur = items.firstOrNull { it.id == sel } ?: items.first()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TABS_GAP)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.forEach { t -> Chip(listOfNotNull(t.title, t.count ?: t.badge).joinToString(" "), t.id == cur.id, t.icon) { onSelect(t.id) } }
+        }
+        KitSwap(cur.id, Modifier.fillMaxWidth(), label = "pv-tabs") { id ->
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TABS_GAP)) { items.firstOrNull { it.id == id }?.let { PvNodes(it.nodes) } }
+        }
+    }
+}
+
+private val TABS_GAP = 10.dp
 
 /** 动作 -> KitButton: 执行交给宿主, 回调结束解除禁用。 */
 internal fun pvButton(a: PvAction, host: PvHost, form: (() -> Map<String, Any>)? = null) =

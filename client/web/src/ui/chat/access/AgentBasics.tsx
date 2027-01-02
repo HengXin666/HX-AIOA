@@ -129,7 +129,7 @@ export function AgentBasics({ channel, a, patch }: { channel: string; a: ChatAge
           <span className="pt-1.5 text-sm text-foreground">{a.plugin}</span>
         </Line>
       )}
-      <Line k="大更新" sub={`开着时遇到大版本自己运行 hxaioa update (只装官方 release 并校验 sha256); 关着时等你在群里回 "同意更新"。拨动马上生效, 不用重发接入语。`}>
+      <Line k="大更新" sub={`开着时遇到大版本自己更新 (只装官方发布并校验); 关着时等你在群里回 "同意更新"。拨动马上生效, 不用重发接入语。`}>
         <Label className="flex items-center gap-2 pt-1 text-sm font-normal">
           <Switch className={SWITCH_ON} checked={Boolean(a.autoMajor)} onCheckedChange={(v) => void patch({ autoMajor: v })} />
           自动执行

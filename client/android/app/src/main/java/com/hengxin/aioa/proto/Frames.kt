@@ -26,7 +26,7 @@ sealed interface ServerFrame {
     /** v 为 0 表示旧 /ws 端点; v1 流还带服务端时间与会话。 */
     /** resync: 断线太久, 本地 seq < floor 的缓存可能漏了删除, 要丢掉。 */
     /** uid: 当前账号 id, 与消息的 by 比较认出自己发的。 */
-    data class Welcome(val head: Long, val v: Int = 0, val now: Long = 0, val session: String? = null, val resync: Boolean = false, val floor: Long = 0, val uid: String? = null, val name: String? = null, val compat: Compat? = null, val hasUser: Boolean = false, val avatar: String? = null) : ServerFrame
+    data class Welcome(val head: Long, val v: Int = 0, val now: Long = 0, val session: String? = null, val resync: Boolean = false, val floor: Long = 0, val uid: String? = null, val name: String? = null, val compat: Compat? = null, val hasUser: Boolean = false, val avatar: String? = null, val trunc: Boolean = false) : ServerFrame
     // group: 事件的 channel, 即消息所在的群; 旧消息与本机发出的没有
     data class Msg(
         val seq: Long,
@@ -72,6 +72,8 @@ sealed interface ServerFrame {
         val srcType: String? = null,
         // 系统提示行 (#894): 群里居中小字一行, 不画头像与气泡
         val systemLine: Boolean = false,
+        // 属于哪条协作线程 (#2595, proto/ThreadFold): 议题流里收成一行 "t7 新回复 · 打开线程"
+        val thread: String? = null,
         // 知识库引用 (#953): data.kb 原文 (JSON 数组), 群聊气泡下一行按 proto/KbRefs.kt 画
         val kb: String? = null,
         // 表情反应 (#999): reactions 原文, 气泡下一行按 proto/Reactions.kt 画
@@ -79,6 +81,11 @@ sealed interface ServerFrame {
         // 原地落定的版本号 (#1463) 与去重键 (#22166): 只在内存里 (帧来的), 进行中回合卡的临时帧按它们对上这一行; 本机库不存, 读出来是 0 / null
         val rev: Long = 0,
         val dedupe: String? = null,
+        // 提醒判定的输入 (#528, 同协议 alertOf): 发送人账号 by, 来源类型 stype (含 user), 推送源优先级, 事件带定时提醒 (data.remind); 本机库 v7 存成列
+        val by: String? = null,
+        val stype: String? = null,
+        val priority: String? = null,
+        val remind: Boolean = false,
     ) : ServerFrame
     /** 表情反应变了 (#999): 整条消息的 reactions 一起下发, 以它为准覆盖本地。 */
     data class Reacted(val frame: ReactionFrame) : ServerFrame
@@ -192,7 +199,9 @@ object Frames {
         return when (o.optString(KEY_T)) {
             "welcome" -> ServerFrame.Welcome(o.optLong("head"), o.optInt("v"), o.optLong("now"), o.optString("session").ifEmpty { null }, o.optBoolean("resync"), o.optLong("floor"), o.optString("uid").ifEmpty { null }, o.optJSONObject("user")?.optString("display")?.ifEmpty { null }, o.optJSONObject("compat")?.let { Compat(it.optString("level"), it.optString("msg").ifEmpty { null }) },
                 // 账号的头像 (#142): 侧栏账号头用, 不用另问 /me
-                o.has("user"), o.optJSONObject("user")?.optString("avatar")?.ifEmpty { null })
+                o.has("user"), o.optJSONObject("user")?.optString("avatar")?.ifEmpty { null },
+                // 补拉被截断 (#531): 离线期间超过补拉上限, 旧服务端不带
+                o.optBoolean("trunc"))
             "msg" -> ServerFrame.Msg(
                 seq = o.getLong(KEY_SEQ),
                 ts = o.getLong(KEY_TS),

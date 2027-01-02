@@ -51,7 +51,8 @@ export type ProgressCard = {
 };
 
 // 切点 workspace.card.update 的事件: Agent 的一次进度 (推送心跳或群工作区状态), PR 打开 / 合入 / 关掉
-export type ProgressAgentEvent = { kind: "agent"; at: number; working?: boolean; ended?: boolean; step?: ProgressStep; ckpt?: ProgressCkpt; branch?: string; blocker?: string; prev?: ProgressPrev; act?: ProgressAct };
+// diffHash / testsPassed / toolSeq (#2424 停滞指纹): 工作树 diff 哈希, 测试通过数, 工具调用序列哈希; hxoad 心跳或 hxoa ckpt 带上才有
+export type ProgressAgentEvent = { kind: "agent"; at: number; working?: boolean; ended?: boolean; step?: ProgressStep; ckpt?: ProgressCkpt; branch?: string; blocker?: string; prev?: ProgressPrev; act?: ProgressAct; diffHash?: string; testsPassed?: number; toolSeq?: string };
 export type ProgressPrEvent = { kind: "pr"; at: number; action: "opened" | "merged" | "closed"; pr: ProgressPr };
 export type ProgressEvent = ProgressAgentEvent | ProgressPrEvent;
 

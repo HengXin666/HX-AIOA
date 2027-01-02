@@ -5,6 +5,7 @@ import { filesStampOf } from "./ctx-space.mjs";
 import { ApiError, call, headers } from "./http.mjs";
 import { link, pollLoop } from "./stream-link.mjs";
 import { PATH_CTX, PATH_CTX_WORKING } from "./paths.gen.mjs";
+import { FRAME_CTL, ctlAck, ctlApply } from "./ctx-local.mjs";
 
 export { PATH_CTX };
 export { PATH_CTX_WORKING };
@@ -83,6 +84,13 @@ async function viaWs(p, st, deadline, follow) {
   let got = null;
   const timer = Number.isFinite(deadline) ? setTimeout(() => ctl.abort(), Math.max(0, deadline - Date.now())) : null;
   const onFrame = async (f) => {
+    // 取消 / 续跑指令 (#2419): 服务端信箱里没回执的每次连上都补投, 同一条只交一次
+    if (f?.t === FRAME_CTL && typeof f.id === "string") {
+      if (got || (st.ctls ??= new Set()).has(f.id)) return;
+      st.ctls.add(f.id);
+      if (!follow) return ((got = { ctl: f }), ctl.abort());
+      return follow({ ctl: f });
+    }
     const pk = f?.t === FRAME_TRIGGER ? f.packet : null;
     // 重连后补发的旧触发不再交出
     if (got || !pk || !Number.isInteger(pk.cursor) || pk.cursor <= (st.queued ?? st.cursor ?? -1)) return;
@@ -181,6 +189,18 @@ function parseJson(s) {
   }
 }
 
+/** 交出一条 ctl 指令 (#2419, 切点 agent.local.ctl 的 CLI core): ACP 会话里交给探针, 否则当触发包打印或交给 --exec; 成功后回执。返回退出码。 */
+async function ctlHandOver(p, v, f) {
+  const a = await ctlApply(f);
+  if (a.via === "acp") note(`指令 ${f.id} (${f.ctl.op}) 已交给 Agent GUI 的 ACP 会话`);
+  else {
+    const code = v.exec ? await runExec(p, v.exec, { input: a.text, seq: "", room: "" }) : (out(a.text), 0);
+    if (code !== 0) return (note(`命令退出码 ${code}, 指令 ${f.id} 没回执, 下次连上会再收到`), code);
+  }
+  await ctlAck(p, f.id);
+  return 0;
+}
+
 /** 常驻时交出一条: 打印或跑 --exec; 命令失败只记一行, 游标照样推进 (同 ctx sub --follow)。 */
 async function handOver(p, v, io, st, raw) {
   const hit = await withContext(v, io, raw);
@@ -194,6 +214,7 @@ async function handOver(p, v, io, st, raw) {
 async function follow(p, v, io, st, deadline) {
   if (!v.poll && !(await p.relay?.usable())) {
     const r = await viaWs(p, st, deadline, async (pk) => {
+      if (pk.ctl) return void (await ctlHandOver(p, v, pk.ctl));
       gapSeen(st, pk.gap);
       await handOver(p, v, io, st, await wsHit(p, v, st, pk, io));
     });
@@ -244,6 +265,7 @@ export async function listen(p, v, io) {
   if (!v.poll && !(await p.relay?.usable())) {
     const r = await viaWs(p, st, deadline);
     if (r.timeout) return wsTimeout(p, v, st, io);
+    if (r.packet?.ctl) return ctlHandOver(p, v, r.packet.ctl);
     if (r.packet) {
       gapSeen(st, r.packet.gap);
       hit = await wsHit(p, v, st, r.packet, io);

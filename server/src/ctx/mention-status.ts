@@ -10,12 +10,14 @@ import { BRIDGE_KEEP_MS, type CtxStore } from "./store";
 import { reachHas, topicReach } from "./topic-scope";
 import { nudgeHeld } from "./nudge";
 import { CtxReader } from "./view";
+import { relinkDue } from "./relink";
+import { dispatchPaused, mentionHold } from "./dispatch-gate";
 
 /** 切点 agent.mention.status 的 core (#661): 令牌没了, 没接入, 不收 @ (只读或只接主人对话), 不收这人的 @, 没触发 (看不到或被过滤) 是失败; 送达记录到了这条是已送达, 否则等它来取。 */
 export async function ctxStatus(core: Core, store: CtxStore, x: { id: string; channel: string; seq: number }): Promise<MentionDelivery> {
   const g = store.grant(x.id);
   const name = g ? await botName(core, g, x.channel) : await endedName(core, x.id, x.channel, x.seq);
-  const out = (state: MentionDeliveryState, reason?: string): MentionDelivery => ({ id: ctxMention(x.id), name, state, ...(reason ? { reason } : {}) });
+  const out = (state: MentionDeliveryState, reason?: string, retry?: MentionDelivery["retry"]): MentionDelivery => ({ id: ctxMention(x.id), name, state, ...(reason ? { reason } : {}), ...(retry ? { retry } : {}) });
   const ev = await core.store.bySeq(x.seq);
   if (!g || g.expires <= Date.now() || !core.users.get(g.uid)) return out("failed", MENTION_REASON.gone);
   if (!g.joined) return out("failed", MENTION_REASON.pending);
@@ -28,6 +30,11 @@ export async function ctxStatus(core: Core, store: CtxStore, x: { id: string; ch
   if (ev.deleted || !ctxTriggered(ev, g.id) || !rd.sees(groupOf(ev) ?? undefined) || await rd.msg(ev) === null) return out("failed", MENTION_REASON.missed);
   // 上面都过了还不触发 (#33421): 剩下的是机器人接力超过上限 (切点 agent.trigger.fire 同一判据), 不判这里会一直显示正在转发
   if (!triggerFires(rd, ev)) return out("failed", MENTION_REASON.depth);
+  // 急停或预算拦下的 (#2577): 没转给它, 不能显示 已转发
+  // 拦下记录先看转发行的 hold (#2605, 落库的, 重启后还在; 同一次主键读), 没有再看内存; 都给 "重发"
+  const row = store.bridgeOf(g.id, x.seq);
+  const hold = row?.hold ? { paused: row.hold === "paused", reason: row.reason } : row ? undefined : mentionHold(g.id, x.seq);
+  if (hold) return hold.paused ? out("paused", MENTION_REASON.paused, "resend") : out("failed", hold.reason, "resend");
   if (g.target) {
     const b = store.bridgeOf(g.id, x.seq);
     // 转发记录一周后清掉 (#1043): 更早的 @ 回合早已结束, 不再当转发中
@@ -37,7 +44,8 @@ export async function ctxStatus(core: Core, store: CtxStore, x: { id: string; ch
     if (!b && ev && (await nudgeHeld(core, g, x.channel, ev))) return out("delivered", NUDGE_HELD_REASON); // 在忙时拦下的催促 (#2350)
     // 盯梢中首段已发回, 就是已回复
     const st = b?.state === "watching" ? "replied" : b?.state;
-    return !st ? out("forwarded", MENTION_REASON.forwarding) : st === "failed" ? out("failed", b!.reason) : out(st, st === "forwarded" && b!.done ? MENTION_REASON.still : MENTION_REASON[st]);
+    if (!st && (await dispatchPaused(core))) return out("paused", MENTION_REASON.paused); // 重启后拦下记录没了: 急停还开着就仍是拦下
+    return !st ? out("forwarded", MENTION_REASON.forwarding) : st === "failed" ? out("failed", b!.reason, relinkDue(g) ? "relink" : undefined) : out(st, st === "forwarded" && b!.done ? MENTION_REASON.still : MENTION_REASON[st]);
   }
   const cause = store.causeOf(g.id, x.channel);
   return cause && cause.seq >= x.seq ? out("delivered") : out("waiting", MENTION_REASON.waiting);

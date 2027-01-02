@@ -54,7 +54,8 @@ private const val CODE_TICK_MS = 30_000L
 
 /** 总览三层: 需要我 (等待确认的任务与重要告警), 正在发生 (动态与资源), 值得一看 (报告与摘要)。 */
 @Composable
-fun OverviewPage(chat: ChatModel, openGithub: () -> Unit, open: (Tab) -> Unit) {
+// openNeedMe: 总览的需要我入口跳到唯一的那一处 (#2426): 手机是底栏铃铛, 平板没有铃铛, 去 Agent 页 (等回答的任务在那里答)
+fun OverviewPage(chat: ChatModel, openGithub: () -> Unit, openNeedMe: (() -> Unit)? = null, open: (Tab) -> Unit) {
     val feed = chat.feed
     // 只取没隐藏的空间, 和顶部标签一致 (#139): 藏起来的空间不再当看板显示
     val spaces = chat.spaces.spaces.filter { !it.layout.hidden }
@@ -84,13 +85,15 @@ fun OverviewPage(chat: ChatModel, openGithub: () -> Unit, open: (Tab) -> Unit) {
         com.hengxin.aioa.ui.chat.MailSpace(chat.groups, Modifier.weight(1f))
     }
     PageColumn("总览") {
+        // 派活急停着 (#2491): 常驻提示, 右侧恢复; 只有主人读得到设置, 子号恒为没暂停
+        DispatchPausedNotice(chat.pause)
         if (!feed.v1) Status(chat.online, chat.metrics.probes.size, feed.v1)
         // 新外壳里看板在顶栏标题的空间切换里选 (#138), 这排 Chip 只留给旧外壳与平板
         if (!LocalShellBar.current) BoardChips(chat, spaces, board)
         when {
             picked != null -> SpacesSection(chat, picked.id)
             board == BOARD_SERVERS -> ServerBoard(chat, open)
-            feed.v1 -> OverviewV2(chat, state, open, openGithub) { id -> detail = findEvent(feed, id) }
+            feed.v1 -> OverviewV2(chat, state, open, openGithub, openNeedMe ?: { open(Tab.AGENT) }) { id -> detail = findEvent(feed, id) }
             else -> LegacyLayers(chat, state, open)
         }
     }

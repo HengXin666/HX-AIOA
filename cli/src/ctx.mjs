@@ -9,10 +9,11 @@ import { DISPATCH_SUB, receipt } from "./ctx-dispatch.mjs";
 import { BRIDGES_SUB } from "./ctx-bridges.mjs";
 import { IDLE_SUB, IDLE_USAGE, RECEIPTS_SUB } from "./ctx-receipts.mjs";
 import { SWAP_SUB } from "./ctx-swap.mjs";
-import { POOL_SUB } from "./ctx-pool.mjs";
+import { LOCAL_SUB, LOCAL_USAGE, POOL_SUB } from "./ctx-pool.mjs";
 import { LEGACY_SUB, LEGACY_USAGE } from "./ctx-legacy.mjs";
 import { handoffSub } from "./ctx-handoff.mjs";
 import { kbSub } from "./ctx-kb.mjs";
+import { THREAD_USAGE, threadCmd } from "./ctx-thread.mjs";
 import { grant } from "./ctx-grant.mjs";
 import { REACT_USAGE, react, reactions } from "./ctx-react.mjs";
 import { VOTE_USAGE, vote } from "./ctx-vote.mjs";
@@ -31,6 +32,7 @@ import { ago } from "./format.mjs";
 import { ApiError, call, enc, longPollTimeout } from "./http.mjs";
 import { CTX_FULL_CHARS, PATH_CTX_FILES, PATH_CTX_FILE_COMMIT, TOPIC_FIELD_TEXT, TOPIC_STATUS_TEXT } from "./proto.mjs";
 import { autoSelfcheck, workspaces } from "./workspaces.mjs";
+import { TRACK_USAGE, trackPatch } from "./ctx-topic-track.mjs";
 import { PATH_CTX_RELAY, profileRelay } from "./relay.mjs";
 
 const FORMAT_TEXT = "text";
@@ -68,7 +70,7 @@ const USAGE = `用法:
   hxaioa ctx kb "<问句>" [--source topic,handoff,pick] [--limit n] [--json]
                                    查工作区知识库 (议题卡, 自己的交接包); 说 "之前定过" 前先查, 回复里写 [kb:来源:引用]
   hxaioa ctx read <群> [--around seq|时间] [--before n] [--after n] [--limit n]
-  hxaioa ctx thread <seq> [--around n] | bundle <seq>
+  hxaioa ctx thread <seq> [--around n] | bundle <seq>\n${THREAD_USAGE}
   hxaioa ctx search <关键词> [--room 群] [--from 名字] [--has file] [--after 时间] [--before 时间] [--limit n]
   hxaioa ctx listen [--follow] [--exec 命令] [--timeout 秒] [--poll [--wait 秒]] [--no-context] [--no-space]
                                    触发包首部有 shared= (群里写过共享上下文, #2172) 时交出前自动装载并回执, 装载结果前置在包前; --no-context 关掉; 有 files= (作用域文件, #2263) 且与本地不同时先同步到 .hx-aioa/files/<群>, 前置一行摘要; --no-space 关掉
@@ -98,13 +100,11 @@ ${FILE_USAGE}\n${REACT_USAGE}
 ${VOTE_USAGE}\n${EDIT_USAGE}
 ${PIN_USAGE}\n${CONTEXT_USAGE}\n${SPACE_USAGE}
 ${BOARD_USAGE}\n${TODOS_USAGE}\n${CF_USAGE}
-${LEGACY_USAGE}\n${IDLE_USAGE}
+${LEGACY_USAGE}\n${IDLE_USAGE}\n${LOCAL_USAGE}
   hxaioa ctx topics <群> [--all]      本群议题: 进行中在前, 按最近动静从新到旧
   hxaioa ctx topic create <群> <标题> --tag <分类> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]
                                    开议题 (要 send 权限); --tag 主分类 (新增 / 改进 / 修复 / 调研, 或自定义最多 8 字), 每次都带; 给了 anchor / quote / seqs 就从群流收消息进议题
-  hxaioa ctx topic <id> [--before seq] [--limit n]   议题卡 + 议题里最近 30 条, 末尾列关联待办
-  hxaioa ctx topic <id> [--set-now 文字|-] [--set-story 文字|-] [--set-goal 文字|-] [--set-tag 分类|-] [--link url] [--close 结论]   改卡, 写 - 清掉该项
-  hxaioa ctx topic <id> --edits | --revert <记录 id>   改卡记录 / 回退一项
+${TRACK_USAGE}
   调度网关 Agent (令牌要有 dispatch 权限, 只能调颁发人自己网关里的):
   hxaioa ctx pool [--json]             人员池一处看清 (#1251): 在干活 (议题, 在做什么), 可复用 (已接入空闲, 派活直接改议题不接新人), 未接入可派, 额度用完或卡住; 每行 名字 | 议题 | 状态 | 额度, 末行下一个派活会选谁
   hxaioa ctx swap [--apply] [--json]   换人 (#998): 超时未回复或额度 / 投递异常的桥接 Agent 经切点 agent.dispatch.fail 选接手人, 给出收回原令牌与改派命令; --apply 收回原令牌
@@ -115,13 +115,12 @@ ${LEGACY_USAGE}\n${IDLE_USAGE}
   hxaioa ctx dispatch <auto|Agent|网关/agentId> --room <群> [--topic id] --name 业务职位-小名 [--readonly] [--cid 去重键] [--confirm 秒]   派活只走这条 (同 cid 只接一次, #998; auto 取 --pick 第一个, #1158; 它在同群已有空闲的桥接令牌时直接复用, 改到新议题, 不改名不接新人, #1251; 默认带工作区, 没工作区的老接入就地补上, 这里接不了工作区当场报错不接人, 只想让它只读看看加 --readonly, #1636): 否则先把它移到 AIOA使用中/<平台>/调度中 并改成 --name (#906, 移组失败不接), 再颁桥接令牌接进群 / 议题, 接入说明直送它本人; 接好后在群 / 议题里 @ 它派活, 回复回群 (#893); 无额度 / 网络 / 502 / --confirm 秒内没报到 (等报到走全局流 WS, #1044) 时自动重试或换空闲有额度的下一个 (先同组, 同组没有看别组; 402 / 429 额度用完不重试直接换, #1158), 打印 已换 X 原因, 最多 3 次, 都不成退出码 1 并写卡点 (#998)
   hxaioa ctx release <令牌id> room|revoke   让调度进议题的 Agent 回到群里待命, 或删除 (删除不看议题开没开, 群里待命的也能删)
   hxaioa ctx reconnect <令牌id|名字> | --stale [--json]   连不上工作区的取消接入并带工作区重新接 (议题开着, 群里待命, 在跑都行); --stale 把没带工作区的旧接入都重开
-  hxaioa ctx ask <Agent|网关/agentId> <文字|-> [--project 对话id | --new [--title 标题]] [--wait 秒] [--cid 去重键]   只用于探活 / 问额度, 不用来派活 (派活用 ctx dispatch + 群里 @); 同一 cid 只发一次, --wait 等回复, 3 秒起翻倍退避封顶 30 秒取一次 (没等到退出码 2)
-  hxaioa ctx reply <messageId> [--wait 秒]   按 messageId 取回复
+  hxaioa ctx ask <Agent|网关/agentId> <文字|-> [--project 对话id | --new [--title 标题]] [--wait 秒] [--cid 去重键]   会诊线程的别名 (#2425, 下一版删; 只问不落议题, 服务端记成线程 ask:<messageId>): 只用于探活 / 问额度, 不用来派活 (派活用 ctx dispatch + 群里 @, Agent 之间交接用 ctx thread open); 同一 cid 只发一次, --wait 等回复
+  hxaioa ctx reply <messageId> [--wait 秒]   按 messageId 取回复 (别名, 回复同时记成线程 ask:<messageId> 的 answer)
   hxaioa ctx mcp                    以上包成 stdio MCP 服务 (工具 gateway_agents / gateway_agent_rename / gateway_agent_move / gateway_ask / gateway_reply)
   通用: --json 结构化输出, --profile 名字 多个令牌分开存, --max-chars n 每条正文截到 n 字 (默认全文)
   读副本 (#1409): listen / board / topics / bridges / read 默认先读 VPS 上 hxoad 的副本 (直连谁问一次存在本档), 不通当次回落 CF; --no-relay 或 HXAIOA_RELAY=0 全走 CF
   范围 Agent 读别的群: 加 --task <群> 说明为哪个群的任务, 只给读那个群的人都看得到的群 (--exec 里默认触发的群)`;
-
 const num = (v) => (v === undefined ? undefined : Number.parseInt(String(v).replace(/^#/, ""), 10));
 const out = (s) => process.stdout.write(`${s.endsWith("\n") ? s : `${s}\n`}`);
 const note = (s) => process.stderr.write(`${s}\n`);
@@ -252,8 +251,8 @@ function linkOf(url) {
 }
 
 /** 改卡参数 -> TopicPatch; --link 要先读现有关联再追加 (PATCH 的 links 是整份替换)。 */
-async function topicPatch(p, v, path) {
-  const patch = {};
+async function topicPatch(p, v, path, rest = []) {
+  const patch = await trackPatch(v, rest, async () => (await get(p, { ...v, json: true }, path, { limit: 1 })).body.topic);
   for (const [flag, field] of [["set-now", "now"], ["set-story", "story"], ["set-goal", "goal"]]) if (v[flag] !== undefined) patch[field] = stdinOr(v[flag]);
   if (v["set-tag"] !== undefined) patch.tag = v["set-tag"] === "-" ? null : v["set-tag"];
   if (v.link !== undefined) {
@@ -310,7 +309,7 @@ async function topic(p, v, [raw, ...rest]) {
     if (v.json) return json(r);
     return out(r.edits?.length ? r.edits.map(editRow).join("\n") : `议题 #${id} 还没有改卡记录`);
   }
-  const patch = await topicPatch(p, v, path);
+  const patch = await topicPatch(p, v, path, rest);
   if (!Object.keys(patch).length && v.close === undefined) {
     const r = await get(p, v, path, { before: num(v.before), limit: num(v.limit) });
     show(r, v);
@@ -359,7 +358,7 @@ const SUB = {
     show(r, v);
     moreHint(r, v, room);
   },
-  thread: async (p, v, [seq]) => show(await get(p, v, `/thread/${seqArg(seq)}`, { around: num(v.around) }), v),
+  thread: (p, v, args) => threadCmd(ready(p), v, args, async (pp, vv, [seq]) => show(await get(pp, vv, `/thread/${seqArg(seq)}`, { around: num(vv.around) }), vv)),
   bundle: async (p, v, [seq]) => show(await get(p, v, `/bundle/${seqArg(seq)}`), v),
   async search(p, v, words) {
     const q = words.join(" ");
@@ -422,7 +421,7 @@ const SUB = {
   cf: (p, v, args) => cf(call, ready(p), v, args),
   // 取群里的图片与文件 (#1047)
   file: (p, v, args) => file(call, ready(p), v, args),
-  ...Object.fromEntries(Object.entries({ ...DISPATCH_SUB, ...BRIDGES_SUB, ...RECEIPTS_SUB, ...IDLE_SUB, ...SWAP_SUB, ...POOL_SUB, ...LEGACY_SUB, ...SPACE_SUB }).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
+  ...Object.fromEntries(Object.entries({ ...DISPATCH_SUB, ...BRIDGES_SUB, ...RECEIPTS_SUB, ...IDLE_SUB, ...SWAP_SUB, ...POOL_SUB, ...LOCAL_SUB, ...LEGACY_SUB, ...SPACE_SUB }).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
   mcp: (p) => mcp(ready(p)),
   await: (p, v, args) => awaitReply(ready(p), v, args),
   sub: (p, v, args) => subscribe(ready(p), v, args),

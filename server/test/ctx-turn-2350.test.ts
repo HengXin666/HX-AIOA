@@ -5,6 +5,7 @@ import { CTX_SOURCE_TYPE, ctxMention, ctxTurnFact, ctxTurnTag, renderCtx, render
 import { messageInput } from "../src/api-events";
 import { CtxService, packetOf } from "../src/ctx/service";
 import { CtxReader } from "../src/ctx/view";
+import { eventOf } from "../src/ctx/stream";
 import { cardSegs } from "../src/ctx/turn-view";
 import { eventText } from "../src/event-text";
 import { OWNER_UID, chatCore } from "./chat-core";
@@ -58,7 +59,7 @@ test("状态标签与事实行: 协议与 CLI 同读一份样例", () => {
   }
 });
 
-test("ctx read: 进行中的回合卡行带 [回复中 · 心跳 · 第 n 段], 落定后 [已完成 · 时间 落定], 末句写 正在实现 也照样已完成", async () => {
+test("ctx read: 进行中的回合卡行带 [回复中 · 心跳 · 第 n 段], 落定后 [已停下 · 时间 落定], 末句写 正在实现 也照样已停下 (#2422)", async () => {
   const t = setup();
   const hark = await t.issue("Hark", ["read"], target("a1", "p1"));
   const pm = await t.issue("PM", ["read", "send", "listen"]);
@@ -71,7 +72,7 @@ test("ctx read: 进行中的回合卡行带 [回复中 · 心跳 · 第 n 段], 
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
   const done = await t.read(pm, hark, seq);
-  assert.match(done, /Hark \[bot\] \[已完成 · \d\d:\d\d 落定\] ↩#\d+「[^」]*」: [\s\S]*正在实现/, done);
+  assert.match(done, /Hark \[bot\] \[已停下 · \d\d:\d\d 落定\] ↩#\d+「[^」]*」: [\s\S]*正在实现/, done);
 });
 
 test("转发与触发包: 同一条 @ 还点到的别的桥接 Agent 带一行此刻状态事实, 只点它自己不带", async () => {
@@ -103,11 +104,27 @@ test("回执带段数: 回了 3 次, 回执写 共 3 段", async () => {
   }
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
-  assert.match(eventText(await t.card(hark, seq)), /Hark 已完成 · 用时 1 分 · 共 3 段/);
+  assert.match(eventText(await t.card(hark, seq)), /Hark 已停下 · 用时 1 分 · 共 3 段/);
 });
 
 test("段数: 卡上有段号 (srcs) 读段号, 老卡按追加次数 (#2350 g5)", () => {
   const md = (at: number) => ({ type: "markdown" as const, text: "x", at });
   assert.equal(cardSegs({ state: "going", parts: [md(1), md(1), md(2)] }), 2, "老卡: 同一时间的部件算一段");
   assert.equal(cardSegs({ state: "going", parts: [md(1)], srcs: ["m1", "m2", "m3"] }), 3, "有段号读段号");
+});
+
+test("#2403 全局流事件带回合状态: 进行中的回合卡标工作中一类 (等回复的一方据它不把过渡话当回完), 落定后标已停下 (#2422)", async () => {
+  const t = setup();
+  const hark = await t.issue("Hark", ["read"], target("a1", "p1"));
+  const pm = await t.issue("PM", ["read", "send", "listen"]);
+  const seq = await t.say([hark], "@Hark 做 A", pm);
+  const sub = { grant: t.ctx.store.grant(pm)!, rd: new CtxReader(t.core, t.ctx.store.grant(pm)!), filter: {} };
+  await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "好的, 我现在看看" }], true);
+  const going = await eventOf(t.core, sub as never, await t.card(hark, seq));
+  assert.ok(going?.turnState && ["working", "replying", "delivered"].includes(going.turnState.state), JSON.stringify(going?.turnState));
+  await t.ctx.bridgeEnd("gw", "m1");
+  await tick();
+  assert.equal((await eventOf(t.core, sub as never, await t.card(hark, seq)))?.turnState?.state, "done");
+  const plain = await eventOf(t.core, sub as never, (await t.core.store.bySeq(seq))!);
+  assert.equal(plain?.turnState, undefined, "普通消息不带");
 });

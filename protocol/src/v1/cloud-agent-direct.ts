@@ -69,6 +69,7 @@ export function normalizeProjects(raw: unknown): CloudAgentProject[] {
     ...(p.favorite === true ? { favorite: true } : {}),
     ...(typeof p.activityMs === "number" && p.activityMs > 0 ? { activityAt: p.activityMs } : Number.isFinite(Date.parse(str(p.activityAt))) ? { activityAt: Date.parse(str(p.activityAt)) } : {}),
     ...(str(p.status) ? { status: str(p.status).toLowerCase() } : {}),
+    ...(str(p.aliasOf) ? { aliasOf: str(p.aliasOf) } : {}),
   }));
 }
 

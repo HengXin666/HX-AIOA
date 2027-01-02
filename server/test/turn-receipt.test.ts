@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CTX_SOURCE_TYPE, ctxMention, ctxTriggered, type CtxGrantTarget, type Envelope, type EventInput, type Project, type ReceiptStats } from "@hx-aioa/protocol";
+import { BRIDGE_REASON, CTX_SOURCE_TYPE, ctxMention, ctxTriggered, type CtxGrantTarget, type Envelope, type EventInput, type Project, type ReceiptStats } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import { CtxService } from "../src/ctx/service";
 import { eventText } from "../src/event-text";
@@ -94,7 +94,7 @@ test("读写 Agent 派的活 (#1784): 回执 @ ctx:<它> 并进回合卡尾部, 
   assert.equal(c.hop, 1);
   assert.ok(c.seq > opened && c.seq === (await t.core.store.head()), "卡换新 seq, 在群里最新");
   assert.ok(ctxTriggered(c, pm), "PM 的 ctx listen 收得到");
-  assert.match(eventText(c), /A 完成[\s\S]*Hark 已完成 · 用时 1 分/);
+  assert.match(eventText(c), /A 完成[\s\S]*Hark 已停下 · 用时 1 分/);
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
   assert.equal((await t.card(hark, seq))!.seq, c.seq, "同状态不重并");
@@ -116,7 +116,7 @@ test("派活的 Agent: 没开出卡就出错, 退回单发一条回执, 带原�
   assert.match(eventText(failed[0]!), /原因: /);
 });
 
-test("判出错后迟到成功 (#790): 没卡时单发出错, 落定时已完成并进卡; 同状态不重发", async () => {
+test("判出错后迟到成功 (#790): 没卡时单发出错, 落定时已停下并进卡; 同状态不重发", async () => {
   const t = setup();
   const hark = await t.issue("Hark", ["read"], TARGET);
   const pm = await t.issue("PM", ["read", "send", "listen"]);
@@ -132,7 +132,7 @@ test("判出错后迟到成功 (#790): 没卡时单发出错, 落定时已完成
   assert.match(got[0]!, /Hark 出错/);
   const c = (await t.card(hark, seq))!;
   assert.equal(c.data.rcpt?.state, "done");
-  assert.match(eventText(c), /其实做完了[\s\S]*Hark 已完成/);
+  assert.match(eventText(c), /其实做完了[\s\S]*Hark 已停下/);
 });
 
 test("桥接 Agent 派的活: 回执 @ 它 (转进它的对话), 它因回执跑的那一回合不再回执, 不会来回 @", async () => {
@@ -192,9 +192,9 @@ test("#1228 分母: 窗口起点前落定的不算; 并成一回合的几条 @ �
   await tick();
   const cut = Date.now();
   await tick();
-  // 还没回调时又 @ 了一次: 二 那次 3 分钟没心跳且问不到网关 (疑似掉线, 不拦, #2350), 网关并成一回合 (m3 那次回调把 m2 一起落定), 回执只引用回调那条
+  // 还没回调时又 @ 了一次: 二 那次 32 分钟没心跳 (掉线, 不拦; 疑似掉线 #2403 起会拦), 网关并成一回合 (m3 那次回调把 m2 一起落定), 回执只引用回调那条
   const two = await t.say([hark], "@Hark 二", pm);
-  t.ctx.store.bridge({ ...t.ctx.store.bridgeOf(hark, two)!, at: Date.now() - 3 * 60_000 });
+  t.ctx.store.bridge({ ...t.ctx.store.bridgeOf(hark, two)!, at: Date.now() - 32 * 60_000 });
   await t.say([hark], "@Hark 三", pm);
   await t.ctx.bridged("gw", "m3", [{ type: "markdown", text: "二三都好了" }], true);
   await t.ctx.bridgeEnd("gw", "m3");
@@ -223,7 +223,7 @@ test("#1228 回执里的最后一段回复跳过只有链接的段", async () =>
   await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "修好了, 已合入部署" }, { type: "markdown", text: "[#1219](https://github.com/o/r/pull/1219)\n- [#1209](https://github.com/o/r/issues/1209)" }], true);
   await t.ctx.bridgeEnd("gw", "m1");
   await tick();
-  const text = eventText((await t.card(hark, seq))!).split("Hark 已完成")[1]!;
+  const text = eventText((await t.card(hark, seq))!).split("Hark 已停下")[1]!;
   assert.match(text, /> 修好了, 已合入部署/);
   assert.doesNotMatch(text, /#1219/);
 });
@@ -279,4 +279,19 @@ test("#1736 二期: 判定记录上线前落定, 没记该不该回执的回合�
   const a = s.agents.find((x) => x.agent === hark)!;
   assert.deepEqual([a.turns, a.receipts, a.missed], [1, 1, []]);
   assert.deepEqual((s as { unjudgedRooms?: Record<string, number> }).unjudgedRooms, { [G1]: 1 });
+});
+
+test("#2403 盯梢中途断了 (上游 interrupted, 31 分钟问不清): 回执落成出错并带原因, 不是已完成", async () => {
+  const t = setup();
+  const hark = await t.issue("Hark", ["read"], TARGET);
+  const pm = await t.issue("PM", ["read", "send", "listen"]);
+  const seq = await t.say([hark], "@Hark 做 B", pm);
+  await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "好的, 我先看看工作区" }], true);
+  await t.ctx.bridgeEnd("gw", "m1", "error", { detail: BRIDGE_REASON.unsure }, BRIDGE_REASON.unsure);
+  await tick();
+  const c = (await t.card(hark, seq))!;
+  assert.equal(c.data.card?.state, "error");
+  assert.deepEqual(c.data.rcpt, { seq, to: ctxMention(pm), state: "error" });
+  assert.match(eventText(c), /Hark 出错[\s\S]*原因: 31 分钟问不清网关忙闲/);
+  assert.doesNotMatch(eventText(c), /已完成/);
 });

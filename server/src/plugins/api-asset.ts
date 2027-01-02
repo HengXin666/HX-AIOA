@@ -1,10 +1,11 @@
-import { ASSET_DIR, IMAGE_MIME, PATH_PLUGIN_ASSET, SHA256_RE, SHOT_MAX_BYTES, imageInfo, isAssetPath, resolvePluginId } from "@hx-aioa/protocol";
+import { ASSET_DIR, IMAGE_MIME, PATH_PLUGIN_ASSET, SHA256_RE, imageInfo, isAssetPath, resolvePluginId } from "@hx-aioa/protocol";
 import { CODE_NOT_FOUND, ERR_NO_RESOURCE, GET } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { fail, pathParam } from "../http";
 import { acct } from "./allow-common";
 import type { Located } from "./market";
 import { privatePlugin } from "./private";
+import { assetCap, installedAsset } from "./themes";
 
 // 插件图标与截图代理 (#203): 只给索引里登记了的图, 拉到后核对 sha256; 放边缘缓存, 不写 DO
 // 版本 + sha256 决定 URL, 内容不会变, 可以缓存一年; 缓存键是内部地址, 只有鉴权通过的请求才查得到
@@ -60,8 +61,10 @@ async function asset(c: ReqCtx): Promise<Response> {
   if (!l) return none();
   // 私有源里还没放行的插件: 只有主人看得到, 图也一样
   if (!c.who.owner && privatePlugin(c.core, id, l.src.id) && !c.core.kernel.get(id)) return none();
-  if (l.entry.version !== version || l.entry.assets?.[path] !== sha) return none();
-  return serveAsset(l, path, sha, () => c.core.market.asset(l.src, id, path, SHOT_MAX_BYTES));
+  // 市场当前版本登记的图, 或已装版本主题快照里的图 (S1: 市场升了版本, 已装主题的预览与壁纸照样拿得到)
+  const listed = l.entry.version === version && l.entry.assets?.[path] === sha;
+  if (!listed && !installedAsset(c.core, id, version, path, sha)) return none();
+  return serveAsset(l, path, sha, () => c.core.market.asset(l.src, id, path, assetCap(c.core, l, path)));
 }
 
 export const ASSET_ROUTES: Route[] = [route(GET, PATH_PLUGIN_ASSET, ROOM, asset)];

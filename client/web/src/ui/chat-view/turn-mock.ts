@@ -1,4 +1,5 @@
 import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
+import { runScenario } from "./run-mock";
 
 // 回合卡 (#687) 的截图假数据, 给 ?chatmock&turn 用: 群里 @ 桥接的 Hark 后转回的三张回合卡 (工作中, 已完成, 出错), 样例 protocol/fixtures/msg-card/turns.json;
 //   &turn&live (#22166) 工作中那张在消息里只有首段 (首段插的那一行), 之后的段由 GET .../turns 补回原地盖上 (插件后端的进行中卡, 刷新与休眠后应看到同一张);
@@ -72,6 +73,8 @@ export function turnScenario({ q, ev, now, lin, me }: { q: URLSearchParams; ev: 
     // &chat: 回合进行中 (首段之后) 林插了一句, 看回合卡的位置 (core 与插件都停在首段那一刻, 插话在它后面)
     if (q.has("chat")) messages.push(ev(lin, "我先插一句: 截图要深色的", q.has("near") ? NEAR_CHAT_AGO : 5));
   }
+  // &run=<场景> 回合块与讨论块 (run-mock.ts)
+  messages.push(...runScenario({ q, ev, now, lin, ...(me ? { me } : {}) }));
   const wakeMs = Number(q.get("wake")) || 1500;
   let woke = !q.has("wake");
   return {

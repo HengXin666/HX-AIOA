@@ -27,8 +27,7 @@
       "server/src/ctx/grants-api.ts": 1
     },
     "notifyOf": {
-      "client/web/src/core/notify-model.ts": 1,
-      "server/src/projects/push.ts": 1
+      "protocol/src/v1/chat-rules.ts": 1
     },
     "PUSH_BY_MODE": {
       "protocol/src/v1/projects.ts": 1
@@ -41,6 +40,7 @@
       "server/src/ctx/listen.ts": 2
     },
     "CTX_HOP_MAX": {
+      "server/src/ctx/handoff-quant.ts": 1,
       "server/src/ctx/service.ts": 1
     },
     "CTX_CONTEXT_COUNT": {
@@ -144,7 +144,7 @@
       "client/web/src/ui/cloudagent/Conversation.tsx": 1
     },
     "RECALL_WINDOW_MS": {
-      "server/src/recall.ts": 1
+      "protocol/src/v1/chat-rules.ts": 1
     },
     "mayRecall": {
       "server/src/recall.ts": 1
@@ -182,11 +182,13 @@
     },
     "unreadState": {
       "client/web/src/core/chats.ts": 1,
-      "client/web/src/ui/chat-view/useUnreadJump.ts": 1
+      "client/web/src/core/unread.ts": 1,
+      "client/web/src/ui/chat-view/useUnreadJump.ts": 1,
+      "protocol/src/v1/chat-rules.ts": 1
     },
     "isUnread": {
       "client/web/src/core/unread.ts": 1,
-      "client/web/src/ui/chat-view/unread.ts": 1
+      "protocol/src/v1/chat-rules.ts": 3
     },
     "attentionOf": {
       "client/web/src/app/hooks.ts": 1
@@ -249,7 +251,7 @@
     "client/android/app/src/main/java/com/hengxin/aioa/net": "Api.kt ApiCache.kt ApiError.kt CountingBody.kt Net.kt NodeChoice.kt NodeOptimizer.kt NodePicker.kt ProxyController.kt ProxyCore.kt ProxyDemand.kt RangeInput.kt Subscription.kt TransferService.kt",
     "client/android/app/src/main/java/com/hengxin/aioa/proto": "Ctx.kt CtxFilter.kt CtxJson.kt Frames.kt NotifyText.kt PlainText.kt V1Decode.kt V1Models.kt",
     "client/android/app/src/main/java/com/hengxin/aioa/update": "AutoUpdate.kt BsPatch.kt InstallPermission.kt InstallReceiver.kt Installer.kt ReleaseCheck.kt ReleaseNotes.kt UpdatePolicy.kt UpdatePrefs.kt Updater.kt",
-    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto": "AgentConnect.kt AgentKinds.kt ClientPrompts.kt CtxInstance.kt FaceAsk.kt FaceFill.kt Lane.kt MentionGroups.kt Mentions.kt NotifyRules.kt PresenceLine.kt ProbeUpdates.kt ProjectAdmin.kt ProjectInvites.kt ProjectTree.kt Projects.kt ProjectsDecode.kt Prompts.kt RowActions.kt SendAck.kt ServerUrl.kt Unread.kt",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto": "AgentConnect.kt AgentKinds.kt ClientPrompts.kt CtxInstance.kt FaceAsk.kt FaceFill.kt Lane.kt MentionGroups.kt Mentions.kt NotifyRules.kt PresenceLine.kt ProbeUpdates.kt ProjectAdmin.kt ProjectInvites.kt ProjectTree.kt Projects.kt ProjectsDecode.kt Prompts.kt RowActions.kt ServerUrl.kt Unread.kt",
     "client/web/src/agentgui": "attach.ts brands.ts changes-refresh.ts changes.ts ckpt.ts conn.ts connparse.ts conns.ts constants.ts dev-mock-approve.ts dev-mock-diff.ts dev-mock-issue.ts dev-mock-orch.ts dev-mock-pr.ts dev-mock-search.ts dev-mock-shell.ts dev-mock-timeline.ts dev-mock-usage.ts dev-mock-workflow-edit.ts dev-mock-workflow.ts diag.ts elicit.ts find.ts hooks.ts hub.ts issue-mention.ts issue.ts keybindings.ts keys.ts limits.ts model-current.ts model-picks.ts notify.ts options.ts opts.ts orch-hooks.ts orch.ts pairs.ts perm-text.ts pr.ts prefs.ts preview.ts queue-diff.ts queue.ts reduce-diff.ts reduce.ts resume.ts scripts.ts search.ts send-key.ts session.ts snooze.ts softbreaks.ts subthread.ts switch-mode.ts term-link.ts term-meta.ts timeline-const.ts toAgent.ts tree-model.ts tree.ts turn.ts types.ts usage-total.ts workflow-edit.ts workflow.ts",
     "client/web/src/app": "hooks.ts router.ts",
     "client/web/src/charts": "palette.ts source.ts timechart.ts",
@@ -302,6 +304,35 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/NeedMe.kt": "need_me.collect",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/LocalAgents.kt": "agent.local.pool",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ConvergeMigrate.kt": "ui.settings.converge",
+    "protocol/src/v1/aop-points-converge.ts": "写死: 概念收敛八个切点 (topic.child.write / topic.gate.set / need_me.collect / turn.attach / migrate.domain / migrate.domain.apply / topic.unsorted.list / topic.unsorted.attach) 的登记表, 纯数据 (#2426)",
+    "protocol/src/v1/converge.ts": "migrate.domain",
+    "protocol/src/v1/converge-migrate.ts": "migrate.domain",
+    "protocol/src/v1/need-me.ts": "need_me.collect",
+    "protocol/src/v1/topic-tree.ts": "topic.child.write",
+    "server/src/converge/api.ts": "need_me.collect",
+    "server/src/converge/migrate.ts": "migrate.domain.apply",
+    "client/web/src/core/need-me.ts": "need_me.collect",
+    "client/web/src/core/badge.ts": "写死: #527 会话角标唯一算法, 只把协议 chat-rules 的 badgeOf / badgeTotal 接到群资料与提醒判定上 (与服务端, 安卓同一份, protocol/test-vectors/chat 向量测); 提醒判定可改处在 push.decide 切点",
+    "client/web/src/core/drafts.ts": "写死: #527 输入框草稿的本地读写与变化通知, 只是存储; 会话行 [草稿] 由协议 rowPreview 拼",
+    "client/web/src/core/need-me-model.ts": "need_me.collect",
+    "client/web/src/ui/bell/use-need-me.ts": "ui.shell.need",
+    "server/src/converge/match.ts": "写死: 看板行认议题的规则 (topic 字段或标题 议题#N), 与 plugins/todo-topic.ts linksTopic 同口径, 只给只读迁移清单用 (#2426)",
+    "server/src/converge/points.ts": "topic.gate.set",
+    "server/src/converge/write.ts": "topic.child.write",
+    "server/src/converge/unsorted.ts": "topic.unsorted.list",
+    "server/src/converge/attach.ts": "topic.unsorted.attach",
+    "client/web/src/ui/kit/metric.tsx": "ui.pview.node",
+    "client/web/src/ui/kit/meter.tsx": "ui.pview.node",
+    "client/web/src/ui/kit/timeline.tsx": "ui.pview.node",
+    "client/web/src/ui/kit/toolbar.tsx": "ui.pview.node",
+    "client/web/src/ui/kit/code.tsx": "ui.pview.node",
+    "client/web/src/ui/kit/plot.tsx": "ui.pview.node",
+    "client/web/src/ui/kit/marks.tsx": "ui.pview.node",
+    "client/web/src/ui/pview/ViewV113.tsx": "ui.pview.node",
+    "client/web/src/ui/pview/v113.harness.tsx": "写死: dev 截图入口 (?pvmock&v113), 不进生产包",
     "protocol/src/v1/aop-points-avatar.ts": "avatar.resolve",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/Avatar.kt": "avatar.resolve",
     "client/web/src/core/avatar-state-model.ts": "avatar.resolve",
@@ -318,6 +349,7 @@
     "server/src/avatar/store.ts": "avatar.set",
     "protocol/src/v1/turn-gate.ts": "agent.turn.gate",
     "protocol/src/v1/binding.ts": "写死: #2169 原话绑定的类型, 路径常量与纯函数 applyBindingEvent (集合只增, 阶段只前进); 是事后核对的事实记录, 给插件改写就失去对账意义",
+    "protocol/src/v1/chat-rules.ts": "写死: #526 群聊规则纯函数 (未读, 角标, 提醒判定, 撤回权限, @ 判法, 发送超时, 分组, 打开定位), 服务端与两端共用并用 protocol/test-vectors/chat 向量测; 提醒仍由 notifyOf 内层设置决定, 可改的在 push.decide 切点",
     "protocol/src/v1/codereview-diff.ts": "codereview.diff.render",
     "server/src/topic/binding-notify.ts": "notice.emit",
     "server/src/topic/binding-store.ts": "写死: #2169 原话绑定的建表与主键 upsert, 只在已有入口里记事实 (开议题收原话, 切点 workspace.dispatch 的 hxoa 层, 切点 workspace.card.update 之后状态离开排队, 切点 vcs.pr.event 之后); 读经议题接口 GET .../topics/{id}/bindings; 记录本身不该给插件改写或短路",
@@ -559,6 +591,8 @@
     "protocol/src/v1/todo-next.ts": "写死: 接下来的纯函数 (依赖状态与排序), 两端读同一份 fixture, 改语义走协议 (#1100)",
     "protocol/src/v1/flow-layout.ts": "写死: 依赖流排法纯函数 (去冗余边, 轨道, 拦环), 两端读同一份 fixture, 改语义走协议 (#1104)",
     "protocol/src/v1/flow-graph.ts": "写死: 关系图排法纯函数 (由 flow-layout.ts 拆出重写, 照 NextTodo ELK 参数分层, 放置, 端口, 亮链), 两端读同一份 fixture, 改语义走协议 (#1254)",
+    "protocol/src/v1/plugin-view-v113.ts": "写死: 插件界面件 1.13 新节点与新字段的类型与校验, 纯数据无行为; 渲染切点 ui.pview.node 在 W4 / A2 (P4 统一包)",
+    "protocol/src/v1/plugin-view-v113-down.ts": "写死: 1.13 新节点与新字段按 ?vf= 降级成老节点, 纯函数无行为, 由 plugin-view-compat.ts 的 downgradeView 调",
     "protocol/src/v1/plugin-view-flow.ts": "写死: 插件界面 flow 节点的类型与校验, 纯数据无行为 (#1104)",
     "protocol/src/v1/plugin-view-bars.ts": "写死: 插件界面 bars 节点的类型与校验, 纯数据无行为 (#1259)",
     "protocol/src/v1/plugin-view-heat.ts": "写死: 插件界面 heat 节点的类型, 校验与档位算法, 纯数据无行为 (#1196)",
@@ -600,6 +634,7 @@
     "protocol/src/v1/agent-line.ts": "ui.chat.agents.line",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/AgentLine.kt": "ui.chat.agents.line",
     "protocol/src/v1/thread-multi.ts": "ui.chat.thread.multi",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ThreadFold.kt": "ui.topic.thread.fold",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ThreadMulti.kt": "ui.chat.thread.multi",
     "protocol/src/v1/agent-quota.ts": "agent.quota.switch",
     "server/src/ctx/quota-watch.ts": "agent.quota.switch",
@@ -691,6 +726,14 @@
     "protocol/src/v1/plugin-view-patch.ts": "写死: 回包局部替换的校验与按 key 换节点, 纯函数无行为",
     "protocol/src/v1/plugin-view-media.ts": "写死: 插件界面海报排法, hero, rating, sheet 的类型与校验, 纯数据无行为 (#2351)",
     "protocol/src/v1/plugin-view-compat.ts": "写死: 按客户端能力标记 ?vf= 把新节点降级成老节点, 缓存键与 ETag 算法, 纯函数无行为 (#2351)",
+    "protocol/src/v1/plugin-theme.ts": "写死: 主题插件契约 hxTheme 1 的类型, 校验 parseThemeFile, 资源与市场预览, 纯函数无行为; 解析结果是切点 ui.theme.resolve 的入参 catalog (P2 登记)",
+    "protocol/src/v1/plugin-theme-color.ts": "写死: 主题颜色算法 (OKLCH 换算, 叠色, seedsFrom3, 对比度), 纯函数无行为; 由切点 ui.theme.resolve 的 core: 实现调用 (P2 登记)",
+    "protocol/src/v1/plugin-theme-index.ts": "写死: 主题分发的索引内嵌与下发形状 (indexThemes, shownThemes, servedTheme, 资源上限档), 纯函数无行为; 下发结果是切点 ui.theme.resolve 的入参 catalog (P2 登记)",
+    "protocol/src/v1/aop-points-ui.ts": "ui.theme.resolve",
+    "protocol/src/v1/theme-resolve.ts": "ui.theme.resolve",
+    "client/web/src/core/theme-root.ts": "ui.theme.apply",
+    "client/web/src/ui/dev/themes-mock.ts": "写死: dev 截图入口的假 /plugin-contrib/themes (?mock=...&themes), 不进生产包",
+    "server/src/plugins/themes.ts": "写死: 主题插件分发 (市场预览, 放行快照, /plugin-contrib/themes 补主题, 资源代理按快照核对), 只是把契约数据送到端上; 用户挑哪套主题与怎么合成在切点 ui.theme.resolve / ui.theme.apply (P2 登记, W1 / A1 落地)",
     "client/web/src/core/pview-net.ts": "写死: 按服务端插件给的 fetch 用浏览器直连并原样交回的纯函数, 请求内容与取舍都由插件的 hengxin666.bgm.read 切点定",
     "client/web/src/core/feed-swipe.ts": "ui.feed.swipe",
     "protocol/src/v1/feed-flow.ts": "feed.item.admit",
@@ -744,6 +787,7 @@
     "server/src/ctx/receipt.ts": "agent.turn.receipt",
     "server/src/ctx/receipt-stats.ts": "receipt.stats.read",
     "client/web/src/ui/cloudagent/ReceiptStats.tsx": "写死: 只把 GET /receipts/stats 的结果排成表, 口径与能看哪些群都在服务端切点 receipt.stats.read; 打开与回前台读一次, 不设定时器",
+    "client/web/src/ui/cloudagent/HandoffReport.tsx": "写死: 只把 GET /dispatch/handoff-quant 的结果与协议 handoffSuggest 排成表并给下载, 口径与能看哪些群在服务端切点 handoff.quant.read; 打开与点刷新各读一次, 不设定时器",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ReceiptStats.kt": "写死: 只解码 GET /receipts/stats 并照协议排表格文字与合计行, 口径与能看哪些 Agent 都在服务端切点 receipt.stats.read",
     "client/android/app/src/main/java/com/hengxin/aioa/ui/cloudagent/ReceiptStatsSheet.kt": "写死: 打开与回前台各读一次 GET /receipts/stats, 不设定时器; 口径在服务端切点 receipt.stats.read",
     "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/cloudagent/ReceiptStatsView.kt": "写死: 只把结果画成表, 无状态",
@@ -763,6 +807,7 @@
     "protocol/src/v1/agent-pool.ts": "ctx.dispatch.pick",
     "server/src/ctx/pool.ts": "ctx.dispatch.bridge",
     "server/src/ctx/reconnect.ts": "ctx.dispatch.bridge",
+    "server/src/ctx/relink.ts": "agent.bridge.reset",
     "protocol/src/v1/ctx-reconnect.ts": "ctx.dispatch.bridge",
     "cli/src/ctx-pool.mjs": "写死: #1251 只读人员池命令, 取 /ctx/agents?pick=1 分段打印, 选人与复用由服务端切点 ctx.dispatch.pick / ctx.dispatch.bridge 定",
     "client/web/src/core/roster.ts": "ui.chat.mention.candidates",
@@ -770,6 +815,7 @@
     "server/src/ctx/e2e-people.ts": "op.grant.e2e.run",
     "client/web/src/ui/overview/bot-timeline.ts": "写死: #1324 Bot 看板时间轴换算的纯函数 (范围, 刻度, 合并相邻, 按时刻查值), 没有用户可见行为, 行为挂在 ui.overview.bots.timeline",
     "client/web/src/ui/overview/bot-who.ts": "写死: #1667 Agent 看板成员真名归并的纯函数 (令牌身份名换接入名, 同名并一行), 没有独立用户可见行为, 行为挂在 ui.overview.bots.timeline",
+    "client/web/src/ui/overview/bot-list.ts": "写死: #2215 Agent 看板一览的分组与计数纯函数 (卡住 / 等你确认 / 在干 / 空转判定, 第几步, issue 号, 近 3 小时格子), 没有独立用户可见行为, 行为挂在 ui.overview.bots.list",
     "cli/src/direct.mjs": "写死: 直连 BotArk (#1348) 是持网关管理密钥的调度方的本机通道, 不经 Hub, 服务端切点挂不上; 命令与用法只照网关 REST v1 取数与发送, 本地锁定照网关 403 account_locked_local_only 的口径提前拒发, 无服务端可切的判定",
     "cli/src/direct-cache.mjs": "写死: 直连 BotArk (#1348) 是持网关管理密钥的调度方的本机通道, 不经 Hub, 服务端切点挂不上; 只有工作区与额度两张缓存的 TTL 与读写, 无用户可见或插件可改的行为",
     "cli/src/direct-config.mjs": "写死: 直连 BotArk (#1348) 是持网关管理密钥的调度方的本机通道, 不经 Hub, 服务端切点挂不上; 只有密钥来源 (环境变量与 600 文件), 打码与配置指引, 无可切的判定",
@@ -847,6 +893,10 @@
     "server/src/store-ev.ts": "store.ev.put",
     "server/src/ctx/listen-worker.ts": "写死: /ctx/listen 带 wait 的长轮询由 Worker 代等 (DO 里一条可休眠 WS), 只换等待的位置省 DO 时长, 触发判定, 订阅与送达仍经切点 agent.trigger.fire / ctx.stream.subscribe / ctx.stream.match 原路在 Hub 算, 回应形状不变, 是平台传输层细节, 不该给插件改",
     "server/src/ctx/stream-worker.ts": "写死: #1837 /ctx/stream 与 /ctx/dispatch/{id} 带 wait 的长轮询由 Worker 代等 (DO 里一条可休眠 WS, 照 listen-worker.ts), 只换等待的位置省 DO 时长, 订阅, 送达与回复判定仍经切点 ctx.stream.subscribe / ctx.stream.match / ctx.stream.ask / ctx.dispatch.reply 原路在 Hub 算, 回应形状不变, 是平台传输层细节, 不该给插件改",
+    "server/src/upgrade/guard.ts": "写死: #2460 升级守门 (部署书签, 数据版本闸门, 只读入口) 是数据不丢的底线, 插件能改写或短路就能绕过只读去写比代码新的数据; 规则见 docs/deploy/upgrade.md",
+    "server/src/upgrade/readonly.ts": "写死: #2460 升级守门 (部署书签, 数据版本闸门, 只读入口) 是数据不丢的底线, 插件能改写或短路就能绕过只读去写比代码新的数据; 规则见 docs/deploy/upgrade.md",
+    "server/src/upgrade/constants.ts": "写死: #2460 数据版本号与书签表的键, 纯常量没有行为",
+    "server/src/upgrade/api.ts": "写死: #2460 只给部署主人的书签列表与恢复接口, 恢复会重置实例, 不该给插件改写",
     "server/src/store-ev-core.ts": "store.ev.put",
     "server/src/store-stat.ts": "store.ev.put",
     "server/src/store-fill.ts": "写死: #1649 降级期 CF ev 行整行取出与删除, 只给 ev-store 回灌用, 无行为分支",
@@ -927,7 +977,20 @@
     "client/web/src/ui/overview/progress.harness.tsx": "写死: #2216 ?mock=progress 截图入口, 生产包里剔除",
     "protocol/src/v1/binding-ledger.ts": "topic.ledger.judge",
     "server/src/topic/ledger.ts": "topic.ledger.judge",
+    "protocol/src/v1/topic-fields.ts": "topic.state.transition",
+    "protocol/src/v1/aop-points-topic.ts": "topic.state.transition",
+    "server/src/topic/track.ts": "topic.state.transition",
+    "cli/src/ctx-topic-track.mjs": "写死: 命令行参数拼 PATCH 正文 (#2423), 不含行为判断, 校验与闸都在服务端切点",
+    "client/web/src/ui/chat/topic/TopicChain.tsx": "ui.topic.card.chain",
+    "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/chat/TopicTrack.kt": "ui.topic.card.chain",
+    "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/chat/TopicChainViews.kt": "ui.topic.card.chain",
+    "protocol/src/v1/thread-view.ts": "ui.topic.threads",
+    "client/web/src/ui/chat/topic/TopicThreads.tsx": "ui.topic.threads",
+    "client/android/app/src/pages/kotlin/com/hengxin/aioa/ui/chat/TopicThreads.kt": "ui.topic.threads",
     "client/web/src/ui/overview/Ledger.tsx": "ui.overview.ledger",
+    "client/web/src/ui/overview/DispatchPause.tsx": "ui.overview.dispatch-paused",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/DispatchPause.kt": "写死: #2491 照 protocol/src/v1/advance.ts 同文移植的急停文案与设置键换算, 没有可取舍的行为; 行为挂在 ui.overview.dispatch-paused 与 ui.settings.dispatch-pause, 单测 dispatch-pause-2491 核两端逐字一致",
+    "client/web/src/core/dispatch-pause.ts": "写死: #2491 急停开关的设置读写与 settings 帧跟随 (同 core/notify.ts 的 NotifyAll), 没有可取舍的行为; 行为挂在 ui.overview.dispatch-paused 与 ui.settings.dispatch-pause",
     "client/web/src/ui/overview/ledger-sample.ts": "写死: #2259 落实总账截图入口的样例数据, 不进行为路径",
     "client/web/src/ui/overview/ledger.harness.tsx": "写死: #2259 ?mock=ledger 截图入口, 生产包里剔除",
     "client/web/src/core/space.ts": "ui.chat.info.files",
@@ -993,9 +1056,82 @@
     "server/src/codereview/view-repo.ts": "hengxin666.codereview.view",
     "client/web/src/core/pview-cache.ts": "ui.pview.cache",
     "server/src/cloud-agent/bridge-seg.ts": "cloud-agent.bridge.watch",
+    "server/src/cloud-agent/turn-run-map.ts": "agent.turn.steps",
     "server/src/ctx/turn-seg.ts": "ctx.stream.match",
     "protocol/src/v1/forward-told.ts": "agent.mention.forward",
-    "server/src/ctx/forward-told.ts": "agent.mention.forward"
+    "server/src/ctx/forward-told.ts": "agent.mention.forward",
+    "protocol/src/v1/advance.ts": "ctx.advance.plan",
+    "protocol/src/v1/aop-points-advance.ts": "ctx.advance.plan",
+    "server/src/ctx/advance-points.ts": "ctx.advance.plan",
+    "server/src/ctx/advance.ts": "ctx.advance.send",
+    "server/src/ctx/budget.ts": "ctx.budget.check",
+    "server/src/ctx/dispatch-gate.ts": "ctx.dispatch.gate",
+    "server/src/ctx/stall.ts": "ctx.stall.judge",
+    "protocol/src/v1/thread.ts": "写死: #2425 协作线程的类型, 路径与入参校验 (纯数据); 放不放行, 投递, 升级给谁, 写回议题卡都在 thread.* 切点",
+    "protocol/src/v1/thread-fold.ts": "ui.topic.thread.fold",
+    "protocol/src/v1/thread-flow.ts": "写死: #2425 线程状态转移表与纯文字渲染, 两端与服务端共用的纯函数; 放不放行与投递经 thread.open.allow / thread.deliver",
+    "protocol/src/v1/aop-points-thread.ts": "thread.deliver",
+    "server/src/ctx/thread-store.ts": "写死: #2425 线程, 消息, 送达游标与升级账本的读写表, 不含行为",
+    "server/src/ctx/thread-points.ts": "thread.deliver",
+    "protocol/src/v1/thread-writeback.ts": "thread.result.writeback",
+    "server/src/ctx/thread.ts": "thread.open.allow",
+    "server/src/ctx/thread-api.ts": "thread.open.allow",
+    "cli/src/ctx-thread.mjs": "写死: #2425 CLI 只拼请求与打印, 规则在服务端 thread.* 切点",
+    "protocol/src/v1/agent-local.ts": "agent.local.status",
+    "protocol/src/v1/aop-points-local.ts": "agent.local.status",
+    "server/src/ctx/local-points.ts": "agent.local.status",
+    "server/src/ctx/local-status.ts": "agent.local.status",
+    "server/src/ctx/local-pool.ts": "agent.local.pool",
+    "server/src/ctx/local-ctl.ts": "agent.local.ctl",
+    "server/src/ctx/local-swap.ts": "agent.local.swap",
+    "cli/src/ctx-local.mjs": "agent.local.ctl",
+    "protocol/src/v1/hub-detect.ts": "hub.detect",
+    "server/src/ctx/hub-detect.ts": "hub.detect",
+    "server/src/ctx/escalate.ts": "hub.escalate",
+    "server/src/ctx/hub-hop.ts": "hub.detect",
+    "server/src/ctx/hub-snap.ts": "hub.detect",
+    "protocol/src/v1/handoff-quant.ts": "handoff.quant.read",
+    "server/src/ctx/handoff-quant.ts": "handoff.observe",
+    "server/src/ctx/handoff-day.ts": "handoff.quant.read",
+    "server/src/ctx/handoff-store.ts": "handoff.observe",
+    "protocol/src/v1/msg-card-run.ts": "agent.turn.steps",
+    "protocol/src/v1/turn-verbs.ts": "ui.chat.turn.verb",
+    "protocol/src/v1/turn-run.ts": "ui.message.card",
+    "protocol/src/v1/turn-time.ts": "ui.message.card",
+    "protocol/src/v1/cloud-agent-tool.ts": "agent.turn.steps",
+    "protocol/src/v1/run-digest.ts": "ui.chat.answer.digest",
+    "protocol/src/v1/run-fold.ts": "ui.chat.turn.run",
+    "protocol/src/v1/run-stream.ts": "ui.chat.message.fold-into-card",
+    "client/web/src/ui/chat/run-block.ts": "ui.chat.turn.run",
+    "client/web/src/ui/chat/RunBlock.tsx": "ui.chat.turn.run",
+    "client/web/src/ui/chat/turn-parts.tsx": "ui.message.card",
+    "client/web/src/ui/chat/DiscussBlock.tsx": "ui.chat.message.fold-into-card",
+    "client/web/src/ui/chat-view/run-mock.ts": "写死: dev 截图假数据 (?chatmock&run=<场景>), 只读协议样例, 不进生产包",
+    "client/web/src/ui/me/ConvergeMigrate.tsx": "ui.settings.converge",
+    "client/web/src/ui/me/converge-mock.ts": "ui.settings.converge",
+    "client/web/src/ui/me/plugins/list-model.ts": "ui.plugins.list",
+    "client/web/src/ui/me/plugins/detail-model.ts": "ui.plugins.detail",
+    "client/web/src/ui/me/plugins/theme-market.ts": "ui.theme.resolve",
+    "client/web/src/ui/me/plugins/theme-market.check.ts": "ui.theme.resolve",
+    "client/web/src/ui/me/plugins/ThemeCards.tsx": "ui.plugins.list",
+    "client/web/src/core/theme-look.ts": "ui.theme.resolve",
+    "client/web/src/core/look.check.ts": "ui.theme.resolve",
+    "client/web/src/ui/me/look/use-look.ts": "ui.settings.appearance",
+    "client/web/src/ui/me/look/Themes.tsx": "ui.settings.appearance",
+    "client/web/src/ui/me/look/Custom.tsx": "ui.settings.appearance",
+    "client/web/src/ui/me/look/Material.tsx": "ui.settings.appearance",
+    "client/web/src/ui/me/look/Type.tsx": "ui.settings.appearance",
+    "client/web/src/ui/me/look/Chat.tsx": "ui.settings.appearance",
+    "client/web/src/ui/me/look/MiniWindow.tsx": "ui.settings.appearance",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ThemeColor.kt": "ui.theme.resolve",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ThemeModel.kt": "ui.theme.resolve",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ThemeResolve.kt": "ui.theme.resolve",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ThemeLook.kt": "ui.settings.appearance",
+    "server/src/backlog.ts": "写死: 重连补拉取 HISTORY_MAX_LIMIT+1 条判 welcome.trunc, 从 hub.ts 搬出的主人/子号两条补拉路径, 不是新行为 (#531)",
+    "server/src/chat-unread.ts": "store.ev.unreadSum",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ChatRules.kt": "写死: #528 协议 chat-rules 的 Kotlin 逐个移植 (未读, 角标, 提醒判定, 撤回权限, @ 判法, 发送超时, 分组, 打开定位), ChatRulesTest 读 protocol/test-vectors/chat 同一批向量, 与服务端, Web 同一份; 提醒仍由 notifyOf 内层设置决定, 可改的在 push.decide 切点",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/UnreadBase.kt": "写死: #529 安卓按服务端未读基线算会话行未读 (同 Web core/chats.ts 的 base), 基线由服务端 store.ev.unreadSum 切点算, 端上只做加法与失效判断",
+    "client/android/app/src/main/java/com/hengxin/aioa/data/MessageAlerts.kt": "写死: #528 本机库按协议 alertOf 数会话行的提醒条数与 v7 列迁移, 判定本身在 ChatRules.alertOf (可改处在 push.decide 切点), 这里只是 SQL 读列"
   },
   "pluginIds": {
     "server/src/chat-ids-migrate.ts": "一次性迁移: 群改 id 时按待办插件的 pdata 搬待办行; 待办存储搬进插件目录 (plugins/todo-*) 时一起去掉",
@@ -1005,7 +1141,8 @@
     "server/src/plugins/ext.ts": "外部接入 key 只开给待办 (原 MCP hx-aioa-todo), 默认群由待办插件 id 推出",
     "server/src/plugins/registry.ts": "这次部署的服务端插件登记表本身, 按 id 登记是它的职责 (与协议 BUILTIN_L2A 成对)",
     "server/src/plugins/seed.ts": "升级迁移判库里有没有旧待办 (pdata 按插件 id 查), 只在还没迁移时跑一次",
-    "server/src/plugins/todos.ts": "待办插件自有存储 (TodoStore), 还在内核文件名下, 搬成 plugins/todo-* 时去掉"
+    "server/src/plugins/todos.ts": "待办插件自有存储 (TodoStore), 还在内核文件名下, 搬成 plugins/todo-* 时去掉",
+    "server/src/ctx/advance.ts": "推进器同空闲巡检按颁发人开没开待办插件读看板行 (#2424); 待办经能力登记 (L2A_CAPS) 后与 idle-run.ts 一起去掉"
   },
   "raise": {
     "路由常量": {
@@ -1092,6 +1229,40 @@
       "server/src/notice/emit.ts": {
         "to": 1,
         "理由": "#1743 切点 notice.emit 的 core: 只在 emitNotice 里交给 aop.run 当最里层, 别处一律经 emitNotice"
+      }
+    },
+    "CTX_HOP_MAX": {
+      "server/src/ctx/handoff-quant.ts": {
+        "to": 1,
+        "理由": "交接观测 (#2420) 只读不拦: 断链行按 core:firesCore 同一条深度线标 cut, 好让 14 天报告复核 CTX_HOP_MAX; 不改触发判定, 触发仍只经切点 agent.trigger.fire"
+      }
+    },
+    "notifyOf": {
+      "protocol/src/v1/chat-rules.ts": {
+        "to": 1,
+        "理由": "#526 服务端 projects/push.ts 与 Web notify-model.ts 原各直调一次, 合成协议 alertOf 一处 (两端与服务端同一份判定), 总数 2→1; 服务端仍只在 notifies 调用, 判定行为不变"
+      }
+    },
+    "RECALL_WINDOW_MS": {
+      "protocol/src/v1/chat-rules.ts": {
+        "to": 1,
+        "理由": "#526 定义从 server/src/recall.ts 上移协议 chat-rules.ts (check-aop 定义文件随之改), 这里是同一份规则内部复用 (withinRecall 判 2 分钟, 服务端 recall.ts 与 Web msgPerms 都经它), 不是新的直调"
+      }
+    },
+    "isUnread": {
+      "protocol/src/v1/chat-rules.ts": {
+        "to": 3,
+        "理由": "#526 定义从 client/web/src/core/unread.ts 上移协议 chat-rules.ts (check-aop 定义文件随之改), 这里是同一份规则内部复用 (unreadState / newSince / badgeOf 数未读同一个口径; 原定义文件里 unreadState 也用它 1 次), 不是新的直调"
+      }
+    },
+    "unreadState": {
+      "protocol/src/v1/chat-rules.ts": {
+        "to": 1,
+        "理由": "#526 定义从 client/web/src/core/unread.ts 上移协议 chat-rules.ts (check-aop 定义文件随之改), 这里是同一份规则内部复用 (badgeOf 角标条数与会话内浮条同一份), 不是新的直调"
+      },
+      "client/web/src/core/unread.ts": {
+        "to": 1,
+        "理由": "#526 定义上移协议后 Web core/unread.ts 只转出 (会话列表与会话内原有调用方不改 import), 不是新的调用点; #527 Web 接入时可改为直接从协议引"
       }
     }
   }

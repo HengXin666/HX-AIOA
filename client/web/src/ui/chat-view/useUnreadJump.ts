@@ -64,7 +64,10 @@ export function useUnreadJump({ items, read, more, gap, synced, skip, reach, box
   // layout 阶段做, 免得先闪一下底部
   useLayoutEffect(() => {
     if (landed || !st) return;
-    if (skip || !st.count) return setLanded(true);
+    if (skip) return setLanded(true);
+    // 第一页还没到 (没缓存时先只有会话资料): 这时数出来的 0 不作数, 等消息到了再定停在哪, 不然永远停在底部 (#530)
+    if (!items.length && !synced) return;
+    if (!st.count) return setLanded(true);
     if (!st.first) {
       if (synced) setLanded(true);
       return;

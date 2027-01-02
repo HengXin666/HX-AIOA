@@ -108,7 +108,11 @@ async function failed(svc: CloudAgentService, hub: CloudAgentHub, core: Core, ga
     if (b.state === "forwarded") {
       if (await core.ctx.bridged(gateway, mid, [], false, out.text, { fail })) await quotaFailed(core, b, out.text).catch((e: unknown) => console.warn("额度切换失败:", e));
     } else if (late) await core.ctx.bridgeEnd(gateway, mid, "done");
-    else if (b.state === "watching") await core.ctx.bridgeEnd(gateway, mid, "error", fail);
+    // 盯梢中途出错 (#2403): 原因进回执; 像额度用完同首条前失败一样交接给同组备用 (#877)
+    else if (b.state === "watching") {
+      await core.ctx.bridgeEnd(gateway, mid, "error", fail, out.text);
+      await quotaFailed(core, b, out.text).catch((e: unknown) => console.warn("额度切换失败:", e));
+    }
   }
   if (hub.bridges && hub.ctx) await dropBridge(hub.bridges, hub.ctx, gateway, mid);
   await syncRun(svc, core, sent, late ? { hook: { status: "done" } } : { hook: { status: "error", error: out.text }, list: [] }, now);

@@ -20,7 +20,7 @@ class GatewayOnlineTest {
             val x = c.getJSONObject("in")
             val typing = x.optJSONObject("typing")
             val working = typing != null && CtxWork.of(CtxWork.parse(typing.optJSONObject("work")), now).state == CtxWork.WORKING
-            val got = GatewayOnline.of(working, x.optBoolean("listening"), CtxReach.parse(x.optJSONObject("reach")), now, x.optString("ws").ifEmpty { null })
+            val got = GatewayOnline.of(working, x.optBoolean("listening"), CtxReach.parse(x.optJSONObject("reach")), now, x.optString("ws").ifEmpty { null }, x.optString("relink").ifEmpty { null })
             val want = c.getJSONObject("out")
             assertEquals(CtxOnline(want.getString("state"), want.getString("label"), want.optString("reason").ifEmpty { null }), got, c.getString("name"))
         }

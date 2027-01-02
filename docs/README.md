@@ -44,6 +44,7 @@
 | [turn-offload.md](features/turn-offload.md) | 回合过程状态存插件后端 (#22166): 进行中的回合卡存主人 VPS, 实时走临时帧 `turn`, 刷新与 DO 醒来补回「正在…」卡 (原地盖在首段那一行上), 首段插一行 ev 定位置, 落定原地写它 (回执的 @ 并进它); 切点 `agent.turn.load` / `store` / `replay` / `receipt.post`, 前后行数 |
 | [turn-receipt.md](features/turn-receipt.md) | 回合回执与回执监听 (#1209): 桥接回合落定时服务端 @ 回发起人一次; 云 Agent 页 "回执监听" 与 `hxaioa ctx receipts` 看谁在听, 回执数, 省下的等待; 读时算, 不轮询 |
 | [quant-compare.md](features/quant-compare.md) | 量化可比化 (#1736): 调度统计, 派活没接成, 回执监听, CF 按时段每个数带现值, 和谁比, 好坏, 一句结论; 口径统一与每日汇总表 quant_day |
+| [handoff-quant.md](features/handoff-quant.md) | 交接量化底座 (#2420): 每次派活 / 交接 / 断链记一行观测, 按天按件汇成转手, 深度, 乒乓, 假完成, 空转五个量的样本, 影子检测器只记不拦, 读接口出 P50 / P90 / P95 |
 | [scope-agent.md](features/scope-agent.md) | 范围 Agent: 一次接入在工作区 / 项目 / 域内各群通用, 桥接每群一个对话, 3 个坑位与排队 (#723) |
 | [cloud-agent-webhook.md](features/cloud-agent-webhook.md) | 回复完成回调 (Webhook), 直连事件流的跨域, 续传与心跳; 含 AIOA 侧实现说明 |
 | [mail.md](features/mail.md) | 邮件聚合: CF 邮件路由 / HX-Email / 通用推送, 分类, 搜索, 正文存储 |
@@ -62,7 +63,7 @@
 | [terminal.md](features/terminal.md) | 一行安装探针, 经探针中转的终端 |
 | [docker.md](features/docker.md) | Docker 独立页: 按 compose 项目看容器, 详情, 日志, 找到 compose 配置文件 (#206) |
 | [agent-gui.md](features/agent-gui.md) | Agent GUI 本地上手: 要装什么, 探针 --agent, 已装主机开启, 配对, 新会话, 审批 |
-| [idle-watch.md](features/idle-watch.md) | 无人干活对账: 卡点静音 @ 调度方, 议题关联全关提示结单, 选人时回填最近可信额度 (#1783) |
+| [idle-watch.md](features/idle-watch.md) | Hub 检测与升级 (含无人干活对账): 卡点静音 @ 调度方, 乒乓 / 等待环 / 超轮 / 超时 / 租约过期影子检测与升级链 (#2421), 议题关联全关提示结单, 选人时回填最近可信额度 (#1783) |
 | [prompts.md](features/prompts.md) | 提示词业务地图: 四类 Agent (群, 外接机器人, 云, 工作区) 为什么接, 哪个时刻经哪条路收到哪段提示词, 哪些不需要 (#313) |
 | [../plugins/README.md](../plugins/README.md) | 插件市场格式 |
 
@@ -87,6 +88,7 @@
 | [cf-baseline.md](deploy/cf-baseline.md) | CF 点位基准: 每个读写 DO SQLite 的点位每次读写几行, 每天几次, PR 的 `## CF 额度评审` 按它比 (#1043 #1080) |
 | [env.md](deploy/env.md) | 环境变量与密钥总表 (必填, 可选, 插件携带), 改变量必须同步 |
 | [cloudflare.md](deploy/cloudflare.md) | 服务端部署 (Workers, 密钥, CI) |
+| [upgrade.md](deploy/upgrade.md) | 升级与回滚: 迁移前的 DO 书签与恢复, 数据版本闸门, expand/contract 门禁, 部署后冒烟回滚, 部署会断哪些连接与各端怎么续上 (#2460) |
 | [docker.md](deploy/docker.md) | 自托管: docker compose 起 workerd 跑同一份服务端, 数据卷, 反代, 升级备份, 与 CF 的能力差异 (#1480) |
 | [cf-usage.md](deploy/cf-usage.md) | CF 额度页与免费额度 |
 | [android/signing.md](deploy/android/signing.md) | 安卓签名与自动发布 |
@@ -119,6 +121,7 @@
 | [product/positioning.md](design/product/positioning.md) | 产品定位: 一句话, 插件三类 (看 / 输出 / 自动化), 核心 / Plus / 非目标, 竞品缺口 (企业微信, Slack, Telegram Bot, Discord), 设计原则 (收件箱优先, 一切皆消息, Agent 一等参与者, 上下文操作); 方向以它为准 |
 | [product/ia.md](design/product/ia.md) | 信息架构: 安卓与 Web 现有导航盘点, 目标四个一级入口 (消息, 联系人, 资源, 我), 手机与平板导航模型, 关键流程, 现有页面去留, 总线已支持的能力与协议缺口 (G1-G14), 待定 (D1-D5) |
 | [im-plan.md](design/im-plan.md) | 消息 (IM) 改造计划 |
+| [chat-rules.md](design/chat-rules.md) | 群聊规则两端与服务端同一份: 主人拍板的 8 条 (未读基线, 打开定位, 上屏即读, 菜单顺序, 子号推送, 免打扰灰数, 会话行, 协议纯函数 + 向量), P0-P7 落地表, @ / 超时重试 / 分组 / 撤回 / 提醒口径 (#525) |
 | [do-single-bus.md](design/do-single-bus.md) | DO 全局单例与总线: 寻址与接 WS 只在 `server/src/bus/hub-bus.ts`, DO 白名单 (Hub, HxoaWatcher), HxoaWatcher 例外理由, 闹钟口径与退役条件, CI `do-bus` 守门规则与扫过的出入口 (#1672 #1712) |
 | [cf-load.md](design/cf-load.md) | ev 写入满载模型: 每入口乘数, 可改满载参数 (并行数, 回合, 在线端, 消息), 复算与 #1567 对数 (#1582) |
 | [multi-account-draft.md](design/multi-account-draft.md) | 多账号早期草案, 已被单库方案取代 |
@@ -167,6 +170,7 @@
 | [probe-cross-platform.md](design/probe-cross-platform.md) | 探针跨平台: 对照 t3code 的平台层 (#126) |
 | [plugin-market-v2.md](design/plugin-market-v2.md) | 插件市场 v2: 信任, 展示, 标签, 共享与邀请 (#202 到 #205) |
 | [plugin-arch.md](design/plugin-arch.md) | 插件体系定稿 v1 (D 方案): 结论, 清单 v2, 运行时, 数据, 权限, 请求预算, 实施顺序 (#99) |
+| [plugin-theme.md](design/plugin-theme.md) | 主题插件 hxTheme 1: 清单 `contributes.themes[]` 与纯主题插件, 主题文件字段 (14 seed, 材质, 数值令牌, 派生覆盖, 代码高亮, 壁纸), 语义色锁定, 三色扩展与对比度, 资源代理, 运行时切点 |
 | [plugin-storage.md](design/plugin-storage.md) | 插件数据在 CF 上的存储模型: 全在 Hub DO 的 SQLite, pdata 共用表与自建表, 隔离, 每种写法的读写行, 对照免费额度, 该用哪一种 (#199) |
 | [weekly-report/prototype.html](design/weekly-report/prototype.html) | 周报原型: 单文件无外链, 平台使用 (前台时长, 打开次数, 活跃时段), 消息, 人际, 配置计数, 本机记录 (传输, 终端, 请求, 电量, 通知), GitHub 一角; 模拟数据 (#140) |
 | [arch-patrol.md](design/arch-patrol.md) | 架构巡检尺子 `tools/arch-patrol.mjs`: 主人五项巡检原话, 每个指标的含义与测法, `--out` 存一轮 `--diff` 比下一轮, 只出数不做门禁 (#1144) |

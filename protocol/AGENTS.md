@@ -9,3 +9,5 @@
 路径常量 (#1194 H7 第 4 块): 协议里值以 `/api/` 开头的导出常量是唯一真源, `pnpm run gen:paths` (`tools/gen-paths.ts`) 生成 CLI 的 `cli/src/paths.gen.mjs` 与安卓的 `proto/ApiPaths.kt` (相对服务端根, 无前导 /); 两端从生成文件引, 不再手抄。改了协议路径同一提交重新生成, CI `组件库守卫` 的 "路径常量生成核对" 不是最新就红。
 
 Agent 能力登记表 (#1042, 设计 `docs/design/agent-ops.md`): `src/v1/ops.ts` (分组, 权限含义, 等待方式, 架构图文字) 与表 `ops-agent.ts` (有 CLI 的) / `ops-people.ts` (人能做, Agent 暂不可用的) 是 Agent 能做什么的唯一真源; 加 CLI 命令同一个提交登记一行 (`server/test/ops.test.ts` 核对), 新的人能做的接口也登记一行, Web 文档页 `#/docs/agent` 只读它。
+
+群聊规则 (#525 #526, 规则全集 `docs/design/chat-rules.md`): 未读, 角标, 提醒判定 (`alertOf`), 撤回权限, @ 判法, 发送超时与重试, 分组, 打开定位与会话列表行只在 `src/v1/chat-rules.ts` 写一份, 服务端与 Web 直接调; 每个函数在 `test-vectors/chat/<函数>.json` 有一组向量 (`server/test/chat-rules.test.ts` 跑, 安卓移植用同一批), 改规则同一提交改向量。

@@ -9,6 +9,7 @@ import { SenderStore } from "../src/senders";
 import { OWNER_UID, chatCore } from "./chat-core";
 import { memSql } from "./sql";
 import { meterWrites } from "./write-meter";
+import { sentMid } from "./bridge-wait";
 
 // #1360: 回调去重与最近回调不落库, 桥接转发不记发送表; 同一投递投两次 (中间 DO 被回收) 只响一次, 状态不回退; 忙碌, 回复, 回收判定与改前一样
 const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual?: (a: ArrayBufferView, b: ArrayBufferView) => boolean };
@@ -96,8 +97,8 @@ async function setup() {
   const say = async (text: string) => {
     const input = messageInput({ text }) as EventInput;
     Object.assign(input, { channel: G1, mentions: [ctxMention(r.grant.id)] });
-    await t.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, ROUTE_ROOM);
-    await new Promise((res) => setTimeout(res, 30));
+    const ev = await t.core.pipeline.fromInput(input, { source: { id: `user:${PEER}`, name: PEER, type: "user" }, by: PEER } as never, ROUTE_ROOM);
+    return sentMid(ctx, r.grant.id, ev.seq);
   };
   const hook = async (body: Record<string, unknown>, delivery: string) => {
     const raw = JSON.stringify({ id: `evt_${delivery}`, createdAt: 1, botId: "a1", accountId: "acc", projectId: "p1", ...body });
@@ -115,8 +116,7 @@ const pick = (by: Record<string, number>, ...names: string[]) => Object.fromEntr
 test("桥接一整回合 (转发 → run.started → 两条回复 → final): 发送表, 投递表, 接入表一行不写; 回合卡照常落定", async () => {
   const s = await setup();
   const w = meterWrites(s.t.sql);
-  await s.say("@Hark 跑一遍单测");
-  const mid = s.ctx.store.openTurns()[0]!.mid;
+  const mid = await s.say("@Hark 跑一遍单测");
   assert.equal(mid, "m1");
   assert.equal(await s.hook({ type: "run.started", replyTo: mid }, "d0"), 200);
   s.gw.reply("r1", "第一段");
@@ -132,8 +132,7 @@ test("桥接一整回合 (转发 → run.started → 两条回复 → final): �
 
 test("同一投递投两次, 中间 DO 被回收 (内存清空): 桥接回合只开张一次, 状态不回退", async () => {
   const s = await setup();
-  await s.say("@Hark 修一下");
-  const mid = s.ctx.store.openTurns()[0]!.mid;
+  const mid = await s.say("@Hark 修一下");
   s.gw.reply("r1", "好了");
   const body = { type: "message.completed", replyTo: mid, messageId: "r1", status: "done", final: true };
   assert.equal(await s.hook(body, "d1"), 200);
@@ -151,8 +150,7 @@ test("同一投递投两次, 中间 DO 被回收 (内存清空): 桥接回合只
 
 test("忙碌与回复判定: 等首条回复时算在跑 (Agent 与账号), 回复后不算; 停止会话后不算; ctx.dispatch.reply 按 mid 找得到这一回合", async () => {
   const s = await setup();
-  await s.say("@Hark 再跑一次");
-  const mid = s.ctx.store.openTurns()[0]!.mid;
+  const mid = await s.say("@Hark 再跑一次");
   const busy = async () => (await runs!.bridgedRunning(s.t.core, ISSUER, s.id)).flatMap((r) => [r.agentId, r.accountId]);
   assert.deepEqual(await busy(), ["a1", "acc"], "首条回复前在跑");
   s.gw.reply("r1", "第一段");

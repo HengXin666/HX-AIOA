@@ -1,0 +1,46 @@
+{
+  "hxTheme": 1,
+  "id": "monokai",
+  "name": "Monokai",
+  "author": "HengXin666",
+  "description": "经典 Monokai: 橄榄黑底, 绿色强调, 粉红关键字。",
+  "material": "flat",
+  "dark": {
+    "seeds": {
+      "canvas": "#1E1F1C",
+      "sidebar": "#1E1F1C",
+      "sheet": "#272822",
+      "card": "#3E3D32",
+      "border": "#414339",
+      "text": "#F8F8F2",
+      "textMuted": "#CCCCC7",
+      "accent": "#A6E22E",
+      "accentText": "#0D0D0D",
+      "link": "#66D9EF",
+      "success": "#A6E22E",
+      "warning": "#FD971F",
+      "danger": "#F92672",
+      "codeBg": "#1E1F1C"
+    },
+    "syntax": {
+      "comment": "#88846F",
+      "keyword": "#F92672",
+      "function": "#A6E22E",
+      "string": "#E6DB74",
+      "number": "#AE81FF",
+      "constant": "#AE81FF",
+      "variable": "#F8F8F2",
+      "punctuation": "#F8F8F2",
+      "operator": "#F92672",
+      "property": "#F8F8F2",
+      "className": "#A6E22E",
+      "tag": "#F92672",
+      "attrName": "#A6E22E",
+      "attrValue": "#E6DB74",
+      "builtin": "#66D9EF",
+      "regex": "#E6DB74",
+      "inserted": "#A6E22E",
+      "deleted": "#F92672"
+    }
+  }
+}

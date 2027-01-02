@@ -132,6 +132,28 @@ test("地铁: 常用路线 校验, 定时, 在 B 附近反着走, 同一条消�
   assert.deepEqual(last.actions, []);
 });
 
+test("地铁: 车上页的走法是时间线 (上车, 换乘, 到达), 下一站点亮; 老端降级成 rail", async () => {
+  const { svc } = fakeCtx();
+  const { downgradeView } = await import("@hx-aioa/protocol");
+  await svc.start(U, { from: "罗湖", to: "机场" }, WED_8);
+  const t = (await svc.board(U, WED_8 + MIN))!;
+  const v = renderPage(svc, U, WED_8 + 2 * MIN);
+  expectView(v, { slot: "space.panel" });
+  const sec = v.nodes[0]!;
+  assert.ok(sec.t === "section");
+  const tl = sec.nodes.find((n) => n.t === "timeline");
+  assert.ok(tl?.t === "timeline");
+  assert.equal(tl.items.length, t.plan.legs.length + 1);
+  assert.equal(tl.items[0]!.title, "罗湖 上车");
+  assert.equal(tl.items.at(-1)!.title, "机场 到达");
+  assert.ok(tl.items.every((x) => x.time.fmt === "clock"));
+  assert.equal(tl.items.filter((x) => x.tone === "primary").length, 1);
+  if (t.plan.legs.length > 1) assert.match(tl.items[1]!.title, /换乘$/);
+  const old = downgradeView(v, new Set());
+  assert.match(JSON.stringify(old), /"t":"rail"/);
+  assert.doesNotMatch(JSON.stringify(old), /"t":"timeline"/);
+});
+
 test("地铁: 手动结束或换一趟时, 常驻通知改成已结束且不响", async () => {
   const { svc, notes } = fakeCtx();
   const t = await svc.start(U, { from: "车公庙", to: "深圳北站" }, WED_8);

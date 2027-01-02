@@ -1,17 +1,15 @@
-import { domainTarget, effectiveNotify, type ChatMeta, type DomainView } from "@hx-aioa/protocol";
+import { AGENT_SOURCE_TYPE, CTX_SOURCE_TYPE, SOURCE_TYPE_USER, USER_SOURCE_PREFIX, rowPreview, TXT_ROW_AT, TXT_ROW_DRAFT, type ChatMeta } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { CheckCheck, ChevronDown, ChevronRight, Copy, Ellipsis, ImagePlus, LogOut, MessageSquarePlus, Pencil, Pin, PinOff, Plus, Tag, Trash2 } from "lucide-react";
-import type { ReactNode } from "react";
+import { CheckCheck, Copy, Ellipsis, LogOut, Pencil, Pin, PinOff, Plus, Tag, Trash2 } from "lucide-react";
 import { kitCopy, kitToast } from "../kit/feedback";
 import { href } from "../../app/router";
+import { badgeText, type Badge } from "../../core/badge";
 import { chats, textOf, titleOf, type Message } from "../../core/chats";
+import { draftOf, useDrafts } from "../../core/drafts";
 import { tagsOf, toggleTag, useChatOrg } from "../../core/chat-org";
-import { useNotifyAll, type NotifyView } from "../../core/notify";
+import type { NotifyView } from "../../core/notify";
 import { shortTime } from "../ChatList";
 import { KitAvatar, KitInlineEdit, useKitMenu, type KitMenuItem } from "../kit";
-import { projects } from "../../core/projects";
-import { useChangeFace } from "../shell/change-face";
-import { DomainFace } from "../shell/PlaceFace";
 import type { ListDialog } from "./dialogs";
 import { NotifyIcon, notifyItem } from "./notify-menu";
 
@@ -42,14 +40,14 @@ export function ConvRow({ c, last, active, pinned, ctx }: { c: ChatMeta; last?: 
   const menu = useKitMenu("w-52");
   const items = useChatMenu(ctx);
   const title = titleOf(c);
-  const unread = chats.unread(c);
+  const b = chats.badge(c.channel, ctx.nv);
   const mode = ctx.nv.modeOf(c.channel);
   const tags = tagsOf(c.channel);
   return (
     <li className="aioa-rise group relative" data-chat={c.channel}>
       <a
         href={href({ name: "chat", channel: c.channel })}
-        onContextMenu={menu.open(() => items(c, unread))}
+        onContextMenu={menu.open(() => items(c, b.unread))}
         className={`flex items-center gap-3 rounded-lg px-2 py-2 pr-9 transition-colors ${active ? "bg-accent" : pinned ? "bg-muted/40 hover:bg-muted" : "hover:bg-muted"}`}
       >
         <KitAvatar face={{ kind: "chat", channel: c.channel, photo: c.avatar }} name={title} />
@@ -66,12 +64,12 @@ export function ConvRow({ c, last, active, pinned, ctx }: { c: ChatMeta; last?: 
             {last && <span className="ml-auto shrink-0 text-xs text-muted-foreground">{shortTime(last.ts)}</span>}
           </div>
           <div className="flex items-center gap-2">
-            <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{last ? textOf(last).split("\n")[0] : ctx.joined ? " " : "未加入, 发言即加入"}</p>
-            <UnreadBadge n={unread} muted={mode === "mute"} />
+            <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{last || b.mention ? <RowText c={c} last={last} badge={b} active={active} /> : ctx.joined ? " " : "未加入, 发言即加入"}</p>
+            <UnreadBadge b={b} />
           </div>
         </div>
       </a>
-      <Button size="icon-xs" variant="ghost" aria-label="会话操作" className={`absolute top-1/2 right-2 -translate-y-1/2 ${HOVER_REVEAL}`} onClick={menu.openFrom(() => items(c, unread))}>
+      <Button size="icon-xs" variant="ghost" aria-label="会话操作" className={`absolute top-1/2 right-2 -translate-y-1/2 ${HOVER_REVEAL}`} onClick={menu.openFrom(() => items(c, b.unread))}>
         <Ellipsis />
       </Button>
       {menu.node}
@@ -113,54 +111,37 @@ export function useChatMenu(ctx: RowCtx): (c: ChatMeta, unread: number) => KitMe
   };
 }
 
-// 免打扰的群只给灰色; 数不出条数时给一个点
-export function UnreadBadge({ n, muted }: { n: number; muted: boolean }) {
-  if (n === 0) return null;
-  const tone = muted ? "bg-muted-foreground/40 text-background" : "bg-brand text-brand-foreground";
-  if (n < 0) return <span className={`size-2 shrink-0 rounded-full ${tone}`} aria-label="有未读" />;
-  return <span className={`min-w-5 shrink-0 rounded-full px-1.5 text-center text-[11px] leading-5 font-medium ${tone}`}>{n > MAX_BADGE ? `${MAX_BADGE}+` : n}</span>;
+// 群聊摘要写发送人: 人, Agent 与外接机器人的发言; 单聊与来源群 (告警, 数据, 邮件) 只写内容
+const CHAT_SOURCES = new Set<string | undefined>([SOURCE_TYPE_USER, AGENT_SOURCE_TYPE, CTX_SOURCE_TYPE]);
+// 旧消息的来源可能没写 type, 按 user: 前缀认人
+const spoken = (m?: Message): boolean => !!m && (CHAT_SOURCES.has(m.source.type) || m.source.id.startsWith(USER_SOURCE_PREFIX));
+
+/** 会话行摘要 (规则 7, 协议 rowPreview): 红字 [有人@我], 群聊 "发送人: 内容", 有草稿时换成红字 [草稿] + 草稿; 正在看的会话不标草稿。 */
+export function RowText({ c, last, badge, active }: { c: ChatMeta; last?: Message; badge: Badge; active: boolean }) {
+  useDrafts();
+  const p = rowPreview({
+    mention: badge.mention,
+    draft: active ? undefined : draftOf(c.channel),
+    sender: last?.source.name,
+    text: last ? (textOf(last).split("\n")[0] ?? "") : "",
+    group: c.kind !== "dm" && spoken(last),
+  });
+  return (
+    <>
+      {p.at && <span className="text-destructive">{TXT_ROW_AT}</span>}
+      {p.draft && <span className="text-destructive">{TXT_ROW_DRAFT}</span>}
+      {p.at || p.draft ? ` ${p.text}` : p.text}
+    </>
+  );
 }
 
-const unreadOf = (rows: readonly ChatMeta[], nv: NotifyView, muted: boolean) =>
-  rows.reduce((n, c) => ((nv.modeOf(c.channel) === "mute") === muted && chats.unread(c) !== 0 ? n + Math.max(1, chats.unread(c)) : n), 0);
-
-/** 域一行 (项目里的分组): 点开就地列出其下的群; 右键出域的提醒三态 (作用于跟随它的群) 与 "在此域新建群"。 */
-export function DomainRow({ domain, rows, expanded, toggle, children, ctx }: { domain: DomainView; rows: readonly ChatMeta[]; expanded: boolean; toggle: () => void; children: ReactNode; ctx: RowCtx }) {
-  const changeFace = useChangeFace();
-  const menu = useKitMenu("w-52");
-  const all = useNotifyAll();
-  const mode = effectiveNotify(undefined, domain.notify, all);
-  const loud = unreadOf(rows, ctx.nv, false);
-  const quiet = unreadOf(rows, ctx.nv, true);
-  const canMenu = ctx.joined || ctx.manage;
-  const domainItems = (): KitMenuItem[] => [
-    { ...notifyItem(domainTarget(domain.id), domain.notify, mode), hidden: !ctx.joined },
-    { label: "在此域新建群", icon: MessageSquarePlus, hidden: !ctx.manage, onSelect: () => ctx.onDialog({ kind: "newGroup", domain: domain.id }) },
-    { label: "更换头像", icon: ImagePlus, hidden: !ctx.manage, onSelect: () => changeFace({ kind: "domain", project: projects.snapshot().current, id: domain.id }) },
-  ];
+// 免打扰的群是灰色数字 (规则 6, 不进总数); 条数不准写下限 n+
+export function UnreadBadge({ b }: { b: Badge }) {
+  if (!b.unread) return null;
+  const tone = b.muted ? "bg-muted-foreground/40 text-background" : "bg-brand text-brand-foreground";
   return (
-    <li className="relative" data-domain={domain.id}>
-      <Button
-        variant="ghost"
-        onClick={toggle}
-        onContextMenu={canMenu ? menu.open(domainItems) : (e) => e.preventDefault()}
-        className="h-9 w-full justify-start gap-2 px-2 font-normal"
-        title="点开看域里的群; 右键设置提醒"
-      >
-        {expanded ? <ChevronDown className="text-muted-foreground" /> : <ChevronRight className="text-muted-foreground" />}
-        <DomainFace d={domain} size={16} />
-        <span className="truncate text-sm font-medium text-foreground">{domain.name}</span>
-        <span className="text-xs text-muted-foreground">{rows.length}</span>
-        {ctx.joined && <NotifyIcon mode={mode} className="size-3 text-muted-foreground" />}
-        <span className="ml-auto flex items-center">{!expanded && <UnreadBadge n={loud || (quiet ? -1 : 0)} muted={!loud} />}</span>
-      </Button>
-      {expanded && (
-        <ul className="aioa-drop ml-4 border-l border-border pl-1">
-          {children}
-          {!rows.length && <li className="px-3 py-2 text-xs text-muted-foreground">这个域里还没有群</li>}
-        </ul>
-      )}
-      {menu.node}
-    </li>
+    <span className={`min-w-5 shrink-0 rounded-full px-1.5 text-center text-[11px] leading-5 font-medium ${tone}`} aria-label={b.muted ? "免打扰, 未读" : "未读"}>
+      {badgeText(b, MAX_BADGE)}
+    </span>
   );
 }

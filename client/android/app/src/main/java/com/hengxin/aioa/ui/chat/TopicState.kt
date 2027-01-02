@@ -19,6 +19,8 @@ import org.json.JSONObject
 // 议题 (#833) 的取数与页面状态: 接口 docs/api/topics.md (人用, 路径带群); 界面在 TopicPages.kt, 画法在 pages 的 TopicViews.kt
 private const val CHATS = ApiPaths.PATH_CHATS
 private const val TOPICS = "topics"
+private const val THREADS = "threads"
+private const val ESCALATE = "escalate"
 private const val GET = "GET"
 private const val POST = "POST"
 private const val PATCH = "PATCH"
@@ -40,6 +42,8 @@ class TopicState(private val context: Context) {
     val unfolded = mutableStateMapOf<String, Set<Long>>()
     /** 每个群的议题 (all=1 全量, 由 topic.list.order 排好), 列表页与群流的 "议题 N" 共用。 */
     val lists = mutableStateMapOf<String, List<Topic>>()
+    /** 每个群没挂议题的派活 (未归类视图, 切点 topic.unsorted.list 服务端列好), 议题列表页底下一组。 */
+    val unsorted = mutableStateMapOf<String, List<TopicUnsorted>>()
     var pick by mutableStateOf<TopicPick?>(null)
 
     fun openIn(group: String): Long? = open?.takeIf { it.first == group }?.second
@@ -63,8 +67,9 @@ class TopicState(private val context: Context) {
     /** 议题卡新版的旁听者 (正文里 议题#号 的胶囊跟着换状态, #1782)。 */
     var onTopic: ((Topic) -> Unit)? = null
 
-    suspend fun load(group: String): Result<List<Topic>> = call(GET, group, listOf(TOPICS), query = mapOf("all" to "1")) { Topics.list(it).first }
-        .onSuccess { lists[group] = it }
+    suspend fun load(group: String): Result<List<Topic>> = call(GET, group, listOf(TOPICS), query = mapOf("all" to "1")) { Topics.list(it).first to Topics.unsorted(it) }
+        .onSuccess { (l, u) -> lists[group] = l; unsorted[group] = u }
+        .map { it.first }
 
     suspend fun create(group: String, body: JSONObject): Result<Topic> = call(POST, group, listOf(TOPICS), body) { o -> Topics.parse(o.optJSONObject("topic")) ?: error(FAILED) }
         .onSuccess(::upsertOrAdd)
@@ -83,6 +88,12 @@ class TopicState(private val context: Context) {
         call(POST, group, listOf(TOPICS, id.toString(), "close"), JSONObject().put("conclusion", conclusion.trim())) { saved(it) }.onSuccess(::upsertOrAdd)
 
     suspend fun edits(group: String, id: Long): Result<List<TopicEdit>> = call(GET, group, listOf(TOPICS, id.toString(), "edits")) { Topics.edits(it) }
+
+    /** 协作分段 (#2425): 议题下的线程与升级账本; 一条线程的类型化时间线。 */
+    suspend fun threads(group: String, id: Long): Result<TopicThreadList> = call(GET, group, listOf(TOPICS, id.toString(), THREADS)) { TopicThreads.list(it) }
+    suspend fun thread(group: String, tid: String): Result<List<ThreadEntryRow>> = call(GET, group, listOf(THREADS, tid)) { TopicThreads.entries(it) }
+    /** 升级给我 (#2567): 把线程升级给自己。 */
+    suspend fun escalate(group: String, tid: String): Result<Unit> = call(POST, group, listOf(THREADS, tid, ESCALATE), JSONObject()) { }
 
     suspend fun revert(group: String, id: Long, edit: Long): Result<Topic> =
         call(POST, group, listOf(TOPICS, id.toString(), "edits", edit.toString(), "revert")) { saved(it) }.onSuccess(::upsertOrAdd)

@@ -141,10 +141,4 @@ object NotifyKit {
             }
 
     fun line(title: CharSequence?, text: CharSequence?): String = listOf(title, text).filter { !it.isNullOrBlank() }.joinToString(": ")
-
-    /** 看完消息时撤掉全部消息通知 (各来源的会话加上摘要)。 */
-    fun clearMessages(context: Context) {
-        val manager = context.getSystemService(NotificationManager::class.java)
-        manager.activeNotifications.filter { it.id == Constants.NOTIFY_ID_MESSAGE }.forEach { manager.cancel(it.tag, it.id) }
-    }
 }

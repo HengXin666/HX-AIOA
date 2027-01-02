@@ -45,7 +45,7 @@ private fun TileMeter(label: String, pct: Float) {
     val tone = if (pct >= HOT_PCT) c.danger else if (pct >= WARN_PCT) c.warning else c.text
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, c.textSecondary, 12, Modifier.width(30.dp))
-        Meter(pct / 100f, tone, Modifier.weight(1f).height(8.dp), segments = 5)
+        Meter(pct / 100f, Modifier.weight(1f).height(8.dp), color = tone)
         Text("${pct.toInt()}%", tone, 12, Modifier.width(36.dp))
     }
 }
@@ -129,15 +129,15 @@ fun HostDetailPage() {
         Tabs(listOf(TabItem("ov", "概览"), TabItem("plug", "插件")), "ov", {}, Modifier.fillMaxWidth())
         Card {
             BigReadout("CPU", "36.4", unit = "%", note = "空闲 · 4 核 · 负载 1.42", sizeSp = DATA_VALUE_SP, tone = DataTone.Ok)
-            TickMeter(listOf(TickPart(0.364f, DataTone.Ok.color())), ticks = 60, height = STATUS_H, gap = STATUS_GAP)
+            TickMeter(listOf(TickPart(0.364f, DataTone.Ok.color())), height = STATUS_H)
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     BigReadout("内存", "9.9", unit = "/ 16 GB", note = "还剩 6.1 GB", sizeSp = DATA_VALUE_SP, tone = DataTone.Ok)
-                    TickMeter(listOf(TickPart(0.62f, DataTone.Ok.color())), ticks = 30, height = 10.dp, gap = STATUS_GAP)
+                    TickMeter(listOf(TickPart(0.62f, DataTone.Ok.color())), height = 10.dp)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     BigReadout("磁盘", "3.3", unit = "/ 4 TB", note = "还剩 0.7 TB", sizeSp = DATA_VALUE_SP, tone = DataTone.Warn)
-                    TickMeter(listOf(TickPart(0.82f, DataTone.Warn.color())), ticks = 30, height = 10.dp, gap = STATUS_GAP)
+                    TickMeter(listOf(TickPart(0.82f, DataTone.Warn.color())), height = 10.dp)
                 }
             }
             Readouts(listOf(Readout("下行", "104 KB/s"), Readout("上行", "44 KB/s"), Readout("在线率", "99.8%"), Readout("已运行", "12 天")), Modifier.padding(top = 8.dp))

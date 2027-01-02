@@ -130,7 +130,7 @@ fun VoiceDemo() {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Meter(0.7f, c.onAccent, Modifier.fillMaxWidth().height(28.dp), segments = 28)
+                    Meter(0.7f, Modifier.fillMaxWidth().height(28.dp), color = c.onAccent)
                     Text("0:07", c.onAccent, 13, weight = FontWeight.Medium)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(90.dp)) {

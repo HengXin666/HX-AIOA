@@ -13,8 +13,10 @@ export const WHY_NEW = "要新开对话 (改了网关账号, 工作流新开对�
 export const WHY_OTHER = "要进的不是接入说明送到的对话";
 export const WHY_REFUSED = "它在这把接入上拒接过";
 export const WHY_TOPIC = "复用进别的议题要新开会话";
+// 给调度方 (Agent, 经 ctx dispatch 的 409) 看的; 给人看的 (投递状态, 回合卡) 用 OFF_ANCHOR_HUMAN, 不写命令 (#2415)
 export const ERR_OFF_ANCHOR = (why: string) =>
   `这把接入不能用: ${why}; 那个对话没收过接入说明, Agent 会当外部派单拒接。这次没有发出去, 已标成需重接: 调度方重新 hxaioa ctx dispatch 它 (自动收回旧接入, 新开会话直送接入说明), 或接入人在管理里重置接入`;
+export const OFF_ANCHOR_HUMAN = (why: string) => `这把接入不能用: ${why}; 这次没有发出去, 已标成需重接, 点 "重接" 或在管理里重置接入后再发`;
 
 type To = { accountId?: string; projectId?: string };
 /** 上游对话的键: 有对话用它, 只给账号是新开 (空), 都没有是 Agent 当前对话。 */
@@ -52,13 +54,13 @@ export function markStale(core: Core, gid: string, why: string, now = Date.now()
   if (cur && !cur.stale) core.ctx.store.update({ ...cur, stale: { at: now, why } });
 }
 
-/** 送活被硬拦 (409, 一个字没发): 桥接回合按它的原话记失败原因。 */
+/** 送活被硬拦 (409, 一个字没发): message 给调度方; 桥接回合按 human 记失败原因 (人话, 不带命令, #2415)。 */
 export class OffAnchor extends ApiFail {
-  constructor(why: string) {
+  constructor(why: string, readonly human = OFF_ANCHOR_HUMAN(why)) {
     super(409, CODE_CONFLICT, ERR_OFF_ANCHOR(why));
   }
 }
-export const offAnchorReason = (e: unknown): string | undefined => (e instanceof OffAnchor ? e.message : undefined);
+export const offAnchorReason = (e: unknown): string | undefined => (e instanceof OffAnchor ? e.human : undefined);
 
 /** 送活前的硬拦: 进的不是接入说明送到的对话就标需重接并抛 OffAnchor, 一个字都不发。 */
 export function assertAnchored(core: Core, g: CtxGrant, to: To): void {

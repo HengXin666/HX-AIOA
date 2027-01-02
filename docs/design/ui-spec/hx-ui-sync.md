@@ -8,6 +8,7 @@
 - 现状 (#1107): `HxUiTokens.kt` `HxVariants.kt` `Tokens.kt` `HxButton.kt` 都在独立仓 HX-UI-KT (包 `com.hengxin.hxui`); 本仓 `tools/gen-theme.mjs` (HX-UI 部分在 `tools/theme/hx-ui-kt.mjs`) 只读钉住版本的库源码 (`tools/hx-ui-kt-src.mjs`) 核对, 不往库里写; AIOA 自己的主题生成到 `client/android/ui/.../kit/AioaThemeTokens.kt`。
 - 安卓 CI 与 PR CI 跑 `pnpm run check:theme`: 锁版本与 Web 依赖或装上的 HX-UI 不一致, 或生成物过期即失败。
 - 升级: 改 `client/web/package.json` 的 `@hx/ui` 与锁文件的 `version` → `pnpm install` → `pnpm run gen:theme` → 编译 → PR 的安卓截图任务看差异 → 提交。
+- Web 可以先升 (W0, HX-UI 2.32.0): HX-UI-KT 按库里 `HxUiTokens.kt` 的 `VERSION` 读它自己那一版, `check:theme` 用那一版的发布包核对库里的生成物, 并要求 HX-UI-KT 已有的颜色, 圆角, 动效在锁定版本里不变 (只许新增), 两端画面仍一致; 库跟上后升 `hxUiKt` 即可。
 
 ## 调研时的现状 (2026-11-27)
 

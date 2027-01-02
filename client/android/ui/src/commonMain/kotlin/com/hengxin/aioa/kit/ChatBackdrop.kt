@@ -42,6 +42,8 @@ private val grain: ImageBitmap by lazy {
 @Composable
 fun Modifier.chatBackdrop(): Modifier {
     val dark = Aioa.tokens.dark
+    // 静 (#2578): 聊天底就是页底 page, 与首页, 数据页同一个令牌
+    if (LocalChatLook.current == ChatLook.Still) { val page = Aioa.colors.page; return drawBehind { drawRect(page) } }
     // HX-UI-KT (有发丝边的实色皮): 聊天底与页面同一档底色, 不画天光与颗粒
     val solid = Aioa.colors.hairline.alpha > 0f
     val bg = Aioa.colors.background

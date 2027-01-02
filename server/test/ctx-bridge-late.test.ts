@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_TIMEOUT_MS, ctxBridgeTurnOpen, ctxBridgeWork, ctxMention, ctxWorkOf, type CloudMessage, type CtxGrantTarget, type EventInput, type MentionDeliveries, type MsgCard, type Project } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_START_MS, CTX_BRIDGE_TIMEOUT_MS, TURN_UNSURE_CAP_MS, bridgeAdmitCore, ctxBridgeTurnOpen, gatewayProbe, gatewayRunOf, turnStateOf, ctxBridgeWork, ctxMention, ctxWorkOf, type CloudMessage, type CtxGrantTarget, type EventInput, type MentionDeliveries, type MsgCard, type Project } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import { BRIDGE_PUSH_POLL_MS, TIMER_BRIDGE, fireBridge, preWatchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { normalizeMessage } from "../src/cloud-agent/render";
@@ -20,7 +20,7 @@ const TARGET: CtxGrantTarget = { gateway: "gw", agentId: "a1", accountId: "acc",
 const proj: Project = { id: "j:a", workspace: WS, name: "j:a", access: "workspace", status: "active", createdBy: OWNER_UID, created: 1, ord: 0 };
 const tick = () => new Promise((r) => setTimeout(r, 20));
 
-function setup() {
+function setup(acc = "acc") {
   const t = chatCore([ISSUER, PEER]);
   const ctx = new CtxService(t.sql, null, () => t.core);
   let n = 0;
@@ -51,10 +51,11 @@ function setup() {
   const pctx = { core: () => t.core, timers: { set: async (k: string, at: number) => void (alarms[k] = at), clear: async (k: string) => void delete alarms[k] } } as never;
   const msgs: CloudMessage[] = [];
   const add = (id: string, role: "user" | "assistant", text: string, running = false) => msgs.push(normalizeMessage({ id, role, text, createdAt: msgs.length + 1, ...(running ? { toolCalls: [{ name: "web_search", status: "running" }] } : {}) }));
+  // 默认是报状态的网关 (Hark): status 空时列表里有别的会话带状态, 唯独缺这一会话 (瞬时缺项, unknown); Loai 那样整表不报状态的用例自己换 projects
   const gw = { status: "" };
-  const svc = { uid: ISSUER, messages: async () => msgs, projects: async () => (gw.status ? [{ id: "p1", status: gw.status }] : []) };
+  const svc = { uid: ISSUER, messages: async () => msgs, projects: async (): Promise<{ id: string; status?: string }[]> => (gw.status ? [{ id: "p1", status: gw.status }] : [{ id: "p0", status: "idle" }]) };
   const hub = { bridges: store, ctx: pctx };
-  const sent = { messageId: "m1", agentId: "a1", accountId: "acc", projectId: "p1", text: "转发" };
+  const sent = { messageId: "m1", agentId: "a1", accountId: acc, projectId: "p1", text: "转发" };
   const hook = (body: Record<string, unknown>) => bridgeHook(svc as never, hub as never, t.core as never, "gw", { type: "message.completed", replyTo: "m1", botId: "a1", ...body }, sent);
   // 回合卡; 落定时另发的回执 (#1209) 不算
   const mine = (id: string) => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${id}` && e.kind === "event" && !!e.data.card);
@@ -135,12 +136,13 @@ test("已判出错 (网关 interrupted 且当时没在跑) 后同一 replyTo 又
 // 网关的 final 丢了或迟迟不到: 盯梢见上游不在跑且安静 2 分钟就落定, 不转圈 6 小时
 const cardOf = (t: ReturnType<typeof setup>, id: string) => t.mine(id)[0]!.data.card as MsgCard;
 
-test("逐条回调没等到 final: 上游已不在跑, 最后一条回复后安静 2 分钟就落定回合, 群里不再工作中", async () => {
+test("逐条回调没等到 final: 上游已不在跑 (网关说 idle), 最后一条回复后安静 2 分钟就落定回合, 群里不再工作中", async () => {
   const t = setup();
   const hark = await t.grant();
   const seq = await t.say(hark, "@Hark 查一下");
   t.add("m1", "user", "转发");
   t.add("r1", "assistant", "做完了");
+  t.gw.status = "idle";
   const t0 = Date.now();
   assert.equal(await t.hook({ status: "done", messageId: "r1", final: false }), true);
   assert.deepEqual(t.work().map((w) => w.state), ["working"], "首条回调后进盯梢");
@@ -161,6 +163,7 @@ test("逐条回调: 上游还在跑 (有进行中的块) 时不按 2 分钟落�
   t.add("m1", "user", "转发");
   t.add("r1", "assistant", "收到, 开始做");
   t.add("r2", "assistant", "", true);
+  t.gw.status = "idle";
   assert.equal(await t.hook({ status: "done", messageId: "r1", final: false }), true);
   const t1 = t.alarms[TIMER_BRIDGE]!;
   await t.fire(t1);
@@ -245,4 +248,201 @@ test("逐条回调: 消息里没进行中的块但网关说会话还在跑, 不�
   assert.equal(t.wstore.list().length, 0, "网关说停了且安静过 2 分钟: 落定");
   assert.equal(cardOf(t, hark).state, "done");
   assert.equal(open(), "replied");
+});
+
+// #2403: Hark 回一句过渡话 ("好的, 我现在看看工作区 xxx") 后上游仍在跑, 消息里没有进行中的块; 网关忙闲问不清 (报错, 超时, 缺会话, 列表瞬时缺这一项) 不当成停了
+test("协议: 网关忙闲, 问不到, 缺 scope, 报状态的网关瞬时缺这一项或没状态是 unknown; 整表不报状态或 loai_* 别名是 none", () => {
+  assert.equal(gatewayRunOf(null, "p1"), "unknown");
+  assert.equal(gatewayRunOf([{ id: "p1", status: "working" }], undefined), "unknown");
+  assert.equal(gatewayRunOf([{ id: "p0", status: "idle" }], "p1"), "unknown", "报状态的网关 (Hark) 瞬时缺这一项");
+  assert.equal(gatewayRunOf([{ id: "p1" }, { id: "p0", status: "working" }], "p1"), "unknown", "报状态的网关这一项缺 key");
+  assert.equal(gatewayRunOf([{ id: "p1", status: "working" }], "p1"), "working");
+  assert.equal(gatewayRunOf([{ id: "p1", status: "idle" }], "p1"), "idle");
+  // Loai 网关 (#2403 回归): /projects 成功但整表没有 status, 或会话是不进列表的 loai_* 别名
+  assert.equal(gatewayRunOf([{ id: "p1" }, { id: "p2" }], "p1"), "none");
+  assert.equal(gatewayRunOf([], "p1"), "none");
+  assert.equal(gatewayRunOf([{ id: "p0", status: "idle" }], "loai_abc"), "none", "别名不在列表不算瞬时缺项");
+  assert.equal(gatewayRunOf([{ id: "loai_abc", status: "working" }], "loai_abc"), "working", "上游以后给了 status 自动走三态");
+  assert.deepEqual(gatewayProbe([{ id: "p1" }], "none", 5), { at: 5, ok: true }, "探活只记问到, 不说停了也不说在跑");
+  assert.deepEqual(gatewayProbe(null, "unknown", 5), { at: 5, ok: false });
+});
+
+// #2403 回归: Loai 网关 (/projects 无 status 字段, webhook complete 永远 final:false) 不能每回合卡工作中 31 分钟再按出错落定
+test("Loai 无 status 网关: 过渡话后安静满 2 分钟按完成落定, 不等 31 分钟兜底, 不写出错, 别的 @ 不再被拦", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  const seq = await t.say(hark, "@4B-Mmai之王 看看工作区");
+  const open = () => t.ctx.store.bridgeOf(hark, seq)!;
+  t.svc.projects = async () => [{ id: "p1" }, { id: "p9" }];
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", "好的, 我看看工作区");
+  t.add("r2", "assistant", "", true);
+  const t0 = Date.now();
+  assert.equal(await t.hook({ status: "done", messageId: "r1", final: false }), true);
+  const t1 = t.alarms[TIMER_BRIDGE]!;
+  await t.fire(t1);
+  assert.equal(t.wstore.list().length, 1, "上游还在生成 (有进行中的块): 不落定");
+  assert.deepEqual(t.work(t1).map((w) => w.state), ["working"]);
+  t.msgs[2] = normalizeMessage({ id: "r2", role: "assistant", text: "看完了, 工作区没问题", createdAt: 3 });
+  const t2 = t.alarms[TIMER_BRIDGE]!;
+  await t.fire(t2);
+  assert.match(JSON.stringify(cardOf(t, hark).parts), /看完了/, "最后一条接上卡");
+  assert.equal(t.wstore.list().length, 1, "刚写完还不落定 (留 2 分钟给紧跟着的下一条)");
+  const t3 = t.alarms[TIMER_BRIDGE]!;
+  assert.equal(t3, t2 + CTX_BRIDGE_IDLE_MS, "2 分钟后再看一次, 不按 unknown 退避");
+  await t.fire(t3);
+  const at = t3;
+  assert.equal(t.wstore.list().length, 0, "不报状态的网关: 安静满 2 分钟就落定");
+  assert.ok(at - t0 < TURN_UNSURE_CAP_MS / 2, "落定在安静窗口, 不拖到 31 分钟兜底");
+  assert.equal(cardOf(t, hark).state, "done", "按完成落定, 不写出错");
+  assert.doesNotMatch(JSON.stringify(cardOf(t, hark).parts), /问不清网关忙闲/);
+  assert.equal(open().state, "replied");
+  const v = turnStateOf(open(), {}, at);
+  assert.equal(v.state, "done");
+  assert.equal(bridgeAdmitCore({ channel: G1, busy: [], slots: 1, queue: [], nudge: { name: "4B-Mmai之王", turn: v, now: at, from: { receipt: false } } } as never).admit, true, "落定后别的 Agent 再 @ 不拦");
+  assert.deepEqual(t.work(at), [], "群里不再工作中");
+});
+
+test("Hark 报状态的网关: 安静 2 分钟时说 working 照兜底等 final, 说 idle 才落定 (三态不变)", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  await t.say(hark, "@Hark 改完跑测试");
+  t.svc.projects = async () => [{ id: "p1", status: t.gw.status }, { id: "p0", status: "idle" }];
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", "开工了, 先跑测试");
+  t.gw.status = "working";
+  assert.equal(await t.hook({ status: "done", messageId: "r1", final: false }), true);
+  const t1 = t.alarms[TIMER_BRIDGE]!;
+  await t.fire(t1);
+  assert.equal(t.wstore.list().length, 1, "working: 不落定");
+  assert.equal(t.alarms[TIMER_BRIDGE], t1 + BRIDGE_PUSH_POLL_MS, "working 照 5 分钟兜底");
+  t.gw.status = "idle";
+  await t.fire(t.alarms[TIMER_BRIDGE]!);
+  assert.equal(t.wstore.list().length, 0, "idle: 落定");
+  assert.equal(cardOf(t, hark).state, "done");
+});
+
+test("过渡纯文本 + 安静 2 分钟 + /projects 报错: 不落定, 群里仍是工作中, 退避重查; 安静满兜底时限才落定", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  const seq = await t.say(hark, "@Hark 看看工作区");
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", "好的, 我现在看看工作区 xxx");
+  t.svc.projects = async () => {
+    throw new Error("网关 /projects 超时");
+  };
+  const t0 = Date.now();
+  assert.equal(await t.hook({ status: "done", messageId: "r1", final: false }), true);
+  const wake = t.alarms[TIMER_BRIDGE]!;
+  await t.fire(wake);
+  assert.equal(t.wstore.list().length, 1, "问不清忙闲: 不落定");
+  assert.equal(cardOf(t, hark).state, "going", "回合卡不定稿");
+  assert.notEqual(t.ctx.store.bridgeOf(hark, seq)!.state, "replied", "不翻成已回复, 不发回执");
+  assert.deepEqual(t.work(wake).map((w) => w.state), ["working"], "群里仍是工作中, 不读成已完成");
+  assert.equal(t.alarms[TIMER_BRIDGE], wake + 60_000, "退避 1 分钟重查");
+  let at = t.alarms[TIMER_BRIDGE]!;
+  for (let i = 0; i < 30 && t.wstore.list().length; i++) {
+    assert.ok(at <= t0 + TURN_UNSURE_CAP_MS + 60_000, "兜底时限一到就醒, 不往后拖");
+    await t.fire(at);
+    if (t.wstore.list().length) assert.ok(at - t0 < TURN_UNSURE_CAP_MS, "兜底时限前一直不落定");
+    at = t.alarms[TIMER_BRIDGE] ?? at;
+  }
+  assert.equal(t.wstore.list().length, 0, "安静满兜底时限: 落定");
+  assert.equal(cardOf(t, hark).state, "error", "问不清到兜底按中断落定, 不说已完成 (#2403)");
+  assert.match(JSON.stringify(cardOf(t, hark).parts), /问不清网关忙闲/, "卡上写原因");
+  assert.equal((await t.status(seq))[0]!.state, "replied", "回复已发回本群 (投递状态), 回合本身按出错落定");
+});
+
+test("网关列表瞬时缺这个会话 (状态缺 key): 不落定; 下一次问到 idle 才落定, 问到 working 照兜底等", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  await t.say(hark, "@Hark 看看");
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", "好的, 我先看看");
+  assert.equal(await t.hook({ status: "done", messageId: "r1", final: false }), true);
+  const t1 = t.alarms[TIMER_BRIDGE]!;
+  await t.fire(t1);
+  assert.equal(t.wstore.list().length, 1, "缺 key: 不落定");
+  t.gw.status = "working";
+  const t2 = t.alarms[TIMER_BRIDGE]!;
+  await t.fire(t2);
+  assert.equal(t.wstore.list().length, 1, "working: 不落定");
+  assert.equal(t.alarms[TIMER_BRIDGE], t2 + BRIDGE_PUSH_POLL_MS, "working 照 5 分钟兜底");
+  t.gw.status = "idle";
+  await t.fire(t.alarms[TIMER_BRIDGE]!);
+  assert.equal(t.wstore.list().length, 0, "idle: 落定");
+  assert.equal(cardOf(t, hark).state, "done");
+});
+
+// #2403 BotArk #111: 盯梢中上游以 interrupted + final 收尾 (游标丢失, 连续取不到), 不再当已完成
+test("盯梢中回调 interrupted + final: 取完剩下的按中断落定, 卡写原因, 不是已完成", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  await t.say(hark, "@Hark 看看工作区");
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", "好的, 我现在看看工作区");
+  assert.equal(await t.hook({ status: "done", messageId: "r1", final: false }), true);
+  t.add("r2", "assistant", "看到两个问题");
+  assert.equal(await t.hook({ status: "interrupted", error: "后续回复游标丢失, 无法确认回合是否结束", final: true }), true);
+  await t.fire(t.alarms[TIMER_BRIDGE]!);
+  assert.equal(t.wstore.list().length, 0, "落定");
+  const c = cardOf(t, hark);
+  assert.equal(c.state, "error");
+  assert.match(JSON.stringify(c.parts), /看到两个问题/, "剩下的回复照样接上");
+  assert.match(JSON.stringify(c.parts), /中断了[\s\S]*游标丢失/, "卡上写中断原因");
+});
+
+test("盯梢中回调 interrupted + final 但会话里还在生成: 不落定, 接着盯, 之后正常 final 落定成已完成", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  await t.say(hark, "@Hark 看看");
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", "好的");
+  assert.equal(await t.hook({ status: "done", messageId: "r1", final: false }), true);
+  t.add("r2", "assistant", "", true);
+  assert.equal(await t.hook({ status: "interrupted", error: "轮询持续出错", final: true }), true);
+  await t.fire(t.alarms[TIMER_BRIDGE]!);
+  assert.equal(t.wstore.list().length, 1, "还在生成: 不落定");
+  assert.equal(cardOf(t, hark).state, "going");
+  t.msgs.pop();
+  t.add("r2", "assistant", "做完了");
+  assert.equal(await t.hook({ status: "done", messageId: "r2", final: true }), true);
+  await t.fire(t.alarms[TIMER_BRIDGE]!);
+  assert.equal(t.wstore.list().length, 0);
+  assert.equal(cardOf(t, hark).state, "done");
+});
+
+// #2403 回归二: BotArk v1.13.30 Loai /projects 混合返回 (在途 working, 收齐 idle, 失败或别处发起的不带 status); 本会话没 status 不能因别的会话有 status 判 unknown 卡 31 分钟
+test("Loai 混合列表: 别的会话带 status, 本会话没有, 账号平台是 Loai: 安静满 2 分钟按完成落定, /workspace 只查一次", async () => {
+  const t = setup("acc-loai");
+  const hark = await t.grant();
+  await t.say(hark, "@4B-Mmai之王 看看工作区");
+  let ws = 0;
+  t.svc.projects = async () => [{ id: "p1" }, { id: "p9", status: "working" }, { id: "loai_new_x", status: "working", aliasOf: "p9" }] as never;
+  Object.assign(t.svc, { workspace: async () => (ws++, { accounts: [{ id: "acc-loai", platform: "meta-mmai" }] }) });
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", "好的, 我看看工作区");
+  const t0 = Date.now();
+  assert.equal(await t.hook({ status: "done", messageId: "r1", final: false }), true);
+  for (let i = 0; i < 4 && t.wstore.list().length; i++) await t.fire(t.alarms[TIMER_BRIDGE]!);
+  assert.equal(t.wstore.list().length, 0, "Loai 会话没 status 是不报状态, 不是瞬时缺项: 落定");
+  assert.ok(Date.now() - t0 < TURN_UNSURE_CAP_MS && (t.alarms[TIMER_BRIDGE] ?? 0) - t0 < TURN_UNSURE_CAP_MS / 2, "不拖到 31 分钟兜底");
+  assert.equal(cardOf(t, hark).state, "done", "按完成落定, 不写出错");
+  assert.doesNotMatch(JSON.stringify(cardOf(t, hark).parts), /问不清网关忙闲/);
+  assert.equal(ws, 1, "账号平台查一次就记住");
+});
+
+test("Hark 混合列表: 本会话缺 status, 账号平台是 hark: 仍是问不清, 不落定 (#2403 场景不变)", async () => {
+  const t = setup("acc-hark");
+  const hark = await t.grant();
+  await t.say(hark, "@Hark 改完跑测试");
+  t.svc.projects = async () => [{ id: "p1" }, { id: "p0", status: "idle" }];
+  Object.assign(t.svc, { workspace: async () => ({ accounts: [{ id: "acc-hark", platform: "hark" }] }) });
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", "开工了, 先跑测试");
+  assert.equal(await t.hook({ status: "done", messageId: "r1", final: false }), true);
+  await t.fire(t.alarms[TIMER_BRIDGE]!);
+  await t.fire(t.alarms[TIMER_BRIDGE]!);
+  assert.equal(t.wstore.list().length, 1, "报状态的网关缺 key: unknown 退避重查, 不落定");
+  assert.equal(cardOf(t, hark).state, "going");
 });

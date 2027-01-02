@@ -1,4 +1,4 @@
-import { AGENT_KIND_CAPS, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CAP_AGENT_GATEWAY, CLOUD_AGENT_CODE, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
+import { AGENT_KIND_CAPS, ctxSourceId, CLOUD_AGENT_ROOT_GROUPS, CTX_QUOTA_OUT_LEAF, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CAP_AGENT_GATEWAY, CLOUD_AGENT_CODE, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter, CTX_STREAM_MAX_WAIT_S, CTX_STREAM_Q } from "@hx-aioa/protocol";
 import { markCtx } from "./store-schema";
 import { initLead, noteInited, withInit } from "./bridge-init";
 import { anchorTo, anchored, assertAnchored } from "./bridge-anchor";
@@ -27,10 +27,13 @@ import { ApiFail, clampInt, json, readJson } from "../http";
 import { CTX_TEXT_MAX, ERR_CTX_CID, errCtxPermMissing, ERR_CTX_TEXT, SECOND_MS } from "./constants";
 import { type GrantPoints, sendSession } from "./grant-points";
 import { aop } from "../aop/run";
+import { passGate } from "./dispatch-gate";
 import { issueAs } from "./grants-api";
 import { noteRenew } from "./renew-audit";
 import { bad, guardedReader, roomDenied } from "./read";
 import type { CtxReq } from "./route";
+import { askAnswered, askOpened } from "./thread";
+import { attachBridge } from "../converge/write";
 
 // 调度网关 Agent (#861): 外接令牌经颁发人的网关给云 Agent 发活, 相当于给颁发人加一个队友; 权限由颁发人勾 dispatch 控制
 const PERM = "dispatch";
@@ -312,10 +315,15 @@ export const dedupeAgain = <T extends object>(key: string | undefined, send: () 
 
 export async function dispatch(c: CtxReq): Promise<Response> {
   const { cid, ...req } = parse(await readJson(c.req));
+  const s = c.grant.scope;
+  // 急停与预算熔断 (#2424): 拦下不发, 409 带原因
+  const stop = await passGate(c.core, { uid: c.grant.uid, exit: "dispatch.send", by: ctxSourceId(c.grant.id), ...(s.kind === "room" ? { room: s.channel, ...(s.topic ? { topic: s.topic } : {}) } : {}), to: req.agentId });
+  if (stop) throw new ApiFail(409, CODE_CONFLICT, stop);
   const key = cid ? `${c.grant.id}\n${cid}` : undefined;
   const r = await dedupeSend<CtxDispatched>(key, () => aop.run(c.core, "ctx.dispatch.send", { grant: c.grant, req }, sendCore(c.core)));
   // 回复到时只推给发起的令牌 (#1169, 切点 ctx.stream.ask)
   c.core.ctx?.stream.asked(r.messageId, c.grant.id);
+  if (!r.dup) askOpened(c.core, c.grant, r, req.text); // ask 是会诊线程的别名 (#2425)
   return json(r);
 }
 
@@ -331,6 +339,7 @@ export async function dispatchReply(c: CtxReq): Promise<Response> {
     since = Date.now();
     r = await get();
   }
+  if (!r.pending) askAnswered(c.core, messageId, r.text);
   return json(deadline > since ? { ...r, waited: true } : r);
 }
 
@@ -341,8 +350,7 @@ const BRIDGE_PERMS = ["read", "send"];
 // 带工作区接入是要它干活 (#1484): 调度令牌自己有 dispatch 才一并给, 颁发时 hxoa 切面据此当场记直授
 const bridgePerms = (grant: CtxGrant, workspace?: boolean) => (workspace && grant.perms.includes(PERM) ? [...BRIDGE_PERMS, PERM] : BRIDGE_PERMS);
 const BRIDGE_TRIGGERS = ["mention"];
-const ERR_ROOM = "room 必填";
-const ERR_TOPIC = "topic 要是正整数";
+const ERR_ROOM = "room 必填", ERR_TOPIC = "topic 要是正整数";
 
 export function parseBridge(raw: unknown): CtxDispatchBridgeReq {
   const b = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
@@ -437,7 +445,7 @@ export function keepBase(core: Core, url: URL): void {
 export const bridgeCore =
   (core: Core, url: URL) =>
   async ({ grant, req }: P<"ctx.dispatch.bridge">["in"]): Promise<CtxDispatchBridged> => {
-    keepBase(core, url);
+    keepBase(core, url), (req = attachBridge(core, ctxSourceId(grant.id), req)); // 回合挂议题 (#2426 turn.attach)
     const svc = serviceOf(core, grant);
     await mineOf(svc, req.gateway);
     // #2040: 本地锁定检查与找人共用一次整份读, 移组改名第一次提交也拿它当基线 (带 rev, 落后照旧重读)

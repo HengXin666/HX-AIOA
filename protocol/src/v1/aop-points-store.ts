@@ -33,6 +33,7 @@ export const AOP_POINTS_STORE = {
   "store.ev.groupBefore": point(false, { key: ctx("string"), before: ctx("number"), limit: ctx("number"), groupOnly: ctx("boolean") }, EVS, "ev-group-before"),
   "store.ev.scanBefore": point(false, { key: ctx("string"), before: ctx("number"), limit: ctx("number") }, EVS, "ev-scan-before"),
   "store.ev.unreadBetween": point(false, { key: ctx("string"), after: ctx("number"), before: ctx("number"), me: ctx("string"), cap: ctx("number"), groupOnly: ctx("boolean") }, N, "ev-unread-between"),
+  "store.ev.unreadSum": point(false, { key: ctx("string"), after: ctx("number"), me: ctx("string"), cap: ctx("number"), since: ctx("number") }, { n: scalar("number"), mention: scalar("boolean"), first: scalar("number | null"), stale: scalar("boolean") }, "ev-unread-sum"),
   "store.ev.floor": point(false, {}, { seq: scalar("number") }, "ev-floor"),
   "store.ev.withCards": point(false, { evs: ctx("Envelope[]"), since: ctx("number"), grps: ctx("string[]?") }, EVS, "ev-with-cards"),
   "store.ev.bySeq": point(false, { seq: ctx("number") }, EV, "ev-by-seq"),

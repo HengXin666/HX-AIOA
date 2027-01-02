@@ -77,14 +77,14 @@ fun ProjectsView.switchTree(latest: Map<String, Long>, current: String, unread: 
     return WsTree(fixed, groups)
 }
 
-/** 进入项目后首页的一段: domain 为空是平铺在项目下的群 (排在最前); chats 按 ord。 */
+/** 进入项目后首页的一段: 域并入项目 (#2426), 导航里不再分域, domain 恒为空 (留着字段给旧调用方降级显示)。 */
 data class ProjectSection(val domain: DomainView?, val chats: List<PlaceView>)
 
-/** 项目首页的 域 → 群: 先是不在域里的群, 再按域 ord 每个域一段 (空域也列, 方便看出结构)。 */
+/** 项目首页: 一段平铺全部群, 先是原来不在域里的, 再按原域序接上原域里的 (同 Web chat-list/layout.ts 不再分域)。 */
 fun ProjectView.sections(): List<ProjectSection> {
     val loose = chats.filter { it.domain == null || domains.none { d -> d.id == it.domain } }.sortedBy { it.ord }
-    val inDomains = domains.sortedBy { it.ord }.map { d -> ProjectSection(d, chats.filter { it.domain == d.id }.sortedBy { it.ord }) }
-    return listOfNotNull(loose.takeIf { it.isNotEmpty() }?.let { ProjectSection(null, it) }) + inDomains
+    val inDomains = domains.sortedBy { it.ord }.flatMap { d -> chats.filter { it.domain == d.id }.sortedBy { it.ord } }
+    return listOf(loose + inDomains).filter { it.isNotEmpty() }.map { ProjectSection(null, it) }
 }
 
 /** 群在哪: "项目 · 域" (不在域里只写项目); 视图里还没有这个群时为 null。 */

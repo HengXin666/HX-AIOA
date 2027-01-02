@@ -121,7 +121,7 @@ export type CtxGrant = {
   // 自助接入 (#877): 分组 (切点 agent.register.group) 与接它进来的父令牌 id
   group?: CtxAgentGroup;
   parent?: string; actions?: string[]; // actions (#2273): 这把令牌另可执行的插件写动作全名; 只有服务端颁发时按发起插件自己清单里的写动作填 (server/src/ctx/grant-actions.ts), 请求体与 CLI 填不进
-  root?: boolean; // #1488: 全给, 读出时按种类允许集展开 (agentRootPerms), 以后新增的权限自动包含; 没存按否
+  local?: import("./agent-local").CtxGrantLocal; root?: boolean; // local (#2419): 本地 Agent 上报的能力与阻塞 (变了才写) 和没 ack 的 ctl 指令信箱; root (#1488): 全给, 读出时按种类允许集展开 (agentRootPerms), 以后新增的权限自动包含; 没存按否
   permsLog?: CtxPermsChange[]; replace?: import("./agent-replace").CtxReplace; shadowOf?: string; // permsLog: 颁发人在线改权限的审计 (#882), 新的在后, 只留最近 CTX_PERMS_LOG_MAX 条; replace / shadowOf: 无损替换 (#2153) 原授权记进度与换前换后, 影子行 (先拿新令牌, 切换后拿旧令牌) 记它替的是谁, 不进名单不收 @
 };
 // by: 改的人 uid; from / to: 改前改后的 perms
@@ -210,7 +210,7 @@ export type CtxAgentPatchReq = { name?: string; group?: string; create?: boolean
 // errors: 取不到工作区 (或额度) 的网关与原因, 其余网关照常列出; groups: 各网关的分组 (过滤与移组用)
 // attached (#1158): 在 AIOA使用中 下 (已接入); pick / stats: ?pick=1 时给, 见 agent-pick.ts; refused / fails (#1294): 拒接标记 (不进可派) 与四类累计次数, 见 dispatch-fail.ts
 // quotaOut / quotaResetAt (#1158 P3): 读数剩 0 或派活收到过 402 就是额度用完, 恢复时刻毫秒 (402 没带时先按 CTX_QUOTA_OUT_HOLD_MS 算); 见 server/src/ctx/quota-out.ts
-export type CtxAgents = { agents: CtxGatewayAgent[]; quotaFill?: CtxQuotaFill[]; pick?: CtxGatewayAgent[]; stats?: DispatchStats; groups?: Array<{ gateway: string; id: string; name: string; parentId?: string; count: number }>; errors?: Array<{ gateway: string; error: string }>; fails?: Record<import("./dispatch-fail").DispatchFailKind, number> };
+export type CtxAgents = { agents: CtxGatewayAgent[]; quotaFill?: CtxQuotaFill[]; pick?: CtxGatewayAgent[]; stats?: DispatchStats; groups?: Array<{ gateway: string; id: string; name: string; parentId?: string; count: number }>; errors?: Array<{ gateway: string; error: string }>; fails?: Record<import("./dispatch-fail").DispatchFailKind, number>; locals?: import("./agent-local").CtxLocalAgent[]; localShadow?: import("./agent-local").LocalSwapShadow[]; pickLocal?: import("./agent-local").CtxLocalAgent[]; localFails?: Partial<Record<import("./dispatch-fail").DispatchFailKind, number>> }; // locals / localShadow (#2419): 颁发人名下的本地 Agent 行与影子换人记录; pickLocal / localFails (#2492, 影子): 带 pick 时可派的本地行 (不进 pick), 影子换人按失败分类的计数 (不进 fails), 见 agent-local.ts
 // 发活: 默认发到 Agent 当前对话; projectId 发到那个对话; fresh 在它的账号下新开对话 (title 是对话标题); cid 是去重键 (#880), 同一令牌同一 cid 10 分钟内只发一次
 // workspace (#1636) 默认带, 只读看看要 workspace: false 加 readonly: true; name 必填 (#906): 调度接入强制改名 "业务职位-小名", 如 网关开发-白泽 (复用已有令牌时不改, #1251); cid (#998): 去重键, 同一令牌同一 cid 10 分钟内只接一次, 重复回原结果带 dup; auto (#1929): 系统自己挑的人 (dispatch auto, 自动换人), 接前按 pickBlock 核额度, 可转给议题里已有的人; 不带是点名, 只认这一个人
 export type CtxDispatchBridgeReq = { gateway: string; agentId: string; room: string; topic?: number; name: string; workspace?: boolean; readonly?: true; cid?: string; reconnect?: true; auto?: true; scope?: CtxScope }; // scope 服务端内部: 取消重开按旧令牌原范围重颁 (#2209), 不从请求体解析
@@ -263,8 +263,8 @@ export type TurnRecord = { agent: string; owner: string; items: TurnRecordItem[]
 export type CtxWorkState = "working" | "failed" | "timeout";
 // due: 到这个时间 (ms) 还是工作中就当超时, 客户端不等推送自己翻; at (#1490): 这一回合最近一次动静的时间 (ms), 全局 Agent 状态写最后活动
 // live (#712): 工作中时上游此刻在做什么 (思考 / 正在执行 X), 服务端盯梢时取来; 没有时两端写 "工作中"
-// turn (#2350): 九态回合状态 (turnStateOf), 两端状态条按它写字; 没有时按 state
-export type CtxWork = { state: CtxWorkState; reason?: string; due?: number; live?: string; at?: number; turn?: TurnState };
+// turn (#2350): 九态回合状态 (turnStateOf), 两端状态条按它写字; 没有时按 state. unsure (#2403): 盯梢问网关忙闲问不清, 正退避再问 (最迟 TURN_UNSURE_CAP_MS 兜底落定), 仍是工作中一类, 状态条写 "确认中"
+export type CtxWork = { state: CtxWorkState; reason?: string; due?: number; live?: string; at?: number; turn?: TurnState; unsure?: true };
 export const CTX_WORK_LABEL: Record<CtxWorkState, string> = { working: "工作中", failed: "出错", timeout: "超时" };
 // 网关自己 30 分钟回调 interrupted (带它的原因), 多等 1 分钟让它优先; 回调根本不来才由这里判超时
 export const CTX_BRIDGE_TIMEOUT_MS = TURN_OFFLINE_MS;
@@ -281,13 +281,13 @@ export const CTX_BRIDGE_SLOTS = 3;
 export const ctxQueueText = (n: number): string => `排队中 第${n}`;
 // 桥接失败的两半: 出了什么事, 下一步; 网关给的错误插在中间 (#681)
 const BRIDGE_FAIL = { sendFail: ["网关没送到", "请接入它的人看下网关后再 @"], replyFail: ["它回复出错", "可以稍后再 @ 一次"] } as const;
-export type MentionDeliveryState = "delivered" | "waiting" | "forwarded" | "replied" | "failed";
-export type MentionDelivery = { id: string; name: string; state: MentionDeliveryState; reason?: string };
+export type MentionDeliveryState = "delivered" | "waiting" | "forwarded" | "replied" | "failed" | "paused"; // paused (#2577): 急停 (dispatch.paused) 拦下没转, 两端危险色
+export type MentionDelivery = { id: string; name: string; state: MentionDeliveryState; reason?: string; retry?: "relink" | "resend" }; // retry (#2415): "relink" 是接入失效且自动重接没成, 两端在这一行给 "重接" 按钮; "resend" (#2605) 是急停或预算拦下的, 给 "重发" 按钮 (急停还开着时禁用)
 export type MentionDeliveries = { items: MentionDelivery[] };
 // 令牌结束后找不到名字时状态行显示的字 (#671): 服务端给空, 或老服务端给回令牌 id (id 是 ctx:<令牌 id>) 时都换成它
 export const MENTION_ENDED_NAME = "已结束的 Agent";
 export const mentionName = (d: Pick<MentionDelivery, "id" | "name">): string => (!d.name || `${CTX_MENTION_PREFIX}${d.name}` === d.id ? MENTION_ENDED_NAME : d.name);
-export const MENTION_STATE_LABEL: Record<MentionDeliveryState, string> = { delivered: "已送达", waiting: "等它来取", forwarded: "已转发", replied: "已回复", failed: "送达失败" };
+export const MENTION_STATE_LABEL: Record<MentionDeliveryState, string> = { delivered: "已送达", waiting: "等它来取", forwarded: "已转发", replied: "已回复", failed: "送达失败", paused: "已拦下 · 派活已暂停" };
 /** 还会变的状态: 变了服务端推 mention_status 帧 (#1169), 端上不再定时问。 */
 export const mentionPending = (d: Pick<MentionDelivery, "state">): boolean => d.state === "waiting" || d.state === "forwarded";
 // 失败原因写成用户能照着做的: 为什么没送到, 下一步找谁做什么
@@ -302,7 +302,7 @@ export const MENTION_REASON = {
   waiting: "它现在没在听, 上线后会收到",
   forwarding: "正在经网关转给它",
   forwarded: "已经网关以接入它的人的身份转给它, 回复会发回本群",
-  replied: "它的回复已发回本群",
+  replied: "它的回复已发回本群", paused: "派活已暂停 (急停), 这条没转给它; 恢复派活后再 @ 一次",
   sendFail: `${BRIDGE_FAIL.sendFail[0]}, ${BRIDGE_FAIL.sendFail[1]}`,
   replyFail: `${BRIDGE_FAIL.replyFail[0]}, ${BRIDGE_FAIL.replyFail[1]}`,
   timeout: `${CTX_BRIDGE_TIMEOUT_MS / 60_000} 分钟没等到网关回调, 网关可能离线, 可以再 @ 一次`,
@@ -456,7 +456,7 @@ export type CtxSearch = CtxPage & { q?: string };
 // 监听: 游标 = 消息 seq, 只在客户端存; 漏太多给 gap
 export type CtxListenQuery = { cursor?: number; wait?: number; format?: CtxFormat };
 // topic: 触发在议题里时的议题卡 (含关联), context 换成议题内最近的消息; repo: 群关联的 Git 项目 (#830, 切点 agent.context.compose); shared: 群的共享上下文戳 (#2172, 见 shared-context.ts); files: 作用域文件树指纹 (#2263, 见 scoped-files.ts)
-export type CtxTriggerPacket = { trigger: CtxMsg; chain: CtxMsg[]; context: CtxMsg[]; cursor: number; gap?: boolean; topic?: Topic; repo?: string; shared?: { rev: number; sha: string }; files?: import("./scoped-files").CtxFilesStamp; peers?: import("./ctx-turn").CtxTurnPeer[] }; // peers: 触发里还点到的别的桥接 Agent 此刻的回合状态 (#2350 P3)
+export type CtxTriggerPacket = { trigger: CtxMsg; chain: CtxMsg[]; context: CtxMsg[]; cursor: number; gap?: boolean; topic?: Topic; repo?: string; shared?: { rev: number; sha: string }; files?: import("./scoped-files").CtxFilesStamp; peers?: import("./ctx-turn").CtxTurnPeer[]; guard?: string }; // peers: 触发里还点到的别的桥接 Agent 此刻的回合状态 (#2350 P3); guard: 本地令牌的护栏一句 (#2492, agentGuardLine)
 export type CtxListenIdle = { idle: true; cursor: number; gap?: boolean };
 export type CtxListenResult = CtxTriggerPacket | CtxListenIdle;
 export const isCtxIdle = (r: CtxListenResult): r is CtxListenIdle => "idle" in r && r.idle === true;
@@ -564,7 +564,7 @@ export type CtxFilters = { filters: CtxFilter[] };
 // product: 主人点的产品 (#586), 头像按它画品牌, 名字比较时按 label (不带颁发者前缀的令牌名)
 // topic: 议题范围 (#844) 的议题 id, 只在这个议题里能 @; joined: 令牌已被 Agent 用上 (#661), 没接入的只给颁发人列, 不占名, 不能 @; face: 服务端解析好的头像 (#711), 两端只画它; canEdit: 调用者能不能改它的名字与头像 (切点 agent.grant.profile, core 只有创建者); card: 它在本群最新一张未完成的进度卡 (切点 agent.work.card, #779); progress: 没有卡时它在 hxoa 里此刻的进度 (同一切点, #807)
 // reach: 桥接 Agent 的网关连通 (#861, 切点 agent.gateway.online), 只在内存, 判定看 ctxOnlineOf; target: 它接的网关账号 (网关, Agent, 账号, 会话 id), 只给能管它的人 (同 canEdit, 切点 agent.grant.profile, core 只有创建者); bridged: 接了网关 (有 target) 时给所有看得到它的人, 别人只凭它判桥接 (#34845)
-export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; canEdit?: boolean; joined: boolean; topic?: number; mode?: CtxAgentMode; target?: CtxGrantTarget; bridged?: boolean; archive?: boolean; feed?: boolean; card?: ProgressCard; progress?: AgentProgress; reach?: CtxReach; group?: CtxAgentGroup; ws?: string };
+export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; canEdit?: boolean; joined: boolean; topic?: number; mode?: CtxAgentMode; target?: CtxGrantTarget; bridged?: boolean; archive?: boolean; feed?: boolean; card?: ProgressCard; progress?: AgentProgress; reach?: CtxReach; group?: CtxAgentGroup; ws?: string; relink?: string };
 // 本群定时巡群的云 Agent 只读名单 (#601): 成员拿不到 ChatMeta.agents, 这里只给展示要的字段, 不给 keyId, 可读群, 任务, 触发器, 活跃时间
 // taskTitle (#754): 只在接了网关账号 (@ 马上转进它的任务对话) 时给任务标题, 两端据此写 即时收 @ 与临时窗口说明; 不给 target
 export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "plugin"> & { face: AgentFace; taskTitle?: string };

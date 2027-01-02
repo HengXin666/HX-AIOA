@@ -1,6 +1,8 @@
 package com.hengxin.aioa.ui.chat
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,6 +16,7 @@ import com.hengxin.aioa.proto.LiveCard
 import com.hengxin.aioa.proto.LiveRow
 import com.hengxin.aioa.proto.LiveTurns
 import com.hengxin.aioa.proto.MsgCards
+import com.hengxin.aioa.proto.ResyncGrace
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.proto.toMsg
 import kotlinx.coroutines.CoroutineScope
@@ -26,7 +29,7 @@ private const val GET = "GET"
 
 /**
  * 进行中的回合卡 (#22166, 同 Web `core/live-turns.ts`): 只在界面进程的内存里按群收着, 不进消息库与游标 (`:link` 不理这两种帧)。
- * 长连接的 `turn` / `turn_gone` 随时改; 新连接 (welcome) 先清空, 服务端紧接着补有进行中卡的群一帧 full; 打开 (刷新) 群与议题时 GET 一次整份。
+ * 长连接的 `turn` / `turn_gone` 随时改; 新连接 (welcome) 服务端紧接着补有进行中卡的群一帧 full, 补帧宽限 (#2403) 到点还没补到的群才清; 打开 (刷新) 群与议题时 GET 一次整份。
  */
 class LiveTurnState(private val context: Context, private val scope: CoroutineScope) {
     var map by mutableStateOf<Map<String, List<LiveCard<Envelope>>>>(emptyMap())
@@ -34,13 +37,15 @@ class LiveTurnState(private val context: Context, private val scope: CoroutineSc
 
     fun of(channel: String): List<LiveCard<Envelope>>? = map[channel]
 
-    /** 新连接: 其余群视为没有 (服务端补的 full 帧随后到)。 */
-    fun clear() {
-        if (map.isNotEmpty()) map = emptyMap()
-    }
+    private val main = Handler(Looper.getMainLooper())
+    private val grace = ResyncGrace({ chs -> map = map - chs.toSet() }, { ms, fn -> Runnable { fn() }.also { main.postDelayed(it, ms) } }, { main.removeCallbacks(it as Runnable) })
+
+    /** 新连接: 其余群视为没有 (服务端补的 full 帧随后到); 不当场清, 宽限内没补到的到点清 (#2403 重连不闪 已回复)。 */
+    fun resync() = grace.start(map.keys.toList())
 
     /** 收一帧; 认得的 (turn / turn_gone) 返回 true。 */
     fun onFrame(frame: ServerFrame): Boolean {
+        if (frame is ServerFrame.Turn) grace.heard(frame.channel) else if (frame is ServerFrame.TurnGone) grace.heard(frame.channel)
         when (frame) {
             is ServerFrame.Turn -> map = LiveTurns.applyTo(map, frame.channel) { LiveTurns.apply(it, frame.turns, frame.full) }
             is ServerFrame.TurnGone -> map = LiveTurns.applyTo(map, frame.channel) { LiveTurns.gone(it, frame.keys) }

@@ -121,7 +121,7 @@ fun PgGithub() {
         KitStats(listOf(KitStat("12", "仓库"), KitStat("7", "今日提交", KitTone.Success), KitStat("3", "待审 PR", KitTone.Warning)))
         Card {
             CardHeader("flame", "贡献", "近半年 · 1,204 次")
-            Heatmap(HEAT, 7, pal.green, Modifier.fillMaxWidth().height(96.dp), highlight = HEAT.lastIndex)
+            Heatmap(HEAT, 7, Modifier.fillMaxWidth().height(96.dp), highlight = HEAT.lastIndex)
         }
         HomeSection("仓库", 12, action = "选择") {
             HomeRow("HX-AIOA", "★ 128 · 4 个分支 · Kotlin", "3 小时前", lead = { Glyph("github") })

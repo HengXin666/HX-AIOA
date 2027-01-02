@@ -20,6 +20,8 @@ function defaults(point: string): Record<string, unknown> {
   if (point === "settings" || point === "actions") return { title: "t" };
   // 挂载 (#214) 要指向本插件声明的界面, 见 manifest 里补的 views
   if (point === "mounts") return { slot: "app.page", title: "t" };
+  // 主题插件 (hxTheme 1): 文件名与贡献 id 的后半对应 (cid 的 "x")
+  if (point === "themes") return { file: "themes/x.json" };
   return {};
 }
 function manifest(id: string, point: string, items: Record<string, unknown>[], server = isServerPoint(point as Point)) {
@@ -52,7 +54,7 @@ function setup(point: Point, defaults?: string[]) {
 const ids = (k: InstanceType<typeof PluginKernel>, u: string, p: Point) => k.contributions(u, p).map((e) => e.plugin).sort();
 
 // 写死的清单: 协议里新加扩展点而这里没补, 下面这条就失败
-const POINTS: Point[] = ["commands", "widgets", "settings", "collections", "push.route", "message.beforeSend", "core.theme.base", "core.chat.renderer", "core.push.transport", "views", "mounts", "actions"];
+const POINTS: Point[] = ["commands", "widgets", "settings", "collections", "push.route", "message.beforeSend", "core.theme.base", "core.chat.renderer", "core.push.transport", "views", "mounts", "actions", "themes"];
 
 test("契约表覆盖全部扩展点: 新加扩展点必须在这里补测试", () => {
   assert.deepEqual(Object.keys(EXT_POINTS).sort(), [...POINTS].sort());

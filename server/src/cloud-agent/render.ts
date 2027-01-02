@@ -1,4 +1,4 @@
-import { CLOUD_RUNNING_STATE as RUNNING, listId, matchReply, mediaText, saidText, stillRunning, type CloudMedia, type CloudMessage, type CloudRun, MAX_CARD_BYTES, type MsgCard, type MsgCardPart, type MsgCardSeg, type MsgCardState, type TurnRecordItem } from "@hx-aioa/protocol";
+import { CLOUD_RUNNING_STATE as RUNNING, listId, toolStep, matchReply, mediaText, saidText, stillRunning, type CloudMedia, type CloudMessage, type CloudRun, MAX_CARD_BYTES, type MsgCard, type MsgCardPart, type MsgCardSeg, type MsgCardState, type TurnRecordItem } from "@hx-aioa/protocol";
 
 // 消息归一搬进协议 (#1737, 客户端直连同用), 这里转出给原有调用方
 export { bareId, isPageLink, listId, matchReply, mediaText, normalizeMessage, normalizerOf, renderHtml, replyTurn, saidText, stillRunning } from "@hx-aioa/protocol";
@@ -119,13 +119,13 @@ function push(parts: MsgCardPart[], part: MsgCardPart): void {
   else parts.push(part);
 }
 
-/** 桥接回合卡的部件 (#687): 按网关消息顺序, 每条先正文 (Markdown 块), 再相邻工具调用并成一组, 出错一行, 最后它的附件; 附件先是占位 (id 是来源地址, wait), 存成群文件后由 turnApply 换掉。 */
+/** 桥接回合卡的部件 (#687): 按网关消息顺序, 每条先正文 (Markdown 块), 再相邻工具调用并成一组 (带网关调用 id, 进行中推过的同 id 原地改, #2444), 出错一行, 最后它的附件; 附件先是占位 (id 是来源地址, wait), 存成群文件后由 turnApply 换掉。 */
 export function turnParts(list: CloudMessage[]): MsgCardPart[] {
   const parts: MsgCardPart[] = [];
   for (const m of list) {
     for (const b of m.blocks) {
       if (b.type === "markdown") parts.push({ type: "markdown", text: b.text });
-      else if (b.type === "tool") push(parts, { type: "steps", steps: [{ name: b.name, status: b.status, ...(b.summary ? { summary: b.summary } : {}) }] });
+      else if (b.type === "tool") push(parts, { type: "steps", steps: [toolStep(b)] });
       else if (b.type === "error") parts.push({ type: "note", tone: "danger", text: b.text });
     }
     const media = (m.media ?? []).map((x) => ({ kind: x.kind, ...(x.name ? { name: x.name } : {}), ...(x.mime ? { mime: x.mime } : {}), ...(x.size === undefined ? {} : { size: x.size }), id: mediaKey(x), wait: true }));

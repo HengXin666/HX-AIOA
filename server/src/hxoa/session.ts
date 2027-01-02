@@ -3,9 +3,8 @@ import { CODE_CONFLICT, CODE_FORBIDDEN, ERR_FORBIDDEN } from "../constants";
 import type { Core } from "../core";
 import { adapterFor, sendSession, workspacesToAgent, type GrantAdvices, type GrantPoints } from "../ctx/grant-points";
 import { ApiFail } from "../http";
-import { agentBook, say } from "../prompts/book";
 import { postAsGrant } from "../ctx/send";
-import { agentInitText } from "../ctx/bridge-init";
+import { agentInitText, deltaText } from "../ctx/bridge-init";
 import { mappingAllowed } from "./mapping-api";
 import type { HxoaHub } from "./plugin";
 
@@ -27,10 +26,6 @@ const ERR_ENDED = "这个 Agent 已吊销, 会话已结束";
 const ERR_NO_TARGET = "第一次给这个云 Agent 派活要给它所在的网关与 Agent (gateway, agentId)";
 const ERR_NOTHING = "还没派过活, 不用重置: 第一次派活会自动发初始化提示";
 const INIT: PromptId = "agent-init";
-const DELTA: PromptId = "agent-init-delta";
-const HARK_GUIDE: PromptId = "agent-hark-guide";
-const KB_GUIDE: PromptId = "agent-kb-guide";
-const READ_PERM = "read";
 const GAP = "\n\n";
 const SEND_PERM = "send";
 const conflict = (t: string) => new ApiFail(409, CODE_CONFLICT, t);
@@ -82,10 +77,6 @@ function live(s: AgentSession | null): AgentSession | null {
 }
 
 const adapterOf = (o: Op) => adapterFor(o.core, o.grant.product);
-// 与 Hark 交流的指南 (#899): 给不给由产品适配器定 (Hark 类不给, #1167), 正文是提示词 agent-hark-guide (提示词页与 prompt.render 可改写)
-const harkGuide = async (o: Op): Promise<string> => (await adapterOf(o)).guide(() => say(agentBook(o.core.prompts, o.grant), HARK_GUIDE));
-// 知识库与引用规矩 (#972): 能读群 (有 read, 才查得了 hxaioa ctx kb) 的都给, 正文是提示词 agent-kb-guide
-const kbGuide = (o: Op): string => (o.grant.perms.includes(READ_PERM) ? say(agentBook(o.core.prompts, o.grant), KB_GUIDE) : "");
 
 /** 初始化提示 (提示词页可改): 接了什么, 有哪些工具, 怎么回报; 不含任何令牌, 登录已按网页指引做过。 */
 async function initText(o: Op): Promise<string> {
@@ -96,7 +87,10 @@ async function initText(o: Op): Promise<string> {
 // 工作区一段只随初始化提示给 (#854): 同一轮对话里再派活不补, 后加的绑定与登录 Agent 自己 hxaioa workspaces 查
 async function lead(o: Op, s: AgentSession, step: SessionStep): Promise<string[]> {
   if (step === "init") return [await initText(o)];
-  return step === "delta" ? [say(agentBook(o.core.prompts, o.grant), DELTA, { name: o.grant.name, from: String(s.initVersion), to: String(o.version), kbGuide: kbGuide(o), harkGuide: await harkGuide(o) })] : [];
+  if (step !== "delta") return [];
+  // 只补没收过的那几条 (#2403), 与经网关送活同一份; 没有要补的不发
+  const delta = await deltaText(o.core, o.grant, s.initVersion, o.version);
+  return delta ? [delta] : [];
 }
 
 const pasteLine = (s: AgentSession, step: SessionStep): string => (step !== "init" ? MANUAL_PASTE_LINE.reuse : s.gen > 1 ? MANUAL_PASTE_LINE.reset : MANUAL_PASTE_LINE.init);

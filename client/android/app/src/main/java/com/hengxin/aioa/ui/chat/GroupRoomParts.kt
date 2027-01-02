@@ -59,7 +59,7 @@ fun canRecall(msg: ServerFrame.Msg, admin: Boolean, now: Long = System.currentTi
 
 /**
  * 群聊对 ChatRoom 动作的回应; 每次组合新建, 拿到的都是最新的群资料与回调。
- * 长按菜单 (复制, 回复由 ChatRoom 内置) 对齐旧版 (#136): 转发, 收藏, 多选, 精选, 存到网盘, 撤回, 删除。
+ * 长按菜单 (回复, 复制由 ChatRoom 内置) 按两端同一张表 (#530): 转发, 收藏, 多选, 撤回, 删除, 更多 (精选, 存到网盘, 议题)。
  */
 internal class GroupHandler(
     private val g: ChatGroups,
@@ -88,7 +88,7 @@ internal class GroupHandler(
     // 长按菜单顶上的快捷表情 (#999)
     private val reactTop: (ServerFrame.Msg, () -> Unit) -> (@Composable () -> Unit)? = { _, _ -> null },
 ) : ChatRoomHandler {
-    override fun menuTop(msg: ChatMsg, close: () -> Unit): (@Composable () -> Unit)? = gr.source[msg.id]?.let { reactTop(it, close) }
+    override fun menuTop(msg: ChatMsg, close: () -> Unit): (@Composable () -> Unit)? = gr.msgOf(msg.id)?.let { reactTop(it, close) }
     // 进行中还没落定的回合卡 (#22166) 没有 seq: 不出长按菜单 (回复, 转发, 多选, 删除...), 不能勾选, 不能左滑引用
     override fun actionable(msg: ChatMsg): Boolean = msg.id !in gr.live
     override fun after(msg: ChatMsg): (@Composable () -> Unit)? {
@@ -125,7 +125,7 @@ internal class GroupHandler(
             g.retry(p)
             return g.pending.firstOrNull { it.cid == p.cid }?.failed != true
         }
-        g.replyTo = msg.replyTo?.let { gr.source[it] }
+        g.replyTo = msg.replyTo?.let { gr.msgOf(it) }
         val tokens = MentionOps.tokens(msg.text, composer.picked)
         composer.picked.clear()
         val before = g.pending.size
@@ -135,18 +135,20 @@ internal class GroupHandler(
     }
 
     override fun actions(msg: ChatMsg): List<ChatAction> {
-        val m = gr.source[msg.id] ?: return emptyList()
+        // 一件事一张卡里折进卡的那几条 (#2394) 不在群流里, 也照它们自己给菜单
+        val m = gr.msgOf(msg.id) ?: return emptyList()
         val dir = g.directory
+        // 两端同一张表 (#530, chat-rules 第 4 条, 同 Web #2563): 转发, 收藏, 多选, 撤回, 删除, 更多 (精选, 存到网盘, 议题); 回复 / 复制由 ChatRoom 放在最前
         return buildList {
             add(ChatAction("forward", "转发") { onForward(m) })
             add(ChatAction("star", if (dir.isFavorite(m.seq)) "取消收藏" else "收藏") { dir.toggleFavorite(m) })
             add(ChatAction("square-check", "多选") { gr.room.picked = setOf(msg.id) })
-            addAll(topicActions(m))
-            if (digests.size == 1) add(ChatAction("sparkles", "精选") { g.forward(m, digests[0].first) })
-            else if (digests.isNotEmpty()) add(ChatAction("sparkles", "精选") { onDigest(m) })
-            if (m.file != null) onSaveDrive?.let { save -> add(ChatAction("hard-drive", "存到网盘") { save(m) }) }
             if (canRecall(m, admin)) add(ChatAction("undo-2", "撤回") { g.remove(m, MessageDb.RECALL_MODE) })
             add(ChatAction("trash-2", "删除", danger = true) { onRemove(m) })
+            if (digests.size == 1) add(ChatAction("sparkles", "精选", more = true) { g.forward(m, digests[0].first) })
+            else if (digests.isNotEmpty()) add(ChatAction("sparkles", "精选", more = true) { onDigest(m) })
+            if (m.file != null) onSaveDrive?.let { save -> add(ChatAction("hard-drive", "存到网盘", more = true) { save(m) }) }
+            addAll(topicActions(m).map { it.copy(more = true) })
         }
     }
 
@@ -162,6 +164,11 @@ internal class GroupHandler(
     override fun extras(): List<ChatAction> = extras
     override fun onReachTop() = g.loadOlder()
     override fun onUnreadAbove() = unreadAbove()
+    // 上屏即读 (#530): 贴底 (最后一行) 时整页都算看到, 含折进卡里的与没有自己一行的; 往上翻时只认露出来的那条
+    override fun onSeen(id: String) {
+        val top = if (id == gr.room.messages.lastOrNull()?.id) g.messages.maxOfOrNull { it.seq } else gr.msgOf(id)?.seq ?: seqOf(id)
+        top?.let(g::seen)
+    }
     override fun onQuote(id: String) { seqOf(id)?.let { s -> g.jumpTo(s, g.replyIdOf(s)) } }
 
     // 每条都由 App 画 (#462): 自己是账号头像, 别人是主人设的图 > 成员头像 > 品牌 > 中性人形; 不落回组件库只认 id 的默认
@@ -197,8 +204,8 @@ internal class GroupHandler(
 internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: Color, atNames: List<String>, onBundle: () -> Unit, parts: List<MessagePart>, botOf: ((String) -> com.hengxin.aioa.proto.CtxChatBot?)? = null) {
     val c = Aioa.colors
     val muted = fg.copy(alpha = MUTED)
-    // 自己的链接跟气泡字色只在 QQ 排法 (主色容器气泡); Multica 排法不套气泡, 链接同别人用主色 (#797)
-    val md = MdColors(fg, muted, if (m.mine && LocalChatLook.current == ChatLook.Qq) fg else c.accent, fg.copy(alpha = CODE_BG), atNames)
+    // 自己的链接跟气泡字色只在气泡排法 (QQ, 静在群聊外按 QQ 画); Multica 排法不套气泡, 链接同别人用主色 (#797)
+    val md = MdColors(fg, muted, if (m.mine && LocalChatLook.current != ChatLook.Multica) fg else c.accent, fg.copy(alpha = CODE_BG), atNames)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         m.fwd?.let { Text("转发自 ${it.src}", muted, 12) }
         val bundle = m.bundle

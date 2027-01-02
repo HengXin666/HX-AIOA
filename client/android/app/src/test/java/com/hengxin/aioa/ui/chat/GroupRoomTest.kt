@@ -24,6 +24,15 @@ class GroupRoomTest {
     }
 
     @Test
+    fun stillDividesOnHalfHourOrNewDay() {
+        assertEquals("", dividerOf(now, null, now, utc, still = true))
+        assertEquals("", dividerOf(now, now - 6 * 60_000, now, utc, still = true))
+        assertEquals("18:26", dividerOf(now, now - 30 * 60_000, now, utc, still = true))
+        assertEquals("昨天 18:26", dividerOf(now - day, null, now, utc, still = true))
+        assertEquals("18:26", dividerOf(now, now - day, now, utc, still = true))
+    }
+
+    @Test
     fun idsFollowClaim() {
         val mine = ServerFrame.Msg(5, now, "me", "hi", "abc", mine = true)
         assertEquals("cabc", roomId(mine, emptyMap()))

@@ -64,12 +64,16 @@ test("新版自检通过: 旧文件进 .prev, 新文件换上, 写开机标记; 
   rmSync(dir, { recursive: true, force: true });
 });
 
-test("开机补齐: 旧版远程更新漏掉的模块按 install.sh 补上", async () => {
+test("开机补齐: 旧版远程更新漏掉的模块按 install.sh 补上", async (t) => {
   const dir = installed();
   rmSync(join(dir, "probe-term-ring.mjs"));
   const { url, server } = await serve({ "install.sh": INSTALL, ...newFiles() });
+  // heal 的中文日志不能落到 stdout: Node 22 的测试运行器把紧跟在报告帧后的非 ASCII 字节当帧长读, 报 Unable to deserialize cloned data (nodejs/node#65934)
+  const log = t.mock.method(console, "log", () => {});
   await heal({ here: dir, server: url, ua: UA, shell: true, agent: false });
+  log.mock.restore();
   assert.ok(existsSync(join(dir, "probe-term-ring.mjs")));
+  assert.deepEqual(log.mock.calls.map((c) => c.arguments[0]), ["已补齐探针文件 probe-term-ring.mjs"]);
   server.close();
   rmSync(dir, { recursive: true, force: true });
 });

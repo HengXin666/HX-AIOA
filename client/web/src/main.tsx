@@ -5,6 +5,8 @@ import { createRoot } from "react-dom/client";
 import { App } from "./app/App";
 import { watchVersion } from "./core/version";
 import "./index.css";
+// 外观 → 文字的字体栈 (方案 v5 W2), index.css 已到 500 行上限, 单独一份
+import "./look-fonts.css";
 import { ThemeHost } from "./ui/ThemeHost";
 
 watchVersion();
@@ -37,7 +39,7 @@ const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      <ThemeProvider defaultMode="system" defaultSkin="multica">
+      <ThemeProvider defaultMode="dark" defaultSkin="seed">
         {/* HX-UI 的动效组件 (图表, 骨架, 弹层) 一律用 m.*, 要根部的 MotionProvider 加载特性, 否则停在初始态 */}
         <MotionProvider>
           <ThemeHost />

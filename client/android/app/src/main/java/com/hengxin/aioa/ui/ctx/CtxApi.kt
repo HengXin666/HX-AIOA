@@ -113,6 +113,18 @@ class CtxApi(private val context: Context) {
         call("POST", listOf(Ctx.SEG_GRANTS, id, "reconnect"), org.json.JSONObject()).toResult { b -> (b.optJSONObject("grant")?.let(CtxJson::grant) ?: error(BAD_REPLY)) to b.optBoolean("workspace") }
 
     /** 结议题时议题里的 Agent (#881): action 是 room (回到群里) 或 revoke (一起删除)。 */
+    /** 一键重接 (#2415, 同协议 PATH_CTX_GRANT_RELINK): 服务端按重置接入的路重接, 成了自动重投这条 @。 */
+    suspend fun relink(id: String, channel: String, seq: Long): Result<Unit> =
+        call("POST", listOf(Ctx.SEG_GRANTS, id, "relink"), org.json.JSONObject().put("channel", channel).put("seq", seq)).toResult { }
+
+    /** 未归类挂到议题 (#2594, 同协议 PATH_CTX_GRANT_ATTACH): 把这把整群派活令牌收进本群进行中的议题。 */
+    suspend fun attach(id: String, topic: Long): Result<Unit> =
+        call("POST", listOf(Ctx.SEG_GRANTS, id, "attach"), org.json.JSONObject().put("topic", topic)).toResult { }
+
+    /** 急停拦下的重发 (#2605, 同协议 PATH_CTX_GRANT_RESEND): 急停还开着 409; 否则服务端重走转发切点, 新状态随 mention_status 帧回来。 */
+    suspend fun resend(id: String, channel: String, seq: Long): Result<Unit> =
+        call("POST", listOf(Ctx.SEG_GRANTS, id, "resend"), org.json.JSONObject().put("channel", channel).put("seq", seq)).toResult { }
+
     suspend fun release(id: String, action: String): Result<Unit> =
         call("POST", listOf(Ctx.SEG_GRANTS, id, "release"), org.json.JSONObject().put("action", action)).toResult { }
 

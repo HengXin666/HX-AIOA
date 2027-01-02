@@ -62,7 +62,11 @@ export const AGENT_SESSION_STATE_LABEL: Record<AgentSessionState, string> = { re
 // 第 6 版 (#1838): 议题标题对象在前, 类型交给议题卡的分类
 // 第 7 版 (#2046): 等主人定 / 待评审清单逐件 名称 议题#N + 完整链接, 不写光秃 #N
 // 第 8 版 (#2075): 开议题带 --tag, 改卡时 --set-tag 填议题卡的分类
-export const AGENT_INIT_VERSION = 9;
+// 第 9 版 (#2350): 同一上游对话只交代一次, 转发只带变了的事实行
+// 第 10 版 (#2403): 与 Hark 交流的指南改写 (上下文打包四行, 忙闲去重归系统, 过渡话不是结束); 第 9 版的会话只补这一段
+export const AGENT_INIT_VERSION = 10;
+// 增量说明里第 2 到 9 版那几条只给版本低于它的会话 (提示词 agent-init-delta 的 pre9), 第 9 版的会话只补之后的变化
+export const AGENT_INIT_DELTA_PRE = 9;
 
 // 手动产品 (Hark) 不经网关, 主人自己把 text 贴进对话; line 说贴到哪
 export type ManualPaste = { line: string; text: string };

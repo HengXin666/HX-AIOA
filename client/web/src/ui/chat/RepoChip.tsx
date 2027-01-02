@@ -8,7 +8,7 @@ export const REPO_POINT = { header: "ui.chat.header.repo", group: "ui.chat.group
 // Git 仓库的图标 (#846 功能图标表 FN_ICON.repo = book-marked); GitHub 标志留给 GitHub 功能
 export const GitRepoIcon = BookMarked;
 
-/** 可点的仓库胶囊: owner/name, 新窗口打开; 悬停写地址与来源 (本群设置 / 来自 hxoa 工作区 X)。没有仓库不画。 */
+/** 可点的仓库胶囊: owner/name, 新窗口打开; 悬停写地址与来源 (本群设置 / 来自代码位置 X)。没有仓库不画。 */
 export function RepoChip({ repo, point }: { repo: RepoRef | null; point: string }) {
   if (!repo) return null;
   const from = repoSourceLine(repo);

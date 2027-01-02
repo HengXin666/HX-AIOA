@@ -18,10 +18,8 @@ import com.hengxin.aioa.kit.SendState
 import com.hengxin.aioa.kit.Who
 import com.hengxin.aioa.kit.WhoKind
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 
 // 群聊 / 私聊接组件库整页聊天 ChatRoom (#230): 服务端消息 + 本地待发 -> ChatMsg, 界面动作在 GroupRoomPage.kt 交给 ChatGroups。
 // 从输入栏发的: ChatRoom 先插本地气泡 (local-N), 发出后按 cid 认领; 回执到了沿用本地 id, 不重播入场也不闪
@@ -30,8 +28,6 @@ internal const val LOCAL_PREFIX = "local-"
 private const val MSG_PREFIX = "m"
 private const val CID_PREFIX = "c"
 private const val BRIDGE_MODE = "bridge"
-// 和组件库的自动分隔一样: 隔 5 分钟出一条时间
-private const val GAP_MS = 5 * 60_000L
 private const val PCT = 100
 const val ROLE_MEMBER_LABEL = "成员"
 // 系统提示行 (撤回) 的发言方: 不是我, 免得被当成我方最后一条挂 "已发送"
@@ -45,27 +41,6 @@ internal fun pendingId(p: Pending, alias: Map<String, String>): String = alias[p
 
 /** 引用 / 跳转用的 seq; 不是服务端消息的 id 给 null。 */
 internal fun seqOf(id: String): Long? = id.takeIf { it.startsWith(MSG_PREFIX) }?.drop(MSG_PREFIX.length)?.toLongOrNull()
-
-/**
- * 分隔行: 跨天写 "昨天 20:15" / "12月1日 20:15" (跨年带年份), 同一天隔 5 分钟写时间, 其余不画 ("")。
- * 组件库只认 "HH:mm", 群聊有多天历史, 所以由这里算好给 ChatMsg.divider。
- */
-internal fun dividerOf(ts: Long, prev: Long?, now: Long, tz: TimeZone = TimeZone.getDefault()): String {
-    val day = { t: Long -> (t + tz.getOffset(t)) / DAY_MS }
-    val time = fmt("HH:mm", tz).format(Date(ts))
-    if (prev != null && day(prev) == day(ts)) return if (ts - prev >= GAP_MS) time else ""
-    val diff = day(now) - day(ts)
-    val year = { t: Long -> Calendar.getInstance(tz).apply { timeInMillis = t }.get(Calendar.YEAR) }
-    return when {
-        diff == 0L -> time
-        diff == 1L -> "昨天 $time"
-        year(now) == year(ts) -> fmt("M月d日 HH:mm", tz).format(Date(ts))
-        else -> fmt("yyyy年M月d日 HH:mm", tz).format(Date(ts))
-    }
-}
-
-private const val DAY_MS = 86_400_000L
-private fun fmt(p: String, tz: TimeZone) = SimpleDateFormat(p, Locale.CHINA).apply { timeZone = tz }
 
 /**
  * 标题栏副标题: 单聊 "真人 · 在线" (peer 为对方在线说明, 来自 online 帧, #139); 多人群 "n 人 · m 个 Agent";
@@ -92,7 +67,10 @@ internal fun roomAgentCount(room: com.hengxin.aioa.proto.CtxRoomBots?, meta: Cha
     room?.let { r -> r.bots.count { it.joined } + r.polls.size } ?: (meta?.agents?.size ?: 0)
 
 /** 发送者的样子: 群里的身份 (群主 / 管理员, 成员不标), 是不是 Agent, 本地 Agent 的颁发人 (ctx:<id> -> 名字), 头像底色。 */
-internal class GroupLook(val roles: Map<String, String>, val agents: Set<String>, val owners: Map<String, com.hengxin.aioa.proto.CtxChatBot>, val tint: (String) -> Color) {
+/** 议题室里负责人名字后的身份小字 (#2584, 新稿 v5)。 */
+internal const val LEAD_LABEL = "负责人"
+
+internal class GroupLook(val roles: Map<String, String>, val agents: Set<String>, val owners: Map<String, com.hengxin.aioa.proto.CtxChatBot>, val lead: String? = null, val tint: (String) -> Color) {
     /** 来源是不是 Agent (消息与正在输入同一个判定, #1213): 外接令牌 ctx:<id>, 群里的 Agent, 登记过的 Agent。 */
     fun isAgent(sid: String?): Boolean = com.hengxin.aioa.proto.Ctx.isCtxSource(sid) || sid in agents || Names.isAgent(sid)
 }
@@ -141,6 +119,11 @@ internal class GroupRoom(val room: ChatRoomState) {
     val oneTopics = mutableStateMapOf<Long, TopicDelta>()
     var oneLatest by mutableStateOf<Map<String, Long>>(emptyMap())
         private set
+    // 折进卡里的那几条 (#2394 议题#35510): 不在群流, 卡里气泡长按要它们自己的菜单与回复; seq -> (显示 id, 原消息, 气泡消息)
+    private var oneFold: Map<Long, Triple<String, ServerFrame.Msg, ChatMsg>> = emptyMap()
+    fun foldedMsg(seq: Long): ChatMsg? = oneFold[seq]?.third
+    /** 显示 id 的原消息: 群流里的, 或折进卡里的那几条。 */
+    fun msgOf(id: String): ServerFrame.Msg? = source[id] ?: oneFold.values.firstOrNull { it.first == id }?.second
     // 这次打开已按哪个已读位置定位过 (UnreadLanding): 进议题再回来不再跳到未读线
     var landedAt: Pair<Long, Boolean>? = null
     fun toggleThread(key: String) { if (threadOpen.remove(key) == null) threadOpen[key] = true }
@@ -156,6 +139,10 @@ internal class GroupRoom(val room: ChatRoomState) {
     /** 本地气泡认领过的待发 (重发用)。 */
     fun cidOf(id: String): String? = claimed[id] ?: id.takeIf { it.startsWith(CID_PREFIX) }?.drop(CID_PREFIX.length)
 
+    // 静 (v5): 时间分隔按 ChatThread 的静规则 (隔 30 分钟或跨天, App 算好的分隔会盖过它); 每个回合自成一组
+    private var still = false
+    private fun div(ts: Long, prev: Long?, now: Long) = dividerOf(ts, prev, now, still = still)
+
     // 收进回合卡卡顶的那条 (#28146): 那条 seq -> 卡 seq
     private var asks: Map<Long, Long> = emptyMap()
 
@@ -167,12 +154,14 @@ internal class GroupRoom(val room: ChatRoomState) {
      * 为假是议题内页, 消息已是这个议题的。anchor 是开成议题选择态的起点, 那条上方画 "从这里开始"。
      * tail 是还没有 ev 行的进行中回合卡 (#22166, liveMerge 算好), 排在消息之后, 待发之前 (同 Web Conversation)。
      */
-    fun sync(messages: List<ServerFrame.Msg>, pending: List<Pending>, me: Who, look: GroupLook, now: Long, unfolded: Set<Long> = emptySet(), stream: Boolean = true, anchor: Long? = null, tail: List<ServerFrame.Msg> = emptyList(), layout: com.hengxin.aioa.kit.TurnLayout = com.hengxin.aioa.kit.TurnLayout.DEFAULT, flow: String = OneCards.FLOW_DEFAULT) {
+    fun sync(messages: List<ServerFrame.Msg>, pending: List<Pending>, me: Who, look: GroupLook, now: Long, unfolded: Set<Long> = emptySet(), stream: Boolean = true, anchor: Long? = null, tail: List<ServerFrame.Msg> = emptyList(), layout: com.hengxin.aioa.kit.TurnLayout = com.hengxin.aioa.kit.TurnLayout.DEFAULT, flow: String = OneCards.FLOW_CARD, still: Boolean = false) {
+        this.still = still
         val uniq = messages.distinctBy { it.seq }
         uniq.lastOrNull()?.let { com.hengxin.aioa.data.StartTrace.shown(it.seq, it.text) }
         // 一件事一张卡 (#2340): 分组只问 OneCards.rows, 不走下面的框, 回合挪位与议题卡下展开 (卡已经把一件事收在一处)
         if (stream && flow == OneCards.FLOW_CARD) return syncOne(uniq, pending, me, look, now, tail)
         if (oneCards.isNotEmpty()) oneCards.clear()
+        oneFold = emptyMap()
         if (oneTopics.isNotEmpty()) oneTopics.clear()
         val arranged = if (stream) Topics.arrange(uniq, { it.seq }, { it.topic != null }, ::topicOf, unfolded) else uniq.map { TopicSlot(it) }
         // 云 Agent 群消息版式 (#1835): 群流照 turnLayout 排, A 的淡提示记在它后面那条上 (排好后换成显示 id)
@@ -205,7 +194,7 @@ internal class GroupRoom(val room: ChatRoomState) {
             if (s.topic != null || s.under != null) tops[id] = s
             val box = folded.threads[m.seq].orEmpty()
             folded.roots[m.seq]?.let { l -> roots[id] = l.map { r -> com.hengxin.aioa.proto.MsgConv.rootReplyLine(look.owners[r.agent]?.name ?: r.agent, r.n, l.size > 1) to r.anchor } }
-            if (box.isEmpty()) out += toMsg(m, id, me, look, if (m.seq == anchor) Topics.ANCHOR_LINE else dividerOf(m.ts, prev, now), askOf[m.seq])
+            if (box.isEmpty()) out += toMsg(m, id, me, look, if (m.seq == anchor) Topics.ANCHOR_LINE else div(m.ts, prev, now), askOf[m.seq])
             else {
                 // 框 (切点 ui.chat.thread.multi, core ThreadMulti.block, 同 Web BridgeReplies): 收起时只露最新一条, 块头画在框里第一条露出的消息上方; 每条照普通消息画
                 val key = com.hengxin.aioa.proto.ThreadMulti.key(m.seq)
@@ -219,7 +208,7 @@ internal class GroupRoom(val room: ChatRoomState) {
                         next[xid] = x
                         inThreads[xid] = si > 0 && i == 0
                         if (si == 0 && i == 0) b.line?.let { threads[xid] = ThreadRowData(key, it, threadOpen.containsKey(key), b.toggle) }
-                        out += toMsg(x, xid, me, look, if (first) dividerOf(m.ts, prev, now) else "", askOf[x.seq])
+                        out += toMsg(x, xid, me, look, if (first) div(m.ts, prev, now) else "", askOf[x.seq])
                         first = false
                     }
                 }
@@ -242,7 +231,7 @@ internal class GroupRoom(val room: ChatRoomState) {
             val id = liveId(t)
             if (id in lives) return@forEach
             lives[id] = t
-            out += toMsg(t, id, me, look, dividerOf(t.ts, prev, now))
+            out += toMsg(t, id, me, look, div(t.ts, prev, now))
             prev = t.ts
         }
         live.keys.filter { it !in lives }.forEach { live.remove(it) }
@@ -265,7 +254,7 @@ internal class GroupRoom(val room: ChatRoomState) {
             out += ChatMsg(
                 id, me, p.text, hhmm(p.ts),
                 replyTo = p.reply?.let { MSG_PREFIX + it.seq }, quote = p.reply?.let { ChatQuote(it.src, plainPreview(it.text)) },
-                state = if (p.failed) SendState.Failed else SendState.Sending, divider = dividerOf(p.ts, prev, now),
+                state = if (p.failed) SendState.Failed else SendState.Sending, divider = div(p.ts, prev, now),
             )
             prev = p.ts
         }
@@ -298,9 +287,11 @@ internal class GroupRoom(val room: ChatRoomState) {
                 is OneRow.TopicLine -> tops[m.seq] = r.d
                 is OneRow.Plain -> Unit
             }
-            out += toMsg(m, id, me, look, dividerOf(m.ts, prev, now))
+            out += toMsg(m, id, me, look, div(m.ts, prev, now))
             prev = m.ts
         }
+        oneFold = cards.values.flatMap { it.folded }.mapNotNull { f -> bySeq[f.seq]?.takeIf { it.deleted == null && it.seq > 0 } }
+            .associate { fm -> roomId(fm, alias).let { fid -> fm.seq to Triple(fid, fm, toMsg(fm, fid, me, look, "")) } }
         oneCards.keys.filter { it !in cards }.forEach { oneCards.remove(it) }
         cards.forEach { (k, v) -> if (oneCards[k] != v) oneCards[k] = v }
         oneTopics.keys.filter { it !in tops }.forEach { oneTopics.remove(it) }
@@ -316,7 +307,7 @@ internal class GroupRoom(val room: ChatRoomState) {
             val id = liveId(t)
             if (id in lives) return@forEach
             lives[id] = t
-            out += toMsg(t, id, me, look, dividerOf(t.ts, prev, now))
+            out += toMsg(t, id, me, look, div(t.ts, prev, now))
             prev = t.ts
         }
         live.keys.filter { it !in lives }.forEach { live.remove(it) }
@@ -329,7 +320,7 @@ internal class GroupRoom(val room: ChatRoomState) {
             out += ChatMsg(
                 id, me, p.text, hhmm(p.ts),
                 replyTo = p.reply?.let { MSG_PREFIX + it.seq }, quote = p.reply?.let { ChatQuote(it.src, plainPreview(it.text)) },
-                state = if (p.failed) SendState.Failed else SendState.Sending, divider = dividerOf(p.ts, prev, now),
+                state = if (p.failed) SendState.Failed else SendState.Sending, divider = div(p.ts, prev, now),
             )
             prev = p.ts
         }
@@ -388,6 +379,8 @@ internal class GroupRoom(val room: ChatRoomState) {
         val who = if (m.mine) me else Who(
             sid, name, if (agent) WhoKind.Agent else WhoKind.Person, look.tint(sid),
             role = when {
+                // 议题室里议题的负责人 (#2584, 同 v5 名字后的 "负责人")
+                look.lead != null && sid == look.lead -> LEAD_LABEL
                 ext -> look.owners[m.sid].let { com.hengxin.aioa.proto.AgentKinds.botTag(com.hengxin.aioa.proto.AgentKinds.sourceKind(com.hengxin.aioa.proto.AgentKinds.SOURCE_CTX, m.agentKind) ?: it?.kind, it?.issuer?.name) }
                 agent -> Constants.CLOUD_AGENT
                 else -> look.roles[m.sid]?.takeIf { it != ROLE_MEMBER_LABEL }
@@ -398,6 +391,7 @@ internal class GroupRoom(val room: ChatRoomState) {
             replyTo = m.reply?.let { MSG_PREFIX + it.seq }, quote = ask?.let { askQuote(it) } ?: m.reply?.let { ChatQuote(it.src, plainPreview(it.text)) }, divider = divider,
             // 派活进度卡自带外框, 不再套气泡 (#636); 桥接回合 (#687) 自 #15364 起照普通发言套气泡, 引用照普通回复画在气泡里
             bare = m.progress != null || m.topicCard != null,
+            turn = still && m.card != null,
         )
     }
 

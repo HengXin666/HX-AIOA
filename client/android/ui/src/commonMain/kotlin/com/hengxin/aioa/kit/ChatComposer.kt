@@ -173,7 +173,7 @@ private fun ReplyBar(target: ChatMsg?, onCancel: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(Modifier.width(2.dp).heightIn(min = 30.dp).clip(CircleShape).background(c.accent))
+            Box(Modifier.width(2.dp).heightIn(min = 30.dp).clip(CircleShape).background(if (LocalStillRoom.current) c.textSecondary else c.accent))
             Column(Modifier.weight(1f)) {
                 Text("回复 ${t.who.name}", c.text, 12, weight = FontWeight.SemiBold)
                 Text(t.text, c.textSecondary, 12)
@@ -271,7 +271,9 @@ fun ChatComposer(
     marks: List<String> = emptyList(),
 ) {
     val c = Aioa.colors
-    val markFill = c.accent.copy(alpha = MARK_ALPHA)
+    val still = LocalStillRoom.current
+    // 静排法 (#2567): 朱色只给发送键, @ 实体垫灰
+    val markFill = if (still) messageInk().fill else c.accent.copy(alpha = MARK_ALPHA)
     val marked = remember(marks, markFill) { if (marks.isEmpty()) VisualTransformation.None else MarkTransformation(marks, markFill) }
     val card = RoundedCornerShape(Liuli.radius)
     var focused by remember { mutableStateOf(false) }
@@ -279,11 +281,20 @@ fun ChatComposer(
     var field by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
     if (field.text != text) field = TextFieldValue(text, TextRange(caretAfterEdit(field.text, text)))
     val open = extrasOpen && extras.isNotEmpty()
-    Column(modifier.fillMaxWidth().padding(start = CARD_MARGIN, end = CARD_MARGIN, bottom = CARD_BOTTOM)) {
+    val side = if (still) PILL_SIDE else CARD_MARGIN
+    Column(modifier.fillMaxWidth().padding(start = side, end = side, bottom = if (still) PILL_BOTTOM else CARD_BOTTOM)) {
         Box(Modifier.padding(bottom = 8.dp)) { AgentDock(agents, dockSelected, onDockSelect) }
         ReplyBar(replyTo, onCancelReply)
         Box(Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().cardGlow(card, focused).liuli(card, LiuliWeight.Heavy)) {
+            if (still) StillComposerCard(
+                field, { v -> field = v; if (v.text != text) onText(v.text) }, placeholder, onSend, running, onStop,
+                open, { if (extras.isNotEmpty()) onExtras(!extrasOpen) },
+                chips = {
+                    if (chips.isNotEmpty()) ChipRow(chips)
+                    if (chipNote.isNotEmpty()) Text(chipNote, c.textSecondary, 12, Modifier.padding(start = 16.dp, top = 6.dp))
+                },
+                marked = marked,
+            ) else Column(Modifier.fillMaxWidth().cardGlow(card, focused).liuli(card, LiuliWeight.Heavy)) {
                 if (chips.isNotEmpty()) ChipRow(chips)
                 if (chipNote.isNotEmpty()) Text(chipNote, c.textSecondary, 12, Modifier.padding(start = 16.dp, top = 6.dp))
                 Row(Modifier.fillMaxWidth().heightIn(min = FIELD_MIN).padding(start = 8.dp, end = 7.dp), verticalAlignment = Alignment.Bottom) {

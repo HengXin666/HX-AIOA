@@ -26,6 +26,7 @@ import { ApiFail } from "../http";
 import { type ImportRow, ImportStore, importMeta } from "./import-store";
 import { IDX, MarketStore } from "./market-store";
 import { showFields } from "./show";
+import { listedThemes } from "./themes";
 
 // 官方市场就是仓库里的 plugins/ 目录, 公开只读
 const DEFAULT_MARKET = "https://raw.githubusercontent.com/HengXin666/HX-AIOA/main/plugins";
@@ -39,7 +40,7 @@ const UA = "hx-aioa-server/1";
 const CODE_MARKET = "market_unavailable";
 
 type Loaded = { at: number; entries: Entry[]; error?: string; retry?: number };
-type Entry = PluginEntry & { manifest?: unknown; assets?: Record<string, string> };
+type Entry = PluginEntry & { manifest?: unknown; assets?: Record<string, string>; themeFiles?: Record<string, unknown> };
 export type Located = { src: MarketSource; entry: Entry };
 // force 只在内部用: 不复用, 一定重拉
 export type FetchMode = "cache" | "latest" | "fresh" | "force";
@@ -352,9 +353,9 @@ export class Market {
   /** 给客户端的列表: 去掉内嵌清单, 标上来源。 */
   async index(mode: FetchMode = "cache"): Promise<PluginEntry[]> {
     return (await this.merged(mode)).map(({ src, entry }) => {
-      const { manifest: _m, assets: _a, clients, engines, tags: _t, category: _c, iconUrl: _i, facets: _f, ...e } = entry;
+      const { manifest: _m, assets: _a, themeFiles: _tf, themes: _th, clients, engines, tags: _t, category: _c, iconUrl: _i, facets: _f, ...e } = entry;
       const side = clientSide(clients, engines);
-      return { ...e, ...side, ...showFields({ src, entry: { ...entry, ...side } }), source: src.id, ...(src.official ? {} : { sourceName: src.name }) };
+      return { ...e, ...side, ...showFields({ src, entry: { ...entry, ...side } }), ...listedThemes({ src, entry }), source: src.id, ...(src.official ? {} : { sourceName: src.name }) };
     });
   }
 

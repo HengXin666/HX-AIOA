@@ -44,6 +44,10 @@ data class Topic(
     val peopleMore: Int = 0,
     // 主分类 (#1838): 议题自己打的; 没打为 null, 显示时按标题推断 (kit TopicTags)
     val tag: String? = null,
+    // 结构化字段 (#2423): 状态, 负责人, 验收, 交付, 原话; 老服务端没有时都是空, 两端显示 "未填"
+    val track: TopicTrackData = TopicTrackData(),
+    // 子项与关卡 (#2426 L7, 界面 #2543): 老服务端或没挂时为空, 议题卡不出那两行
+    val tree: TopicTreeData = TopicTreeData(),
 ) {
     val open: Boolean get() = status == TopicStatus.Open
     /** 参与人数: 列出的加没列出的。 */
@@ -52,7 +56,8 @@ data class Topic(
 
 enum class TopicField(val wire: String, val text: String) {
     Title("title", "标题"), Tag("tag", "分类"), Goal("goal", "目标"), Now("now", "现在"), Story("story", "来龙去脉"),
-    Conclusion("conclusion", "结论"), Refs("refs", "引用"), Links("links", "关联"), Status("status", "状态");
+    Conclusion("conclusion", "结论"), Refs("refs", "引用"), Links("links", "关联"), Status("status", "状态"),
+    State("state", "进行状态"), Owner("owner", "负责人"), Acceptance("acceptance", "验收"), Delivery("delivery", "交付"), Source("source", "原话"), Budget("budget", "预算");
 
     companion object { fun of(s: String?): TopicField? = entries.firstOrNull { it.wire == s } }
 }
@@ -61,6 +66,9 @@ enum class TopicField(val wire: String, val text: String) {
 data class TopicEdit(val id: Long, val topic: Long, val by: String, val name: String, val at: Long, val field: TopicField, val before: String, val after: String, val reverted: Long? = null)
 
 data class TopicAnchor(val anchor: Long, val seqs: List<Long>)
+
+/** 未归类视图一条 (同协议 TopicUnsortedItem): 本群没挂议题的派活, line 服务端拼好 ("已接入 · 01/01 19:30 派"), 只列不开议题。 */
+data class TopicUnsorted(val gid: String, val name: String, val at: Long, val line: String)
 
 /** 议题列表的筛选: 进行中 / 已结 (含放弃) / 全部。 */
 enum class TopicFilter(val text: String) { Open("进行中"), Done("已结"), All("全部") }
@@ -84,6 +92,14 @@ object Topics {
     const val POINT_PANEL = "ui.chat.topic.panel"
     const val POINT_COMPOSE = "ui.chat.topic.compose"
     const val POINT_REPO = "ui.group.repo"
+    const val POINT_UNSORTED = "ui.chat.topic.unsorted"
+    // 同协议 TOPIC_UNSORTED_TITLE / TOPIC_UNSORTED_HINT
+    const val UNSORTED_TITLE = "未归类"
+    const val UNSORTED_HINT = "没挂议题的派活, 不会自动开议题; 点 挂到议题 收进去"
+    // 同协议 TOPIC_UNSORTED_ATTACH (#2594, 切点 topic.unsorted.attach)
+    const val UNSORTED_ATTACH = "挂到议题"
+    const val UNSORTED_ATTACH_NEW = "新议题…"
+    fun attachNote(name: String) = "把 $name 收进议题, 之后 @ 它就在议题里接活"
     const val SEND_LABEL = "发到议题"
     const val ROOM_HINT = "在议题里说话, @ Agent 就是派活"
     const val PANEL_NOTE = "Agent 只读这张卡和议题里的消息"
@@ -114,12 +130,19 @@ object Topics {
             people = people(o.optJSONArray("people")),
             peopleMore = o.optInt("peopleMore"),
             tag = str(o, "tag"),
+            track = TopicTrack.parse(o),
+            tree = TopicTree.parse(o),
         )
     }
 
     /** GET topics 的回应: 议题们与没列出的个数。 */
     fun list(o: JSONObject): Pair<List<Topic>, Int> =
         (0 until (o.optJSONArray("topics")?.length() ?: 0)).mapNotNull { parse(o.optJSONArray("topics")?.optJSONObject(it)) } to o.optInt("hidden")
+
+    /** GET topics 回应里的 unsorted (旧服务端没有, 给空)。 */
+    fun unsorted(o: JSONObject): List<TopicUnsorted> = (0 until (o.optJSONArray("unsorted")?.length() ?: 0)).mapNotNull { i ->
+        o.optJSONArray("unsorted")?.optJSONObject(i)?.let { u -> u.optString("gid").ifEmpty { null }?.let { TopicUnsorted(it, u.optString("name").ifEmpty { it }, u.optLong("at"), u.optString("line")) } }
+    }
 
     fun edits(o: JSONObject): List<TopicEdit> = (0 until (o.optJSONArray("edits")?.length() ?: 0)).mapNotNull { i -> o.optJSONArray("edits")?.optJSONObject(i)?.let(::edit) }
 
@@ -136,7 +159,7 @@ object Topics {
         f == TopicField.Status -> TopicStatus.of(v.toString()).text
         f == TopicField.Refs -> seqs(v as? JSONArray).joinToString(" ") { "#$it" }.ifEmpty { EMPTY }
         f == TopicField.Links -> links(v as? JSONArray).joinToString(", ") { it.label }.ifEmpty { EMPTY }
-        else -> v.toString().ifBlank { EMPTY }
+        else -> (TopicTrack.valueText(f, v) ?: v.toString()).ifBlank { EMPTY }
     }
 
     /** 群流里带议题的消息是哪种: 去重键 topic:<id>:end 是结论卡, 其余是议题卡 (同协议 topicMsgKind)。 */
@@ -152,33 +175,6 @@ object Topics {
 
     /** 卡与列表行的次行: 进行中写 "现在", 没有写目标; 已结写结论 (同协议 topicCardText)。 */
     fun line(t: Topic): String = if (t.open) t.card.now ?: t.card.goal else t.card.conclusion ?: t.card.goal
-
-    // #25810 同 Web ui25810/refs.ts headlineOf: 去掉 "已完成:" 这类前缀, 取第一个分句 (去掉括号旁注), 太长按逗号截到 18 字以上
-    private val DONE_PREFIX = Regex("""^\s*(已完成|已结|完成|结论)\s*[:：]\s*""")
-    private val ASIDE = Regex("""[（(][^）)]*([）)]|$)""")
-    private const val HEAD_MAX = 46
-    private const val HEAD_MIN = 18
-
-    fun headline(text: String): String {
-        val body = text.replace(DONE_PREFIX, "")
-        var head = (body.split(Regex("[;；。\n]")).firstOrNull() ?: body).replace(ASIDE, "").trim()
-        if (head.length > HEAD_MAX) {
-            var acc = ""
-            for (p in head.split(Regex("[，,]"))) {
-                acc = if (acc.isEmpty()) p else "$acc，$p"
-                if (acc.length >= HEAD_MIN) break
-            }
-            head = acc
-        }
-        return head.trim().ifEmpty { body.trim() }
-    }
-
-    /** 收起行与已结行的那一句: 进行中写现在 (没有写目标), 已结写结论重点。 */
-    fun headOf(t: Topic): String = if (t.open) t.card.now ?: t.card.goal else headline(t.card.conclusion ?: t.card.goal)
-
-    /** 已结议题的 PR / issue / 议题 胶囊: 关联链接加结论里提到的号 (同 Web topicDoneHead 的 refs + nos); 进行中不画。 */
-    fun doneChips(t: Topic): List<OneCards.RefChip> =
-        if (t.open) emptyList() else OneCards.refChips((t.links.map { it.url } + listOf(t.card.conclusion.orEmpty())).joinToString("\n"), t.id)
 
     /** "3 人参与 · 14 条 · 2 分钟前"; 旧服务端没给参与者时不写人数。 */
     fun facts(t: Topic, now: Long): String =
@@ -202,6 +198,9 @@ object Topics {
     fun pickNote(after: Int, picked: Int): String = "起点之后 $after 条, 已选 $picked 条; 点勾选框去掉闲聊"
 
     fun entryText(open: Int): String = if (open > 0) "议题 $open" else "议题"
+
+    /** 静 (新稿 v5) 议题里输入框的占位字。 */
+    fun sendHint(t: Topic): String = "发到 #${t.id}"
 
     fun roomSub(group: String, t: Topic): String = "$group › 议题 · ${t.status.text}"
 

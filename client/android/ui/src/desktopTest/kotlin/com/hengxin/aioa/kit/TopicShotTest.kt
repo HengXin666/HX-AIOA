@@ -19,7 +19,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -39,6 +41,7 @@ import com.hengxin.aioa.ui.chat.ReactionRow
 import com.hengxin.aioa.ui.chat.Topic
 import com.hengxin.aioa.ui.chat.TopicCard
 import com.hengxin.aioa.ui.chat.TopicCardView
+import com.hengxin.aioa.ui.chat.TopicChild
 import com.hengxin.aioa.ui.chat.TopicChooseBody
 import com.hengxin.aioa.ui.chat.TopicCreateBody
 import com.hengxin.aioa.ui.chat.TopicEdit
@@ -46,6 +49,7 @@ import com.hengxin.aioa.ui.chat.TopicEntry
 import com.hengxin.aioa.ui.chat.TopicFace
 import com.hengxin.aioa.ui.chat.TopicField
 import com.hengxin.aioa.ui.chat.TopicFilter
+import com.hengxin.aioa.ui.chat.TopicGate
 import com.hengxin.aioa.ui.chat.TopicLink
 import com.hengxin.aioa.ui.chat.TopicListView
 import com.hengxin.aioa.ui.chat.TopicPanelView
@@ -56,7 +60,10 @@ import com.hengxin.aioa.ui.chat.TopicSendLabel
 import com.hengxin.aioa.ui.chat.TopicSlot
 import com.hengxin.aioa.ui.chat.TopicStatus
 import com.hengxin.aioa.ui.chat.TopicSwitchRow
+import com.hengxin.aioa.ui.chat.TopicTreeData
+import com.hengxin.aioa.ui.chat.TopicUnsorted
 import com.hengxin.aioa.ui.chat.Topics
+import com.hengxin.aioa.ui.chat.UnsortedAttachBody
 import com.hengxin.hxui.*
 import io.github.takahirom.roborazzi.captureRoboImage
 import kotlin.test.Test
@@ -87,6 +94,18 @@ private val WHITE = Topic(
     TopicCard("找到登录页白屏的原因并修掉, 刷新不再需要", now = "小明的助手 定位到 Service Worker 缓存了旧 index.html", story = "小红 12:31 报告, 小明复现", refs = listOf(4512, 4380)),
     links = listOf(TopicLink(Topics.KIND_ISSUE, "https://github.com/HengXin666/HX-AIOA/issues/831", "登录页白屏")),
     by = "hong", at = NOW - 8 * MIN, last = NOW - 2 * MIN, count = 14, collected = listOf(4513, 4514), people = TOPIC_PEOPLE,
+)
+// 子项与关卡 (#2543): 白屏议题挂了看板四行与一个待评审的关卡
+private val TREE = WHITE.copy(
+    tree = TopicTreeData(
+        listOf(
+            TopicChild("repro", "复现白屏", "done", who = "小红"),
+            TopicChild("fix", "SW 缓存改按构建号", "doing", who = "小明的助手", issue = 831, after = listOf("repro")),
+            TopicChild("test", "回归登录页", "open", after = listOf("fix")),
+            TopicChild("doc", "写进发版清单", "hold"),
+        ),
+        TopicGate("pending"),
+    ),
 )
 private val BUILD = Topic(
     4400, "g1", "构建慢了一分钟", TopicStatus.Done,
@@ -160,7 +179,7 @@ private val TOPIC_RX = mapOf(
 
 /** 议题内页: 顶上议题卡 (展开, 带改动记录), 议题里的消息, 输入框上方 "发到议题"。 */
 @Composable
-private fun TopicRoom(plus: Boolean = false, react: Boolean = false, open: Boolean = false) {
+private fun TopicRoom(plus: Boolean = false, react: Boolean = false, open: Boolean = false, topic: Topic = WHITE) {
     val room = remember {
         ChatRoomState(ME) { "12:40" }.apply {
             listOf(
@@ -190,7 +209,7 @@ private fun TopicRoom(plus: Boolean = false, react: Boolean = false, open: Boole
     }
     ChatRoom(
         room, handler, WHITE.title,
-        banner = { TopicPanelView(WHITE, open, {}, true, { _, _ -> }, {}, {}, face, edits, NOW, {}) },
+        banner = { TopicPanelView(topic, open, {}, true, { _, _ -> }, {}, {}, face, edits, NOW, {}) },
         composerTop = { TopicSendLabel(WHITE.title) },
         actions = { HxButton("结议题", {}, Modifier.padding(end = 4.dp), variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "topic-done") },
     )
@@ -253,15 +272,21 @@ private val RAIL_PEOPLE = mapOf(WHITE.id to listOf("hong" to "小红", "ctx:bot"
 private fun railWorkers(t: Topic) = RailWorkers.of(t.id, RAIL_PEOPLE[t.id].orEmpty(), RAIL_BOTS, RAIL_TYPING, emptyList(), NOW)
 
 @Composable
-private fun ListPage(filter: TopicFilter, railOpen: Set<Long> = emptySet()) = PageFrame("议题", {}, sub = "AIOA 开发群", action = PageAction("新议题", "plus") {}) {
+private fun ListPage(filter: TopicFilter, railOpen: Set<Long> = emptySet(), unsorted: List<TopicUnsorted> = emptyList()) = PageFrame("议题", {}, sub = "AIOA 开发群", action = PageAction("新议题", "plus") {}) {
     var opened by remember { mutableStateOf(railOpen) }
     val rail = TopicRail(::railWorkers, { (it.id in opened) != RailWorkers.OPEN }, { t -> opened = if (t.id in opened) opened - t.id else opened + t.id }, face)
-    TopicListView(listOf(WHITE, BUILD, REGRESS, DROPPED), null, filter, {}, NOW, {}, {}, rail) {}
+    TopicListView(listOf(WHITE, BUILD, REGRESS, DROPPED), null, filter, {}, NOW, {}, {}, rail, unsorted, {}) {}
 }
+
+// 未归类视图 (切点 topic.unsorted.list): 本群没挂议题的派活, 次行是服务端拼好的状态句
+private val UNSORTED = listOf(
+    TopicUnsorted("g2", "Codex 修登录", NOW - 5 * MIN, "待报到 · 12/12 08:35 派"),
+    TopicUnsorted("g1", "Claude 看构建", NOW - 90 * MIN, "已接入 · 12/12 07:10 派"),
+)
 
 @OptIn(ExperimentalTestApi::class)
 class TopicShotTest {
-    private fun shot(name: String, dark: Boolean = true, look: ChatLook = ChatLook.Qq, test: DesktopComposeUiTest.() -> Unit = {}, content: @Composable () -> Unit) =
+    private fun shot(name: String, dark: Boolean = true, look: ChatLook = ChatLook.Qq, last: Boolean = false, test: DesktopComposeUiTest.() -> Unit = {}, content: @Composable () -> Unit) =
         runDesktopComposeUiTest((W * SCALE).toInt(), (H * SCALE).toInt()) {
             val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
             setContent {
@@ -277,7 +302,8 @@ class TopicShotTest {
             }
             mainClock.advanceTimeBy(SETTLE_MS)
             test()
-            onRoot().captureRoboImage("$OUT/$name.png")
+            // 议题页画在窗口层 (Popup), 拍最上面那一层
+            (if (last) onAllNodes(isRoot()).onLast() else onRoot()).captureRoboImage("$OUT/$name.png")
         }
 
     // 卡在自己最新的 seq (#904 主流按时间, 结论卡之后), 只留最新一版; 收进的两条与发进议题的那条都不在群流; 结论卡在原位
@@ -323,6 +349,21 @@ class TopicShotTest {
 
     @Test fun 议题列表_全部_亮色() = shot("05-list-all-light", dark = false) { ListPage(TopicFilter.All) }
 
+    // 没挂议题的派活列在最下面 "未归类" 一组, 只列不开议题
+    @Test fun 议题列表_未归类_暗色() = shot("04-list-unsorted-dark", test = {
+        onNodeWithText(Topics.UNSORTED_TITLE).assertExists()
+        onNodeWithText("Codex 修登录").assertExists()
+        onNodeWithText("已接入 · 12/12 07:10 派").assertExists()
+    }) { ListPage(TopicFilter.Open, unsorted = UNSORTED) }
+
+    @Test fun 议题列表_未归类_亮色() = shot("05-list-unsorted-light", dark = false) { ListPage(TopicFilter.Open, unsorted = UNSORTED) }
+
+    @Test fun 未归类_解析() {
+        val o = org.json.JSONObject("""{"topics":[],"hidden":0,"unsorted":[{"gid":"g1","name":"Claude","at":5,"line":"已接入 · 01/01 19:30 派"},{"name":"没 gid"}]}""")
+        assertEquals(listOf(TopicUnsorted("g1", "Claude", 5, "已接入 · 01/01 19:30 派")), Topics.unsorted(o))
+        assertEquals(emptyList<TopicUnsorted>(), Topics.unsorted(org.json.JSONObject("""{"topics":[],"hidden":0}""")))
+    }
+
     // 议题卡默认收成一行 (#30230, 同 Web PinnedLine): 只写 现在: ..., 改动记录跟着收
     @Test fun 议题内页_暗色() = shot("06-room-dark", test = {
         onNodeWithText(Topics.SEND_LABEL).assertExists()
@@ -330,13 +371,24 @@ class TopicShotTest {
         onAllNodesWithText("目标").assertCountEquals(0)
     }) { TopicRoom() }
 
-    // 点开议题卡: 分类, 目标, 现在, 来龙去脉, 引用, 关联, 参与, 下面改动记录
-    @Test fun 议题内页_展开_暗色() = shot("06-room-open-dark", test = {
-        onNodeWithText("改动记录").assertExists()
-        onNodeWithText("目标").assertExists()
+    // 点开议题条 (#2534): 从条长成议题页 (窗口层), 同 v5 只有证据链; 原有改字段 "卡片" 与改动记录收在页头 ⋯ (#2584)
+    @Test fun 议题内页_展开_暗色() = shot("06-room-open-dark", last = true, test = {
+        onNodeWithText("验收").assertExists()
+        onAllNodesWithText("卡片").assertCountEquals(0)
+        onAllNodesWithText("改动记录").assertCountEquals(0)
+        onAllNodesWithText("来龙去脉").assertCountEquals(0)
     }) { TopicRoom(open = true) }
 
     @Test fun 议题内页_亮色() = shot("07-room-light", dark = false) { TopicRoom() }
+
+    // 子项与关卡 (#2543, 同 Web TopicTreeRows): 议题页 (窗口层) 证据链下面 关卡 chip 与 子项一组, 不收进 卡片, 在做的排前, 做完的沉底
+    @Test fun 议题内页_子项关卡_暗色() = shot("13-room-tree-dark", last = true, test = {
+        onNodeWithText("子项 1/4 完成").assertExists()
+        onNodeWithText("待评审").assertExists()
+        onNodeWithText("小明的助手 · issue #831").assertExists()
+    }) { TopicRoom(open = true, topic = TREE) }
+
+    @Test fun 议题内页_子项关卡_亮色() = shot("13-room-tree-light", dark = false, last = true) { TopicRoom(open = true, topic = TREE) }
 
     // 议题里的消息也有表情条 (#999): 我贴过的 👍 高亮, 两条各一个 谁贴了
     private fun roomReact(dark: Boolean, name: String) = shot(name, dark = dark, test = {
@@ -355,6 +407,20 @@ class TopicShotTest {
     }) { PickRoom(false) }
 
     @Test fun 开议题弹层_暗色() = shot("09-create-sheet-dark", test = { onNodeWithText("发送并开议题").assertExists() }) { PickRoom(true) }
+
+    // #2594: 未归类行尾 挂到议题, 弹层第一行 新议题…, 下面进行中的议题
+    @Test fun 挂到议题弹层_暗色() = shot("13-unsorted-attach-dark", test = {
+        onNodeWithText(Topics.UNSORTED_ATTACH_NEW).assertExists()
+        onNodeWithText(Topics.attachNote(UNSORTED[0].name)).assertExists()
+    }) {
+        ListPage(TopicFilter.Open, unsorted = UNSORTED)
+        SheetShot { UnsortedAttachBody(UNSORTED[0], listOf(WHITE, BUILD, REGRESS, DROPPED), NOW, {}) {} }
+    }
+
+    @Test fun 挂到议题弹层_亮色() = shot("13-unsorted-attach-light", dark = false) {
+        ListPage(TopicFilter.Open, unsorted = UNSORTED)
+        SheetShot { UnsortedAttachBody(UNSORTED[0], listOf(WHITE, BUILD, REGRESS, DROPPED), NOW, {}) {} }
+    }
 
     @Test fun 放进议题弹层_亮色() = shot("10-choose-sheet-light", dark = false) {
         StreamRoom(emptySet())

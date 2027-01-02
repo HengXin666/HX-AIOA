@@ -7,6 +7,7 @@ import { kitToast } from "../../kit/feedback";
 import { LOCALE } from "../../../core/constants";
 import { ctx, useCtxGrants } from "../../../core/ctx";
 import { KitBlock, type KitCell, KitQuiet, KitRow, KitRowGroup, KitFacts, KitLoading, KitConfirm } from "../../kit";
+import { DispatchPauseBlock } from "../../overview/DispatchPause";
 import { CtxFilters } from "./CtxFilters";
 import { CtxInstance, useInstance } from "./CtxInstance";
 import { MentionDialog, useNameOf } from "./CtxMention";
@@ -73,6 +74,8 @@ export default function CtxPage({ owner }: { owner: boolean; arg?: string }) {
 
   return (
     <>
+      {/* 全局急停 (#2491): 主人才画, 放在最上面一眼能按 */}
+      <DispatchPauseBlock />
       <KitBlock
         title="外接令牌"
         icon={<KeyRound />}

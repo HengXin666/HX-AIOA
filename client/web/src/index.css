@@ -19,8 +19,8 @@
   --font-mono: "Geist Mono Variable", "Noto Sans SC Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
   --breakpoint-3xl: 120rem;
 }
-/* 皮肤的 Inter 字体栈里插上思源黑体, 中文不落到系统字体; 写在皮肤令牌之后, 主题插件仍可在根元素上改 */
-:root {
+/* 皮肤的 Inter 字体栈里插上思源黑体, 中文不落到系统字体; 写在皮肤令牌之后, 主题插件仍可在根元素上改. seed 皮肤在根元素上是 (0,3,0), 这里同级靠后才压得住 */
+:root, :root[data-skin][data-skin] {
   --font-sans: "Inter Variable", "Inter", "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -224,14 +224,14 @@ body {
   font-size: 0.75rem;
   line-height: 1.125rem;
 }
-/* Multica 排法 (外观 → 聊天样式, 默认; 对照 Multica 评论时间线): 正文不套气泡, 悬停整行淡底, 被 @ 到整行淡警示底加左边线,
+/* Multica 排法 (外观 → 聊天样式, 默认; 对照 Multica 评论时间线): 正文不套气泡, 悬停整行淡底, 被 @ 到整行淡警示底 (圆角, 头像旁不画竖线),
    名字是正文色中粗, 引用收成一行左边线的淡字; 选 QQ 时行上是 data-chat-look="qq", 走上面的琉璃气泡 */
 .aioa-msg[data-chat-look="multica"]:hover {
   background: color-mix(in oklab, var(--foreground) 4%, transparent);
 }
 .aioa-msg[data-chat-look="multica"][data-hit] {
   background: color-mix(in oklab, var(--warning) 9%, transparent);
-  box-shadow: inset 2px 0 0 color-mix(in oklab, var(--warning) 70%, transparent);
+  border-radius: var(--radius);
 }
 /* 跳到一条 (#861 goToMsg: 点引用, 搜索, 通知, 展开的桥接线程) 时亮一下再褪掉 */
 @keyframes aioa-flash {

@@ -1,4 +1,5 @@
 import { Badge } from "@hx/ui/ui/badge";
+import { Kbd, KbdGroup } from "@hx/ui/ui/kbd";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
@@ -69,6 +70,8 @@ export function KitRow({
   onMenu,
   below,
   wrap,
+  meta,
+  kbd,
 }: {
   title: string;
   sub?: ReactNode;
@@ -105,6 +108,9 @@ export function KitRow({
   below?: ReactNode;
   // 标题整句换行不截断 (#25810 S6: 右栏已结议题行)
   wrap?: boolean;
+  // 尾部次要文字 (如 "3 天") 与快捷键 (插件界面 1.13 row.meta / kbd), 排在值与标签后
+  meta?: ReactNode;
+  kbd?: string[];
 }) {
   const [on, setOn] = useState(false);
   const can = open !== undefined && open !== null && open !== false;
@@ -153,10 +159,18 @@ export function KitRow({
         )}
         {below}
       </ItemContent>
-      {(valued || mark2 || !!badges?.length) && (
+      {(valued || mark2 || !!badges?.length || !!meta || !!kbd?.length) && (
         <ItemMeta>
           <span className="flex items-center gap-1">
             {valued && <span className={`text-sm tabular-nums ${tone ? `font-medium ${KIT_TEXT[tone] || "text-sem-text"}` : "text-sem-text-muted"}`}>{value}</span>}
+            {meta && <span className="ml-1 text-xs text-sem-text-muted tabular-nums">{meta}</span>}
+            {!!kbd?.length && (
+              <KbdGroup className="ml-1">
+                {kbd.map((k, i) => (
+                  <Kbd key={`${k}-${i}`}>{k}</Kbd>
+                ))}
+              </KbdGroup>
+            )}
             {mark2 && <Badges items={badges} />}
             {mark2}
           </span>

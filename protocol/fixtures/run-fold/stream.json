@@ -1,0 +1,1531 @@
+[
+ {
+  "name": "场景 turn @ live",
+  "me": "恒心",
+  "bridge": [
+   "ctx:Hark"
+  ],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 36720000,
+    "from": "林",
+    "mine": false
+   },
+   {
+    "seq": 2,
+    "ts": 36900000,
+    "from": "阿杰",
+    "mine": false
+   },
+   {
+    "seq": 3,
+    "ts": 37200000,
+    "from": "恒心",
+    "mine": true,
+    "mentions": [
+     "ctx:Hark"
+    ]
+   },
+   {
+    "seq": 4,
+    "ts": 37212000,
+    "from": "ctx:Hark",
+    "mine": false,
+    "replySeq": 3,
+    "hop": 1,
+    "turn": true,
+    "going": true,
+    "atMe": false,
+    "end": 37271000
+   }
+  ],
+  "expect": {
+   "asks": [
+    [
+     4,
+     3
+    ]
+   ],
+   "bursts": [],
+   "discussions": [],
+   "handled": [],
+   "runHidden": []
+  }
+ },
+ {
+  "name": "场景 turn @ ask",
+  "me": "恒心",
+  "bridge": [
+   "ctx:Hark"
+  ],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 36720000,
+    "from": "林",
+    "mine": false
+   },
+   {
+    "seq": 2,
+    "ts": 36900000,
+    "from": "阿杰",
+    "mine": false
+   },
+   {
+    "seq": 3,
+    "ts": 37200000,
+    "from": "恒心",
+    "mine": true,
+    "mentions": [
+     "ctx:Hark"
+    ]
+   },
+   {
+    "seq": 4,
+    "ts": 37212000,
+    "from": "ctx:Hark",
+    "mine": false,
+    "replySeq": 3,
+    "hop": 1,
+    "turn": true,
+    "going": true,
+    "atMe": false,
+    "end": 37401000
+   }
+  ],
+  "expect": {
+   "asks": [
+    [
+     4,
+     3
+    ]
+   ],
+   "bursts": [],
+   "discussions": [],
+   "handled": [],
+   "runHidden": []
+  }
+ },
+ {
+  "name": "场景 turn @ wait",
+  "me": "恒心",
+  "bridge": [
+   "ctx:Hark"
+  ],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 36720000,
+    "from": "林",
+    "mine": false
+   },
+   {
+    "seq": 2,
+    "ts": 36900000,
+    "from": "阿杰",
+    "mine": false
+   },
+   {
+    "seq": 3,
+    "ts": 37200000,
+    "from": "恒心",
+    "mine": true,
+    "mentions": [
+     "ctx:Hark"
+    ]
+   },
+   {
+    "seq": 4,
+    "ts": 37212000,
+    "from": "ctx:Hark",
+    "mine": false,
+    "replySeq": 3,
+    "hop": 1,
+    "turn": true,
+    "going": true,
+    "atMe": false,
+    "end": 37471000
+   }
+  ],
+  "expect": {
+   "asks": [
+    [
+     4,
+     3
+    ]
+   ],
+   "bursts": [],
+   "discussions": [],
+   "handled": [],
+   "runHidden": []
+  }
+ },
+ {
+  "name": "场景 turn @ stream",
+  "me": "恒心",
+  "bridge": [
+   "ctx:Hark"
+  ],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 36720000,
+    "from": "林",
+    "mine": false
+   },
+   {
+    "seq": 2,
+    "ts": 36900000,
+    "from": "阿杰",
+    "mine": false
+   },
+   {
+    "seq": 3,
+    "ts": 37200000,
+    "from": "恒心",
+    "mine": true,
+    "mentions": [
+     "ctx:Hark"
+    ]
+   },
+   {
+    "seq": 4,
+    "ts": 37212000,
+    "from": "ctx:Hark",
+    "mine": false,
+    "replySeq": 3,
+    "hop": 1,
+    "turn": true,
+    "going": true,
+    "atMe": false,
+    "end": 38040000
+   }
+  ],
+  "expect": {
+   "asks": [
+    [
+     4,
+     3
+    ]
+   ],
+   "bursts": [],
+   "discussions": [],
+   "handled": [],
+   "runHidden": []
+  }
+ },
+ {
+  "name": "场景 turn @ done",
+  "me": "恒心",
+  "bridge": [
+   "ctx:Hark"
+  ],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 36720000,
+    "from": "林",
+    "mine": false
+   },
+   {
+    "seq": 2,
+    "ts": 36900000,
+    "from": "阿杰",
+    "mine": false
+   },
+   {
+    "seq": 3,
+    "ts": 37200000,
+    "from": "恒心",
+    "mine": true,
+    "mentions": [
+     "ctx:Hark"
+    ]
+   },
+   {
+    "seq": 4,
+    "ts": 37212000,
+    "from": "ctx:Hark",
+    "mine": false,
+    "replySeq": 3,
+    "hop": 1,
+    "turn": true,
+    "going": false,
+    "atMe": true,
+    "end": 38085000
+   }
+  ],
+  "expect": {
+   "asks": [
+    [
+     4,
+     3
+    ]
+   ],
+   "bursts": [],
+   "discussions": [],
+   "handled": [],
+   "runHidden": []
+  }
+ },
+ {
+  "name": "场景 long @ done",
+  "me": "恒心",
+  "bridge": [
+   "ctx:Hark",
+   "ctx:Mmai"
+  ],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 39480000,
+    "from": "林",
+    "mine": false,
+    "mentions": [
+     "ctx:Hark"
+    ]
+   },
+   {
+    "seq": 2,
+    "ts": 39500000,
+    "from": "ctx:Hark",
+    "mine": false,
+    "replySeq": 1,
+    "hop": 1,
+    "turn": true,
+    "going": false,
+    "atMe": false,
+    "end": 39520000
+   },
+   {
+    "seq": 3,
+    "ts": 39720000,
+    "from": "恒心",
+    "mine": true,
+    "mentions": [
+     "ctx:Mmai"
+    ]
+   },
+   {
+    "seq": 4,
+    "ts": 39740000,
+    "from": "ctx:Mmai",
+    "mine": false,
+    "replySeq": 3,
+    "hop": 1,
+    "turn": true,
+    "going": false,
+    "atMe": true,
+    "end": 40170000
+   }
+  ],
+  "expect": {
+   "asks": [
+    [
+     2,
+     1
+    ],
+    [
+     4,
+     3
+    ]
+   ],
+   "bursts": [],
+   "discussions": [],
+   "handled": [],
+   "runHidden": []
+  }
+ },
+ {
+  "name": "场景 discuss @ live",
+  "me": "恒心",
+  "bridge": [
+   "ctx:Hark",
+   "ctx:Mmai"
+  ],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 38160000,
+    "from": "阿杰",
+    "mine": false
+   },
+   {
+    "seq": 2,
+    "ts": 38400000,
+    "from": "恒心",
+    "mine": true,
+    "mentions": [
+     "ctx:Hark",
+     "ctx:Mmai"
+    ]
+   },
+   {
+    "seq": 3,
+    "ts": 38420000,
+    "from": "ctx:Hark",
+    "mine": false,
+    "mentions": [
+     "ctx:Mmai"
+    ],
+    "replySeq": 2,
+    "hop": 1,
+    "turn": true,
+    "going": false,
+    "atMe": false,
+    "end": 38530000
+   },
+   {
+    "seq": 4,
+    "ts": 38550000,
+    "from": "ctx:Mmai",
+    "mine": false,
+    "replySeq": 3,
+    "hop": 2,
+    "turn": true,
+    "going": false,
+    "atMe": false,
+    "end": 38690000
+   },
+   {
+    "seq": 5,
+    "ts": 38710000,
+    "from": "ctx:Hark",
+    "mine": false,
+    "mentions": [
+     "ctx:Mmai"
+    ],
+    "replySeq": 4,
+    "hop": 3,
+    "turn": true,
+    "going": true,
+    "atMe": false,
+    "end": 38712000
+   }
+  ],
+  "expect": {
+   "asks": [],
+   "bursts": [],
+   "discussions": [
+    {
+     "anchor": 3,
+     "seqs": [
+      3,
+      4,
+      5
+     ],
+     "agents": [
+      "ctx:Hark",
+      "ctx:Mmai"
+     ],
+     "people": [],
+     "live": true,
+     "atMe": [],
+     "shown": [
+      4,
+      5
+     ],
+     "line": "Hark 与 Mmai 正在讨论 · 3 条"
+    }
+   ],
+   "handled": [],
+   "runHidden": [
+    4,
+    5
+   ]
+  }
+ },
+ {
+  "name": "场景 discuss @ mid",
+  "me": "恒心",
+  "bridge": [
+   "ctx:Hark",
+   "ctx:Mmai"
+  ],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 38160000,
+    "from": "阿杰",
+    "mine": false
+   },
+   {
+    "seq": 2,
+    "ts": 38400000,
+    "from": "恒心",
+    "mine": true,
+    "mentions": [
+     "ctx:Hark",
+     "ctx:Mmai"
+    ]
+   },
+   {
+    "seq": 3,
+    "ts": 38420000,
+    "from": "ctx:Hark",
+    "mine": false,
+    "mentions": [
+     "ctx:Mmai"
+    ],
+    "replySeq": 2,
+    "hop": 1,
+    "turn": true,
+    "going": false,
+    "atMe": false,
+    "end": 38530000
+   },
+   {
+    "seq": 4,
+    "ts": 38550000,
+    "from": "ctx:Mmai",
+    "mine": false,
+    "replySeq": 3,
+    "hop": 2,
+    "turn": true,
+    "going": false,
+    "atMe": false,
+    "end": 38690000
+   },
+   {
+    "seq": 5,
+    "ts": 38710000,
+    "from": "ctx:Hark",
+    "mine": false,
+    "mentions": [
+     "ctx:Mmai"
+    ],
+    "replySeq": 4,
+    "hop": 3,
+    "turn": true,
+    "going": false,
+    "atMe": false,
+    "end": 38780000
+   },
+   {
+    "seq": 6,
+    "ts": 38820000,
+    "from": "林",
+    "mine": false,
+    "mentions": [
+     "ctx:Hark"
+    ],
+    "replySeq": 5
+   },
+   {
+    "seq": 7,
+    "ts": 38830000,
+    "from": "ctx:Mmai",
+    "mine": false,
+    "mentions": [
+     "恒心"
+    ],
+    "replySeq": 5,
+    "hop": 4,
+    "turn": true,
+    "going": true,
+    "atMe": false,
+    "end": 38832000
+   }
+  ],
+  "expect": {
+   "asks": [],
+   "bursts": [],
+   "discussions": [
+    {
+     "anchor": 3,
+     "seqs": [
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "agents": [
+      "ctx:Hark",
+      "ctx:Mmai"
+     ],
+     "people": [
+      "林"
+     ],
+     "live": true,
+     "atMe": [],
+     "shown": [
+      5,
+      6,
+      7
+     ],
+     "line": "Hark 与 Mmai 正在讨论 · 5 条"
+    }
+   ],
+   "handled": [],
+   "runHidden": [
+    4,
+    5,
+    6,
+    7
+   ]
+  }
+ },
+ {
+  "name": "场景 discuss @ done",
+  "me": "恒心",
+  "bridge": [
+   "ctx:Hark",
+   "ctx:Mmai"
+  ],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 38160000,
+    "from": "阿杰",
+    "mine": false
+   },
+   {
+    "seq": 2,
+    "ts": 38400000,
+    "from": "恒心",
+    "mine": true,
+    "mentions": [
+     "ctx:Hark",
+     "ctx:Mmai"
+    ]
+   },
+   {
+    "seq": 3,
+    "ts": 38420000,
+    "from": "ctx:Hark",
+    "mine": false,
+    "mentions": [
+     "ctx:Mmai"
+    ],
+    "replySeq": 2,
+    "hop": 1,
+    "turn": true,
+    "going": false,
+    "atMe": false,
+    "end": 38530000
+   },
+   {
+    "seq": 4,
+    "ts": 38550000,
+    "from": "ctx:Mmai",
+    "mine": false,
+    "replySeq": 3,
+    "hop": 2,
+    "turn": true,
+    "going": false,
+    "atMe": false,
+    "end": 38690000
+   },
+   {
+    "seq": 5,
+    "ts": 38710000,
+    "from": "ctx:Hark",
+    "mine": false,
+    "mentions": [
+     "ctx:Mmai"
+    ],
+    "replySeq": 4,
+    "hop": 3,
+    "turn": true,
+    "going": false,
+    "atMe": false,
+    "end": 38780000
+   },
+   {
+    "seq": 6,
+    "ts": 38820000,
+    "from": "林",
+    "mine": false,
+    "mentions": [
+     "ctx:Hark"
+    ],
+    "replySeq": 5
+   },
+   {
+    "seq": 7,
+    "ts": 38830000,
+    "from": "ctx:Mmai",
+    "mine": false,
+    "mentions": [
+     "恒心"
+    ],
+    "replySeq": 5,
+    "hop": 4,
+    "turn": true,
+    "going": false,
+    "atMe": true,
+    "end": 38970000
+   },
+   {
+    "seq": 8,
+    "ts": 38990000,
+    "from": "ctx:Hark",
+    "mine": false,
+    "mentions": [
+     "恒心"
+    ],
+    "replySeq": 6,
+    "hop": 1,
+    "turn": true,
+    "going": false,
+    "atMe": true,
+    "end": 39120000
+   },
+   {
+    "seq": 9,
+    "ts": 39180000,
+    "from": "恒心",
+    "mine": true,
+    "mentions": [
+     "ctx:Hark"
+    ],
+    "replySeq": 8
+   },
+   {
+    "seq": 10,
+    "ts": 39200000,
+    "from": "ctx:Hark",
+    "mine": false,
+    "replySeq": 9,
+    "hop": 1,
+    "turn": true,
+    "going": false,
+    "atMe": false,
+    "end": 39250000
+   }
+  ],
+  "expect": {
+   "asks": [
+    [
+     10,
+     9
+    ]
+   ],
+   "bursts": [],
+   "discussions": [
+    {
+     "anchor": 3,
+     "seqs": [
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "agents": [
+      "ctx:Hark",
+      "ctx:Mmai"
+     ],
+     "people": [
+      "林"
+     ],
+     "live": false,
+     "atMe": [
+      7,
+      8
+     ],
+     "shown": [
+      6,
+      7,
+      8
+     ],
+     "line": "Hark 与 Mmai 讨论了 6 条 · 11 分 40 秒"
+    }
+   ],
+   "handled": [],
+   "runHidden": [
+    4,
+    5,
+    6,
+    7,
+    8
+   ]
+  }
+ },
+ {
+  "name": "场景 cli @ live",
+  "me": "恒心",
+  "bridge": [],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 40680000,
+    "from": "阿杰",
+    "mine": false
+   },
+   {
+    "seq": 2,
+    "ts": 40800000,
+    "from": "小明",
+    "mine": false,
+    "mentions": [
+     "ctx:小明的助手"
+    ]
+   },
+   {
+    "seq": 3,
+    "ts": 40830000,
+    "from": "ctx:小明的助手",
+    "mine": false,
+    "replySeq": 2,
+    "hop": 1
+   },
+   {
+    "seq": 4,
+    "ts": 40900000,
+    "from": "ctx:小明的助手",
+    "mine": false,
+    "hop": 1
+   },
+   {
+    "seq": 5,
+    "ts": 40970000,
+    "from": "ctx:小明的助手",
+    "mine": false,
+    "hop": 1
+   }
+  ],
+  "expect": {
+   "asks": [],
+   "bursts": [
+    {
+     "anchor": 3,
+     "from": "ctx:小明的助手",
+     "seqs": [
+      3,
+      4,
+      5
+     ]
+    }
+   ],
+   "discussions": [],
+   "handled": [],
+   "runHidden": [
+    4,
+    5
+   ]
+  }
+ },
+ {
+  "name": "场景 cli @ done",
+  "me": "恒心",
+  "bridge": [],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 40680000,
+    "from": "阿杰",
+    "mine": false
+   },
+   {
+    "seq": 2,
+    "ts": 40800000,
+    "from": "小明",
+    "mine": false,
+    "mentions": [
+     "ctx:小明的助手"
+    ]
+   },
+   {
+    "seq": 3,
+    "ts": 40830000,
+    "from": "ctx:小明的助手",
+    "mine": false,
+    "replySeq": 2,
+    "hop": 1
+   },
+   {
+    "seq": 4,
+    "ts": 40900000,
+    "from": "ctx:小明的助手",
+    "mine": false,
+    "hop": 1
+   },
+   {
+    "seq": 5,
+    "ts": 40970000,
+    "from": "ctx:小明的助手",
+    "mine": false,
+    "hop": 1
+   },
+   {
+    "seq": 6,
+    "ts": 41050000,
+    "from": "ctx:小明的助手",
+    "mine": false,
+    "hop": 1
+   },
+   {
+    "seq": 7,
+    "ts": 41120000,
+    "from": "ctx:小明的助手",
+    "mine": false,
+    "hop": 1
+   },
+   {
+    "seq": 8,
+    "ts": 41160000,
+    "from": "阿杰",
+    "mine": false
+   }
+  ],
+  "expect": {
+   "asks": [],
+   "bursts": [
+    {
+     "anchor": 3,
+     "from": "ctx:小明的助手",
+     "seqs": [
+      3,
+      4,
+      5,
+      6,
+      7
+     ]
+    }
+   ],
+   "discussions": [],
+   "handled": [],
+   "runHidden": [
+    4,
+    5,
+    6,
+    7
+   ]
+  }
+ },
+ {
+  "name": "场景 patrol @ done",
+  "me": "恒心",
+  "bridge": [],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 39000000,
+    "from": "林",
+    "mine": false
+   },
+   {
+    "seq": 2,
+    "ts": 39120000,
+    "from": "阿杰",
+    "mine": false
+   },
+   {
+    "seq": 3,
+    "ts": 39300000,
+    "from": "小明",
+    "mine": false
+   },
+   {
+    "seq": 4,
+    "ts": 39420000,
+    "from": "恒心",
+    "mine": true
+   },
+   {
+    "seq": 5,
+    "ts": 39640000,
+    "from": "agent:巡群助手",
+    "mine": false,
+    "src": "patrol",
+    "hop": 1,
+    "covers": [
+     1,
+     2,
+     3
+    ]
+   }
+  ],
+  "expect": {
+   "asks": [],
+   "bursts": [],
+   "discussions": [],
+   "handled": [
+    [
+     1,
+     5
+    ],
+    [
+     2,
+     5
+    ],
+    [
+     3,
+     5
+    ]
+   ],
+   "runHidden": []
+  }
+ },
+ {
+  "name": "CLI 连发 2 条不收",
+  "me": "恒心",
+  "bridge": [],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 0,
+    "from": "ctx:bot",
+    "mine": false,
+    "hop": 1
+   },
+   {
+    "seq": 2,
+    "ts": 60000,
+    "from": "ctx:bot",
+    "mine": false,
+    "hop": 1
+   }
+  ],
+  "expect": {
+   "asks": [],
+   "bursts": [],
+   "discussions": [],
+   "handled": [],
+   "runHidden": []
+  }
+ },
+ {
+  "name": "CLI 连发中间有人说话就断开",
+  "me": "恒心",
+  "bridge": [],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 0,
+    "from": "ctx:bot",
+    "mine": false,
+    "hop": 1
+   },
+   {
+    "seq": 2,
+    "ts": 60000,
+    "from": "ctx:bot",
+    "mine": false,
+    "hop": 1
+   },
+   {
+    "seq": 3,
+    "ts": 70000,
+    "from": "林",
+    "mine": false
+   },
+   {
+    "seq": 4,
+    "ts": 90000,
+    "from": "ctx:bot",
+    "mine": false,
+    "hop": 1
+   },
+   {
+    "seq": 5,
+    "ts": 120000,
+    "from": "ctx:bot",
+    "mine": false,
+    "hop": 1
+   }
+  ],
+  "expect": {
+   "asks": [],
+   "bursts": [],
+   "discussions": [],
+   "handled": [],
+   "runHidden": []
+  }
+ },
+ {
+  "name": "CLI 相隔 4 分钟不算连发",
+  "me": "恒心",
+  "bridge": [],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 0,
+    "from": "ctx:bot",
+    "mine": false,
+    "hop": 1
+   },
+   {
+    "seq": 2,
+    "ts": 60000,
+    "from": "ctx:bot",
+    "mine": false,
+    "hop": 1
+   },
+   {
+    "seq": 3,
+    "ts": 300000,
+    "from": "ctx:bot",
+    "mine": false,
+    "hop": 1
+   }
+  ],
+  "expect": {
+   "asks": [],
+   "bursts": [],
+   "discussions": [],
+   "handled": [],
+   "runHidden": []
+  }
+ },
+ {
+  "name": "两个 Agent 只往来 2 条不收",
+  "me": "恒心",
+  "bridge": [
+   "ctx:A",
+   "ctx:B"
+  ],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 0,
+    "from": "恒心",
+    "mine": true,
+    "mentions": [
+     "ctx:A",
+     "ctx:B"
+    ]
+   },
+   {
+    "seq": 2,
+    "ts": 30000,
+    "from": "ctx:A",
+    "mine": false,
+    "replySeq": 1,
+    "hop": 1
+   },
+   {
+    "seq": 3,
+    "ts": 90000,
+    "from": "ctx:B",
+    "mine": false,
+    "replySeq": 2,
+    "hop": 2
+   }
+  ],
+  "expect": {
+   "asks": [],
+   "bursts": [],
+   "discussions": [],
+   "handled": [],
+   "runHidden": []
+  }
+ },
+ {
+  "name": "我说话是讨论边界",
+  "me": "恒心",
+  "bridge": [
+   "ctx:A",
+   "ctx:B"
+  ],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 0,
+    "from": "恒心",
+    "mine": true,
+    "mentions": [
+     "ctx:A",
+     "ctx:B"
+    ]
+   },
+   {
+    "seq": 2,
+    "ts": 30000,
+    "from": "ctx:A",
+    "mine": false,
+    "replySeq": 1,
+    "hop": 1
+   },
+   {
+    "seq": 3,
+    "ts": 90000,
+    "from": "ctx:B",
+    "mine": false,
+    "replySeq": 2,
+    "hop": 2
+   },
+   {
+    "seq": 4,
+    "ts": 100000,
+    "from": "恒心",
+    "mine": true,
+    "replySeq": 3
+   },
+   {
+    "seq": 5,
+    "ts": 120000,
+    "from": "ctx:A",
+    "mine": false,
+    "replySeq": 3,
+    "hop": 3
+   }
+  ],
+  "expect": {
+   "asks": [],
+   "bursts": [],
+   "discussions": [],
+   "handled": [],
+   "runHidden": []
+  }
+ },
+ {
+  "name": "无关的人话结束讨论",
+  "me": "恒心",
+  "bridge": [
+   "ctx:A",
+   "ctx:B"
+  ],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 0,
+    "from": "恒心",
+    "mine": true,
+    "mentions": [
+     "ctx:A",
+     "ctx:B"
+    ]
+   },
+   {
+    "seq": 2,
+    "ts": 30000,
+    "from": "ctx:A",
+    "mine": false,
+    "replySeq": 1,
+    "hop": 1
+   },
+   {
+    "seq": 3,
+    "ts": 90000,
+    "from": "ctx:B",
+    "mine": false,
+    "replySeq": 2,
+    "hop": 2
+   },
+   {
+    "seq": 4,
+    "ts": 120000,
+    "from": "ctx:A",
+    "mine": false,
+    "replySeq": 3,
+    "hop": 3
+   },
+   {
+    "seq": 5,
+    "ts": 130000,
+    "from": "林",
+    "mine": false
+   },
+   {
+    "seq": 6,
+    "ts": 150000,
+    "from": "ctx:B",
+    "mine": false,
+    "replySeq": 4,
+    "hop": 4
+   }
+  ],
+  "expect": {
+   "asks": [],
+   "bursts": [],
+   "discussions": [
+    {
+     "anchor": 2,
+     "seqs": [
+      2,
+      3,
+      4
+     ],
+     "agents": [
+      "ctx:A",
+      "ctx:B"
+     ],
+     "people": [],
+     "live": false,
+     "atMe": [],
+     "shown": [
+      4
+     ],
+     "line": "A 与 B 讨论了 3 条 · 1 分 30 秒"
+    }
+   ],
+   "handled": [],
+   "runHidden": [
+    3,
+    4
+   ]
+  }
+ },
+ {
+  "name": "安静 15 分钟后算新讨论",
+  "me": "恒心",
+  "bridge": [
+   "ctx:A",
+   "ctx:B"
+  ],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 0,
+    "from": "恒心",
+    "mine": true,
+    "mentions": [
+     "ctx:A",
+     "ctx:B"
+    ]
+   },
+   {
+    "seq": 2,
+    "ts": 30000,
+    "from": "ctx:A",
+    "mine": false,
+    "replySeq": 1,
+    "hop": 1
+   },
+   {
+    "seq": 3,
+    "ts": 90000,
+    "from": "ctx:B",
+    "mine": false,
+    "replySeq": 2,
+    "hop": 2
+   },
+   {
+    "seq": 4,
+    "ts": 120000,
+    "from": "ctx:A",
+    "mine": false,
+    "replySeq": 3,
+    "hop": 3
+   },
+   {
+    "seq": 5,
+    "ts": 1200000,
+    "from": "ctx:B",
+    "mine": false,
+    "replySeq": 4,
+    "hop": 4
+   },
+   {
+    "seq": 6,
+    "ts": 1230000,
+    "from": "ctx:A",
+    "mine": false,
+    "replySeq": 5,
+    "hop": 5
+   },
+   {
+    "seq": 7,
+    "ts": 1260000,
+    "from": "ctx:B",
+    "mine": false,
+    "replySeq": 6,
+    "hop": 6
+   }
+  ],
+  "expect": {
+   "asks": [],
+   "bursts": [],
+   "discussions": [
+    {
+     "anchor": 2,
+     "seqs": [
+      2,
+      3,
+      4
+     ],
+     "agents": [
+      "ctx:A",
+      "ctx:B"
+     ],
+     "people": [],
+     "live": false,
+     "atMe": [],
+     "shown": [
+      4
+     ],
+     "line": "A 与 B 讨论了 3 条 · 1 分 30 秒"
+    },
+    {
+     "anchor": 5,
+     "seqs": [
+      5,
+      6,
+      7
+     ],
+     "agents": [
+      "ctx:B",
+      "ctx:A"
+     ],
+     "people": [],
+     "live": false,
+     "atMe": [],
+     "shown": [
+      7
+     ],
+     "line": "B 与 A 讨论了 3 条 · 1 分"
+    }
+   ],
+   "handled": [],
+   "runHidden": [
+    3,
+    4,
+    6,
+    7
+   ]
+  }
+ },
+ {
+  "name": "Agent 与人 (非我) 来回也算讨论",
+  "me": "恒心",
+  "bridge": [
+   "ctx:A",
+   "ctx:B"
+  ],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 0,
+    "from": "林",
+    "mine": false,
+    "mentions": [
+     "ctx:A"
+    ]
+   },
+   {
+    "seq": 2,
+    "ts": 30000,
+    "from": "ctx:A",
+    "mine": false,
+    "mentions": [
+     "ctx:B"
+    ],
+    "replySeq": 1,
+    "hop": 1
+   },
+   {
+    "seq": 3,
+    "ts": 60000,
+    "from": "ctx:B",
+    "mine": false,
+    "replySeq": 2,
+    "hop": 2
+   },
+   {
+    "seq": 4,
+    "ts": 90000,
+    "from": "林",
+    "mine": false,
+    "mentions": [
+     "ctx:A"
+    ],
+    "replySeq": 3
+   },
+   {
+    "seq": 5,
+    "ts": 120000,
+    "from": "ctx:A",
+    "mine": false,
+    "replySeq": 4,
+    "hop": 1
+   }
+  ],
+  "expect": {
+   "asks": [],
+   "bursts": [],
+   "discussions": [
+    {
+     "anchor": 2,
+     "seqs": [
+      2,
+      3,
+      4,
+      5
+     ],
+     "agents": [
+      "ctx:A",
+      "ctx:B"
+     ],
+     "people": [
+      "林"
+     ],
+     "live": false,
+     "atMe": [],
+     "shown": [
+      4,
+      5
+     ],
+     "line": "A 与 B 讨论了 4 条 · 1 分 30 秒"
+    }
+   ],
+   "handled": [],
+   "runHidden": [
+    3,
+    4,
+    5
+   ]
+  }
+ },
+ {
+  "name": "两个 Agent 都只回根 (接力深度 1) 不收",
+  "me": "恒心",
+  "bridge": [
+   "ctx:A",
+   "ctx:B"
+  ],
+  "msgs": [
+   {
+    "seq": 1,
+    "ts": 0,
+    "from": "恒心",
+    "mine": true,
+    "mentions": [
+     "ctx:A",
+     "ctx:B"
+    ]
+   },
+   {
+    "seq": 2,
+    "ts": 30000,
+    "from": "ctx:A",
+    "mine": false,
+    "replySeq": 1,
+    "hop": 1
+   },
+   {
+    "seq": 3,
+    "ts": 60000,
+    "from": "ctx:B",
+    "mine": false,
+    "replySeq": 1,
+    "hop": 1,
+    "mentions": [
+     "ctx:A"
+    ]
+   },
+   {
+    "seq": 4,
+    "ts": 90000,
+    "from": "ctx:A",
+    "mine": false,
+    "replySeq": 1,
+    "hop": 1,
+    "mentions": [
+     "ctx:B"
+    ]
+   }
+  ],
+  "expect": {
+   "asks": [],
+   "bursts": [],
+   "discussions": [],
+   "handled": [],
+   "runHidden": []
+  }
+ }
+]

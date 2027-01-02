@@ -209,14 +209,24 @@ export async function postTurn(core: CtxReq["core"], g: CtxReq["grant"], room: s
     if (!last || turnFits(next)) writes.push({ key: last?.key ?? key, card: next, ...(last ? { prev: last.ev } : {}) });
     else if (slots.length < TURN_CARDS_MAX) writes.push({ key: `${key}#${slots.length + 1}`, card: turnApply(turnCarry(last.card), step, h, now) });
   } else {
+    // 过程更新 (steps / plan / ask) 只改最后一张还在进行中的卡; 没有就不开张
+    const open = [...slots].reverse().find((s) => s.card.state === "going");
     for (const s of slots) {
-      const hit = step.op === "settle" ? s.card.state === "going" : step.op === "live" ? s === slots.at(-1) && s.card.state === "going" : s.card.parts.some((p) => p.type === "media" && p.media.some((m) => m.id === step.id));
+      const hit = step.op === "settle" ? s.card.state === "going" : step.op === "live" ? s === slots.at(-1) && s.card.state === "going" : step.op === "media" ? s.card.parts.some((p) => p.type === "media" && p.media.some((m) => m.id === step.id)) : s === open;
       if (hit) writes.push({ key: s.key, card: turnApply(s.card, step, h, now), prev: s.ev });
     }
   }
   if (!writes.length) return false;
   await storeTurn(core, { grant: g, room, key, source, writes, ref: reply ?? null, durable: !!opt.durable && ADDS.has(step.op), settle: step.op === "settle" });
   return true;
+}
+
+/** 回合卡接着的是线程消息 (#2595): 引用的那条是线程的一步, 或本身接着线程; 上一版已盖过的沿用。升级给人的不算。 */
+export function threadReplyOf(ev: Envelope | null | undefined): { id: string } | undefined {
+  if (!ev || ev.kind !== "event") return undefined;
+  if (ev.data.threadReply) return { id: ev.data.threadReply.id };
+  const t = ev.data.thread;
+  return t && t.kind !== "escalate" ? { id: t.id } : undefined;
 }
 
 /** 一张回合卡写进群时的消息 (core 写 ev 与插件的进行中卡同一份): 议题与引用沿用上一版, 第一张引用 ref; 正文是卡里的正文, 还没有时一个省略号。 */
@@ -226,7 +236,8 @@ export async function turnInput(core: CtxReq["core"], g: CtxReq["grant"], room: 
   input.channel = room;
   input.dedupeKey = w.key;
   const kb = await kbRefsForSend(core, g, room, turnText(w.card));
-  input.data = { ...input.data, card: w.card, ...(kb ? { kb } : {}) };
+  const tr = threadReplyOf(w.prev ?? ref);
+  input.data = { ...input.data, card: w.card, ...(kb ? { kb } : {}), ...(tr ? { threadReply: tr } : {}) };
   const topic = (w.prev ? w.prev.topic : ref && groupOf(ref) === room ? ref.topic : undefined) ?? homeTopic(topicReachStrict(core, g), g);
   if (topic) input.topic = topic;
   if (w.prev?.reply) input.reply = w.prev.reply;

@@ -24,7 +24,8 @@ fun notifyHint(mode: NotifyMode): String = when (mode) {
 
 /**
  * 本机的提醒判定输入 (#259): 界面进程按 ProjectsView, 群资料与设置拼好, 写成文件给 :link 进程响铃用, 界面的角标也用它。
- * modes 是群 channel 与 d:<域> 的设置, domains 是群 -> 域, outside 是在项目里但我未加入的群。
+ * modes 是群 channel 与 d:<域> 的设置, domains 是群 -> 域, outside 是在项目里但我未加入的群;
+ * owner: 我是主账号 (同 Web notify-model 的 me.owner), 协议 alertOf 里 Agent 的发言算主账号自己的。
  */
 data class NotifyRules(
     val uid: String? = null,
@@ -33,6 +34,7 @@ data class NotifyRules(
     val modes: Map<String, NotifyMode> = emptyMap(),
     val domains: Map<String, String> = emptyMap(),
     val outside: Set<String> = emptySet(),
+    val owner: Boolean = false,
 ) {
     /** 本群生效的模式: 群 > 域 > 全局。 */
     fun mode(channel: String): NotifyMode = effectiveNotify(modes[channel], domains[channel]?.let { modes[domainTarget(it)] }, all)
@@ -52,9 +54,15 @@ data class NotifyRules(
         return notifyOf(msg, NotifyMe(uid.orEmpty(), agents), NotifyPrefs(all, modes))
     }
 
-    /** 本机库里的一条 (没存来源类型与优先级): 系统发送者当推送源的普通消息, 其余当人与 Agent 说的话; 宁可少算不多响。 */
-    fun notifiesStored(channel: String, sid: String?, mentions: List<String>): Boolean =
-        notifies(channel, null, sid, mentions, chatSource = sid != null && !sid.startsWith(SYSTEM_SID))
+    /**
+     * 这条消息要不要提醒我 (#528, 同 Web notify-model.alerts): 没有群照推, 未加入的项目里不推, 其余照协议 alertOf
+     * (人 / Agent / 外接机器人按 notifyOf, 其余来源按 pushNotifies); 来源类型与优先级随消息存进本机库
+     */
+    fun alerts(channel: String?, m: AlertMsg): Boolean {
+        if (channel == null) return true
+        if (channel in outside) return false
+        return ChatRules.alertOf(m, AlertCtx(channel, domains[channel], uid.orEmpty(), owner, NotifyPrefs(all, modes)))
+    }
 
     fun encode(): JSONObject = JSONObject()
         .put(K_UID, uid ?: JSONObject.NULL)
@@ -63,6 +71,7 @@ data class NotifyRules(
         .put(K_MODES, JSONObject(modes.mapValues { it.value.wire }))
         .put(K_DOMAINS, JSONObject(domains))
         .put(K_OUTSIDE, JSONArray(outside.toList()))
+        .put(K_OWNER, owner)
 
     companion object {
         private const val K_UID = "uid"
@@ -71,15 +80,17 @@ data class NotifyRules(
         private const val K_MODES = "modes"
         private const val K_DOMAINS = "domains"
         private const val K_OUTSIDE = "outside"
+        private const val K_OWNER = "owner"
 
-        /** chatModes 为各群 ChatMeta.notify, agents 为我的 Agent 来源 id。 */
-        fun of(view: ProjectsView, chatModes: Map<String, NotifyMode>, all: Boolean, uid: String?, agents: Set<String>): NotifyRules {
+        /** chatModes 为各群 ChatMeta.notify, agents 为我的 Agent 来源 id, owner 为主账号。 */
+        fun of(view: ProjectsView, chatModes: Map<String, NotifyMode>, all: Boolean, uid: String?, agents: Set<String>, owner: Boolean = false): NotifyRules {
             val places = view.projects.filter { it.id != DM_PROJECT_ID }.flatMap { p -> p.chats.map { p to it } }
             return NotifyRules(
                 uid, agents, all,
                 view.prefs(chatModes, all).modes,
                 places.mapNotNull { (_, c) -> c.domain?.let { c.channel to it } }.toMap(),
                 places.filter { (p, _) -> !p.joined }.map { it.second.channel }.toSet(),
+                owner,
             )
         }
 
@@ -93,6 +104,7 @@ data class NotifyRules(
                 modes?.keys()?.asSequence()?.mapNotNull { k -> wireOf<NotifyMode>(modes.optString(k))?.let { k to it } }?.toMap().orEmpty(),
                 domains?.keys()?.asSequence()?.associateWith { domains.optString(it) }?.filterValues { it.isNotEmpty() }.orEmpty(),
                 strings(o.optJSONArray(K_OUTSIDE)).toSet(),
+                o.optBoolean(K_OWNER),
             )
         }
 

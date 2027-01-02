@@ -80,12 +80,13 @@ export const AOP_POINTS_MENTION = {
     issue: "#687",
   },
   // 桥接 Agent 在群里的工作状态 (#681, #2350): rows 是它在这个群最近的转发记录, work.turn 是九态 (turnStateOf); until 是客户端留到什么时候
+  // facts (#2403): 最新一回合盯梢记的心跳与问不清 (只在内存), 没有新回复但网关说在跑的长任务据它续上, 问不清时 work.unsure
   "agent.mention.work": {
     run: "server",
     sync: false,
     subject: "issuer",
     subjectAt: "grant.uid", reach: REACH_ROOM,
-    input: { grant: ctx("CtxGrant"), channel: ctx("string"), rows: ctx("CtxBridgeRow[]"), now: ctx("number") },
+    input: { grant: ctx("CtxGrant"), channel: ctx("string"), rows: ctx("CtxBridgeRow[]"), now: ctx("number"), facts: ctx("TurnFacts") },
     output: { work: scalar("CtxWork?"), until: scalar("number?") },
     core: "core:bridge-work (server/src/ctx/grant-points.ts workMention, 协议 ctxBridgeWork 调 turnStateOf)",
     issue: "#681",
@@ -156,14 +157,14 @@ export const AOP_POINTS_MENTION = {
     core: "core:card-step (server/src/ctx/grant-points.ts cardUpdate, 协议 cardStep)",
     issue: "#612",
   },
-  // 回合回执 (#1209): 桥接回合落定 (完成或出错) 时给起回合的人发什么; from 是起回合那条的发送者 (认不出为 null), reply 是回合最后一段回复, ms 是派出到落定的时长, segs 是这一回合上游共回了几段 (#2350)
-  // core: 派活的 Agent (读写 / 桥接 / 只读) 收一条 @ (Agent 名, 状态, 用时, 段数, 最后一段回复或出错原因), 起回合的是人时不发 (#1784, 人看回合卡本身), 自己不收, 回执起的回合不再回执; 插件可改收件人, 改文案或短路不发 (to 为空)
+  // 回合回执 (#1209): 桥接回合落定 (完成或出错) 时给起回合的人发什么; from 是起回合那条的发送者 (认不出为 null), reply 是回合最后一段回复, ms 是派出到落定的时长, segs 是这一回合上游共回了几段 (#2350); cause 是落定原因, delivery 是回合卡里的 PR / commit 链接 (#2422)
+  // core: 派活的 Agent (读写 / 桥接 / 只读) 收一条 @ (Agent 名, 已停下 + 落定原因或出错, 用时, 段数, 交付线索或无交付物, 最后一段回复或出错原因, 看板改待验收的行), 起回合的是人时不发 (#1784, 人看回合卡本身), 自己不收, 回执起的回合不再回执; 插件可改收件人, 改文案或短路不发 (to 为空)
   "agent.turn.receipt": {
     run: "server",
     sync: false,
     subject: "issuer",
     subjectAt: "grant.uid", reach: REACH_ROOM,
-    input: { grant: ctx("CtxGrant"), channel: ctx("string"), seq: ctx("number"), state: scalar("'done' | 'error'"), from: ctx("TurnReceiptFrom | null"), reason: scalar("string"), reply: scalar("string"), ms: scalar("number"), board: list("string[]"), segs: scalar("number") },
+    input: { grant: ctx("CtxGrant"), channel: ctx("string"), seq: ctx("number"), state: scalar("'done' | 'error'"), from: ctx("TurnReceiptFrom | null"), reason: scalar("string"), reply: scalar("string"), ms: scalar("number"), board: list("string[]"), segs: scalar("number"), cause: scalar("TurnSettleCause?"), delivery: list("string[]") },
     output: { to: scalar("string?"), text: scalar("string") },
     core: "core:turn-receipt (server/src/ctx/receipt.ts)",
     issue: "#1209",
@@ -180,14 +181,15 @@ export const AOP_POINTS_MENTION = {
     core: "core:turn-gate (server/src/ctx/receipt.ts coreGate, 协议 turnGateMissing)",
     issue: "#2310",
   },
-  // 回合落定 (#1358): 桥接回合完成或出错后, 插件跟着自己的状态走 (如待办插件改挂起任务面板上的活); board 是回执里看板一行要列的标题
+  // 回合落定 (#1358): 桥接回合停下 (state done, 不是任务完成, #2422) 或出错后, 插件跟着自己的状态走 (如待办插件把看板上的活改待验收或挂起); board 是回执里看板一行要列的标题
+  // cause (#2422) 是落定原因 (TURN_SETTLE_CAUSES: 网关说完了还是安静多久猜的), 盯梢以外的落定 (人停, 出错收口) 不带
   // core: 什么也不做, 回空; 插件在 next 之后做自己的事, 把改了的标题并进 board, 多个插件各自追加能共存
   "agent.turn.settled": {
     run: "server",
     sync: false,
     subject: "issuer",
     subjectAt: "grant.uid", reach: REACH_DEPLOY,
-    input: { grant: ctx("CtxGrant"), state: scalar("'done' | 'error'"), reason: scalar("string"), now: scalar("number") },
+    input: { grant: ctx("CtxGrant"), state: scalar("'done' | 'error'"), reason: scalar("string"), now: scalar("number"), cause: scalar("TurnSettleCause?") },
     output: { board: list("string[]") },
     core: "core:turn-settled (server/src/ctx/receipt.ts, 空)",
     issue: "#1358",
@@ -215,6 +217,18 @@ export const AOP_POINTS_MENTION = {
     output: { stored: scalar("number") },
     core: "core:turn-store-ev (server/src/ctx/turn-store.ts)",
     issue: "#22166",
+  },
+  // 回合过程 (#2444): 盯梢每轮把网关会话里这一回合映射成卡上的步骤 / 计划 / 等批准, 结果随这一轮的 live 步经 agent.mention.reply 改卡; list 是此刻取到的会话, mid 是那次转发, cur 是盯梢游标
+  // core: 本回合带 id 的工具调用成步骤, 最后一次待办类工具 (TodoWrite / update_plan) 输入成计划, 游标后还在生成那条的 asks 或等输入成等批准; 插件可改映射, 加子任务派生清单, 或清空不画
+  "agent.turn.steps": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    subjectAt: "uid", reach: REACH_DEPLOY,
+    input: { uid: ctx("string"), gateway: ctx("string"), mid: ctx("string"), cur: ctx("string"), list: list("CloudMessage[]") },
+    output: { steps: list("MsgCardStep[]"), plan: scalar("MsgCardPlan | null"), ask: scalar("MsgCardAsk | null") },
+    core: "core:turn-steps (server/src/cloud-agent/turn-run-map.ts turnRunNow)",
+    issue: "#2444",
   },
   // 回合回放 (#22166): 刷新 (GET /chats/{channel}/turns) 与长连接连上时补回进行中的卡; room 不给是这个人看得到的全部群
   // core: 空 (进行中的卡就是 ev 消息, 客户端照常补拉); 云 Agent 插件: DO 内存里的, 醒来先从插件后端拉回

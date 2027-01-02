@@ -264,6 +264,8 @@ data class CtxChatBot(
     val bridged: Boolean = false,
     // 工作区不通的整句 (#2024, 同协议 CtxChatBot.ws): 有它 GatewayOnline 判离线带原因, 能用时为空
     val ws: String? = null,
+    // 接入失效的原因 (#2415, 同协议 CtxChatBot.relink): 有它 GatewayOnline 判需重接, 不写在线待命
+    val relink: String? = null,
 )
 data class CtxIssuer(val id: String, val name: String)
 

@@ -65,17 +65,21 @@ test("从没初始化过的老对话: 第一句先带 agent-init 原文 (与会�
   assert.deepEqual(t.ctx.store.grant(id)!.inits, ["p_old"]);
 });
 
-test("#2107 直送过接入说明的桥接要新开对话 (改了网关账号 #640): 一个字不发, 标需重接, 回合记失败原因", async () => {
+test("#2107 + #2415 直送过接入说明的桥接要新开对话 (改了网关账号 #640): 不再丢活, 先照重置接入的路自动重接 (新对话直送接入说明), 这句再进那个新对话", async () => {
   const t = setup();
   const { projectId: _p, ...moved } = { ...TARGET, accountId: "acc2" };
   const id = await t.grant("改目标", { target: moved, delivered: 1, inits: ["p1"] });
   await t.say(id, "@改目标 四");
-  assert.equal(t.sent.length, 0, "新对话没收过接入说明, 不发");
+  for (let i = 0; i < 100 && t.sent.length < 2; i++) await tick(); // 重接走一次动态导入与接入说明渲染, 比一跳久
+  assert.equal(t.sent.length, 2, "先接入说明, 再这句");
+  assert.equal(t.sent[0]!.accountId, "acc2");
+  assert.equal(t.sent[0]!.projectId, undefined, "接入说明开新对话");
+  assert.equal(t.sent[1]!.projectId, "p_new1", "这句进接入说明送到的新对话");
+  assert.match(t.sent[1]!.text, /u_two 在群「[^」]+」说: 四$/);
   const g = t.ctx.store.grant(id)!;
-  assert.match(g.stale!.why, /要新开对话/);
-  const row = t.ctx.store.bridgeLatestMany([id]).get(id)!;
-  assert.equal(row.state, "failed");
-  assert.match(row.reason, /^这把接入不能用: 要新开对话.*这次没有发出去, 已标成需重接/);
+  assert.equal(g.stale, undefined);
+  assert.equal(g.anchor, "p_new1");
+  assert.notEqual(t.ctx.store.bridgeLatestMany([id]).get(id)!.state, "failed");
 });
 
 test("#2107 旧接入换了范围 (议题回到群里 / 跟回): 活仍进接入说明送到的对话, 只转一行", async () => {

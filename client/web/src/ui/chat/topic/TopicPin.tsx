@@ -1,31 +1,23 @@
 // 议题内页顶上的议题卡: 收起行与展开卡 (#868 #25810), 从 TopicView 拆出 (行数棘轮)
-import { TOPIC_TAG_MAX, TOPIC_TAG_PRESETS, TOPIC_TEXT_MAX, topicTagOf, type Topic, type TopicEdit, type TopicPatch } from "@hx-aioa/protocol";
+import { TOPIC_STATE_TEXT, TOPIC_TAG_MAX, TOPIC_TAG_PRESETS, TOPIC_TEXT_MAX, topicTagOf, type Topic, type TopicEdit, type TopicPatch } from "@hx-aioa/protocol";
+import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { ChevronDown, ChevronUp, Undo2 } from "lucide-react";
-import { type ReactNode } from "react";
 import { NavLink } from "../../../app/nav-link";
 import { link } from "../../../app/router";
 import { chats, textOf } from "../../../core/chats";
 import { editValueText, linkLabel, topicEditLine } from "../../../core/topic-model";
 import { topics } from "../../../core/topics";
 import { KitBlock, KitFold, KitInlineEdit, KitTopicTag, KitRow, KitRowGroup, kitToast } from "../../kit";
-import { setTopicPinOpen, TOPIC_ICON, topicPeople, topicWhen, WhoStack } from "./parts";
+import { hostOf, setTopicPinOpen, TOPIC_ICON, topicPeople, topicWhen, WhoStack } from "./parts";
+import { Line, TopicTrackRows } from "./TopicChain";
+import { TopicThreads } from "./TopicThreads";
 import { type ChatInfoView } from "../ui25810/look";
 import { topicDoneHead, TopicRefRow } from "../ui25810/TopicResult";
 import { KitLinkRef } from "../ui25810/RefChip";
 import { linkRefs, type RefState } from "../ui25810/refs";
 
-
 const UNSET = "未写";
-
-function Line({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <>
-      <dt className="pt-0.5 text-xs text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-sm">{children}</dd>
-    </>
-  );
-}
 
 /** 收起时的议题卡 (#868): 一行现在 (没有写目标), 参与者, 消息数与最近更新, 点整行展开。 */
 export function PinnedLine({ topic: t, people }: { topic: Topic; people: ReturnType<typeof topicPeople> }) {
@@ -34,6 +26,7 @@ export function PinnedLine({ topic: t, people }: { topic: Topic; people: ReturnT
     <Button variant="ghost" className="h-auto w-full justify-start gap-2 px-2 py-1.5 font-normal" onClick={() => setTopicPinOpen(true)} aria-label="展开议题卡" data-topic-pin-line={t.id}>
       <TOPIC_ICON />
       <span className="shrink-0 text-sm font-medium">议题卡</span>
+      {t.state && <Badge variant="secondary">{TOPIC_STATE_TEXT[t.state]}</Badge>}
       <span className="min-w-0 flex-1 truncate text-left text-sm text-muted-foreground">{line}</span>
       <WhoStack room={t.room} people={people} />
       <span className="ml-1 shrink-0 text-xs text-muted-foreground">
@@ -55,6 +48,7 @@ export function PinnedSummary({ topic: t, people }: { topic: Topic; people: Retu
     <div className="flex flex-col gap-1 py-0.5" data-topic-pin-line={t.id}>
       <Button variant="ghost" className="h-auto w-full items-start justify-start gap-2 px-2 py-1.5 font-normal whitespace-normal" onClick={() => setTopicPinOpen(true)} aria-label="展开议题卡">
         <TOPIC_ICON className="mt-0.5" />
+        {!head && t.state && <Badge variant="secondary">{TOPIC_STATE_TEXT[t.state]}</Badge>}
         <span className={`min-w-0 flex-1 text-left text-sm leading-relaxed break-words ${head ? "font-medium text-foreground" : "text-foreground"}`} data-topic-headline="">
           {line}
         </span>
@@ -128,6 +122,7 @@ export function PinnedCard({ topic: t, edits, people, channel, save, look }: { t
       }>
       <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-2" data-topic-pin={t.id}>
         <TagLine topic={t} save={save} />
+        <TopicTrackRows topic={t} save={save} />
         {text("目标", t.card.goal, "goal", true)}
         {text("现在", t.card.now, "now")}
         {text("来龙去脉", t.card.story, "story")}
@@ -185,6 +180,7 @@ export function PinnedCard({ topic: t, edits, people, channel, save, look }: { t
           )}
         </Line>
       </dl>
+      <TopicThreads channel={channel} topic={t.id} last={t.last} acceptance={t.acceptance} />
       {log.length > 0 && (
         <KitFold title="改卡记录" summary={`${log.length} 次 · 最近 ${topicEditLine(log[0]!)}`}>
           <KitRowGroup empty={false}>
@@ -214,11 +210,3 @@ export function PinnedCard({ topic: t, edits, people, channel, save, look }: { t
     </KitBlock>
   );
 }
-
-const hostOf = (url: string): string | undefined => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return undefined;
-  }
-};

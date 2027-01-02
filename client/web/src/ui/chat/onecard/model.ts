@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, MENTION_AGENT_PREFIX, PROGRESS_LANE_LABEL, ctxWorkOf, globalProgress, messageText, topicMsgKind, type Envelope, type MentionDelivery, type MsgCardConv, type MsgCardMedia, type MsgCardPart, type PresenceEntry, type Topic } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, MENTION_STATE_LABEL, TOPIC_STATE_TEXT, TURN_UNSURE_CAP_MS, TURN_UNSURE_LABEL, MENTION_AGENT_PREFIX, PROGRESS_LANE_LABEL, ctxWorkOf, globalProgress, messageText, topicMsgKind, type Envelope, type MentionDelivery, type MsgCardConv, type MsgCardMedia, type MsgCardPart, type PresenceEntry, type Topic } from "@hx-aioa/protocol";
 
 // #2340 群流 "一件事一张卡" 的分组层 (纯函数, 自测 model.check.ts): 群流消息 -> 画什么。
 // 人 (或 Agent) @ Agent 的那条是锚, 之后回它的回复, 回执, 送达出错, 引用它的补充, 回合里 Agent 再 @ Agent 的转派与它的回复 (@ 链) 都收进锚下的一张卡;
@@ -154,19 +154,23 @@ export function topicState(t: Topic, working: ReadonlySet<number> = new Set()): 
   const row = globalProgress({ topics: [t], board: [] }).rows[0];
   if (working.has(t.id)) return "在干";
   if (!row) return TOPIC_OPEN_WORD;
-  if (row.lane === "hold") return "暂停";
+  // #2423 分道只读 state: 等主人写 "等你确认", 等外部写 "等外部"
   if (row.waitMe) return "等你确认";
+  if (row.lane === "hold") return TOPIC_STATE_TEXT.wait_external;
   return row.lane === "verify" ? "待实测" : PROGRESS_LANE_LABEL[row.lane].split(" · ")[0]!;
 }
 
 // ---- 卡上的状态 (单一来源) ----
-export type CardState = "run" | "done" | "error" | "wait";
-export const CARD_STATE_TEXT: Record<CardState, string> = { run: "进行中", done: "已回复", error: "出错", wait: "等你确认" };
+// check (#2403): 服务端问网关忙闲问不清, 正退避再问 (presence 的 work.unsure), 回合仍开着; 不写成 已回复 也不写成 出错
+export type CardState = "run" | "check" | "done" | "error" | "wait";
+export const CARD_STATE_TEXT: Record<CardState, string> = { run: "进行中", check: TURN_UNSURE_LABEL, done: "已回复", error: "出错", wait: "等你确认" };
+// 确认中 的悬停说明: 为什么还没落定, 最迟什么时候落定
+export const CARD_CHECK_HINT = `网关一时说不清它闲没闲, 按 1, 2, 5 分钟再问; 最后一条回复后安静满 ${TURN_UNSURE_CAP_MS / 60_000} 分钟才算落定`;
 /** 头行一个 Agent: 接了 (锚 @ 的) / 跟进 (没被 @ 但回了) / 接力 (卡里的 Agent 转派给它); live 是 presence 此刻在做 (只给悬停提示)。 */
 export type AgentLine = { id: string; name: string; via: AgentVia; state: CardState; at: number; live?: string; face?: Msg };
 export const AGENT_VIA_TEXT: Record<AgentVia, string> = { ask: "接了", hand: "接力", follow: "跟进", lead: "派活" };
-/** 出错只留头行下一行人话 + 再 @ (#2340 二版, 不再画大块卡点)。 */
-export type CardError = { id: string; who: string; text: string };
+/** 出错只留头行下一行人话 + 再 @ (#2340 二版, 不再画大块卡点); 接入失效且自动重接没成的带上那条投递, 给 重接 按钮 (#2415)。 */
+export type CardError = { id: string; who: string; text: string; relink?: MentionDelivery };
 /** 对话里一段要画的: 说的话 (Markdown, 原样全文) 或附件。 */
 export type ConvBlock = { t: "md"; text: string } | { t: "media"; media: MsgCardMedia[] };
 /**
@@ -181,7 +185,8 @@ export type CardView = { lines: AgentLine[]; error?: CardError; convo: ConvEntry
 
 const ERR_RCPT = /出错\s*·\s*用时/;
 // 回执一行 (只有状态, 没有话): "@谁 某某 已回复 · 用时 2 分" 之类
-const RCPT_LINE = /^(@\S+\s+)?\S+\s+(已回复|已完成|已转发|收到补充|已送达)\s*·\s*用时/;
+// 落定写已停下 (#2422), 后面可带 (落定原因)
+const RCPT_LINE = /^(@\S+\s+)?\S+\s+(已回复|已完成|已停下|已转发|收到补充|已送达)(\s*\([^)]*\))?\s*·\s*用时/;
 // 要人出手的一句: 等你..., 请你 / 麻烦你..., 你来定 / 确认 / 点头, 或对人发问 (句末问号, 句里有 你 / 主人)
 const WAIT_ME = /等\s*(你|主人|Heng_?Xin)|请你|麻烦你|你(来)?(定|确认|拍板|点头)|[？?]$/i;
 const firstLine = (s: string): string => s.replace(/^@\S+\s*/, "").split(/\n/)[0]!.trim();
@@ -191,6 +196,9 @@ const FILE_ONLY = /^\[文件\] /;
 /** 上游原样英文 / 带路径的报错写成人话 (#2340): mid-reply 断开 -> "回到一半断了"; 括号里的接口路径与账号去掉。 */
 export function plainError(reason: string | undefined): string {
   const r = (reason ?? "").trim();
+  // #2415: 接入失效且自动重接没成, 写清是重接没成, 后面跟原因的人话 (按钮给 重接, 不是 再 @)
+  const relink = /自动重接没成[:：]\s*(.*)$/.exec(r);
+  if (relink) return `接入失效, 自动重接没成${relink[1] ? `: ${plainError(relink[1])}` : ""}`;
   if (/mid-reply|did not recover|stream (closed|ended)/i.test(r)) return "回到一半断了";
   if (/502|bad gateway|网关没送到|ECONN|fetch failed/i.test(r)) return "网关没送到";
   if (/timeout|timed out|超时|没开工/i.test(r)) return "一直没开工, 超时了";
@@ -223,7 +231,8 @@ export function cardView(g: OneCardGroup, deliveries: readonly MentionDelivery[]
   const nameOf = (id: string) => g.agents.find((a) => a.id === id)?.name ?? [g.anchor, ...g.folded].find((f) => f.source.id === id)?.source.name ?? id.replace(/^ctx:(ctx_)?/, "");
   for (const d of deliveries ?? []) {
     const back = g.folded.some((f) => f.source.id === d.id && !ERR_RCPT.test(textOf(f)));
-    if (d.state === "failed") add({ key: `d:${d.id}`, at: g.anchor.ts, who: d.name, kind: "delivery", text: `${plainError(d.reason)}${back ? ", 已自动重试, 后来回复了" : ", 可再 @ 一次"}`, tone: back ? "muted" : "danger" });
+    if (d.state === "paused") add({ key: `d:${d.id}`, at: g.anchor.ts, who: d.name, kind: "delivery", text: MENTION_STATE_LABEL.paused, tone: "danger" }); // 急停拦下 (#2577), 同安卓 OneCardModel
+    else if (d.state === "failed") add({ key: `d:${d.id}`, at: g.anchor.ts, who: d.name, kind: "delivery", text: `${plainError(d.reason)}${back ? ", 已自动重试, 后来回复了" : d.retry === "relink" ? ", 可点重接" : ", 可再 @ 一次"}`, tone: back ? "muted" : "danger" });
     else add({ key: `d:${d.id}`, at: g.anchor.ts, who: d.name, kind: d.state === "forwarded" ? "echo" : "delivery", text: d.state === "forwarded" ? "已转发给它" : d.state === "replied" ? "已回复" : d.state === "waiting" ? "等它来取" : "已送达", tone: d.state === "replied" ? "success" : "muted" });
   }
   let wait: { m: Msg; text: string } | undefined;
@@ -243,18 +252,19 @@ export function cardView(g: OneCardGroup, deliveries: readonly MentionDelivery[]
       add({ key: `m${f.seq}`, at: f.ts, who: f.source.name, kind: "echo", text: `转发 ${firstLine(t)}`, seq: f.seq, tone: "muted" });
       continue;
     }
-    // 回合卡里插的补充: 原消息在卡里就画原消息, 不在 (议题里, 没读到) 时按卡上记的画一条; 操作步数与提示是系统
+    // 回合卡里插的补充: 原消息在卡里就画原消息, 不在 (议题里, 没读到) 时按卡上记的画一条; 提示与旧卡 (没 face) 的操作步数是系统
     for (const p of cardOf(f)?.parts ?? []) {
       if (p.type === "note" && typeof p.ins === "number" && !inCard.has(p.ins)) {
         convo.push({ key: `n${p.ins}`, seq: p.ins, at: p.at ?? f.ts, id: p.uid ?? "", who: p.by ?? "补充", human: true, add: true, to: [], blocks: [{ t: "md", text: p.text }], ...(p.uid ? { uid: p.uid } : {}) });
         lastHuman = Math.max(lastHuman, p.at ?? f.ts);
       } else if (p.type === "note" && typeof p.ins !== "number") add({ key: `m${f.seq}n${system.length}`, at: p.at ?? f.ts, who: f.source.name, kind: "note", text: p.text, seq: f.seq, ...(p.tone === "danger" ? { tone: "danger" as const } : {}) });
-      else if (p.type === "steps") add({ key: `m${f.seq}s${system.length}`, at: p.at ?? f.ts, who: f.source.name, kind: "steps", text: `${p.steps.length} 步操作`, seq: f.seq, tone: "muted" });
+      else if (p.type === "steps" && !cardOf(f)?.face) add({ key: `m${f.seq}s${system.length}`, at: p.at ?? f.ts, who: f.source.name, kind: "steps", text: `${p.steps.length} 步操作`, seq: f.seq, tone: "muted" });
     }
     const blocks = blocksOf(f);
     const body = mdOf(blocks);
     const to = agentMentionsOf(f).map((id) => ({ id, name: nameOf(id) })).filter((x) => !body.includes(`@${x.name}`));
-    if (blocks.length || f.data && (f.data as Data & { file?: unknown }).file) convo.push({ key: `m${f.seq}`, ...head, human: isHuman(f), add: isHuman(f), to, blocks, m: f });
+    // 带 face 的回合卡 (还没说话只有步骤也算): 对话里画成回合块, 操作步数在块里, 不再进系统一栏
+    if (blocks.length || cardOf(f)?.face || f.data && (f.data as Data & { file?: unknown }).file) convo.push({ key: `m${f.seq}`, ...head, human: isHuman(f), add: isHuman(f), to, blocks, m: f });
     if (isHuman(f)) {
       if (f.source.id === human) lastHuman = Math.max(lastHuman, f.ts);
       continue;
@@ -274,24 +284,30 @@ export function cardView(g: OneCardGroup, deliveries: readonly MentionDelivery[]
     const w = p ? ctxWorkOf(p, now) : undefined;
     const at = Math.max(g.anchor.ts, ...mine.map((f) => f.ts), w?.at ?? 0);
     const base = { id: a.id, name: reply?.source.name ?? a.name, via: a.via, at, ...(reply ? { face: reply } : {}) };
+    // 在线状态 (服务端推的帧) 说在跑就是在跑: 问不清忙闲写 确认中, Agent 明确声明等人 (turn blocked) 写 等你确认, 其余 进行中
+    if (w?.state === "working" && w.turn === "blocked") return { ...base, state: "wait", ...(w.live ? { live: w.live } : {}) };
+    if (w?.state === "working" && w.unsure) return { ...base, state: "check", live: w.live ? `${w.live} · ${CARD_CHECK_HINT}` : CARD_CHECK_HINT };
     if (w?.state === "working") return { ...base, state: "run", ...(w.live ? { live: w.live } : {}) };
     if (w) return { ...base, state: "error", live: plainError(w.reason) };
     if (wait?.m.source.id === a.id) return { ...base, state: "wait" };
     if (reply && (!errs.length || reply.seq > errs[errs.length - 1]!.seq)) return { ...base, state: cardOf(reply)?.state === "going" ? "run" : "done" };
     if (errs.length || d?.state === "failed") return { ...base, state: "error", live: plainError(errs.length ? reasonOf(errs[errs.length - 1]!) : d?.reason) };
+    if (d?.state === "paused") return { ...base, state: "error", live: MENTION_STATE_LABEL.paused }; // 急停拦下 (#2577): 不当进行中
     if (d?.state === "replied") return { ...base, state: "done" };
     return { ...base, state: "run", live: d?.state === "waiting" ? "等它来取" : d ? "已送达, 还没回" : "已发出" };
   });
   // 等你确认 是派活的 Agent 说的 (不在头行时补一行给它)
   if (wait && !lines.some((l) => l.id === wait!.m.source.id)) lines.push({ id: wait.m.source.id, name: wait.m.source.name, via: wait.m.source.id === g.anchor.source.id ? "lead" : "follow", state: "wait", at: wait.m.ts, face: wait.m });
   const err = lines.find((l) => l.state === "error");
+  // 接入失效且自动重接没成的 (#2415): 出错一行给 重接 按钮
+  const relink = err ? deliveries?.find((d) => d.id === err.id && d.state === "failed" && d.retry === "relink") : undefined;
   // 产出只看 Agent 回过来的 (锚里提到的号是人在问, 不算产出)
   const refs = convo.filter((c) => !c.human).map((c) => mdOf(c.blocks)).join("\n");
   const withConv = [...g.folded].reverse().find((f) => !isHuman(f) && cardOf(f)?.face?.conv);
   const face = withConv ? cardOf(withConv)!.face! : undefined;
   convo.sort((a, b) => a.at - b.at);
   system.sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
-  return { lines, ...(err ? { error: { id: err.id, who: err.name, text: err.live ?? "出错" } } : {}), convo, system, refs, ...(withConv && face?.conv ? { conv: { conv: face.conv, seq: withConv.seq, ...(face.at ? { at: face.at } : {}) } } : {}) };
+  return { lines, ...(err ? { error: { id: err.id, who: err.name, text: err.live ?? "出错", ...(relink ? { relink } : {}) } } : {}), convo, system, refs, ...(withConv && face?.conv ? { conv: { conv: face.conv, seq: withConv.seq, ...(face.at ? { at: face.at } : {}) } } : {}) };
 }
 
 /** 每个 Agent 在群流里最新的一张卡 (只有它跟 presence 的此刻状态走, 旧卡停在当时的结果)。 */

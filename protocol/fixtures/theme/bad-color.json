@@ -1,0 +1,37 @@
+{
+  "hxTheme": 1,
+  "id": "color",
+  "name": "Vesper",
+  "material": "glass",
+  "tokens": {
+    "blurSidebar": 18,
+    "sheetGap": 8
+  },
+  "dark": {
+    "seeds": {
+      "canvas": "#0B0B0B",
+      "sidebar": "#101010CC",
+      "sheet": "#141414",
+      "card": "#1C1C1CCC",
+      "border": "#FFFFFF1A",
+      "text": "#E8E8E8",
+      "textMuted": "#A0A0A0",
+      "accent": "rgb(255 0 0)",
+      "accentText": "#141414",
+      "link": "#99FFE4",
+      "success": "#99FFB0",
+      "warning": "#FFC799",
+      "danger": "#FF8080",
+      "codeBg": "#101010"
+    },
+    "wallpaper": {
+      "region": "window",
+      "src": "assets/vesper-wall.webp",
+      "fit": "cover",
+      "opacity": 0.9,
+      "blur": 4,
+      "overlay": "#0B0B0B",
+      "overlayOpacity": 0.4
+    }
+  }
+}

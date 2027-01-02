@@ -52,6 +52,7 @@ data class TodoRow(
         const val STATE_OPEN = "open"
         const val STATE_DOING = "doing"
         const val STATE_HOLD = "hold"
+        const val STATE_NEEDS_VERIFY = "needs_verify"
         const val AREA_DEV = "开发"
         const val AREA_NONE = "未分区"
         const val MINUTE_MS = 60_000L

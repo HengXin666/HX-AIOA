@@ -1,5 +1,6 @@
 import { parseCloudMedia, type CloudMedia, type CloudMessage, type CloudMessageBlock } from "./plugin-cloud-agent";
 import type { CloudMediaAt } from "./plugin-cloud-agent-media";
+import { cloudAsks, toolMore } from "./cloud-agent-tool";
 
 // 网关 (BotArk) 原始消息归一成两端同用的 CloudMessage (#187); 服务端代理与客户端直连 (#1737) 同一套
 
@@ -34,7 +35,7 @@ function toolBlock(raw: unknown): CloudMessageBlock | null {
   const name = str(t.name) || str(t.title) || "tool";
   const status = toolStatus(str(t.status));
   const summary = (str(t.summary) || str(t.url) || str(t.command) || str(t.result)).slice(0, SUMMARY_MAX);
-  return { type: "tool", name, status, ...(summary ? { summary } : {}) };
+  return { type: "tool", name, status, ...(summary ? { summary } : {}), ...toolMore(t) };
 }
 
 // 正文里的 Markdown 图片 ![名字](地址): 地址是 http(s) 或上游内部引用 (scheme://) 时当附件
@@ -88,6 +89,7 @@ export function normalizeMessage(raw: unknown, where?: CloudMediaAt): CloudMessa
   const files = parsed.filter((x) => !isPageLink(x));
   const media = files.length ? files : undefined;
   const html = renderHtml(blocks);
+  const asks = cloudAsks(m.asks);
   return {
     id: str(m.id),
     role: str(m.role).toLowerCase() === "user" ? "user" : "assistant",
@@ -96,6 +98,7 @@ export function normalizeMessage(raw: unknown, where?: CloudMediaAt): CloudMessa
     createdAt: num(m.createdAt),
     ...(html ? { html } : {}),
     ...(media ? { media } : {}),
+    ...(asks.length ? { asks } : {}),
   };
 }
 

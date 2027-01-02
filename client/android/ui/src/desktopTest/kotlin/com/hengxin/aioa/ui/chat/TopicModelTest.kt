@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.hxui.KitTone
 import org.json.JSONObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -107,5 +108,63 @@ class TopicModelTest {
         assertEquals("(空)", Topics.valueText(TopicField.Now, null))
         assertEquals("已结", Topics.valueText(TopicField.Status, "done"))
         assertEquals("5 条已收进议题, 展开", Topics.foldText(5, false))
+    }
+
+    // #2423 结构化字段: 解码与证据链照协议 topicChain (server/test/topic-track-2423.test.ts 同一组例子)
+    @Test fun 结构化字段与证据链() {
+        val now = 1_800_000_000_000L
+        val o = JSONObject("""{"id":9,"room":"g","title":"导出账单","status":"open","card":{"goal":"x","now":"【待评审】"},"state":"doing",
+            "owner":{"id":"ctx:a","name":"甲","lease":${now - 12 * 60_000}},
+            "acceptance":[{"id":"a","text":"验收a","passes":"yes"},{"id":"b","text":"验收b","passes":"unknown"},{"id":"c","text":"验收c","passes":"no"}]}""")
+        val t = Topics.parse(o)!!
+        assertEquals(TopicStage.Doing, t.track.state, "\"现在\" 写【待评审】不影响 state")
+        assertEquals(
+            listOf("原话" to "没挂原话", "验收" to "验收 1/3 通过", "负责人" to "负责人租约已过期 12 分钟", "交付" to "无 PR", "实测" to "未实测"),
+            TopicTrack.chain(t.track, now).map { it.label to it.text },
+        )
+        assertTrue(TopicTrack.chain(t.track, now).none { it.ok })
+        val full = TopicTrackData(
+            owner = TopicOwner("ctx:a", "甲", 0), acceptance = listOf(TopicAccept("a", "x", "yes")), source = listOf(TopicSource("g", 3, "做个导出", "u")),
+            delivery = listOf(TopicDelivery("pr", "#7", "merged", 1), TopicDelivery("test", "线上", "passed", 2)),
+        )
+        assertTrue(TopicTrack.chain(full, now).all { it.ok })
+        assertEquals("PR 1", TopicTrack.chain(full, now)[3].text)
+        assertEquals("等主人", Topics.valueText(TopicField.State, "wait_owner"))
+        assertNull(Topics.parse(JSONObject("""{"id":1,"status":"open","card":{"goal":"x"}}"""))!!.track.state, "老议题没有 state")
+    }
+
+    // #2548 评审通过标验收: 来源一句与线程标过的验收照协议 acceptanceSource / threadAccepts (server/test/thread-accept-via-2548.test.ts 同一组例子)
+    @Test fun 验收来源与线程标过的验收() {
+        val o = JSONObject("""{"id":9,"room":"g","title":"t","status":"open","card":{"goal":"x"},
+            "acceptance":[{"id":"a1","text":"给出根因","passes":"yes","by":"ctx:b","at":9,"via":{"thread":"t7","seq":4,"name":"Hark"}},
+            {"id":"a3","text":"两端截图","passes":"yes","by":"user:owner","at":5},{"id":"a4","text":"单测","passes":"unknown","via":{"thread":"t7","seq":0}}]}""")
+        val acc = Topics.parse(o)!!.track.acceptance
+        assertEquals(TopicAcceptVia("t7", 4, "Hark"), acc[0].via)
+        assertEquals(9L, acc[0].at)
+        assertEquals("验证: Hark · 来自协作 t7 接受 #4", TopicTrack.acceptSource(acc[0]))
+        assertEquals("验证: user:owner", TopicTrack.acceptSource(acc[1]))
+        assertNull(acc[2].via, "seq 不是正整数的 via 不认")
+        assertEquals(listOf("a1"), TopicThreads.accepts(acc, "t7").map { it.id })
+    }
+
+    // #2543 子项与关卡: 解码与显示行照协议 topicTreeView (server/test/topic-tree-rows.test.ts 同一组例子)
+    @Test fun 子项与关卡() {
+        val o = JSONObject("""{"id":9,"room":"g","title":"导出账单","status":"open","card":{"goal":"x"},
+            "children":[{"id":"a","title":"协议加字段","state":"done","who":"甲"},{"id":"b","title":"服务端接线","state":"doing","who":"乙","issue":2495,"after":["a"]},
+              {"id":"c","title":"两端界面","state":"open","after":["a","b"]},{"id":"d","title":"截图","state":"needs_verify","who":"丙"},{"id":"e","title":"文档","state":"hold"}],
+            "gate":{"kind":"review","state":"approved","by":"HX","at":5}}""")
+        val v = TopicTree.view(Topics.parse(o)!!.tree)
+        assertEquals("子项 1/5 完成", v.summary)
+        assertEquals(
+            listOf(
+                listOf("b", "进行中", "乙 · issue #2495"), listOf("d", "待验收", "丙"), listOf("e", "挂起", ""),
+                listOf("c", "待进行", "等 服务端接线"), listOf("a", "已完成", "甲"),
+            ),
+            v.rows.map { listOf(it.id, it.state, it.sub) },
+        )
+        assertEquals(listOf(KitTone.Primary, KitTone.Default, KitTone.Warning, KitTone.Muted, KitTone.Success), v.rows.map { it.tone })
+        assertEquals(TopicGateView("已点头", KitTone.Success, "HX", 5), v.gate)
+        val none = TopicTree.view(Topics.parse(JSONObject("""{"id":1,"status":"open","card":{"goal":"x"}}"""))!!.tree)
+        assertTrue(none.rows.isEmpty() && none.gate == null && none.summary.isEmpty(), "没子项没关卡两行都不出")
     }
 }

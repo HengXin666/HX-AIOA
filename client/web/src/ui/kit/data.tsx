@@ -5,6 +5,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { isInAppHref } from "@hx-aioa/protocol";
 import { ChevronRight, ExternalLink, ImageIcon, Maximize2 } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
+import { KitCopy } from "./feedback";
 import { KitImageViewer } from "./image-viewer";
 import { KIT_ALERT, KIT_BADGE, KIT_BAR, KIT_DOT, KIT_TEXT, type KitTone } from "./tone";
 
@@ -15,7 +16,8 @@ const TEXT_SIZE = { s: "text-xs", m: "text-sm", l: "text-base font-semibold" } a
 const SEP = " · ";
 export const EXTERNAL = { target: "_blank", rel: "noopener noreferrer" } as const;
 
-export type KitCell = { label: string; value: ReactNode; tone?: KitTone; hint?: string };
+// copy: 值旁一个复制按钮复制的文字 (插件界面 1.13 kv 格子的 copy)
+export type KitCell = { label: string; value: ReactNode; tone?: KitTone; hint?: string; copy?: string };
 
 /** 一格数字: 数字在上, 说明在下, 语义色只点在圆点上 (原总览 Feat)。 */
 export function KitStat({ value, label, color }: { value: ReactNode; label: string; color?: string }) {
@@ -43,8 +45,22 @@ export function KitStats({ items }: { items: KitCell[] }) {
   );
 }
 
-/** 横排小事实 "标签 值"; inline 时用 · 连成一行 (行的次行, 分组汇总)。 */
-export function KitFacts({ items, inline }: { items: KitCell[]; inline?: boolean }) {
+/** 横排小事实 "标签 值"; inline 时用 · 连成一行 (行的次行, 分组汇总); grid 时两列, 标签在上值在下 (资料卡的地址, 系统)。 */
+export function KitFacts({ items, inline, grid }: { items: KitCell[]; inline?: boolean; grid?: boolean }) {
+  if (grid)
+    return (
+      <dl data-kit="facts-grid" className="grid min-w-0 grid-cols-2 gap-x-6 gap-y-3">
+        {items.map((c, i) => (
+          <div key={`${c.label}-${i}`} className="flex min-w-0 flex-col gap-0.5" title={c.hint}>
+            <dt className={MUTED}>{c.label}</dt>
+            <dd className={`flex min-h-7 min-w-0 items-center gap-1 text-sm tabular-nums ${KIT_TEXT[c.tone ?? "default"]}`}>
+              <span className="truncate">{c.value ?? "-"}</span>
+              {c.copy && <KitCopy value={c.copy} className="text-sem-text-muted" />}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    );
   if (inline)
     return (
       <span className="tabular-nums">
@@ -63,6 +79,7 @@ export function KitFacts({ items, inline }: { items: KitCell[]; inline?: boolean
       {items.map((c, i) => (
         <span key={`${c.label}-${i}`} title={c.hint}>
           {c.label} <span className={KIT_TEXT[c.tone ?? "default"]}>{c.value ?? "-"}</span>
+          {c.copy && <KitCopy value={c.copy} className="ml-1 size-5 align-middle text-sem-text-muted" />}
         </span>
       ))}
     </div>

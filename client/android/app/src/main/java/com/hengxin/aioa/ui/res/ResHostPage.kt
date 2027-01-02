@@ -161,10 +161,16 @@ private fun ActivityCard(chat: ChatModel, h: HostCard, act: ResActions) {
         h.cores?.let { "$it $UNIT_CORE" },
         v[FIELD_LOAD]?.let { "负载 ${one(it)}" },
     ).joinToString(" · ")
+    // 有最近 1 小时的读数就在卡外画 CPU 走势卡 (v4 主机详情, 不叠卡中卡), 刚上线还没点时退回卡里的大数字 + 占用条
+    val buf = chat.metrics.buffer(h.subject)
+    val trend = hostCpuPoints(buf) != null
+    if (trend) HostCpuStat(buf, cpu, note, tone)
     Card(Modifier.alpha(if (h.online) 1f else OFF_ALPHA)) {
-        BigReadout("CPU", cpu?.let { one(it) } ?: DASH, unit = "%", note = note, sizeSp = DATA_VALUE_SP, tone = tone)
-        TickMeter(listOf(TickPart(((cpu ?: 0.0) / PCT).toFloat(), tone.color())), ticks = CPU_TICKS, height = STATUS_H, gap = STATUS_GAP)
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+        if (!trend) {
+            BigReadout("CPU", cpu?.let { one(it) } ?: DASH, unit = "%", note = note, sizeSp = DATA_VALUE_SP, tone = tone)
+            TickMeter(listOf(TickPart(((cpu ?: 0.0) / PCT).toFloat(), tone.color())), height = STATUS_H)
+        }
+        Row(Modifier.fillMaxWidth().padding(top = if (trend) 0.dp else 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
             Small("内存", v[FIELD_MEM], h.memTotal, Modifier.weight(1f))
             Small("磁盘", v[FIELD_DISK], h.diskTotal, Modifier.weight(1f))
         }
@@ -196,6 +202,6 @@ private fun Small(label: String, pct: Double?, total: Double?, modifier: Modifie
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val tone = usageTone(pct)
         BigReadout(label, value, unit = unit, note = free, sizeSp = DATA_VALUE_SP, tone = tone)
-        TickMeter(listOf(TickPart(((pct ?: 0.0) / PCT).toFloat(), tone.color())), ticks = SMALL_TICKS, height = SMALL_H, gap = STATUS_GAP)
+        TickMeter(listOf(TickPart(((pct ?: 0.0) / PCT).toFloat(), tone.color())), height = SMALL_H)
     }
 }

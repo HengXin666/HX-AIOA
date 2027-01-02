@@ -1,6 +1,8 @@
 package com.hengxin.aioa.ui.chat
 
 import androidx.compose.foundation.border
+import com.hengxin.aioa.proto.MentionDelivery
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -29,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hengxin.aioa.kit.ChatMsg
 import com.hengxin.aioa.kit.ExtLinkHit
 import com.hengxin.aioa.kit.ExtLinkInfo
 import com.hengxin.aioa.kit.ExtLinkKind
@@ -36,6 +41,7 @@ import com.hengxin.aioa.kit.ExtLinkLook
 import com.hengxin.aioa.kit.ExtLinkText
 import com.hengxin.aioa.kit.KitExtLink
 import com.hengxin.aioa.kit.KitTopicRef
+import com.hengxin.aioa.kit.LocalChatMenu
 import com.hengxin.aioa.kit.TopicRefInfo
 import com.hengxin.aioa.kit.TopicRefLook
 import com.hengxin.aioa.kit.TopicRefStatus
@@ -58,8 +64,8 @@ import java.util.Locale
 // 对话: Agent 的回复, Agent 派 Agent (@ 胶囊), 人的补充, 按时间穿插, 各自头像 + 名字 + 时间, 正文整段不折不截 (主人: 普通聊天内容不许折叠);
 // 产出链接胶囊 (kit 链接 / 议题胶囊); 系统 N 条 (投递 / 重试, 回执, 插件) 默认收起; 看完整对话 ›。只画 OneCards.view 给的字段, 只依赖 kit 与本包
 
-/** 生效的群流排法 (外观 → 群流, OneCards.FLOW_*): App 根上按 AppearancePrefs.chatFlow 给, 默认一件事一张卡 (#2340 主人定版)。 */
-val LocalChatFlow = staticCompositionLocalOf { OneCards.FLOW_DEFAULT }
+/** 生效的群流排法 (外观 → 群流, OneCards.FLOW_*): App 根上按 AppearancePrefs.chatFlow 与聊天样式给 (OneCards.flowOf)。 */
+val LocalChatFlow = staticCompositionLocalOf { OneCards.FLOW_CARD }
 
 /** 头像由调用方画 (App 走 agentKitFace / 成员头像, 截图走 KitAvatar): id, 名字, 尺寸。 */
 typealias OneCardFace = @Composable (String, String, Dp) -> Unit
@@ -80,16 +86,18 @@ private const val BODY_SP = 14
 
 fun cardTone(s: CardState): KitTone = when (s) {
     CardState.Run -> KitTone.Primary
+    // 确认中 (#2403) 仍在跑 (呼吸), 用提醒色与 进行中 分开 (同 Web Badge warning)
+    CardState.Check -> KitTone.Warning
     CardState.Done -> KitTone.Success
     CardState.Error -> KitTone.Danger
     CardState.Wait -> KitTone.Warning
 }
 
-/** 状态标签: 进行中呼吸 (同 Web Badge live)。 */
+/** 状态标签: 进行中与确认中呼吸 (同 Web Badge live)。 */
 @Composable
 fun CardStateTag(s: CardState, label: String = s.text) {
     val t = cardTone(s)
-    KitTagChip(KitTag(label, t, live = s == CardState.Run), t.color(Aioa.colors.accent))
+    KitTagChip(KitTag(label, t, live = s == CardState.Run || s == CardState.Check), t.color(Aioa.colors.accent))
 }
 
 private fun hm(ts: Long): String = SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(ts))
@@ -114,7 +122,7 @@ private fun RefChip(r: OneCards.RefChip, onTopic: (Long) -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun RefChips(refs: List<OneCards.RefChip>, onTopic: (Long) -> Unit) {
+private fun RefChips(refs: List<OneCards.RefChip>, onTopic: (Long) -> Unit) {
     if (refs.isEmpty()) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { refs.forEach { RefChip(it, onTopic) } }
 }
@@ -139,12 +147,17 @@ private fun Heads(lines: List<CardLine>, face: OneCardFace, onOpen: ((CardLine) 
     }
 }
 
-/** 一条对话: 头像 + 名字 (+ 补充 / 派活) + 时间, 下面整段正文 (开头的 @ 画成胶囊); 不设行数上限。 */
+/**
+ * 一条对话: 头像 + 名字 (+ 补充 / 派活) + 时间, 下面整段正文 (开头的 @ 画成胶囊); 不设行数上限。
+ * msg 是这条在群里的消息 (#2394 议题#35510): 长按弹它自己的消息菜单 (同普通消息, 回复引用的就是它), 不给 (截图) 就不接长按。
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Bubble(e: ConvEntry, face: OneCardFace) {
+private fun Bubble(e: ConvEntry, face: OneCardFace, msg: ChatMsg? = null) {
     val c = Aioa.colors
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    val menu = LocalChatMenu.current
+    val hold = if (menu != null && msg != null) Modifier.onGloballyPositioned { menu.place(msg, it) }.pointerInput(msg.id) { detectTapGestures(onLongPress = { menu.open(msg) }) } else Modifier
+    Column(hold, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             face(e.id, e.who, BUBBLE_FACE)
             Text(e.who, c.text, NAME_SP, Modifier.weight(1f, fill = false), weight = FontWeight.Medium, maxLines = 1)
@@ -181,7 +194,7 @@ private fun ProcRow(p: ProcEntry) {
 
 /**
  * 锚消息下面的那张卡 (切点 OneCards.POINT, 预览期; core 是 OneCards.rows / view): v 由调用方按锚的投递状态与本群 presence 算好;
- * onRetry 把那位 Agent 放进输入框再 @ 一次; onOpenConv 打开那位 Agent 的完整对话 (App 走临时对话窗口 AgentChatSheet, 给 null 不出入口);
+ * onRetry 把那位 Agent 放进输入框再 @ 一次; onRelink 是接入失效那条的 重接 (#2415, 给 null 仍是 再 @); onOpenConv 打开那位 Agent 的完整对话 (App 走临时对话窗口 AgentChatSheet, 给 null 不出入口);
  * systemExtra 是插件挂在锚下面的东西 (自动分类的评审件这类), 收在系统里; systemOpen / open 只给截图 (系统展开, 整卡收起)。
  */
 @Composable
@@ -196,6 +209,9 @@ fun OneCardView(
     systemOpen: Boolean = false,
     open: Boolean = true,
     systemExtra: (@Composable () -> Unit)? = null,
+    // 对话里每条在群里的消息 (按 seq), 给了气泡才能长按出菜单 (#2394)
+    msgOf: (Long) -> ChatMsg? = { null },
+    onRelink: ((MentionDelivery) -> Unit)? = null,
 ) = Point(OneCards.POINT) {
     val c = Aioa.colors
     var shown by remember { mutableStateOf(open) }
@@ -213,15 +229,17 @@ fun OneCardView(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon("alert-triangle", c.danger, 12.dp)
                     Text(e.text, c.danger, SMALL_SP, Modifier.weight(1f), maxLines = 1)
-                    Text("再 @", c.accent, SMALL_SP, Modifier.pointerTap { onRetry(e.retry) }.padding(horizontal = 4.dp, vertical = 2.dp), weight = FontWeight.Medium)
+                    val relink = e.relink
+                    if (relink != null && onRelink != null) Text(MentionDelivery.RELINK_ACTION, c.accent, SMALL_SP, Modifier.pointerTap { onRelink(relink) }.padding(horizontal = 4.dp, vertical = 2.dp), weight = FontWeight.Medium)
+                    else Text("再 @", c.accent, SMALL_SP, Modifier.pointerTap { onRetry(e.retry) }.padding(horizontal = 4.dp, vertical = 2.dp), weight = FontWeight.Medium)
                 }
             }
             if (shown) {
-                v.conversation.forEach { Bubble(it, face) }
+                v.conversation.forEach { Bubble(it, face, msgOf(it.seq)) }
                 // 在做: presence 的此刻 (不是聊天内容)
                 v.lines.filter { it.summaryKind == SummaryKind.Doing }.forEach { l ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        CardStateTag(CardState.Run, SummaryKind.Doing.text)
+                        CardStateTag(if (l.state == CardState.Check) CardState.Check else CardState.Run, SummaryKind.Doing.text)
                         Text("${l.name}: ${l.summary}", c.textSecondary, SMALL_SP, Modifier.weight(1f), maxLines = Int.MAX_VALUE)
                     }
                 }

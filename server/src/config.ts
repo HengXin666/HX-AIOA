@@ -1,4 +1,4 @@
-import { CTX_SETTING_ISSUER_PREFIX, CTX_SETTING_TTL, SETTING_CONNECT_FEATURED, SETTING_CONNECT_TEMPLATES, parseFeatured, parseTemplates, CTX_TTL_MAX_DAYS, ctxTtlValid, type DriveGrant, NOTIFY_ALL_SETTING, SETTING_AG_TREE_PREFIX, SETTING_HOME_TABS, parseAgTree, parseHomeTabs, parseRule, parseWindow, type Rule, type Settings } from "@hx-aioa/protocol";
+import { ADVANCE_MODES, SETTING_ADVANCE_MODE, SETTING_DISPATCH_PAUSED, SETTING_STALL_AFTER, SETTING_LOCAL_LOST_AFTER, CTX_SETTING_ISSUER_PREFIX, CTX_SETTING_TTL, SETTING_CONNECT_FEATURED, SETTING_CONNECT_TEMPLATES, parseFeatured, parseTemplates, CTX_TTL_MAX_DAYS, ctxTtlValid, type DriveGrant, NOTIFY_ALL_SETTING, NEED_ME_TRIAGE_SETTING, parseNeedMeTriage, SETTING_AG_TREE_PREFIX, SETTING_HOME_TABS, parseAgTree, parseHomeTabs, parseRule, parseWindow, type Rule, type Settings } from "@hx-aioa/protocol";
 import { randomId } from "./auth";
 
 const KV_DRIVE_GRANTS = "drive_grants";
@@ -120,7 +120,19 @@ export class Config {
         next[k] = t;
         continue;
       }
+      // 推进器与急停 (#2424)
+      if (k === SETTING_DISPATCH_PAUSED && typeof v !== "boolean") return `${SETTING_DISPATCH_PAUSED} 必须是 true 或 false`;
+      if (k === SETTING_ADVANCE_MODE && !(ADVANCE_MODES as readonly unknown[]).includes(v)) return `${SETTING_ADVANCE_MODE} 只能是 ${ADVANCE_MODES.join(" / ")}`;
+      if (k === SETTING_STALL_AFTER && !(Number.isInteger(v) && (v as number) > 1)) return `${SETTING_STALL_AFTER} 必须是大于 1 的整数`;
+      if (k === SETTING_LOCAL_LOST_AFTER && !(Number.isInteger(v) && (v as number) > 0)) return `${SETTING_LOCAL_LOST_AFTER} 必须是正整数 (毫秒)`; // 本地 Agent 失联阈值, 没配是影子
       if (k === NOTIFY_ALL_SETTING && typeof v !== "boolean") return `${NOTIFY_ALL_SETTING} 必须是 true 或 false`;
+      // 需要我的分诊 (#2426): 一端处理掉, 经 settings 帧另一端同步消失; 只存规整后的值
+      if (k === NEED_ME_TRIAGE_SETTING) {
+        const t = parseNeedMeTriage(v);
+        if (!t.ok) return `${NEED_ME_TRIAGE_SETTING}: ${t.error}`;
+        next[k] = t.value;
+        continue;
+      }
       // 首页标签的顺序与置顶 (#139): 只存规整后的值
       if (k === SETTING_HOME_TABS) {
         const h = parseHomeTabs(v);

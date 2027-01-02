@@ -80,5 +80,20 @@ hub.receive("a", { op: "visible", visible: false });
 hub.receive("a", { op: "visible", visible: true });
 await tick(3_200);
 ok(socks.length === 3, "半死连接探活超时后重建");
+
+// 部署 (#2460, docs/deploy/upgrade.md): Hub 换代码时连接以 1001 断开; 1.5 秒内带最新 since 重连, 不丢令牌;
+// 换版途中第一次重连没连上 (1006) 再退避 2 秒, 连上后照常补帧
+open(socks[2]!);
+socks[2]!.onmessage?.({ data: JSON.stringify({ t: "ev", ev: { seq: 77 } }) });
+socks[2]!.onclose?.({ code: 1001 });
+await tick(1_600);
+ok(socks.length === 4, "部署断开后 1.5 秒内重连");
+ok(new URL(socks[3]!.url).searchParams.get("since") === "77" && new URL(socks[3]!.url).searchParams.get("token") === "t", "部署后重连带最新 since, 令牌还在");
+socks[3]!.onclose?.({ code: 1006 });
+hub.receive("a", { op: "token", token });
+await tick(3_100);
+ok(socks.length === 5 && new URL(socks[4]!.url).searchParams.get("since") === "77", "换版途中没连上, 退避后再连仍带 since");
+open(socks[4]!);
+ok(states.at(-1) === "online", "连上后回到 online");
 hub.shutdown();
 console.log(`link-hub.check: ${n} 条通过`);

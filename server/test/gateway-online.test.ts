@@ -10,7 +10,7 @@ import { pushReach } from "../src/ctx/mention";
 import { OWNER_UID, call, chatCore, memberWho } from "./chat-core";
 
 // #861: 网关接入的云 Agent 能连上网关就是在线 · 待命, 工作中另标, 上游不通才离线并带原因
-type Case = { name: string; in: { typing?: { work?: CtxWork }; listening?: boolean; reach?: CtxReach }; out: CtxOnline };
+type Case = { name: string; in: { typing?: { work?: CtxWork }; listening?: boolean; reach?: CtxReach; ws?: string; relink?: string }; out: CtxOnline };
 const FX = JSON.parse(readFileSync(new URL("../../protocol/fixtures/gateway-online/cases.json", import.meta.url), "utf8")) as { now: number; cases: Case[] };
 
 test("在线判定 (协议 ctxOnlineOf): 共用用例 连通未工作 = 在线待命, 工作中 = 工作中, 上游不通 = 离线带原因", () => {

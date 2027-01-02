@@ -5,17 +5,23 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.hengxin.aioa.Constants
+import com.hengxin.aioa.proto.AlertMsg
+import com.hengxin.aioa.proto.ChatRules
 import com.hengxin.aioa.proto.FwdInfo
-import com.hengxin.aioa.proto.Mentions
 import com.hengxin.aioa.proto.MsgRef
 import com.hengxin.aioa.proto.NotifyMode
 import com.hengxin.aioa.proto.NotifyRules
 import com.hengxin.aioa.proto.Reactions
 import com.hengxin.aioa.proto.ServerFrame
+import com.hengxin.aioa.proto.UnreadBase
+import com.hengxin.aioa.proto.UnreadBases
 import org.json.JSONObject
 
 /** 群: 推送方写的 channel; 没写时按来源名, 自己发的归 "备忘"。 */
 fun ServerFrame.Msg.groupKey(): String = group ?: if (mine) MessageDb.MEMO_GROUP else src
+
+/** 提醒判定的输入 (#528, 照协议 alertOf): 来源类型, 发送人, 优先级与定时提醒都是消息自带的 (本机库 v7 存列)。 */
+fun ServerFrame.Msg.alertMsg(): AlertMsg = AlertMsg(if (remind) ChatRules.KIND_EVENT else "", sid.orEmpty(), stype, priority, by, mentions, remind)
 
 /** n 是否替代了这条: 同 id 的新版本, 或墓碑指向它的旧序号。 */
 fun ServerFrame.Msg.replacedBy(n: ServerFrame.Msg): Boolean =
@@ -46,7 +52,7 @@ class MessageDb private constructor(private val app: Context) :
     }
 
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE $T_MSG (seq INTEGER PRIMARY KEY, ts INTEGER NOT NULL, src TEXT NOT NULL, text TEXT NOT NULL, cid TEXT, $C_GRP TEXT, $C_EXTRA TEXT, $C_ID TEXT, $C_MINE INTEGER NOT NULL DEFAULT 0, $C_SID TEXT, $C_SEEN INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE $T_MSG (seq INTEGER PRIMARY KEY, ts INTEGER NOT NULL, src TEXT NOT NULL, text TEXT NOT NULL, cid TEXT, $C_GRP TEXT, $C_EXTRA TEXT, $C_ID TEXT, $C_MINE INTEGER NOT NULL DEFAULT 0, $C_SID TEXT, $C_SEEN INTEGER NOT NULL DEFAULT 0, $C_STYPE TEXT, $C_BY TEXT, $C_PRIO TEXT, $C_REMIND INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE $T_KV (k TEXT PRIMARY KEY, v INTEGER NOT NULL)")
         db.execSQL(GRP_INDEX)
         db.execSQL(ID_INDEX)
@@ -71,6 +77,7 @@ class MessageDb private constructor(private val app: Context) :
         }
         // 在总览里看过的单条消息: 不动群的已读位置, 只是不再算未读
         if (oldVersion < 6) db.execSQL("ALTER TABLE $T_MSG ADD COLUMN $C_SEEN INTEGER NOT NULL DEFAULT 0")
+        if (oldVersion < 7) upgradeTo7(db)
     }
 
     /** 入库: 同 id 的旧版本和墓碑指向的旧序号先删掉; 删除墓碑本身不留行, 撤回墓碑留一行显示 "已撤回"。 */
@@ -109,23 +116,6 @@ class MessageDb private constructor(private val app: Context) :
 
     private fun cardStateOf(card: String): String? = runCatching { JSONObject(card).optString("state") }.getOrNull()
 
-    /** 未读区间里有没有 @我 或 @所有人 (#139, 被 @ 之后又来消息也还提示), 几条按提醒设置会提醒 (#259)。 */
-    private fun alertsSince(key: String, uid: String?, rules: NotifyRules): Pair<Boolean, Int> =
-        readableDatabase.rawQuery(
-            "SELECT $C_SID, $C_EXTRA FROM $T_MSG WHERE $C_GRP = ? AND $C_SEQ > ? AND $C_MINE = 0 AND $C_SEEN = 0 AND $STREAM",
-            arrayOf(key, groupRead(key).toString()),
-        ).use { c ->
-            var at = false
-            var n = 0
-            while (c.moveToNext()) {
-                val a = c.getString(1)?.let { runCatching { JSONObject(it).optJSONArray(X_MENTIONS) }.getOrNull() }
-                val m = (0 until (a?.length() ?: 0)).map { a!!.optString(it) }
-                if (Mentions.hits(m, uid)) at = true
-                if (rules.notifiesStored(key, c.getString(0), m)) n++
-            }
-            at to n
-        }
-
     /** 只删本机 (#139): 删掉这一行并记下序号, 之后同步或向云端翻页拉回来也不再入库。 */
     fun hideLocal(seq: Long) {
         writableDatabase.delete(T_MSG, "$C_SEQ = ?", arrayOf(seq.toString()))
@@ -156,6 +146,10 @@ class MessageDb private constructor(private val app: Context) :
             put(C_ID, msg.id)
             put(C_MINE, if (msg.mine) 1 else 0)
             put(C_SID, msg.sid)
+            put(C_STYPE, msg.stype)
+            put(C_BY, msg.by)
+            put(C_PRIO, msg.priority)
+            put(C_REMIND, if (msg.remind) 1 else 0)
         }
     }
 
@@ -258,8 +252,11 @@ class MessageDb private constructor(private val app: Context) :
 
     fun find(seq: Long): ServerFrame.Msg? = query("SELECT * FROM $T_MSG WHERE $C_SEQ = ?", arrayOf(seq.toString())).firstOrNull()
 
-    /** 每个群最后一条消息, 按时间倒序; 未读按该群自己的已读位置算, 不含本机发出的。 */
-    fun groups(uid: String? = null, rules: NotifyRules = NotifyRulesStore.get(app)): List<GroupSummary> {
+    /**
+     * 每个群最后一条消息, 按时间倒序; 未读按该群自己的已读位置算, 不含本机发出的。
+     * bases: 服务端未读基线 (#529), 本机没读到更后面时以它为准, 加上 head 之后本机收到的; @ 我取两者之或, 提醒数按本机库。
+     */
+    fun groups(uid: String? = null, rules: NotifyRules = NotifyRulesStore.get(app), bases: Map<String, UnreadBase> = emptyMap()): List<GroupSummary> {
         val lasts = query(
             "SELECT m.* FROM $T_MSG m JOIN (SELECT MAX($C_SEQ) s FROM $T_MSG WHERE $NOT_IN_TOPIC GROUP BY $C_GRP) t ON m.$C_SEQ = t.s ORDER BY m.$C_SEQ DESC",
             emptyArray(),
@@ -271,6 +268,10 @@ class MessageDb private constructor(private val app: Context) :
                 arrayOf(key, groupRead(key).toString()),
             )
             val (at, alerts) = if (unread > 0) alertsSince(key, uid, rules) else false to 0
+            val b = bases[key]?.takeIf { UnreadBases.usable(it, it.read, groupRead(key)) }
+            if (b != null) {
+                return@map GroupSummary(key, m, UnreadBases.total(b, unreadAfterHead(key, b)), at || b.mention, alerts, rules.mode(key) == NotifyMode.MUTE)
+            }
             GroupSummary(key, m, unread.toInt(), at, alerts, rules.mode(key) == NotifyMode.MUTE)
         }
     }
@@ -337,7 +338,7 @@ class MessageDb private constructor(private val app: Context) :
         writableDatabase.execSQL("INSERT OR REPLACE INTO $T_KV (k, v) VALUES (?, ?)", arrayOf<Any>(key, value))
     }
 
-    private fun longQuery(sql: String, args: Array<String>? = null): Long =
+    internal fun longQuery(sql: String, args: Array<String>? = null): Long =
         readableDatabase.rawQuery(sql, args).use { if (it.moveToFirst()) it.getLong(0) else 0L }
 
     private fun query(sql: String, args: Array<String>): List<ServerFrame.Msg> =
@@ -352,6 +353,10 @@ class MessageDb private constructor(private val app: Context) :
             val id = c.getColumnIndexOrThrow(C_ID)
             val mine = c.getColumnIndexOrThrow(C_MINE)
             val sid = c.getColumnIndexOrThrow(C_SID)
+            val stype = c.getColumnIndexOrThrow(C_STYPE)
+            val by = c.getColumnIndexOrThrow(C_BY)
+            val prio = c.getColumnIndexOrThrow(C_PRIO)
+            val remind = c.getColumnIndexOrThrow(C_REMIND)
             buildList {
                 while (c.moveToNext()) {
                     val isMine = c.getInt(mine) == 1
@@ -369,7 +374,7 @@ class MessageDb private constructor(private val app: Context) :
                     val feed = x?.optJSONObject(X_FEED)?.toString()
                     val mentions = x?.optJSONArray(X_MENTIONS)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
                     val bundle = com.hengxin.aioa.proto.Bundle.parse(x?.optJSONObject(X_BUNDLE))
-                    add(ServerFrame.Msg(c.getLong(seq), c.getLong(ts), srcV, c.getString(text), c.getString(cid), g, reply, fwd, html, c.getString(id), del, file = file, mine = isMine, sid = c.getString(sid), feed = feed, mentions = mentions, bundle = bundle, nav = x?.optString(X_NAV)?.ifEmpty { null }, acts = x?.optJSONArray(X_ACTS)?.toString(), agentKind = x?.optString(X_KIND)?.ifEmpty { null }, agentMode = x?.optString(X_MODE)?.ifEmpty { null }, progress = x?.optJSONObject(X_PROGRESS)?.toString(), card = x?.optJSONObject(X_CARD)?.toString(), topic = x?.optLong(X_TOPIC_IN)?.takeIf { it > 0 }, topicCard = x?.optJSONObject(X_TOPIC)?.toString(), topicEnd = x?.optBoolean(X_TOPIC_END) == true, srcIcon = x?.optString(X_ICON)?.ifEmpty { null }, srcType = x?.optString(X_TYPE)?.ifEmpty { null }, systemLine = x?.optBoolean(X_SYSTEM_LINE) == true, kb = x?.optJSONArray(X_KB)?.toString(), reactions = x?.optJSONArray(Reactions.KEY)?.toString()))
+                    add(ServerFrame.Msg(c.getLong(seq), c.getLong(ts), srcV, c.getString(text), c.getString(cid), g, reply, fwd, html, c.getString(id), del, file = file, mine = isMine, sid = c.getString(sid), feed = feed, mentions = mentions, bundle = bundle, nav = x?.optString(X_NAV)?.ifEmpty { null }, acts = x?.optJSONArray(X_ACTS)?.toString(), agentKind = x?.optString(X_KIND)?.ifEmpty { null }, agentMode = x?.optString(X_MODE)?.ifEmpty { null }, progress = x?.optJSONObject(X_PROGRESS)?.toString(), card = x?.optJSONObject(X_CARD)?.toString(), topic = x?.optLong(X_TOPIC_IN)?.takeIf { it > 0 }, topicCard = x?.optJSONObject(X_TOPIC)?.toString(), topicEnd = x?.optBoolean(X_TOPIC_END) == true, srcIcon = x?.optString(X_ICON)?.ifEmpty { null }, srcType = x?.optString(X_TYPE)?.ifEmpty { null }, systemLine = x?.optBoolean(X_SYSTEM_LINE) == true, thread = x?.optString(X_THREAD)?.ifEmpty { null }, kb = x?.optJSONArray(X_KB)?.toString(), reactions = x?.optJSONArray(Reactions.KEY)?.toString(), by = c.getString(by), stype = c.getString(stype), priority = c.getString(prio), remind = c.getInt(remind) != 0))
                 }
             }
         }
@@ -379,7 +384,7 @@ class MessageDb private constructor(private val app: Context) :
         private const val HOUR_MS = 3_600_000L
         private const val DAY_MS = 86_400_000L
         private const val DB_NAME = "messages.db"
-        private const val DB_VERSION = 6
+        private const val DB_VERSION = 7
         const val DELETE_MODE = "delete"
         const val RECALL_MODE = "recall"
         /** 只删本机, 不发服务端 (#139)。 */
@@ -389,13 +394,13 @@ class MessageDb private constructor(private val app: Context) :
         // 撤回留下的墓碑不算未读, 也不进通知
         private const val LIVE = "(extra IS NULL OR extra NOT LIKE '%\"deleted\":\"recall\"%')"
         private const val ID_INDEX = "CREATE INDEX IF NOT EXISTS msg_id ON msg (id)"
-        private const val C_EXTRA = "extra"
+        internal const val C_EXTRA = "extra"
         private const val X_REPLY = "reply"
         private const val X_FWD = "fwd"
         private const val X_HTML = "html"
         private const val X_FILE = "file"
         private const val X_FEED = "feed"
-        private const val X_MENTIONS = "mentions"
+        internal const val X_MENTIONS = "mentions"
         private const val X_BUNDLE = "bundle"
         private const val X_NAV = "nav"
         private const val X_ACTS = "acts"
@@ -408,16 +413,17 @@ class MessageDb private constructor(private val app: Context) :
         private const val X_TOPIC = "topic"
         private const val X_TOPIC_END = "topicEnd"
         private const val X_ICON = "icon"
-        private const val X_TYPE = "type"
+        internal const val X_TYPE = "type"
         private const val X_SYSTEM_LINE = "systemLine"
+        private const val X_THREAD = "thread"
         private const val X_KB = "kb"
         // 群流里的未读与提醒不算发进议题的消息 (#833, 议题内页自己看)
         private const val NOT_IN_TOPIC = "(extra IS NULL OR extra NOT LIKE '%\"$X_TOPIC_IN\":%')"
-        private const val STREAM = "$LIVE AND $NOT_IN_TOPIC"
+        internal const val STREAM = "$LIVE AND $NOT_IN_TOPIC"
 
         // 引用与转发的快照存成一列 JSON, 没有就是 null
         private fun extraOf(m: ServerFrame.Msg): String? {
-            if (m.reply == null && m.fwd == null && m.html == null && m.deleted == null && m.file == null && m.feed == null && m.mentions.isEmpty() && m.bundle == null && m.nav == null && m.agentKind == null && m.agentMode == null && m.progress == null && m.card == null && m.topic == null && m.topicCard == null && m.srcIcon == null && m.srcType == null && !m.systemLine && m.kb == null && m.reactions == null) return null
+            if (m.reply == null && m.fwd == null && m.html == null && m.deleted == null && m.file == null && m.feed == null && m.mentions.isEmpty() && m.bundle == null && m.nav == null && m.agentKind == null && m.agentMode == null && m.progress == null && m.card == null && m.topic == null && m.topicCard == null && m.srcIcon == null && m.srcType == null && !m.systemLine && m.thread == null && m.kb == null && m.reactions == null) return null
             val o = JSONObject()
             m.reply?.let { o.put(X_REPLY, JSONObject().put(C_SEQ, it.seq).put(C_SRC, it.src).put(C_TEXT, it.text).apply { it.id?.let { id -> put(C_ID, id) } }) }
             m.fwd?.let { o.put(X_FWD, JSONObject().put(C_SRC, it.src).put(C_TS, it.ts)) }
@@ -439,21 +445,28 @@ class MessageDb private constructor(private val app: Context) :
             m.srcIcon?.let { o.put(X_ICON, it) }
             m.srcType?.let { o.put(X_TYPE, it) }
             if (m.systemLine) o.put(X_SYSTEM_LINE, true)
+            m.thread?.let { o.put(X_THREAD, it) }
             m.kb?.let { runCatching { o.put(X_KB, org.json.JSONArray(it)) } }
             m.reactions?.let { runCatching { o.put(Reactions.KEY, org.json.JSONArray(it)) } }
             return o.toString()
         }
-        private const val T_MSG = "msg"
+        internal const val T_MSG = "msg"
         private const val T_KV = "kv"
-        private const val C_SEQ = "seq"
+        internal const val C_SEQ = "seq"
         private const val C_TS = "ts"
         private const val C_SRC = "src"
         private const val C_TEXT = "text"
         private const val C_CID = "cid"
-        private const val C_GRP = "grp"
-        private const val C_MINE = "mine"
-        private const val C_SID = "sid"
-        private const val C_SEEN = "seen"
+        internal const val C_GRP = "grp"
+        internal const val C_MINE = "mine"
+        internal const val C_SID = "sid"
+        internal const val C_SEEN = "seen"
+        internal const val C_STYPE = "stype"
+        internal const val C_BY = "by_uid"
+        internal const val C_PRIO = "prio"
+        internal const val C_REMIND = "remind"
+        internal const val USER_SID = "user:"
+        internal const val CTX_SID = "ctx:"
         private const val K_READ_SEQ = "read_seq"
         private const val K_GROUP_READ = "read:"
         private const val K_HIDDEN = "hide:"

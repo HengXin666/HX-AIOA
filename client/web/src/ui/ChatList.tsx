@@ -1,10 +1,11 @@
-import type { ChatMeta } from "@hx-aioa/protocol";
+import { badgeTotal, type ChatMeta } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
 import { CheckCheck, ChevronDown, ChevronRight, CircleDot, LogIn, MessageSquarePlus, Pin, Plus, Search, Star, Tag, Tags } from "lucide-react";
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import { useChats, useLinkState, useUser } from "../app/hooks";
+import { totalOf } from "../core/badge";
 import { chats, textOf, titleOf } from "../core/chats";
 import { TXT_EMPTY_CHATS, LOCALE } from "../core/constants";
 import { useChatOrg } from "../core/chat-org";
@@ -15,22 +16,14 @@ import { carrierOf } from "../core/space-mounts";
 import { ListDialogs, type ListDialog } from "./chat-list/dialogs";
 import { layoutList, scopeOf, type Entry } from "./chat-list/layout";
 import { ProjectSwitch } from "./chat-list/ProjectSwitch";
-import { ConvRow, DomainRow, type RowCtx } from "./chat-list/rows";
+import { ConvRow, type RowCtx } from "./chat-list/rows";
 import { FrozenHint } from "./FrozenHint";
 import { KitChips, KitLoading } from "./kit";
 
 const Favorites = lazy(() => import("./chat/Favorites"));
 
 const STATE_TEXT = { idle: "", connecting: "连接中", online: "", offline: "重连中" } as const;
-const OPEN_KEY = "aioa.chatList.open";
 const UNREAD = "\u0000unread";
-const loadOpen = (): string[] => {
-  try {
-    return JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]") as string[];
-  } catch {
-    return [];
-  }
-};
 
 /**
  * 消息列表 (#347, 对照安卓 D3 #309 与隔离 #343): 页头是项目切换, 只列当前项目的群; 置顶超过 3 个折叠, 没有域的群平铺在前, 域是一行点开就地展开。
@@ -47,7 +40,6 @@ export function ChatList({ active }: { active: string | null }) {
   const [tag, setTag] = useState<string | null>(null);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [pinsOpen, setPinsOpen] = useState(false);
-  const [open, setOpen] = useState<string[]>(loadOpen);
   const [fav, setFav] = useState(false);
   const [dialog, setDialog] = useState<ListDialog | null>(null);
 
@@ -58,7 +50,8 @@ export function ChatList({ active }: { active: string | null }) {
     return { ...s, rows: s.rows.filter((c) => !carrierOf(c.view, pages)) };
   }, [view, current, metas, pages]);
   const order = (c: ChatMeta) => last[c.channel]?.ts ?? c.updated;
-  const counts = (c: ChatMeta) => chats.unread(c) !== 0 && nv.modeOf(c.channel) !== "mute";
+  // 角标只读 chats.badge (#527); "未读" 标签与总数只算进总数的 (免打扰灰色数字不算, 规则 6)
+  const counts = (c: ChatMeta) => totalOf(chats.badge(c.channel, nv)).unread > 0;
   const tags = Object.keys(org.tags);
   const curTag = tag && tag in org.tags ? tag : null;
   const entries = useMemo(() => {
@@ -66,18 +59,13 @@ export function ChatList({ active }: { active: string | null }) {
     const match = (c: ChatMeta) => titleOf(c).toLowerCase().includes(k) || (last[c.channel] ? textOf(last[c.channel]!).toLowerCase().includes(k) : false);
     return layoutList(scope, { channels: curTag ? new Set(org.tags[curTag]) : undefined, unread: unreadOnly, q: k }, order, counts, match, pinsOpen);
   }, [last, version, q, org, curTag, unreadOnly, pinsOpen, scope, nv]);
-  const unreadTotal = scope.rows.reduce((n, c) => n + (counts(c) ? Math.max(1, chats.unread(c)) : 0), 0);
+  const unreadTotal = badgeTotal(scope.rows.map((c) => chats.badge(c.channel, nv)));
   const inScope = (t: string) => org.tags[t]!.filter((ch) => scope.rows.some((c) => c.channel === ch)).length;
   // 全部标为已读: 只管当前项目里有未读的会话 (对照安卓 ChatListSheets)
-  const unreadRows = scope.rows.filter((c) => chats.unread(c) !== 0);
+  const unreadRows = scope.rows.filter((c) => chats.badge(c.channel, nv).unread > 0);
   const readAll = () => unreadRows.forEach((c) => chats.markRead(c.channel));
   const ctx: RowCtx = { owner, joined: scope.joined, manage: scope.manage, nv, onDialog: setDialog, renaming: dialog?.kind === "rename" ? dialog.channel : null };
 
-  const toggleOpen = (id: string) => {
-    const next = open.includes(id) ? open.filter((x) => x !== id) : [...open, id];
-    setOpen(next);
-    localStorage.setItem(OPEN_KEY, JSON.stringify(next));
-  };
   const pick = (v: string | null) => {
     setUnreadOnly(v === UNREAD);
     setTag(v === UNREAD ? null : v);
@@ -157,7 +145,7 @@ export function ChatList({ active }: { active: string | null }) {
             <li className="p-6 text-center text-sm text-muted-foreground">{q || curTag || unreadOnly ? "这个项目里没有符合的会话。右键会话可以打标签。" : TXT_EMPTY_CHATS}</li>
           ))}
         {entries.map((e) => (
-          <EntryView key={keyOf(e)} e={e} expanded={e.kind === "domain" && open.includes(e.domain.id)} toggle={toggleOpen} pinsToggle={() => setPinsOpen(!pinsOpen)} row={row} ctx={ctx} />
+          <EntryView key={keyOf(e)} e={e} pinsToggle={() => setPinsOpen(!pinsOpen)} row={row} />
         ))}
       </ul>
       <ListDialogs d={dialog} active={active} close={() => setDialog(null)} />
@@ -165,16 +153,10 @@ export function ChatList({ active }: { active: string | null }) {
   );
 }
 
-const keyOf = (e: Entry) => (e.kind === "conv" ? `g:${e.c.channel}` : e.kind === "domain" ? `d:${e.domain.id}` : "fold");
+const keyOf = (e: Entry) => (e.kind === "conv" ? `g:${e.c.channel}` : "fold");
 
-function EntryView({ e, expanded, toggle, pinsToggle, row, ctx }: { e: Entry; expanded: boolean; toggle: (id: string) => void; pinsToggle: () => void; row: (c: ChatMeta, pinned: boolean) => ReactNode; ctx: RowCtx }) {
+function EntryView({ e, pinsToggle, row }: { e: Entry; pinsToggle: () => void; row: (c: ChatMeta, pinned: boolean) => ReactNode }) {
   if (e.kind === "conv") return row(e.c, e.pinned);
-  if (e.kind === "domain")
-    return (
-      <DomainRow domain={e.domain} rows={e.rows} expanded={expanded} toggle={() => toggle(e.domain.id)} ctx={ctx}>
-        {e.rows.map((c) => row(c, false))}
-      </DomainRow>
-    );
   return (
     <li>
       <Button variant="ghost" size="sm" onClick={pinsToggle} className="h-7 w-full justify-start gap-2 px-3 text-xs font-normal text-muted-foreground">

@@ -39,7 +39,7 @@ export class TurnRing {
 
 /** 流事件改成这一段: 头部 (群, 议题, 发送者) 沿用回合卡的, 正文换成这段的。 */
 export const segOf = (e: CtxStreamEvent, it: SegItem): CtxTurnSeg => {
-  const { cursor: _c, msg: _m, ...head } = e;
+  const { cursor: _c, msg: _m, turnState: _t, ...head } = e;
   return { ...head, text: it.text, turn: it.turn, n: it.n, src: it.src, tid: it.tid, ts: it.ts };
 };
 

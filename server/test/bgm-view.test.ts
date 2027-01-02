@@ -102,6 +102,19 @@ test("bgm 界面: 跳转授权回授权链接, 粘贴跳回地址后连上, stat
   await assert.rejects(actPage(svc, U, "back", { back: "随便写的" }), /code 与 state/);
 });
 
+test("bgm 我的: 配了应用且是令牌连的给改用跳转授权, 授权成功换成跳转授权后不再给 (#2047)", async () => {
+  const { svc } = setup();
+  await actPage(svc, U, "pat", { token: PAT });
+  const me = JSON.stringify(tabOf(await renderPage(svc, U, NOW), "我的"));
+  assert.match(me, /"个人令牌".*"call":"oauth","label":"改用跳转授权".*"call":"repat","label":"更换令牌"/);
+  const r = await actPage(svc, U, "oauth", {});
+  const st = JSON.stringify(r!.view!.nodes).match(/state=([0-9a-f]+)/)![1]!;
+  assert.deepEqual(await actPage(svc, U, "back", { back: `${APP.redirect}?code=c1&state=${st}` }), { toast: "已连接 loli" });
+  const after = JSON.stringify(tabOf(await renderPage(svc, U, NOW), "我的"));
+  assert.match(after, /"跳转授权"/);
+  assert.ok(!after.includes("改用跳转授权"), "已是跳转授权不再给入口");
+});
+
 test("bgm 界面: 跳回地址的 code 与 state 在查询串或 hash 里都能取到", () => {
   assert.deepEqual(codeOf("https://a.example/bgm/cb?code=x&state=y"), { code: "x", state: "y" });
   assert.deepEqual(codeOf(" https://a.example/#/bgm/cb?code=x&state=y "), { code: "x", state: "y" });

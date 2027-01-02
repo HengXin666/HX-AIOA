@@ -4,11 +4,11 @@ import { API_V1 } from "./constants";
 import { MENTION_REASON } from "./ctx";
 import { QUANT_NO_BASE, quantLine, type QuantLine } from "./quant";
 
-// 派活没接成的原因 (#1294): 回合落定出错时分四类记, 总览与人员池按类计数给名单, 拒接过的人冷却 30 分钟 (#2234); 切点 dispatch.fail.classify 的 core
+// 派活没接成的原因 (#1294): 回合落定出错时分类记 (no_auth 是本地 Agent 上报 blocked{auth} 归的一类, #2419), 总览与人员池按类计数给名单, 拒接过的人冷却 30 分钟 (#2234); 切点 dispatch.fail.classify 的 core
 
-export const DISPATCH_FAIL_KINDS = ["policy_refused", "no_workspace", "no_quota", "timeout"] as const;
+export const DISPATCH_FAIL_KINDS = ["policy_refused", "no_workspace", "no_quota", "no_auth", "timeout"] as const;
 export type DispatchFailKind = (typeof DISPATCH_FAIL_KINDS)[number];
-export const DISPATCH_FAIL_LABEL: Record<DispatchFailKind, string> = { policy_refused: "策略拒接", no_workspace: "工作区没开", no_quota: "没额度", timeout: "超时没回应" };
+export const DISPATCH_FAIL_LABEL: Record<DispatchFailKind, string> = { policy_refused: "策略拒接", no_workspace: "工作区没开", no_quota: "没额度", no_auth: "没登录", timeout: "超时没回应" };
 /**
  * 拒接类: 它自己说不接, 标出来且选人闸门暂不选; 只冷却 DISPATCH_REFUSE_TTL_MS (#2234), 过了照常可派, 不永久拉黑 (拒接多因接入不规范, 规范初始化新对话就能接)。
  * 工作区没开不在里面 (#2024): 那是回复字眼, 不是连通的证据 (#27878 一份报告里写了 "工作区没开" 就把本人判成拒接); 照记次数, 能不能派只看自检 (wsBlockOf)。
@@ -41,7 +41,7 @@ export type DispatchFails = { rows: DispatchFailRow[]; counts: Record<DispatchFa
 /** 人员池行上的拒接标记 (CtxGatewayAgent.refused)。 */
 export type CtxAgentRefused = { kind: DispatchFailKind; at: number; said: string };
 
-export const emptyFailCounts = (): Record<DispatchFailKind, number> => ({ policy_refused: 0, no_workspace: 0, no_quota: 0, timeout: 0 });
+export const emptyFailCounts = (): Record<DispatchFailKind, number> => ({ policy_refused: 0, no_workspace: 0, no_quota: 0, no_auth: 0, timeout: 0 });
 
 /** 每类累计次数。 */
 export function dispatchFailCounts(rows: readonly Pick<DispatchFailRow, "kind" | "count">[]): Record<DispatchFailKind, number> {

@@ -1,11 +1,12 @@
-import { PATH_CTX_DISPATCH_BRIDGE, type CtxDispatchBridged } from "@hx-aioa/protocol";
+import { PATH_CTX_DISPATCH_BRIDGE, ctxSourceId, type CtxDispatchBridged } from "@hx-aioa/protocol";
 import { aop } from "../aop/run";
 import { gwJobRun, parseGwHits, withGwJob, withGwPosts, type GwJob } from "../cloud-agent/gw-prefetch";
-import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, POST } from "../constants";
+import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, POST } from "../constants";
 import { ApiFail, json, readJson } from "../http";
 import { HEADER_GW_LATER, HEADER_GW_PLAN, type HubStub } from "./agents-route";
 import { errCtxPermMissing } from "./constants";
 import { bridgeCore, bridgeUndo, dedupeAgain, dedupeSend, parseBridge, type BridgeUndo } from "./dispatch";
+import { passGate } from "./dispatch-gate";
 import { deliver } from "./grants-api";
 import { wsLanded } from "./pool";
 import { guardedReader, roomDenied } from "./read";
@@ -28,6 +29,9 @@ export async function dispatchBridge(c: CtxReq): Promise<Response> {
   if (!c.grant.perms.includes(PERM)) throw new ApiFail(403, CODE_FORBIDDEN, errCtxPermMissing(PERM));
   // 调度令牌自己读不到的群不能往里接人 (同读接口过 agent.read.guard)
   if (!(await guardedReader(c)).sees(req.room)) throw roomDenied();
+  // 急停与预算熔断 (#2424): 拦下不接, 409 带原因
+  const stop = await passGate(c.core, { uid: c.grant.uid, exit: "dispatch.bridge", by: ctxSourceId(c.grant.id), room: req.room, ...(req.topic ? { topic: req.topic } : {}), to: req.name });
+  if (stop) throw new ApiFail(409, CODE_CONFLICT, stop);
   // 幂等 (#998): 同一令牌同一 cid 只接一次, 超时重跑不再颁令牌, 不再送接入说明; 一次接入里改令牌只改内存, 末了每把写一次行 (#1626)
   const key = cid ? `${c.grant.id}\nbridge\n${cid}` : undefined;
   const run = () => dedupeSend<CtxDispatchBridged>(key, () => c.core.ctx.store.batchGrants(() => aop.run(c.core, "ctx.dispatch.bridge", { grant: c.grant, req }, bridgeCore(c.core, c.url))).then((out) => wsLanded(c.core, req, out)));

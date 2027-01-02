@@ -79,6 +79,8 @@ export type CtxStreamEvent = {
   kind: CtxMsgKind;
   ts: number;
   bot?: boolean;
+  // 回合卡的回合状态 (#2403, 同 CtxMsg.turn; 不叫 turn, 段帧的 turn 是卡 id): 等回复的一方据它不把进行中卡上的过渡话当回完
+  turnState?: import("./ctx-turn").CtxMsgTurn;
   // 只给读副本的连接 (#1794): 这条的原始消息 (同读接口归一, 未去重名未截断), 副本据此补页
   msg?: CtxMsg;
 };
@@ -101,7 +103,7 @@ export type CtxStreamBatch = {
 // turn 是回合卡的消息 id, n 是段号 (1 起, 同一回合同一上游消息永远同号), src 是上游消息 id; 下游按 (turn, n) 去重, 断线重连或服务端重建可能重推
 // tid 是本实例单调的段序号, 长轮询按它续; 读副本连接不推 (副本转发另做)
 export const CTX_TURN_FRAME = "ctx_turn";
-export type CtxTurnSeg = Omit<CtxStreamEvent, "cursor" | "msg"> & { turn: string; n: number; src: string; tid: number };
+export type CtxTurnSeg = Omit<CtxStreamEvent, "cursor" | "msg" | "turnState"> & { turn: string; n: number; src: string; tid: number };
 export type CtxTurnFrame = { t: typeof CTX_TURN_FRAME; event: CtxTurnSeg };
 
 // WS 帧: 连上先给 hello (生效的过滤, 心跳), 之后补发批与实时消息都是 ctx_stream; 客户端发来的帧只认 PING_TEXT
@@ -207,7 +209,7 @@ export function ctxOpSnapWanted(f: CtxStreamFilter): boolean {
 }
 
 const SECOND = 1000;
-const OP_STATE_TEXT: Record<CtxOpPhase, string> = { queued: "排队中", forwarded: "已转给它", switching: "换 IP 中", delivered: "已送达", unacked: `网关收下 ${CTX_OP_UNACKED_MS / SECOND} 秒还没开始`, done: "已完成", failed: "失败" };
+const OP_STATE_TEXT: Record<CtxOpPhase, string> = { queued: "排队中", forwarded: "已转给它", switching: "换 IP 中", delivered: "已送达", unacked: `网关收下 ${CTX_OP_UNACKED_MS / SECOND} 秒还没开始`, done: "已停下", failed: "失败" };
 const OP_VIA_TEXT = { run: "上游已开始", reply: "首条回复到" } as const;
 const OP_REASON_TEXT: Record<CtxOpReason, string> = { ip: "IP 被拦", no_quota: "额度不足", network: "网络不通", send_fail: "发送失败", auth: "网关令牌失效", gone: "它已结束或过期", timeout: "超时没等到回调", unstarted: "@ 后没开工" };
 /** 一行人话: "[派活] 名字 #seq 失败: IP 被拦 (已换 3 次)"。 */

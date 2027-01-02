@@ -3,6 +3,8 @@ package com.hengxin.aioa.ui.chat
 import com.hengxin.aioa.proto.CtxWork
 import com.hengxin.aioa.proto.MentionDelivery
 import com.hengxin.aioa.proto.MentionState
+import com.hengxin.aioa.proto.TurnState
+import com.hengxin.hxui.ChatLook
 import org.json.JSONObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -40,6 +42,9 @@ internal object OneFx {
             MentionDelivery(d.getString("id"), d.getString("name"), MentionState.entries.first { it.wire == d.getString("state") }, d.optString("reason").ifEmpty { null })
         }
     }
+
+    /** 只换某位 Agent 的在线状态 work (#2403 三态: 确认中 / 等你确认 / 进行中), 其余照样例。 */
+    fun withWork(seq: Long, id: String, work: CtxWork): CardView = OneCards.view(card(seq)!!, deliveries(seq), typing.map { if (it.id == id) it.copy(work = work) else it }, { latest[it] == seq }, now)
 
     fun card(seq: Long): OneCardGroup? = out.filterIsInstance<OneRow.Card>().firstOrNull { it.g.anchor.seq == seq }?.g
     fun view(seq: Long): CardView = OneCards.view(card(seq)!!, deliveries(seq), typing, { latest[it] == seq }, now)
@@ -98,7 +103,7 @@ class OneCardModelTest {
         assertTrue(d.text.startsWith("巡检13:00正式续推"), "正文去掉开头的 @")
         val rep = a.conversation.first { it.seq == 34445L }
         assertEquals("前端开发-信息流UI核验" to "ctx:ctx_b192c35e2263aa39", rep.who to rep.id, "被派的回复用它自己的头像与名字")
-        assertFalse(rep.text.contains("已完成 · 用时"), "回合卡尾巴上的回执段不进气泡")
+        assertFalse(rep.text.contains("已完成 · 用时") || rep.text.contains("已停下"), "回合卡尾巴上的回执段不进气泡 (落定写已停下, #2422)")
         assertTrue(rep.text.contains("只剩 ixd-gate"), "回合卡的几段都在")
         assertTrue(a.conversation.any { it.seq == 34446L && it.who == "4B-Muse之王" }, "4B 收到后的跟进也在卡里")
         assertTrue(a.lines.any { it.name == "前端开发-信息流UI核验" && it.state == CardState.Done }, "被派的进卡头, 已回复")
@@ -144,6 +149,25 @@ class OneCardModelTest {
         assertTrue(presRun.containsAll(runIds), "卡上 进行中 的都在底部 工作中 里 ($runIds)")
     }
 
+    // #2403 (同 Web model.check): 在线状态说问不清忙闲 (work.unsure) 写 确认中 (仍在跑, 不读成 已回复); 声明等人 (turn blocked) 写 等你确认
+    @Test
+    fun 回合三态跟在线状态() {
+        val g = OneFx.card(34629)!!
+        val who = g.agents[0].id
+        val now = OneFx.now
+        fun line(w: CtxWork) = OneFx.withWork(34629, who, w).lines[0]
+        val unsure = line(CtxWork(CtxWork.WORKING, turn = TurnState.REPLYING, unsure = true, live = "跑单测"))
+        assertEquals(CardState.Check, unsure.state, "问不清: 头行 确认中")
+        assertEquals("确认中", unsure.state.text)
+        assertTrue("31 分钟" in unsure.summary && unsure.summary.startsWith("跑单测"), "确认中 在做一行说此刻在做与最迟何时落定: ${unsure.summary}")
+        assertEquals(SummaryKind.Doing, unsure.summaryKind)
+        assertEquals(CardState.Check, line(CtxWork(CtxWork.WORKING, unsure = true)).state, "没给九态也认 unsure")
+        assertEquals(CARD_CHECK_HINT, line(CtxWork(CtxWork.WORKING, unsure = true)).summary)
+        assertEquals(CardState.Wait, line(CtxWork(CtxWork.WORKING, turn = TurnState.BLOCKED)).state, "声明等人: 等你确认")
+        assertEquals(CardState.Run, line(CtxWork(CtxWork.WORKING, turn = TurnState.REPLYING)).state, "没问不清: 进行中")
+        assertEquals(CardState.Error, line(CtxWork(CtxWork.WORKING, due = now - 1, unsure = true)).state, "等回调过了截止: 本机翻超时 (问不清也翻)")
+    }
+
     @Test
     fun 议题变化一行() {
         val deltas = out.filterIsInstance<OneRow.TopicLine>().map { it.d }
@@ -166,11 +190,39 @@ class OneCardModelTest {
     }
 
     @Test
-    fun 外观默认一件事一张卡() {
-        assertEquals(OneCards.FLOW_CARD, OneCards.flowOf(null), "群流没选过是 一件事一张卡 (#2340 主人定版默认开, 同 Web)")
-        assertEquals(OneCards.FLOW_CARD, OneCards.flowOf("card"))
-        assertEquals(OneCards.FLOW_CARD, OneCards.flowOf("x"))
-        assertEquals(OneCards.FLOW_EVENT, OneCards.flowOf("event"))
+    fun 接入失效重接没成给重接() {
+        // #2415 (同 Web onecard model.check): 协议 relinkFailText 的原话写成人话, 出错一行带上那条投递给 重接
+        assertEquals("接入失效, 自动重接没成: 网关没送到", OneCards.plainError("服务端开发-小享 的接入失效了, 自动重接没成: 网关没送到 [建对话] (502 upstream timeout)"))
+        val anchor = out.filterIsInstance<OneRow.Card>().first().g.anchor
+        val g = OneCardGroup(anchor, listOf(CardAgent("ctx:ctx_xx", "服务端开发-小享", true)), emptyList())
+        val rl = MentionDelivery("ctx:ctx_xx", "服务端开发-小享", MentionState.FAILED, "服务端开发-小享 的接入失效了, 自动重接没成: 网关没送到 (502)", MentionDelivery.RELINK)
+        val v = OneCards.view(g, listOf(rl), emptyList(), { false }, OneFx.now)
+        assertEquals(rl, v.error?.relink, "重接没成的卡给 重接")
+        assertTrue(v.error!!.text.startsWith("接入失效, 自动重接没成"), v.error!!.text)
+        assertNull(OneCards.view(g, listOf(rl.copy(retry = null)), emptyList(), { false }, OneFx.now).error?.relink, "普通送达失败仍是 再 @")
+    }
+
+    @Test
+    fun 急停拦下是已拦下不是已转发() {
+        // #2577 (同 Web onecard model): 急停拦下的 @ 过程行写 已拦下 · 派活已暂停 (危险色), 卡不当进行中
+        val anchor = out.filterIsInstance<OneRow.Card>().first().g.anchor
+        val g = OneCardGroup(anchor, listOf(CardAgent("ctx:ctx_yun", "云助手", true)), emptyList())
+        val v = OneCards.view(g, listOf(MentionDelivery("ctx:ctx_yun", "云助手", MentionState.PAUSED, "派活已暂停 (急停), 这条没转给它; 恢复派活后再 @ 一次")), emptyList(), { false }, OneFx.now)
+        val row = v.system.single { it.key == "d:ctx:ctx_yun" }
+        assertEquals("已拦下 · 派活已暂停", row.text)
+        assertEquals(ProcTone.Danger, row.tone)
+        assertEquals("已拦下 · 派活已暂停", v.error?.text, "卡上是拦下, 不是 已送达, 还没回")
+        assertNull(v.error?.relink)
+    }
+
+    @Test
+    fun 群流默认跟聊天样式() {
+        assertEquals(OneCards.FLOW_EVENT, OneCards.flowOf(null, ChatLook.Still), "静 没选过群流是逐条, 一回合一行 (同 v5)")
+        assertEquals(OneCards.FLOW_CARD, OneCards.flowOf(null, ChatLook.Qq), "QQ 没选过是 一件事一张卡 (#2340)")
+        assertEquals(OneCards.FLOW_CARD, OneCards.flowOf(null, ChatLook.Multica))
+        assertEquals(OneCards.FLOW_CARD, OneCards.flowOf("card", ChatLook.Still), "静下显式选过 一件事一张卡 的照旧")
+        assertEquals(OneCards.FLOW_EVENT, OneCards.flowOf("x", ChatLook.Still))
+        assertEquals(OneCards.FLOW_EVENT, OneCards.flowOf("event", ChatLook.Qq))
     }
 
     @Test

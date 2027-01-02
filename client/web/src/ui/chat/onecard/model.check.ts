@@ -2,9 +2,9 @@
 // 样例 sample.json 是群 100008 线上 2026-12-29 的真实片段 (说明见文件头)
 import { topicStream } from "../../../core/topic-model";
 import type { Message } from "../../../core/chats";
-import type { MentionDelivery, PresenceEntry, Topic } from "@hx-aioa/protocol";
+import { relinkFailText, RELINK_WHY, type MentionDelivery, type PresenceEntry, type Topic } from "@hx-aioa/protocol";
 import FX from "./sample.json";
-import { cardView, latestCards, oneCardRows, plainError, topicState, type OneRow } from "./model";
+import { CARD_STATE_TEXT, cardView, latestCards, oneCardRows, plainError, topicState, type OneRow } from "./model";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -97,6 +97,20 @@ const runIds = new Set(out.flatMap((x) => (x.kind === "card" ? cardView(x.g, dl(
 const presRun = new Set(typing.filter((t) => t.work?.state === "working").map((t) => t.id));
 ok([...runIds].every((id) => presRun.has(id)), "卡上 进行中 的都在底部 工作中 里");
 
+// #2403 回合三态: 在线状态说问不清忙闲 (work.unsure) 写 确认中 (仍在跑, 不读成 已回复); 声明等人 (turn blocked) 写 等你确认; 推来的帧没了才落回消息推断
+{
+  const g = card(34629)!;
+  const who = g.agents[0]!.id;
+  const self = typing.find((t) => t.id === who)!;
+  const with_ = (work: NonNullable<PresenceEntry["work"]>) => cardView(g, dl(g.anchor.seq), [{ ...self, work }], () => true, now).lines[0]!;
+  const unsure = with_({ state: "working", turn: "replying", unsure: true, at: now });
+  ok(unsure.state === "check" && CARD_STATE_TEXT[unsure.state] === "确认中", "问不清: 头行 确认中");
+  ok(/31 分钟/.test(unsure.live ?? ""), "确认中 悬停说明最迟何时落定");
+  ok(with_({ state: "working", turn: "blocked", at: now }).state === "wait", "声明等人: 等你确认");
+  ok(with_({ state: "working", turn: "replying", at: now }).state === "run", "没问不清: 进行中");
+  ok(with_({ state: "working", turn: "working", due: now - 1, at: now }).state === "error", "等回调过了截止: 本机翻超时");
+}
+
 // 议题变化一行: 同一议题连着的两条并一行; 快照之间 等你确认 -> 在干; 结单 进行中 -> 已结
 const deltas = out.flatMap((x) => (x.kind === "topic" ? [x.d] : []));
 ok(deltas.filter((d) => d.topic.id === 34479).length === 1, "议题已结 + 改卡 只留一行");
@@ -109,4 +123,17 @@ ok(plainError("Muse gateway did not recover mid-reply") === "回到一半断了"
 ok(plainError("网关没送到 (云端 POST /accounts/x/projects/y), 请接入它的人看下网关后再 @") === "网关没送到", "带接口路径的原因去掉路径");
 ok(plainError("它只读群消息, 不收 @") === "它只读群消息, 不收 @", "中文原因原样");
 ok(plainError("ECONNRESET socket hang up") === "网关没送到" && plainError("weird upstream thing") === "上游出错", "纯英文不认识的给一句中文");
+// #2415: 接入失效且自动重接没成, 出错一行写清是重接没成并带上那条投递 (卡上给 重接 按钮, 不是 再 @)
+ok(plainError(relinkFailText("小享", "网关没送到 [建对话] (502 upstream timeout)")) === "接入失效, 自动重接没成: 网关没送到", "重接没成写人话");
+ok(plainError(relinkFailText("小享", RELINK_WHY.account)) === `接入失效, 自动重接没成: ${RELINK_WHY.account}`, "重接没成的中文原因原样");
+{
+  const anchor = out.flatMap((r) => (r.kind === "card" ? [r.g.anchor] : []))[0]!;
+  const a = { id: "ctx:ctx_xx", name: "服务端开发-小享", via: "ask" as const };
+  const g = { anchor, agents: [a], folded: [] };
+  const rl: MentionDelivery = { id: a.id, name: a.name, state: "failed", reason: relinkFailText(a.name, "网关没送到 (502)"), retry: "relink" };
+  const v = cardView(g, [rl], [], () => false, now);
+  ok(v.error?.relink?.retry === "relink" && v.error.text.startsWith("接入失效, 自动重接没成"), `重接没成的卡给 重接: ${JSON.stringify(v.error)}`);
+  ok(!cardView(g, [{ ...rl, retry: undefined }], [], () => false, now).error?.relink, "普通送达失败仍是 再 @");
+  ok(v.system.some((e) => e.text.endsWith("可点重接")), "系统一栏写可点重接");
+}
 console.log(`onecard model.check 通过 ${n} 项 (群流 ${rows.length} 行 -> ${out.length} 行)`);

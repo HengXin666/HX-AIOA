@@ -14,6 +14,8 @@ import { triggerFires } from "./trigger-fire";
 import { CtxReader, outOf } from "./view";
 import { topicReach } from "./topic-scope";
 import { ctxRooms } from "./access";
+import { replayInbox } from "./local-ctl";
+import { touchBeat } from "./local-status";
 
 // /ctx/listen = /ctx/stream 的 "触发" 预设 (#1195): 订阅条件 CTX_LISTEN_PRESET 过同一组切点 (ctx.stream.subscribe / ctx.stream.match),
 // 再过 agent.trigger.fire; 投递 (WS 串行链, 游标去重, 吊销) 是 StreamHub 同一个核心, 这里只剩预设与旧形状 (触发包, 204) 的适配
@@ -113,6 +115,8 @@ export function attachListen(core: Core, ws: WebSocket, sub: GrantSub, start: nu
       else if (!held) core.ctx.delivered(sub.grant, f.ev);
       mark((cur = f.ev.seq));
     }
+    // 本地 Agent 信箱里没回执的指令 (#2419): Agent 本人的长连每次连上都补投
+    if (!relay && !held) replayInbox(core, ws, sub.grant);
   });
 }
 
@@ -124,6 +128,7 @@ async function listenWs(c: CtxReq, sub: GrantSub, held: boolean): Promise<Respon
   if (!acceptWs(host, server, [listenTag(c.grant.id)])) throw new ApiFail(403, CODE_FORBIDDEN, ERR_WS_NOT_MAIN);
   // 当成没有群的子号 chat 连接: 收不到任何主人帧, 发来的帧都被忽略
   server.serializeAttachment({ device: CTX_WS_DEVICE, proto: PROTO_V1, role: "chat", member: true, reads: [], ctx: c.grant.id, stream: sub.filter, ...(held ? { held: true as const } : {}) } satisfies Attachment);
+  if (!held) touchBeat(c.core, c.grant.id); // 本地 Agent 失联判定的心跳: 连上记一次, 之后看 DO 自动回 pong 的时刻
   attachListen(c.core, server, sub, await cursorOf(c), false, held);
   return new Response(null, { status: SWITCHING, webSocket: client });
 }

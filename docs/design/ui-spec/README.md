@@ -39,7 +39,7 @@
 | --- | --- |
 | 字号 | display 28 · title-lg 22 · title 17 · body 15 · body-sm 13 · caption 12 · micro 11 (现状写死 12 种, 10-26sp, 253 处) |
 | 字重 | 400 / 500 / 600, 标题字距 -0.01 ~ -0.02em; 数字用等宽 (tabular) |
-| 圆角 | sm 8 · md 10 · lg 12 · xl 16 · 2xl 22 · pill (HX-UI `--radius` 12 推出; 现状默认 16, 写死 10 种) |
+| 圆角 | sm 8 · md 10 · lg 12 · xl 16 · 2xl 22 · pill (HX-UI `--radius` 12 推出; 两端默认 12 (#533, `design/theme.json` `appearance.radiusDefault`, `check:theme` 核对), 写死 10 种) |
 | 间距 | 4 · 8 · 12 · 16 · 24 · 32; 页边距 16 |
 | 控件高 | 按钮 36 (小 32) · 输入框 44 · 列表行 52 / 双行 60 · 标题栏 52 · 底栏 64 · 点按区 ≥ 48 |
 | 阴影 | soft (悬浮卡) · float (抽屉, 对话框, 横幅); 平铺卡片只描边 |

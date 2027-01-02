@@ -181,11 +181,15 @@ private const val ASK_GROK = "@Grok 帮我看下登录页的截图, 按钮间距
 private const val ASK_CODEX = "@Codex 顺便更新周报"
 private const val ASK_HARK = "@Hark 登录页报错帮看下原因"
 
+// 急停开着时那条 @Hark 被拦下 (#2577): 同协议 MENTION_STATE_LABEL.paused / MENTION_REASON.paused, 危险色, 不再显示 已转发; 带 retry=resend (#2605) 给 重发
+private val PAUSED = DELIVERY + ("m7" to listOf(MentionDelivery("ctx:h1", "Hark", MentionState.PAUSED, "派活已暂停 (急停), 这条没转给它; 恢复派活后再 @ 一次", MentionDelivery.RESEND)))
+
 // 出错与超时时那条 @Hark 的投递状态也是送达失败, 同一句原因 (#681)
 private fun hark7(reason: String) = DELIVERY + ("m7" to listOf(MentionDelivery("ctx:h1", "Hark", MentionState.FAILED, reason)))
 
 @Composable
-private fun DeliveryRoom(status: String = LIVE, delivery: Map<String, List<MentionDelivery>> = DELIVERY, swipe: Boolean = false, rail: ChatRail? = null) {
+// resend (#2605): 非 null 时画 重发 按钮, 值是急停此刻开着没有 (开着时灰着)
+private fun DeliveryRoom(status: String = LIVE, delivery: Map<String, List<MentionDelivery>> = DELIVERY, swipe: Boolean = false, rail: ChatRail? = null, resend: Boolean? = null) {
     val room = remember {
         ChatRoomState(ME) { "20:16" }.apply {
             (baseMsgs() + listOf(
@@ -201,7 +205,7 @@ private fun DeliveryRoom(status: String = LIVE, delivery: Map<String, List<Menti
         }
     }
     // 左滑引用即 @ (#689, 同 App GroupHandler.onSwipe + replyTo 监听): 引用这条, 输入框带上 "@名字 "
-    val h = remember { handler(if (swipe) { m -> room.replyTo = m; room.draft = "@${m.who.name} " } else null) { m -> delivery[m.id]?.let { items -> { MentionDeliveryLine(items, {}) } } } }
+    val h = remember { handler(if (swipe) { m -> room.replyTo = m; room.draft = "@${m.who.name} " } else null) { m -> delivery[m.id]?.let { items -> { MentionDeliveryLine(items, {}, onResend = resend?.let { { _: MentionDelivery -> } }, paused = resend == true) } } } }
     ChatRoom(room, h, "HX-AIOA 反馈", count = MEMBERS.size, composerTop = { rail?.let { ChatWorkRail(it, {}) } })
 }
 
@@ -329,6 +333,16 @@ class MentionShotTest {
     @Test fun 桥接工作中() = shot(true, "09-bridge-working", { onNodeWithText("Hark, 小明的助手 工作中").assertExists(); onNodeWithText("Hark: 正在执行 generate_image · 小明的助手 工作中").assertExists() }) { DeliveryRoom(BRIDGE_WORKING, rail = BRIDGE_RAIL) }
 
     @Test fun 桥接出错() = shot(true, "09-bridge-failed", { onNodeWithText("Hark 出错: $FAIL_REASON", substring = true).assertExists(); onNodeWithText("${MentionState.FAILED.label}: $FAIL_REASON", substring = true).assertExists() }) { DeliveryRoom(BRIDGE_FAILED, hark7(FAIL_REASON)) }
+
+    @Test fun 急停拦下() = shot(true, "09-mention-paused", {
+        assertTrue(onAllNodesWithText(MentionState.PAUSED.label).fetchSemanticsNodes().isNotEmpty(), "拦下的 @ 写 已拦下"); onAllNodesWithText(MentionState.FORWARDED.label).assertCountEquals(0)
+        onNodeWithText(MentionDelivery.RESEND_ACTION).assertExists(); onNodeWithText(MentionDelivery.RESEND_PAUSED).assertExists() // #2605: 急停开着 重发 灰着并提示
+    }) { DeliveryRoom(delivery = PAUSED, resend = true) }
+
+    @Test fun 急停拦下_亮色() = shot(false, "09-mention-paused-light", { assertTrue(onAllNodesWithText(MentionState.PAUSED.label).fetchSemanticsNodes().isNotEmpty()) }) { DeliveryRoom(delivery = PAUSED, resend = true) }
+
+    // #2605: 主人关掉暂停后 重发 可点, 没有提示行
+    @Test fun 急停关后可重发() = shot(true, "09-mention-resend", { onNodeWithText(MentionDelivery.RESEND_ACTION).assertExists(); onAllNodesWithText(MentionDelivery.RESEND_PAUSED).assertCountEquals(0) }) { DeliveryRoom(delivery = PAUSED, resend = false) }
 
     @Test fun 桥接超时() = shot(false, "09-bridge-timeout", { onNodeWithText("Hark 掉线: ${CtxWork.TIMEOUT_REASON}", substring = true).assertExists() }) { DeliveryRoom(BRIDGE_TIMEOUT, hark7(CtxWork.TIMEOUT_REASON)) }
 

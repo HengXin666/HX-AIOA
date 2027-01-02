@@ -1,0 +1,46 @@
+{
+  "hxTheme": 1,
+  "id": "nord",
+  "name": "Nord",
+  "author": "HengXin666",
+  "description": "Nord 官方调色板: Polar Night 底, Frost 强调色。",
+  "material": "flat",
+  "dark": {
+    "seeds": {
+      "canvas": "#242933",
+      "sidebar": "#2E3440",
+      "sheet": "#2E3440",
+      "card": "#3B4252",
+      "border": "#434C5E",
+      "text": "#D8DEE9",
+      "textMuted": "#A8AEBA",
+      "accent": "#88C0D0",
+      "accentText": "#2E3440",
+      "link": "#81A1C1",
+      "success": "#A3BE8C",
+      "warning": "#EBCB8B",
+      "danger": "#BF616A",
+      "codeBg": "#2A303C"
+    },
+    "syntax": {
+      "comment": "#4C566A",
+      "keyword": "#81A1C1",
+      "function": "#88C0D0",
+      "string": "#A3BE8C",
+      "number": "#B48EAD",
+      "constant": "#81A1C1",
+      "variable": "#D8DEE9",
+      "punctuation": "#ECEFF4",
+      "operator": "#81A1C1",
+      "property": "#D8DEE9",
+      "className": "#8FBCBB",
+      "tag": "#81A1C1",
+      "attrName": "#8FBCBB",
+      "attrValue": "#A3BE8C",
+      "builtin": "#81A1C1",
+      "regex": "#EBCB8B",
+      "inserted": "#A3BE8C",
+      "deleted": "#BF616A"
+    }
+  }
+}

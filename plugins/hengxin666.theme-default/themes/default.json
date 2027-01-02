@@ -1,0 +1,26 @@
+{
+  "hxTheme": 1,
+  "id": "default",
+  "name": "默认",
+  "author": "HengXin666",
+  "description": "HX-AIOA 原创: 中性深灰底, 青绿强调色。",
+  "material": "flat",
+  "dark": {
+    "seeds": {
+      "canvas": "#101113",
+      "sidebar": "#101113",
+      "sheet": "#17181A",
+      "card": "#1F2022",
+      "border": "#E6E6E31F",
+      "text": "#E6E6E3",
+      "textMuted": "#8B8C8B",
+      "accent": "#5ED3C3",
+      "accentText": "#0D0D0D",
+      "link": "#5BCEE6",
+      "success": "#6ECA73",
+      "warning": "#E2A520",
+      "danger": "#FF8A83",
+      "codeBg": "#141517"
+    }
+  }
+}

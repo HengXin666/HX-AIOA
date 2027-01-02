@@ -6,6 +6,7 @@ import { rowOpenable, sparkShape } from "../../core/pview-fmt";
 import { KIT_TEXT, KitActions, KitRow, KitRowGroup, KitStars, KitThumb, TONE } from "../kit";
 import { ActCtx, ActionButton, TimeText } from "./ctx";
 import { cellsOf, Nodes } from "./nodes";
+import { leadOf } from "./ViewV113";
 
 export const MUTED = "text-xs text-muted-foreground";
 const SPARK_OPEN_H = 64;
@@ -75,6 +76,8 @@ const Pinned = ({ r }: { r: ViewRow }) => (
 
 /** 一行 (KitRow): 收起只有名称, 次行 (note, 没有才 subtitle), 行的 facts, 右侧当前值 (没有就空着, 同安卓, 不画 "-") 与标签; 其余点开看; pin 的动作常显在行尾。 */
 export function ViewRowItem({ r }: { r: ViewRow }) {
+  // 1.13 行首 lead (图标块, 头像, 语气点); cover 在时以封面为准
+  const lead = r.cover ? null : leadOf(r.lead);
   return (
     <KitRow
       title={r.title}
@@ -84,7 +87,10 @@ export function ViewRowItem({ r }: { r: ViewRow }) {
       tone={r.tone ?? "default"}
       badges={r.badges}
       dim={r.dim}
-      media={r.cover ? <KitThumb url={r.cover.url} shape={r.cover.shape} alt={r.title} /> : undefined}
+      media={r.cover ? <KitThumb url={r.cover.url} shape={r.cover.shape} alt={r.title} /> : lead?.media}
+      icon={lead?.icon}
+      meta={r.meta}
+      kbd={r.kbd}
       below={r.stars ? <KitStars value={r.stars.value} max={r.stars.max ?? MAX_VIEW_STARS} /> : undefined}
       actions={r.pin ? <Pinned r={r} /> : undefined}
       open={rowOpenable(r) ? <Open r={r} /> : undefined}

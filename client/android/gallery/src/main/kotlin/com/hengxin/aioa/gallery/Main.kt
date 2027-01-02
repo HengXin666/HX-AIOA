@@ -65,7 +65,7 @@ fun main() = application {
         title = "HX-AIOA 组件画廊",
         state = rememberWindowState(placement = WindowPlacement.Maximized),
     ) {
-        var appearance by remember { mutableStateOf(Appearance(dark = true)) }
+        var appearance by remember { mutableStateOf(Appearance(dark = true, radius = com.hengxin.aioa.kit.AIOA_RADIUS)) }
         var wall by remember { mutableStateOf(Wall.LIULI) }
         var page by remember { mutableStateOf(Page.STANDARD) }
         var device by remember { mutableStateOf(Device.PHONE) }

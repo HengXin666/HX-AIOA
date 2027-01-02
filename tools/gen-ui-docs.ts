@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { CLIENT_CAPS, kitBuilt, LINT_RULES, MAX_VIEW_KPI, MAX_VIEW_OPTIMISTIC, QUERY_VIEW_FEATS, SLOTS, UI_ICONS, UI_KIT, VIEW_FEATS, VIEW_FIELD_TYPES, VIEW_TIME_FMTS, VIEW_TONES, type SlotDef } from "@hx-aioa/protocol";
+import { VIEW_V113_TYPES, CLIENT_CAPS, kitBuilt, LINT_RULES, MAX_VIEW_KPI, MAX_VIEW_OPTIMISTIC, QUERY_VIEW_FEATS, SLOTS, UI_ICONS, UI_KIT, VIEW_FEATS, VIEW_FIELD_TYPES, VIEW_TIME_FMTS, VIEW_TONES, type SlotDef } from "@hx-aioa/protocol";
 
 // 由组件目录生成插件界面文档 (#214): docs/api/plugin-ui.md 给人, skill 的 impl/ui.md 给 Agent, 两份同源;
 // pnpm run gen:ui-docs 生成, --check 只核对 (CI 用), 不一致退出码 1。
@@ -143,6 +143,7 @@ export function render(): string {
     "- 界面 `cache: false`: 宿主不在本机存这份界面 (含敏感数据的页); 默认两端按 (账号, 插件, 界面, 插槽 ctx) 存上一份, 进页先画缓存, 再带 ETag 校对 (没变 304), 没缓存时画骨架 (KitLoading), 安卓下拉 / Web 页头刷新键重取 (切点 `ui.pview.cache`)。骨架与刷新是宿主行为, 不需要插件写字段。",
     `- 旧端降级 (写死, 插件不用管): 客户端在界面, 动作与插槽请求上带 \`?${QUERY_VIEW_FEATS}=\` 列出画得了的能力 (${VIEW_FEATS.map((f) => `\`${f}\``).join(" ")}); 没列的由宿主降级再下发: hero 退成单张海报加小事实与按钮的 section, rating 退成 kv (有 action 时加一排按钮), sheet 退成收起的 section, rail / rows 退成海报墙, aux 并进海报菜单, 带数标签退成 "悬疑 518" 文字, 行 stars 退成一格小事实, cover / block / optimistic 去掉; key 保留。\`expectView\` 同时核对降级后的界面合法 (hero 降级多一层 section, 别放太深)。`,
     "- 样例 `protocol/fixtures/plugin-view/media.json`: `view` 是插件给的, `legacy` 是旧端拿到的。",
+    `- 1.13 (\`VIEW_SCHEMA\`, 大版本仍是 1, 形状见 \`plugin-view-v113.ts\`): 新节点 ${VIEW_V113_TYPES.map((t) => `\`${t}\``).join(" ")}; section 加 \`icon badge count actions (≤3) menu\`, 行加 \`lead ({icon} / {avatar: {uid?, name}} / {dot}) meta kbd\`, 页签加 \`icon count\`, empty 加 \`title icon action\`, kv 加 \`layout\` 与格子 \`copy\`, 动作加 \`ask\` (确认框对象形, 与 confirm 二选一) 与 \`pop\` (只读弹出内容), 回包加 \`tone undo\`。旧端降级: metric 退成 stats 一格, meter 退成 progress, status 退成 text, badges / avatars 退成 chips, segmented 退成自动提交的下拉表单 (同一个字段名), kbd / code / md 退成 text, copy 退成 kv (mask 打码), timeline 退成 rail, steps 退成 list, chart 退成 table, toolbar / columns 退成 section; section 头部动作挪到段尾一排按钮, ask 退成问句 confirm, lead / pop / layout 去掉。样例 \`protocol/fixtures/plugin-view/v113.json\` (坏样例 \`v113-bad.json\`)。`,
     "",
     "## 写法示例",
     "",

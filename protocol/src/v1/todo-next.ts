@@ -1,7 +1,8 @@
 import { MAX_TODO_AFTER, type TodoItem, type TodoState } from "./plugin";
 
 // 先后依赖与「接下来」(#1100): 两端同一语义, 安卓照 protocol/fixtures/todo/next.json 移植
-export type TodoFlowStatus = "next" | "blocked" | "hold" | "done";
+// verify (#2422): 待验收, 负责人已停下等验收, 不进接下来, 它的后续仍等它
+export type TodoFlowStatus = "next" | "blocked" | "hold" | "verify" | "done";
 // waiting: 卡住它的前置 id (按 after 的顺序); unlocks: 还在等它的后续 id (按输入顺序), 它结束了就空
 export type TodoFlow = { status: TodoFlowStatus; waiting: string[]; unlocks: string[] };
 type FlowItem = { id: string; state: TodoState; after?: readonly string[] };
@@ -22,7 +23,7 @@ export function todoFlow<T extends FlowItem>(items: readonly T[]): Map<string, T
       f.waiting.push(a);
       out.get(a)!.unlocks.push(t.id);
     }
-    f.status = t.state === "hold" ? "hold" : f.waiting.length ? "blocked" : "next";
+    f.status = t.state === "needs_verify" ? "verify" : t.state === "hold" ? "hold" : f.waiting.length ? "blocked" : "next";
   }
   return out;
 }

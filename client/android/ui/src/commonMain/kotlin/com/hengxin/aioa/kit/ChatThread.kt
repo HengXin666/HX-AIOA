@@ -36,12 +36,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
@@ -65,6 +68,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.hengxin.hxui.kitClickable
 import com.hengxin.hxui.*
 import kotlinx.coroutines.launch
 
@@ -87,8 +91,8 @@ fun Modifier.threadRail(color: Color): Modifier = drawBehind {
     drawLine(color, Offset(x, 0f), Offset(x, size.height), THREAD_LINE_W.toPx())
 }.padding(start = CHAT_THREAD_INDENT)
 
-/** 长按菜单的一项。 */
-data class ChatAction(val icon: String, val label: String, val danger: Boolean = false, val run: () -> Unit)
+/** 长按菜单的一项; more: 收进 "更多" 里 (#530, 两端同一张表: 回复, 复制, 转发, 收藏, 多选, 撤回, 删除, 更多 (精选, 存到网盘 ...), docs/design/chat-rules.md 第 4 条)。 */
+data class ChatAction(val icon: String, val label: String, val danger: Boolean = false, val more: Boolean = false, val run: () -> Unit)
 
 /**
  * 线程。msgs 按时间正序给, 内部倒过来放进 reverseLayout 的列表 (index 0 = 最新, 贴底)。
@@ -96,6 +100,14 @@ data class ChatAction(val icon: String, val label: String, val danger: Boolean =
  * agents: 正在回复的 Agent 消息 id -> 状态机; actions: 长按某条时菜单里有哪些项; content: 某条要自定义正文时给画法, 否则 null。
  * me: 自己的名字 (认 @我); names = false (单聊) 时气泡里不写名字。
  */
+/**
+ * 气泡里的子消息 (一件事一张卡里折进卡的 Agent 回复, #2394 议题#35510) 自己的长按菜单: 子消息报位置 (place) 并在长按时 open,
+ * 菜单与普通消息同一个 (MessageMenu, actions 同一份, 回复引用的就是它); 不在 ChatThread 里时为 null。
+ */
+class ChatMenuHost(val place: (ChatMsg, LayoutCoordinates) -> Unit, val open: (ChatMsg) -> Unit)
+
+val LocalChatMenu = staticCompositionLocalOf<ChatMenuHost?> { null }
+
 @Composable
 fun ChatThread(
     source: List<ChatMsg>,
@@ -117,6 +129,8 @@ fun ChatThread(
     content: (ChatMsg) -> (@Composable (Color) -> Unit)? = { null },
     after: (ChatMsg) -> (@Composable () -> Unit)? = { null },
     before: (ChatMsg) -> (@Composable () -> Unit)? = { null },
+    // 系统提示行可点 (#2595 议题里的线程折叠行 "打开线程"): 给了就整行可点
+    onNotice: (ChatMsg) -> (() -> Unit)? = { null },
     // 挂在桥接线程里 (#861): 这一行 (含上方的开合行) 缩进并画线程竖线
     inThread: (ChatMsg) -> Boolean = { false },
     // 同一个根下前面已有别的 Agent 的一串 (#867 评审 r3): 这串上方留一道空, 竖线断开, 不读成同一串
@@ -147,8 +161,14 @@ fun ChatThread(
     var host by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // 每条气泡最近一次的位置; 菜单打开时据此算锚点 (长按与程序打开走同一条路)
     val bubbles = remember { mutableMapOf<String, LayoutCoordinates>() }
+    // 不在列表里的子消息 (卡里的气泡) 打开菜单时记下它, 菜单按它找动作与位置
+    var nested by remember { mutableStateOf<ChatMsg?>(null) }
+    val menuNow by rememberUpdatedState(onMenu)
+    val menuHost = remember { ChatMenuHost({ m, c -> bubbles[m.id] = c }, { m -> nested = m; menuNow(m.id) }) }
     LaunchedEffect(state.isScrollInProgress) { if (state.isScrollInProgress) onMenu(null) }
-    val dividers = chatDividers(msgs)
+    // 静排法 (#2567): 隔 30 分钟或跨天才出时间, 首条不出; 不满一屏时从顶上排
+    val still = LocalStillRoom.current
+    val dividers = if (still) chatDividers(msgs, STILL_GAP_MIN, first = false) else chatDividers(msgs)
     // Multica 排法 (#797): 时间写在每组头部那一行, 不再自动出居中的时间分隔, 只画插件给的 ("昨天 20:15")
     val flat = LocalChatLook.current == ChatLook.Multica
     val groups = chatGroups(msgs, dividers)
@@ -160,7 +180,8 @@ fun ChatThread(
     // 不在底部时到的新消息算播过: 之后滚回底部不补播 (源码只在到达时播)
     SideEffect { if (!atTail) played += freshOrder }
     Box(modifier.fillMaxSize().onGloballyPositioned { host = it }) {
-        LazyColumn(Modifier.fillMaxSize(), state = state, reverseLayout = true, contentPadding = contentPadding) {
+        CompositionLocalProvider(LocalChatMenu provides menuHost) {
+        LazyColumn(Modifier.fillMaxSize(), state = state, reverseLayout = true, contentPadding = contentPadding, verticalArrangement = if (still) Arrangement.Top else Arrangement.Bottom) {
             if (shownTyping != null) item(key = "typing") {
                 Box(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) { TypingBubble(shownTyping, names, avatar(shownTyping)) }
             }
@@ -184,7 +205,7 @@ fun ChatThread(
                     if (!m.notice) before(m)?.invoke()
                     // 被引用的那条没加载时用插件给的摘要画引用, 点了照样交给 onQuote (插件去翻页)
                     val quote = m.replyTo?.let { r -> byId[r] ?: m.quote?.let { q -> ChatMsg(r, Who(r, q.name, WhoKind.Person, Color.Transparent), q.text, "") } }
-                    if (m.notice) NoticeLine(m.text)
+                    if (m.notice) NoticeLine(m.text, onNotice(m))
                     else PickRow(picked?.let { m.id in it }, { onPick(m) }) {
                         SwipeQuote(onSwipe?.takeIf { picked == null && m.state == SendState.Sent }?.let { s -> { s(m) } }) { ChatMessage(
                             m, groups.getOrElse(i) { ChatGroup.Single }, enter, names, me,
@@ -212,7 +233,8 @@ fun ChatThread(
                 }
             }
         }
-        val target = menuFor?.let(byId::get)
+        }
+        val target = menuFor?.let { id -> byId[id] ?: nested?.takeIf { it.id == id } }
         val h = host
         val b = target?.let { bubbles[it.id] }?.takeIf { it.isAttached }
         if (target != null && h != null && b != null) MessageMenu(h.localBoundingBoxOf(b, false), h.size, target.who.isMe, actions(target), menuTop(target) { onMenu(null) }) { onMenu(null) }
@@ -241,11 +263,12 @@ private const val HEADER_SP = 16
 
 /** 系统提示行 (撤回...): 与时间分隔同一种胶囊 (liuli.css .gray-tip-message__inner.babble), 居中。 */
 @Composable
-private fun NoticeLine(text: String) {
+private fun NoticeLine(text: String, onClick: (() -> Unit)? = null) {
     // 系统行可能较长 (额度切换, #894): 换行显示, 不截掉 "交接包已保存" 这类结尾; 多行时圆角块而不是胶囊
     val c = Aioa.colors
     Box(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 24.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.clip(RoundedCornerShape(10.dp)).background(c.surfaceHigh).padding(horizontal = 8.dp, vertical = 2.dp)) { Text(text, c.textSecondary, NOTICE_SP, maxLines = NOTICE_LINES) }
+        val tap = if (onClick != null) Modifier.kitClickable(onClick = onClick) else Modifier
+        Box(Modifier.clip(RoundedCornerShape(10.dp)).background(c.surfaceHigh).then(tap).padding(horizontal = 8.dp, vertical = 2.dp)) { Text(text, if (onClick != null) c.accent else c.textSecondary, NOTICE_SP, maxLines = NOTICE_LINES) }
     }
 }
 
@@ -284,6 +307,8 @@ private fun MessageMenu(anchor: Rect, host: IntSize, end: Boolean, actions: List
     val d = LocalDensity.current
     val motion = LocalChatMotion.current
     var size by remember { mutableStateOf(IntSize.Zero) }
+    var expanded by remember { mutableStateOf(false) }
+    val page = menuPage(actions, expanded) { expanded = true }
     val grow = remember { Animatable(if (motion == ChatMotion.Off) 1f else 0f) }
     LaunchedEffect(Unit) {
         when (motion) {
@@ -313,13 +338,13 @@ private fun MessageMenu(anchor: Rect, host: IntSize, end: Boolean, actions: List
                 }
                 .liuliShadow(shape, float = true).liuli(shape).padding(horizontal = MENU_PAD, vertical = MENU_PAD),
         ) {
-            top?.invoke()
-            actions.chunked(cols).forEach { row ->
+            if (!expanded) top?.invoke()
+            page.chunked(cols).forEach { row ->
                 Row {
                     row.forEach { a ->
                         val tone = if (a.danger) c.danger else c.text
                         Column(
-                            Modifier.width(MENU_ITEM_W).clip(RoundedCornerShape(12.dp)).pressable { a.run(); onDismiss() }.padding(vertical = 8.dp),
+                            Modifier.width(MENU_ITEM_W).clip(RoundedCornerShape(12.dp)).pressable { val opens = a.more && !expanded; a.run(); if (!opens) onDismiss() }.padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
@@ -332,15 +357,6 @@ private fun MessageMenu(anchor: Rect, host: IntSize, end: Boolean, actions: List
         }
     }
 }
-
-const val CHAT_NEW_BELOW = "以下为新消息"
-const val CHAT_TO_LATEST = "回到最新"
-
-/** 右下浮条的字 (同 Web chat-view/unread.ts belowLabel): 有新消息报条数, 否则只是回到最新。 */
-fun jumpLabel(fresh: Int): String = if (fresh > 0) "$fresh 条新消息" else CHAT_TO_LATEST
-
-/** id 那条及之后别人发的条数 (不算自己与系统提示): 跳到未读分隔线后它们都算新消息。 */
-fun freshFrom(msgs: List<ChatMsg>, id: String): Int = msgs.dropWhile { it.id != id }.count { !it.who.isMe && !it.notice }
 
 /** 打开会话时第一条未读上方的分隔线 (Web UnreadLine): 两段细线夹一行主色小字。 */
 @Composable
@@ -401,6 +417,8 @@ private fun JumpCapsule(visible: Boolean, modifier: Modifier, icon: String, labe
  */
 @Composable
 fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, onBack: () -> Unit = {}, onMore: () -> Unit = {}, badge: Int = 0, back: String = "chevron-left", onTitle: (() -> Unit)? = null, subLead: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
+    // 群聊静排法 (#2567, 新稿 v5): 居中标题 + 灰副行, 不写人数
+    if (LocalStillRoom.current) return StillHeader(title, sub, live, onBack, onMore, badge, back, onTitle, subLead, actions)
     val c = Aioa.colors
     Row(Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = BAR_EDGE), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.clip(RoundedCornerShape(AioaShape.control)).pressable(onBack).padding(end = if (badge > 0) 6.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {

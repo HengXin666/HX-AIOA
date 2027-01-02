@@ -103,7 +103,7 @@ internal fun OverviewSpace() {
         SectionTitle("GitHub", action = "HX-AIOA")
         Panel(Modifier.fillMaxWidth()) {
             Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), verticalAlignment = Alignment.Bottom) {
-                CountUp(23, 28, c.text, delayMs = 400)
+                CountUp(23, 28, c.text)
                 Text("  次提交 · 本周", c.textSecondary, 13, Modifier.padding(bottom = 4.dp))
                 Spacer(Modifier.weight(1f))
                 Column(horizontalAlignment = Alignment.End) {
@@ -111,7 +111,7 @@ internal fun OverviewSpace() {
                     Text("合并 PR 4 个", c.textSecondary, 12)
                 }
             }
-            Heatmap(COMMITS, 7, pal.chart5, Modifier.padding(16.dp).fillMaxWidth().height(118.dp), delayMs = 450)
+            Heatmap(COMMITS, 7, Modifier.padding(16.dp).fillMaxWidth().height(118.dp))
             HomeRow("android.yml 构建通过", "安卓 #123 已发布", "昨天", divider = true, lead = { Glyph("circle-check", c.success) })
         }
     }
@@ -149,8 +149,8 @@ private fun Pulse(modifier: Modifier) {
             Legend(pal.chart2, "Agent")
         }
         Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp).fillMaxWidth().height(112.dp)) {
-            AreaChart(MSG_24H, pal.chart1, Modifier.fillMaxWidth().height(112.dp), delayMs = 150)
-            AreaChart(AGENT_24H, pal.chart2, Modifier.fillMaxWidth().height(112.dp), delayMs = 300, grid = false)
+            AreaChart(MSG_24H, pal.chart1, Modifier.fillMaxWidth().height(112.dp))
+            AreaChart(AGENT_24H, pal.chart2, Modifier.fillMaxWidth().height(112.dp), grid = false)
         }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             listOf("00:00", "06:00", "12:00", "18:00", "现在").forEach { Text(it, c.textSecondary, 11) }
@@ -162,7 +162,7 @@ private fun Pulse(modifier: Modifier) {
 private fun Metric(n: Int, label: String, delta: String, tone: Color, delay: Int, modifier: Modifier) {
     val c = Aioa.colors
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        CountUp(n, 26, c.text, delayMs = delay)
+        CountUp(n, 26, c.text)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(label, c.textSecondary, 12)
             Text(delta, tone, 12, weight = FontWeight.Medium)
@@ -184,7 +184,7 @@ private fun AgentCard(name: String, task: String, step: String, f: Float, tone: 
     Panel(Modifier.width(158.dp).pointerTap {}) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.Top) {
-                Ring(f, tone, Modifier.size(54.dp), delayMs = 300 + i * 120) {
+                Ring(f, tone, Modifier.size(54.dp)) {
                     Text("${(f * 100).toInt()}%", c.text, 12, weight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.weight(1f))
@@ -213,7 +213,7 @@ internal fun HostBlock(name: String, where: String, cpu: Float, mem: Float, tren
                 MeterRow("CPU", cpu, tone)
                 MeterRow("内存", mem, tone)
             }
-            AreaChart(trend, tone, Modifier.width(96.dp).height(44.dp), delayMs = 500, grid = false)
+            AreaChart(trend, tone, Modifier.width(96.dp).height(44.dp), grid = false)
         }
     }
 }
@@ -223,7 +223,7 @@ private fun MeterRow(label: String, f: Float, tone: Color) {
     val c = Aioa.colors
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, c.textSecondary, 12, Modifier.width(30.dp))
-        Meter(f, tone, Modifier.weight(1f).height(8.dp), segments = 20, delayMs = 400)
+        Meter(f, Modifier.weight(1f).height(8.dp), color = tone)
         Text("${(f * 100).toInt()}%", c.text, 12, Modifier.width(32.dp), weight = FontWeight.Medium)
     }
 }
@@ -239,7 +239,7 @@ private fun PluginTile(icon: String, title: String, n: Int, unit: String, tone: 
                 Text("插件", c.textSecondary, 10, Modifier.clip(RoundedCornerShape(5.dp)).background(c.surfaceAlt).padding(horizontal = 5.dp, vertical = 1.dp))
             }
             Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.Bottom) {
-                CountUp(n, 24, c.text, delayMs = 500)
+                CountUp(n, 24, c.text)
                 Text(" $unit", c.textSecondary, 12, Modifier.padding(bottom = 3.dp))
             }
             Text(title, c.textSecondary, 13)

@@ -1,4 +1,4 @@
-import { Bell, ChevronRight, Container, Database, HardDrive, Info, Keyboard, Megaphone, Palette, Puzzle, ScrollText, Share2, UserRound, Users, Workflow } from "lucide-react";
+import { Bell, ChevronRight, Container, Database, FolderInput, HardDrive, Info, Keyboard, Megaphone, Palette, Puzzle, ScrollText, Share2, UserRound, Users, Workflow } from "lucide-react";
 import { OP_PAGE_TITLE } from "@hx-aioa/protocol";
 import { useShares } from "../../core/shares";
 import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
@@ -33,6 +33,8 @@ const PAGES: Page[] = [
   { id: "members", label: "成员与邀请", icon: <Users />, group: "管理", admin: true, load: lazy(() => import("./Members")) },
   { id: "prompts", label: "提示词", icon: <ScrollText />, group: "管理", owner: true, wide: true, load: lazy(() => import("./Prompts")) },
   { id: "deploy", label: "部署", icon: <Container />, group: "管理", owner: true, load: lazy(() => import("./Deploy")) },
+  // 域迁成项目 (#2541, #2601 挪进 维护 组, 对照安卓 我 → 维护 → 域迁成项目): 看计划, 执行, 结果, 回滚
+  { id: "converge", label: "域迁成项目", icon: <FolderInput />, group: "维护", owner: true, load: lazy(() => import("./ConvergeMigrate")) },
   { id: "keys", label: "快捷键", icon: <Keyboard />, group: "系统", load: lazy(() => import("./About").then((m) => ({ default: m.Keys }))) },
   { id: "about", label: "关于", icon: <Info />, group: "系统", load: lazy(() => import("./About")) },
 ];

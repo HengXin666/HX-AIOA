@@ -79,14 +79,14 @@ fun KitHeat(
                 value?.let { Text(it, c.text, TITLE_SP, weight = FontWeight.SemiBold) }
             }
         }
-        if (cols <= WIDE_WEEKS) HeatCells(levels, KIT_HEAT_ROWS, color, Modifier.fillMaxWidth(), highlight = hi)
+        if (cols <= WIDE_WEEKS) HeatCells(levels, KIT_HEAT_ROWS, Modifier.fillMaxWidth(), highlight = hi)
         else {
             val scroll = rememberScrollState()
             LaunchedEffect(cols) { scroll.scrollTo(scroll.maxValue) }
-            Row(Modifier.fillMaxWidth().horizontalScroll(scroll)) { HeatCells(levels, KIT_HEAT_ROWS, color, Modifier.width(STEP * cols), highlight = hi) }
+            Row(Modifier.fillMaxWidth().horizontalScroll(scroll)) { HeatCells(levels, KIT_HEAT_ROWS, Modifier.width(STEP * cols), highlight = hi) }
         }
         // 图例靠右一行, 说明在下面可换行 (事实与回填进度放一行会被截断)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { HeatScale(color) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { HeatScale() }
         note?.let { Paragraph(it, c.textSecondary, NOTE_SP) }
     }
 }

@@ -167,3 +167,50 @@ test("只挂宿主原生页的 mounts 不算插槽需求, 旧端照常 (#1359)",
   const v = { id: "x.p", contributes: { mounts: [{ id: "x.p.page", slot: "app.page", view: "x.p.v", title: "页" }] } } as never;
   assert.ok(missingCaps(v, "web", 1).some((n) => n.kind === "slot" && n.name === "app.page"), "挂 view 的照样算");
 });
+
+test("端还没接上的扩展点 (能力表没登记, 如不带 panel 的 widgets 手写卡片) 只提示缺能力, 不拦; 别的缺口照拦", () => {
+  const w = base({ clients: ["android", "web"], engines: { aioa: "^2", android: ">=201", web: ">=258" }, contributes: { widgets: [{ id: "alice.notes.w" }] } });
+  const r = checkManifest(w);
+  assert.deepEqual(r.errors, []);
+  assert.match(r.warns.join(), /android 还没接上: 扩展点 widgets/);
+  assert.match(r.warns.join(), /web 还没接上: 扩展点 widgets/);
+  assert.equal(matrixCell(ok(w), "android"), "缺能力");
+  assert.equal(matrixCell(ok(w), "web"), "缺能力");
+  const both = base({ clients: ["android"], engines: { aioa: "^2", android: ">=100" }, space: todoSpace([{ id: "t", type: "cloud_agent" }]), contributes: { widgets: [{ id: "alice.notes.w" }] } });
+  const e = checkManifest(both).errors.join();
+  assert.match(e, /android 构建号 100 不支持: 组件 cloud_agent/);
+  assert.doesNotMatch(e, /widgets/);
+});
+
+test("登记了但构建号还没发布 (大于 known) 的扩展点也只提示缺能力, 不拦 (A1 合入到发布之间)", () => {
+  const caps = CLIENT_CAPS.android;
+  const known = caps.known;
+  caps.known = caps.points.themes! - 1;
+  try {
+    const th = base({ base: true, kind: "theme", clients: ["android", "web"], engines: { aioa: "^2", android: ">=201", web: ">=1254" }, contributes: { themes: [{ id: "alice.notes.t", file: "themes/t.json" }] } });
+    const r = checkManifest(th);
+    assert.deepEqual(r.errors, []);
+    assert.match(r.warns.join(), /android 还没接上: 扩展点 themes/);
+    assert.equal(matrixCell(ok(th), "android"), "缺能力");
+  } finally {
+    caps.known = known;
+  }
+});
+
+test("安卓登记了 themes 后 (android-1689, A1), engines.android 低于它的主题插件照拦, 跟上的两端都支持", () => {
+  assert.equal(CLIENT_CAPS.android.points.themes, 1689);
+  assert.ok(CLIENT_CAPS.android.known >= 1689, "登记的构建号必须已发布");
+  const th = base({ base: true, kind: "theme", clients: ["android"], engines: { aioa: "^2", android: ">=201" }, contributes: { themes: [{ id: "alice.notes.t", file: "themes/t.json" }] } });
+  assert.match(checkManifest(th).errors.join(), /android 构建号 201 不支持: 扩展点 themes/);
+  const up = base({ base: true, kind: "theme", clients: ["android", "web"], engines: { aioa: "^2", android: ">=1689", web: ">=1254" }, contributes: { themes: [{ id: "alice.notes.t", file: "themes/t.json" }] } });
+  const r = checkManifest(up);
+  assert.deepEqual(r.errors, []);
+  assert.doesNotMatch(r.warns.join(), /还没接上/);
+  assert.equal(matrixCell(ok(up), "android"), "支持 (≥1689)");
+  assert.equal(matrixCell(ok(up), "web"), "支持 (≥1254)");
+});
+
+test("Web 登记了 themes 后, engines.web 低于 1254 的主题插件照拦 (W1)", () => {
+  const th = base({ base: true, kind: "theme", clients: ["web"], engines: { aioa: "^2", web: ">=258" }, contributes: { themes: [{ id: "alice.notes.t", file: "themes/t.json" }] } });
+  assert.match(checkManifest(th).errors.join(), /web 构建号 258 不支持: 扩展点 themes/);
+});

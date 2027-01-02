@@ -97,7 +97,6 @@ fun GroupInfoDemo() {
             Row(Modifier.padding(top = 18.dp).enter(3), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Quick("search", "查找聊天记录", Modifier.weight(1f))
                 Quick("folder", "群文件", Modifier.weight(1f))
-                Quick("sparkles", "精选", Modifier.weight(1f))
             }
             Column(Modifier.enter(4)) {
                 HomeSection("资料") {

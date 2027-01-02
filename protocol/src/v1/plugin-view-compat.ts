@@ -1,10 +1,12 @@
 import { MAX_VIEW_FACTS, type PluginView, type ViewAction, type ViewCell, type ViewNode, type ViewReply } from "./plugin-view";
 import { MAX_VIEW_MENU, MAX_VIEW_STARS, VIEW_OPTIMISTIC, type ViewChip, type ViewPatch } from "./plugin-view-ext";
+import { VIEW_FEATS_V113, downV113Node, downV113Plain, downV113Reply } from "./plugin-view-v113-down";
 import { VIEW_RATING_MAX, type ViewHeroNode, type ViewPoster, type ViewRatingBody, type ViewSheetNode } from "./plugin-view-media";
 
 // 新节点与新字段的能力标记 (#2351): 客户端在界面, 动作与插槽请求上带 ?vf=hero,rating,..., 列出自己画得了的;
 // 宿主下发前按它降级 (downgradeView), 没带 vf 的旧端一律拿到只含老节点的界面, 插件不用分端, 也不用自己写 fallback。
-export const VIEW_FEATS = ["hero", "rating", "sheet", "rail", "rows", "aux", "chip", "cover", "stars", "block", "optimistic"] as const;
+// 1.13 的标记 (metric, meter, ..., head, lead, ask, toastx) 见 plugin-view-v113-down.ts
+export const VIEW_FEATS = ["hero", "rating", "sheet", "rail", "rows", "aux", "chip", "cover", "stars", "block", "optimistic", ...VIEW_FEATS_V113] as const;
 export type ViewFeat = (typeof VIEW_FEATS)[number];
 export const QUERY_VIEW_FEATS = "vf";
 const SEP = ",";
@@ -75,7 +77,7 @@ function node(n: O, has: ReadonlySet<ViewFeat>): O {
       return rest;
     }
     default:
-      return n;
+      return downV113Node(n, has);
   }
 }
 
@@ -89,7 +91,7 @@ function auxToMenu(p: O): O {
 
 // 不是节点的对象: 动作去掉 optimistic, 行去掉 cover, stars 换成一格小事实
 function plain(o: O, has: ReadonlySet<ViewFeat>): O {
-  let out = o;
+  let out = downV113Plain(o, has);
   if (typeof o.call === "string" && o[VIEW_OPTIMISTIC] !== undefined && !has.has("optimistic")) {
     const { [VIEW_OPTIMISTIC]: _, ...rest } = out;
     out = rest;
@@ -122,5 +124,6 @@ export function downgradeView(v: PluginView, has: ReadonlySet<ViewFeat>): Plugin
 
 /** 动作回包同样降级 (整份界面与 patch 里的节点)。 */
 export function downgradeReply(r: ViewReply, has: ReadonlySet<ViewFeat>): ViewReply {
-  return { ...r, ...(r.view ? { view: downgradeView(r.view, has) } : {}), ...(r.patch ? { patch: down(r.patch, has) as ViewPatch[] } : {}) };
+  const out = { ...r, ...(r.view ? { view: downgradeView(r.view, has) } : {}), ...(r.patch ? { patch: down(r.patch, has) as ViewPatch[] } : {}) };
+  return downV113Reply(out, has);
 }

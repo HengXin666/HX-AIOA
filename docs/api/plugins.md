@@ -440,7 +440,11 @@ pdata 接口 (下文) 的读写都可以带 `?owner=<所有者账号 id>`:
 
 - 回滚: 迁移不可逆 (旧表已删), 回滚旧版服务端会看到空的待办表; 需要回滚时先用 `GET /api/v1/pdata/hengxin666.todo/items` 导出。
 
-## 主题插件 (core.theme.base)
+## 主题插件 (themes, hxTheme 1)
+
+新主题写 `contributes.themes[]`: 每项 `{ "id": "<插件 id>.<主题 id>", "file": "themes/<主题 id>.json" }`, 主题文件是 14 个 seed (深色必填, 浅色可选), 材质预设, 数值令牌, 派生令牌覆盖, 代码高亮与可选壁纸, 只收 hex, 枚举, 钳制过的数字与插件目录 `assets/` 下的位图, 不要 `core.replace`。纯主题插件写 `"kind": "theme"`, 只能贡献 `themes`。校验 `parseThemeFile`, 对比度 `themeContrast`, 三色扩展 `seedsFrom3` 都在 `protocol/src/v1/plugin-theme.ts`; 字段表与规则见 [docs/design/plugin-theme.md](../design/plugin-theme.md)。纯主题插件可以不写 `prompt`。服务端分发: 建索引把主题文件内嵌进 `index.json` (`themeFiles`), 市场列表与详情带 `themes` 预览 (seed 与预览图代理地址), 启用后 `GET /api/v1/plugin-contrib/themes` 每项补 `runtimeId` `theme` `assets` (预览图与壁纸经 `/plugin-asset` 代理) `ignored`, 见设计第 5 节。两端渲染接上前, 能力表不登记 `themes`, 声明了主题的插件按 "缺能力" 显示; 市场 CI 对这种端还没接上的扩展点只提示不拦 (`checkManifest`), 端登记构建号后 `engines.<端>` 要升到它。官方 8 个主题插件见 `plugins/hengxin666.theme-*` (每个一份深色主题)。
+
+## 旧主题插件 (core.theme.base, 下个版本废弃)
 
 默认主题内置在客户端 (不是插件)。启用了提供 `core.theme.base` 的插件 (需要 `core.replace` 权限) 时, 客户端用它的颜色覆盖默认值:
 
@@ -454,7 +458,7 @@ pdata 接口 (下文) 的读写都可以带 `?owner=<所有者账号 id>`:
 
 ## 事件与扩展点
 
-扩展点目录与基数在 `EXT_POINTS` (commands, widgets, settings, collections, push.route, message.beforeSend, core.theme.base, core.chat.renderer, core.push.transport, views)。内核 `PluginKernel` 按账号给出生效的贡献: single 按 "账号选择 > 管理员默认 > 唯一启用者" 裁决, pipeline 按 before / after 拓扑排序。
+扩展点目录与基数在 `EXT_POINTS` (commands, widgets, settings, collections, push.route, message.beforeSend, core.theme.base, core.chat.renderer, core.push.transport, views, mounts, actions, themes)。内核 `PluginKernel` 按账号给出生效的贡献: single 按 "账号选择 > 管理员默认 > 唯一启用者" 裁决, pipeline 按 before / after 拓扑排序。
 
 各扩展点的契约 (#176):
 
@@ -466,7 +470,8 @@ pdata 接口 (下文) 的读写都可以带 `?owner=<所有者账号 id>`:
 | `collections` | multiple (插件内唯一) | 数据 | 见下文 pdata |
 | `push.route` | pipeline | 服务端插件 | 只能写 `action` `channels` `reason`; 处理函数收到 `{ ...route, event }` (`event` 只读), 返回 `null` 丢弃推送 |
 | `message.beforeSend` | pipeline | 服务端插件 | 只能写 `data` `priority` `subject` `groupKey` `dedupeKey` `actions` `ttl` (不能改 `channel`); 入库前执行, 拿到的是深拷贝, 改成不同类型的字段被丢弃, 返回 `null` 丢弃整条消息 |
-| `core.theme.base` | single | 客户端 | 见上文主题插件 |
+| `core.theme.base` | single | 客户端 | 见上文旧主题插件, 清单校验提示改写成 `themes` |
+| `themes` | multiple | 客户端 | 见上文主题插件 (hxTheme 1); 不要 `core.replace` |
 | `core.chat.renderer` | single | 客户端 | `density` (compact / cozy), `bubble` (flat / filled), `time` (relative / absolute), `avatar` (布尔), 其它值校验不过 |
 | `core.push.transport` | single | 服务端插件 | 被选为提供者时接管推送, 抛错或没实现退回内置通道 |
 | `views` | multiple | 服务端插件 | 插件界面入口 (#209), 见上文 `/plugin-view`; 面板组件 `plugin_view` 的 `props.view` 只能指向本插件声明过的界面; `legacy` 声明它取代的旧组件类型 (界面已在本插件 `widgets` 面板里时, 旧组件直接拿掉, 不再显示两份); 表单字段类型含多行 `textarea` |

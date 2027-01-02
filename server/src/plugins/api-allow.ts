@@ -8,6 +8,7 @@ import {
   L2A_PLUGINS,
   PLUGIN_DAILY_BUDGET,
   CLIENT_POINTS,
+  THEMES_POINT,
   cardOf,
   isExtPoint,
   isPluginId,
@@ -37,6 +38,7 @@ import { pushPlugin } from "./notify";
 import { CODE_NOT_ALLOWED } from "./update";
 import { acctOf, isAdmin } from "./who";
 import { clientOfUrl, fitOf } from "./client";
+import { servedThemes } from "./themes";
 
 const QUERY_PURGE = "purge";
 const QUERY_FORCE = "force";
@@ -141,7 +143,9 @@ function contrib(c: ReqCtx): Response {
   const uid = acct(c);
   const point = param(c, 0);
   if (!isExtPoint(point)) return fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
-  return json({ point, card: cardOf(point), items: effective(c, uid, point) } satisfies PluginContribView);
+  const items = effective(c, uid, point);
+  // 主题 (S1): 补上解析后的主题与图片代理地址, 客户端不再拉主题文件; 仍走这条边缘缓存的启动读
+  return json({ point, card: cardOf(point), items: point === THEMES_POINT ? servedThemes(c.core, items) : items } satisfies PluginContribView);
 }
 
 export const ALLOW_ROUTES: Route[] = [

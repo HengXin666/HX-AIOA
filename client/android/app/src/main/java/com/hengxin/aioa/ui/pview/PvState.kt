@@ -148,7 +148,10 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
                 }
                 // patch (协议 ViewReply.patch): 只换同 key 的节点, 界面不重载, 滚动与展开都留着; 换不上 (找不到 key, 没有来源) 退回重取
                 val patched = ops?.let { o -> (cur.view?.src as? JSONObject)?.let { runCatching { PvJson.patch(it, o)?.let(PvJson::view) }.getOrNull() } }
-                slots[k] = cur.copy(view = v ?: patched ?: cur.view, note = r.error ?: r.body?.optString("toast")?.ifEmpty { null })
+                // 1.13 toastx: 带语气或撤销的回执走底部 toast, 只有一句话的照旧写在界面上方
+                val t = PvJsonV113.toast(r.body).takeIf { r.error == null }
+                slots[k] = cur.copy(view = v ?: patched ?: cur.view, note = r.error ?: t?.takeIf { !it.rich }?.text)
+                if (t?.rich == true) pvReplyToast(t) { u -> act(plugin, view, u, null, q, go) {} }
                 if (r.error == null) keep(plugin, view, q, v ?: patched ?: cur.view?.takeIf { o != null })
                 if (ops != null && patched == null) load(plugin, view, q)
                 done(r.error == null)

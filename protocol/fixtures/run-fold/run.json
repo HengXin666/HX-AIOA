@@ -1,0 +1,555 @@
+[
+ {
+  "name": "一回合三条: 落定",
+  "card": {
+   "state": "done",
+   "parts": [
+    {
+     "type": "markdown",
+     "text": "好的, 我先看看工作区。",
+     "at": 37212000
+    },
+    {
+     "type": "steps",
+     "steps": [
+      {
+       "name": "read_file",
+       "status": "done",
+       "summary": "4 个文件",
+       "at": 37240000
+      }
+     ],
+     "at": 37240000
+    },
+    {
+     "type": "steps",
+     "steps": [
+      {
+       "name": "grep",
+       "status": "done",
+       "summary": "\"stillRunning\" · 3 处",
+       "at": 37252000
+      }
+     ],
+     "at": 37252000
+    },
+    {
+     "type": "markdown",
+     "text": "[工作中... 启动专家 代码审查]",
+     "at": 37265000
+    },
+    {
+     "type": "steps",
+     "steps": [
+      {
+       "name": "spawn_agent",
+       "status": "done",
+       "summary": "代码审查",
+       "at": 37270000
+      }
+     ],
+     "at": 37270000
+    },
+    {
+     "type": "steps",
+     "steps": [
+      {
+       "name": "bash",
+       "status": "error",
+       "summary": "pnpm test --filter server bridge · 2 失败",
+       "at": 37350000
+      }
+     ],
+     "at": 37350000
+    },
+    {
+     "type": "steps",
+     "steps": [
+      {
+       "name": "browse",
+       "status": "done",
+       "summary": "Cloudflare 日志 · 近 24 小时 · 7 次命中",
+       "at": 37470000
+      }
+     ],
+     "at": 37470000
+    },
+    {
+     "type": "markdown",
+     "text": "目前应该先修 `bridge-watch` 的落定判断, 再补一条回归测试。卡停在工作中不是网关没回, 是我们自己没收尾。\n\n## 原因\n- 逐条回调的网关 final 丢了时, 盯梢靠 `CTX_BRIDGE_IDLE_MS` 落定, 但 `stillRunning` 把排队中的块也当成在跑, 于是一直等到 6 小时上限。\n- 回收后冷启动的盯梢行 (`cold`) 第一轮重建卡时没有带上 `final`, 落定条件永远不满足。\n- Cloudflare 日志里近 24 小时有 7 次, 全是 Hark 超过 20 分钟的长回合。\n\n## 修法\n1. `stillRunning` 只认 running 的工具块, queued 不算。\n2. 冷行重建时从 ctx_bridge 读回 `final`。\n3. 补 `bridge-watch.check.ts` 两条用例: final 丢失, 冷启动。\n\n```diff\n export function stillRunning(m: CloudMessage): boolean {\n-  return m.blocks.some((b) => b.status !== \"done\");\n+  return m.blocks.some((b) => b.type === \"tool\" && b.status === \"running\");\n }\n@@ bridge-watch.ts\n-  const row: BridgeWatch = { ...cold, cur: last.id };\n+  const row: BridgeWatch = { ...cold, cur: last.id, final: open.final };\n```\n\n**结论**: 改动只在 server, 不动协议, 半天能合。补丁在附件里。\n需要你 @恒心 确认: 冷行补 final 要不要这次一起做, 它会改 ctx_bridge 的读法。",
+     "at": 38040000
+    }
+   ],
+   "face": {
+    "at": 37212000,
+    "end": 38085000
+   }
+  },
+  "tookMs": 873000,
+  "expect": {
+   "lines": [
+    "say|好的, 我先看看工作区。",
+    "step|read_file",
+    "step|grep",
+    "status|工作中 启动专家 代码审查",
+    "step|spawn_agent",
+    "step|bash",
+    "step|browse"
+   ],
+   "nStep": 5,
+   "nSay": 2,
+   "answer": {
+    "at": 38040000,
+    "gap": "10 分钟后",
+    "streaming": false
+   },
+   "tail": [],
+   "live": "",
+   "ask": null,
+   "summary": "已处理 5 步 · 2 条中间消息 · 用时 14 分 33 秒"
+  }
+ },
+ {
+  "name": "一回合三条: 等批准时",
+  "card": {
+   "state": "going",
+   "parts": [
+    {
+     "type": "markdown",
+     "text": "好的, 我先看看工作区。",
+     "at": 37212000
+    },
+    {
+     "type": "steps",
+     "steps": [
+      {
+       "name": "read_file",
+       "status": "done",
+       "summary": "4 个文件",
+       "at": 37240000
+      }
+     ],
+     "at": 37240000
+    },
+    {
+     "type": "steps",
+     "steps": [
+      {
+       "name": "grep",
+       "status": "done",
+       "summary": "\"stillRunning\" · 3 处",
+       "at": 37252000
+      }
+     ],
+     "at": 37252000
+    },
+    {
+     "type": "markdown",
+     "text": "[工作中... 启动专家 代码审查]",
+     "at": 37265000
+    },
+    {
+     "type": "steps",
+     "steps": [
+      {
+       "name": "spawn_agent",
+       "status": "done",
+       "summary": "代码审查",
+       "at": 37270000
+      }
+     ],
+     "at": 37270000
+    },
+    {
+     "type": "steps",
+     "steps": [
+      {
+       "name": "bash",
+       "status": "error",
+       "summary": "pnpm test --filter server bridge · 2 失败",
+       "at": 37350000
+      }
+     ],
+     "at": 37350000
+    }
+   ],
+   "face": {
+    "at": 37212000,
+    "live": "等 恒心 在 Hark 里批准"
+   },
+   "ask": {
+    "title": "读取 Cloudflare 日志 (只读)",
+    "who": "恒心"
+   }
+  },
+  "expect": {
+   "lines": [
+    "say|好的, 我先看看工作区。",
+    "step|read_file",
+    "step|grep",
+    "status|工作中 启动专家 代码审查",
+    "step|spawn_agent",
+    "step|bash"
+   ],
+   "nStep": 4,
+   "nSay": 2,
+   "answer": null,
+   "tail": [],
+   "live": "等 恒心 在 Hark 里批准",
+   "ask": "读取 Cloudflare 日志 (只读)",
+   "summary": "已处理 4 步 · 2 条中间消息"
+  }
+ },
+ {
+  "name": "一回合三条: 写回复中",
+  "card": {
+   "state": "going",
+   "parts": [
+    {
+     "type": "markdown",
+     "text": "好的, 我先看看工作区。",
+     "at": 37212000
+    },
+    {
+     "type": "steps",
+     "steps": [
+      {
+       "name": "read_file",
+       "status": "done",
+       "summary": "4 个文件",
+       "at": 37240000
+      }
+     ],
+     "at": 37240000
+    },
+    {
+     "type": "steps",
+     "steps": [
+      {
+       "name": "grep",
+       "status": "done",
+       "summary": "\"stillRunning\" · 3 处",
+       "at": 37252000
+      }
+     ],
+     "at": 37252000
+    },
+    {
+     "type": "markdown",
+     "text": "[工作中... 启动专家 代码审查]",
+     "at": 37265000
+    },
+    {
+     "type": "steps",
+     "steps": [
+      {
+       "name": "spawn_agent",
+       "status": "done",
+       "summary": "代码审查",
+       "at": 37270000
+      }
+     ],
+     "at": 37270000
+    },
+    {
+     "type": "steps",
+     "steps": [
+      {
+       "name": "bash",
+       "status": "error",
+       "summary": "pnpm test --filter server bridge · 2 失败",
+       "at": 37350000
+      }
+     ],
+     "at": 37350000
+    },
+    {
+     "type": "steps",
+     "steps": [
+      {
+       "name": "browse",
+       "status": "done",
+       "summary": "Cloudflare 日志 · 近 24 小时 · 7 次命中",
+       "at": 37470000
+      }
+     ],
+     "at": 37470000
+    },
+    {
+     "type": "markdown",
+     "text": "目前应该先修 `bridge-watch` 的落定判断, 再补一条回归测试。卡停在工作中不是网关没回, 是我们自己没收尾。\n\n## 原因\n- 逐条回调的网关 final 丢了时, 盯梢靠 `CTX_BRIDGE_IDLE_MS` 落定, 但 `stillRunning` 把排队中的块也当成在跑, 于是一直等到 6 小时上限。\n- 回收后冷启动的盯梢行 (`cold`) 第一轮重建卡时没有带上 `final`, 落定条件永远不满足。\n- Cloudflare 日志里近 24 小时有 7 次, 全是 Hark 超过 20 分钟的长回合。\n\n## 修法\n1. `stillRunning` 只认 running 的工具块, queued 不算。\n2. 冷行重建时从 ctx_bridge 读回 `final`。\n3. 补 `bridge-watch.check.ts` 两条用例: final 丢失, 冷启动。\n\n```diff\n export fu",
+     "at": 38040000
+    }
+   ],
+   "face": {
+    "at": 37212000,
+    "live": "正在写回复"
+   }
+  },
+  "expect": {
+   "lines": [
+    "say|好的, 我先看看工作区。",
+    "step|read_file",
+    "step|grep",
+    "status|工作中 启动专家 代码审查",
+    "step|spawn_agent",
+    "step|bash",
+    "step|browse"
+   ],
+   "nStep": 5,
+   "nSay": 2,
+   "answer": {
+    "at": 38040000,
+    "gap": "10 分钟后",
+    "streaming": true
+   },
+   "tail": [],
+   "live": "正在写回复",
+   "ask": null,
+   "summary": "已处理 5 步 · 2 条中间消息"
+  }
+ },
+ {
+  "name": "答案后面的短话进 tail",
+  "card": {
+   "state": "done",
+   "parts": [
+    {
+     "type": "markdown",
+     "text": "好的",
+     "at": 0
+    },
+    {
+     "type": "markdown",
+     "text": "## 结果\n- 一\n- 二",
+     "at": 400000
+    },
+    {
+     "type": "markdown",
+     "text": "有问题再叫我。",
+     "at": 410000
+    }
+   ],
+   "face": {
+    "at": 0
+   }
+  },
+  "expect": {
+   "lines": [
+    "say|好的"
+   ],
+   "nStep": 0,
+   "nSay": 1,
+   "answer": {
+    "at": 400000,
+    "gap": "7 分钟后",
+    "streaming": false
+   },
+   "tail": [
+    "有问题再叫我。"
+   ],
+   "live": "",
+   "ask": null,
+   "summary": "1 条中间消息"
+  }
+ },
+ {
+  "name": "只有短话: 落定时最后一句当答案",
+  "card": {
+   "state": "done",
+   "parts": [
+    {
+     "type": "markdown",
+     "text": "收到",
+     "at": 0
+    },
+    {
+     "type": "steps",
+     "steps": [
+      {
+       "name": "bash",
+       "status": "done",
+       "summary": "make",
+       "at": 5000
+      }
+     ],
+     "at": 5000
+    },
+    {
+     "type": "markdown",
+     "text": "好了",
+     "at": 30000
+    }
+   ],
+   "face": {
+    "at": 0
+   }
+  },
+  "expect": {
+   "lines": [
+    "say|收到",
+    "step|bash"
+   ],
+   "nStep": 1,
+   "nSay": 1,
+   "answer": {
+    "at": 30000,
+    "gap": "",
+    "streaming": false
+   },
+   "tail": [],
+   "live": "",
+   "ask": null,
+   "summary": "已处理 1 步 · 1 条中间消息"
+  }
+ },
+ {
+  "name": "中间长回复变 interim",
+  "card": {
+   "state": "done",
+   "parts": [
+    {
+     "type": "markdown",
+     "text": "## 初步结论\n- A 有问题\n- B 没问题",
+     "at": 0
+    },
+    {
+     "type": "steps",
+     "steps": [
+      {
+       "name": "bash",
+       "status": "done",
+       "summary": "pnpm test",
+       "at": 60000
+      }
+     ],
+     "at": 60000
+    },
+    {
+     "type": "markdown",
+     "text": "## 最终结论\n- 修 A\n- 需要你 @恒心 看下",
+     "at": 900000
+    }
+   ],
+   "face": {
+    "at": 0
+   }
+  },
+  "expect": {
+   "lines": [
+    "interim|初步结论",
+    "step|bash"
+   ],
+   "nStep": 1,
+   "nSay": 0,
+   "answer": {
+    "at": 900000,
+    "gap": "14 分钟后",
+    "streaming": false
+   },
+   "tail": [],
+   "live": "",
+   "ask": null,
+   "summary": "已处理 1 步 · 中间回复 1 段"
+  }
+ },
+ {
+  "name": "补充 (#29821) 永远露出, 进摘要",
+  "card": {
+   "state": "done",
+   "parts": [
+    {
+     "type": "markdown",
+     "text": "好的",
+     "at": 0
+    },
+    {
+     "type": "note",
+     "tone": "info",
+     "text": "顺便把 Mmai 也对一下",
+     "ins": 9,
+     "by": "林",
+     "at": 20000
+    },
+    {
+     "type": "markdown",
+     "text": "两个都对过了, 差异在附件里, 主要是 Mmai 少了 detail 字段, Hark 少了 dispatchId, 其余一致, 建议协议层统一补齐。",
+     "at": 90000
+    }
+   ],
+   "face": {
+    "at": 0
+   }
+  },
+  "expect": {
+   "lines": [
+    "say|好的",
+    "ins|顺便把 Mmai 也对一下"
+   ],
+   "nStep": 0,
+   "nSay": 1,
+   "answer": {
+    "at": 90000,
+    "gap": "",
+    "streaming": false
+   },
+   "tail": [],
+   "live": "",
+   "ask": null,
+   "summary": "1 条中间消息 · 含 林 的补充"
+  }
+ },
+ {
+  "name": "出错: 提示进过程行",
+  "card": {
+   "state": "error",
+   "face": {
+    "at": 1000,
+    "end": 50000
+   },
+   "parts": [
+    {
+     "type": "markdown",
+     "text": "好的, 我跑一下测试。",
+     "at": 1000
+    },
+    {
+     "type": "steps",
+     "steps": [
+      {
+       "name": "bash",
+       "status": "error",
+       "summary": "pnpm test",
+       "at": 5000
+      }
+     ],
+     "at": 5000
+    },
+    {
+     "type": "note",
+     "tone": "danger",
+     "text": "上游报错: 额度用完",
+     "at": 50000
+    }
+   ]
+  },
+  "tookMs": 49000,
+  "expect": {
+   "lines": [
+    "step|bash",
+    "note|上游报错: 额度用完"
+   ],
+   "nStep": 1,
+   "nSay": 0,
+   "answer": {
+    "at": 1000,
+    "gap": "",
+    "streaming": false
+   },
+   "tail": [],
+   "live": "",
+   "ask": null,
+   "summary": "已处理 1 步 · 用时 49 秒"
+  }
+ }
+]

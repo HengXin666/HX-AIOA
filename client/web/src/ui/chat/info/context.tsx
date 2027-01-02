@@ -6,7 +6,6 @@ import {
   INHERIT_LEVEL_LABEL,
   PATH_CHAT_CONTEXT,
   PATH_CHAT_CONTEXT_SKILL,
-  contextReloadCmd,
   contextSkillName,
   POINT_INFO_CONTEXT,
   type ContextLevel,
@@ -21,7 +20,7 @@ import { Download, FolderLock, GitCompare, History, PackageOpen, ScrollText, Use
 import { useCallback, useEffect, useState } from "react";
 import { api, fill } from "../../../core/auth";
 import { shortTime } from "../../ChatList";
-import { KitBlock, KitError, KitLoading, KitQuiet, KitRow, KitRowGroup, KitSegment, KitStats, KitTable, KitCopy, kitToast } from "../../kit";
+import { KitBlock, KitError, KitLoading, KitQuiet, KitRow, KitRowGroup, KitSegment, KitStats, KitTable, kitToast } from "../../kit";
 
 // 共享上下文子页 (#2127, 切点 ui.chat.info.context): 文件页 (作用域文件, #2263) 规章组的 context/SKILL.md 点进来; 生效内容逐节看出处, 最近一次变更的增删行与影响, 谁装了哪一版, 修订历史, 编辑 (必须写理由)
 const SAVE = "保存新版";
@@ -124,7 +123,6 @@ function SkillExport({ channel, view }: { channel: string; view: ContextView }) 
         <Button size="sm" variant="outline" disabled={busy || !view.sha} onClick={pull}>
           <Download /> 导出 skill 包
         </Button>
-        <KitCopy value={contextReloadCmd(channel).replace("<本目录的上一级>", ".claude/skills")} label="复制命令" mono field />
       </div>
     </KitBlock>
   );
@@ -178,7 +176,7 @@ export function ContextPage({ channel }: { channel: string }) {
             rows={view.acks.map((a) => [a.name, `v${a.rev}`, CONTEXT_MODE_LABEL[a.mode], shortTime(a.at), a.current ? "已是最新" : "落后, 待重载"])}
           />
         ) : (
-          <p className="text-xs text-muted-foreground">还没有 Agent 装载过; Agent 运行 hxaioa ctx context {channel} 装载并自动回执</p>
+          <p className="text-xs text-muted-foreground">还没有 Agent 装载过; Agent 收活时自动装载并回执</p>
         )}
       </KitBlock>
       <KitBlock title="修订历史" icon={<History />} count={view.history.length}>

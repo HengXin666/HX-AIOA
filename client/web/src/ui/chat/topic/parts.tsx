@@ -18,6 +18,7 @@ export const TOPIC_POINT = {
   card: "ui.chat.topic.card",
   menu: "ui.chat.topic.menu",
   rail: "ui.chat.topic.rail",
+  unsorted: "ui.chat.topic.unsorted",
   open: "ui.chat.topic.open",
   anchor: "ui.chat.topic.anchor",
   view: "ui.chat.topic.view",
@@ -98,4 +99,12 @@ export function setTopicPinOpen(open: boolean): void {
   localStorage.setItem(PIN_KEY, open ? "1" : "0");
   pinChanged.emit();
 }
+/** 链接的站点名 (去掉 www.), 解析不了给 undefined (#1991)。 */
+export const hostOf = (url: string): string | undefined => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return undefined;
+  }
+};
 export const useTopicPinOpen = (): boolean => useSyncExternalStore((fn) => pinChanged.on(fn), () => localStorage.getItem(PIN_KEY) === "1");

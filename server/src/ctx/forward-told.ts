@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, CTX_TOLD_MAX, contextCompose, contextSections, forwardFacts, toldOf, toldSame, type CtxGrant, type CtxTold, type ForwardFacts, type ForwardNow } from "@hx-aioa/protocol";
+import { CTX_TOLD_MAX, contextCompose, contextSections, forwardFacts, toldOf, toldSame, type CtxGrant, type CtxTold, type ForwardFacts, type ForwardNow } from "@hx-aioa/protocol";
 import { revText, slotsOf, stampOf } from "../context/service";
 import type { Core } from "../core";
 import { ownFilesSha } from "../space/service";
@@ -58,8 +58,10 @@ export async function toldFacts(core: Core, g: CtxGrant, key: string, room: stri
   return { ...facts, next: toldOf(now, prev?.v) };
 }
 
-/** 这个对话收过的初始化说明版本: 记过用记的; 没记过但收过初始化的 (老对话) 当上一版, 补一次增量。 */
-export const toldVersion = (g: CtxGrant, key: string): number => g.told?.[key]?.v ?? AGENT_INIT_VERSION - 1;
+// told 从第 9 版 (#2350) 起记版本: 没记过的老对话最多收过第 8 版, 不随 AGENT_INIT_VERSION 往上漂 (#2403)
+const TOLD_UNKNOWN_V = 8;
+/** 这个对话收过的初始化说明版本: 记过用记的; 没记过但收过初始化的 (老对话) 当第 8 版, 补一次增量。 */
+export const toldVersion = (g: CtxGrant, key: string): number => g.told?.[key]?.v ?? TOLD_UNKNOWN_V;
 
 /** 发成功后记下这个对话被告知了什么; 没变不写库, 超出上限丢最早的。 */
 export function markTold(core: Core, gid: string, key: string, next: CtxTold): void {

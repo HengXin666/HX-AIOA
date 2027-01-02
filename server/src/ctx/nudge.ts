@@ -1,4 +1,4 @@
-import { CAP_AGENT_GATEWAY, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, IDLE_SOURCE, TURN_PROBE_TTL_MS, ctxSourceId, isNudgeNote, nudgeCore, nudgeNote, turnStateOf, type CtxGrant, type Envelope, type NudgeFacts, type TurnProbe } from "@hx-aioa/protocol";
+import { CAP_AGENT_GATEWAY, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, IDLE_SOURCE, TURN_PROBE_TTL_MS, ctxSourceId, gatewayProbe, gatewayRunAt, isNudgeNote, nudgeCore, nudgeNote, turnStateOf, type CtxGrant, type Envelope, type NudgeFacts, type TurnProbe } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { aop } from "../aop/run";
 import { isBotSource, senderUid } from "../bots";
@@ -13,7 +13,7 @@ import { pushMention } from "./mention-status";
 import { receiptTo } from "./receipt";
 import { postTurn } from "./send";
 import type { Bridge } from "./store";
-import { TURN_KEY, ownSessions, titleOf, turnAnchor } from "./supplement";
+import { TURN_KEY, ownSessions, postInTurn, titleOf, turnAnchor } from "./supplement";
 import { loadTurn } from "./turn-store";
 
 // 在忙时拦下 Agent 催促 (#2350 P4): 令牌来源的 @ 遇它在本群的回合在忙 (turnStateOf) 不转发, 插进回合卡时间线并当场回状态行; 回合落定后经切点 agent.mention.nudge 把有新内容的合成一条转过去
@@ -29,7 +29,8 @@ const held = new Map<string, number>();
 const probes = new Map<string, TurnProbe>();
 const keyOf = (gid: string, n: number | string): string => `${gid}|${n}`;
 
-export type NudgeHold = { facts: NudgeFacts; anchor: number };
+// seq (#2403): 判在忙时它开着的那一回合 (转发记录的 seq), 插完再核一次它是不是已经落定
+export type NudgeHold = { facts: NudgeFacts; anchor: number; seq: number };
 
 /** 它在本群开着的最新一回合 (排队, 等回调, 盯梢), 不算 skip 那条; 读工作状态同一份窗口 (内存), 不另读库。 */
 function openTurn(core: Core, gid: string, room: string, skip: number, now: number): Bridge | null {
@@ -37,15 +38,15 @@ function openTurn(core: Core, gid: string, room: string, skip: number, now: numb
   return rows.filter((r) => r.gid === gid && r.seq !== skip && OPEN.has(r.state)).reduce<Bridge | null>((a, r) => (!a || r.at > a.at ? r : a), null);
 }
 
-/** 问一次网关这个群的对话还在不在跑 (心跳超过 2 分钟又要据此决定时才问); 不知道对话或取不到算没问到。 */
+/** 问一次网关这个群的对话还在不在跑 (心跳超过 2 分钟又要据此决定时才问); 不知道对话或取不到算没问到, 列表里缺它或没状态只记问到 (#2403 三态, 不当成停了; Loai 判据见 gatewayRunAt)。 */
 async function probeOf(core: Core, g: CtxGrant, room: string, now: number): Promise<TurnProbe> {
   const k = keyOf(g.id, room), hit = probes.get(k);
   if (hit && now - hit.at < TURN_PROBE_TTL_MS) return hit;
   const t = g.target, s = t && ownSessions(g) ? core.ctx.store.session(g.id, room) : null;
   const acc = s?.accountId ?? t?.accountId, pid = s ? s.projectId : t?.projectId;
   const svc = t && acc && pid ? capOn<CloudAgentHub>(core, CAP_AGENT_GATEWAY, g.uid)?.of(g.uid) : undefined;
-  const list = svc && t && acc ? await svc.projects(t.gateway, acc).catch(() => null) : null;
-  const p: TurnProbe = list ? { at: now, ok: true, running: list.some((x) => x.id === pid && x.status === "working") } : { at: now, ok: false };
+  const { list, run } = svc && t ? await gatewayRunAt(svc, t.gateway, acc, pid) : { list: null, run: "unknown" as const };
+  const p = gatewayProbe(list, run, now);
   probes.set(k, p);
   return p;
 }
@@ -62,7 +63,7 @@ export async function nudgeOf(core: Core, g: CtxGrant, room: string, seq: number
   if (turn.verify) turn = turnStateOf(row, { probe: await probeOf(core, g, room, now) }, now);
   const anchor = await turnAnchor(core, g, row.seq, TURN_KEY);
   const to = receiptTo(core, g, await core.store.bySeq(anchor), now);
-  return { anchor, facts: { from: { id: ev.source.id, name: nameOf(core, ev), receipt: to?.id === ev.source.id }, turn, name: await botName(core, g, room), now } };
+  return { anchor, seq: row.seq, facts: { from: { id: ev.source.id, name: nameOf(core, ev), receipt: to?.id === ev.source.id }, turn, name: await botName(core, g, room), now } };
 }
 
 /** 拦下: 插进那一回合卡的时间线 (标催促, 未转发, 落库), 有状态行就以调度提醒身份静音 @ 发 @ 的 Agent (同议题), 推投递状态。 */
@@ -73,10 +74,23 @@ export async function holdNudge(core: Core, g: CtxGrant, room: string, seq: numb
   const sid = ctxSourceId(g.id), key = `${TURN_KEY}${h.anchor}`;
   const cards = await loadTurn(core, { grant: g, room, sid, key });
   const head = { title: cards[0]?.card.face?.title || titleOf(await core.store.bySeq(h.anchor)), who: sid, src: h.anchor };
-  await postTurn(core, g, room, key, { op: "insert", seq, by: h.facts.from.name, text: nudgeNote(eventText(ev)), at: ev.ts }, head, h.anchor, Date.now(), { durable: true });
+  // hold (#2403): 没转发的催促只记在时间线上, 卡已落定时不翻回工作中
+  await postTurn(core, g, room, key, { op: "insert", seq, by: h.facts.from.name, text: nudgeNote(eventText(ev)), at: ev.ts, hold: true }, head, h.anchor, Date.now(), { durable: true });
+  await settledMeanwhile(core, g, room, h);
   const input = line ? messageInput({ text: line }) : null;
   if (input && typeof input !== "string") await core.pipeline.fromInput({ ...input, channel: room, mentions: [ev.source.id], ...(ev.topic ? { topic: ev.topic } : {}) }, { source: { ...IDLE_SOURCE }, sourceInfo: null }, ROUTE);
   void pushMention(core, g.id, room, seq);
+}
+
+/**
+ * 判在忙到插进卡之间那一回合落定了 (#2403, 落定写卡与改转发记录之间, 或回合落定后才插): 卡上要么是刚开出来只装着这句的工作中卡, 要么落定后放催促那一步已经跑过没看到它;
+ * 这里补上: 卡按那一回合的结果落定 (同一回合里别的转发还开着就不落, 同 postInTurn), 再放一次拦下的话 (放过的不再放)。回合还开着什么也不做, 落定时照常放。
+ */
+async function settledMeanwhile(core: Core, g: CtxGrant, room: string, h: NudgeHold): Promise<void> {
+  const b = core.ctx.store.bridgeOf(g.id, h.seq);
+  if (!b || OPEN.has(b.state)) return;
+  await postInTurn(core, g, room, b.seq, async (s) => titleOf(await core.store.bySeq(s)), TURN_KEY, { op: "settle", state: b.state === "failed" ? "error" : "done" });
+  await releaseNudges(core, b);
 }
 
 /** 投递状态 (agent.mention.status 的 core 用): 这条是在忙时拦下的; 内存没有时回它之前那一回合的卡上找。 */

@@ -9,9 +9,14 @@ export function avatarSchema(sql: SqlStorage): void {
 export type RefRow = { ref: AvatarRef; by: string; at: number };
 type PackBody = Omit<AvatarPack, "source" | "id">;
 
-/** 整张表很小 (每个设过头像的对象一行), 每次唤醒第一次用时读一遍进内存, 之后读不进库; 写同时改内存。 */
+/**
+ * 头像行按需读 (#2598): get/row/put/del 按 holder 主键点读 (0 到 1 行), 读到的与 "没有" 都记进本次唤醒的缓存;
+ * 只有 all() / replaceAll (设置页谁在用, 迁移, 老字段镜像) 才整表读一遍, 之后点读全走内存。写同时改内存。
+ * 原来每次唤醒第一次用就整表读 (#2347 起 push 每次冷唤醒要一个头像, 每天约 210 次 × 全表)。
+ */
 export class AvatarStore {
   private refs: Map<string, RefRow> | null = null;
+  private one = new Map<string, RefRow | null>();
   private packs: AvatarPack[] | null = null;
 
   constructor(private readonly sql: SqlStorage) {}
@@ -20,38 +25,56 @@ export class AvatarStore {
     if (this.refs) return this.refs;
     const m = new Map<string, RefRow>();
     for (const r of this.sql.exec<{ holder: string; ref: string; by: string; at: number }>("SELECT holder, ref, by, at FROM avatar_ref").toArray()) {
-      const ref = parseRef(safeJson(r.ref));
-      if (ref) m.set(r.holder, { ref, by: r.by, at: r.at });
+      const row = rowOf(r);
+      if (row) m.set(r.holder, row);
     }
     this.refs = m;
+    this.one.clear();
     return m;
   }
 
+  /** 一个对象那行: 整读过用内存, 否则主键点读并记下 (没有也记)。 */
+  private pick(holder: string): RefRow | null {
+    if (this.refs) return this.refs.get(holder) ?? null;
+    if (this.one.has(holder)) return this.one.get(holder)!;
+    const r = this.sql.exec<{ holder: string; ref: string; by: string; at: number }>("SELECT holder, ref, by, at FROM avatar_ref WHERE holder = ?", holder).toArray()[0];
+    const row = r ? rowOf(r) : null;
+    this.one.set(holder, row);
+    return row;
+  }
+
+  private remember(holder: string, row: RefRow | null): void {
+    if (!this.refs) this.one.set(holder, row);
+    else if (row) this.refs.set(holder, row);
+    else this.refs.delete(holder);
+  }
+
   get(holder: string): AvatarRef | null {
-    return this.load().get(holder)?.ref ?? null;
+    return this.pick(holder)?.ref ?? null;
   }
 
   row(holder: string): RefRow | null {
-    return this.load().get(holder) ?? null;
+    return this.pick(holder);
   }
 
+  /** 整表 (会整读一次); 一次要解析很多对象的路径先调它, 免得退化成逐个点读。 */
   all(): ReadonlyMap<string, RefRow> {
     return this.load();
   }
 
   /** 写一行; 同值不重写 (每写一次计 1 行)。 */
   put(holder: string, ref: AvatarRef, by: string, at = Date.now()): boolean {
-    const cur = this.load().get(holder);
+    const cur = this.pick(holder);
     if (cur && JSON.stringify(cur.ref) === JSON.stringify(ref)) return false;
     this.sql.exec("INSERT INTO avatar_ref (holder, ref, by, at) VALUES (?, ?, ?, ?) ON CONFLICT(holder) DO UPDATE SET ref = excluded.ref, by = excluded.by, at = excluded.at", holder, JSON.stringify(ref), by, at);
-    this.load().set(holder, { ref, by, at });
+    this.remember(holder, { ref, by, at });
     return true;
   }
 
   del(holder: string): boolean {
-    if (!this.load().has(holder)) return false;
+    if (!this.pick(holder)) return false;
     this.sql.exec("DELETE FROM avatar_ref WHERE holder = ?", holder);
-    this.load().delete(holder);
+    this.remember(holder, null);
     return true;
   }
 
@@ -90,6 +113,11 @@ export class AvatarStore {
 }
 
 export const newPackId = (): string => `${USER_PACK_PREFIX}${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+
+function rowOf(r: { ref: string; by: string; at: number }): RefRow | null {
+  const ref = parseRef(safeJson(r.ref));
+  return ref ? { ref, by: r.by, at: r.at } : null;
+}
 
 function safeJson(s: string): unknown {
   try {

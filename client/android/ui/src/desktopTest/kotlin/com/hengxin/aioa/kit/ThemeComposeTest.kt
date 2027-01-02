@@ -59,6 +59,14 @@ class ThemeComposeTest {
     }
 
     @Test
+    fun 默认圆角同Web12且在可选里() {
+        // #533: 安卓默认圆角同 Web HX-UI --radius (12, check:theme 核对 design/theme.json appearance.radiusDefault)
+        assertEquals(12.dp, AIOA_RADIUS)
+        assertEquals(true, APPEARANCE_RADIUS_DEFAULT in APPEARANCE_RADIUS)
+        assertEquals(12.dp, aioaTokensOf(Appearance(dark = true, radius = AIOA_RADIUS)).metrics.radius)
+    }
+
+    @Test
     fun 库默认皮肤只取HXUI_AIOA经overrides注入() {
         for (dark in listOf(false, true)) {
             val hx = if (dark) HxUi.dark else HxUi.light
@@ -66,7 +74,8 @@ class ThemeComposeTest {
             assertEquals(listOf(hx.background, hx.card, hx.mutedForeground, hx.destructive), listOf(c.background, c.surface, c.textSecondary, c.danger))
             assertEquals(if (dark) Minimal.dark.background else Minimal.light.background, aioaTokensOf(Appearance(dark = dark)).colors.background)
         }
-        assertEquals("2.29.0", HxUi.VERSION)
+        // 钉 HX-UI-KT 所跟的 HX-UI 版本, 与 Web 锁定的 @hx/ui 一致 (#498): HX-UI-KT 0.5.0 跟 HX-UI 2.33.0
+        assertEquals("2.33.0", HxUi.VERSION)
     }
 
     @Test

@@ -2,7 +2,7 @@ import { useChatInfoLook } from "./chat/ui25810/look";
 import { flowConfirmOf, navHref, parseMsgCard, parseProgressCard, type RoomRole } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, MessageSquareReply, SmilePlus, Sparkles, Star, Trash2, Undo2 } from "lucide-react";
+import { CheckSquare, Copy, Ellipsis, HardDrive, CornerUpLeft, Forward, ArrowUpRight, MessageSquareReply, SmilePlus, Sparkles, Star, Trash2, Undo2 } from "lucide-react";
 import { memo, useState, type ReactNode } from "react";
 import { kitCopy, kitToast } from "./kit/feedback";
 import { mentionsMe, textOf, type Message } from "../core/chats";
@@ -25,6 +25,7 @@ import { FlowConfirmCardView } from "./chat/FlowConfirmCard";
 import { ProgressCardView } from "./chat/ProgressCard";
 import { msgPerms } from "./chat/msg-perms";
 import { MsgCardView } from "./chat/MsgCard";
+import { RunStatus } from "./chat/RunBlock";
 import { ReactionBar } from "./chat/Reactions";
 import { placeOfMsg, revealMsg } from "./chat/reveal";
 import { BundleCard, FileView, HtmlCard } from "./MessageParts";
@@ -125,31 +126,31 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const opener = tk === "card" ? topicOpenerMsg(m, topic) : null;
   const shown = opener?.source.name ?? name;
   const copy = () => void kitCopy(text);
-  // 操作: 快捷条 (回复, 复制, 转发, 收藏) 与菜单 (复制, 转发, 精选, 存到网盘, 收藏, 回复, 多选, 撤回, 删除) 的顺序与安卓一致
+  // 操作 (规则 4, docs/design/ui-spec/message-pages.md 第 8 节, 与安卓同一张表): 回复, 复制, 转发, 收藏, 多选, 撤回, 删除, 更多 (精选, 存到网盘; Web 另有贴表情与议题);
+  // 条件不满足的项不出 (msgPerms), 其余顺序不变; 悬停快捷条只有 回复 / 转发, ⋯ 打开整张菜单
   const reply: RowAction = { id: "reply", label: "回复", icon: <MessageSquareReply />, run: () => act.onReply(m) };
-  const copyA: RowAction = { id: "copy", label: "复制", icon: <Copy />, run: copy };
   const fwd: RowAction = { id: "fwd", label: "转发", icon: <Forward />, run: () => act.onForward(m) };
-  const starA: RowAction = { id: "star", label: "收藏", icon: <Star />, run: () => star(m) };
-  // 表情反应 (#999 片2): 快捷条第一个与菜单里都有 "贴表情", 点了在消息下面展开一排常用表情
-  const reactA: RowAction = { id: "react", label: "贴表情", icon: <SmilePlus />, run: () => setPicking(true) };
-  const picksA: RowAction[] = picks.map((t) => ({ id: `pick:${t.channel}`, label: picks.length === 1 ? "精选" : `精选到 ${t.title}`, icon: <Sparkles />, run: () => pick(m, t) }));
-  const menu: RowAction[] = [
-    reactA,
-    copyA,
-    fwd,
-    ...(!tk && act.onPull ? [{ id: "topic-pull", label: "拉出议题", icon: <TopicNewIcon />, run: () => act.onPull!(m) }] : []),
-    ...(!tk && act.onPutInto ? [{ id: "topic-put", label: "放进议题…", icon: <TopicPutIcon />, run: () => act.onPutInto!(m) }] : []),
-    ...picksA,
+  // 表情反应 (#999 片2): 在 更多 里, 点了在消息下面展开一排常用表情
+  const more: RowAction[] = [
+    ...picks.map((t) => ({ id: `pick:${t.channel}`, label: picks.length === 1 ? "精选" : `精选到 ${t.title}`, icon: <Sparkles />, run: () => pick(m, t) })),
     ...(can.drive && d?.file
       ? [{ id: "drive", label: "存到网盘", icon: <HardDrive />, run: () => void saveFile(d.file!).then((dir) => kitToast.success(`已存到网盘 ${dir}`), (e: Error) => kitToast.error(e.message)) }]
       : []),
-    ...(can.favorite ? [starA] : []),
+    { id: "react", label: "贴表情", icon: <SmilePlus />, run: () => setPicking(true) },
+    ...(!tk && act.onPull ? [{ id: "topic-pull", label: "拉出议题", icon: <TopicNewIcon />, run: () => act.onPull!(m) }] : []),
+    ...(!tk && act.onPutInto ? [{ id: "topic-put", label: "放进议题…", icon: <TopicPutIcon />, run: () => act.onPutInto!(m) }] : []),
+  ];
+  const menu: RowAction[] = [
     reply,
+    { id: "copy", label: "复制", icon: <Copy />, run: copy },
+    fwd,
+    ...(can.favorite ? [{ id: "star", label: "收藏", icon: <Star />, run: () => star(m) }] : []),
     { id: "select", label: "多选", icon: <CheckSquare />, run: () => act.onSelect(m) },
     ...(can.recall ? [{ id: "recall", label: "撤回", icon: <Undo2 />, run: () => recall(m) }] : []),
     { id: "delete", label: "删除", icon: <Trash2 />, run: () => act.onDelete(m), destructive: true },
+    { id: "more", label: "更多", icon: <Ellipsis />, run: () => undefined, items: more },
   ];
-  const quick = [reactA, reply, copyA, fwd, ...(can.favorite ? [starA] : [])];
+  const quick = [reply, fwd];
   // 引用块: 都在气泡里; 桥接回合只留发起人 (回的那句就在上面一条); 那句收进卡顶时 (#28146) 整句画在这里
   const quote = turn && ask ? (
     <AskQuote m={ask} />
@@ -191,6 +192,8 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           )}
           {tk && infoLook === "now" && <span>{tk === "end" ? "结了议题" : topic?.status === "open" ? "开了议题" : "开的议题已结"}</span>}
           <span title={flat ? fullTime(m.ts) : undefined}>{absolute ? fullTime(m.ts) : shortTime(m.ts)}</span>
+          {/* 回合块的状态在名字行 (切点 ui.chat.turn.run): 工作中 · 1 分 5 秒 / 等你批准 / 已完成 · 用时 */}
+          {turn && <RunStatus card={card} />}
         </>
       }
       quote={quote}

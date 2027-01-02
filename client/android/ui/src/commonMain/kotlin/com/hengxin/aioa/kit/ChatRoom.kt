@@ -89,7 +89,11 @@ class ChatRoomState(val me: Who, private val clock: () -> String = { "" }) {
     // 右下 "n 条新消息" 的数, 与已经处理过的最新一条 (回来时不再当成新到的)
     internal var unread by mutableIntStateOf(0)
     internal var newest: String? = null
+    // 最后一次在底部时看到的最新一条 (同 Web useUnreadJump 的 seen, #530): "n 条新消息" 只数它之后别人发的
+    internal var seen: String? = null
     internal var landing by mutableStateOf<String?>(null)
+    /** 上屏即读开关 (#530): 插件把打开时停在哪定下来之前置 false, 免得第一帧贴底就把没看的都报成已读。 */
+    var reads by mutableStateOf(true)
     internal var target by mutableStateOf<String?>(null)
     internal val fresh = mutableStateListOf<String>()
     private var seq = 0
@@ -141,6 +145,8 @@ interface ChatRoomHandler {
     fun after(msg: ChatMsg): (@Composable () -> Unit)? = null
     /** 某条上方的一行 (同一 Agent 更早回合收起的那一行, #827); null 不画。 */
     fun before(msg: ChatMsg): (@Composable () -> Unit)? = null
+    /** 系统提示行点了做什么 (#2595 议题线程折叠行); null 不可点。 */
+    fun onNotice(msg: ChatMsg): (() -> Unit)? = null
     /** 这条挂在桥接线程里 (#861, 切点 ui.chat.message.fold-into-card): 缩进并画从根引下来的竖线, 与群流分开。 */
     fun inThread(msg: ChatMsg): Boolean = false
     /** 同一个根下前面已有别的 Agent 的一串时, 这串第一条为真: 上方留空, 竖线断开 (#867 评审 r3)。 */
@@ -153,6 +159,8 @@ interface ChatRoomHandler {
     fun onQuote(id: String) {}
     /** 点右上 "n 条未读" 而分隔线那条还不在列表里: 插件往前翻页, 翻到后调 [ChatRoomState.land]。 */
     fun onUnreadAbove() {}
+    /** 上屏即读 (#530, 协议 readAfterView): 看得见的最新一条变了就报 (贴底时是最后一条, 往上翻时是露出来的最新一条); 插件推进已读并合并上报。 */
+    fun onSeen(id: String) {}
     /** 长按头像 (群聊里插入 "@名字", 切点 ui.chat.avatar.long); null 时头像不认长按。 */
     val onAvatarLong: ((Who) -> Unit)? get() = null
     /** 左滑一条 (#689, 切点 ui.chat.message.swipe, 群聊是引用并 @); null 时不能滑。 */
@@ -196,15 +204,33 @@ fun ChatRoom(
     LaunchedEffect(state, newest?.id) {
         if (newest == null || newest.id == state.newest) return@LaunchedEffect
         state.newest = newest.id
-        if (atBottom || newest.who.isMe) list.animateScrollToItem(0) else state.unread++
+        if (atBottom || newest.who.isMe) { state.seen = newest.id; list.animateScrollToItem(0) }
+        else state.unread = freshAfter(state.messages, state.seen)
     }
-    LaunchedEffect(atBottom) { if (atBottom) state.unread = 0 }
+    LaunchedEffect(atBottom) { if (atBottom) { state.unread = 0; state.seen = state.messages.lastOrNull()?.id } }
     LaunchedEffect(state.landing) {
         val id = state.landing ?: return@LaunchedEffect
-        if (landOn(list, state.messages, id)) { state.unread = freshFrom(state.messages, id); state.unreadAbove = null }
+        if (landOn(list, state.messages, id)) {
+            // 停在未读时下面没看过的都算新消息: 看到的是分隔线上面那条
+            state.seen = state.messages.getOrNull(state.messages.indexOfFirst { it.id == id } - 1)?.id
+            state.unread = freshAfter(state.messages, state.seen)
+            state.unreadAbove = null
+        }
         // 做完再清: 先清会换掉这个 effect 的键, 把还在等布局的它取消掉
         state.landing = null
     }
+    // 上屏即读 (#530): 定位完 (reads, 没有在途的 landing) 才报; 换成别的看法 (body) 时线程不在屏上, 由插件自己算
+    val whole = body != null
+    val onScreen by remember(state, list, whole) {
+        derivedStateOf {
+            when {
+                whole || !state.reads || state.landing != null -> null
+                atBottom -> state.messages.lastOrNull()?.id
+                else -> list.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { i -> (i.key as? String)?.takeIf { k -> state.messages.any { it.id == k } } }
+            }
+        }
+    }
+    LaunchedEffect(onScreen) { onScreen?.let(top::onSeen) }
     // 自己翻到了分隔线: 右上的 "n 条未读" 不再需要
     val lineSeen by remember(state) { derivedStateOf { state.unreadLine?.let { id -> list.layoutInfo.visibleItemsInfo.any { it.key == id } } == true } }
     LaunchedEffect(lineSeen) { if (lineSeen) state.unreadAbove = null }
@@ -247,11 +273,11 @@ fun ChatRoom(
                     contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
                     menuFor = state.menuFor, onMenu = { id -> state.menuFor = id?.takeIf { i -> state.messages.firstOrNull { it.id == i }?.let(handler::actionable) != false } },
                     actions = { m ->
+                        // 两端同一张表 (#530): 回复, 复制 在最前, 接着是会话给的 (转发, 收藏, 多选, 撤回, 删除, 更多里的); 选择文本是安卓自己的, 收进更多
                         listOf(
-                            ChatAction("copy", "复制") { copy(m.text) },
-                            ChatAction("file-text", "选择文本") { selecting = m },
                             ChatAction("message-square-reply", "回复") { state.replyTo = m },
-                        ) + handler.actions(m)
+                            ChatAction("copy", "复制") { copy(m.text) },
+                        ) + handler.actions(m) + ChatAction("file-text", "选择文本", more = true) { selecting = m }
                     },
                     menuTop = handler::menuTop,
                     onQuote = { q -> if (state.messages.any { it.id == q.id }) state.focus(q.id) else handler.onQuote(q.id) },
@@ -260,6 +286,7 @@ fun ChatRoom(
                     content = handler::content,
                     after = handler::after,
                     before = handler::before,
+                    onNotice = handler::onNotice,
                     inThread = handler::inThread,
                     threadGap = handler::threadGap,
                     turnLink = handler::turnLink,

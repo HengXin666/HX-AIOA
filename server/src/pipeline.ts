@@ -59,6 +59,11 @@ type Origin = { source: SourceRef; sourceInfo?: SourceInfo | null; cid?: string;
 export type IngestOpt = { durable?: boolean; settle?: boolean; fill?: boolean; fresh?: boolean; id?: string };
 
 const FALLBACK: DeliveryChannel[] = ["mipush", "wxpusher", "webpush"];
+
+/** 消息离线推送的任务 (母号兜底与子号 #532 共用): 标题固定, 正文取最后一条。 */
+function jobOf(last: Envelope, count: number, urgent: boolean, channels: DeliveryChannel[]): Omit<PushJob, "uid"> {
+  return { seq: last.seq, count, title: PUSH_TITLE, body: titleOf(last), urgent, channels };
+}
 const VENDOR: DeliveryChannel[] = ["mipush", "wxpusher"];
 type PushJob = GrantPoints["push.deliver"]["in"];
 // 原地写只换正文与去重键: 索引列 (群, 议题, cid, 墓碑) 都没变才行
@@ -90,6 +95,10 @@ export class Pipeline {
   onSaved?: (ev: Envelope) => void;
   // 推送判定 (#259, 提醒设置与 notifyOf); Hub 挂上, 测试里不挂就照路由推
   notifies?: (ev: Envelope) => Promise<boolean>;
+  // 子号离线推送 (#532): 这条该推给哪些子号 (有 Web 订阅, 群成员, 按各自提醒设置); Hub 挂上, 测试里不挂就只推母号
+  recipients?: (ev: Envelope) => string[];
+  // 每个子号推过的最高 seq: 落定原地写 (seq 不变) 再投递一次时不重推; 只在内存
+  private memberSeq = new Map<string, number>();
   private fallbackOn(): boolean {
     return hasFallback(this.env) || Boolean(this.webpush?.ready()) || Boolean(this.ext?.hasTransport());
   }
@@ -217,9 +226,12 @@ export class Pipeline {
     const route = ev.route;
     if (!route || route.action === "drop") return;
     if (route.channels.includes("ws")) this.sockets.deliverEv(ev);
+    // 要离线推送: 子号 (#532) 立刻发各自的 Web Push, 母号排兜底
+    const fallback = ringing(route) && route.channels.some((c) => FALLBACK.includes(c));
+    if (fallback) this.pushMembers(ev);
     // 兜底推送与聚合都发到主人的设备: 主人看不到的群 (#200 账号自己的通知群, 别人之间的单聊) 不走
     if (this.sockets.ownerHides(groupOf(ev))) return;
-    if (ringing(route) && route.channels.some((c) => FALLBACK.includes(c)) && (await this.notified(ev))) await this.armFallback(evCursor(ev));
+    if (fallback && (await this.notified(ev))) await this.armFallback(evCursor(ev));
     if (route.action === "aggregate") await this.bucket(ev, sets);
   }
 
@@ -267,26 +279,40 @@ export class Pipeline {
     if (!last) return;
     const channels = new Set(missed.flatMap((e) => e.route?.channels ?? []));
     const urgent = missed.some((e) => e.route?.action === "alert");
-    await this.push({ seq: last.seq, count: missed.length, title: PUSH_TITLE, body: titleOf(last), urgent, channels: [...channels] }, (x) => messageNote(last, x));
+    await this.push(jobOf(last, missed.length, urgent, [...channels]), (x) => messageNote(last, x));
+  }
+
+  // 子号离线推送 (#532): 子号没有安卓 ack 与厂商通道, 只有 Web Push; 不等 ack 立刻发 (页面开着的设备由 WebPush 跳过), 同群旧通知按 Topic 被新的替换; 不阻塞入库
+  private pushMembers(ev: Envelope): void {
+    if (ev.seq <= 0 || !this.recipients) return;
+    for (const uid of this.recipients(ev)) {
+      if (ev.seq <= (this.memberSeq.get(uid) ?? 0)) continue;
+      this.memberSeq.set(uid, ev.seq);
+      const job = { uid, ...jobOf(ev, 1, ev.route?.action === "alert", ev.route?.channels ?? []) };
+      void this.push(job, (x) => messageNote(ev, x)).catch((e: unknown) => console.error("子号离线推送失败:", uid, e));
+    }
   }
 
   /**
    * 所有离线推送的唯一出口 (#1194): 消息兜底与 Agent GUI 审批都经切点 push.deliver; core 先给被选为 core.push.transport 的插件,
    * 送到了就不再走厂商通道 (浏览器的 Web Push 照发), 再按 notify.ts 的渠道注册表发内置通道。
    */
-  async push(job: Omit<PushJob, "uid">, note: (x: PushJob) => PushNote): Promise<{ via: string[] }> {
+  async push(job: Omit<PushJob, "uid"> & { uid?: string }, note: (x: PushJob) => PushNote): Promise<{ via: string[] }> {
+    const c = this.core?.();
+    const owner = c?.users.ownerId() ?? "";
     const deliver = async (x: PushJob): Promise<{ via: string[] }> => {
       const left = new Set(x.channels);
-      const viaPlugin = await this.ext?.transport({ title: x.title, body: x.body, count: x.count, urgent: x.urgent, seq: x.seq });
-      if (viaPlugin) for (const c of VENDOR) left.delete(c);
+      // 厂商通道与推送插件 (core.push.transport) 都是母号的: 子号 (#532) 只走 Web Push, 发到他自己的订阅
+      const mine = x.uid === owner;
+      const viaPlugin = mine && (await this.ext?.transport({ title: x.title, body: x.body, count: x.count, urgent: x.urgent, seq: x.seq }));
+      if (viaPlugin || !mine) for (const v of VENDOR) left.delete(v);
       // 只有要发厂商通道时才读设备 token 与设置 (Agent GUI 审批只发 Web Push)
       const vendor = VENDOR.some((v) => left.has(v));
-      const ctx = { env: this.env, web: this.webpush, ...(vendor ? { pushToken: await this.storage.get<string>(KEY_PUSH_TOKEN), wxUid: (await this.config.settings()).wxpusherUid } : {}) };
+      const ctx = { env: this.env, web: this.webpush, ...(x.uid ? { uid: x.uid } : {}), ...(vendor ? { pushToken: await this.storage.get<string>(KEY_PUSH_TOKEN), wxUid: (await this.config.settings()).wxpusherUid } : {}) };
       await sendFallback(ctx, left, note(x));
       return { via: [...(viaPlugin ? ["plugin"] : []), ...left] };
     };
-    const c = this.core?.();
-    const full: PushJob = { uid: c?.users.ownerId() ?? "", ...job };
+    const full: PushJob = { ...job, uid: job.uid ?? owner };
     return c ? aop.run(c, "push.deliver", full, deliver) : deliver(full);
   }
 

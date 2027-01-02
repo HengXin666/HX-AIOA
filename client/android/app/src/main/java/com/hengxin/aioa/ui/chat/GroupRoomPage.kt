@@ -95,7 +95,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val isOwner = remember { Auth.load(context)?.role == ROLE_OWNER }
     val me = Who(ME_ID, Me.label, WhoKind.Me, c.accent)
     // 群流的会话状态 (消息, 滚动位置, 展开的框) 这次打开内一直留着: 进议题, 议题列表, 群设置再回来停在原处 (#1088)
-    val gr = remember(open, g.visit) { g.streamOf(g.visit) { GroupRoom(ChatRoomState(me) { hhmm(System.currentTimeMillis()) }) } }
+    // 上屏即读先关着, 打开时停在哪定下来 (UnreadLanding) 再开, 第一帧贴底不算读过 (#530)
+    val gr = remember(open, g.visit) { g.streamOf(g.visit) { GroupRoom(ChatRoomState(me) { hhmm(System.currentTimeMillis()) }.apply { reads = false }) } }
     val room = gr.room
     // 草稿跟着群存在 ChatGroups 里: 进群设置 / 收藏再回来不丢 (#139); 选过的 @ 也在那里
     val composer = remember(open) { g.composerOf(open) }
@@ -126,18 +127,22 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     // 接入 Agent 的头像: 外接令牌在在读名单, 定时巡群在 polls (#711); 消息与工作中胶囊同一份 (#1147)
     val agentFaceOf: (String) -> com.hengxin.aioa.proto.AgentFace? = { id -> owners[id]?.face ?: ctxRoom?.polls?.firstOrNull { it.sourceId == id }?.face }
     val look = GroupLook(roles, agentSids, owners) { colorOf(it) }
-    val now = rememberNow()
+    // 走字之外, 在线状态到点 (until 过期, 等回调的截止翻超时) 那一刻也重画 (#2403): 卡头行与顶栏不停在 工作中 等下一次走字
+    val tick = rememberNow()
+    val now = com.hengxin.aioa.ui.rememberNowAt(tick) { g.presence.nextChange(open, it) }
     // 插件挂在消息下面的内容 (#1311 插槽 chat.message, 如消息生出来的待办): 每个群取一次
     val msgParts = com.hengxin.aioa.ui.pview.rememberMessageParts(model.views, open)
     // 议题 (#833): 群流按切点 ui.chat.topic.stream 排, 展开的收进消息与选择态的起点线跟着变; 流里新版议题卡顺手更新列表计数; 云 Agent 消息版式 (#1835) 换了也重排
     val turnLayout = com.hengxin.aioa.kit.LocalTurnLayout.current
     // 群流排法 (#2340, 外观 → 群流): 一件事一张卡时分组只问 OneCards.rows, 卡画在锚下面 (below), 议题卡换成变化一行 (body)
     val chatFlow = LocalChatFlow.current
-    LaunchedEffect(gr, roles, agentSids, owners, turnLayout, chatFlow) {
+    // 静 (新稿 v5): 时间分隔按静规则; 顶上与输入框上方不出在读名单, 议题胶囊, 工作中胶囊 (在做到哪画在回合行里, 议题走议题条)
+    val stillLook = com.hengxin.hxui.LocalChatLook.current == com.hengxin.hxui.ChatLook.Still
+    LaunchedEffect(gr, roles, agentSids, owners, turnLayout, chatFlow, stillLook) {
         // 点开 / 收起群流的框 (#904), 展开收进议题的消息, 开成议题选择态的起点, 都重排一次
         // 进行中的回合卡 (#22166): 对上 ev 行的画在那一行的位置, 还没有 ev 行的画在最后 (liveMerge)
         snapshotFlow { Triple(liveMerge(g.messages.toList(), g.live.of(open)), g.pendingHere(), Triple(gr.threadOpen.keys.toSet(), g.topics.unfoldedIn(open), g.topics.pick?.anchor)) }.collect { (merged, wait, x) ->
-            gr.sync(merged.messages, wait, me, look, System.currentTimeMillis(), x.second, anchor = x.third, tail = merged.tail, layout = turnLayout, flow = chatFlow)
+            gr.sync(merged.messages, wait, me, look, System.currentTimeMillis(), x.second, anchor = x.third, tail = merged.tail, layout = turnLayout, flow = chatFlow, still = stillLook)
             gr.topicSlots.values.forEach { s -> s.topic?.takeIf { !s.end }?.let(g.topics::upsert) }
         }
     }
@@ -221,7 +226,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val canNotify = canNotifyGroup(model, open)
     // 引用即 @ (#259): 回复别人时自动 @ 他 (可删), 外接机器人用 ctx:<id> 让回复触发它; 引用自己的不带, 单聊没有 @
     LaunchedEffect(room.replyTo?.id) {
-        val m = room.replyTo?.let { gr.source[it.id] } ?: return@LaunchedEffect
+        val m = room.replyTo?.let { gr.msgOf(it.id) } ?: return@LaunchedEffect
         // 引用即补充 (#861): 引用链 (最多 20 层) 里有外接 Agent 发的或 @ 它的, 带那个 Agent, 自己的与别人的补充都算
         quoteChainTarget(g.messages, m.seq, ctxBots)?.let { if (!dm) mention(it); return@LaunchedEffect }
         val agent = meta?.agents?.firstOrNull { it.sourceId == m.sid }
@@ -261,8 +266,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             if (one == null && !delivery && kb.empty && rx.isEmpty()) null
             else ({
                 androidx.compose.foundation.layout.Column(horizontalAlignment = if (m.mine) androidx.compose.ui.Alignment.End else androidx.compose.ui.Alignment.Start) {
-                    if (one != null) OneCardBelow(open, one, gr.oneLatest, g.presence.typingIn(open, now), now, agentFaceOf, { d -> chatWith = d to m.text }) { r -> mention(com.hengxin.aioa.ui.ctx.botTargets(ctxBots).firstOrNull { it.token == r.id } ?: quoteTarget(r.id, r.name, r.id)) }
-                    if (delivery) DeliveryLine(open, m.seq) { chatWith = it to m.text }
+                    if (one != null) OneCardBelow(open, one, gr.oneLatest, g.presence.typingIn(open, now), now, agentFaceOf, { d -> chatWith = d to m.text }, gr::foldedMsg) { r -> mention(com.hengxin.aioa.ui.ctx.botTargets(ctxBots).firstOrNull { it.token == r.id } ?: quoteTarget(r.id, r.name, r.id)) }
+                    if (delivery) DeliveryLine(open, m.seq, model.pause.paused) { chatWith = it to m.text }
                     ReactionRow(rx, Me.uid, { e -> GroupReactions.toggle(scope, context, g, m.seq, e) }, { e -> whoFor = m.seq to e })
                     if (!kb.empty) KbRefLine(kb, { k -> if (k.topic > 0) g.topics.show(k.room, k.topic) else if (k.room == open) g.jumpTo(k.seq) else g.openAt(k.room, k.seq) })
                 }
@@ -317,7 +322,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         room.badge = 0
         room.hint = when {
             outsider -> "发言即加入"
-            dm -> "发消息"
+            dm || stillLook -> "发消息"
             else -> "发消息, 输入 @ 叫人或 Agent"
         }
         room.names = !dm
@@ -362,20 +367,27 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         })
         else -> null
     }
+    // 邮件, 信息流, 待办看法没有逐条上屏的线程: 打开与新消息都算整群读过 (同 Web markRead, #530)
+    val whole = other != null
+    LaunchedEffect(whole, g.messages.lastOrNull()?.seq) { if (whole) g.messages.maxOfOrNull { it.seq }?.let(g::seen) }
     val picked = room.picked
-    CompositionLocalProvider(LocalFeedTags provides (meta?.tags ?: com.hengxin.aioa.ui.feed.DEFAULT_TAGS)) {
+    // 外观 → 聊天样式选 静 时群聊整页套静皮, 消息行换静排法 (#2559, 新稿 v5); QQ / Multica 照原排法; 邮件, 信息流, 待办看法照旧
+    val still = other == null && stillLook
+    CompositionLocalProvider(LocalFeedTags provides (meta?.tags ?: com.hengxin.aioa.ui.feed.DEFAULT_TAGS)) { com.hengxin.aioa.kit.StillChat(room = true, on = still) {
         ChatRoom(
             room, handler, title, modifier = Modifier.imePadding(),
             banner = {
                 val err = g.error ?: dir.error
                 if (err != null) ErrorNote(err, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), onDismiss = { g.clearError() })
                 meta?.notice?.takeIf { it.isNotBlank() && picked == null }?.let { NoticeBar(open, it) }
-                if (picked == null) com.hengxin.aioa.ui.ctx.readersLine(ctxBots)?.let { com.hengxin.aioa.ui.ctx.CtxReadersBar(it) }
+                if (picked == null && !still) com.hengxin.aioa.ui.ctx.readersLine(ctxBots)?.let { com.hengxin.aioa.ui.ctx.CtxReadersBar(it) }
                 // 不认识的展示方式 (规范 §11): 先按聊天显示, 提示升级 (#139)
                 unknownView?.let { v -> Text("这个群的展示方式 \"$v\" 需要新版 App 或插件, 先按聊天显示。", c.textSecondary, 12, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), maxLines = 2) }
                 if (meta?.isFeed == true && picked == null) com.hengxin.aioa.ui.feed.FeedModeTabs(feedChat) { feedChat = it }
                 // 装了待办插件的群: 顶上切 聊天 / 待办
                 if (todoGroup && meta?.isMail != true && meta?.isFeed != true) com.hengxin.aioa.ui.todo.ChatTodoTabs(todo) { todo = it }
+                // 群里有进行中的议题时顶栏下常驻议题条 (#2534, 新稿 v5), 点开进议题页
+                if (tp.enabled && picked == null && other == null) g.topics.lists[open]?.firstOrNull { it.open }?.let { t -> TopicBarView(t) { g.topics.show(open, t.id) } }
                 if (picked == null && other == null && ctxItems.isNotEmpty()) {
                     ChatContextBar(ctxItems, { ctxOpen = true })
                     // 点工作轨: 有任务进工作台, 否则是 Agent 资料 (同一张可读范围表)
@@ -384,7 +396,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             },
             composerTop = {
                 val q = atQuery
-                if (q == null && picked == null && other == null) pill.takeIf { it.isNotEmpty() }?.let { rows ->
+                if (q == null && picked == null && other == null && !still) pill.takeIf { it.isNotEmpty() }?.let { rows ->
                     // 原位定位 (#1835): 胶囊写 "名字 工作中 · 跳到它的消息 ↓", 点了直接跳到它最近那张卡; 顶到最新照旧弹层
                     val jump = if (turnLayout == com.hengxin.aioa.kit.TurnLayout.Locate) com.hengxin.aioa.kit.turnRailJump(com.hengxin.aioa.kit.TurnLayoutOut(emptyList(), emptyMap(), gr.turnLatest), rows.map { it.id to it.name }) { cs -> gr.idOfSeq(cs)?.let { gr.source[it] }?.let { m -> m.card?.let { c -> runCatching { com.hengxin.aioa.proto.MsgCards.parse(org.json.JSONObject(c)) }.getOrNull()?.face?.upd } ?: m.ts } ?: 0L } else null
                     WorkPill(rows, { if (jump != null) g.jumpTo(jump.second) else pillOpen = true }, photo = { a -> rememberAvatarBitmap(a) }, label = jump?.let { com.hengxin.aioa.kit.TurnLayouts.pillLine(it.first) })
@@ -411,22 +423,20 @@ fun GroupRoomPage(model: ChatModel, open: String) {
                 else -> null
             },
             body = other,
-            actions = { if (tp.enabled && picked == null) TopicEntry(g.topics.openCount(open)) { g.page = ChatPage.TOPICS } },
-            // 群的 Git 仓库 (#845, 切点 ui.chat.header.repo): 本群填的 > 映射的 hxoa 工作区继承的, 排在副行前, 点了用浏览器打开
-            subLead = meta?.effectiveRepo?.takeIf { picked == null && !dm }?.let { r -> @Composable { com.hengxin.hxui.Point(com.hengxin.aioa.proto.Repo.POINT_HEADER) { com.hengxin.hxui.KitRepoChip(com.hengxin.aioa.proto.Repo.label(r.url), { com.hengxin.aioa.browser.Browser.open(context, r.url) }) } } },
+            actions = { if (tp.enabled && picked == null && !still) TopicEntry(g.topics.openCount(open)) { g.page = ChatPage.TOPICS } },
+            // 群的 Git 仓库 (#845, 切点 ui.chat.header.repo) 排在副行前; 静下在干活弹层的入口也在副行 (#2584, 工作中胶囊去掉了)
+            subLead = roomSubLead(meta?.effectiveRepo?.url?.takeIf { picked == null && !dm }, pill.takeIf { still && picked == null && other == null }.orEmpty(), { u -> com.hengxin.aioa.browser.Browser.open(context, u) }) { pillOpen = true },
         )
-    }
+    } }
     tp.Overlays(meta?.effectiveRepo?.url, candidates)
     if (ctxOpen) ContextSheet(model, open, agentsHere, ctxItems, meta?.canTune != false) { ctxOpen = false }
-    if (pillOpen && pill.isNotEmpty()) com.hengxin.hxui.KitOverlay({ pillOpen = false }, com.hengxin.hxui.KitOverlayKind.Sheet) {
-        WorkPillView(pill, { r -> owners[r.id]?.let { b -> pillOpen = false; talkWith = b } }, { pillOpen = false }, photo = { rememberAvatarBitmap(it) })
-    }
+    // 在干活 (#2559, 新稿 v5): 从下升起的静弹层, 点一行开和它的临时对话
+    WorkSheet(pillOpen && pill.isNotEmpty(), pill, { r -> owners[r.id]?.let { b -> pillOpen = false; talkWith = b } }, { pillOpen = false }, photo = { rememberAvatarBitmap(it) })
     talkWith?.let { b -> AgentChatSheet(b, b.name, null) { talkWith = null } }
     if (moreOpen) ActionSheet(
         meta?.title ?: open,
         listOfNotNull(
             SheetAction("users", if (dm) "聊天信息" else "群信息") { moreOpen = false; g.page = ChatPage.SETTINGS },
-            SheetAction("star", "收藏") { moreOpen = false; g.favoritesOpen = true },
             model.notify.rules.mode(open).takeIf { canNotify }?.let { m -> SheetAction(notifyIcon(m), "提醒", notifyLabel(m)) { moreOpen = false; notifyOpen = true } },
         ),
         { moreOpen = false },
@@ -460,7 +470,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
 
 /** 选了图片 / 文件: 带上正在回复的那条与输入框里的字作说明, 然后清空。 */
 private fun sendFile(g: com.hengxin.aioa.ui.ChatGroups, room: ChatRoomState, gr: GroupRoom, uri: Uri) {
-    g.replyTo = room.replyTo?.let { gr.source[it.id] }
+    g.replyTo = room.replyTo?.let { gr.msgOf(it.id) }
     g.sendFile(uri, room.draft)
     room.draft = ""
     room.replyTo = null

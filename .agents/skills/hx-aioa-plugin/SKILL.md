@@ -1,9 +1,9 @@
 ---
 name: hx-aioa-plugin
-description: "HX-AIOA 插件开发的接口总览与流程: 选层 (L0 声明, L1 客户端渲染的扩展点, L2a 服务端代码 defineServerPlugin, L3 群 Agent 加 pdata), 清单 plugin.json 字段与校验, 十二个扩展点的契约, 服务端插件 SDK (路由门控, cron, webhook, 服务, 事件, pipeline, 推送通道, 出网权限), 依赖与事件总线, 按资源共享 (清单 shares, ctx.access, 内核共享面板), 权限, 免费额度与性能约束, 按端兼容能力表, 本地验证, 市场 CI, 版本与 index.json, 官方源与私有源上架, 部署顺序, 审查清单。用于为 HX-AIOA 写新插件或改插件, 给插件加扩展点贡献 (命令, 组件, 设置, 集合, 主题, 聊天呈现, 推送路由, 消息改写, 推送通道), 写或迁移服务端插件, 把插件上架到官方源或私有源, 审查插件 PR, 有人问某个功能该做成内置还是插件, 该用哪一层, 或插件架构链路 (protocol 的清单与扩展点, server/src/plugins/sdk) 改了要同步本 skill 时。"
+description: "HX-AIOA 插件开发的接口总览与流程: 选层 (L0 声明, L1 客户端渲染的扩展点, L2a 服务端代码 defineServerPlugin, L3 群 Agent 加 pdata), 清单 plugin.json 字段与校验, 十三个扩展点的契约, 服务端插件 SDK (路由门控, cron, webhook, 服务, 事件, pipeline, 推送通道, 出网权限), 依赖与事件总线, 按资源共享 (清单 shares, ctx.access, 内核共享面板), 权限, 免费额度与性能约束, 按端兼容能力表, 本地验证, 市场 CI, 版本与 index.json, 官方源与私有源上架, 部署顺序, 审查清单。用于为 HX-AIOA 写新插件或改插件, 给插件加扩展点贡献 (命令, 组件, 设置, 集合, 主题, 聊天呈现, 推送路由, 消息改写, 推送通道), 写或迁移服务端插件, 把插件上架到官方源或私有源, 审查插件 PR, 有人问某个功能该做成内置还是插件, 该用哪一层, 或插件架构链路 (protocol 的清单与扩展点, server/src/plugins/sdk) 改了要同步本 skill 时。"
 metadata:
   author: HengXin666
-  version: "1.13"
+  version: "1.15"
 ---
 
 # hx-aioa-plugin
@@ -17,7 +17,7 @@ HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一�
 | 层 | 是什么 | 谁执行 | 信任与发布 |
 |---|---|---|---|
 | L0 声明 | 清单, 提示词模板 `prompt.md`, 工作台 `space`, `settings`, `collections`, 主题令牌 | 宿主解释 | 任何源; 管理员放行即生效, 不部署 |
-| L1 客户端扩展点 | `commands` `widgets` `core.theme.base` `core.chat.renderer` 的声明 | 各端按 `/api/v1/plugin-contrib/{point}` 渲染, 不加载插件代码 | 同 L0, 但要客户端能力表支持该端 |
+| L1 客户端扩展点 | `commands` `widgets` `themes` `core.theme.base` `core.chat.renderer` 的声明 | 各端按 `/api/v1/plugin-contrib/{point}` 渲染, 不加载插件代码 | 同 L0, 但要客户端能力表支持该端 |
 | L2a 服务端代码 | `defineServerPlugin`: 路由, 定时, webhook, 服务, 事件, pipeline, 推送通道 | Hub DO 内, 编进部署 | 只有合进主仓或主人私有源 (构建时编入, #207) 的受信代码; 清单 `"server": true` |
 | L3 外部 Agent | 群 + 接入的 Agent + 插件数据 pdata | 用户自己的 Agent | 任何源; 第三方要跑逻辑只能走这层 |
 
@@ -33,7 +33,8 @@ HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一�
 | 内置插件认领宿主已有的原生页 (资源子项, 空间整页, 页头统计弹窗) | `contributes.mounts` 写 `host` (`HOST_PAGES` 里的 id) 挂到 `res.nav` / `space.page` / `space.action`, 不用服务端代码 (#1359) | L1 |
 | 让用户调插件选项 | `contributes.settings`; 服务端插件用 `ctx.settings(uid)` 读 | L0 |
 | 存插件数据 | `contributes.collections` + 权限 `data:own`, pdata 接口 | L0 |
-| 换颜色 / 改消息列表样式 | `core.theme.base` / `core.chat.renderer` + `core.replace` | L1 single |
+| 整套配色主题 | `themes` (主题文件 hxTheme 1, 纯主题插件写 `kind: "theme"`) | L1 multiple |
+| 改消息列表样式 (旧: 换颜色) | `core.chat.renderer` (旧 `core.theme.base`) + `core.replace` | L1 single |
 | 消息入库前改写或丢弃 | `message.beforeSend` + `pipes` | L2a pipeline |
 | 改推送路由 (静音, 换渠道) | `push.route` + `pipes` | L2a pipeline |
 | 换掉内置推送通道 | `core.push.transport` + `core.replace` + `transports` | L2a single |

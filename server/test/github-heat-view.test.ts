@@ -47,7 +47,7 @@ test("并进每日动态卡: 合计一排下面是热力, 再是柱状图; 走�
   const v = dailyView(TREND, heat);
   expectView(v, { slot: "overview.card" });
   assert.deepEqual(v.refresh, { data: true });
-  assert.deepEqual(v.nodes.slice(0, 3).map((n) => n.t), ["stats", "heat", "bars"]);
+  assert.deepEqual(v.nodes.slice(0, 4).map((n) => n.t), ["metric", "stats", "heat", "bars"]);
   const quietTrend: GithubTrendResult = { ...TREND, days: { points: TREND.days.points.map((p) => ({ ...ZERO, label: p.label })), received: 0 } };
   const filling = dailyView(quietTrend, heatNodes({ ...DATA, backfill: { done: false, repos: 4, pending: 3 } }, TODAY));
   expectView(filling, { slot: "overview.card" });

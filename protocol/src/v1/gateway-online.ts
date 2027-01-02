@@ -5,9 +5,9 @@ import { ctxWorkOf, type CtxChatBots, type CtxWork } from "./ctx";
 export const POINT_GATEWAY_ONLINE = "agent.gateway.online";
 // ok: 最近一次对网关的请求 (转发, 盯梢, 额度, /health 探测) 拿到了回应; at: 那次的时间 (ms); reason: 不通的原因
 export type CtxReach = { ok: boolean; at: number; reason?: string };
-export type CtxOnlineState = "working" | "standby" | "offline";
+export type CtxOnlineState = "working" | "standby" | "offline" | "relink";
 export type CtxOnline = { state: CtxOnlineState; label: string; reason?: string };
-export const CTX_ONLINE_LABEL: Record<CtxOnlineState, string> = { working: "工作中", standby: "在线 · 待命", offline: "离线" };
+export const CTX_ONLINE_LABEL: Record<CtxOnlineState, string> = { working: "工作中", standby: "在线 · 待命", offline: "离线", relink: "需重接" };
 // 连通结论这么久内算数; 服务端过了一半就重新探测
 export const CTX_REACH_FRESH_MS = 5 * 60_000;
 // 连通变了 (通断, 原因) 或结论比上次推的新了半个新鲜期, 服务端推给看得到这个 Agent 的群成员 (#1719 第三刀), 右栏不再每分钟重读
@@ -40,9 +40,11 @@ export function reachOf(status: number | null, at: number, cause = ""): CtxReach
  * 一个 Agent 现在算哪种 (#861): typing 是它在在线状态 typing 里的条目 (没有 work 的是读写 Agent 自报的处理中), 还在干活就是工作中;
  * 长连或拉取在听, 或 reach 在新鲜期内连得上, 是在线 · 待命; 连不上带原因离线, 连通结论过期写很久没连上, 什么都不知道就是离线。
  * ws (#2024): 工作区不通的整句 (wsBlockLine, 服务端按 wsBlockOf 给), 有它就离线带原因, 哪怕回合在跑, 不显示成能干活。
+ * relink (#2415): 接入失效 (接入说明的对话丢了或标过需重接) 的原因, 有它就是需重接, 不显示成在线待命。
  */
-export function ctxOnlineOf(x: { typing?: { work?: CtxWork } | null; listening?: boolean; reach?: CtxReach | null; ws?: string | null }, now: number): CtxOnline {
+export function ctxOnlineOf(x: { typing?: { work?: CtxWork } | null; listening?: boolean; reach?: CtxReach | null; ws?: string | null; relink?: string | null }, now: number): CtxOnline {
   const at = (state: CtxOnlineState, reason?: string): CtxOnline => ({ state, label: CTX_ONLINE_LABEL[state], ...(reason ? { reason } : {}) });
+  if (x.relink) return at("relink", x.relink);
   if (x.ws) return at("offline", x.ws);
   if (x.typing && ctxWorkOf(x.typing, now).state === "working") return at("working");
   if (x.listening) return at("standby");

@@ -1,0 +1,46 @@
+{
+  "hxTheme": 1,
+  "id": "vesper",
+  "name": "Vesper",
+  "author": "HengXin666",
+  "description": "Vesper: 近黑底, 桃橙强调, 薄荷绿点缀。",
+  "material": "flat",
+  "dark": {
+    "seeds": {
+      "canvas": "#101010",
+      "sidebar": "#101010",
+      "sheet": "#101010",
+      "card": "#1C1C1C",
+      "border": "#282828",
+      "text": "#FFFFFF",
+      "textMuted": "#A0A0A0",
+      "accent": "#FFC799",
+      "accentText": "#000000",
+      "link": "#FFC799",
+      "success": "#99FFE4",
+      "warning": "#FFC799",
+      "danger": "#FF8080",
+      "codeBg": "#161616"
+    },
+    "syntax": {
+      "comment": "#8B8B8B94",
+      "keyword": "#A0A0A0",
+      "function": "#FFC799",
+      "string": "#99FFE4",
+      "number": "#FFC799",
+      "constant": "#FFC799",
+      "variable": "#FFFFFF",
+      "punctuation": "#A0A0A0",
+      "operator": "#A0A0A0",
+      "property": "#FFFFFF",
+      "className": "#FFC799",
+      "tag": "#FFC799",
+      "attrName": "#A0A0A0",
+      "attrValue": "#99FFE4",
+      "builtin": "#A0A0A0",
+      "regex": "#A0A0A0",
+      "inserted": "#99FFE4",
+      "deleted": "#FF8080"
+    }
+  }
+}

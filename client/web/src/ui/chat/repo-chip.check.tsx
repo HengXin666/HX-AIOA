@@ -16,7 +16,7 @@ const html = (m: ChatMeta) => renderToStaticMarkup(<RepoChip repo={chatRepo(m)} 
 const inh = html(meta({ repoInherit: inherit }));
 ok(inh.includes(">HengXin666/HX-AIOA<"), "继承的仓库写 owner/name");
 ok(inh.includes('href="https://github.com/HengXin666/HX-AIOA"') && inh.includes('target="_blank"'), "点开新窗口去 GitHub");
-ok(inh.includes("来自 hxoa 工作区 HX-AIOA (项目)") && inh.includes('data-repo-from="hxoa"'), "悬停写来源");
+ok(inh.includes("来自代码位置 HX-AIOA (项目)") && inh.includes('data-repo-from="hxoa"'), "悬停写来源");
 ok(inh.includes('data-point="ui.chat.header.repo"'), "挂在具名切点上");
 const own = html(meta({ repo: "https://github.com/me/mine", repoInherit: inherit }));
 ok(own.includes(">me/mine<") && own.includes("本群设置") && !own.includes("HX-AIOA"), "本群填的覆盖继承的");

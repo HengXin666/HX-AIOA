@@ -37,6 +37,8 @@ async function wake(t: T): Promise<void> {
   s.statReady = false;
   const eq = s.eq as { gen: string | null } | null;
   if (eq) eq.gen = null;
+  // 外接令牌每分钟限速 (按自然分钟计数) 也在实例内存里: 一并清掉, 否则一条用例累计上百次 /ctx 读, 慢机器跨分钟时一半读成 429 而另一半不是
+  (t.ctx as unknown as { rate: Map<string, unknown> }).rate.clear();
 }
 
 async function reads(t: T, fn: () => Promise<unknown>): Promise<{ rows: number; qs: string[] }> {
@@ -73,12 +75,19 @@ async function build() {
 }
 
 type B = Awaited<ReturnType<typeof build>>;
-const view = async ({ t, g, ids }: B) => [
-  (await t.api(ownerWho, "GET", LIST)).body,
-  (await t.api(ownerWho, "GET", ALL)).body,
-  (await g.req("GET", `/topics?room=${G}`)).body,
-  ...(await Promise.all(ids.slice(0, 3).map(async (id) => ((await g.req("GET", `/topics/${id}?format=json`)).body as { topic?: unknown }).topic ?? null))),
-];
+const view = async ({ t, g, ids }: B) => {
+  const ok = async (path: string) => {
+    const r = await g.req("GET", path);
+    assert.equal(r.status, 200, `${path} ${JSON.stringify(r.body)}`);
+    return r.body;
+  };
+  return [
+    (await t.api(ownerWho, "GET", LIST)).body,
+    (await t.api(ownerWho, "GET", ALL)).body,
+    await ok(`/topics?room=${G}`),
+    ...(await Promise.all(ids.slice(0, 3).map(async (id) => ((await ok(`/topics/${id}?format=json`)) as { topic?: unknown }).topic ?? null))),
+  ];
+};
 
 // 接边缘的冷读 vs 不接边缘的整读 (真值)
 async function same(b: B, why: string) {

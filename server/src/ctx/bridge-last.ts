@@ -7,7 +7,7 @@ import type { Bridge } from "./store";
 // 清理整表作废。换实例 (休眠, 部署) 内存清空 (#1603): 记住的表存一份到边缘缓存 (Cache API, 不占 DO 行), 冷唤醒先装回来当底;
 // 存下之后变过的行一定还开着或刚落定 (done 不早于变的时刻), 都在 bridge-open 的内存里, 底 + 内存里这把令牌的行取 seq 最大的就是现在的最近一回合。
 // 底只在存下不到 VALID_MS 时用 (bridge-open 盖住的落定窗口), 过了或版本不对照旧读表; 写出 done 早于现在的落定行 (改旧行的标签) 只把那几把令牌移出底并重存 (#1741), 清理才整份删掉; 拉回叠层不碰它。
-const LATEST_MANY_SQL = `SELECT (SELECT json_object('gid', gid, 'seq', seq, 'room', room, 'gateway', gateway, 'mid', mid, 'state', state, 'reason', reason, 'at', at, 'done', done, 'turn', turn, 'live', live) FROM ctx_bridge WHERE gid = j.value ORDER BY seq DESC LIMIT 1) AS b FROM json_each(?) AS j`;
+const LATEST_MANY_SQL = `SELECT (SELECT json_object('gid', gid, 'seq', seq, 'room', room, 'gateway', gateway, 'mid', mid, 'state', state, 'reason', reason, 'at', at, 'done', done, 'turn', turn, 'live', live, 'hold', hold) FROM ctx_bridge WHERE gid = j.value AND hold = '' ORDER BY seq DESC LIMIT 1) AS b FROM json_each(?) AS j`;
 const SNAP_V = 1;
 const MIN = 60_000;
 export const VALID_MS = SETTLED_KEEP_MS - 2 * MIN;
@@ -22,7 +22,8 @@ export type LastEdge = { get(): Promise<LastSnap | null>; put(s: LastSnap): Prom
 export type RecentOf = (gid: string, since: number, now: number) => Bridge[] | null;
 
 const SETTLED = new Set(["replied", "failed"]);
-const newest = (rows: (Bridge | null | undefined)[]): Bridge | null => rows.reduce<Bridge | null>((a, r) => (r && (!a || r.seq >= a.seq) ? r : a), null);
+// 急停或预算拦下的行 (#2605, hold 非空) 没派出去, 不算最近一回合 (人员池, 桥接监控); 重发后 hold 清空才算
+const newest = (rows: (Bridge | null | undefined)[]): Bridge | null => rows.reduce<Bridge | null>((a, r) => (r && !r.hold && (!a || r.seq >= a.seq) ? r : a), null);
 
 export class BridgeLast {
   private readonly last = new Map<string, Readonly<Bridge> | null>();
@@ -55,7 +56,7 @@ export class BridgeLast {
   /** 落库后的整行: 记住了这把令牌 (含记着 null) 才更新, seq 不小于记住的那行就换成它 (最近一回合按 seq 取最大)。 */
   put(rows: readonly Bridge[], now = Date.now()): void {
     for (const r of rows) {
-      if (!this.last.has(r.gid)) continue;
+      if (r.hold || !this.last.has(r.gid)) continue;
       const cur = this.last.get(r.gid);
       if (!cur || r.seq >= cur.seq) this.last.set(r.gid, Object.freeze({ ...r }));
     }
@@ -109,7 +110,7 @@ export class BridgeLast {
 
   /** 一条 json_each 语句, 不用 UNION (DO 限复合 SELECT 支数); 读行同逐个查, 失败退回逐个查 (#1199)。 */
   private read(gids: readonly string[]): Map<string, Bridge> {
-    const one = (gid: string) => this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? ORDER BY seq DESC LIMIT 1", gid).toArray()[0];
+    const one = (gid: string) => this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND hold = '' ORDER BY seq DESC LIMIT 1", gid).toArray()[0];
     try {
       const rows = this.sql.exec<{ b: string | null }>(LATEST_MANY_SQL, JSON.stringify(gids)).toArray();
       return new Map(rows.flatMap((r) => (r.b ? [JSON.parse(r.b) as Bridge] : [])).map((b) => [b.gid, b]));

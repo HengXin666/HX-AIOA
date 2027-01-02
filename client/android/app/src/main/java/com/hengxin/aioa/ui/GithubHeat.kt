@@ -163,7 +163,7 @@ fun GithubHeatCard(gh: GithubState) {
         HeatGrid(map, year != RECENT, if (year == RECENT || year == today.year) todayIndex(map, today) else -1, accent)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(backfillLine(map).orEmpty(), c.textSecondary, 11, Modifier.weight(1f))
-            HeatScale(accent)
+            HeatScale()
         }
         if (years.size > 1 || years.firstOrNull()?.let { it != LocalDate.now().year } == true) {
             KitChips(years, { year == it }, { "$it" }, { year = it }, all = "近 $HEAT_DAYS 天", allOn = year == RECENT, onAll = { year = RECENT })
@@ -175,11 +175,11 @@ fun GithubHeatCard(gh: GithubState) {
 @Composable
 private fun HeatGrid(map: GhHeatmap, wide: Boolean, today: Int, accent: Color) {
     val levels = heatLevels(map)
-    if (!wide) return HeatCells(levels, HEAT_ROWS, accent, Modifier.padding(top = 8.dp), highlight = today, delayMs = 200)
+    if (!wide) return HeatCells(levels, HEAT_ROWS, Modifier.padding(top = 8.dp), highlight = today)
     val cols = (levels.size + HEAT_ROWS - 1) / HEAT_ROWS
     val scroll = rememberScrollState()
     LaunchedEffect(cols) { scroll.scrollTo(scroll.maxValue) }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(scroll)) {
-        HeatCells(levels, HEAT_ROWS, accent, Modifier.width(HEAT_STEP * cols), highlight = today)
+        HeatCells(levels, HEAT_ROWS, Modifier.width(HEAT_STEP * cols), highlight = today)
     }
 }

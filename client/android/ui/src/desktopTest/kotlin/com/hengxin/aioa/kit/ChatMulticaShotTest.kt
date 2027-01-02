@@ -146,7 +146,8 @@ class ChatMulticaShotTest {
         assertEquals(ChatLook.Qq, ChatLook.of("bubble"))
         assertEquals(ChatLook.Multica, ChatLook.of("multica"))
         assertEquals(ChatLook.Qq, Appearance().chat)
-        assertEquals(listOf("qq", "multica"), ChatLook.entries.map { it.key }, "与 Web CHAT_LOOKS 同值同序")
+        assertEquals(ChatLook.Still, ChatLook.of("still"))
+        assertEquals(listOf("qq", "multica", "still"), ChatLook.entries.map { it.key }, "与 Web CHAT_LOOKS 同值同序 (静 #2571)")
     }
 
     @Test fun at我_按mentions与全体成员_自己的不算() {

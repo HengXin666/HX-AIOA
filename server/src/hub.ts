@@ -61,7 +61,6 @@ import {
   ERR_FORBIDDEN,
   ERR_UNAUTHORIZED,
   HISTORY_DEFAULT_LIMIT,
-  HISTORY_MAX_LIMIT,
   KEY_PUSH_TOKEN,
   NORMAL_CLOSE,
   NO_STATUS_CLOSE,
@@ -93,6 +92,7 @@ import { type Attachment, Sockets, aidOf, attOf, foregroundOn, sendFrame, toMsgF
 import { EventStore, groupOf, pagesEdge, repliesEdge, runsEdge, tailEdge, topicEdge } from "./store";
 import { RoomStore } from "./rooms";
 import { profileChanged } from "./api-rooms";
+import { memberBacklog, ownerBacklog } from "./backlog";
 import { chatBacklog, chatCompat, chatConnected, liveSnapshot, mayListen, typingFrom } from "./api-presence";
 import { Presence } from "./presence";
 import { memberKey } from "./member";
@@ -107,7 +107,7 @@ import { WebPushStore } from "./webpush/store";
 import { SqlMeter, type SqlMeterReport, whoOfAttachment } from "./sql-meter";
 import { schemaVer, settleSchema } from "./schema-ver";
 import { ensureChannel } from "./chat-ids";
-import { runMigrations } from "./migrations";
+import { UpgradeGuard } from "./upgrade/guard";
 import { MIGRATIONS, initSchema } from "./startup-migrations";
 import { homeOrphans, wireHomes } from "./projects/home";
 import { projectParts, wireProjects } from "./projects/wire";
@@ -164,11 +164,11 @@ export class Hub extends DurableObject<Env> {
     pipeline.webpush = webpush;
     pipeline.channelOf = (name) => ensureChannel(chats, name);
     const agentGui = agentGuiOf(sql, all, (f) => sockets.toV1Clients(f), pipeline, metrics);
-    this.core = { env, store, presence, registry, config, prompts: config.prompts, pipeline, agents, metrics, sockets, spaces, chats, rooms, ...projectParts(sql, storage, () => this.core, () => users.ownerId(), pipeline), ...ctxParts(sql, ctx, () => this.core, pipeline, this.timers, () => this.acct(), isMainHub(ctx, env) ? env.WORKFLOW_DB : undefined), webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core, parts.pdata.booting()), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
+    this.core = { env, store, presence, registry, config, prompts: config.prompts, pipeline, agents, metrics, sockets, spaces, chats, rooms, ...projectParts(sql, storage, () => this.core, () => users.ownerId(), pipeline), ...ctxParts(sql, ctx, () => this.core, pipeline, this.timers, () => this.acct(), isMainHub(ctx, env) ? env.WORKFLOW_DB : undefined), webpush, files, migrator: new Migrator(storage, files, this.timers), upgrade: new UpgradeGuard(storage, env.CF_VERSION_METADATA?.id ?? "", () => every().length, (why) => ctx.abort(why)), ...parts, tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core, parts.pdata.booting()), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
     wireHomes(this.core);
     sockets.onTouched = (room, ev) => this.core.ctx.stream.touched(room, ev); // hxoad 读副本 (#1409, #1680): 已有消息的正文改了, 按 seq 与议题作废
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_TEXT, PONG_TEXT));
-    void ctx.blockConcurrencyWhile(() => Promise.all([parts.pdata.load().then(() => runMigrations(sql, MIGRATIONS(this.core, sql, (fn) => storage.transactionSync(fn), () => this.acct()))).then(() => this.core.prompts.load(this.core)).then(() => warmBridge(this.core)).then(() => (this.core.kernel.warm(), initSchema(this.core, sql, (fn) => storage.transactionSync(fn)))), this.core.ctx.store.warmLast(ctx.id.toString())]).then(() => settleSchema(storage))); // 插件数据先从 D1 装进内存 (#1438), 迁移与插件启动都在它之后, 桥接叠层 (#1648) 经插件从 VPS 拉回; init 跑完一次落库 schema_ver (#1598); 内核也在 init 里装好, 结果随这次落库, 冷唤醒不再懒加载读库 (#1656); 懒建的表也在这里第一次建 (#1751)
+    void ctx.blockConcurrencyWhile(() => Promise.all([parts.pdata.load().then(() => this.core.upgrade.boot(MIGRATIONS(this.core, sql, (fn) => storage.transactionSync(fn), () => this.acct()))).then(() => this.core.prompts.load(this.core)).then(() => warmBridge(this.core)).then(() => (this.core.kernel.warm(), this.core.upgrade.writable(() => initSchema(this.core, sql, (fn) => storage.transactionSync(fn))))), this.core.ctx.store.warmLast(ctx.id.toString())]).then(() => settleSchema(storage))); // 插件数据先从 D1 装进内存 (#1438), 书签, 数据版本闸门与迁移 (#2460) 与插件启动都在它之后, 桥接叠层 (#1648) 经插件从 VPS 拉回; init 跑完一次落库 schema_ver (#1598); 内核也在 init 里装好, 结果随这次落库, 冷唤醒不再懒加载读库 (#1656); 懒建的表也在这里第一次建 (#1751)
   }
 
   // 长连接上的人: 主人或子号; 子号查不到账号时当成没有任何群的成员
@@ -332,7 +332,9 @@ export class Hub extends DurableObject<Env> {
     // 断线期间有墓碑被清理: 让客户端丢掉 floor 之前的缓存, 补拉改为最近一批
     const resync = Number.isFinite(since) && since > 0 && since < floor;
     const compat = role === "chat" ? chatCompat(url) : compatFor(url);
-    if (v1) sendFrame(server, { t: "welcome", head, v: PROTOCOL_VERSION, now: Date.now(), role, ...me, ...(resync ? { resync, floor } : {}), ...(compat ? { compat } : {}) });
+    // 补拉先取好, 截断了 welcome 带 trunc (#531); 帧还是在原位置发
+    const back = role !== "client" || !Number.isFinite(since) ? undefined : att.member ? (uid ? await memberBacklog(this.core, uid, since, resync) : undefined) : await ownerBacklog(this.core, since, resync);
+    if (v1) sendFrame(server, { t: "welcome", head, v: PROTOCOL_VERSION, now: Date.now(), role, ...me, ...(resync ? { resync, floor } : {}), ...(back?.trunc ? { trunc: true } : {}), ...(compat ? { compat } : {}) });
     else sendFrame(server, { t: "welcome", head });
     if (listen) {
       await chatBacklog(this.core, server, who, since);
@@ -347,11 +349,7 @@ export class Hub extends DurableObject<Env> {
       onlineChanged(this.core, uid, true);
     }
     if (att.member) {
-      if (uid && Number.isFinite(since)) {
-        const grps = this.core.rooms.roomsOf(uid).map((m) => m.grp);
-        const evs = resync ? await this.core.store.recentIn(grps, HISTORY_MAX_LIMIT) : await this.core.store.withCards(await this.core.store.sinceIn(grps, since, HISTORY_MAX_LIMIT), since, grps);
-        for (const ev of evs) sendFrame(server, { t: "ev", ev });
-      }
+      for (const ev of back?.evs ?? []) sendFrame(server, { t: "ev", ev });
       if (v1 && uid) for (const space of await spacesOf(this.core, uid, false, clientOfAtt(att))) sendFrame(server, { t: "space_update", id: space.id, space });
       return new Response(null, { status: 101, webSocket: client });
     }
@@ -362,10 +360,7 @@ export class Hub extends DurableObject<Env> {
     if (v1) sendFrame(server, this.core.agentGui.welcomeFrame());
     // 插件工作台按端给 (#156), 组件空间只给启用了的账号 (#200); 子号的在上面
     if (v1) for (const space of await spacesOf(this.core, uid ?? this.core.users.ownerId(), true, clientOfAtt(att))) sendFrame(server, { t: "space_update", id: space.id, space });
-    if (Number.isFinite(since)) {
-      const evs = ownerFeed(this.core, resync ? await this.core.store.latest(HISTORY_MAX_LIMIT) : await this.core.store.withCards(await this.core.store.since(since, HISTORY_MAX_LIMIT), since));
-      for (const ev of evs) sendFrame(server, v1 ? { t: "ev", ev } : toMsgFrame(ev));
-    }
+    for (const ev of back?.evs ?? []) sendFrame(server, v1 ? { t: "ev", ev } : toMsgFrame(ev));
     return new Response(null, { status: 101, webSocket: client });
   }
 

@@ -18,7 +18,15 @@ import com.hengxin.aioa.proto.AvatarModel
 import com.hengxin.aioa.proto.AvatarRef
 import com.hengxin.aioa.proto.AvatarState
 import com.hengxin.aioa.ui.PushBus
+import com.hengxin.aioa.kit.LocalPvFace
+import com.hengxin.aioa.kit.LocalPvMarkdown
+import com.hengxin.aioa.ui.chat.MarkdownText
+import com.hengxin.aioa.ui.chat.MdColors
+import com.hengxin.aioa.ui.chat.PersonFace
 import com.hengxin.aioa.ui.chat.rememberAvatarBitmap
+import com.hengxin.hxui.Aioa
+import com.hengxin.aioa.kit.Face
+import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.hxui.KitCrop
 import com.hengxin.hxui.KitError
 import com.hengxin.hxui.KitLoading
@@ -32,12 +40,14 @@ import kotlinx.coroutines.launch
 // 我的 → 头像 (#2123, 同 Web #/me/avatars, 切点 ui.settings.avatars): 画法在 app/src/pages 的 AvatarsView.kt, 这里只接 AvatarStore (取数与写), 选图与弹层。
 // 换头像弹层 (AvatarPickView) 根上挂一个 AvatarPickHost, 设置页 "谁在用", 群资料 Agent 行长按, 接哪个账号 长按 更换头像, 云 Agent 账号资料都经 AvatarPick.open 开它。
 
-/** App 根上给 pages 的头像件: 图 id 取位图走头像缓存, holder 画哪张读 AvatarStore。 */
+/** App 根上给 pages 的头像件: 图 id 取位图走头像缓存, holder 画哪张读 AvatarStore; 插件界面的人按账号取真头像 (PersonFace), 正文同消息的 Markdown。 */
 @Composable
 fun AvatarLocals(content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalAvatarPhoto provides { id -> rememberAvatarBitmap(id) },
         LocalAvatarShown provides { h -> AvatarStore.rememberShown(h) },
+        LocalPvFace provides { uid, name, size -> if (uid != null) PersonFace(uid, name, size) else KitAvatar(name, size, Face.Other()) },
+        LocalPvMarkdown provides { text -> Aioa.colors.let { c -> MarkdownText(text, MdColors(c.text, c.textSecondary, c.accent, c.surfaceAlt), extLinks = false) } },
         content = content,
     )
 }

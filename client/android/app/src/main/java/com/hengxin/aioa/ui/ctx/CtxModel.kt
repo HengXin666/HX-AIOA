@@ -132,8 +132,8 @@ fun railAgents(room: com.hengxin.aioa.proto.CtxRoomBots, listening: Set<String>,
     }
     return polls + room.bots.map { b ->
         // 桥接 Agent 按网关连通判在线 · 待命, 不通的次行带原因 (#861); 工作区不通的也离线带原因 (#2024)
-        val o = com.hengxin.aioa.proto.GatewayOnline.of(b.id in busy, b.id in listening, b.reach, now, b.ws)
-        val why = o.reason?.takeIf { b.joined && o.state == com.hengxin.aioa.proto.GatewayOnline.OFFLINE }
+        val o = com.hengxin.aioa.proto.GatewayOnline.of(b.id in busy, b.id in listening, b.reach, now, b.ws, b.relink)
+        val why = o.reason?.takeIf { b.joined && (o.state == com.hengxin.aioa.proto.GatewayOnline.OFFLINE || o.state == com.hengxin.aioa.proto.GatewayOnline.RELINK) }
         com.hengxin.aioa.ui.chat.RailAgent(
             b.id, b.name, line.of(if (me != null && b.issuer.id == me) line.ME else b.issuer.name, b.kind, if (b.joined) line.botTrigger(b.mode, b.canMention) else ""), com.hengxin.aioa.proto.MentionDeliveries.rail(b.joined, o),
             b.face, work = if (b.joined) AgentWorks.of(b.id, b.card, b.progress, cards) else null, group = b.group, why = why,

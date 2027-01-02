@@ -1,4 +1,4 @@
-/* 官网基础样式 (#2266): 只用 tokens.gen.css 与 tokens.site.css 的变量, 不写色值; 只有暗色 */
+/* 官网基础样式 (#2266): 只用 tokens.gen.css 的变量, 不写色值; 只有暗色 */
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; scroll-padding-top: 84px; }
 body { margin: 0; background: var(--background); color: var(--foreground); font: 400 var(--text-body)/1.65 var(--font-sans); -webkit-font-smoothing: antialiased; overflow-x: hidden; }

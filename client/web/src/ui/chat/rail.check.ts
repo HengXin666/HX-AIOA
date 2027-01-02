@@ -13,7 +13,7 @@ function ok(cond: unknown, what: string): void {
 const store = new Map<string, string>();
 Object.assign(globalThis, { sessionStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } });
 
-type Case = { name: string; in: { typing?: { work?: CtxWork }; listening?: boolean; reach?: CtxReach; ws?: string }; out: CtxOnline };
+type Case = { name: string; in: { typing?: { work?: CtxWork }; listening?: boolean; reach?: CtxReach; ws?: string; relink?: string }; out: CtxOnline };
 const FX = CASES as unknown as { now: number; cases: Case[] };
 for (const c of FX.cases) ok(JSON.stringify(ctxOnlineOf(c.in, FX.now)) === JSON.stringify(c.out), `共用用例: ${c.name}`);
 // #2350 回合九态: 与服务端, 安卓读同一份

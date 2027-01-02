@@ -1,0 +1,13 @@
+# #2424 门禁与测试保护: 门禁脚本, workflow 与测试归主人, 改它们的 PR 要主人批准 (ruleset 开 "要求 code owner 审批" 后生效)
+/.github/ @HengXin666
+/tools/*gate* @HengXin666
+/tools/check-* @HengXin666
+/tools/issue-lint.mjs @HengXin666
+/tools/notes_check.py @HengXin666
+/tools/aop-ratchet.json @HengXin666
+/tools/assoc-rules.json @HengXin666
+/tools/cf-gate-rules.json @HengXin666
+/tools/tests-guard.mjs @HengXin666
+/server/test/ @HengXin666
+/cli/test/ @HengXin666
+/tools/skill-eval/tests/ @HengXin666

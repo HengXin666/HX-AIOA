@@ -1,10 +1,11 @@
-import { MAX_TODO_NOTE, type Topic, type TodoInput, type TodoItem, type TodoState } from "@hx-aioa/protocol";
+import { BOARD_GROUP, MAX_TODO_NOTE, type Topic, type TodoInput, type TodoItem, type TodoState } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { aop } from "../aop/run";
 import type { GrantAdvices, GrantPoints } from "../ctx/grant-points";
 import { syncTodos } from "./api-todos";
 import type { TodoLinked } from "./todos";
 import type { TodoSvc } from "./todo-svc";
+import { boardWritten } from "../converge/write";
 
 // 待办跟着议题 (#2149): 议题结单 (内核切点 topic.settled) 与评审件点头后, 颁发人账号里关联这个议题的待办与看板行一起改状态
 export type TodoTopicCause = "approved" | "done" | "dropped";
@@ -57,6 +58,7 @@ export async function followTopicRows(core: Core, svc: TodoSvc, topic: TodoTopic
       continue;
     }
     if (w.rev) syncTodos(core, grp, w.rev, uid);
+    if (grp === BOARD_GROUP) boardWritten(core, by, items.flatMap((x) => (x.grp === grp ? [x.item] : [])), w.todos);
     rows.push(...w.todos);
   }
   return rows;

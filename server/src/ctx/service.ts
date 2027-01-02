@@ -1,7 +1,8 @@
-import { AGENT_INIT_VERSION, CTX_BRIDGE_SLOTS, bridgeLastAt, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, gatewayHopOf, quotaErrorLike, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, AGENT_LOCAL_GUARD, agentGuardLine, CTX_BRIDGE_SLOTS, bridgeLastAt, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, type TurnLiveRun, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, OVERVIEW_EXT_PREFIX, bridgeFailReason, gatewayHopOf, quotaErrorLike, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerPacket, type Envelope, type MentionDelivery, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, type TurnSettleCause, topicReleasedScene } from "@hx-aioa/protocol";
 import { deltaLead, initLead, keyOf, noteInited, sentKey, withInit } from "./bridge-init";
 import { markTold, toldFacts } from "./forward-told";
 import { assertAnchored, offAnchorReason } from "./bridge-anchor";
+import { relinkLost } from "./relink";
 import { hopOf, senderUid } from "../bots";
 import { eventText } from "../event-text";
 import type { Core } from "../core";
@@ -9,6 +10,7 @@ import { handoffRetire } from "./handoff-vps";
 import { mediaOf } from "../files/store";
 import { groupOf } from "../store";
 import { CTX_HOP_MAX, CTX_RATE_PER_MIN, SECOND_MS } from "./constants";
+import { hopNote } from "./hub-hop";
 import { botName, mentionAllowed } from "./mention";
 import { scopeText } from "./access";
 import { chainOf } from "./read";
@@ -16,10 +18,11 @@ import { overviewForward, bridgeAdmit, dispatchMention, forwardMention, pruneGra
 import { postAsGrant, postTurn } from "./send";
 import { CtxStore, type Bridge } from "./store";
 import { bridgeUnsure, syncBridge } from "./bridge-sync";
+import { workFacts, workRows } from "./bridge-mem";
 import { agentBook, say } from "../prompts/book";
 import { packetContext, turnTopic } from "../topic/service";
 import { CtxReader, packetPeers, turnPeerLines } from "./view";
-import { triggerFires } from "./trigger-fire";
+import { heard } from "./trigger-fire";
 import { TURN_KEY, attachedFiles, dropSelfMention, flowMark, ownSessions, postInTurn, titleOf, routeSupplements, supplementText } from "./supplement";
 export { attachedFiles, dropSelfMention, ownSessions } from "./supplement";
 import { answerHop, isReceipt, turnSettled } from "./receipt";
@@ -31,34 +34,32 @@ import { listenDeliver, listenTag } from "./listen";
 import { ctxStatus, pushMention } from "./mention-status";
 import { OpSending, opFail, opOf, type OpExtra } from "./op-state";
 import type { RotateSwitch } from "../cloud-agent/rotate";
-
 export type { WsHost } from "../bus/hub-bus";
 import type { WsHost } from "../bus/hub-bus";
 import { ReadLog } from "./read-log";
 
 const MINUTE_MS = 60_000;
 const FORWARD_PROMPT = "agent-mention-forward";
-// 范围令牌每群一个对话 (#723), 标题 "<名称> · <群名>"
-const SESSION_TITLE_SEP = " · ";
+const SESSION_TITLE_SEP = " · "; // 范围令牌每群一个对话 (#723), 标题 "<名称> · <群名>"
+export const hopLimit = (ev: Envelope): { hop: number; max: number } => ({ hop: hopOf(ev), max: CTX_HOP_MAX }); // 接力深度与上限 (#321): firesCore 断链与 trigger-fire.ts 交切点 ctx.hop.overflow (#2425) 同一个
 
 /** 切点 agent.trigger.fire 的 core (调用方经 trigger-fire.ts triggerFires): 结构化 @ 了它, 不是它自己 (同一颁发者的机器人之间可以显式 @ 交接), 机器人接力没超深度, 发送者在 mention 允许内, 群可见且没被过滤掉。 */
 export function firesCore(rd: CtxReader, ev: Envelope): boolean {
   const g = rd.grant;
   if (ev.deleted || !ctxHearsMention(g)) return false;
   if (!ctxTriggered(ev, g.id)) return false;
-  const core = rd.core;
-  if (hopOf(ev) > CTX_HOP_MAX) return false;
-  if (!mentionAllowed(core, g, ev)) return false;
-  return rd.sees(groupOf(ev) ?? undefined) && rd.shows(ev);
+  const h = hopLimit(ev);
+  if (h.hop > h.max) return hopNote(rd.core, ev, ctxMention(g.id)); // 超限不触发, 记一条交对账判 over_rounds (#2421); 升级与议题提示在 trigger-fire.ts 交 ctx.hop.overflow (#2425)
+  return mentionAllowed(rd.core, g, ev) && rd.sees(groupOf(ev) ?? undefined) && rd.shows(ev);
 }
 
-/** 触发包: 触发消息 + 引用链 + 前文 30 条 (切点 agent.context.compose: 在议题里是议题卡与议题内的, #830), 显示名整包一致。 */
+/** 触发包: 触发消息 + 引用链 + 前文 30 条 (切点 agent.context.compose: 在议题里是议题卡与议题内的, #830), 显示名整包一致; 本地令牌带护栏一句 (#2492, 不许部署, 保护路径)。 */
 export async function packetOf(rd: CtxReader, ev: Envelope, gap: boolean): Promise<CtxTriggerPacket> {
   const room = groupOf(ev) ?? "";
   const d = (list: Awaited<ReturnType<CtxReader["all"]>>) => ctxDisplay(list, rd.names);
   const trigger = d(await rd.all([ev]))[0]!;
   const c = await packetContext(rd.core, rd.grant, ev, room, CTX_CONTEXT_COUNT);
-  return { trigger, chain: d(await chainOf(rd, ev, room)), context: d(await rd.all(c.context)), cursor: ev.seq, ...(gap ? { gap } : {}), ...(c.topic ? { topic: c.topic } : {}), ...(c.repo ? { repo: c.repo } : {}), ...(c.shared ? { shared: c.shared } : {}), ...(await packetPeers(rd.core, ev, rd.grant.id)) };
+  return { trigger, chain: d(await chainOf(rd, ev, room)), context: d(await rd.all(c.context)), cursor: ev.seq, ...(gap ? { gap } : {}), ...(c.topic ? { topic: c.topic } : {}), ...(c.repo ? { repo: c.repo } : {}), ...(c.shared ? { shared: c.shared } : {}), ...(rd.grant.kind === "local" ? { guard: agentGuardLine(AGENT_LOCAL_GUARD) } : {}), ...(await packetPeers(rd.core, ev, rd.grant.id)) };
 }
 
 // 外接令牌的运行态: 令牌表, 长轮询等待者 (内存), 休眠 WS 按 tag 找; 只有 @ 到 ctx:<id> 的消息才会碰这里
@@ -118,8 +119,8 @@ export class CtxService {
 
   /** 一把令牌听这条消息: 派活只认人说的 (机器人接力 hop > 0 的不算), 免得 Agent 之间互相派活; 否则触发了就送。 */
   private hear(rd: CtxReader, ev: Envelope, cmd: ReturnType<typeof parseDispatch>): void {
-    const hit = triggerFires(rd, ev);
-    if (cmd && !hopOf(ev) && ctxTriggered(ev, rd.grant.id) && rd.sees(groupOf(ev) ?? undefined)) void this.dispatchOr(rd, ev, cmd, hit);
+    const { hit, dispatch } = heard(rd, ev, !!cmd);
+    if (dispatch && cmd) void this.dispatchOr(rd, ev, cmd, hit);
     else if (hit) void this.route(rd, ev);
   }
 
@@ -164,9 +165,9 @@ export class CtxService {
     const said = dropSelfMention(x.text, name, others);
     const body = [said, ...marks.filter((m) => !said.includes(m)), ...(await turnPeerLines(core, { seq: x.seq, room: x.channel, mentions: ms }, g.id))].join("\n"); // 点到的别的 Agent 此刻状态一行事实 (#2350 P3)
     // 范围令牌接了账号: 每群一个对话, 第一次在同一账号下新开 (标题带群名); 否则进接入时的对话。工作区与范围两段只在新开对话 (初始化) 时带, 不铸绑定 (#854): 之后 Agent 随时 hxaioa workspaces 查
-    const s = own ? this.store.session(g.id, x.channel) : null;
-    // fresh (#819 工作流 "新开对话"): 接了账号时只给账号, 网关新开一个对话做这一回合, 不记成接入的对话
-    const to = own ? { accountId: t.accountId!, ...(s ? { projectId: s.projectId } : {}) } : x.fresh && t.accountId ? { accountId: t.accountId } : { ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}) };
+    const s = own ? this.store.session(g.id, x.channel) : null, re = own || x.fresh ? g : await relinkLost(core, g).catch((e: unknown) => e as Error); // #2415 接入失效先自动重接 (同一令牌换新对话), 没成下面按送达失败落定
+    const tt = re instanceof Error ? t : re.target!; // fresh (#819 工作流 "新开对话"): 接了账号时只给账号, 网关新开一个对话做这一回合, 不记成接入的对话
+    const to = own ? { accountId: t.accountId!, ...(s ? { projectId: s.projectId } : {}) } : x.fresh && t.accountId ? { accountId: t.accountId } : { ...(tt.accountId ? { accountId: tt.accountId } : {}), ...(tt.projectId ? { projectId: tt.projectId } : {}) };
     const init = !!to.accountId && !to.projectId;
     const cur = this.store.grant(g.id) ?? g, keep = !x.fresh || own, told = await toldFacts(core, cur, keyOf(to), x.channel, x.seq); // #2350 按对话只交代一次: 议题, 规章, 文件只带变了的
     const lead = (await initLead(core, cur, to, x.channel)) || (await deltaLead(core, cur, keyOf(to))); // #2061 新开或没收过初始化的对话先带 agent-init 原文; 收过旧版的补增量
@@ -176,13 +177,13 @@ export class CtxService {
     const text = withInit(lead, say(agentBook(core.prompts, g), FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope, scene, topic: told.topic, shared: told.shared }));
     const off = this.sending.add({ g, b: row, gateway: t.gateway, ...(to.accountId ? { accountId: to.accountId } : {}) });
     try {
+      if (re instanceof Error) throw re;
       assertAnchored(core, g, to); // #2107 直送过接入说明的群范围桥接只进那个对话, 别的对话 (新开的, 换过议题的) 不发, 标需重接
       const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...to, title: own ? `${g.name}${SESSION_TITLE_SEP}${room}` : g.name, text, ...(media.length ? { media } : {}), bridge: true });
       if (init && out.projectId && (!x.fresh || own)) this.store.opened(g, own ? x.channel : null, { accountId: out.accountId ?? to.accountId!, projectId: out.projectId });
       this.store.bridge({ ...row, mid: out.messageId ?? "" }); noteInited(core, g.id, lead, out.projectId ?? to.projectId, to.accountId); if (keep) markTold(core, g.id, sentKey(out.projectId ?? to.projectId, to.accountId), { ...told.next, ...(lead ? { v: AGENT_INIT_VERSION } : {}) });
       this.stream.op(opOf(g, row, "forwarded"));
-      // 排过队的: 回合卡上的 "排队中" 换回工作中
-      if (was === "queued") await replyMention(core, { grant: g, channel: x.channel, seq: x.seq, ok: true, step: { op: "live", text: "" } }).catch(() => undefined);
+      if (was === "queued") await replyMention(core, { grant: g, channel: x.channel, seq: x.seq, ok: true, step: { op: "live", text: "" } }).catch(() => undefined); // 排过队的: 回合卡上的 "排队中" 换回工作中
       return { handled: true, ...(out.messageId ? { messageId: out.messageId } : {}) };
     } catch (e) {
       const fail = opFail(e), msg = e instanceof Error ? e.message : String(e); // 日志带网关一跳类别 (#2305); 原话像额度才记额度用完, 409 没网关仍是网关没送到
@@ -262,8 +263,8 @@ export class CtxService {
     }
   }
 
-  // @ 投递状态变了 (#1169): 推给发这条 @ 的人, 不等
-  private told(b: Pick<Bridge, "gid" | "room" | "seq">): void { void pushMention(this.core(), b.gid, b.room, b.seq); }
+  // @ 投递状态变了 (#1169): 推给发这条 @ 的人, 不等; 急停拦下 (gateMention, #2577) 也调
+  told(b: Pick<Bridge, "gid" | "room" | "seq">): void { void pushMention(this.core(), b.gid, b.room, b.seq); }
 
   private serial<T>(key: string, fn: () => Promise<T>): Promise<T> {
     const out = (this.gates.get(key) ?? Promise.resolve()).then(fn, fn);
@@ -329,14 +330,14 @@ export class CtxService {
     return !!b && b.state === "forwarded" && !ctxBridgeTurnOpen(b, now) && !bridgeUnsure(this.store);
   }
 
-  /** 上游此刻在做什么 (#712): 记进转发记录 (进在线状态的 work.live), 经切点 agent.mention.reply 以 live 一步写到回合卡 (还没卡时开张); 回合不开着返回 false。 */
-  async bridgeDoing(gateway: string, mid: string, live: string): Promise<boolean> {
+  /** 上游此刻在做什么 (#712): 记进转发记录 (进在线状态的 work.live), 经切点 agent.mention.reply 以 live 一步写到回合卡 (还没卡时开张), run 是同一轮的过程 (#2444 续, 随它一起改); 回合不开着返回 false。 */
+  async bridgeDoing(gateway: string, mid: string, live: string, run?: TurnLiveRun): Promise<boolean> {
     const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     if (!b || !g || g.expires <= Date.now() || !ctxBridgeTurnOpen(b, Date.now())) return false;
-    if ((b.live ?? "") === live) return true;
-    this.store.bridgeDoing(b, live);
+    if ((b.live ?? "") === live && !run) return true;
+    if ((b.live ?? "") !== live) this.store.bridgeDoing(b, live);
     try {
-      await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "live", text: live } });
+      await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "live", text: live, ...(run ? { run } : {}) } });
     } finally {
       await this.rework(b.room);
     }
@@ -361,19 +362,19 @@ export class CtxService {
 
   /** 盯梢停了 (下一条用户消息, 30 分钟没新回复, 取不到): 回合卡定稿 (state), 回合落定, 状态行里它消失。 */
   /** why (#1266): 出错的原因, 等回调中的那行写成 failed 带它, 人员池据此标异常不再复用, 回执带上它。 */
-  async bridgeEnd(gateway: string, mid: string, state: "done" | "error" = "done", fail?: OpExtra, why = ""): Promise<void> {
+  async bridgeEnd(gateway: string, mid: string, state: "done" | "error" = "done", fail?: OpExtra, why = "", cause?: TurnSettleCause): Promise<void> {
     const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     if (!b) return;
     if (state === "error" && b.state === "forwarded") this.store.bridgeDone(b, "failed", why || MENTION_REASON.timeout);
     await this.core().store.settleBatch(async () => { // 定稿到回执一段 (#1861): 回执并进卡换新 seq 时, 定稿那次原地 UPDATE 不再进库
-      if (g) await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state } }).catch((e: unknown) => console.warn("回合卡定稿失败:", e)); // 定稿只改已有的卡, 令牌结束了也改, 免得卡一直写着工作中
+      if (g) await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state, ...(cause ? { cause } : {}) } }).catch((e: unknown) => console.warn("回合卡定稿失败:", e)); // 定稿只改已有的卡, 令牌结束了也改, 免得卡一直写着工作中
       // 只在回合还开着时推落定, 重复的 bridgeEnd 不再推; 回调前就出错是超时没等到回调
       if (g && (b.state === "forwarded" || b.state === "watching")) this.stream.op(opOf(g, b, state === "done" ? "done" : "failed", state === "done" ? {} : (fail ?? { reason: b.state === "forwarded" ? "timeout" : "network" })));
       this.store.bridgeEnd(b), await syncBridge(this.core(), this.store);
       this.told(b);
       await this.rework(b.room);
       void this.pump(b.gid);
-      await turnSettled(this.core(), b, state);
+      await turnSettled(this.core(), state === "error" && why ? { ...b, reason: why } : b, state, Date.now(), cause); // 盯梢中途出错 (#2403) 原因也进回执
     });
   }
 
@@ -400,13 +401,12 @@ export class CtxService {
     const gen = (this.workGen.get(room) ?? 0) + 1;
     this.workGen.set(room, gen);
     const core = this.core();
-    const by = new Map<string, Bridge[]>();
-    for (const r of this.store.bridgeRoom(room, now - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS, now - CTX_WORK_SHOW_MS)) by.set(r.gid, [...(by.get(r.gid) ?? []), r]);
+    const lo = now - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS, by = workRows(this.store.bridgeRoom(room, lo, now - CTX_WORK_SHOW_MS), this.store.openTurns(), this.store.bm, room, lo); // 久没新回复但网关说在跑的回合由内存心跳补上 (#2403)
     const out: PresenceEntry[] = [];
     for (const [gid, rows] of by) {
       const g = this.store.grant(gid);
       if (!g || g.expires <= now) continue;
-      const w = await workMention(core, { grant: g, channel: room, rows, now });
+      const w = await workMention(core, { grant: g, channel: room, rows, now, facts: workFacts(this.store.bm, rows) });
       if (w.work) out.push({ id: ctxSourceId(gid), name: await botName(core, g, room), ...(w.until ? { until: w.until } : {}), work: { at: bridgeLastAt(rows), ...w.work }, ...await turnTopic(core, rows) });
     }
     if (this.workGen.get(room) !== gen) return;

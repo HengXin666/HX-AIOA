@@ -48,7 +48,7 @@ export function agentAccess(a: ChatAgent, now: number, listening = false, channe
       key: "noReport",
       level: WARN,
       title: "连上了, 但还没报到",
-      detail: "它用新密钥动过, 却还没报到, 可能还按旧规则干活。让它照网页指引装好 skill, 装好后第一个请求就算报到; 还在用专属指令的旧 Agent 重新执行 hxaioa guide --ack。",
+      detail: "它用新密钥动过, 却还没报到, 可能还按旧规则干活。让它照网页指引装好 skill, 装好后第一个请求就算报到; 还在用专属指令的旧 Agent 让它重新拉一次专属指令报到。",
       fix: PROMPT,
     });
   if (channel && !a.reads.includes(channel))

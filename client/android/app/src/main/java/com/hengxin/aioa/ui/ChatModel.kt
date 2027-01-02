@@ -24,7 +24,6 @@ import com.hengxin.aioa.link.ACK_WINDOW_MS
 import com.hengxin.aioa.link.AckBatch
 import com.hengxin.aioa.link.LinkSocket
 import com.hengxin.aioa.link.UiLink
-import com.hengxin.aioa.link.NotifyKit
 import com.hengxin.aioa.proto.Frames
 import com.hengxin.aioa.ui.term.TermHub
 import com.hengxin.aioa.ui.settings.PluginEvents
@@ -37,6 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import com.hengxin.aioa.data.NotifyRulesStore
+import com.hengxin.aioa.data.alertMsg
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 
@@ -74,7 +74,9 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     }
     val spaces = SpacesState(app, viewModelScope, metrics)
     val views = com.hengxin.aioa.ui.pview.PluginViews(app, viewModelScope)
-    val seen = SeenStore(app)
+    val seen = SeenStore(app, viewModelScope)
+    /** 全局急停开关 (#2491): 跟 settings 帧, 外接令牌页的开关与总览提示条读它。 */
+    val pause = DispatchPauseState(app, viewModelScope)
     // 先拉一次来源列表: 聊天里按来源 id 显示最新名字要用
     val sources = SourcesState(app, viewModelScope).also { it.refresh() }
     val github = GithubState(app, viewModelScope)
@@ -84,8 +86,12 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         g.onSettings = { s ->
             spaces.tabs.apply(s)
             notify.onSettings(s)
+            seen.onSettings(s)
+            pause.onSettings(s)
         }
         g.onCleared = { key, upTo -> messages.removeAll { it.seq <= upTo && it.groupKey() == key } }
+        // 按会话清通知 (#530, 同微信): 进哪个群撤哪个群的消息通知, 组摘要按剩下的刷新
+        g.room.onEnter = { key -> viewModelScope.launch(Dispatchers.IO) { com.hengxin.aioa.link.Notifier.cancelConversation(app, key) } }
     }
     /** 提醒 (#259): 拼好判定输入写给 :link, 变了重算列表角标; 群资料第一次回调时才建 (要用 groups)。 */
     val notify: NotifyState by lazy { NotifyState(app, viewModelScope, projects, groups.directory) { groups.reload() } }
@@ -108,7 +114,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
             delay(Constants.OFFLINE_GRACE_MS)
             settled = true
         }
-        NotifyKit.clearMessages(getApplication<Application>())
+        // 不再一开 App 清掉全部消息通知 (#530): 只撤正在看的那个群的 (refreshOpen → RoomSession.onEnter), 别的群的留着
         // 先绑 :link 再读库 (#1848): 协程读完库要等主线程空出来 (冷启动首次组合要几秒), 绑定排在后面在线就晚到几秒, 期间的消息只能等重读;
         // 实时帧可能比本地历史先到, 历史由 mergeHistory 按序号补在前面
         if (configured) socket.start()
@@ -197,8 +203,12 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     override fun onFrame(frame: ServerFrame) {
         PushBus.emit(frame)
         views.onFrame(frame)
-        // 进行中的回合卡 (#22166): 新连接先清空 (服务端随后补 full), 临时帧只改内存里的表, 不进消息列表与库
-        if (frame is ServerFrame.Welcome) groups.live.clear()
+        // 进行中的回合卡 (#22166) 与在线状态: 新连接后服务端补此刻有状态的群, 补帧宽限 3 秒 (#2403) 到点没补到的才清, 重连时卡头行不闪 已回复;
+        // 临时帧只改内存里的表, 不进消息列表与库
+        if (frame is ServerFrame.Welcome) {
+            groups.live.resync()
+            groups.presence.resync()
+        }
         if (groups.live.onFrame(frame)) return
         if (metrics.onFrame(frame) || spaces.onFrame(frame) || terms.onFrame(frame)) return
         if (frame is ServerFrame.ChatSync) return groups.directory.onSync(frame.topic, frame.chat)
@@ -225,6 +235,11 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         // 共享邀请的角标 (#204): 连上就拉一次, 之后跟 share_sync
         if (frame is ServerFrame.Welcome) com.hengxin.aioa.ui.share.ShareState.refreshAsync(getApplication())
         if (frame is ServerFrame.Welcome && frame.resync && frame.floor > 0) groups.dropBefore(frame.floor)
+        // 补拉被截断 (#531, 离线期间超过上限): 正在看的群重拉一页, 不静默缺消息; 群列表的未读以 GET /chats 基线为准 (#529)
+        if (frame is ServerFrame.Welcome && frame.trunc) {
+            groups.refetchOpen()
+            groups.directory.refreshChats()
+        }
         if (frame is ServerFrame.Settings) runCatching { org.json.JSONObject(frame.raw) }.getOrNull()?.let { groups.applySettings(it) }
         if (frame is ServerFrame.Ev) {
             sources.onEvent(frame.ev.source.id, frame.ev.title)
@@ -243,7 +258,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     private fun maybeBanner(frame: ServerFrame.Msg) {
         val key = frame.groupKey()
         if (isMine(frame) || groups.open == key || System.currentTimeMillis() - frame.ts > BANNER_FRESH_MS) return
-        if (!NotifyRulesStore.get(getApplication()).notifies(frame.group, null, frame.sid, frame.mentions)) return
+        if (!NotifyRulesStore.get(getApplication()).alerts(frame.group, frame.alertMsg())) return
         banner = frame
         bannerJob?.cancel()
         bannerJob = viewModelScope.launch {
@@ -269,7 +284,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
             db.insert(frame)
             if (visible) db.markRead(frame.seq)
             withContext(Dispatchers.Main) {
-                groups.onMessage(frame, visible)
+                groups.onMessage(frame)
                 com.hengxin.aioa.data.StartTrace.mark("消息进群 ${frame.seq}")
             }
         }

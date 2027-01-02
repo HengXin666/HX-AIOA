@@ -160,7 +160,7 @@ private fun Overlays() = Shelf("弹层", "点按钮打开。material3 弹层 (Al
 private fun Progress() = Shelf("进度与加载", "组件库 3 种条 + M3 线形 / 圆形转圈 + M3 下拉刷新 (5 处)") {
     Sample("ProgressBar", 4) { Box(Modifier.width(140.dp)) { ProgressBar(0.4f) } }
     Sample("ProgressLine", 7) { Box(Modifier.width(140.dp)) { ProgressLine(0.6f) } }
-    Sample("Meter", 6) { Meter(0.7f, c().accent, Modifier.width(140.dp).height(18.dp)) }
+    Sample("Meter", 6) { Meter(0.7f, Modifier.width(140.dp).height(18.dp), color = c().accent) }
     M3Progress()
 }
 

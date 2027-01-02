@@ -38,7 +38,7 @@ async function topicOf(tag: string): Promise<string> {
   return b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(tag)))).slice(0, TOPIC_LEN);
 }
 
-/** Web Push 渠道: VAPID 三项都配了才可用; 只发给没开着页面的 Web 设备。 */
+/** Web Push 渠道: VAPID 三项都配了才可用; 只发给没开着页面的 Web 设备; 订阅按账号存, 收件人缺省是母号 (#532)。 */
 export class WebPush {
   private signer: VapidSigner | null = null;
 
@@ -58,23 +58,30 @@ export class WebPush {
     return WebPush.configured(this.env) ? (this.env.VAPID_PUBLIC_KEY ?? null) : null;
   }
 
-  /** 配置齐全且主人至少有一个订阅: 只有这时才值得为它等 ACK 超时。 */
-  ready(): boolean {
-    return WebPush.configured(this.env) && this.store.count(this.ownerId()) > 0;
+  /** 配置齐全且该账号 (缺省母号) 至少有一个订阅: 只有这时才值得为它等 ACK 超时。 */
+  ready(uid: string = this.ownerId()): boolean {
+    return WebPush.configured(this.env) && this.store.subscribers().has(uid);
+  }
+
+  /** 有 Web 订阅的子号 (#532); 没配置 VAPID 时为空。 */
+  members(): string[] {
+    if (!WebPush.configured(this.env)) return [];
+    const owner = this.ownerId();
+    return [...this.store.subscribers()].filter((uid) => uid !== owner);
   }
 
   async send(last: Envelope, count: number, urgent: boolean): Promise<WebPushResult> {
     return this.notify(payloadOf(last, count), urgent);
   }
 
-  /** 发任意通知 (如 Agent GUI 审批); 同样跳过开着页面的设备。 */
-  async notify(payload: WebPushPayload, urgent: boolean): Promise<WebPushResult> {
+  /** 发任意通知 (如 Agent GUI 审批) 给 uid (缺省母号) 的设备; 同样跳过开着页面的设备。 */
+  async notify(payload: WebPushPayload, urgent: boolean, uid: string = this.ownerId()): Promise<WebPushResult> {
     const r: WebPushResult = { sent: 0, dropped: 0, skipped: 0, failed: 0 };
     if (!WebPush.configured(this.env)) return r;
     this.signer ??= new VapidSigner(this.env.VAPID_PUBLIC_KEY!, this.env.VAPID_PRIVATE_KEY!, this.env.VAPID_SUBJECT!);
     const plain = enc.encode(JSON.stringify(payload));
     const topic = await topicOf(payload.tag);
-    const rows = this.store.list(this.ownerId()).filter((row) => {
+    const rows = this.store.list(uid).filter((row) => {
       if (!this.online(row.device)) return true;
       r.skipped += 1;
       return false;

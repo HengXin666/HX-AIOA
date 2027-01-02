@@ -16,6 +16,6 @@ export const deployCaps = (core: Core): Promise<DeployCaps> =>
 export const capOn = async (core: Core, id: string): Promise<boolean> => (await deployCaps(core)).caps.some((c) => c.id === id && c.on);
 
 // 母号令牌 (没有账号) 或母号账号; 子号在自己的 Hub 里也是 owner, 要排除
-const deployOwner = (who: Principal) => who.owner && (!who.user || who.user.role === "owner");
+export const deployOwner = (who: Principal) => who.owner && (!who.user || who.user.role === "owner");
 
 export const DEPLOY_ROUTES: Route[] = [route(GET, PATH_DEPLOY_CAPS, OWNER, async (c) => (deployOwner(c.who) ? json(await deployCaps(c.core)) : fail(403, ERR_DEPLOY_OWNER, CODE_FORBIDDEN)))];

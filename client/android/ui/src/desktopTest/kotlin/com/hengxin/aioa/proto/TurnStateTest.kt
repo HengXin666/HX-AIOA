@@ -28,7 +28,7 @@ class TurnStateTest {
 
     @Test
     fun 状态字与阈值同协议() {
-        assertEquals(listOf("排队中", "收到", "工作中", "回复中", "已完成", "等人", "疑似掉线", "掉线", "出错"), TurnState.LABEL.values.toList(), "同协议 TURN_LABEL")
+        assertEquals(listOf("排队中", "收到", "工作中", "回复中", "已停下", "等人", "疑似掉线", "掉线", "出错"), TurnState.LABEL.values.toList(), "同协议 TURN_LABEL")
         assertEquals(2 * MIN, TurnState.VERIFY_MS)
         assertEquals(31 * MIN, TurnState.OFFLINE_MS)
         assertEquals("掉线", CtxWork.of(CtxWork(CtxWork.WORKING, due = 1L), 1L).label, "到截止翻成掉线")
