@@ -1,6 +1,6 @@
 # 工作区与项目接口 (v1, #259)
 
-> 状态: 服务端已实现, 安卓与 Web 还没接入。类型以 `protocol/src/v1/projects.ts` 为准, 服务端实现在 `server/src/projects/`。总契约见 [v1.md](v1.md), 群本身的接口与提醒规则见 [chat.md](chat.md)。
+> 状态: 已实现, 安卓与 Web 都已接入 (`client/web/src/ui/project/`, 安卓 `ui/bus/Project*.kt`)。类型以 `protocol/src/v1/projects.ts` 为准, 服务端实现在 `server/src/projects/`。总契约见 [v1.md](v1.md), 群本身的接口与提醒规则见 [chat.md](chat.md)。
 
 ## 1. 模型
 

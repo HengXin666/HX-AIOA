@@ -34,10 +34,10 @@ Space → Panel → Item → Bind。每个组件 = 类型 + 数据绑定 + 显�
 | 交互 | `chat` Agent 对话, `approval` 待批准 | 可选 | `chat`: bind 任务 id 或 `props.agent`, 显示最近对话并可追问 (`ask`); `approval`: bind Agent id, 只列等待确认的任务 |
 | 动作 | `button` 按钮 | 无 | 必须有 `action` |
 | 阅读 | `report` 报告 | 可选 | 显示最新一篇报告摘要 |
-| 列表 | `todo` 待办 | 必须 | `bind[0].subject` 是群 channel (field 随意, 约定写 `todos`); 数据读插件数据 `hengxin666.todo/items` 里 body.channel 为该群的行, 收 `pdata_sync` 增量刷新, 勾选带 ver 写回, 冲突时重读; 未完成按优先级排, 勾选即完成, 点条目跳回来源消息; `props.limit` |
+| 交互 | `cloud_agent` 云 Agent | 无 | 云 Agent 网关插件的整页界面, 两端手写, 按类型认不认插件 id, 见 [cloud-agent.md](cloud-agent.md) "界面"; 原 `todo` 待办组件已退役 (#1311), 存量由待办插件的 `views.legacy` 界面接管 |
 | 交互 | `plugin_view` 插件界面 | 无 | `props.plugin` / `props.view`: 插件服务端给的界面 (#209, `GET /api/v1/plugin-view/{插件}/{界面}`), 两端通用渲染; 插件 `widgets` 面板里只写 `view`, 宿主补 `plugin` |
 
-安卓 (`client/android/ui/.../kit/SpaceItems.kt`) 实现这组类型; Web 端 (#155) 重写后还没接工作台, 接入时实现同一组类型, 渲染同一份 JSON, 支持情况记进能力表 (#156)。
+安卓 (`client/android/ui/.../kit/SpaceItems.kt`) 与 Web (`client/web/src/ui/space/items.tsx`) 实现同一组类型, 渲染同一份 JSON, 支持情况记进能力表 (#156)。
 
 ### 每个图表回答一个问题
 

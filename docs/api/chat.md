@@ -50,7 +50,7 @@
 
 ## 读群消息
 
-`GET /api/v1/chats/{channel}/messages?since=&limit=` → `{ messages: [Envelope], head }`。母号, 或 scope 含 `events:read` 且白名单匹配该群的 key。
+`GET /api/v1/chats/{channel}/messages?since=&limit=` → `{ messages: [Envelope], head }`: `limit` 默认 100, 最多 500; 增量按游标 `evCursor` (原地落定过的按 `rev`, #1463), `head` 是这页最后一条的游标。带 `before=<seq>` 时向前翻页 (`head` 为库头, `stream=1` 只取群流, `unreadAfter` 另回 `unreadBefore`, 见 [v1.md](v1.md) 4.3)。谁能读: 母号 (主人可见的群), 群成员或看得到群所在项目的子号, 或 scope 含 `events:read` 且白名单匹配该群的 key; 否则 403。
 
 ## 清空聊天记录
 

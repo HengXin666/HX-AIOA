@@ -52,10 +52,10 @@ App 界面属于 "操作" 类: 追求精确, 一致, 让人不用想; 不追求�
 
 时长, 曲线与弹簧只取 kit `HxMotion` (`Motion.kt`), 场景与数值见 `motion.md` (§1 令牌, §2 每类件的进场 / 退场 / 变化, §5 评审清单)。按下用 `press` 弹簧缩到 0.97 (大卡 0.98, 图标钮 0.9, `Modifier.hxPress`), 状态色 `HxMotion.color()` 180ms, 弹层 `page` 弹簧; 每个件都要有对应的动效, 只表达状态与空间关系, 不做装饰。
 
-## 5. 图表 (深色荧光)
+## 5. 图表 (荧光)
 
-- 深色下图表走 `Neon.kt`: 线 = 三层同色光晕 + 本色线 + 提亮芯线 (`neonStroke`), 线下填充贴线最亮很快淡掉 (`neonFill`), 当前点是外晕 + 环 + 白芯 (`neonDot`), 进度环两层窄光晕 (`neonArc`), 分段条亮格本色渐隐 + 淡光 (`neonBar`)。浅色仍是平涂。
-- 不用模糊与离屏位图, 光晕是多层宽描边, 成本与普通描边同级。
+- 图表画法在 HX-UI-KT (0.7.4) 的 `Glow.kt`, 由 `HxLook.chart` 选 (`ChartStyle.Glow` 荧光, 默认; `Plain` 平, 静的灰阶画法): 荧光线 = 两层模糊光晕 + 本色线 + 白芯 (`trendLine`), 线下三段渐变面 (`trendFill`), 现在点是外晕 + 同色环 + 白芯 (`trendDot`), 亮柱身后同色模糊光 (`trendGlow`); 浅色底上光晕减弱, 不加白芯。参数在 `ChartGlow`
+- 光晕用画笔自带的高斯模糊 (安卓 `BlurMaskFilter`, 桌面 Skia `MaskFilter`), 不画离屏位图。
 - 一张卡一个图表色; 同屏几张卡可以用不同系列色 (`chartPalette()` 的 primary / teal / accent / amber), 其余全是灰阶。
 - 用量用 `UsageBar`: "已用 / 总量 单位" 加分段条, 不只给百分比 (百分比只说明程度, 说不清还剩多少)。
 - 字体: 西文与数字 Inter, 22sp 起 Inter Display (`Fonts.kt`, 子集约 49K 一个字重, OFL 许可在 `composeResources/files/INTER-OFL.txt`), 中文落系统字体; 统一经 `Text` / `Paragraph` / `Field` 取, 页面不挑字体。
