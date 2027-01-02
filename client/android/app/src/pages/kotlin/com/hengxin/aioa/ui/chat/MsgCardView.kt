@@ -315,6 +315,20 @@ private fun TurnInsert(p: MsgCardPart.Note, now: Long, avatar: @Composable (Stri
     }
 }
 
+/** 静 (v5) 的补充: 头行 "名字 补充 时间" 靠右, 原话是自己发言那种次面胶囊 (HxMine), 不用强调色气泡, 不画头像。 */
+@Composable
+private fun StillInsert(p: MsgCardPart.Note, now: Long) {
+    val c = Aioa.colors
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(p.by ?: INSERT_WHO, c.textSecondary, TIME_SP, weight = FontWeight.Medium)
+            Text(INSERT, c.textSecondary, TIME_SP)
+            MsgCards.partTime(p.t, now)?.let { Text(it, c.textSecondary, TIME_SP) }
+        }
+        com.hengxin.hxui.HxMine(p.text)
+    }
+}
+
 /**
  * 桥接回合 (#687, #15364 改): 回的话和群里别的发言一样画在消息气泡里 (GroupRoom 不再标 ChatMsg.card, 引用块由消息行画), 一眼看得见, 不收进卡;
  * 切点 ui.chat.turn.thread 包住整段 (同 Web TurnCardView)。
@@ -340,10 +354,13 @@ private const val TAIL_BORDER_ALPHA = 0.22f
 private const val SETTLED_TONE = "success"
 private const val SETTLED_NEXT = "待验收"
 private val PROGRESS = Regex("""(\d+)\s*/\s*(\d+)""")
+// 一个或几个 "数 单位" (单位 1~2 个字, 不含 / 与 #): 用时, 段数, 条数这类
+private val QUANTITY = Regex("""\d+(\.\d+)?\s*[^\s\d/#]{1,2}(\s+\d+(\.\d+)?\s*[^\s\d/#]{1,2})*""")
 
-/** 卡上一条小事实 -> 交付块一行: "#2433 评审中" 拆成标题与状态, 只有进度 ("2/3") 时是状态, 没满时带转圈。 */
-private fun stillResult(fact: Pair<String, String>): HxResult {
+/** 卡上一条小事实 -> 交付块一行: "#2433 评审中" 拆成标题与状态, 只有进度 ("2/3") 时是状态, 没满时带转圈; 数量 ("1 段", "2 分 52 秒") 不拆, 单位贴着数。 */
+internal fun stillResult(fact: Pair<String, String>): HxResult {
     val (label, value) = fact
+    if (QUANTITY.matches(value.trim())) return HxResult(label, value.trim(), "")
     val cut = value.lastIndexOf(' ')
     val title = if (cut > 0) value.substring(0, cut) else ""
     val status = if (cut > 0) value.substring(cut + 1) else value
@@ -376,7 +393,7 @@ private fun StillTurn(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSl
             card.parts.forEach { p ->
                 when {
                     p is MsgCardPart.Steps -> Unit
-                    p is MsgCardPart.Note && p.ins != null -> TurnInsert(p, now, slots.insAvatar)
+                    p is MsgCardPart.Note && p.ins != null -> StillInsert(p, now)
                     p is MsgCardPart.Md -> slots.text(p.text)
                     p is MsgCardPart.Media -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         MsgCards.runs(p.media).forEach { run -> if (run.size > 1) TurnAlbum(run, slots) else TurnMedia(run.first(), slots) }

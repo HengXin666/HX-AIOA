@@ -48,6 +48,7 @@ import kotlin.test.Test
 // 同一台手机 390x844 dp 2 倍, 状态栏 52 手势条 22; 桌面没有状态栏 inset, 升起的弹层比真机高 52
 private const val W = 390
 private const val H = 844
+private const val PROD_H = 2600
 private const val SCALE = 2f
 private const val OUT = "build/outputs/roborazzi/still-chat"
 private const val SETTLE_MS = 2400L
@@ -177,7 +178,10 @@ private fun Body(m: ServerFrame.Msg, fg: Color, atNames: List<String>) {
     val c = Aioa.colors
     val md = MdColors(fg, fg.copy(alpha = 0.65f), if (m.mine && LocalChatLook.current != ChatLook.Multica) fg else c.accent, fg.copy(alpha = 0.1f), atNames)
     val card = cardOf(m)?.takeIf { it.parts.isNotEmpty() || it.face != null }
+    val topic = topicOf(m)
     when {
+        // 议题管家 的议题变化 (GroupBody 同一分支): 静下是一行议题条, 别的样式是整张议题卡
+        topic != null -> if (LocalStillRoom.current) TopicEventView(topic.first) {} else TopicCardView(topic.first, topic.second, NOW, false, {}, {}, TOPIC_FACE)
         card != null -> androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
             if (card.face == null) MarkdownText(m.text.substringBefore('\n'), md)
             MsgCardView(card, fg, { MarkdownText(it, md) }, {}, segAvatar = {}, insAvatar = { _, _ -> }, now = NOW)
@@ -258,8 +262,8 @@ private fun TopicRoomStill() {
 class TopicStillShotTest {
     init { java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Shanghai")) }
 
-    private fun shot(name: String, dark: Boolean = true, test: DesktopComposeUiTest.() -> Unit = {}, content: @Composable () -> Unit) =
-        runDesktopComposeUiTest((W * SCALE).toInt(), (H * SCALE).toInt()) {
+    private fun shot(name: String, dark: Boolean = true, h: Int = H, test: DesktopComposeUiTest.() -> Unit = {}, content: @Composable () -> Unit) =
+        runDesktopComposeUiTest((W * SCALE).toInt(), (h * SCALE).toInt()) {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
                     AppRoot(dark) { Box(Modifier.fillMaxSize().padding(top = STATUS, bottom = NAV)) { content() } }
@@ -304,6 +308,41 @@ class TopicStillShotTest {
     }
 
     @Test fun 群聊混排() = shot("room-mixed-dark") { GroupRoomStill(mixedRoom()) }
+
+    // 线上消息样本 (群 100008: 议题管家 的议题变化, 云 Agent 回执, 主人中途补充): 主人手机上每天看到的就是这种, v5 展板没画
+    private fun prodRoom(): List<JSONObject> {
+        val arr = JSONObject(javaClass.getResource("/onecard/sample.json")!!.readText()).getJSONArray("messages")
+        return (0 until arr.length()).map { arr.getJSONObject(it) }.filter { it.has("seq") }
+    }
+    private fun asMe(block: () -> Unit) {
+        val me = com.hengxin.aioa.data.Me.uid
+        com.hengxin.aioa.data.Me.uid = JSONObject(javaClass.getResource("/onecard/sample.json")!!.readText()).getString("me")
+        try { block() } finally { com.hengxin.aioa.data.Me.uid = me }
+    }
+    private val prodChecks: DesktopComposeUiTest.() -> Unit = {
+        // 议题变化是一行议题条 (#编号 标题 状态), 不是旧议题卡
+        onNodeWithText("#34257").assertExists()
+        onAllNodesWithText("#34479").assertCountEquals(1)
+        onAllNodesWithText("进入议题", substring = true).assertCountEquals(0)
+        onAllNodesWithText("看过程", substring = true).assertCountEquals(0)
+        onAllNodesWithText("目标:", substring = true).assertCountEquals(0)
+        onAllNodesWithText("结论:", substring = true).assertCountEquals(0)
+        // 数量是一个值, 单位贴着数: "用时 2 分 52 秒", "文字 1 段"
+        onNodeWithText("2 分 52 秒").assertExists()
+        assertTrue(onAllNodesWithText("1 段", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        onAllNodesWithText("秒", useUnmergedTree = true).assertCountEquals(0)
+        onAllNodesWithText("段", useUnmergedTree = true).assertCountEquals(0)
+        onAllNodesWithText("2 分 52", useUnmergedTree = true).assertCountEquals(0)
+        // 补充: 头行 名字 补充 时间, 原话一颗自己的胶囊
+        onAllNodesWithText("补充", useUnmergedTree = true).assertCountEquals(1)
+        onNodeWithText("包括功能").assertExists()
+        // 名字后只写 负责人, 不写 Agent 种类
+        onAllNodesWithText("云 Agent", substring = true).assertCountEquals(0)
+        onAllNodesWithText("本地 Agent", substring = true).assertCountEquals(0)
+    }
+    // 高屏一次排下整段样本 (懒列表只排看得见的), 断言看得到每一条
+    @Test fun 群聊线上消息() = asMe { shot("prod-dark", h = PROD_H, test = prodChecks) { GroupRoomStill(prodRoom()) } }
+    @Test fun 群聊线上消息_亮色() = asMe { shot("prod-light", dark = false, h = PROD_H, test = prodChecks) { GroupRoomStill(prodRoom()) } }
 
     // 议题的负责人名字后写 负责人 (#2584, 同 v5)
     @Test fun 议题室() = shot("topic-room-dark", test = {
