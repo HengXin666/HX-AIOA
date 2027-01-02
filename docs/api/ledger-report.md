@@ -1,6 +1,6 @@
 # 全局盘面: hxoa 派活上报 (#2622)
 
-hxoad 把 `hxoa cloud` 派出去的每条活推给 HX-AIOA, 盘面 (`#/overview/ledger`) 一条派活一行, 状态随上报前进。人工登记与验收见 `docs/api/topics.md` 的 bindings 一节。
+hxoad 把 `hxoa cloud` 派出去的每条活推给 HX-AIOA, 盘面 (`#/overview/ledger`) 一条派活一行, 状态随上报前进。全自动: hxoad 在派活状态变化时自己推, leader 和执行的 Agent 都不用发登记; `POST /api/v1/bindings` 的手工登记只给非 hxoa 来源的活。人工登记与验收见 `docs/api/topics.md` 的 bindings 一节。
 
 ## 走哪条路, 怎么鉴权
 
@@ -54,7 +54,7 @@ hxoad 把 `hxoa cloud` 派出去的每条活推给 HX-AIOA, 盘面 (`#/overview/
 
 ## 主人侧 (同一行)
 
-- 通过 / 打回: `POST /api/v1/bindings/review` `{room, seq, verdict: "pass"|"reject", note?}`。打回的一句话执行者可读: `GET /api/v1/ctx/ledger` 行上的 `review.note`; hxoad 也会在下一次推送的回应里拿到 `{ reviews: [{ id, verdict, note, at }] }` (只回这条接入上报过, 且推送之后新出的打回), 由 hxoa 侧转给执行者。
+- 通过 / 打回: `POST /api/v1/bindings/review` `{room, seq, verdict: "pass"|"reject", note?}`。打回的一句话执行者可读: `GET /api/v1/ctx/ledger` 行上的 `review.note`; hxoad 也会在下一次推送的回应里拿到 `{ reviews: [{ id, verdict, note, at }] }` (只回这条接入上报过, 且推送之后新出的打回, 每条只回一次), 由 hxoa 侧转给执行者。带 `dispatch` 的推送一定进 Hub 会带上; 只有心跳 / 令牌事件的推送可能由边缘 Worker 直接答 (#1806), 那样的回应不带。
 - 归档: `POST /api/v1/bindings/archive` `{room, seq, archived: true|false}`; PR 已合入且主人通过后自动归档。归档行默认不在列表里, `GET /api/v1/bindings?stage=archived` 看。
 
 ## 读

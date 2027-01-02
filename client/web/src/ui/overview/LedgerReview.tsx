@@ -4,12 +4,14 @@ import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { Spin } from "@hx/ui/ui/spin";
-import { Check, Undo2 } from "lucide-react";
+import { Archive, ArchiveRestore, Check, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { kitToast } from "../kit";
 
 // 主人验收 (#2622): 通过一键; 打回弹一行输入, 写一句话回给执行者 (群里派的活在原话下 @ 他, 登记的活留在行上)
 export type LedgerReviewFn = (row: LedgerRow, verdict: BindingVerdict, note?: string) => Promise<void>;
+// 归档 (#2622): 归档后默认不在列表里, 在 已归档 筛选下可以取消归档
+export type LedgerArchiveFn = (row: LedgerRow, archived: boolean) => Promise<void>;
 const REJECT = "打回";
 const PASS = "通过";
 
@@ -69,5 +71,28 @@ export function LedgerReview({ row, onReview }: { row: LedgerRow; onReview: Ledg
         </PopoverContent>
       </Popover>
     </span>
+  );
+}
+
+/** 每行一个小按钮: 没归档的是 归档, 归档了的是 取消归档。 */
+export function LedgerArchiveButton({ row, onArchive }: { row: LedgerRow; onArchive: LedgerArchiveFn }) {
+  const [busy, setBusy] = useState(false);
+  const to = !row.archived;
+  const label = to ? "归档" : "取消归档";
+  const run = async () => {
+    setBusy(true);
+    try {
+      await onArchive(row, to);
+      kitToast.success(to ? "已归档" : "已取消归档");
+    } catch (e) {
+      kitToast.error(reason(e), { retry: () => void run() });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button size="icon-sm" variant="ghost" className="relative z-10 text-sem-text-muted" aria-label={label} title={label} disabled={busy} onClick={() => void run()} data-ledger-archive={to ? "archive" : "restore"}>
+      {busy ? <Spin /> : to ? <Archive /> : <ArchiveRestore />}
+    </Button>
   );
 }

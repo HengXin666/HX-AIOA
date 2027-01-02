@@ -9,9 +9,10 @@ import { chats, titleOf } from "../../core/chats";
 import { ago } from "../chat/agent-status";
 import { KIT_BADGE, KitAvatar, KitExtLink, KitRow, type KitTone } from "../kit";
 import { EXTERNAL } from "../kit/data";
-import { LedgerReview, type LedgerReviewFn } from "./LedgerReview";
+import { LedgerDispatch } from "./LedgerDispatch";
+import { LedgerArchiveButton, LedgerReview, type LedgerArchiveFn, type LedgerReviewFn } from "./LedgerReview";
 
-// 全局盘面的一行 (#2622): 原话 -> 派给谁 -> 六格 -> issue / PR -> 证据 (截图统一 16:10, 去实操) -> 通过 / 打回
+// 全局盘面的一行 (#2622): 原话 -> 派给谁与 hxoa 状态 -> 六格 -> issue / PR -> 证据 (截图统一 16:10, 去实操) -> 通过 / 打回 / 归档
 const CELL = ["bg-sem-border", "bg-sem-success", "bg-sem-warning"] as const;
 const CELL_TEXT = ["text-sem-text-muted", "text-sem-text", "text-sem-warning"] as const;
 export const STAGE_LABEL = Object.fromEntries(BINDING_STAGES.map((s, i) => [s, LEDGER_STEPS[i]])) as Record<BindingStage, string>;
@@ -120,14 +121,23 @@ function marksOf(r: LedgerRow): Mark[] {
     ...(r.fakeDone ? [{ text: "假完成", tone: "danger" as const }] : []),
     ...(r.review?.verdict === "pass" ? [{ text: "已通过", tone: "success" as const }] : []),
     ...(flag === "rejected" ? [{ text: "打回", tone: "danger" as const }] : flag === "waiting" ? [{ text: "待验收", tone: "warning" as const }] : []),
+    ...(r.archived ? [{ text: r.archived.auto ? "自动归档" : "已归档", tone: "muted" as const }] : []),
   ];
 }
 
-// 右栏定宽: 验收按钮在上, 状态与时间在下, 每行同一列对齐
-function Side({ r, onReview }: { r: LedgerRow; onReview?: LedgerReviewFn }) {
+type Acts = { onReview?: LedgerReviewFn; onArchive?: LedgerArchiveFn };
+const actsOf = ({ onReview, onArchive }: Acts): Acts => ({ ...(onReview ? { onReview } : {}), ...(onArchive ? { onArchive } : {}) });
+
+// 右栏定宽: 验收与归档按钮在上, 状态与时间在下, 每行同一列对齐
+function Side({ r, onReview, onArchive }: { r: LedgerRow } & Acts) {
   return (
-    <span className="flex w-44 flex-col items-end gap-2">
-      {onReview && <LedgerReview row={r} onReview={onReview} />}
+    <span className="flex w-52 flex-col items-end gap-2">
+      {(onReview || onArchive) && (
+        <span className="flex items-center gap-1">
+          {onReview && <LedgerReview row={r} onReview={onReview} />}
+          {onArchive && <LedgerArchiveButton row={r} onArchive={onArchive} />}
+        </span>
+      )}
       <span className="flex items-center gap-1.5">
         {marksOf(r).map((m) => (
           <Badge key={m.text} variant="outline" dot={KIT_BADGE[m.tone]}>
@@ -140,7 +150,7 @@ function Side({ r, onReview }: { r: LedgerRow; onReview?: LedgerReviewFn }) {
   );
 }
 
-function Row({ r, onReview }: { r: LedgerRow; onReview?: LedgerReviewFn }) {
+function Row({ r, ...acts }: { r: LedgerRow } & Acts) {
   const own = isLedgerRoom(r.room);
   const meta = own ? undefined : chats.meta(r.room);
   const room = meta ? titleOf(meta) : (r.roomTitle ?? r.room);
@@ -152,16 +162,17 @@ function Row({ r, onReview }: { r: LedgerRow; onReview?: LedgerReviewFn }) {
   return (
     <KitRow
       lines={1}
-      title={r.said?.text ?? `${room} 第 ${r.seq} 条`}
+      title={r.said?.title ?? r.said?.text ?? `${room} 第 ${r.seq} 条`}
       sub={[who, room, r.topicTitle ? `议题 ${r.topicTitle}` : ""].filter(Boolean).join(" · ")}
       arrow={false}
       {...(own ? {} : { href: link("chat", r.room, String(r.seq)) })}
-      attrs={{ "data-ledger-row": `${r.room}:${r.seq}`, "data-ledger-fake": String(r.fakeDone), "data-ledger-flag": ledgerFlag(r) ?? "" }}
-      actions={<Side r={r} {...(onReview ? { onReview } : {})} />}
+      attrs={{ "data-ledger-row": `${r.room}:${r.seq}`, "data-ledger-fake": String(r.fakeDone), "data-ledger-flag": ledgerFlag(r) ?? "", "data-ledger-archived": r.archived ? (r.archived.auto ? "auto" : "manual") : "" }}
+      actions={<Side r={r} {...actsOf(acts)} />}
       below={
         <div className="mt-2 grid grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5">
           <Line label="派给">
             <Agents names={r.agents} />
+            <LedgerDispatch r={r} />
           </Line>
           <Line label="进度">
             <Cells stage={r.stage} />

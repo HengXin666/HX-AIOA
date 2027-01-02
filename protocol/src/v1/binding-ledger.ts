@@ -16,13 +16,15 @@ export const LEDGER_STEPS = ["派活", "开工", "PR", "合入", "部署", "验�
 export const LEDGER_FAKE = "fake";
 export const LEDGER_WAITING = "waiting";
 export const LEDGER_REJECTED = "rejected";
+// 归档的行 (#2622) 默认不在列表与计数里, ?stage=archived 只看它们
+export const LEDGER_ARCHIVED = "archived";
 
 // 代码托管里还开着的 issue / PR (切点 vcs.items.open); known 为假时不知道 (没接代码托管), 不判假完成
 export type VcsOpen = { known: boolean; issues: number[]; prs: number[] };
 export type LedgerItemState = "open" | "closed" | "merged";
 export type LedgerItem = { n: number; url?: string; state?: LedgerItemState };
 // 原话本身: 谁, 什么时候, 前一段正文; 原话已撤回或清掉时没有
-export type LedgerSaid = { text: string; by?: string; name: string; ts: number };
+export type LedgerSaid = { text: string; by?: string; name: string; ts: number; title?: string };
 export type LedgerRow = Binding & {
   roomTitle?: string;
   topicTitle?: string;
@@ -32,7 +34,8 @@ export type LedgerRow = Binding & {
   fakeDone: boolean;
 };
 // total 几句原话; going 在途 (没到部署也不是假完成); fake 假完成; done 已落实 (部署或验收过, 不是假完成); waiting 待主人验收; rejected 被打回
-export type LedgerSummary = { total: number; going: number; fake: number; done: number; waiting: number; rejected: number; byStage: Record<BindingStage, number> };
+// 以上都不算归档的; archived 归档了几句 (#2622, 总账接口总会带)
+export type LedgerSummary = { total: number; going: number; fake: number; done: number; waiting: number; rejected: number; byStage: Record<BindingStage, number>; archived?: number };
 export type BindingLedger = { rows: LedgerRow[]; summary: LedgerSummary; known: boolean; next?: string };
 
 // 外接令牌读总账 (#2259): 令牌范围内的原话绑定 (议题范围的只给它的议题), 每行带已发的落实提醒, Agent 自己核三框
@@ -114,10 +117,14 @@ export const ledgerNewer = (a: Binding, b: Binding) => b.updatedAt - a.updatedAt
 // 主人手工登记, 验收, 补证据 (#2622): 只许主人; 登记的行在主人自己的虚拟群 ledger:<uid> 下, seq 是登记时刻
 export const PATH_BINDINGS_REVIEW = `${PATH_BINDINGS}/review`;
 export const PATH_BINDINGS_EVIDENCE = `${PATH_BINDINGS}/evidence`;
+export const PATH_BINDINGS_ARCHIVE = `${PATH_BINDINGS}/archive`;
 const LEDGER_ROOM_PREFIX = "ledger:";
 export const ledgerRoomOf = (uid: string) => `${LEDGER_ROOM_PREFIX}${uid}`;
 export const isLedgerRoom = (room: string) => room.startsWith(LEDGER_ROOM_PREFIX);
 export const LEDGER_ROOM_TITLE = "主人登记";
+export const LEDGER_HXOA_TITLE = "hxoa 上报";
+/** 虚拟群里的行从哪来: hxoad 上报的与主人手工登记的。 */
+export const ledgerRoomTitle = (b: { dispatch?: unknown }) => (b.dispatch ? LEDGER_HXOA_TITLE : LEDGER_ROOM_TITLE);
 export const LEDGER_NOTE_MAX = 200;
 const TEXT_MAX = 500;
 const NAME_MAX = 64;
@@ -128,6 +135,7 @@ const NUM_MAX = 9_999_999;
 export type LedgerRegister = { text: string; agents: string[]; issues: number[]; prs: number[]; entry?: string; shots: string[] };
 export type LedgerReview = { room: string; seq: number; verdict: BindingVerdict; note?: string };
 export type LedgerEvidence = { room: string; seq: number; entry?: string; shots: string[] };
+export type LedgerArchive = { room: string; seq: number; archived: boolean };
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -196,4 +204,13 @@ export function parseLedgerEvidence(v: unknown): LedgerEvidence | string {
   if (typeof es === "string") return es;
   if (!es.entry && !es.shots.length) return "至少给入口或一张截图";
   return { ...k, ...es };
+}
+
+/** POST /api/v1/bindings/archive 的正文: archived 是 true (归档) 或 false (取消归档)。 */
+export function parseLedgerArchive(v: unknown): LedgerArchive | string {
+  if (!isObj(v)) return "正文要是 JSON 对象";
+  const k = keyOf(v);
+  if (typeof k === "string") return k;
+  if (typeof v.archived !== "boolean") return "archived 是 true (归档) 或 false (取消归档)";
+  return { ...k, archived: v.archived };
 }

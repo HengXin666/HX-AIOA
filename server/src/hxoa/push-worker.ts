@@ -24,7 +24,7 @@ const HEADER_RETRY_AFTER = "Retry-After";
 // 进 Hub 的原因与连接 (#23241): 计量入口按 "回落 <原因> · <连接>" 拆, 看是哪台 hxoad 因为什么撑醒主 Hub
 const CONN_LABEL_MAX = 8;
 /** Worker 不能替 Hub 答的原因; 计量入口名的一段, 取值有界。 */
-export type PushWhy = "push_miss" | "push_sig" | "push_body" | "push_unchained" | "push_step" | "push_lane" | "push_ws" | "push_nokeep" | "push_stale" | "push_event";
+export type PushWhy = "push_miss" | "push_sig" | "push_body" | "push_unchained" | "push_step" | "push_lane" | "push_ws" | "push_nokeep" | "push_stale" | "push_event" | "push_dispatch";
 
 // base: 去掉在线点的指纹, 和 sig 一起比出 "只有在线点变了"; held: 本实例看到的上一拍是缓过的, 这一拍不再缓
 type Known = { secret: string; sig?: string; base?: string; wsSig?: string; laneSig?: string; held?: boolean; beatAt?: number; keepaliveS?: number; hubAt: number; seen: Set<string> };
@@ -120,6 +120,8 @@ const holdFresh = (k: Known, now: number) => now - k.hubAt <= (k.keepaliveS !== 
  * 只有在线点变了且上一拍没缓过才缓: 下一拍落回本实例就放进 Hub, 落到别的实例时那边没看到上一拍 (差满两拍), 也照原路进, 在线点最多晚一拍。
  */
 function absorb(k: Known, msg: HxoaPushMsg, now: number): true | "hold" | "replay" | PushWhy {
+  // 派活上报 (#2622) 要写盘面, 一律进 Hub (它自己按 at 判新旧, 不挡离服务端时间远的)
+  if (msg.type === "dispatch") return "push_dispatch";
   if (Math.abs(now - msg.at) > PUSH_SKEW_MS) return "replay";
   if (msg.type === "heartbeat") {
     if (k.beatAt !== undefined && msg.at <= k.beatAt) return "replay";

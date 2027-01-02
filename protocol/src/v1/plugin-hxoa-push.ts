@@ -1,5 +1,6 @@
 import { API_V1 } from "./constants";
 import { PROGRESS_STEP_ITEM_MAX } from "./progress-card";
+import { HXOA_DISPATCH, parseHxoaDispatch, type HxoaDispatch } from "./plugin-hxoa-dispatch";
 
 // hxoad 外推 (#612 P10, hxoa 侧 HengXin666/hxoa#28): 心跳有变化时推, 无变化按保活间隔 (#1426, 旧 hxoad 每分钟), 令牌有变化时推事件; 请求体用登记时给的密钥签 HMAC-SHA256
 export const PATH_HXOA_PUSH = `${API_V1}/hxoa/{id}/push`;
@@ -35,7 +36,7 @@ export type HxoaPushLane = { tok: string; label: string; agent?: string; ws: str
 export type HxoaHeartbeat = { type: "heartbeat"; at: number; server: string; publicUrl: string; workspaces: HxoaPushWs[]; lanes: HxoaPushLane[]; keepaliveS?: number; batchS?: number };
 export type HxoaPushToken = { id: string; workspace: string; label: string; lastIp?: string; ops?: number };
 export type HxoaTokenEvent = { type: "token"; at: number; server: string; event: HxoaTokenEventKind; token: HxoaPushToken; workspace?: { id: string; name: string } };
-export type HxoaPushMsg = HxoaHeartbeat | HxoaTokenEvent;
+export type HxoaPushMsg = HxoaHeartbeat | HxoaTokenEvent | HxoaDispatch;
 // 一个推送体 (#1994): type 是体自己的 (与 X-Hxoa-Event 比), msgs 是要按顺序处理的条目, 单条体即一条
 export type HxoaPushBody = { type: HxoaPushMsg["type"] | typeof HXOA_PUSH_BATCH; msgs: HxoaPushMsg[] };
 
@@ -121,11 +122,12 @@ function tokenOf(v: unknown): HxoaPushToken {
   return { id: id(o, "id", "token."), workspace: text(o, "workspace"), label: text(o, "label"), ...(text(o, "last_ip") ? { lastIp: text(o, "last_ip") } : {}), ...(typeof o.ops === "number" ? { ops: o.ops } : {}) };
 }
 
-/** 校验 hxoad 推来的一条 (P9 契约); 不合格返回指明字段的错误文字。只认心跳与令牌事件, 其余字段丢掉。 */
+/** 校验 hxoad 推来的一条 (P9 契约); 不合格返回指明字段的错误文字。认心跳, 令牌事件与派活上报 (#2622, at 是 unix 毫秒), 其余字段丢掉。 */
 export function parseHxoaPush(raw: unknown): HxoaPushMsg | string {
   try {
     need(isObj(raw), "body", "要是对象");
     const o = raw as Obj;
+    if (o.type === HXOA_DISPATCH) return parseHxoaDispatch(o);
     const at = time(o.at);
     need(at !== undefined, "at", "要是 RFC 3339 时间");
     const base = { at: at!, server: text(o, "server") };
@@ -134,7 +136,7 @@ export function parseHxoaPush(raw: unknown): HxoaPushMsg | string {
       const act = isObj(o.activity) && Array.isArray(o.activity.lanes) ? o.activity.lanes : [];
       return { type: "heartbeat", ...base, publicUrl: text(o, "public_url"), workspaces: ws.map((w, i) => wsOf(w, `workspaces[${i}]`)), lanes: act.map((l, i) => laneOf(l, `activity.lanes[${i}]`)), ...keepalive(o.keepalive), ...batch(o.batch) };
     }
-    need(o.type === "token", "type", "只能是 heartbeat / token");
+    need(o.type === "token", "type", "只能是 heartbeat / token / dispatch");
     need((HXOA_TOKEN_EVENTS as readonly unknown[]).includes(o.event), "event", `只能是 ${HXOA_TOKEN_EVENTS.join(" / ")}`);
     const w = isObj(o.workspace) && typeof o.workspace.id === "string" ? { workspace: { id: o.workspace.id, name: text(o.workspace, "name") } } : {};
     return { type: "token", ...base, event: o.event as HxoaTokenEventKind, token: tokenOf(o.token), ...w };

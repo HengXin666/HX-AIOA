@@ -1,6 +1,7 @@
 import {
   PATH_CHAT_TOPIC,
   PATH_BINDINGS,
+  PATH_BINDINGS_ARCHIVE,
   PATH_BINDINGS_EVIDENCE,
   PATH_BINDINGS_REVIEW,
   PATH_CHAT_TOPIC_ANCHOR,
@@ -51,7 +52,7 @@ import { topicReach } from "../ctx/topic-scope";
 import { CtxReader, outOf, textRes } from "../ctx/view";
 import { ApiFail, clampInt, json, pathParam, readJson } from "../http";
 import { listBindings } from "./ledger";
-import { evidenceBinding, registerBinding, reviewBinding } from "./ledger-write";
+import { archiveBinding, evidenceBinding, registerBinding, reviewBinding } from "./ledger-write";
 import { unsortedOf } from "../converge/unsorted";
 import { anchorOf, closeTopic, createTopic, listTopics, patchTopic, revertEdit, topicGone, topicIn, topicPage, type TopicWho } from "./service";
 
@@ -283,6 +284,7 @@ export const TOPIC_ROUTES: Route[] = [
   route(POST, PATH_BINDINGS, ROOM, registerBinding),
   route(POST, PATH_BINDINGS_REVIEW, ROOM, reviewBinding),
   route(POST, PATH_BINDINGS_EVIDENCE, ROOM, evidenceBinding),
+  route(POST, PATH_BINDINGS_ARCHIVE, ROOM, archiveBinding),
 ];
 
 export const CTX_TOPIC_ROUTES: CtxRouteDef[] = [

@@ -1,4 +1,4 @@
-import { MENTION_AGENT_PREFIX, SOURCE_TYPE_USER, USER_SOURCE_PREFIX, ctxMention, isLedgerRoom, ledgerRoomOf, parseLedgerEvidence, parseLedgerRegister, parseLedgerReview, type Binding, type BindingEvent } from "@hx-aioa/protocol";
+import { MENTION_AGENT_PREFIX, SOURCE_TYPE_USER, USER_SOURCE_PREFIX, ctxMention, isLedgerRoom, ledgerRoomOf, parseLedgerArchive, parseLedgerEvidence, parseLedgerRegister, parseLedgerReview, type Binding, type BindingEvent } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { canRead, ownAccount } from "../api-chats";
 import { aop } from "../aop/run";
@@ -7,11 +7,12 @@ import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, OWNER_NAME } from "..
 import type { Core, ReqCtx } from "../core";
 import { deployOwner } from "../deploy-caps";
 import { ApiFail, json, readJson } from "../http";
+import { reviewDue } from "../hxoa/push-dispatch";
 import { hintRoute } from "../rules/engine";
 import type { BindingStep } from "./binding-store";
 import { ledgerRowOf } from "./ledger";
 
-// 全局盘面的写接口 (#2622, docs/api/topics.md): 主人手工登记, 验收 (通过 / 打回), 补证据; 只在主人点的时候写, 不轮询
+// 全局盘面的写接口 (#2622, docs/api/topics.md): 主人手工登记, 验收 (通过 / 打回), 补证据, 归档; 只在主人点的时候写, 不轮询
 const ERR_OWNER = "只有主人能登记和验收";
 const ERR_NO_ROW = "没有这句原话, 或你看不到它";
 const ROUTE_ROOM = hintRoute("room", "群聊");
@@ -29,7 +30,8 @@ async function body<T>(c: ReqCtx, parse: (v: unknown) => T | string): Promise<T>
   return v;
 }
 
-const nameOf = (core: Core, uid: string) => {
+/** 主人的显示名 (登记与 hxoa 派活上报的原话署名)。 */
+export const nameOf = (core: Core, uid: string) => {
   const u = core.users.get(uid);
   return u?.display || u?.name || OWNER_NAME;
 };
@@ -62,6 +64,7 @@ export async function reviewBinding(c: ReqCtx): Promise<Response> {
   const steps: BindingStep[] = [];
   const b = c.core.chats.bindings.apply(x.room, x.seq, { kind: "review", verdict: x.verdict, ...(x.note ? { note: x.note } : {}), by: uid, at: Date.now() }, steps);
   if (steps.length && x.verdict === "reject") await reviewed(c.core, { binding: b, by: uid });
+  if (steps.length && x.verdict === "reject" && b.dispatch) reviewDue(b.dispatch.conn);
   return json(await ledgerRowOf(c.core, uid, b));
 }
 
@@ -71,6 +74,15 @@ export async function evidenceBinding(c: ReqCtx): Promise<Response> {
   const x = await body(c, parseLedgerEvidence);
   existing(c, uid, x.room, x.seq);
   const b = c.core.chats.bindings.apply(x.room, x.seq, { kind: "evidence", ...(x.entry ? { entry: x.entry } : {}), shots: x.shots, at: Date.now() });
+  return json(await ledgerRowOf(c.core, uid, b));
+}
+
+/** POST /api/v1/bindings/archive: 归档或取消归档; 归档的行默认不在总账列表与计数里。 */
+export async function archiveBinding(c: ReqCtx): Promise<Response> {
+  const uid = owner(c);
+  const x = await body(c, parseLedgerArchive);
+  existing(c, uid, x.room, x.seq);
+  const b = c.core.chats.bindings.apply(x.room, x.seq, { kind: "archive", archived: x.archived, at: Date.now() });
   return json(await ledgerRowOf(c.core, uid, b));
 }
 

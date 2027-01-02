@@ -5,6 +5,7 @@ const DONE_AT = BINDING_STAGES.indexOf("deployed");
 const same = (a: LedgerRow, b: LedgerRow) => JSON.stringify(a) === JSON.stringify(b);
 
 function count(s: LedgerSummary, r: LedgerRow, d: 1 | -1): LedgerSummary {
+  if (r.archived) return { ...s, archived: (s.archived ?? 0) + d };
   const flag = ledgerFlag(r);
   const done = !r.fakeDone && BINDING_STAGES.indexOf(r.stage) >= DONE_AT;
   const out = {
@@ -19,14 +20,15 @@ function count(s: LedgerSummary, r: LedgerRow, d: 1 | -1): LedgerSummary {
   return { ...out, going: out.total - out.done - out.fake };
 }
 
-/** 一行换成写接口回的新行 (没有就插到最前), 别的行原样 (同一个对象, 不重绘)。 */
-export function ledgerSwap(l: BindingLedger, row: LedgerRow): BindingLedger {
+/** 一行换成写接口回的新行 (没有就插到最前), 别的行原样 (同一个对象, 不重绘); 归档进出了当前视图 (archived 为真是 已归档 筛选) 就从列表拿掉, 计数照样挪。 */
+export function ledgerSwap(l: BindingLedger, row: LedgerRow, archived = false): BindingLedger {
   const k = ledgerKey(row);
   const at = l.rows.findIndex((r) => ledgerKey(r) === k);
   const old = at >= 0 ? l.rows[at]! : undefined;
   if (old && same(old, row)) return l;
   const summary = count(old ? count(l.summary, old, -1) : l.summary, row, 1);
-  const rows = old ? l.rows.map((r, i) => (i === at ? row : r)) : [row, ...l.rows];
+  const stays = !!row.archived === archived;
+  const rows = at >= 0 ? (stays ? l.rows.map((r, i) => (i === at ? row : r)) : l.rows.filter((_, i) => i !== at)) : stays ? [row, ...l.rows] : l.rows;
   return { ...l, rows, summary };
 }
 
