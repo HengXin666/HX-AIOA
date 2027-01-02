@@ -8,6 +8,7 @@ import { ApiFail, json } from "../http";
 import { pushPData } from "../plugins/notify";
 import { pluginOff } from "../plugins/sdk/gate";
 import { ACTIVITY_COLL } from "./activity-view";
+import { dispatchMissing, reviewsDue, reviewsTold, takeDispatch } from "./push-dispatch";
 import { observeAgents } from "./cards";
 import type { HxoaHub } from "./plugin";
 import { HxoaDown } from "./service";
@@ -38,6 +39,7 @@ const bad = (t: string) => new ApiFail(400, "bad_request", t);
  * 签名对原始请求体常量时间比对; 心跳的 at 不比上一次新或离服务端时间太远当重放, 回 200 不生效 (hxoad 不重试, 不必让它记错误);
  * 令牌事件按 (接入, at, 事件, 令牌) 在内存去重, 同样挡离服务端时间太远的; 不再落库 (#1355)。
  * 合批体 (#1994) 验签一次, 按批内顺序逐条走同一套处理; 全是重放才回 ignored。
+ * 派活上报 (#2622) 记进主人盘面; 这条接入上报过的行有没告诉过的打回时, 回应带 reviews (docs/api/ledger-report.md)。
  */
 export async function handleHxoaPush(core: Core, req: Request, conn: string, now = Date.now()): Promise<Response> {
   if (!core.l2a.on(HXOA_PLUGIN)) return pluginOff(req);
@@ -58,16 +60,21 @@ export async function handleHxoaPush(core: Core, req: Request, conn: string, now
   const body = parseHxoaPushBody(parsed);
   if (typeof body === "string") throw bad(body);
   if (req.headers.get(HXOA_PUSH_EVENT_HEADER) !== body.type) throw bad(`${HXOA_PUSH_EVENT_HEADER} 与 type 不一致`);
+  const missing = dispatchMissing(core, row.u, conn, body.msgs);
+  if (missing) throw bad(missing);
+  const due = reviewsDue(core, row.u, conn);
   let took = false;
   for (const msg of body.msgs) took = (await takeMsg(core, hub, conn, msg, now)) || took;
-  if (!took) return json({ ok: true, ignored: "replay" });
-  const res = json({ ok: true });
+  const told = due.length ? { reviews: reviewsTold(core, conn, due) } : {};
+  if (!took) return json({ ok: true, ignored: "replay", ...told });
+  const res = json({ ok: true, ...told });
   if (req.headers.get(HEADER_HXOA_NEXT) === ON && workerMay(hub, conn, now)) res.headers.set(HEADER_HXOA_NEXT, JSON.stringify({ s: secret }));
   return res;
 }
 
-/** 一条心跳或令牌事件生效 (原单条推送的处理, #1994 起批内逐条调); 重放返回 false。 */
+/** 一条心跳, 令牌事件或派活上报生效 (原单条推送的处理, #1994 起批内逐条调); 重放返回 false。 */
 async function takeMsg(core: Core, hub: HxoaHub, conn: string, msg: HxoaPushMsg, now: number): Promise<boolean> {
+  if (msg.type === "dispatch") return takeDispatch(core, hub.push.get(conn)!.u, conn, msg, now);
   if (msg.type === "heartbeat") {
     if (hub.live.heartbeat(conn, msg, now) === "replay") return false;
   } else {
@@ -164,7 +171,8 @@ export const beatSig = (msg: HxoaHeartbeat): string => fnv(JSON.stringify({ ...m
 
 /** 群信息 "工作区" 段与进度卡要不要更新 (#1169 #1426): 名单变了 (created / deleted) 要, 只动在线点的令牌事件并进下一次心跳 (#1806); 心跳内容变了, 或隔了够判离线的时间又来了 (离线变在线) 才要。 */
 export function beatChanged(conn: string, msg: HxoaPushMsg, now: number, core?: Core): boolean {
-  if (msg.type !== "heartbeat") return msg.event === "created" || msg.event === "deleted";
+  if (msg.type === "token") return msg.event === "created" || msg.event === "deleted";
+  if (msg.type !== "heartbeat") return false;
   const sig = beatSig(msg);
   const relays = relaysOf(core, conn);
   const was = beats.get(conn) ?? relays.map((w) => (w.deserializeAttachment() as Attachment).hxoaBeat).find((b) => b);

@@ -1,10 +1,23 @@
+import type { HxoaDispatch, HxoaDispatchState, HxoaDispatchStep } from "./plugin-hxoa-dispatch";
 import { PATH_CHAT_TOPIC } from "./topic";
 
 // 原话绑定 (#2169): 群里一句原话 (room + seq) 后来对应的议题, issue, PR, 干活的 Agent 与落实到哪一步; 只前进不后退
 export const BINDING_STAGES = ["dispatched", "started", "pr", "merged", "deployed", "verified"] as const;
 export type BindingStage = (typeof BINDING_STAGES)[number];
-export const BINDING_EVIDENCE_KINDS = ["pr", "ci", "deploy", "verify", "msg"] as const;
+// shot 是截图 (ref 为 https 图片地址)
+export const BINDING_EVIDENCE_KINDS = ["pr", "ci", "deploy", "verify", "msg", "shot"] as const;
 export type BindingEvidence = { kind: (typeof BINDING_EVIDENCE_KINDS)[number]; ref: string; at: number };
+export const BINDING_VERDICTS = ["pass", "reject"] as const;
+export type BindingVerdict = (typeof BINDING_VERDICTS)[number];
+// 主人验收 (#2622): 通过 = 主人说了算, 推进到验收格; 打回带一句话给执行者, 不退阶段
+export type BindingReview = { verdict: BindingVerdict; note?: string; by: string; at: number };
+// 没有群消息的原话 (手工登记与 hxoa 派活上报, #2622); title 是上报带的短标题
+export type BindingSaid = { text: string; name: string; ts: number; title?: string };
+// hxoa 派活上报 (#2622, docs/api/ledger-report.md): 键 (conn, id), state 以 at 为准取最新; toldAt 是推送回应里已告诉 hxoad 的打回到哪一刻
+export type BindingDispatch = { conn: string; id: string; state: HxoaDispatchState; at: number; step?: HxoaDispatchStep; note?: string; session?: string; toldAt?: number };
+// 归档 (#2622): auto 是 PR 合入且主人通过后自动归的
+export type BindingArchived = { at: number; auto: boolean };
+export const REVIEW_PASS_REF = "主人验收通过";
 export type Binding = {
   room: string;
   seq: number;
@@ -20,6 +33,12 @@ export type Binding = {
   mergedPrs?: number[];
   droppedPrs?: number[];
   fake?: BindingFake;
+  // 登记的原话, 怎么点进去实操 (站内 #/ 路由或 https 地址), 主人验收 (#2622); 空时不写
+  said?: BindingSaid;
+  entry?: string;
+  review?: BindingReview;
+  dispatch?: BindingDispatch;
+  archived?: BindingArchived;
 };
 // 假完成 (#2171): issue 全关了, 但还有开着的 PR (实测之前), 或还没部署
 export type BindingFake = "open-pr" | "no-deploy";
@@ -36,16 +55,87 @@ export type BindingEvent =
   | { kind: "start"; agent?: string; at: number }
   | { kind: "pr"; action: "opened" | "merged" | "closed"; pr: number; url: string; closes?: number[]; at: number }
   | { kind: "issue-state"; issue: number; closed: boolean; at: number }
-  | { kind: "deploy" | "verify"; ref: string; at: number };
+  | { kind: "deploy" | "verify"; ref: string; at: number }
+  | { kind: "register"; text: string; name: string; agents: string[]; issues: number[]; prs: number[]; entry?: string; shots?: string[]; at: number }
+  | { kind: "evidence"; entry?: string; shots?: string[]; at: number }
+  | { kind: "review"; verdict: BindingVerdict; note?: string; by: string; at: number }
+  | ({ kind: "dispatch-report"; conn: string; name: string } & Omit<HxoaDispatch, "type" | "server">)
+  | { kind: "told"; at: number }
+  | { kind: "archive"; archived: boolean; at: number };
 
-const STAGE_OF: Record<BindingEvent["kind"], BindingStage> = { collect: "dispatched", dispatch: "dispatched", issue: "dispatched", "issue-state": "dispatched", start: "started", pr: "pr", deploy: "deployed", verify: "verified" };
+const STAGE_OF: Record<BindingEvent["kind"], BindingStage> = {
+  collect: "dispatched",
+  dispatch: "dispatched",
+  issue: "dispatched",
+  "issue-state": "dispatched",
+  start: "started",
+  pr: "pr",
+  deploy: "deployed",
+  verify: "verified",
+  register: "dispatched",
+  evidence: "dispatched",
+  review: "dispatched",
+  "dispatch-report": "dispatched",
+  told: "dispatched",
+  archive: "dispatched",
+};
+// 派活上报的 state 让六格至少到哪一格; 可能卡住与已重接不动
+const REPORT_STAGE: Partial<Record<HxoaDispatchState, BindingStage>> = { sent: "dispatched", connected: "dispatched", progress: "started", replied: "started", pr: "pr", merged: "merged" };
+// 这几种上报算执行者有进展 (打回之后来的才清打回)
+const REPORT_MOVING: readonly HxoaDispatchState[] = ["progress", "replied", "pr", "merged"];
+// 执行者有进展: 打回标记随之清掉, 回到待验收
+const PROGRESS: readonly BindingEvent["kind"][] = ["start", "pr", "deploy", "verify", "evidence"];
 const rank = (s: BindingStage) => BINDING_STAGES.indexOf(s);
 const addTo = <T>(xs: readonly T[], x: T | undefined): T[] => (x === undefined || xs.includes(x) ? [...xs] : [...xs, x]);
+const addAll = <T>(xs: readonly T[], ys: readonly T[]): T[] => ys.reduce<T[]>((a, y) => addTo(a, y), [...xs]);
 
-function evidenceOf(ev: BindingEvent): BindingEvidence | undefined {
-  if (ev.kind === "pr" && ev.action !== "closed") return { kind: "pr", ref: ev.url || `#${ev.pr}`, at: ev.at };
-  if (ev.kind === "deploy" || ev.kind === "verify") return { kind: ev.kind, ref: ev.ref, at: ev.at };
-  return undefined;
+function evidenceOf(ev: BindingEvent): BindingEvidence[] {
+  if (ev.kind === "pr" && ev.action !== "closed") return [{ kind: "pr", ref: ev.url || `#${ev.pr}`, at: ev.at }];
+  if (ev.kind === "deploy" || ev.kind === "verify") return [{ kind: ev.kind, ref: ev.ref, at: ev.at }];
+  if (ev.kind === "register" || ev.kind === "evidence") return (ev.shots ?? []).map((ref) => ({ kind: "shot", ref, at: ev.at }));
+  if (ev.kind === "review" && ev.verdict === "pass") return [{ kind: "verify", ref: REVIEW_PASS_REF, at: ev.at }];
+  if (ev.kind === "dispatch-report" && ev.repo && ev.pr) return [{ kind: "pr", ref: `https://github.com/${ev.repo}/pull/${ev.pr}`, at: ev.at }];
+  return [];
+}
+
+function stageOf(cur: Binding, ev: BindingEvent): BindingStage {
+  if (ev.kind === "pr") return ev.action === "merged" ? "merged" : ev.action === "closed" ? cur.stage : "pr";
+  if (ev.kind === "register") return ev.prs.length ? "pr" : "dispatched";
+  if (ev.kind === "review") return ev.verdict === "pass" ? "verified" : cur.stage;
+  if (ev.kind === "dispatch-report") return REPORT_STAGE[ev.state] ?? cur.stage;
+  return STAGE_OF[ev.kind];
+}
+
+// 同一结论同一句话再来一次不改行 (重放幂等)
+function reviewOf(cur: Binding, ev: BindingEvent): BindingReview | undefined {
+  if (ev.kind !== "review") return cur.review;
+  if (cur.review?.verdict === ev.verdict && cur.review.note === ev.note) return cur.review;
+  return { verdict: ev.verdict, ...(ev.note ? { note: ev.note } : {}), by: ev.by, at: ev.at };
+}
+
+function dispatchOf(cur: Binding, ev: BindingEvent): BindingDispatch | undefined {
+  if (ev.kind === "told") return cur.dispatch && { ...cur.dispatch, toldAt: ev.at };
+  if (ev.kind !== "dispatch-report") return cur.dispatch;
+  const session = ev.session ?? cur.dispatch?.session;
+  const told = cur.dispatch?.toldAt;
+  return { conn: ev.conn, id: ev.id, state: ev.state, at: ev.at, ...(ev.step ? { step: ev.step } : {}), ...(ev.note ? { note: ev.note } : {}), ...(session ? { session } : {}), ...(told !== undefined ? { toldAt: told } : {}) };
+}
+
+function saidOf(cur: Binding, ev: BindingEvent): BindingSaid | undefined {
+  if (ev.kind === "register") return cur.said ?? { text: ev.text, name: ev.name, ts: ev.at };
+  if (ev.kind !== "dispatch-report") return cur.said;
+  if (!cur.said) return ev.text ? { text: ev.text, name: ev.name, ts: ev.at, ...(ev.title ? { title: ev.title } : {}) } : undefined;
+  return ev.title && ev.title !== cur.said.title ? { ...cur.said, title: ev.title } : cur.said;
+}
+
+/** PR 真合入了 (GitHub 合入事件, hxoa 报 merged, 或有部署证据) 且主人通过: 到这一步时自动归档。 */
+export const bindingLanded = (b: Binding): boolean => b.review?.verdict === "pass" && (!!b.mergedPrs?.length || b.dispatch?.state === "merged" || b.evidence.some((e) => e.kind === "deploy"));
+
+// 手动归档与取消立即生效; 自动归档只在这一步刚满足时 (取消归档后重放不会再归)
+function archivedOf(cur: Binding, next: Binding, ev: BindingEvent): BindingArchived | undefined {
+  if (ev.kind === "archive") return ev.archived ? (cur.archived ?? { at: ev.at, auto: false }) : undefined;
+  if (!cur.archived && !bindingLanded(cur) && bindingLanded(next)) return { at: ev.at, auto: true };
+  return cur.archived;
 }
 
 // 空集合不写进行, 老行重放时 JSON 不变
@@ -68,29 +158,45 @@ export function applyBindingEvent(b: Binding | undefined, key: { room: string; s
   if (ev.kind === "verify" && rank(cur.stage) < rank("deployed")) return b ?? cur;
   if (ev.kind === "pr" && ev.action === "closed" && !cur.prs.includes(ev.pr)) return b ?? cur;
   if (ev.kind === "issue-state" && !cur.issues.includes(ev.issue)) return b ?? cur;
+  if (ev.kind === "dispatch-report" && cur.dispatch && ev.at < cur.dispatch.at) return b ?? cur;
+  if (ev.kind === "told" && !cur.dispatch) return b ?? cur;
   const merged = ev.kind === "pr" && ev.action === "merged";
-  const target = merged ? "merged" : ev.kind === "pr" && ev.action === "closed" ? cur.stage : STAGE_OF[ev.kind];
+  const rep = ev.kind === "dispatch-report" ? ev : undefined;
+  const target = stageOf(cur, ev);
   const topic = cur.topic ?? (ev.kind === "collect" || ev.kind === "dispatch" ? ev.topic : undefined);
-  const proof = evidenceOf(ev);
+  const proofs = evidenceOf(ev).filter((p, i, all) => !cur.evidence.some((e) => e.kind === p.kind && e.ref === p.ref) && all.findIndex((q) => q.ref === p.ref) === i);
+  const reg = ev.kind === "register" ? ev : undefined;
+  const entry = (ev.kind === "register" || ev.kind === "evidence") && ev.entry ? ev.entry : cur.entry;
+  const said = saidOf(cur, ev);
+  const dispatch = dispatchOf(cur, ev);
+  const review = reviewOf(cur, ev);
   let closed = cur.closedIssues ?? [];
   if (merged) for (const n of ev.closes ?? []) closed = addTo(closed, n);
   if (ev.kind === "issue-state") closed = ev.closed ? addTo(closed, ev.issue) : closed.filter((n) => n !== ev.issue);
-  const { closedIssues: _c, mergedPrs: _m, droppedPrs: _d, fake: _f, ...rest } = cur;
+  const { closedIssues: _c, mergedPrs: _m, droppedPrs: _d, fake: _f, said: _s, entry: _e, review: _r, dispatch: _dp, archived: _ar, ...rest } = cur;
   const next: Binding = {
     ...rest,
     ...(topic !== undefined ? { topic } : {}),
-    issues: addTo(cur.issues, ev.kind === "issue" || ev.kind === "dispatch" ? ev.issue : undefined),
-    prs: addTo(cur.prs, ev.kind === "pr" && ev.action !== "closed" ? ev.pr : undefined),
-    agents: addTo(cur.agents, ev.kind === "dispatch" || ev.kind === "start" ? ev.agent || undefined : undefined),
+    issues: addAll(addTo(cur.issues, ev.kind === "issue" || ev.kind === "dispatch" ? ev.issue : rep?.issue), reg?.issues ?? []),
+    prs: addAll(addTo(cur.prs, ev.kind === "pr" && ev.action !== "closed" ? ev.pr : rep?.pr), reg?.prs ?? []),
+    agents: addAll(addTo(cur.agents, ev.kind === "dispatch" || ev.kind === "start" ? ev.agent || undefined : rep?.agent), reg?.agents.filter(Boolean) ?? []),
     stage: rank(target) > rank(cur.stage) ? target : cur.stage,
-    evidence: proof && !cur.evidence.some((e) => e.kind === proof.kind && e.ref === proof.ref) ? [...cur.evidence, proof] : cur.evidence,
+    evidence: proofs.length ? [...cur.evidence, ...proofs] : cur.evidence,
     ...opt("closedIssues", closed),
-    ...opt("mergedPrs", addTo(cur.mergedPrs ?? [], merged ? ev.pr : undefined)),
+    ...opt("mergedPrs", addTo(cur.mergedPrs ?? [], merged ? ev.pr : rep?.state === "merged" ? rep.pr : undefined)),
     ...opt("droppedPrs", addTo(cur.droppedPrs ?? [], ev.kind === "pr" && ev.action === "closed" ? ev.pr : undefined)),
+    ...(said ? { said } : {}),
+    ...(entry ? { entry } : {}),
+    ...(review ? { review } : {}),
+    ...(dispatch ? { dispatch } : {}),
   };
   const fake = bindingFake(next);
   if (fake) next.fake = fake;
+  const archived = archivedOf(cur, next, ev);
+  if (archived) next.archived = archived;
   if (b && JSON.stringify(next) === JSON.stringify(b)) return b;
+  // 打回之后真有进展 (重放不算) 才清掉打回, 通过的留着
+  if (b && next.review?.verdict === "reject" && (PROGRESS.includes(ev.kind) || (rep && REPORT_MOVING.includes(rep.state) && rep.at > next.review.at))) delete next.review;
   return { ...next, updatedAt: b ? Math.max(b.updatedAt, ev.at) : ev.at };
 }
 

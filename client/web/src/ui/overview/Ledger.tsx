@@ -1,115 +1,66 @@
 import {
   BINDING_STAGES,
   BINDINGS_Q,
+  HXOA_LEDGER_COLL,
+  HXOA_PLUGIN,
+  LEDGER_ARCHIVED,
   LEDGER_FAKE,
-  LEDGER_STEPS,
+  LEDGER_REJECTED,
   LEDGER_TITLE,
+  LEDGER_WAITING,
   PATH_BINDINGS,
+  PATH_BINDINGS_ARCHIVE,
+  PATH_BINDINGS_REVIEW,
   POINT_LEDGER_VIEW,
-  extLinkOf,
-  ledgerCells,
-  type BindingEvidence,
+  ledgerKey,
   type BindingLedger,
   type BindingStage,
   type Envelope,
-  type LedgerItem,
   type LedgerRow,
 } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { link } from "../../app/router";
 import { NavLink } from "../../app/nav-link";
 import { api } from "../../core/auth";
-import { chats, titleOf } from "../../core/chats";
 import { link as hub } from "../../core/link";
-import { ago } from "../chat/agent-status";
-import { KitChips, KitError, KitExtLink, KitLoading, KitRow, KitRowGroup, KitStats, type KitBadge } from "../kit";
+import { KitChips, KitError, KitLoading, KitRowGroup, KitStats } from "../kit";
 import { PageHeader } from "../kit/Panes";
+import { LedgerRegisterButton, type LedgerRegisterFn } from "./LedgerRegister";
+import type { LedgerArchiveFn, LedgerReviewFn } from "./LedgerReview";
+import { LedgerRowView, STAGE_LABEL } from "./LedgerRow";
+import { ledgerMerge, ledgerSwap } from "./ledger-state";
 
-// 落实总账整页 (#2259): #/overview/ledger[/<阶段|fake>], 跨群每句原话一行 (原话, issue / PR, 干活的, 六格, 最新证据)
-// 打开读一次; 进度卡与议题卡的 ev 帧来了攒 2 秒重读第一页, 不轮询
-const CELL = ["bg-sem-border", "bg-sem-success", "bg-sem-warning"] as const;
+// 全局盘面整页 (#2259 #2622): #/overview/ledger[/<阶段|fake|waiting|rejected|archived>], 一行一件事: 原话, 派给谁与 hxoa 状态, 六格, PR / 部署, 证据, 主人验收, 归档
+// 打开读一次; 进度卡与议题卡的 ev 帧, hxoa 派活上报的 pdata_sync 来了攒 2 秒重读第一页并按行合并, 验收, 归档与登记只换那一行, 不轮询不整页重载
 const REFRESH_MS = 2_000;
-const STAGE_LABEL = Object.fromEntries(BINDING_STAGES.map((s, i) => [s, LEDGER_STEPS[i]])) as Record<BindingStage, string>;
-const EVIDENCE_LABEL: Record<BindingEvidence["kind"], string> = { pr: "PR", ci: "CI", deploy: "部署", verify: "验收", msg: "消息" };
-type Filter = BindingStage | typeof LEDGER_FAKE;
+export type LedgerFilter = BindingStage | typeof LEDGER_FAKE | typeof LEDGER_WAITING | typeof LEDGER_REJECTED | typeof LEDGER_ARCHIVED;
+const FLAG_LABEL = { [LEDGER_WAITING]: "待验收", [LEDGER_REJECTED]: "打回", [LEDGER_FAKE]: "假完成" } as const;
+type BoardActs = { onReview?: LedgerReviewFn; onArchive?: LedgerArchiveFn };
 
-function Cells({ stage }: { stage: BindingStage }) {
-  const cells = ledgerCells(stage);
-  return (
-    <span className="flex items-center gap-1" aria-label={`落实到 ${STAGE_LABEL[stage]}`} data-ledger-stage={cells.join("")}>
-      {cells.map((c, i) => (
-        <span key={LEDGER_STEPS[i]} title={LEDGER_STEPS[i]} className={`h-1.5 w-8 rounded-sm ${CELL[c]}`} />
-      ))}
-      <span className="ml-1 text-xs text-sem-text-muted">{STAGE_LABEL[stage]}</span>
-    </span>
-  );
-}
-
-function Item({ it, kind }: { it: LedgerItem; kind: "issue" | "PR" }) {
-  const v = it.url ? extLinkOf(it.url) : null;
-  return v ? <KitExtLink value={v} {...(it.state ? { state: it.state } : {})} /> : <span className="text-xs">{`${kind} #${it.n}`}</span>;
-}
-
-function Evidence({ list }: { list: BindingEvidence[] }) {
-  const e = list.reduce<BindingEvidence | undefined>((a, b) => (!a || b.at >= a.at ? b : a), undefined);
-  if (!e) return null;
-  const v = extLinkOf(e.ref);
-  return (
-    <span className="flex items-center gap-1 text-xs text-sem-text-muted">
-      {`${EVIDENCE_LABEL[e.kind]} · ${ago(e.at)}`}
-      {v ? <KitExtLink value={v} /> : <span className="text-sem-text">{e.ref}</span>}
-    </span>
-  );
-}
-
-function Row({ r }: { r: LedgerRow }) {
-  const meta = chats.meta(r.room);
-  const room = meta ? titleOf(meta) : (r.roomTitle ?? r.room);
-  const who = r.said ? `${r.said.name} · ${ago(r.said.ts)}` : "原话已撤回";
-  const badges: KitBadge[] = r.fakeDone ? [{ text: "假完成", tone: "danger" }] : [];
-  const items = [...r.issueItems.map((it) => <Item key={`i${it.n}`} it={it} kind="issue" />), ...r.prItems.map((it) => <Item key={`p${it.n}`} it={it} kind="PR" />)];
-  return (
-    <KitRow
-      lines={2}
-      title={r.said?.text ?? `${room} 第 ${r.seq} 条`}
-      sub={[who, room, r.topicTitle ? `议题 ${r.topicTitle}` : "", r.agents.length ? `干活: ${r.agents.join(", ")}` : ""].filter(Boolean).join(" · ")}
-      badges={badges}
-      value={ago(r.updatedAt)}
-      href={link("chat", r.room, String(r.seq))}
-      attrs={{ "data-ledger-row": `${r.room}:${r.seq}`, "data-ledger-fake": String(r.fakeDone) }}
-      below={
-        <span className="flex flex-col gap-1">
-          <Cells stage={r.stage} />
-          <span className="relative z-10 flex flex-wrap items-center gap-x-3 gap-y-1">{items.length ? items : <span className="text-xs text-sem-text-muted">还没有 issue / PR</span>}</span>
-          <span className="relative z-10">
-            <Evidence list={r.evidence} />
-          </span>
-        </span>
-      }
-    />
-  );
-}
-
-/** 顶上四个数与筛选, 下面每句原话一行; more 给了才有 "更早的"。 */
-export function LedgerBoard({ l, filter, onFilter, more }: { l: BindingLedger; filter: Filter | null; onFilter: (f: Filter | null) => void; more?: () => void }) {
+/** 顶上的数与筛选, 下面一件事一行; more 给了才有 "更早的", onReview / onArchive 给了每行才有 通过 / 打回 / 归档。 */
+export function LedgerBoard({ l, filter, onFilter, more, ...acts }: { l: BindingLedger; filter: LedgerFilter | null; onFilter: (f: LedgerFilter | null) => void; more?: () => void } & BoardActs) {
   const s = l.summary;
-  const options = [...BINDING_STAGES.map((v) => ({ value: v as Filter, label: STAGE_LABEL[v], count: s.byStage[v] })), { value: LEDGER_FAKE as Filter, label: "假完成", count: s.fake }];
+  const flags = ([LEDGER_WAITING, LEDGER_REJECTED, LEDGER_FAKE] as const).map((v) => ({ value: v as LedgerFilter, label: FLAG_LABEL[v], count: v === LEDGER_FAKE ? s.fake : s[v] }));
+  const stages = BINDING_STAGES.map((v) => ({ value: v as LedgerFilter, label: STAGE_LABEL[v], count: s.byStage[v] }));
+  const options = [...flags, ...stages, { value: LEDGER_ARCHIVED as LedgerFilter, label: "已归档", count: s.archived ?? 0 }];
   return (
     <div className="flex flex-col gap-4" data-point={POINT_LEDGER_VIEW}>
       <KitStats
         items={[
-          { label: "几句原话", value: s.total },
+          { label: "几件事", value: s.total },
           { label: "在途", value: s.going, tone: "primary" },
+          { label: "待验收", value: s.waiting, tone: "warning", hint: "合入了或交了截图, 等你点 通过 / 打回" },
+          { label: "打回", value: s.rejected, tone: "danger", hint: "你打回的, 执行者有新进展后回到待验收" },
           { label: "假完成", value: s.fake, tone: "danger", hint: "issue 全关了却没部署, 或还有 PR 开着" },
           { label: "已落实", value: s.done, tone: "success" },
         ]}
       />
       {!l.known && <span className="text-xs text-sem-text-muted">没接 GitHub, 看不到 issue / PR 开没开, 不判假完成</span>}
       <KitChips label="筛选" wrap all="全部" allCount={s.total} value={filter} options={options} onChange={onFilter} />
-      <KitRowGroup empty={filter ? "这个筛选下没有原话" : "还没有派出去的原话。在群里 @ Agent 派活后这里自动出现"}>
+      <KitRowGroup empty={filter === LEDGER_ARCHIVED ? "还没有归档的事" : filter ? "这个筛选下没有事" : "还没有派出去的事。在群里 @ Agent 派活, 或点右上 登记 补一行"}>
         {l.rows.map((r) => (
-          <Row key={`${r.room}:${r.seq}`} r={r} />
+          <LedgerRowView key={ledgerKey(r)} r={r} {...acts} />
         ))}
       </KitRowGroup>
       {more && (
@@ -121,8 +72,31 @@ export function LedgerBoard({ l, filter, onFilter, more }: { l: BindingLedger; f
   );
 }
 
-const isFilter = (v: string | undefined): v is Filter => !!v && (v === LEDGER_FAKE || (BINDING_STAGES as readonly string[]).includes(v));
-const urlOf = (f: Filter | null, before?: string) => {
+/** 页头 (标题, 登记, 全局进展) 加滚动区; 整页与截图入口共用。 */
+export function LedgerFrame({ onRegister, children }: { onRegister?: LedgerRegisterFn; children: ReactNode }) {
+  return (
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
+      <PageHeader
+        title={LEDGER_TITLE}
+        sub="leader 派了谁, 在做什么, 落实没有; 你看图, 点进去实操, 再通过或打回"
+        back={link("overview")}
+        actions={
+          <>
+            <Button size="sm" variant="ghost" asChild>
+              <NavLink href={link("overview", "progress")}>全局进展</NavLink>
+            </Button>
+            {onRegister && <LedgerRegisterButton onRegister={onRegister} />}
+          </>
+        }
+      />
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 md:p-6 [&>*]:shrink-0">{children}</div>
+    </div>
+  );
+}
+
+const FILTERS: readonly string[] = [...BINDING_STAGES, LEDGER_FAKE, LEDGER_WAITING, LEDGER_REJECTED, LEDGER_ARCHIVED];
+const isFilter = (v: string | undefined): v is LedgerFilter => !!v && FILTERS.includes(v);
+const urlOf = (f: LedgerFilter | null, before?: string) => {
   const q = new URLSearchParams();
   if (f) q.set(BINDINGS_Q.stage, f);
   if (before) q.set(BINDINGS_Q.before, before);
@@ -131,42 +105,57 @@ const urlOf = (f: Filter | null, before?: string) => {
 };
 // 原话绑定会跟着变的帧: 进度卡 (派活, 开工, PR, 合入) 与议题卡
 const touches = (ev: Envelope) => ev.kind === "event" && (!!ev.data.progress || !!ev.data.topic);
+const post = (path: string, body: unknown) => api<LedgerRow>(path, { method: "POST", body: JSON.stringify(body) });
 
-/** 整页: 读第一页, 翻更早的接在后面; 筛选在地址里。 */
+/** 整页: 读第一页, 翻更早的接在后面; 筛选在地址里; 进展与验收都只动变了的行。 */
 export function LedgerPage({ path }: { path: string[] }) {
   const filter = isFilter(path[1]) ? path[1] : null;
   const [l, setL] = useState<BindingLedger>();
   const [err, setErr] = useState("");
-  const load = useCallback(() => {
-    api<BindingLedger>(urlOf(filter))
-      .then((x) => (setL(x), setErr("")))
-      .catch((e: unknown) => setErr(e instanceof Error ? e.message : String(e)));
-  }, [filter]);
-  useEffect(load, [load]);
+  const load = useCallback(
+    (merge: boolean) => {
+      api<BindingLedger>(urlOf(filter))
+        .then((x) => (setL((p) => (merge && p ? ledgerMerge(p, x) : x)), setErr("")))
+        .catch((e: unknown) => setErr(e instanceof Error ? e.message : String(e)));
+    },
+    [filter],
+  );
+  useEffect(() => (setL(undefined), load(false)), [load]);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     const off = hub.frames.on((f) => {
-      if (f.t !== "ev" || !touches(f.ev as Envelope) || timer.current) return;
-      timer.current = setTimeout(() => ((timer.current = undefined), load()), REFRESH_MS);
+      const moved = f.t === "ev" ? touches(f.ev as Envelope) : f.t === "pdata_sync" && f.plugin === HXOA_PLUGIN && f.coll === HXOA_LEDGER_COLL;
+      if (!moved || timer.current) return;
+      timer.current = setTimeout(() => ((timer.current = undefined), load(true)), REFRESH_MS);
     });
     return () => (off(), clearTimeout(timer.current), (timer.current = undefined));
   }, [load]);
-  const more = l?.next ? () => void api<BindingLedger>(urlOf(filter, l.next)).then((x) => setL((p) => p && { ...x, rows: [...p.rows, ...x.rows] })) : undefined;
-  const pick = (f: Filter | null) => (location.hash = f ? link("overview", "ledger", f) : link("overview", "ledger"));
+  const onReview = useCallback<LedgerReviewFn>(
+    async (r, verdict, note) => {
+      const row = await post(PATH_BINDINGS_REVIEW, { room: r.room, seq: r.seq, verdict, ...(note ? { note } : {}) });
+      setL((p) => p && ledgerSwap(p, row, filter === LEDGER_ARCHIVED));
+    },
+    [filter],
+  );
+  const onArchive = useCallback<LedgerArchiveFn>(
+    async (r, archived) => {
+      const row = await post(PATH_BINDINGS_ARCHIVE, { room: r.room, seq: r.seq, archived });
+      setL((p) => p && ledgerSwap(p, row, filter === LEDGER_ARCHIVED));
+    },
+    [filter],
+  );
+  const onRegister = useCallback<LedgerRegisterFn>(
+    async (input) => {
+      const row = await post(PATH_BINDINGS, input);
+      setL((p) => p && ledgerSwap(p, row, filter === LEDGER_ARCHIVED));
+    },
+    [filter],
+  );
+  const more = l?.next ? () => void api<BindingLedger>(urlOf(filter, l.next)).then((x) => setL((p) => p && { ...x, summary: p.summary, rows: [...p.rows, ...x.rows] })) : undefined;
+  const pick = (f: LedgerFilter | null) => (location.hash = f ? link("overview", "ledger", f) : link("overview", "ledger"));
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
-      <PageHeader
-        title={LEDGER_TITLE}
-        back={link("overview")}
-        actions={
-          <Button size="sm" variant="ghost" asChild>
-            <NavLink href={link("overview", "progress")}>全局进展</NavLink>
-          </Button>
-        }
-      />
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 md:p-6 [&>*]:shrink-0">
-        {err ? <KitError reason={err} onRetry={load} /> : l ? <LedgerBoard l={l} filter={filter} onFilter={pick} {...(more ? { more } : {})} /> : <KitLoading rows={6} />}
-      </div>
-    </div>
+    <LedgerFrame onRegister={onRegister}>
+      {err && !l ? <KitError reason={err} onRetry={() => load(false)} /> : l ? <LedgerBoard l={l} filter={filter} onFilter={pick} onReview={onReview} onArchive={onArchive} {...(more ? { more } : {})} /> : <KitLoading rows={6} />}
+    </LedgerFrame>
   );
 }

@@ -91,6 +91,11 @@ export class BindingStore {
     return this.db().exec<Row>("SELECT body FROM topic_bind WHERE topic = ? ORDER BY seq", topic).toArray().map((r) => JSON.parse(r.body) as Binding);
   }
 
+  /** 一个群的绑定 (主键前缀扫, hxoa 派活上报找要回给 hxoad 的打回用)。 */
+  ofRoom(room: string): Binding[] {
+    return this.db().exec<Row>("SELECT body FROM topic_bind WHERE room = ?", room).toArray().map((r) => JSON.parse(r.body) as Binding);
+  }
+
   /** 全部原话绑定 (落实总账 #2259 跨群汇总用): 一句原话一行, 只在主人打开总账时读一次。 */
   all(): Binding[] {
     this.every ??= this.db().exec<Row>("SELECT body FROM topic_bind").toArray().map((r) => JSON.parse(r.body) as Binding);
