@@ -1,0 +1,2290 @@
+{
+ "now": 1797825600000,
+ "view": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "tabs",
+    "items": [
+     {
+      "id": "s3",
+      "title": "在看",
+      "nodes": [
+       {
+        "t": "group",
+        "title": "今日更新",
+        "count": "3 部更新 · 3 部待看",
+        "key": "today",
+        "nodes": [
+         {
+          "t": "list",
+          "rows": [
+           {
+            "id": "1",
+            "title": "葬送的芙莉莲",
+            "value": "",
+            "subtitle": "播到第 12 话 · 落后 8 话",
+            "actions": [
+             {
+              "call": "next",
+              "label": "看完第 5 集",
+              "args": {
+               "subject": 1,
+               "ep": 5
+              }
+             }
+            ],
+            "pin": true
+           },
+           {
+            "id": "2",
+            "title": "药屋少女的呢喃",
+            "value": "",
+            "subtitle": "播到第 12 话 · 落后 5 话",
+            "actions": [
+             {
+              "call": "next",
+              "label": "看完第 8 集",
+              "args": {
+               "subject": 2,
+               "ep": 8
+              }
+             }
+            ],
+            "pin": true
+           },
+           {
+            "id": "3",
+            "title": "迷宫饭",
+            "value": "",
+            "subtitle": "播到第 12 话 · 落后 10 话",
+            "actions": [
+             {
+              "call": "next",
+              "label": "看完第 3 集",
+              "args": {
+               "subject": 3,
+               "ep": 3
+              }
+             }
+            ],
+            "pin": true
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "t": "group",
+        "title": "在看",
+        "count": "8 部",
+        "key": "grp:3",
+        "nodes": [
+         {
+          "t": "text",
+          "text": "继续观看",
+          "size": "s",
+          "tone": "muted"
+         },
+         {
+          "t": "posters",
+          "items": [
+           {
+            "id": "1",
+            "title": "葬送的芙莉莲",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woMTIsNjAlLDU1JSkiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9ImhzbCg1Miw1NSUsMjglKSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiBmaWxsPSJ1cmwoI2cpIi8+PHRleHQgeD0iMTAwIiB5PSIxNjAiIGZvbnQtc2l6ZT0iMjIiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IiNmZmYiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIj7okazpgIHnmoToipnojonojrI8L3RleHQ+PC9zdmc+",
+            "corner": "★ 8.1",
+            "sub": "看到第 4 话",
+            "progress": {
+             "i": 4,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "hint": {
+             "text": "有新话",
+             "tone": "primary",
+             "live": true
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 1
+             }
+            }
+           },
+           {
+            "id": "2",
+            "title": "药屋少女的呢喃",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woNDgsNjAlLDU1JSkiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9ImhzbCg4OCw1NSUsMjglKSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiBmaWxsPSJ1cmwoI2cpIi8+PHRleHQgeD0iMTAwIiB5PSIxNjAiIGZvbnQtc2l6ZT0iMjIiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IiNmZmYiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIj7oja/lsYvlsJHlpbPnmoTlkaLlloM8L3RleHQ+PC9zdmc+",
+            "corner": "★ 8.1",
+            "sub": "看到第 7 话",
+            "progress": {
+             "i": 7,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "hint": {
+             "text": "有新话",
+             "tone": "primary",
+             "live": true
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 2
+             }
+            }
+           },
+           {
+            "id": "3",
+            "title": "迷宫饭",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woOTYsNjAlLDU1JSkiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9ImhzbCgxMzYsNTUlLDI4JSkiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjMwMCIgZmlsbD0idXJsKCNnKSIvPjx0ZXh0IHg9IjEwMCIgeT0iMTYwIiBmb250LXNpemU9IjIyIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmaWxsPSIjZmZmIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiI+6L+35a6r6aWtPC90ZXh0Pjwvc3ZnPg==",
+            "corner": "★ 8.1",
+            "sub": "看到第 2 话",
+            "progress": {
+             "i": 2,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "hint": {
+             "text": "有新话",
+             "tone": "primary",
+             "live": true
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 3
+             }
+            }
+           },
+           {
+            "id": "4",
+            "title": "孤独摇滚",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woMTUwLDYwJSw1NSUpIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSJoc2woMTkwLDU1JSwyOCUpIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjIwMCIgaGVpZ2h0PSIzMDAiIGZpbGw9InVybCgjZykiLz48dGV4dCB4PSIxMDAiIHk9IjE2MCIgZm9udC1zaXplPSIyMiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2ZmZiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPuWtpOeLrOaRh+a7mjwvdGV4dD48L3N2Zz4=",
+            "corner": "★ 8.1",
+            "sub": "看到第 9 话",
+            "progress": {
+             "i": 9,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 4
+             }
+            }
+           },
+           {
+            "id": "5",
+            "title": "间谍过家家",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woMjAwLDYwJSw1NSUpIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSJoc2woMjQwLDU1JSwyOCUpIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjIwMCIgaGVpZ2h0PSIzMDAiIGZpbGw9InVybCgjZykiLz48dGV4dCB4PSIxMDAiIHk9IjE2MCIgZm9udC1zaXplPSIyMiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2ZmZiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPumXtOiwjei/h+WutuWutjwvdGV4dD48L3N2Zz4=",
+            "corner": "★ 8.1",
+            "sub": "看到第 5 话",
+            "progress": {
+             "i": 5,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 5
+             }
+            }
+           },
+           {
+            "id": "6",
+            "title": "我推的孩子",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woMjQwLDYwJSw1NSUpIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSJoc2woMjgwLDU1JSwyOCUpIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjIwMCIgaGVpZ2h0PSIzMDAiIGZpbGw9InVybCgjZykiLz48dGV4dCB4PSIxMDAiIHk9IjE2MCIgZm9udC1zaXplPSIyMiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2ZmZiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPuaIkeaOqOeahOWtqeWtkDwvdGV4dD48L3N2Zz4=",
+            "corner": "★ 8.1",
+            "sub": "看到第 1 话",
+            "progress": {
+             "i": 1,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 6
+             }
+            }
+           },
+           {
+            "id": "7",
+            "title": "排球少年",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woMjgwLDYwJSw1NSUpIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSJoc2woMzIwLDU1JSwyOCUpIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjIwMCIgaGVpZ2h0PSIzMDAiIGZpbGw9InVybCgjZykiLz48dGV4dCB4PSIxMDAiIHk9IjE2MCIgZm9udC1zaXplPSIyMiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2ZmZiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPuaOkueQg+WwkeW5tDwvdGV4dD48L3N2Zz4=",
+            "corner": "★ 8.1",
+            "sub": "看到第 10 话",
+            "progress": {
+             "i": 10,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 7
+             }
+            }
+           },
+           {
+            "id": "8",
+            "title": "电锯人",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woMzIwLDYwJSw1NSUpIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSJoc2woMzYwLDU1JSwyOCUpIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjIwMCIgaGVpZ2h0PSIzMDAiIGZpbGw9InVybCgjZykiLz48dGV4dCB4PSIxMDAiIHk9IjE2MCIgZm9udC1zaXplPSIyMiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2ZmZiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPueUtemUr+S6ujwvdGV4dD48L3N2Zz4=",
+            "corner": "★ 8.1",
+            "sub": "看到第 3 话",
+            "progress": {
+             "i": 3,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 8
+             }
+            }
+           }
+          ],
+          "layout": "rail"
+         },
+         {
+          "t": "posters",
+          "key": "card:1",
+          "items": [
+           {
+            "id": "1",
+            "title": "葬送的芙莉莲",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woMTIsNjAlLDU1JSkiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9ImhzbCg1Miw1NSUsMjglKSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiBmaWxsPSJ1cmwoI2cpIi8+PHRleHQgeD0iMTAwIiB5PSIxNjAiIGZvbnQtc2l6ZT0iMjIiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IiNmZmYiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIj7okazpgIHnmoToipnojonojrI8L3RleHQ+PC9zdmc+",
+            "corner": "★ 8.1",
+            "sub": "看过 4 · 全 12 话",
+            "progress": {
+             "i": 4,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "hint": {
+             "text": "有新话",
+             "tone": "primary",
+             "live": true
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 1
+             }
+            },
+            "menu": [
+             {
+              "call": "mark",
+              "label": "标看过",
+              "args": {
+               "subject": 1,
+               "type": 2,
+               "all": true
+              },
+              "confirm": "标成看过? 还有 8 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+              "yes": "全部标看过",
+              "alt": {
+               "call": "mark",
+               "label": "只改状态",
+               "args": {
+                "subject": 1,
+                "type": 2
+               }
+              }
+             },
+             {
+              "call": "mark",
+              "label": "搁置",
+              "args": {
+               "subject": 1,
+               "type": 4
+              }
+             },
+             {
+              "call": "mark",
+              "label": "抛弃",
+              "args": {
+               "subject": 1,
+               "type": 5
+              }
+             },
+             {
+              "call": "mark",
+              "label": "想看",
+              "args": {
+               "subject": 1,
+               "type": 1
+              }
+             },
+             {
+              "call": "uncollect",
+              "label": "取消收藏",
+              "tone": "danger",
+              "args": {
+               "subject": 1
+              }
+             }
+            ],
+            "quick": {
+             "call": "next",
+             "label": "✓ 看完第 5 话",
+             "tone": "primary",
+             "args": {
+              "subject": 1,
+              "ep": 5
+             },
+             "optimistic": [
+              {
+               "key": "card:1",
+               "node": {
+                "t": "posters",
+                "key": "card:1",
+                "items": [
+                 {
+                  "id": "1",
+                  "title": "葬送的芙莉莲",
+                  "tag": {
+                   "text": "在看",
+                   "on": true
+                  },
+                  "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woMTIsNjAlLDU1JSkiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9ImhzbCg1Miw1NSUsMjglKSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiBmaWxsPSJ1cmwoI2cpIi8+PHRleHQgeD0iMTAwIiB5PSIxNjAiIGZvbnQtc2l6ZT0iMjIiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IiNmZmYiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIj7okazpgIHnmoToipnojonojrI8L3RleHQ+PC9zdmc+",
+                  "corner": "★ 8.1",
+                  "sub": "看过 5 · 全 12 话",
+                  "progress": {
+                   "i": 5,
+                   "n": 12,
+                   "label": "看到",
+                   "at": "cover"
+                  },
+                  "hint": {
+                   "text": "有新话",
+                   "tone": "primary",
+                   "live": true
+                  },
+                  "action": {
+                   "call": "detail",
+                   "label": "看详情",
+                   "args": {
+                    "subject": 1
+                   }
+                  },
+                  "menu": [
+                   {
+                    "call": "mark",
+                    "label": "标看过",
+                    "args": {
+                     "subject": 1,
+                     "type": 2,
+                     "all": true
+                    },
+                    "confirm": "标成看过? 还有 7 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+                    "yes": "全部标看过",
+                    "alt": {
+                     "call": "mark",
+                     "label": "只改状态",
+                     "args": {
+                      "subject": 1,
+                      "type": 2
+                     }
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "搁置",
+                    "args": {
+                     "subject": 1,
+                     "type": 4
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "抛弃",
+                    "args": {
+                     "subject": 1,
+                     "type": 5
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "想看",
+                    "args": {
+                     "subject": 1,
+                     "type": 1
+                    }
+                   },
+                   {
+                    "call": "uncollect",
+                    "label": "取消收藏",
+                    "tone": "danger",
+                    "args": {
+                     "subject": 1
+                    }
+                   }
+                  ],
+                  "quick": {
+                   "call": "next",
+                   "label": "✓ 看完第 6 话",
+                   "tone": "primary",
+                   "args": {
+                    "subject": 1,
+                    "ep": 6
+                   },
+                   "pending": "记下了"
+                  },
+                  "aux": {
+                   "call": "detail",
+                   "label": "选集",
+                   "args": {
+                    "subject": 1,
+                    "open": "eps"
+                   }
+                  }
+                 }
+                ],
+                "layout": "rows"
+               }
+              }
+             ]
+            },
+            "aux": {
+             "call": "detail",
+             "label": "选集",
+             "args": {
+              "subject": 1,
+              "open": "eps"
+             }
+            }
+           }
+          ],
+          "layout": "rows"
+         },
+         {
+          "t": "posters",
+          "key": "card:2",
+          "items": [
+           {
+            "id": "2",
+            "title": "药屋少女的呢喃",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woNDgsNjAlLDU1JSkiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9ImhzbCg4OCw1NSUsMjglKSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiBmaWxsPSJ1cmwoI2cpIi8+PHRleHQgeD0iMTAwIiB5PSIxNjAiIGZvbnQtc2l6ZT0iMjIiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IiNmZmYiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIj7oja/lsYvlsJHlpbPnmoTlkaLlloM8L3RleHQ+PC9zdmc+",
+            "corner": "★ 8.1",
+            "sub": "看过 7 · 全 12 话",
+            "progress": {
+             "i": 7,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "hint": {
+             "text": "有新话",
+             "tone": "primary",
+             "live": true
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 2
+             }
+            },
+            "menu": [
+             {
+              "call": "mark",
+              "label": "标看过",
+              "args": {
+               "subject": 2,
+               "type": 2,
+               "all": true
+              },
+              "confirm": "标成看过? 还有 5 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+              "yes": "全部标看过",
+              "alt": {
+               "call": "mark",
+               "label": "只改状态",
+               "args": {
+                "subject": 2,
+                "type": 2
+               }
+              }
+             },
+             {
+              "call": "mark",
+              "label": "搁置",
+              "args": {
+               "subject": 2,
+               "type": 4
+              }
+             },
+             {
+              "call": "mark",
+              "label": "抛弃",
+              "args": {
+               "subject": 2,
+               "type": 5
+              }
+             },
+             {
+              "call": "mark",
+              "label": "想看",
+              "args": {
+               "subject": 2,
+               "type": 1
+              }
+             },
+             {
+              "call": "uncollect",
+              "label": "取消收藏",
+              "tone": "danger",
+              "args": {
+               "subject": 2
+              }
+             }
+            ],
+            "quick": {
+             "call": "next",
+             "label": "✓ 看完第 8 话",
+             "tone": "primary",
+             "args": {
+              "subject": 2,
+              "ep": 8
+             },
+             "optimistic": [
+              {
+               "key": "card:2",
+               "node": {
+                "t": "posters",
+                "key": "card:2",
+                "items": [
+                 {
+                  "id": "2",
+                  "title": "药屋少女的呢喃",
+                  "tag": {
+                   "text": "在看",
+                   "on": true
+                  },
+                  "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woNDgsNjAlLDU1JSkiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9ImhzbCg4OCw1NSUsMjglKSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiBmaWxsPSJ1cmwoI2cpIi8+PHRleHQgeD0iMTAwIiB5PSIxNjAiIGZvbnQtc2l6ZT0iMjIiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IiNmZmYiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIj7oja/lsYvlsJHlpbPnmoTlkaLlloM8L3RleHQ+PC9zdmc+",
+                  "corner": "★ 8.1",
+                  "sub": "看过 8 · 全 12 话",
+                  "progress": {
+                   "i": 8,
+                   "n": 12,
+                   "label": "看到",
+                   "at": "cover"
+                  },
+                  "hint": {
+                   "text": "有新话",
+                   "tone": "primary",
+                   "live": true
+                  },
+                  "action": {
+                   "call": "detail",
+                   "label": "看详情",
+                   "args": {
+                    "subject": 2
+                   }
+                  },
+                  "menu": [
+                   {
+                    "call": "mark",
+                    "label": "标看过",
+                    "args": {
+                     "subject": 2,
+                     "type": 2,
+                     "all": true
+                    },
+                    "confirm": "标成看过? 还有 4 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+                    "yes": "全部标看过",
+                    "alt": {
+                     "call": "mark",
+                     "label": "只改状态",
+                     "args": {
+                      "subject": 2,
+                      "type": 2
+                     }
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "搁置",
+                    "args": {
+                     "subject": 2,
+                     "type": 4
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "抛弃",
+                    "args": {
+                     "subject": 2,
+                     "type": 5
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "想看",
+                    "args": {
+                     "subject": 2,
+                     "type": 1
+                    }
+                   },
+                   {
+                    "call": "uncollect",
+                    "label": "取消收藏",
+                    "tone": "danger",
+                    "args": {
+                     "subject": 2
+                    }
+                   }
+                  ],
+                  "quick": {
+                   "call": "next",
+                   "label": "✓ 看完第 9 话",
+                   "tone": "primary",
+                   "args": {
+                    "subject": 2,
+                    "ep": 9
+                   },
+                   "pending": "记下了"
+                  },
+                  "aux": {
+                   "call": "detail",
+                   "label": "选集",
+                   "args": {
+                    "subject": 2,
+                    "open": "eps"
+                   }
+                  }
+                 }
+                ],
+                "layout": "rows"
+               }
+              }
+             ]
+            },
+            "aux": {
+             "call": "detail",
+             "label": "选集",
+             "args": {
+              "subject": 2,
+              "open": "eps"
+             }
+            }
+           }
+          ],
+          "layout": "rows"
+         },
+         {
+          "t": "posters",
+          "key": "card:3",
+          "items": [
+           {
+            "id": "3",
+            "title": "迷宫饭",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woOTYsNjAlLDU1JSkiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9ImhzbCgxMzYsNTUlLDI4JSkiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjMwMCIgZmlsbD0idXJsKCNnKSIvPjx0ZXh0IHg9IjEwMCIgeT0iMTYwIiBmb250LXNpemU9IjIyIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmaWxsPSIjZmZmIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiI+6L+35a6r6aWtPC90ZXh0Pjwvc3ZnPg==",
+            "corner": "★ 8.1",
+            "sub": "看过 2 · 全 12 话",
+            "progress": {
+             "i": 2,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "hint": {
+             "text": "有新话",
+             "tone": "primary",
+             "live": true
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 3
+             }
+            },
+            "menu": [
+             {
+              "call": "mark",
+              "label": "标看过",
+              "args": {
+               "subject": 3,
+               "type": 2,
+               "all": true
+              },
+              "confirm": "标成看过? 还有 10 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+              "yes": "全部标看过",
+              "alt": {
+               "call": "mark",
+               "label": "只改状态",
+               "args": {
+                "subject": 3,
+                "type": 2
+               }
+              }
+             },
+             {
+              "call": "mark",
+              "label": "搁置",
+              "args": {
+               "subject": 3,
+               "type": 4
+              }
+             },
+             {
+              "call": "mark",
+              "label": "抛弃",
+              "args": {
+               "subject": 3,
+               "type": 5
+              }
+             },
+             {
+              "call": "mark",
+              "label": "想看",
+              "args": {
+               "subject": 3,
+               "type": 1
+              }
+             },
+             {
+              "call": "uncollect",
+              "label": "取消收藏",
+              "tone": "danger",
+              "args": {
+               "subject": 3
+              }
+             }
+            ],
+            "quick": {
+             "call": "next",
+             "label": "✓ 看完第 3 话",
+             "tone": "primary",
+             "args": {
+              "subject": 3,
+              "ep": 3
+             },
+             "optimistic": [
+              {
+               "key": "card:3",
+               "node": {
+                "t": "posters",
+                "key": "card:3",
+                "items": [
+                 {
+                  "id": "3",
+                  "title": "迷宫饭",
+                  "tag": {
+                   "text": "在看",
+                   "on": true
+                  },
+                  "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woOTYsNjAlLDU1JSkiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9ImhzbCgxMzYsNTUlLDI4JSkiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjMwMCIgZmlsbD0idXJsKCNnKSIvPjx0ZXh0IHg9IjEwMCIgeT0iMTYwIiBmb250LXNpemU9IjIyIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmaWxsPSIjZmZmIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiI+6L+35a6r6aWtPC90ZXh0Pjwvc3ZnPg==",
+                  "corner": "★ 8.1",
+                  "sub": "看过 3 · 全 12 话",
+                  "progress": {
+                   "i": 3,
+                   "n": 12,
+                   "label": "看到",
+                   "at": "cover"
+                  },
+                  "hint": {
+                   "text": "有新话",
+                   "tone": "primary",
+                   "live": true
+                  },
+                  "action": {
+                   "call": "detail",
+                   "label": "看详情",
+                   "args": {
+                    "subject": 3
+                   }
+                  },
+                  "menu": [
+                   {
+                    "call": "mark",
+                    "label": "标看过",
+                    "args": {
+                     "subject": 3,
+                     "type": 2,
+                     "all": true
+                    },
+                    "confirm": "标成看过? 还有 9 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+                    "yes": "全部标看过",
+                    "alt": {
+                     "call": "mark",
+                     "label": "只改状态",
+                     "args": {
+                      "subject": 3,
+                      "type": 2
+                     }
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "搁置",
+                    "args": {
+                     "subject": 3,
+                     "type": 4
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "抛弃",
+                    "args": {
+                     "subject": 3,
+                     "type": 5
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "想看",
+                    "args": {
+                     "subject": 3,
+                     "type": 1
+                    }
+                   },
+                   {
+                    "call": "uncollect",
+                    "label": "取消收藏",
+                    "tone": "danger",
+                    "args": {
+                     "subject": 3
+                    }
+                   }
+                  ],
+                  "quick": {
+                   "call": "next",
+                   "label": "✓ 看完第 4 话",
+                   "tone": "primary",
+                   "args": {
+                    "subject": 3,
+                    "ep": 4
+                   },
+                   "pending": "记下了"
+                  },
+                  "aux": {
+                   "call": "detail",
+                   "label": "选集",
+                   "args": {
+                    "subject": 3,
+                    "open": "eps"
+                   }
+                  }
+                 }
+                ],
+                "layout": "rows"
+               }
+              }
+             ]
+            },
+            "aux": {
+             "call": "detail",
+             "label": "选集",
+             "args": {
+              "subject": 3,
+              "open": "eps"
+             }
+            }
+           }
+          ],
+          "layout": "rows"
+         },
+         {
+          "t": "posters",
+          "key": "card:4",
+          "items": [
+           {
+            "id": "4",
+            "title": "孤独摇滚",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woMTUwLDYwJSw1NSUpIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSJoc2woMTkwLDU1JSwyOCUpIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjIwMCIgaGVpZ2h0PSIzMDAiIGZpbGw9InVybCgjZykiLz48dGV4dCB4PSIxMDAiIHk9IjE2MCIgZm9udC1zaXplPSIyMiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2ZmZiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPuWtpOeLrOaRh+a7mjwvdGV4dD48L3N2Zz4=",
+            "corner": "★ 8.1",
+            "sub": "看过 9 · 全 12 话",
+            "progress": {
+             "i": 9,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 4
+             }
+            },
+            "menu": [
+             {
+              "call": "mark",
+              "label": "标看过",
+              "args": {
+               "subject": 4,
+               "type": 2,
+               "all": true
+              },
+              "confirm": "标成看过? 还有 3 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+              "yes": "全部标看过",
+              "alt": {
+               "call": "mark",
+               "label": "只改状态",
+               "args": {
+                "subject": 4,
+                "type": 2
+               }
+              }
+             },
+             {
+              "call": "mark",
+              "label": "搁置",
+              "args": {
+               "subject": 4,
+               "type": 4
+              }
+             },
+             {
+              "call": "mark",
+              "label": "抛弃",
+              "args": {
+               "subject": 4,
+               "type": 5
+              }
+             },
+             {
+              "call": "mark",
+              "label": "想看",
+              "args": {
+               "subject": 4,
+               "type": 1
+              }
+             },
+             {
+              "call": "uncollect",
+              "label": "取消收藏",
+              "tone": "danger",
+              "args": {
+               "subject": 4
+              }
+             }
+            ],
+            "quick": {
+             "call": "next",
+             "label": "✓ 看完第 10 话",
+             "tone": "primary",
+             "args": {
+              "subject": 4,
+              "ep": 10
+             },
+             "optimistic": [
+              {
+               "key": "card:4",
+               "node": {
+                "t": "posters",
+                "key": "card:4",
+                "items": [
+                 {
+                  "id": "4",
+                  "title": "孤独摇滚",
+                  "tag": {
+                   "text": "在看",
+                   "on": true
+                  },
+                  "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woMTUwLDYwJSw1NSUpIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSJoc2woMTkwLDU1JSwyOCUpIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjIwMCIgaGVpZ2h0PSIzMDAiIGZpbGw9InVybCgjZykiLz48dGV4dCB4PSIxMDAiIHk9IjE2MCIgZm9udC1zaXplPSIyMiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2ZmZiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPuWtpOeLrOaRh+a7mjwvdGV4dD48L3N2Zz4=",
+                  "corner": "★ 8.1",
+                  "sub": "看过 10 · 全 12 话",
+                  "progress": {
+                   "i": 10,
+                   "n": 12,
+                   "label": "看到",
+                   "at": "cover"
+                  },
+                  "action": {
+                   "call": "detail",
+                   "label": "看详情",
+                   "args": {
+                    "subject": 4
+                   }
+                  },
+                  "menu": [
+                   {
+                    "call": "mark",
+                    "label": "标看过",
+                    "args": {
+                     "subject": 4,
+                     "type": 2,
+                     "all": true
+                    },
+                    "confirm": "标成看过? 还有 2 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+                    "yes": "全部标看过",
+                    "alt": {
+                     "call": "mark",
+                     "label": "只改状态",
+                     "args": {
+                      "subject": 4,
+                      "type": 2
+                     }
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "搁置",
+                    "args": {
+                     "subject": 4,
+                     "type": 4
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "抛弃",
+                    "args": {
+                     "subject": 4,
+                     "type": 5
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "想看",
+                    "args": {
+                     "subject": 4,
+                     "type": 1
+                    }
+                   },
+                   {
+                    "call": "uncollect",
+                    "label": "取消收藏",
+                    "tone": "danger",
+                    "args": {
+                     "subject": 4
+                    }
+                   }
+                  ],
+                  "quick": {
+                   "call": "next",
+                   "label": "✓ 看完第 11 话",
+                   "tone": "primary",
+                   "args": {
+                    "subject": 4,
+                    "ep": 11
+                   },
+                   "pending": "记下了"
+                  },
+                  "aux": {
+                   "call": "detail",
+                   "label": "选集",
+                   "args": {
+                    "subject": 4,
+                    "open": "eps"
+                   }
+                  }
+                 }
+                ],
+                "layout": "rows"
+               }
+              }
+             ]
+            },
+            "aux": {
+             "call": "detail",
+             "label": "选集",
+             "args": {
+              "subject": 4,
+              "open": "eps"
+             }
+            }
+           }
+          ],
+          "layout": "rows"
+         },
+         {
+          "t": "posters",
+          "key": "card:5",
+          "items": [
+           {
+            "id": "5",
+            "title": "间谍过家家",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woMjAwLDYwJSw1NSUpIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSJoc2woMjQwLDU1JSwyOCUpIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjIwMCIgaGVpZ2h0PSIzMDAiIGZpbGw9InVybCgjZykiLz48dGV4dCB4PSIxMDAiIHk9IjE2MCIgZm9udC1zaXplPSIyMiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2ZmZiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPumXtOiwjei/h+WutuWutjwvdGV4dD48L3N2Zz4=",
+            "corner": "★ 8.1",
+            "sub": "看过 5 · 全 12 话",
+            "progress": {
+             "i": 5,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 5
+             }
+            },
+            "menu": [
+             {
+              "call": "mark",
+              "label": "标看过",
+              "args": {
+               "subject": 5,
+               "type": 2,
+               "all": true
+              },
+              "confirm": "标成看过? 还有 7 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+              "yes": "全部标看过",
+              "alt": {
+               "call": "mark",
+               "label": "只改状态",
+               "args": {
+                "subject": 5,
+                "type": 2
+               }
+              }
+             },
+             {
+              "call": "mark",
+              "label": "搁置",
+              "args": {
+               "subject": 5,
+               "type": 4
+              }
+             },
+             {
+              "call": "mark",
+              "label": "抛弃",
+              "args": {
+               "subject": 5,
+               "type": 5
+              }
+             },
+             {
+              "call": "mark",
+              "label": "想看",
+              "args": {
+               "subject": 5,
+               "type": 1
+              }
+             },
+             {
+              "call": "uncollect",
+              "label": "取消收藏",
+              "tone": "danger",
+              "args": {
+               "subject": 5
+              }
+             }
+            ],
+            "quick": {
+             "call": "next",
+             "label": "✓ 看完第 6 话",
+             "tone": "primary",
+             "args": {
+              "subject": 5,
+              "ep": 6
+             },
+             "optimistic": [
+              {
+               "key": "card:5",
+               "node": {
+                "t": "posters",
+                "key": "card:5",
+                "items": [
+                 {
+                  "id": "5",
+                  "title": "间谍过家家",
+                  "tag": {
+                   "text": "在看",
+                   "on": true
+                  },
+                  "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woMjAwLDYwJSw1NSUpIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSJoc2woMjQwLDU1JSwyOCUpIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjIwMCIgaGVpZ2h0PSIzMDAiIGZpbGw9InVybCgjZykiLz48dGV4dCB4PSIxMDAiIHk9IjE2MCIgZm9udC1zaXplPSIyMiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2ZmZiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPumXtOiwjei/h+WutuWutjwvdGV4dD48L3N2Zz4=",
+                  "corner": "★ 8.1",
+                  "sub": "看过 6 · 全 12 话",
+                  "progress": {
+                   "i": 6,
+                   "n": 12,
+                   "label": "看到",
+                   "at": "cover"
+                  },
+                  "action": {
+                   "call": "detail",
+                   "label": "看详情",
+                   "args": {
+                    "subject": 5
+                   }
+                  },
+                  "menu": [
+                   {
+                    "call": "mark",
+                    "label": "标看过",
+                    "args": {
+                     "subject": 5,
+                     "type": 2,
+                     "all": true
+                    },
+                    "confirm": "标成看过? 还有 6 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+                    "yes": "全部标看过",
+                    "alt": {
+                     "call": "mark",
+                     "label": "只改状态",
+                     "args": {
+                      "subject": 5,
+                      "type": 2
+                     }
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "搁置",
+                    "args": {
+                     "subject": 5,
+                     "type": 4
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "抛弃",
+                    "args": {
+                     "subject": 5,
+                     "type": 5
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "想看",
+                    "args": {
+                     "subject": 5,
+                     "type": 1
+                    }
+                   },
+                   {
+                    "call": "uncollect",
+                    "label": "取消收藏",
+                    "tone": "danger",
+                    "args": {
+                     "subject": 5
+                    }
+                   }
+                  ],
+                  "quick": {
+                   "call": "next",
+                   "label": "✓ 看完第 7 话",
+                   "tone": "primary",
+                   "args": {
+                    "subject": 5,
+                    "ep": 7
+                   },
+                   "pending": "记下了"
+                  },
+                  "aux": {
+                   "call": "detail",
+                   "label": "选集",
+                   "args": {
+                    "subject": 5,
+                    "open": "eps"
+                   }
+                  }
+                 }
+                ],
+                "layout": "rows"
+               }
+              }
+             ]
+            },
+            "aux": {
+             "call": "detail",
+             "label": "选集",
+             "args": {
+              "subject": 5,
+              "open": "eps"
+             }
+            }
+           }
+          ],
+          "layout": "rows"
+         },
+         {
+          "t": "posters",
+          "key": "card:6",
+          "items": [
+           {
+            "id": "6",
+            "title": "我推的孩子",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woMjQwLDYwJSw1NSUpIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSJoc2woMjgwLDU1JSwyOCUpIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjIwMCIgaGVpZ2h0PSIzMDAiIGZpbGw9InVybCgjZykiLz48dGV4dCB4PSIxMDAiIHk9IjE2MCIgZm9udC1zaXplPSIyMiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2ZmZiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPuaIkeaOqOeahOWtqeWtkDwvdGV4dD48L3N2Zz4=",
+            "corner": "★ 8.1",
+            "sub": "看过 1 · 全 12 话",
+            "progress": {
+             "i": 1,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 6
+             }
+            },
+            "menu": [
+             {
+              "call": "mark",
+              "label": "标看过",
+              "args": {
+               "subject": 6,
+               "type": 2,
+               "all": true
+              },
+              "confirm": "标成看过? 还有 11 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+              "yes": "全部标看过",
+              "alt": {
+               "call": "mark",
+               "label": "只改状态",
+               "args": {
+                "subject": 6,
+                "type": 2
+               }
+              }
+             },
+             {
+              "call": "mark",
+              "label": "搁置",
+              "args": {
+               "subject": 6,
+               "type": 4
+              }
+             },
+             {
+              "call": "mark",
+              "label": "抛弃",
+              "args": {
+               "subject": 6,
+               "type": 5
+              }
+             },
+             {
+              "call": "mark",
+              "label": "想看",
+              "args": {
+               "subject": 6,
+               "type": 1
+              }
+             },
+             {
+              "call": "uncollect",
+              "label": "取消收藏",
+              "tone": "danger",
+              "args": {
+               "subject": 6
+              }
+             }
+            ],
+            "quick": {
+             "call": "next",
+             "label": "✓ 看完第 2 话",
+             "tone": "primary",
+             "args": {
+              "subject": 6,
+              "ep": 2
+             },
+             "optimistic": [
+              {
+               "key": "card:6",
+               "node": {
+                "t": "posters",
+                "key": "card:6",
+                "items": [
+                 {
+                  "id": "6",
+                  "title": "我推的孩子",
+                  "tag": {
+                   "text": "在看",
+                   "on": true
+                  },
+                  "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woMjQwLDYwJSw1NSUpIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSJoc2woMjgwLDU1JSwyOCUpIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjIwMCIgaGVpZ2h0PSIzMDAiIGZpbGw9InVybCgjZykiLz48dGV4dCB4PSIxMDAiIHk9IjE2MCIgZm9udC1zaXplPSIyMiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2ZmZiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPuaIkeaOqOeahOWtqeWtkDwvdGV4dD48L3N2Zz4=",
+                  "corner": "★ 8.1",
+                  "sub": "看过 2 · 全 12 话",
+                  "progress": {
+                   "i": 2,
+                   "n": 12,
+                   "label": "看到",
+                   "at": "cover"
+                  },
+                  "action": {
+                   "call": "detail",
+                   "label": "看详情",
+                   "args": {
+                    "subject": 6
+                   }
+                  },
+                  "menu": [
+                   {
+                    "call": "mark",
+                    "label": "标看过",
+                    "args": {
+                     "subject": 6,
+                     "type": 2,
+                     "all": true
+                    },
+                    "confirm": "标成看过? 还有 10 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+                    "yes": "全部标看过",
+                    "alt": {
+                     "call": "mark",
+                     "label": "只改状态",
+                     "args": {
+                      "subject": 6,
+                      "type": 2
+                     }
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "搁置",
+                    "args": {
+                     "subject": 6,
+                     "type": 4
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "抛弃",
+                    "args": {
+                     "subject": 6,
+                     "type": 5
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "想看",
+                    "args": {
+                     "subject": 6,
+                     "type": 1
+                    }
+                   },
+                   {
+                    "call": "uncollect",
+                    "label": "取消收藏",
+                    "tone": "danger",
+                    "args": {
+                     "subject": 6
+                    }
+                   }
+                  ],
+                  "quick": {
+                   "call": "next",
+                   "label": "✓ 看完第 3 话",
+                   "tone": "primary",
+                   "args": {
+                    "subject": 6,
+                    "ep": 3
+                   },
+                   "pending": "记下了"
+                  },
+                  "aux": {
+                   "call": "detail",
+                   "label": "选集",
+                   "args": {
+                    "subject": 6,
+                    "open": "eps"
+                   }
+                  }
+                 }
+                ],
+                "layout": "rows"
+               }
+              }
+             ]
+            },
+            "aux": {
+             "call": "detail",
+             "label": "选集",
+             "args": {
+              "subject": 6,
+              "open": "eps"
+             }
+            }
+           }
+          ],
+          "layout": "rows"
+         },
+         {
+          "t": "posters",
+          "key": "card:7",
+          "items": [
+           {
+            "id": "7",
+            "title": "排球少年",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woMjgwLDYwJSw1NSUpIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSJoc2woMzIwLDU1JSwyOCUpIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjIwMCIgaGVpZ2h0PSIzMDAiIGZpbGw9InVybCgjZykiLz48dGV4dCB4PSIxMDAiIHk9IjE2MCIgZm9udC1zaXplPSIyMiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2ZmZiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPuaOkueQg+WwkeW5tDwvdGV4dD48L3N2Zz4=",
+            "corner": "★ 8.1",
+            "sub": "看过 10 · 全 12 话",
+            "progress": {
+             "i": 10,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 7
+             }
+            },
+            "menu": [
+             {
+              "call": "mark",
+              "label": "标看过",
+              "args": {
+               "subject": 7,
+               "type": 2,
+               "all": true
+              },
+              "confirm": "标成看过? 还有 2 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+              "yes": "全部标看过",
+              "alt": {
+               "call": "mark",
+               "label": "只改状态",
+               "args": {
+                "subject": 7,
+                "type": 2
+               }
+              }
+             },
+             {
+              "call": "mark",
+              "label": "搁置",
+              "args": {
+               "subject": 7,
+               "type": 4
+              }
+             },
+             {
+              "call": "mark",
+              "label": "抛弃",
+              "args": {
+               "subject": 7,
+               "type": 5
+              }
+             },
+             {
+              "call": "mark",
+              "label": "想看",
+              "args": {
+               "subject": 7,
+               "type": 1
+              }
+             },
+             {
+              "call": "uncollect",
+              "label": "取消收藏",
+              "tone": "danger",
+              "args": {
+               "subject": 7
+              }
+             }
+            ],
+            "quick": {
+             "call": "next",
+             "label": "✓ 看完第 11 话",
+             "tone": "primary",
+             "args": {
+              "subject": 7,
+              "ep": 11
+             },
+             "optimistic": [
+              {
+               "key": "card:7",
+               "node": {
+                "t": "posters",
+                "key": "card:7",
+                "items": [
+                 {
+                  "id": "7",
+                  "title": "排球少年",
+                  "tag": {
+                   "text": "在看",
+                   "on": true
+                  },
+                  "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woMjgwLDYwJSw1NSUpIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSJoc2woMzIwLDU1JSwyOCUpIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjIwMCIgaGVpZ2h0PSIzMDAiIGZpbGw9InVybCgjZykiLz48dGV4dCB4PSIxMDAiIHk9IjE2MCIgZm9udC1zaXplPSIyMiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2ZmZiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPuaOkueQg+WwkeW5tDwvdGV4dD48L3N2Zz4=",
+                  "corner": "★ 8.1",
+                  "sub": "看过 11 · 全 12 话",
+                  "progress": {
+                   "i": 11,
+                   "n": 12,
+                   "label": "看到",
+                   "at": "cover"
+                  },
+                  "action": {
+                   "call": "detail",
+                   "label": "看详情",
+                   "args": {
+                    "subject": 7
+                   }
+                  },
+                  "menu": [
+                   {
+                    "call": "mark",
+                    "label": "标看过",
+                    "args": {
+                     "subject": 7,
+                     "type": 2,
+                     "all": true
+                    },
+                    "confirm": "标成看过? 还有 1 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+                    "yes": "全部标看过",
+                    "alt": {
+                     "call": "mark",
+                     "label": "只改状态",
+                     "args": {
+                      "subject": 7,
+                      "type": 2
+                     }
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "搁置",
+                    "args": {
+                     "subject": 7,
+                     "type": 4
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "抛弃",
+                    "args": {
+                     "subject": 7,
+                     "type": 5
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "想看",
+                    "args": {
+                     "subject": 7,
+                     "type": 1
+                    }
+                   },
+                   {
+                    "call": "uncollect",
+                    "label": "取消收藏",
+                    "tone": "danger",
+                    "args": {
+                     "subject": 7
+                    }
+                   }
+                  ],
+                  "quick": {
+                   "call": "next",
+                   "label": "✓ 看完第 12 话",
+                   "tone": "primary",
+                   "args": {
+                    "subject": 7,
+                    "ep": 12
+                   },
+                   "pending": "记下了"
+                  },
+                  "aux": {
+                   "call": "detail",
+                   "label": "选集",
+                   "args": {
+                    "subject": 7,
+                    "open": "eps"
+                   }
+                  }
+                 }
+                ],
+                "layout": "rows"
+               }
+              }
+             ]
+            },
+            "aux": {
+             "call": "detail",
+             "label": "选集",
+             "args": {
+              "subject": 7,
+              "open": "eps"
+             }
+            }
+           }
+          ],
+          "layout": "rows"
+         },
+         {
+          "t": "posters",
+          "key": "card:8",
+          "items": [
+           {
+            "id": "8",
+            "title": "电锯人",
+            "tag": {
+             "text": "在看",
+             "on": true
+            },
+            "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woMzIwLDYwJSw1NSUpIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSJoc2woMzYwLDU1JSwyOCUpIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjIwMCIgaGVpZ2h0PSIzMDAiIGZpbGw9InVybCgjZykiLz48dGV4dCB4PSIxMDAiIHk9IjE2MCIgZm9udC1zaXplPSIyMiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2ZmZiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPueUtemUr+S6ujwvdGV4dD48L3N2Zz4=",
+            "corner": "★ 8.1",
+            "sub": "看过 3 · 全 12 话",
+            "progress": {
+             "i": 3,
+             "n": 12,
+             "label": "看到",
+             "at": "cover"
+            },
+            "action": {
+             "call": "detail",
+             "label": "看详情",
+             "args": {
+              "subject": 8
+             }
+            },
+            "menu": [
+             {
+              "call": "mark",
+              "label": "标看过",
+              "args": {
+               "subject": 8,
+               "type": 2,
+               "all": true
+              },
+              "confirm": "标成看过? 还有 9 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+              "yes": "全部标看过",
+              "alt": {
+               "call": "mark",
+               "label": "只改状态",
+               "args": {
+                "subject": 8,
+                "type": 2
+               }
+              }
+             },
+             {
+              "call": "mark",
+              "label": "搁置",
+              "args": {
+               "subject": 8,
+               "type": 4
+              }
+             },
+             {
+              "call": "mark",
+              "label": "抛弃",
+              "args": {
+               "subject": 8,
+               "type": 5
+              }
+             },
+             {
+              "call": "mark",
+              "label": "想看",
+              "args": {
+               "subject": 8,
+               "type": 1
+              }
+             },
+             {
+              "call": "uncollect",
+              "label": "取消收藏",
+              "tone": "danger",
+              "args": {
+               "subject": 8
+              }
+             }
+            ],
+            "quick": {
+             "call": "next",
+             "label": "✓ 看完第 4 话",
+             "tone": "primary",
+             "args": {
+              "subject": 8,
+              "ep": 4
+             },
+             "optimistic": [
+              {
+               "key": "card:8",
+               "node": {
+                "t": "posters",
+                "key": "card:8",
+                "items": [
+                 {
+                  "id": "8",
+                  "title": "电锯人",
+                  "tag": {
+                   "text": "在看",
+                   "on": true
+                  },
+                  "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woMzIwLDYwJSw1NSUpIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSJoc2woMzYwLDU1JSwyOCUpIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjIwMCIgaGVpZ2h0PSIzMDAiIGZpbGw9InVybCgjZykiLz48dGV4dCB4PSIxMDAiIHk9IjE2MCIgZm9udC1zaXplPSIyMiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2ZmZiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPueUtemUr+S6ujwvdGV4dD48L3N2Zz4=",
+                  "corner": "★ 8.1",
+                  "sub": "看过 4 · 全 12 话",
+                  "progress": {
+                   "i": 4,
+                   "n": 12,
+                   "label": "看到",
+                   "at": "cover"
+                  },
+                  "action": {
+                   "call": "detail",
+                   "label": "看详情",
+                   "args": {
+                    "subject": 8
+                   }
+                  },
+                  "menu": [
+                   {
+                    "call": "mark",
+                    "label": "标看过",
+                    "args": {
+                     "subject": 8,
+                     "type": 2,
+                     "all": true
+                    },
+                    "confirm": "标成看过? 还有 8 话没标看过。选「全部标看过」连集数一起标满, 选「只改状态」只改收藏状态。",
+                    "yes": "全部标看过",
+                    "alt": {
+                     "call": "mark",
+                     "label": "只改状态",
+                     "args": {
+                      "subject": 8,
+                      "type": 2
+                     }
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "搁置",
+                    "args": {
+                     "subject": 8,
+                     "type": 4
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "抛弃",
+                    "args": {
+                     "subject": 8,
+                     "type": 5
+                    }
+                   },
+                   {
+                    "call": "mark",
+                    "label": "想看",
+                    "args": {
+                     "subject": 8,
+                     "type": 1
+                    }
+                   },
+                   {
+                    "call": "uncollect",
+                    "label": "取消收藏",
+                    "tone": "danger",
+                    "args": {
+                     "subject": 8
+                    }
+                   }
+                  ],
+                  "quick": {
+                   "call": "next",
+                   "label": "✓ 看完第 5 话",
+                   "tone": "primary",
+                   "args": {
+                    "subject": 8,
+                    "ep": 5
+                   },
+                   "pending": "记下了"
+                  },
+                  "aux": {
+                   "call": "detail",
+                   "label": "选集",
+                   "args": {
+                    "subject": 8,
+                    "open": "eps"
+                   }
+                  }
+                 }
+                ],
+                "layout": "rows"
+               }
+              }
+             ]
+            },
+            "aux": {
+             "call": "detail",
+             "label": "选集",
+             "args": {
+              "subject": 8,
+              "open": "eps"
+             }
+            }
+           }
+          ],
+          "layout": "rows"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "s1",
+      "title": "想看",
+      "nodes": [
+       {
+        "t": "group",
+        "title": "想看",
+        "count": "0 部",
+        "key": "grp:1",
+        "nodes": [
+         {
+          "t": "posters",
+          "items": [],
+          "empty": "还没有想看的番。长按在看的卡, 或在详情里选想看。"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "s2",
+      "title": "看过",
+      "nodes": [
+       {
+        "t": "group",
+        "title": "看过",
+        "count": "0 部",
+        "key": "grp:2",
+        "nodes": [
+         {
+          "t": "posters",
+          "items": [],
+          "empty": "还没有看过的番。看完最后一话会自动移到这里。"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "s4",
+      "title": "搁置",
+      "nodes": [
+       {
+        "t": "group",
+        "title": "搁置",
+        "count": "0 部",
+        "key": "grp:4",
+        "nodes": [
+         {
+          "t": "posters",
+          "items": [],
+          "empty": "没有搁置的番。"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "s5",
+      "title": "抛弃",
+      "nodes": [
+       {
+        "t": "group",
+        "title": "抛弃",
+        "count": "0 部",
+        "key": "grp:5",
+        "nodes": [
+         {
+          "t": "posters",
+          "items": [],
+          "empty": "没有抛弃的番。"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "air",
+      "title": "放送",
+      "nodes": [
+       {
+        "t": "group",
+        "title": "每日放送",
+        "nodes": [
+         {
+          "t": "tabs",
+          "items": [
+           {
+            "id": "d1",
+            "title": "今天",
+            "nodes": [
+             {
+              "t": "posters",
+              "items": [
+               {
+                "id": "1",
+                "title": "葬送的芙莉莲",
+                "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woMTIsNjAlLDU1JSkiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9ImhzbCg1Miw1NSUsMjglKSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiBmaWxsPSJ1cmwoI2cpIi8+PHRleHQgeD0iMTAwIiB5PSIxNjAiIGZvbnQtc2l6ZT0iMjIiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IiNmZmYiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIj7okazpgIHnmoToipnojonojrI8L3RleHQ+PC9zdmc+",
+                "sub": "★ 8.1",
+                "action": {
+                 "call": "detail",
+                 "label": "看详情",
+                 "args": {
+                  "subject": 1
+                 }
+                }
+               },
+               {
+                "id": "2",
+                "title": "药屋少女的呢喃",
+                "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woNDgsNjAlLDU1JSkiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9ImhzbCg4OCw1NSUsMjglKSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiBmaWxsPSJ1cmwoI2cpIi8+PHRleHQgeD0iMTAwIiB5PSIxNjAiIGZvbnQtc2l6ZT0iMjIiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IiNmZmYiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIj7oja/lsYvlsJHlpbPnmoTlkaLlloM8L3RleHQ+PC9zdmc+",
+                "sub": "★ 8.1",
+                "action": {
+                 "call": "detail",
+                 "label": "看详情",
+                 "args": {
+                  "subject": 2
+                 }
+                }
+               },
+               {
+                "id": "3",
+                "title": "迷宫饭",
+                "cover": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMjAwIDMwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSJoc2woOTYsNjAlLDU1JSkiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9ImhzbCgxMzYsNTUlLDI4JSkiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjMwMCIgZmlsbD0idXJsKCNnKSIvPjx0ZXh0IHg9IjEwMCIgeT0iMTYwIiBmb250LXNpemU9IjIyIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmaWxsPSIjZmZmIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiI+6L+35a6r6aWtPC90ZXh0Pjwvc3ZnPg==",
+                "sub": "★ 8.1",
+                "action": {
+                 "call": "detail",
+                 "label": "看详情",
+                 "args": {
+                  "subject": 3
+                 }
+                }
+               }
+              ],
+              "empty": "这天没有新番放送。"
+             }
+            ],
+            "badge": "3"
+           },
+           {
+            "id": "d2",
+            "title": "周二",
+            "nodes": [
+             {
+              "t": "posters",
+              "items": [],
+              "empty": "这天没有新番放送。"
+             }
+            ],
+            "badge": "0"
+           },
+           {
+            "id": "d3",
+            "title": "周三",
+            "nodes": [
+             {
+              "t": "posters",
+              "items": [],
+              "empty": "这天没有新番放送。"
+             }
+            ],
+            "badge": "0"
+           },
+           {
+            "id": "d4",
+            "title": "周四",
+            "nodes": [
+             {
+              "t": "posters",
+              "items": [],
+              "empty": "这天没有新番放送。"
+             }
+            ],
+            "badge": "0"
+           },
+           {
+            "id": "d5",
+            "title": "周五",
+            "nodes": [
+             {
+              "t": "posters",
+              "items": [],
+              "empty": "这天没有新番放送。"
+             }
+            ],
+            "badge": "0"
+           },
+           {
+            "id": "d6",
+            "title": "周六",
+            "nodes": [
+             {
+              "t": "posters",
+              "items": [],
+              "empty": "这天没有新番放送。"
+             }
+            ],
+            "badge": "0"
+           },
+           {
+            "id": "d7",
+            "title": "周日",
+            "nodes": [
+             {
+              "t": "posters",
+              "items": [],
+              "empty": "这天没有新番放送。"
+             }
+            ],
+            "badge": "0"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "find",
+      "title": "发现",
+      "nodes": [
+       {
+        "t": "form",
+        "id": "search",
+        "fields": [
+         {
+          "name": "q",
+          "label": "搜番",
+          "type": "text",
+          "value": "",
+          "placeholder": "番名, 中文或日文都行"
+         }
+        ],
+        "actions": [
+         {
+          "call": "search",
+          "label": "搜索"
+         }
+        ],
+        "auto": true
+       }
+      ]
+     },
+     {
+      "id": "me",
+      "title": "我的",
+      "nodes": [
+       {
+        "t": "section",
+        "title": "Bangumi 账号",
+        "nodes": [
+         {
+          "t": "kv",
+          "items": [
+           {
+            "label": "账号",
+            "value": "loli"
+           },
+           {
+            "label": "方式",
+            "value": "个人令牌"
+           }
+          ]
+         },
+         {
+          "t": "actions",
+          "items": [
+           {
+            "call": "repat",
+            "label": "更换令牌"
+           },
+           {
+            "call": "unlink",
+            "label": "断开",
+            "tone": "danger",
+            "confirm": "断开 Bangumi? 令牌会从服务端删掉, 没写上 bgm 的进度仍留在本地。"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "refresh": {
+   "data": true
+  }
+ }
+}
