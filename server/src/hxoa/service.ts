@@ -29,9 +29,7 @@ export type HxoaDownState = { since: number; sent: boolean };
 // 连不上的 hxoa 不拖慢列表
 const HELLO_MS = 5000;
 const DEFAULT_MS = 20_000;
-// 读请求撞上网关 502/503/504 空回 (hxoad 升级重启那几秒, 源站 connection refused) 等这么久再试一次 (#2612)
-export const HXOA_RETRY_MS = { v: 1500 };
-const RETRY_STATUS = new Set([502, 503, 504]);
+export const HXOA_RETRY_MS = { v: 1500 }; // 读请求撞上网关 502/503/504 空回 (hxoad 升级重启那几秒) 等这么久再试一次 (#2612)
 // 合并要跑 git, 多等一会儿
 const MERGE_MS = 60_000;
 // 占位懒同步 (hxoa#87): blobless + sparse clone 只拉提交与目录树, 一般几十秒; hxoad exec 上限 1800 秒
@@ -109,16 +107,7 @@ export function setupHxoa(sql: SqlStorage, owner: string): void {
   // 按账号取接入 (#1043): 管理页, 活动页 (每 5 秒刷新), 机器顺序都按 u 取, 原来整表扫
   sql.exec(`CREATE INDEX IF NOT EXISTS ${HT.connU} ON ${HT.conn} (u, at)`);
 }
-
-function isJson(text: string): boolean {
-  try {
-    JSON.parse(text);
-    return text !== "";
-  } catch {
-    return false;
-  }
-}
-
+const objOf = (text: string): Obj | null => { try { return text ? (JSON.parse(text) as Obj) : null; } catch { return null; } }; // 空或不是 JSON 得 null
 /** 一个账号的 hxoa 管理 (#200 起按账号独享): 每条 = 名字 + 服务地址 + 管理令牌 (密文); 操作都由服务端带令牌转给 hxoa 的 /v1/admin/*。 */
 export class HxoaService {
   constructor(
@@ -149,8 +138,8 @@ export class HxoaService {
 
   /** 带管理令牌调 hxoa; hxoa 的错误 ({error}) 原样带回, 401 说明管理令牌被删了。secret: 只有经映射建连接令牌那一处要密钥, 成功回应才留, 调用方当场加密。 */
   private async call(base: string, token: string, method: string, path: string, init: { body?: unknown; ms?: number; secret?: boolean; agent?: boolean } = {}): Promise<Obj> {
-    const once = async (): Promise<[Response, string]> => {
-      let res: Response;
+    let res: Response, text: string;
+    for (let retry = method === "GET"; ; retry = false) {
       try {
         res = await this.net(base + (init.agent ? AGENT : ADMIN) + path, {
           method,
@@ -161,20 +150,11 @@ export class HxoaService {
       } catch (e) {
         throw new HxoaDown(`连不上 hxoa: ${e instanceof Error ? e.message : String(e)}`);
       }
-      return [res, await res.text()];
-    };
-    let [res, text] = await once();
-    // 只有读请求重试: 写请求可能已在 hxoad 落了一半; 回应是 JSON 的 5xx 是 hxoad 自己的错, 不重试
-    if (method === "GET" && RETRY_STATUS.has(res.status) && !isJson(text)) {
+      text = await res.text();
+      if (!retry || ![502, 503, 504].includes(res.status) || objOf(text)) break; // 只有读请求重试一次: 写请求可能已落一半; JSON 的 5xx 是 hxoad 自己回的错
       await new Promise((r) => setTimeout(r, HXOA_RETRY_MS.v));
-      [res, text] = await once();
     }
-    let body: Obj | null = null;
-    try {
-      body = text ? (JSON.parse(text) as Obj) : null;
-    } catch {
-      body = null;
-    }
+    const body = objOf(text);
     const failed = !res.ok || !body || body.ok === false;
     if (body && (failed || !init.secret)) dropSecrets(body);
     if (failed || !body) {
