@@ -3,15 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePluginView, type ViewOpts } from "../../core/pview";
 import { TXT_STALE } from "../../core/pview-cache";
 import { KitError, KitLoading } from "../kit";
-import {
-  AccentCtx,
-  accentStyle,
-  ActCtx,
-  NowCtx,
-  OpenCtx,
-  useNowTicker,
-  type PvOpen,
-} from "./ctx";
+import { AccentCtx, accentStyle, ActCtx, OpenCtx, type PvOpen } from "./ctx";
 import { Nodes } from "./nodes";
 
 const MUTED = "py-3 text-xs text-muted-foreground";
@@ -19,6 +11,8 @@ const MUTED = "py-3 text-xs text-muted-foreground";
 const PAGE_SLOT = "app.page";
 // 没缓存时的骨架行数 (#2351 u3): 整页多画几行占住首屏
 const PAGE_SKELETON_ROWS = 6;
+// 切子页等新页时旧页淡一点 (#2623), 不闪骨架
+const STALE_FADE = "opacity-60 transition-opacity motion-reduce:transition-none";
 
 /** 宿主外框 (如 KitPage 页头的刷新键) 拿到里面界面的重取; 界面挂上时 bind, 卸下时解绑。 */
 export type PvRefresh = { bind: (f: (() => Promise<void>) | null) => void };
@@ -51,7 +45,6 @@ function Board({
   refresh?: PvRefresh;
 }) {
   const v = usePluginView(plugin, view, opts);
-  const now = useNowTicker();
   const { reload } = v;
   useEffect(() => {
     if (!refresh) return;
@@ -70,20 +63,19 @@ function Board({
     );
   return (
     <ActCtx.Provider value={v.act}>
-      <NowCtx.Provider value={now}>
-        <AccentCtx.Provider value={v.view.accent}>
-          <div
-            className="@container flex min-w-0 flex-col gap-3"
-            style={accentStyle(v.view.accent)}
-          >
-            {!bare && v.view.title && (
-              <h3 className="text-sm font-medium">{v.view.title}</h3>
-            )}
-            {v.error && <p className={`text-xs ${v.error.startsWith(TXT_STALE) ? "text-muted-foreground" : "text-destructive"}`}>{v.error}</p>}
-            <Nodes nodes={v.view.nodes} top={opts.slot === PAGE_SLOT} />
-          </div>
-        </AccentCtx.Provider>
-      </NowCtx.Provider>
+      <AccentCtx.Provider value={v.view.accent}>
+        <div
+          className={`@container flex min-w-0 flex-col gap-3 ${v.stale ? STALE_FADE : ""}`}
+          style={accentStyle(v.view.accent)}
+          aria-busy={v.stale || undefined}
+        >
+          {!bare && v.view.title && (
+            <h3 className="text-sm font-medium">{v.view.title}</h3>
+          )}
+          {v.error && <p className={`text-xs ${v.error.startsWith(TXT_STALE) ? "text-muted-foreground" : "text-destructive"}`}>{v.error}</p>}
+          <Nodes key={v.page} nodes={v.view.nodes} top={opts.slot === PAGE_SLOT} />
+        </div>
+      </AccentCtx.Provider>
     </ActCtx.Provider>
   );
 }
@@ -109,7 +101,7 @@ export function PluginView({
     return <p className={MUTED}>这个插件界面缺少 plugin 或 view</p>;
   return (
     <Board
-      key={`${plugin}/${view}/${JSON.stringify(opts.ctx ?? {})}`}
+      key={`${plugin}/${view}`}
       plugin={plugin}
       view={view}
       opts={opts}
@@ -119,7 +111,7 @@ export function PluginView({
   );
 }
 
-/** 只读的一串节点 (信息流条目的详情, #666): 没有插件接动作, 时刻照样每秒走; 链接与图片先问 onOpen。 */
+/** 只读的一串节点 (信息流条目的详情, #666): 没有插件接动作, 时刻文字自己订阅时钟每秒走; 链接与图片先问 onOpen。 */
 export function StaticNodes({
   nodes,
   onOpen,
@@ -127,14 +119,11 @@ export function StaticNodes({
   nodes: ViewNode[];
   onOpen?: PvOpen;
 }) {
-  const now = useNowTicker();
   return (
-    <NowCtx.Provider value={now}>
-      <OpenCtx.Provider value={onOpen ?? null}>
-        <div className="@container flex min-w-0 flex-col gap-3">
-          <Nodes nodes={nodes} />
-        </div>
-      </OpenCtx.Provider>
-    </NowCtx.Provider>
+    <OpenCtx.Provider value={onOpen ?? null}>
+      <div className="@container flex min-w-0 flex-col gap-3">
+        <Nodes nodes={nodes} />
+      </div>
+    </OpenCtx.Provider>
   );
 }

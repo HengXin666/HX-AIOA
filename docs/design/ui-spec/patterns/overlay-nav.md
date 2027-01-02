@@ -8,7 +8,7 @@
 
 ## 件
 
-| | Web `KitOverlay` (`client/web/src/ui/kit/overlay.tsx`) | 安卓 `KitOverlay` (`kit/KitOverlay.kt`) |
+| | Web `KitOverlay` (`client/web/src/ui/kit/overlay.tsx`) | 安卓 `KitOverlay` (HX-UI-KT `KitOverlay.kt`) |
 | --- | --- | --- |
 | 打开 / 关 | `open`, `onClose` | 调用处 `if (open)`, `onClose` (先放退场动画) |
 | 形态 | `kind`: `dialog` 居中 (默认; 打开后顶边不动, 内容变高只往下长, 放不下才往上让, #572) / `drawer` 右侧抽屉 | `kind`: `Dialog` 居中琉璃卡 / `Sheet` 底部弹层 (手机上的抽屉) |

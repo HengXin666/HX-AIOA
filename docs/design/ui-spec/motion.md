@@ -270,7 +270,7 @@ Agent 回复是一条持续生长的气泡, 顶部一个 "状态胶囊" (玻璃�
 
 ## 4. 玻璃材质
 
-kit 的玻璃是 Haze (`kit/Glass.kt` 的 `Modifier.glass`, 背景源 `glassBackdrop`)。玻璃的出现是 "材质凝结", 不是透明度弹出 (对应 Liquid Glass 的 `.materialize`)。
+kit 的玻璃是 Haze (HX-UI-KT `Glass.kt` 的 `Modifier.glass`, 背景源 `glassBackdrop`)。玻璃的出现是 "材质凝结", 不是透明度弹出 (对应 Liquid Glass 的 `.materialize`)。
 
 ### 4.1 材质出现与消失
 

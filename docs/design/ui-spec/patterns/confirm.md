@@ -19,7 +19,7 @@
 
 | | Web | 安卓 |
 | --- | --- | --- |
-| 名字 | `KitConfirm` (`client/web/src/ui/kit/confirm.tsx`) | `KitConfirm` (`kit/KitConfirm.kt`) |
+| 名字 | `KitConfirm` (`client/web/src/ui/kit/confirm.tsx`) | `KitConfirm` (HX-UI-KT `KitConfirm.kt`) |
 | 打开 | `trigger` (按钮) 或 `open` + `onOpenChange` | `open` + `onDismiss` |
 | 标题 / 说明 | `title` / `description` (可放勾选等少量节点) | `title` / `description` |
 | 动词 | `action` (必填) | `action` (必填) |

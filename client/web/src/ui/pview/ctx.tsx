@@ -8,8 +8,8 @@ import { Button } from "@hx/ui/ui/button";
 import {
   createContext,
   useContext,
-  useEffect,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
 } from "react";
 import type React from "react";
@@ -20,7 +20,7 @@ import { KitConfirm, KitMenu, KitMenuItems, KitOverlay } from "../kit";
 import { NavIcon } from "../shell/NavIcon";
 import { PopAction } from "./ViewV113";
 
-// 插件界面 (#209) 的共享上下文: 动作交回 usePluginView, 时刻每秒走 (只有用到时刻的格子订阅它)
+// 插件界面 (#209) 的共享上下文: 动作交回 usePluginView; NowCtx 只给截图与自测定住时刻, 平时是 0
 export type Act = (a: ViewAction, form?: FormValues) => Promise<boolean>;
 export const ActCtx = createContext<Act>(async () => false);
 export const NowCtx = createContext<number>(0);
@@ -35,18 +35,38 @@ export const OpenCtx = createContext<PvOpen | null>(null);
 export type FlowOpen = (id: string) => boolean;
 export const FlowOpenCtx = createContext<FlowOpen | null>(null);
 
-export function useNowTicker(): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), SECOND);
-    return () => clearInterval(id);
-  }, []);
-  return now;
+// 订阅式时钟 (#2623): 全局一个每秒的定时器, 有时刻文字挂着才走; 只有 TimeText 订阅, 走一秒不重画整棵界面
+const clockSubs = new Set<() => void>();
+let clockNow = 0;
+let clockId: ReturnType<typeof setInterval> | undefined;
+// 没人订阅时取到秒, 同一秒内多次取值相同 (useSyncExternalStore 要求快照稳定)
+const clockGet = () => (clockSubs.size ? clockNow : Math.floor(Date.now() / SECOND) * SECOND);
+function clockSub(f: () => void): () => void {
+  if (!clockSubs.size) {
+    clockNow = Date.now();
+    clockId = setInterval(nowClock.tick, SECOND);
+  }
+  clockSubs.add(f);
+  return () => {
+    clockSubs.delete(f);
+    if (!clockSubs.size) clearInterval(clockId);
+  };
 }
+/** 时钟本体; tick 走一下并通知订阅者 (自测直接调它)。 */
+export const nowClock = {
+  subscribe: clockSub,
+  get: clockGet,
+  tick: () => {
+    clockNow = Date.now();
+    for (const f of clockSubs) f();
+  },
+};
 
+/** 时刻文字: NowCtx 给了固定时刻 (截图与自测) 就用它, 否则订阅时钟每秒走。 */
 export function TimeText({ t }: { t: ViewTime }) {
-  const now = useContext(NowCtx);
-  return <span className="tabular-nums">{timeText(t, now || Date.now())}</span>;
+  const fixed = useContext(NowCtx);
+  const live = useSyncExternalStore(clockSub, clockGet, clockGet);
+  return <span className="tabular-nums">{timeText(t, fixed || live)}</span>;
 }
 
 const VARIANT = { primary: "default" } as const;

@@ -34,7 +34,7 @@
 
 两套外壳并存:
 
-- 手机 (最短边 < 600dp 且开了新外壳): `aioa/ui/HomeFrame.kt`。没有底栏; 左侧栏推开 (账号头, 搜索, 收藏, hxoa, "空间" 树: 总览 / 消息 / Agent / 资源 (子项 主机 / GitHub / 网盘) / 插件空间, 最近 5 个会话, 我的); 顶栏是当前空间名 + ⌄ 空间切换 (`SpaceSwitcher`) + ⋯ 菜单 (新建群聊, 加入群聊, 编辑这个空间, 我的与设置); 顶栏下一排置顶空间标签 (`SpaceTabs`, 最多 5 个, 顺序与置顶存账号设置 `homeTabs`, `HomeTabsStore.kt`); 管理抽屉 `SpaceManage.kt`。
+- 手机 (最短边 < 600dp 且开了新外壳): `aioa/ui/HomeFrame.kt` (已删, 见下面 "现状")。没有底栏; 左侧栏推开 (账号头, 搜索, 收藏, hxoa, "空间" 树: 总览 / 消息 / Agent / 资源 (子项 主机 / GitHub / 网盘) / 插件空间, 最近 5 个会话, 我的); 顶栏是当前空间名 + ⌄ 空间切换 (`SpaceSwitcher`) + ⋯ 菜单 (新建群聊, 加入群聊, 编辑这个空间, 我的与设置); 顶栏下一排置顶空间标签 (`SpaceTabs`, 最多 5 个, 顺序与置顶存账号设置 `homeTabs`, `HomeTabsStore.kt`); 管理抽屉 `SpaceManage.kt`。
 - 平板与旧外壳 (最短边 ≥ 600dp, 或手机关了 "新外壳" 开关 `newShell`): 组件库 `AppScaffold` + 五项 `NAV`, 栏内页面相同。
 - 现状: `HomeFrame.kt` 已删; `aioa/ui/Shell.kt` 按最短边分流, 手机走总线外壳 `aioa/ui/bus/BusShell.kt`, 平板走 `TabletShell` (`AppScaffold` + `NAV`); `newShell` 只剩设置存储, 没有读它的地方。
 

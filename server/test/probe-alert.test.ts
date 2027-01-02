@@ -68,7 +68,7 @@ test("进群: 没配令牌或群就不进; 配了带 @ 调度方与议题, 令�
   const calls: { url: string; init: RequestInit }[] = [];
   const status = await pushGroup(t, "hi", { fetchFn: async (url: URL, init: RequestInit) => (calls.push({ url: String(url), init }), new Response("{}", { status: 200 })) });
   assert.equal(status, 200);
-  assert.equal(calls[0].url, "https://hub.example/api/ctx/send");
+  assert.equal(calls[0].url, "https://hub.example/api/v1/ctx/send");
   assert.equal((calls[0].init.headers as Record<string, string>).authorization, "Bearer hxc_x");
   assert.equal(await pushGroup(t, "hi", { fetchFn: async () => { throw new Error("down"); } }), 0, "发不出去不抛");
 });

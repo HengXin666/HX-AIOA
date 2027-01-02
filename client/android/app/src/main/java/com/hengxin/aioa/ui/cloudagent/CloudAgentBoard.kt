@@ -294,7 +294,10 @@ fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {
                 onSent = { if (stream == StreamState.Live) showLocal() else scope.launch { loadRuns() } },
                 onSettled = { if (stream == StreamState.Live) showLocal() else scope.launch { loadRuns() }; scope.launch { queue.fetchOne(account.id) } },
             )
-            CloudAgentChat(host, account, session, { session = it; keep = false }, modifier)
+            // 外观 → 聊天样式选 静 时云 Agent 对话同群聊套静皮与静排法 (新稿 v5)
+            com.hengxin.aioa.kit.StillChat(room = true, on = com.hengxin.hxui.LocalChatLook.current == com.hengxin.hxui.ChatLook.Still) {
+                CloudAgentChat(host, account, session, { session = it; keep = false }, modifier)
+            }
         }
         if (info) AccountInfoSheet(api, gw, account, queue.entries[account.id], runs, { scope.launch { queue.fetchOne(account.id) } }, openRun) { info = false }
     } else {

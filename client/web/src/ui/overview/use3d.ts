@@ -17,7 +17,7 @@ export function useLight3D() {
       if (!es.some((e) => e.isIntersecting)) return;
       io.disconnect();
       const go = () => setOk(true);
-      idle = typeof requestIdleCallback === "function" ? requestIdleCallback(go, { timeout: IDLE_TIMEOUT }) : setTimeout(go, 0);
+      idle = typeof requestIdleCallback === "function" ? requestIdleCallback(go, { timeout: IDLE_TIMEOUT }) : window.setTimeout(go, 0);
     });
     io.observe(ref.current);
     return () => {

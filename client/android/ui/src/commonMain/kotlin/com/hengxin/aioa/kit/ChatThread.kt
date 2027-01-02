@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -192,7 +193,7 @@ fun ChatThread(
                 val enter = (opened.indexOf(m.id).takeIf { it >= 0 } ?: freshOrder.indexOf(m.id).takeIf { it >= 0 && atTail })?.takeIf { m.id !in played }
                 SideEffect { played += m.id }
                 val threaded = inThread(m)
-                Column(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) {
+                Column(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).then(if (still && i == 0) Modifier.trimTop(19.dp) else Modifier).padding(horizontal = 12.dp)) {
                     // 未读线与时间分隔横跨整行, 不跟着线程缩进 (#867 评审 r3)
                     if (m.id == unreadLine) UnreadLine()
                     // 线程块中间不插时间分隔, 竖线从块头连到最后一段 (#877 复审, 切点 ui.chat.thread.multi)
@@ -445,3 +446,5 @@ fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, on
         TopBarRound("ellipsis", false, "会话设置", onMore)
     }
 }
+// 静 (v5): 最上面一条离议题条约 11, 组首间距 22 对它多了, 收掉 19 (负的上边距, 占位同样少)
+private fun Modifier.trimTop(d: androidx.compose.ui.unit.Dp) = layout { m, c -> m.measure(c).let { p -> val t = d.roundToPx().coerceAtMost(p.height); layout(p.width, p.height - t) { p.place(0, -t) } } }
