@@ -10,6 +10,8 @@ export type TopicPoints = {
   "topic.settled": { in: { topic: Topic; status: "done" | "dropped"; by: string; now: number }; out: { todos: string[] } };
   // 落实总账 (#2259): 看的人读得到的原话绑定怎么计数, 哪几句算假完成
   "topic.ledger.judge": { in: { viewer: string; bindings: Binding[]; open: VcsOpen }; out: LedgerJudged };
+  // 主人验收之后 (#2622): 打回怎么回给执行者; core 在群里原话下以主人身份回一条 (ledger-write.ts rejectReply)
+  "topic.ledger.review": { in: { binding: Binding; by: string }; out: { posted: boolean } };
   // 这些 issue / PR 号里哪些在代码托管还开着; core 不知道 (known: false)
   "vcs.items.open": { in: { uid: string; issues: number[]; prs: number[] }; out: VcsOpen };
   // 议题卡结构化字段 (#2423): 状态闸, 验收结果, 真进展, 租约 (影子), 等主人判定; core 都在协议 topic-fields.ts

@@ -10,6 +10,7 @@
 | [stream.md](api/stream.md) | `/api/v1/stream` WebSocket 帧 |
 | [projects.md](api/projects.md) | 工作区与项目 (#259): 层级, 身份, 可见性, 权限表, 接口, projects 帧, 迁移 |
 | [chat.md](api/chat.md) | 群资料, 群消息, 群里的 Agent, 引用转发, 收藏, HTML 卡片 |
+| [ledger-report.md](api/ledger-report.md) | 全局盘面的 hxoa 派活上报 (#2622): 复用 hxoad 签名外推, 按 message_id 幂等, 状态映射, 主人验收与归档 |
 | [push-bot.md](api/push-bot.md) | 群推送机器人 (#718): 群里建一把只往本群发的令牌, 脚本与 GitHub Actions 直接 POST, 轮换与吊销, 切点 bot.send |
 | [ctx.md](api/ctx.md) | 外接令牌 (#266): 外部 Agent 查聊天上下文, 监听 @ 触发, 回帖; 令牌与过滤器管理 |
 | [space.md](api/space.md) | 作用域文件 (#2263): 跟着项目 / 域 / 群 / 工作区走的 skill, 记忆, 文档, 规章; 树, 正文, 历史, 写删, 切点 files.write.allow, 触发包戳 |

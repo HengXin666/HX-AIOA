@@ -296,6 +296,17 @@ export const AOP_POINTS_FLOW = {
     core: "core:binding-ledger (protocol/src/v1/binding-ledger.ts bindingLedger)",
     issue: "#2259",
   },
+  // 主人验收 (#2622): 通过或打回写进绑定之后, 打回怎么回给执行者; core 在群里派的活下以主人身份回一条 "@执行者 打回: 一句话", 登记的活只留在 review.note
+  "topic.ledger.review": {
+    run: "server",
+    sync: false,
+    subject: "deploy",
+    subjectAt: "by", reach: REACH_DEPLOY,
+    input: { binding: ctx("Binding"), by: ctx("string") },
+    output: { posted: scalar("boolean") },
+    core: "core:reject-reply (server/src/topic/ledger-write.ts rejectReply)",
+    issue: "#2622",
+  },
   // 读某账号看得到的 issue 标题与地址 (卡片头); 找不到或不止一个仓库有这个号时为空
   "vcs.issue.read": {
     run: "server",
