@@ -1,0 +1,5 @@
+{
+  "POST /api/v1/bgm/progress": {"$echo":true,"synced":true},
+  "POST /api/v1/bgm/episodes": {"$echo":true,"synced":true},
+  "POST /api/v1/bgm/collect": {"data":null,"at":1802520000000}
+}

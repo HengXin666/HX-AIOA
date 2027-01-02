@@ -1,0 +1,49 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "jsx": "react-jsx",
+    "resolveJsonModule": true,
+    "baseUrl": ".",
+    "paths": {
+      "react": [
+        "../../../client/web/node_modules/@types/react"
+      ],
+      "react/*": [
+        "../../../client/web/node_modules/@types/react/*"
+      ],
+      "react-dom": [
+        "../../../client/web/node_modules/@types/react-dom"
+      ],
+      "react-dom/*": [
+        "../../../client/web/node_modules/@types/react-dom/*"
+      ],
+      "@hx/ui/ui/*": [
+        "../../../client/web/node_modules/@hx/ui/dist/components/ui/*"
+      ],
+      "@hx-aioa/protocol": [
+        "../../../client/web/node_modules/@hx-aioa/protocol"
+      ],
+      "lucide-react": [
+        "../../../client/web/node_modules/lucide-react"
+      ],
+      "vite": [
+        "../../../client/web/node_modules/vite"
+      ],
+      "@hx-aioa/frame-sdk": [
+        "../../../client/web/src/frame-sdk/index.ts"
+      ]
+    },
+    "types": []
+  },
+  "include": [
+    "src"
+  ],
+  "files": [
+    "../../../client/web/node_modules/vite/client.d.ts"
+  ]
+}

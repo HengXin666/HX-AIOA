@@ -1,0 +1,230 @@
+/* 详情子视图与选集格; 变量 (--ease, --glass, --surface-r) 在 styles.css */
+/* ---------- 详情 ---------- */
+.detail {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 32px 64px;
+  animation: rise-in 0.32s var(--ease) both;
+}
+.detail-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 56px;
+  margin: 0 -32px 8px;
+  padding: 0 24px;
+  background: color-mix(in oklab, var(--sem-background) 82%, transparent);
+  backdrop-filter: blur(14px) saturate(1.3);
+}
+.detail-crumb {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  color: var(--sem-text-muted);
+}
+.detail-hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  gap: 28px;
+  padding: 28px;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--sem-card);
+  border: 1px solid var(--sem-border);
+}
+.hero-backdrop {
+  position: absolute;
+  inset: -60px;
+  z-index: -1;
+  width: calc(100% + 120px);
+  height: calc(100% + 120px);
+  object-fit: cover;
+  filter: blur(56px) saturate(1.5);
+  opacity: 0.32;
+  mask-image: linear-gradient(115deg, var(--sem-text) 10%, transparent 75%);
+}
+.detail-info {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+.detail-info h1 {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.005em;
+}
+.origin {
+  margin-top: -4px;
+  font-size: 14px;
+  color: var(--sem-text-muted);
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 13px;
+  color: var(--sem-text-muted);
+}
+.tag {
+  background: var(--glass);
+  border: 1px solid var(--sem-border);
+  color: var(--sem-text);
+}
+.hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: auto;
+}
+.score-row {
+  display: flex;
+  gap: 32px;
+  margin: 6px 0 4px;
+}
+.score {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.score b {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.score small {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--sem-text-muted);
+}
+.score span {
+  font-size: 12px;
+  color: var(--sem-text-muted);
+}
+.status-switch {
+  background: var(--glass);
+  border-radius: 10px;
+}
+.status-switch [data-state="on"] {
+  color: var(--sem-accent);
+  background: color-mix(in oklab, var(--sem-accent) 16%, transparent);
+}
+.detail-body {
+  padding: 24px 4px 8px;
+}
+.summary {
+  max-width: 76ch;
+  font-size: 14px;
+  line-height: 1.8;
+  color: color-mix(in oklab, var(--sem-text) 86%, var(--sem-text-muted));
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.summary[data-open] {
+  -webkit-line-clamp: unset;
+}
+.summary-toggle {
+  padding: 0;
+  height: auto;
+  margin-top: 4px;
+}
+.episodes {
+  margin-top: 16px;
+  padding: 20px 22px 18px;
+  border-radius: var(--surface-r);
+  background: var(--sem-card);
+  border: 1px solid var(--sem-border);
+}
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--sem-text-muted);
+}
+.legend i {
+  width: 10px;
+  height: 10px;
+  margin-left: 8px;
+  border-radius: 3px;
+}
+.ep-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+  gap: 8px;
+}
+.ep {
+  height: 40px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.2s var(--ease),
+    color 0.2s var(--ease),
+    box-shadow 0.2s var(--ease),
+    transform 0.14s var(--ease);
+}
+.ep[data-s="done"],
+.legend i[data-s="done"] {
+  color: var(--sem-on-accent);
+  background: var(--sem-accent);
+}
+.ep[data-s="aired"],
+.legend i[data-s="aired"] {
+  color: var(--sem-text);
+  background: color-mix(in oklab, var(--sem-accent) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sem-accent) 45%, var(--sem-border));
+}
+.ep[data-s="future"],
+.legend i[data-s="future"] {
+  color: var(--sem-text-muted);
+  background: color-mix(in oklab, var(--sem-muted) 60%, transparent);
+  box-shadow: inset 0 0 0 1px var(--sem-border);
+}
+.ep:not(:disabled):hover {
+  transform: translateY(-2px);
+  box-shadow: inset 0 0 0 1px var(--sem-accent);
+}
+.ep:not(:disabled):active {
+  transform: scale(0.94);
+}
+.ep[data-edge] {
+  box-shadow:
+    0 0 0 2px var(--sem-card),
+    0 0 0 3.5px var(--sem-accent);
+}
+.ep:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.ep:focus-visible {
+  outline: 2px solid var(--sem-accent);
+  outline-offset: 2px;
+}
+.ep-hint {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-height: 20px;
+  margin-top: 14px;
+  font-size: 13px;
+}
+.ep-hint b {
+  font-weight: 650;
+}
+.ep-none {
+  padding: 18px 4px;
+  font-size: 13px;
+}

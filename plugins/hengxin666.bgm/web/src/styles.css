@@ -1,0 +1,377 @@
+@import "tailwindcss";
+@import "@hx/ui/tailwind.css";
+@import "@hx/ui/fonts.css";
+@import "@fontsource-variable/noto-sans-sc/wght.css";
+
+/* 宿主只给 --sem-* (契约 A 的 FrameTheme); HX-UI 组件读的是自己的变量, 这里全部接到 --sem-* 上, 宿主换主题组件跟着变。
+   选择器带一个不存在的 id, 压过 HX-UI 的 :root / .dark / 皮肤选择器 */
+:root:not(#_) {
+  --background: var(--sem-background);
+  --foreground: var(--sem-text);
+  --card: var(--sem-card);
+  --card-foreground: var(--sem-text);
+  --popover: var(--sem-popover);
+  --popover-foreground: var(--sem-text);
+  --primary: var(--sem-accent);
+  --primary-foreground: var(--sem-on-accent);
+  --secondary: var(--sem-muted);
+  --secondary-foreground: var(--sem-text);
+  --muted: var(--sem-muted);
+  --muted-foreground: var(--sem-text-muted);
+  --accent: var(--sem-muted);
+  --accent-foreground: var(--sem-text);
+  --destructive: var(--sem-danger);
+  --success: var(--sem-success);
+  --warning: var(--sem-warning);
+  --info: var(--sem-info);
+  --border: var(--sem-border);
+  --input: var(--sem-border);
+  --ring: var(--sem-accent);
+  --brand: var(--sem-accent);
+  --brand-foreground: var(--sem-on-accent);
+  /* 与宿主同一字体栈: 拉丁与数字 Inter, 中文思源黑体 */
+  --font-sans: "Inter Variable", "Inter", "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  --bgm-font: var(--font-sans);
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --poster-r: 10px;
+  --gap-x: 14px;
+  --gap-y: 22px;
+  --surface-r: 18px;
+  --glass: color-mix(in oklab, var(--sem-background) 62%, transparent);
+  --lift: 0 16px 30px -16px color-mix(in oklab, var(--sem-text) 45%, transparent);
+  --card-shadow: 0 1px 0 color-mix(in oklab, var(--sem-text) 4%, transparent);
+}
+:root.dark:not(#_) {
+  --lift: 0 18px 32px -14px color-mix(in oklab, var(--sem-background) 90%, transparent);
+}
+
+html,
+body {
+  background: var(--sem-background);
+  color: var(--sem-text);
+  font-family: var(--bgm-font);
+  -webkit-font-smoothing: antialiased;
+}
+body {
+  min-height: 100vh;
+}
+.dim {
+  color: var(--sem-text-muted);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.boot {
+  display: grid;
+  place-items: center;
+  min-height: 60vh;
+}
+
+/* ---------- 版面 ---------- */
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px 28px 56px;
+}
+.surface {
+  background: var(--sem-card);
+  border: 1px solid var(--sem-border);
+  border-radius: var(--surface-r);
+  box-shadow: var(--card-shadow);
+  padding: 16px 18px 20px;
+}
+.section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 14px;
+  min-height: 24px;
+}
+.section-head h2 {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+.section-meta {
+  font-size: 12.5px;
+  color: var(--sem-text-muted);
+}
+.count,
+.tab-count {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  color: var(--sem-text-muted);
+  background: var(--sem-muted);
+}
+.tab-count {
+  margin-left: 6px;
+  line-height: 18px;
+}
+.board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--poster-w));
+  /* 靠左与栏标题对齐, 放不下的宽度留在右边; space-between 在窄栏里会把两张海报拉得很开 */
+  justify-content: start;
+  gap: var(--gap-y) var(--gap-x);
+}
+.grid.wide {
+  justify-content: start;
+  column-gap: 20px;
+}
+.today {
+  padding: 8px 19px 6px;
+}
+.today-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: var(--poster-w);
+  gap: var(--gap-x);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  padding: 4px 2px 6px;
+  margin: -4px -2px -6px;
+  scrollbar-width: thin;
+}
+.today-row > .card {
+  scroll-snap-align: start;
+}
+.list-empty {
+  padding-block: 28px;
+}
+.more-btn {
+  width: 100%;
+  margin-top: 16px;
+  color: var(--sem-text-muted);
+}
+.tabs-board .shelf-tabs {
+  margin-bottom: 18px;
+}
+.tab-pane[hidden] {
+  display: none;
+}
+
+/* ---------- 海报 (同一尺寸) ---------- */
+.poster {
+  position: relative;
+  display: block;
+  flex: none;
+  width: var(--poster-w);
+  height: var(--poster-h);
+  border-radius: var(--poster-r);
+  overflow: hidden;
+  background: var(--sem-muted);
+  transition:
+    transform 0.24s var(--ease),
+    box-shadow 0.24s var(--ease);
+}
+.poster::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--sem-border);
+  pointer-events: none;
+}
+.poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+  opacity: 0;
+  transform: scale(1.01);
+  transition:
+    opacity 0.4s var(--ease),
+    transform 0.5s var(--ease);
+}
+.poster[data-state="ok"] img {
+  opacity: 1;
+}
+.poster-fallback {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-size: 44px;
+  font-weight: 700;
+  color: var(--sem-text-muted);
+  background: linear-gradient(160deg, var(--sem-muted), var(--sem-card));
+}
+.poster-skeleton,
+.skeleton-line {
+  background: color-mix(in oklab, var(--sem-text) 7%, transparent);
+}
+.poster-skeleton {
+  border-radius: var(--poster-r);
+}
+.poster-chip {
+  position: absolute;
+  left: 6px;
+  bottom: 9px;
+  z-index: 1;
+  padding: 1px 7px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 18px;
+  color: var(--sem-text);
+  background: var(--glass);
+  backdrop-filter: blur(10px) saturate(1.4);
+}
+.poster-chip-dim {
+  font-weight: 500;
+  color: var(--sem-text-muted);
+}
+.poster-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  z-index: 1;
+  background: color-mix(in oklab, var(--sem-background) 55%, transparent);
+}
+.poster-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--sem-accent);
+  border-radius: 0 2px 2px 0;
+  transition: width 0.45s var(--ease);
+}
+
+/* ---------- 卡 ---------- */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: var(--poster-w);
+  min-width: 0;
+}
+.card-hit {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  outline: none;
+}
+.card-hit:hover .poster {
+  transform: translateY(-3px);
+  box-shadow: var(--lift);
+}
+.card-hit:hover .poster img {
+  transform: scale(1.045);
+}
+.card-hit:active .poster {
+  transform: translateY(-1px) scale(0.975);
+  transition-duration: 0.08s;
+}
+.card-hit:focus-visible .poster {
+  box-shadow:
+    0 0 0 2px var(--sem-background),
+    0 0 0 4px var(--sem-accent);
+}
+.card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  height: 36px;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 18px;
+  transition: color 0.2s var(--ease);
+}
+.card-hit:hover .card-title {
+  color: var(--sem-accent);
+}
+.card-sub {
+  display: block;
+  margin-top: -3px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--sem-text-muted);
+}
+.skeleton-line {
+  display: block;
+  height: 12px;
+  margin-block: 3px;
+  border-radius: 6px;
+}
+.skeleton-line.short {
+  width: 60%;
+}
+.watch-btn {
+  width: 100%;
+  height: 28px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 8px;
+  transition:
+    background-color 0.18s var(--ease),
+    color 0.18s var(--ease),
+    transform 0.12s var(--ease);
+}
+.watch-btn:not(:disabled):hover {
+  color: var(--sem-accent);
+  background: color-mix(in oklab, var(--sem-accent) 14%, var(--sem-muted));
+}
+.watch-btn:not(:disabled):active {
+  transform: scale(0.96);
+}
+.watch-btn[aria-busy="true"] {
+  color: var(--sem-accent);
+}
+.roll {
+  display: inline-block;
+}
+
+/* ---------- 动效 ---------- */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+::view-transition-group(*) {
+  animation-duration: 0.38s;
+  animation-timing-function: var(--ease);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.24s;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+    transition: none !important;
+  }
+}
