@@ -332,6 +332,8 @@
     "client/web/src/ui/kit/plot.tsx": "ui.pview.node",
     "client/web/src/ui/kit/marks.tsx": "ui.pview.node",
     "client/web/src/ui/pview/ViewV113.tsx": "ui.pview.node",
+    "client/web/src/ui/pview/MediaLead.tsx": "ui.pview.node",
+    "client/web/src/ui/kit/layout.ts": "写死: 视觉令牌常量表 (#2625), 只有比例 / 列宽 / 间距 / 字样的数据, 没有行为分支; 节点怎么画仍走 ui.pview.node",
     "client/web/src/ui/pview/v113.harness.tsx": "写死: dev 截图入口 (?pvmock&v113), 不进生产包",
     "protocol/src/v1/aop-points-avatar.ts": "avatar.resolve",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/Avatar.kt": "avatar.resolve",

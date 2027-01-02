@@ -4,6 +4,7 @@ import { ImageIcon, Star, StarHalf } from "lucide-react";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { KitAvatar } from "./avatar";
 import { KitFacts, type KitCell } from "./data";
+import { KIT_RATIO, KIT_W } from "./layout";
 import { KitOverlay } from "./overlay";
 import { KIT_BADGE, type KitTone } from "./tone";
 
@@ -91,7 +92,7 @@ export function KitHero({ title, cover, backdrop, sub, facts, badges, rating, ac
         </span>
       )}
       <div className="flex min-w-0 gap-4 p-4">
-        <span className="relative block aspect-[2/3] w-28 shrink-0 overflow-hidden rounded-md border border-sem-border bg-sem-muted shadow-sm">
+        <span className={`relative block ${KIT_RATIO.poster.cls} ${KIT_W.hero} shrink-0 overflow-hidden rounded-md border border-sem-border bg-sem-muted shadow-sm`}>
           {cover && !failed ? (
             <img src={cover} alt={title} referrerPolicy="no-referrer" onError={() => setFailed(true)} className="size-full object-cover" />
           ) : (

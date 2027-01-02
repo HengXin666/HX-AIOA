@@ -20,6 +20,7 @@ export { KitBars, type KitBarSeries } from "./bars";
 export { KitHeat } from "./heat";
 export { KitKanban, type KitKanbanCard, type KitKanbanColumn } from "./kanban";
 export { KitFlow, type KitFlowItem, type KitFlowProps, type KitFlowShow } from "./flow";
+export { KIT_CARD_GRID, KIT_CELL_GRID, KIT_COLS, KIT_GAP, KIT_LEAD, KIT_POSTER_GRID, KIT_POSTER_SPAN, KIT_RATIO, KIT_STAT_GRID, KIT_TRACK, KIT_TYPE, KIT_W, kitCols, kitRatioOf, type KitRatio } from "./layout";
 export { KitPoster, KitPosterGrid, posterProgressText, type KitPosterBadge, type KitPosterLayout, type KitPosterProgress, type KitPosterQuick, type KitPosterTag } from "./poster";
 export { KitHero, KitRating, KitSheet, KitStars, KitThumb, type KitHeroBadge, type KitRatingProps, type KitStarsSize, type KitThumbShape } from "./media";
 export { KitAlbum, KIT_ALBUM_MAX, kitAlbumCols, type KitAlbumTile } from "./album";

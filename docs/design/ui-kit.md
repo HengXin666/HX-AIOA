@@ -160,3 +160,23 @@ L4 插槽      ui-slots.ts 登记的位置; 清单 contributes.mounts 把界面�
 - 界面诊断只给主账号。Web 的独立页面路由改为 `#/plugins/_page/<挂载>/<子路径>`, 不与插件空间 id 撞车。
 - 文档补上 `defineServerPlugin` 的 `views` 写法与 `render` / `act` 签名, 列表行字段表, tone / 时刻 / 表单字段取值, `clients` 与 `engines` 写法, lint 规则表。
 - 两端对齐: 安卓补总览 "插件卡片" 入口 (本机勾选), `app.page` 子路径, 界面诊断, `KitPage` 缺图标时显示徽章。
+
+## 12. 视觉令牌 (#2625)
+
+主人 2027-01-02: "图的大小也不统一吗? 有些图有大有小的" / "那几个框连对齐都没对齐" / "要以最严格, 最现代, 最大厂的标准做"。比例, 列宽, 间距, 字号只在 `client/web/src/ui/kit/layout.ts` 定 (从 `ui/kit` 导出), Kit 件与插件渲染只从这里取, 不在件里手写列宽。
+
+| 令牌 | 值 | 用在 |
+| --- | --- | --- |
+| `KIT_RATIO` | poster 2:3 (`aspect-[2/3]`), square 1:1 (`aspect-square`), wide 16:9 (`aspect-video`); `kitRatioOf(w, h)` 宽高差过 15% 才算竖 / 横 | 海报封面, 条目头封面, `KitMedia`, 宫格 |
+| `KIT_TRACK` / `KIT_W` | 海报列 8rem (`w-32`), 横卡封面 5rem, 条目头封面 7rem, 卡片栅格最小列 20rem, 数字格最小列 8rem, 格子最小边 2.75rem, 详情竖图 / 方图 12rem (`w-48`), 横图最宽 40rem | 见下 |
+| `KIT_GAP` (4px 网格) | 海报墙横向 12px (`gap-x-3`), 卡间纵向 20px (卡底 `pb-5`, 行间 gap 为 0), 横滑与横卡 12px, 卡片栅格 12px, 数字格 32 x 12px, 格子与宫格 6px, 段内 8 / 10 / 12 / 16px, 段首图图文之间 20px | 全部栅格与段 |
+| `KIT_TYPE` | 标题 `text-sm font-medium`, 次行 `text-xs text-sem-text-muted`, 数字 `tabular-nums`, 数字格 `text-lg font-semibold tabular-nums`, 区块标题 `text-sm`, 分组标题 `text-sm font-semibold`, 段标题 `text-sm font-medium` | 海报, 格子, 区块, 分组, 段 |
+| 栅格 | `KIT_POSTER_GRID` `repeat(auto-fill, min(8rem, (100% - 2 * 12px) / 3))` + `justify-content: start`; `KIT_CARD_GRID` / `KIT_STAT_GRID` `repeat(auto-fill, minmax(min(最小列, 100%), 1fr))`; `KIT_CELL_GRID`; `kitCols(n)`; 类 `KIT_COLS` (表单项一列占满, 小资料表标签列); 段首图 `KIT_LEAD` (`@container`, 宽过 36rem 才左右排) | |
+
+规则:
+
+- 海报墙 (`posters` 默认 wall) 固定列宽从左排, 卡片里和分组里同尺寸, 窄到放不下 3 列时按 3 列均分; 每张海报是五行子网格 (`grid-rows-subgrid row-span-5`: 封面, 标题两行, 次行 (含 #标签与提示), 进度, 快捷按钮), 缺的部分不出元素, 同行别人有时轨道照样撑开, 所以同一行的标题, 进度条, 按钮上下对齐; 包在海报外的每一层都要带 `KIT_POSTER_SPAN` (渲染器 `ViewPosters` 那层也带)。整张可点是盖在前四行上的透明按钮 (快捷按钮不能套在按钮里), 焦点环在它上面, 变淡只作用在卡片。rail 每张宽同海报列 (8rem), rows 封面 5rem。
+- `KitMedia` 一律固定比例框与同尺寸骨架, 规则见 `docs/design/ui-spec/patterns/image.md` 的 KitMedia; 段首图左图右文。
+- `KitStats` 是等宽栅格, 折行后上下成列; `KitAgentCards` 同一行卡片等高 (`items-stretch`, 卡片 `h-full`)。
+- `tools/check-kit-layout.ts` (进 `pnpm run check:kit`, 带 `--self-test`) 守: `ui/kit` 与 `ui/pview` 里画 `<img>` 只许在登记的件里且写明 `object-cover` / `object-contain`; `gridTemplateColumns` 与 `minmax(` 只许在 `layout.ts` (`heat.tsx` 的 `gridTemplateRows` 例外); 卡片栅格不许 `items-start`。
+- 安卓同名件的比例与列宽对齐是跟进, 本节只动 Web 的 Kit 层与插件渲染映射, 协议形状不变。

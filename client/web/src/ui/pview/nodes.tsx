@@ -1,5 +1,5 @@
 import type { ViewCell, ViewNode } from "@hx-aioa/protocol";
-import { KitActions, KitBadge, KitBlock, KitFacts, KitFold, KitLink, KitMedia, KitNotice, KitQuiet, KitSection, KitStats, KitSteps, KitTable, KitTabs, KitText, type KitCell } from "../kit";
+import { KIT_GAP, KitActions, KitBadge, KitBlock, KitFacts, KitFold, KitLink, KitMedia, KitNotice, KitQuiet, KitSection, KitStats, KitSteps, KitTable, KitTabs, KitText, type KitCell } from "../kit";
 import { useContext } from "react";
 import { ActionButton, OpenCtx, TimeText } from "./ctx";
 import { ViewForm } from "./ViewForm";
@@ -14,6 +14,7 @@ import { ViewKanban } from "./ViewKanban";
 import { ViewFlow } from "./ViewFlow";
 import { ViewHero, ViewRating, ViewSheet } from "./ViewMedia";
 import { HeadActions, InCardCtx, PvIcon, V113Node } from "./ViewV113";
+import { MediaLead } from "./MediaLead";
 
 // 插件界面 (#209) 渲染器: 每种节点一一映射到 AIOA Kit 的同名件 (#214, 目录 protocol/src/v1/ui-kit.ts), 这里不再自拼样式
 
@@ -23,6 +24,17 @@ export const cellsOf = (items: ViewCell[]): KitCell[] => items.map((c) => ({ lab
 // 自己就是卡片的节点: 段里有它们时段不再套 KitBlock, 免得卡片套卡片
 const CARDISH = new Set<ViewNode["t"]>(["cards", "group", "attention", "digest"]);
 const blocky = (n: Extract<ViewNode, { t: "section" }>) => !!n.title && !n.nodes.some((x) => CARDISH.has(x.t));
+
+/** 段的内容: 第一个是图且后面还有内容时左图右文 (#2625), 否则竖排。 */
+function SectionBody({ nodes }: { nodes: ViewNode[] }) {
+  const [first, ...rest] = nodes;
+  if (first?.t !== "image" || !rest.length) return <Nodes nodes={nodes} />;
+  return (
+    <MediaLead media={<Node n={first} />}>
+      <Nodes nodes={rest} />
+    </MediaLead>
+  );
+}
 
 /** top: 页面 (app.page) 的顶层; 这一层的段画成区块卡片 (KitBlock, 收起的是带框的 KitFold), 段里再分段才是 KitSection。 */
 function Node({ n, top }: { n: ViewNode; top?: boolean }) {
@@ -35,19 +47,19 @@ function Node({ n, top }: { n: ViewNode; top?: boolean }) {
         return (
           <KitBlock title={n.title} hint={n.summary} {...head}>
             <InCardCtx.Provider value={true}>
-              <Nodes nodes={n.nodes} />
+              <SectionBody nodes={n.nodes} />
             </InCardCtx.Provider>
           </KitBlock>
         );
       return n.fold ? (
         <KitFold title={n.title} summary={n.summary} boxed={top}>
           <InCardCtx.Provider value={true}>
-            <Nodes nodes={n.nodes} />
+            <SectionBody nodes={n.nodes} />
           </InCardCtx.Provider>
         </KitFold>
       ) : (
         <KitSection title={n.title} summary={n.summary} {...head}>
-          <Nodes nodes={n.nodes} />
+          <SectionBody nodes={n.nodes} />
         </KitSection>
       );
     }
@@ -172,7 +184,7 @@ export function nodeKeys(nodes: readonly ViewNode[]): string[] {
 export function Nodes({ nodes, top }: { nodes: ViewNode[]; top?: boolean }) {
   const keys = nodeKeys(nodes);
   const list = (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className={`flex min-w-0 flex-col ${KIT_GAP.nodes}`}>
       {nodes.map((n, i) => (
         <Node key={keys[i]} n={n} top={top} />
       ))}
