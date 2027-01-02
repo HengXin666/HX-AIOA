@@ -44,14 +44,24 @@ function mineNodes(svc: BgmService, uid: string, st: BgmStatus, d: BgmSubjectDet
     return ui.section("我的", [ui.empty("连接 Bangumi 后可以把这部番加入想看或在看, 还能打分和写短评。"), ui.actions([ui.action(DETAIL_CALL.home, "去连接", { tone: "primary" })])], { key: DETAIL_KEY.track });
   }
   const want = svc.store.wants(uid).find((w) => w.subject === d.id);
+  // 本地待写的状态与进度叠上去 (#927); 在看且没看完给 "✓ 看完第 n 话" 一键
   const cur = want ? (want.type as BgmCollectionType) : mine?.type;
-  // 本地待写的进度叠上去 (#927); 在看且没看完给 "✓ 看完第 n 话" 一键
-  const pend = svc.store.pending(uid).find((p) => p.subject === d.id);
-  const ep = Math.max(mine?.ep ?? 0, pend?.ep ?? 0);
+  const pend = svc.store.pending(uid).some((p) => p.subject === d.id);
+  const ep = mineNow(svc, uid, d.id, mine)?.ep ?? 0;
   const progress = mine || pend ? [ui.text(`看到第 ${ep}${d.eps ? ` / ${d.eps}` : ""} 话${pend ? " (待写回)" : ""}`, { key: DETAIL_KEY.progress })] : [];
   const next = cur === WATCHING && (!d.eps || ep < d.eps) ? [ui.action("next", `✓ 看完第 ${ep + 1} 话`, { args: { subject: d.id, ep: ep + 1, from: DETAIL_CALL.detail } })] : [];
   const head = want ? [ui.banner("warning", `"${BGM_COLLECTION_LABEL[want.type as BgmCollectionType] ?? "收藏"}" 先记在本地, 还没写回 bgm.tv。${wbNote(svc, uid, "w", d.id, want.error)}`, { title: "待写回", action: ui.action(DETAIL_CALL.collect, "重试写回", { args: { subject: d.id, type: want.type } }) })] : [];
   return ui.section("我的", [...head, { ...ui.actions([statusMenu(d, cur, d.eps ? d.eps - ep : 0), ...next]), key: DETAIL_KEY.status }, ...progress], { key: DETAIL_KEY.track });
+}
+
+/** 我的收藏叠上本地待写 (状态与进度): 详情 "我的" 段与前端接口 (#2624) 同一套; 没收藏也没待写是 null。 */
+export function mineNow(svc: BgmService, uid: string, id: number, mine: BgmMine): BgmMine {
+  const want = svc.store.wants(uid).find((w) => w.subject === id);
+  const pend = svc.store.pending(uid).find((p) => p.subject === id);
+  if (!mine && !want && !pend) return null;
+  const type = want ? (want.type as BgmCollectionType) : mine?.type;
+  const base = mine ?? { type: type ?? WATCHING, ep: 0, rate: 0, comment: "", tags: [] };
+  return { ...base, type: type ?? base.type, ep: Math.max(base.ep, pend?.ep ?? 0) };
 }
 
 /**

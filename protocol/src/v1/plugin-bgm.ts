@@ -14,6 +14,11 @@ export const PATH_BGM_SEARCH = "/api/v1/bgm/search";
 export const PATH_BGM_COLLECTIONS = "/api/v1/bgm/collections";
 // 进度写入 (#927): POST { subject, ep } 把这部番记到看完第 ep 集; 先记本地待写再写回 bgm, 失败留着, 再 POST { subject } (不带 ep) 重试
 export const PATH_BGM_PROGRESS = "/api/v1/bgm/progress";
+// 插件自带前端的数据接口 (#2624): 详情一次给全, 改收藏状态, 看到第几集 (0 清空), 今日更新
+export const PATH_BGM_SUBJECT = "/api/v1/bgm/subject/{id}";
+export const PATH_BGM_COLLECT = "/api/v1/bgm/collect";
+export const PATH_BGM_EPISODES = "/api/v1/bgm/episodes";
+export const PATH_BGM_TODAY = "/api/v1/bgm/today";
 
 export const BGM_CODE_UNAVAILABLE = "bgm_unavailable";
 export const BGM_CODE_UNLINKED = "bgm_unlinked";
@@ -60,6 +65,11 @@ export const BGM_COLLECTION_LABEL: Record<BgmCollectionType, string> = { 1: "想
 
 /** 进度写入的回包: synced 为 false 表示 bgm 这次没写上, 本地待写留着 (error 说明原因), 界面先显示 ep。 */
 export type BgmProgress = { subject: number; ep: number; synced: boolean; error?: string };
+
+/** 一集正片 (#2624): ep 是第几集 (正片里从 1 数, 与 POST episodes 的 upto 同一把尺), sort 是 bgm 的集号; aired 是东八区今天已放送 (没写放送日也算)。 */
+export type BgmEpisode = { ep: number; sort: number; name: string; nameCn: string; airdate?: string; done: boolean; aired: boolean };
+/** 详情一次给全 (#2624): 条目, 我的收藏 (本地待写叠上), 正片章节 (没连接是空数组)。 */
+export type BgmSubjectFull = { subject: BgmSubjectDetail; mine: BgmMine; episodes: BgmEpisode[] };
 
 /** 只读接口统一回包: at 是数据取自 bgm 的时间; stale 为 true 表示 bgm 这次没取到, 给的是旧数据, error 说明原因。 */
 export type BgmReply<T> = { data: T; at: number; stale?: true; error?: string };

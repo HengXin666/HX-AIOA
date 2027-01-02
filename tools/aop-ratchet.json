@@ -645,6 +645,7 @@
     "server/src/bgm/store.ts": "hengxin666.bgm.link",
     "server/src/bgm/service.ts": "hengxin666.bgm.read",
     "server/src/bgm/plugin.ts": "hengxin666.bgm.read",
+    "server/src/bgm/api.ts": "hengxin666.bgm.read",
     "server/src/bgm/view.ts": "hengxin666.bgm.view",
     "server/src/gh/view.ts": "hengxin666.gh.view",
     "server/src/github/view.ts": "hengxin666.github.view",

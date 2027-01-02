@@ -140,6 +140,142 @@
           "method": "GET",
           "path": "/api/v1/bgm/search"
         }
+      },
+      {
+        "id": "hengxin666.bgm.today",
+        "title": "今日更新",
+        "summary": "在看的番里今天放送的, 看到第几集含本地待写",
+        "call": {
+          "method": "GET",
+          "path": "/api/v1/bgm/today"
+        }
+      },
+      {
+        "id": "hengxin666.bgm.collections",
+        "title": "我的收藏",
+        "summary": "按状态分页列我的动画收藏",
+        "input": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "integer",
+              "description": "1 想看 2 看过 3 在看 4 搁置 5 抛弃"
+            },
+            "limit": {
+              "type": "integer",
+              "description": "条数"
+            },
+            "offset": {
+              "type": "integer",
+              "description": "偏移"
+            }
+          }
+        },
+        "call": {
+          "method": "GET",
+          "path": "/api/v1/bgm/collections"
+        }
+      },
+      {
+        "id": "hengxin666.bgm.subject",
+        "title": "番剧详情",
+        "summary": "一部番的资料, 我的收藏与正片每集状态",
+        "input": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer",
+              "description": "条目 id"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        },
+        "call": {
+          "method": "GET",
+          "path": "/api/v1/bgm/subject/{id}"
+        }
+      },
+      {
+        "id": "hengxin666.bgm.progress",
+        "title": "看完一集",
+        "summary": "把一部番记到看完第 ep 集 (不写 ep 是重试待写回)",
+        "write": true,
+        "input": {
+          "type": "object",
+          "properties": {
+            "subject": {
+              "type": "integer",
+              "description": "条目 id"
+            },
+            "ep": {
+              "type": "integer",
+              "description": "看完第几集"
+            }
+          },
+          "required": [
+            "subject"
+          ]
+        },
+        "call": {
+          "method": "POST",
+          "path": "/api/v1/bgm/progress"
+        }
+      },
+      {
+        "id": "hengxin666.bgm.episodes",
+        "title": "看到第几集",
+        "summary": "把一部番设成看到第 upto 集, 之后的标回没看, 0 是清空",
+        "write": true,
+        "input": {
+          "type": "object",
+          "properties": {
+            "subject": {
+              "type": "integer",
+              "description": "条目 id"
+            },
+            "upto": {
+              "type": "integer",
+              "description": "看到第几集, 0 清空"
+            }
+          },
+          "required": [
+            "subject",
+            "upto"
+          ]
+        },
+        "call": {
+          "method": "POST",
+          "path": "/api/v1/bgm/episodes"
+        }
+      },
+      {
+        "id": "hengxin666.bgm.collect",
+        "title": "改收藏状态",
+        "summary": "把一部番改成想看, 在看, 看过, 搁置或抛弃",
+        "write": true,
+        "input": {
+          "type": "object",
+          "properties": {
+            "subject": {
+              "type": "integer",
+              "description": "条目 id"
+            },
+            "type": {
+              "type": "integer",
+              "description": "1 想看 2 看过 3 在看 4 搁置 5 抛弃"
+            }
+          },
+          "required": [
+            "subject",
+            "type"
+          ]
+        },
+        "call": {
+          "method": "POST",
+          "path": "/api/v1/bgm/collect"
+        }
       }
     ],
     "commands": [

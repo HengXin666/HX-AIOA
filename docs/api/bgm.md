@@ -25,6 +25,10 @@
 | GET | `/api/v1/bgm/calendar` | `BgmDay[]` 每日放送, 缓存 6 小时, 全站共用 |
 | GET | `/api/v1/bgm/search?q=&limit=&offset=` | `BgmPage<BgmSubject>`, 只搜动画; `q` 1 到 64 字, `limit` 最多 30; 缓存 30 分钟, 超过 1 天的搜索缓存清掉 |
 | GET | `/api/v1/bgm/collections?type=&limit=&offset=` | `BgmPage<BgmCollection>` 我的动画收藏, `type` 1 想看 2 看过 3 在看 4 搁置 5 抛弃; 缓存 5 分钟, 按账号 |
+| GET | `/api/v1/bgm/subject/{id}` | `BgmSubjectFull` `{ subject, mine, episodes }` (#2624): 条目详情 (缓存 1 天), 我的收藏 (5 分钟, 本地待写的状态与进度叠上, 没收藏也没待写是 `null`), 正片章节 `BgmEpisode[]` (5 分钟, 单集待写叠上; 没连接是 `[]`); 三份并行读, 任一份是旧数据整份 `stale` |
+| GET | `/api/v1/bgm/today` | `BgmCollection[]` 今日更新 (#2624): 在看 (前 30 部) 里出现在今天 (东八区星期) 放送表的, `ep` 叠本地待写; 与总览卡片同一套计算与缓存 (放送 6 小时, 在看 5 分钟) |
+
+- `BgmEpisode` `{ ep, sort, name, nameCn, airdate?, done, aired }`: `ep` 是正片里第几集 (从 1 数, 与 `POST /episodes` 的 `upto` 同一把尺), `sort` 是 bgm 集号; `aired` 是 `airdate` 不晚于东八区今天 (没写放送日也算已播)。
 
 ## 授权回调页 (#931)
 
@@ -88,6 +92,12 @@
 | 方法 | 路径 | 请求 | 回包 |
 | --- | --- | --- | --- |
 | POST | `/api/v1/bgm/progress` | `{ subject, ep? }` 看完第 `ep` 集; 不带 `ep` 是重试这部番的待写 | `BgmProgress` `{ subject, ep, synced, error? }` |
+| POST | `/api/v1/bgm/episodes` | `{ subject, upto }` 看到第 `upto` 集 (#2624), `0` 清空 | `BgmProgress` |
+| POST | `/api/v1/bgm/collect` | `{ subject, type }` 改收藏状态 1 到 5 (#2624, 取消收藏不做: bgm 开放接口没有) | `BgmReply<BgmMine>`: 改后的我的收藏 (待写叠上); bgm 没写上时带 `error`, 读不到我的收藏时 `stale` |
+
+- 插件自带前端 (#2624) 用的写接口与界面动作走同一条写回: `episodes` 前 `upto` 集走上面的进度写入 (一次 PATCH), 之后已看过的逐集走单集写回标回没看 (与在格子上点看过的集同一条), `upto` 为 0 时连这部没写上的进度待写一起丢掉; `upto` 超过正片集数回 400。`collect` 与详情状态下拉同一条 (表 `want`)。
+- 写完 (写上或先记本地) 当场推一次 `pdata_sync` (`progress` 也是), 后台写回落定再推一次; 插件前端经宿主转发收到 `changed` 后只重取受影响的列表, 不轮询。
+- 清单 `contributes.actions` 登记了 `today` `collections` `subject` `progress` `episodes` `collect` (写动作标 `write`), 前端桥的 call 前缀取自这些 `call.path` 的公共前缀 `/api/v1/bgm/`。
 
 - 先记本地待写 (按账号, 一部番一行, 连点记最新一集), 再写回 bgm: 读这部番正片的章节收藏, 把第 1 到 `ep` 集里还没标的一次 PATCH 成看过 (bgm 顺带重算完成度)。
 - 写上了清待写并作废这个账号的收藏缓存; bgm 报错或连不上时待写留着, 回 `synced: false` 与原因, 不报错; 令牌失效回 `bgm_bad_token`, 待写同样留着。断开连接不清待写 (重新连接后还能写回), 删号清掉。`ep` 超过 bgm 上的正片集数直接拦下并丢掉这条待写。
