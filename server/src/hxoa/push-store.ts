@@ -3,8 +3,8 @@ import { ensureColumns } from "../schema";
 import { adoptLegacy, HT } from "./tables";
 
 // 推送登记: 每个账号每台 hxoad (= 一条接入) 一行; secret 是 AES-GCM 密文, 只在验签时解开, 任何读接口都不返回
-// ov: 1 = 这次登记已把总览公钥交给 hxoad (#1115 P2)
-export type PushRow = { conn: string; u: string; secret: string; url: string; state: HxoaPushState; tried: number; error: string; ov?: number };
+// ov: 1 = 这次登记已把总览公钥交给 hxoad (#1115 P2); due: 1 = 盘面有这条接入上报的行被打回, 还没随推送回应告诉 hxoad (#2622)
+export type PushRow = { conn: string; u: string; secret: string; url: string; state: HxoaPushState; tried: number; error: string; ov?: number; due?: number };
 type AuditRow = { id: number; at: number; got: number; event: string; tok: string; label: string; ws: string; ws_name: string; ip: string };
 /**
  * 推送登记与令牌事件审计 (#612 P10), 和 hxoa 接入同一个库; 心跳与在线不落库 (AGENTS.md 第 6 节), 在 PushLive 里。
@@ -23,13 +23,16 @@ export class PushStore {
     sql.exec(`CREATE INDEX IF NOT EXISTS ${HT.pushAuditConn} ON ${HT.pushAudit} (conn, id)`);
     // 删账号按 u 删 (#1321): 没索引时每删一个账号整表扫一遍 (线上千把行)
     sql.exec(`CREATE INDEX IF NOT EXISTS ${HT.pushAuditU} ON ${HT.pushAudit} (u)`);
-    ensureColumns(sql, `${HT.push}`, [["ov", "INTEGER NOT NULL DEFAULT 0"]]);
+    ensureColumns(sql, `${HT.push}`, [
+      ["ov", "INTEGER NOT NULL DEFAULT 0"],
+      ["due", "INTEGER NOT NULL DEFAULT 0"],
+    ]);
   }
 
   // 按接入记住的登记行 (#21337): 回调与每条消息的推送每次都按 conn 读一行 (线上每小时 500+ 次), 写这张表的都在本类里, 写时作废
   private rows = new Map<string, PushRow | null>();
   get(conn: string): PushRow | null {
-    if (!this.rows.has(conn)) this.rows.set(conn, this.sql.exec<PushRow>(`SELECT conn, u, secret, url, state, tried, error, ov FROM ${HT.push} WHERE conn = ?`, conn).toArray()[0] ?? null);
+    if (!this.rows.has(conn)) this.rows.set(conn, this.sql.exec<PushRow>(`SELECT conn, u, secret, url, state, tried, error, ov, due FROM ${HT.push} WHERE conn = ?`, conn).toArray()[0] ?? null);
     const r = this.rows.get(conn);
     return r ? { ...r } : null;
   }
@@ -38,6 +41,12 @@ export class PushStore {
   markOv(conn: string, ov: boolean): void {
     this.sql.exec(`UPDATE ${HT.push} SET ov = ? WHERE conn = ? AND ov != ?`, ov ? 1 : 0, conn, ov ? 1 : 0);
     this.ovRows = null;
+    this.rows.delete(conn);
+  }
+
+  /** 盘面打回待告诉的标记: 变了才写一行。 */
+  markDue(conn: string, due: boolean): void {
+    this.sql.exec(`UPDATE ${HT.push} SET due = ? WHERE conn = ? AND due != ?`, due ? 1 : 0, conn, due ? 1 : 0);
     this.rows.delete(conn);
   }
 

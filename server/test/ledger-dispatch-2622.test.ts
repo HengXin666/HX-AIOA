@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { applyBindingEvent, ledgerRoomOf, parseHxoaPushBody, type Binding, type BindingEvent, type BindingLedger, type HxoaDispatchState } from "@hx-aioa/protocol";
-import { dispatchSeq, forgetReviewDue, reviewDue } from "../src/hxoa/push-dispatch";
+import { dispatchSeq, reviewDue } from "../src/hxoa/push-dispatch";
+import type { Core } from "../src/core";
 import { TOPIC_ROUTES } from "../src/topic/api";
 import { T0, setup } from "./hxoa-push-harness";
 
@@ -102,20 +103,20 @@ test("推送: dispatch 给接入主人建一行; 重发回 replay 不写; 旧 at
   assert.equal(list.rows.find((r) => r.seq === seq)?.roomTitle, "hxoa 上报");
 });
 
-test("推送回应: 打回只说一次 (带 id 与那句话); 换实例后第一条推送读一次行补说; 没有时不带 reviews", async () => {
+test("推送回应: 打回只说一次 (带 id 与那句话); 标记记在推送登记行, 换实例照样补说; 没有时不带 reviews", async () => {
   const t = await setup();
   const room = ledgerRoomOf("u_pa");
   const seq = dispatchSeq(t.conn, ID);
   await t.send(rep(T0, "replied", { text: TEXT }), T0);
   assert.equal((await t.send(rep(T0 + 1, "replied", { text: TEXT }), T0 + 1)).body.reviews, undefined);
   t.chats.bindings.apply(room, seq, { kind: "review", verdict: "reject", note: "没截图", by: "u_pa", at: T0 + 2 });
-  reviewDue(t.conn);
+  reviewDue(t.core as Core, t.conn);
   const told = await t.send(rep(T0 + 1, "replied"), T0 + 3);
   assert.deepEqual(told.body, { ok: true, ignored: "replay", reviews: [{ id: ID, verdict: "reject", note: "没截图", at: T0 + 2 }] });
   assert.equal(t.chats.bindings.get(room, seq)!.dispatch?.toldAt, T0 + 2);
   assert.equal((await t.send(rep(T0 + 1, "replied"), T0 + 4)).body.reviews, undefined, "说过不再说");
   t.chats.bindings.apply(room, seq, { kind: "review", verdict: "reject", note: "还是没有", by: "u_pa", at: T0 + 5 });
-  forgetReviewDue();
-  assert.deepEqual((await t.send(rep(T0 + 6, "progress"), T0 + 6)).body.reviews, [{ id: ID, verdict: "reject", note: "还是没有", at: T0 + 5 }], "换实例后补说, 同一条推送里的进展清掉打回之前先取");
+  reviewDue(t.core as Core, t.conn);
+  assert.deepEqual((await t.send(rep(T0 + 6, "progress"), T0 + 6)).body.reviews, [{ id: ID, verdict: "reject", note: "还是没有", at: T0 + 5 }], "再打回再说一次, 同一条推送里的进展清掉打回之前先取");
   assert.equal(t.chats.bindings.get(room, seq)!.review, undefined, "打回之后的进展回到待验收");
 });

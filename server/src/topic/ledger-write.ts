@@ -64,7 +64,7 @@ export async function reviewBinding(c: ReqCtx): Promise<Response> {
   const steps: BindingStep[] = [];
   const b = c.core.chats.bindings.apply(x.room, x.seq, { kind: "review", verdict: x.verdict, ...(x.note ? { note: x.note } : {}), by: uid, at: Date.now() }, steps);
   if (steps.length && x.verdict === "reject") await reviewed(c.core, { binding: b, by: uid });
-  if (steps.length && x.verdict === "reject" && b.dispatch) reviewDue(b.dispatch.conn);
+  if (steps.length && x.verdict === "reject" && b.dispatch) reviewDue(c.core, b.dispatch.conn);
   return json(await ledgerRowOf(c.core, uid, b));
 }
 

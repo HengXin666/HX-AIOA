@@ -65,7 +65,7 @@ export async function handleHxoaPush(core: Core, req: Request, conn: string, now
   const due = reviewsDue(core, row.u, conn);
   let took = false;
   for (const msg of body.msgs) took = (await takeMsg(core, hub, conn, msg, now)) || took;
-  const told = due.length ? { reviews: reviewsTold(core, due) } : {};
+  const told = due.length ? { reviews: reviewsTold(core, conn, due) } : {};
   if (!took) return json({ ok: true, ignored: "replay", ...told });
   const res = json({ ok: true, ...told });
   if (req.headers.get(HEADER_HXOA_NEXT) === ON && workerMay(hub, conn, now)) res.headers.set(HEADER_HXOA_NEXT, JSON.stringify({ s: secret }));

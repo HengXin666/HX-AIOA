@@ -3,6 +3,7 @@ import { OWNER_NAME } from "../constants";
 import type { Core } from "../core";
 import { toAccount } from "../plugins/notify";
 import type { BindingStep } from "../topic/binding-store";
+import type { HxoaHub } from "./plugin";
 
 // hxoa 派活上报 (#2622, docs/api/ledger-report.md): 每条派活一行, 记在接入主人的虚拟群 ledger:<uid>, 键 (接入, id) 算出固定的 seq
 // 群消息 seq 与登记时刻 (毫秒) 都远小于 2^52, 派活行放在 [2^52, 2^52 + 2^51), 撞了 (两个键同一格) 往后探几格
@@ -69,21 +70,18 @@ export function takeDispatch(core: Core, uid: string, conn: string, msg: HxoaDis
 }
 
 // 推送回应里带的打回 (docs/api/ledger-report.md): 告诉到哪一刻记在行上 (dispatch.toldAt, 只在真有要说的时候写一次);
-// 每条接入 "可能有没说的" 在内存记一位: 换实例后第一条推送读一次主人虚拟群的行定下来, 之后只有主人打回时置上, 平时的推送不读库
+// 这条接入 "有没说的" 记在推送登记行的 due 列 (每条推送本来就读这一行, 不多读), 主人打回时置上, 说完放下; 没置上时不读盘面的行
 export type DispatchReview = { id: string; verdict: BindingVerdict; note?: string; at: number };
 type Due = { room: string; seq: number; review: DispatchReview };
-const maybeDue = new Map<string, boolean>();
+const hubOf = (core: Core) => core.l2a.get(HXOA_PLUGIN) as HxoaHub;
 
-/** 主人打回了这条接入上报的行: 下一条推送的回应带上。 */
-export const reviewDue = (conn: string): void => void maybeDue.set(conn, true);
+/** 主人打回了这条接入上报的行: 下一条进到 Hub 的推送回应带上。 */
+export const reviewDue = (core: Core, conn: string): void => hubOf(core).push.markDue(conn, true);
 
-/** 测试用: 模拟 DO 换实例。 */
-export const forgetReviewDue = (): void => maybeDue.clear();
-
-/** 这条接入该说而还没说的打回 (打回时刻晚于已告诉的), 不写库。 */
+/** 这条接入该说而还没说的打回 (打回时刻晚于已告诉的), 不写库; 标记在却没有了就放下。 */
 export function reviewsDue(core: Core, uid: string, conn: string): Due[] {
-  // 测试里只收心跳的假 Core 可能没有 chats
-  if (maybeDue.get(conn) === false || !core.chats) return [];
+  const hub = hubOf(core);
+  if (!hub.push.get(conn)?.due) return [];
   const room = ledgerRoomOf(uid);
   const due = core.chats.bindings.ofRoom(room).flatMap((b) => {
     const d = b.dispatch;
@@ -91,12 +89,13 @@ export function reviewsDue(core: Core, uid: string, conn: string): Due[] {
     if (d?.conn !== conn || r?.verdict !== "reject" || r.at <= (d.toldAt ?? -1)) return [];
     return [{ room, seq: b.seq, review: { id: d.id, verdict: r.verdict, ...(r.note ? { note: r.note } : {}), at: r.at } }];
   });
-  maybeDue.set(conn, due.length > 0);
+  if (!due.length) hub.push.markDue(conn, false);
   return due;
 }
 
-/** 这些打回已随回应告诉 hxoad: 各记 toldAt, 之后不再说 (内存那一位留着, 下一条推送读一次确认没有了再放下)。 */
-export function reviewsTold(core: Core, due: Due[]): DispatchReview[] {
+/** 这些打回已随回应告诉 hxoad: 各记 toldAt, 放下标记, 之后不再说。 */
+export function reviewsTold(core: Core, conn: string, due: Due[]): DispatchReview[] {
   for (const d of due) core.chats.bindings.apply(d.room, d.seq, { kind: "told", at: d.review.at });
+  hubOf(core).push.markDue(conn, false);
   return due.map((d) => d.review);
 }
