@@ -9,6 +9,8 @@ import { textOf } from "../../../core/chats";
 import { KitChips, KitError, KitLoading, KitNameDialog, KitQuiet, KitRow, KitRowGroup, KitSection, kitToast, KIT_DOT } from "../../kit";
 import { openTopic, topicHref, TOPIC_ICON, TOPIC_POINT, topicPeople, topicWhen, WhoStack } from "./parts";
 import { RailWorkers } from "./RailWorkers";
+import { useChatInfoLook } from "../ui25810/look";
+import { topicDoneHead, TopicRefRow } from "../ui25810/TopicResult";
 import { UnsortedAttach } from "./UnsortedAttach";
 
 /** 切点 ui.chat.topic.unsorted 的 core: 议题列表下 "未归类" 一组, 本群没挂议题的派活 (服务端拼好状态句), 不自动开议题; 行尾 挂到议题 (#2594); 同安卓 TopicUnsortedView。 */
@@ -51,6 +53,8 @@ export function TopicRail({ channel, current }: { channel: string; current?: num
   const [filter, setFilter] = useState<TopicFilter>("open");
   const [err, setErr] = useState<string | null>(null);
   const [naming, setNaming] = useState(false);
+  // #25810: 已结的行在新版式下写结论重点一句 + issue / PR 胶囊 (同群流卡), 不再是一行截断的 "结论: 已完成: …"; 进行中照旧
+  const look = useChatInfoLook();
   const list = topics.list(channel);
   const load = () => {
     setErr(null);
@@ -94,7 +98,8 @@ export function TopicRail({ channel, current }: { channel: string; current?: num
             const last = d?.messages.at(-1);
             const people = topicPeople(t, []);
             const unread = topics.unread(t);
-            const line = t.status !== "open" ? (t.card.conclusion ? `结论: ${t.card.conclusion}` : t.card.goal) : last ? `${last.source.name}: ${textOf(last).split("\n")[0]}` : (t.card.now ?? t.card.goal);
+            const head = look !== "now" && t.status !== "open" ? topicDoneHead(t) : null;
+            const line = head ? undefined : t.status !== "open" ? (t.card.conclusion ? `结论: ${t.card.conclusion}` : t.card.goal) : last ? `${last.source.name}: ${textOf(last).split("\n")[0]}` : (t.card.now ?? t.card.goal);
             return (
               <KitRow
                 key={t.id}
@@ -103,9 +108,18 @@ export function TopicRail({ channel, current }: { channel: string; current?: num
                 dim={t.status !== "open"}
                 active={t.id === current}
                 lines={1}
+                wrap={!!head}
                 sub={line}
                 below={
                   <>
+                    {head && (
+                      <>
+                        <p className="text-sm leading-relaxed break-words text-sem-text" data-topic-headline="">
+                          {head.headline}
+                        </p>
+                        <TopicRefRow room={channel} refs={head.refs} nos={head.nos} className="relative z-10 mt-1" />
+                      </>
+                    )}
                     <span className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                       <WhoStack room={channel} people={people} max={3} />
                       <span className="min-w-0 truncate">

@@ -1,17 +1,16 @@
-import { CTX_SOURCE_TYPE, TOPIC_STATE_TEXT, convsInCard, TOPIC_TAG_MAX, TOPIC_TAG_PRESETS, TOPIC_TEXT_MAX, TOPIC_TITLE_MAX, topicTagOf, type CtxChatBot, type Topic, type TopicAgentRelease, type TopicEdit, type TopicPatch } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, convsInCard, TOPIC_TEXT_MAX, TOPIC_TITLE_MAX, type CtxChatBot, type Topic, type TopicAgentRelease, type TopicPatch } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Textarea } from "@hx/ui/ui/textarea";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Undo2 } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Fragment, lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useChats, useFaces, useLiveTurns, usePresence, useUser } from "../../../app/hooks";
 import { liveTurns } from "../../../core/live-turns";
 import { liveMerge } from "../../../core/live-turns-model";
 import { NavLink } from "../../../app/nav-link";
 import { link } from "../../../app/router";
-import { chats, textOf, titleOf, type Message } from "../../../core/chats";
+import { chats, titleOf, type Message } from "../../../core/chats";
 import { faces } from "../../../core/faces";
-import { editValueText, linkLabel, topicEditLine } from "../../../core/topic-model";
 import { topics, useTopics } from "../../../core/topics";
 import { useChatBots } from "../../../core/ctx";
 import { Composer } from "../../Composer";
@@ -19,7 +18,7 @@ import { LIVE_ACT, MessageItem, PendingItem, type MessageActions } from "../../M
 import { useRevealFocus } from "../reveal";
 import { threadConvs } from "../BridgeConv";
 import { ChatAgentRail, ChatScroll, startsRun, useChatScroll, type RowAction } from "../../chat-view";
-import { AgentIcon, KitBlock, KitConfirm, KitError, KitFold, KitInlineEdit, KitLoading, KitTopicTag, KitQuiet, KitRow, KitRowGroup, kitToast, TopicDoneIcon } from "../../kit";
+import { AgentIcon, KitConfirm, KitError, KitInlineEdit, KitLoading, KitQuiet, kitToast, TopicDoneIcon } from "../../kit";
 import { CHAT_COLUMN } from "../../chat-view/model";
 import { enterTopic } from "../../chat-view/ChatScroll";
 import { agentTag, CONNECT_AGENT } from "../agent-kinds";
@@ -32,14 +31,13 @@ import type { ForwardMode } from "../ForwardDialog";
 import { canFavorite, deleteKind } from "../msg-perms";
 import { DeleteConfirm, SelectBar } from "../SelectBar";
 import { CloseAgents, releasable, releaseAll } from "./CloseAgents";
-import { Line, TopicTrackRows } from "./TopicChain";
-import { TopicThreads } from "./TopicThreads";
+import { TOPIC_ICON, TOPIC_POINT, TopicPill, topicPeople, useTopicPinOpen } from "./parts";
+import { useChatInfoLook } from "../ui25810/look";
+import { AgentStatusBar, failsOf } from "../ui25810/AgentStatusBar";
 import { ThreadFoldDialog, ThreadFoldLine, useThreadFold } from "./ThreadFold";
-import { hostOf, setTopicPinOpen, TOPIC_ICON, TOPIC_POINT, TopicPill, topicPeople, topicWhen, useTopicPinOpen, WhoStack } from "./parts";
-
+import { PinnedCard, PinnedLine, PinnedSummary } from "./TopicPin";
 const ForwardDialog = lazy(() => import("../ForwardDialog"));
 const isCard = (m: Message): boolean => m.kind === "event" && (Boolean((m.data?.card as { face?: unknown } | undefined)?.face) || Boolean(m.data?.topic));
-const UNSET = "未写";
 
 /**
  * 切点 ui.chat.topic.view 的 core (#832, 样图第 3 帧): 议题内页 #/chat/<群>/topic/<id>。
@@ -136,6 +134,9 @@ export function TopicView({ channel, id, focus }: { channel: string; id: number;
   };
   const back = link("chat", channel);
   const open = t?.status === "open";
+  // #25810 群聊信息版式: now 是改前画法 (dev 对照基线), 其余换新画法 (收起行整句 + 胶囊, 关联胶囊, 参与整行, 出错胶囊, 页头不重复回群聊)
+  const look = useChatInfoLook();
+  const fails = look === "now" ? [] : failsOf(typing, bots);
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-point={TOPIC_POINT.view} data-topic-view={id}>
@@ -156,12 +157,14 @@ export function TopicView({ channel, id, focus }: { channel: string; id: number;
           )}
           {t && <TopicPill status={t.status} />}
         </nav>
-        <Button size="sm" variant="ghost" asChild data-topic-back="">
-          <NavLink href={back}>
-            <ChevronLeft />
-            回群聊
-          </NavLink>
-        </Button>
+        {look === "now" && (
+          <Button size="sm" variant="ghost" asChild data-topic-back="">
+            <NavLink href={back}>
+              <ChevronLeft />
+              回群聊
+            </NavLink>
+          </Button>
+        )}
         {open && (
           <Button size="sm" variant="secondary" className="text-success" onClick={() => setClosing(true)} data-topic-close="">
             <TopicDoneIcon />
@@ -180,7 +183,7 @@ export function TopicView({ channel, id, focus }: { channel: string; id: number;
       ) : (
         <>
           <div className={`shrink-0 overflow-y-auto border-b border-border px-5 ${pinOpen ? "max-h-[45%] py-3" : "py-1.5"}`}>
-            <div className={CHAT_COLUMN}>{pinOpen ? <PinnedCard topic={t} edits={d?.edits} people={people} channel={channel} save={save} /> : <PinnedLine topic={t} people={people} />}</div>
+            <div className={CHAT_COLUMN}>{pinOpen ? <PinnedCard topic={t} edits={d?.edits} people={people} channel={channel} save={save} look={look} /> : look === "now" ? <PinnedLine topic={t} people={people} /> : <PinnedSummary topic={t} people={people} />}</div>
           </div>
           <ChatScroll box={box} onScroll={onScroll} lead={!d && <KitLoading />}>
             {d && !msgs.length && !pending.length && (
@@ -220,7 +223,7 @@ export function TopicView({ channel, id, focus }: { channel: string; id: number;
               <PendingItem key={p.cid} p={p} onRetry={() => chats.outbox.retry(p.cid)} onDiscard={() => chats.outbox.discard(p.cid)} />
             ))}
           </ChatScroll>
-          <ChatAgentRail items={rail} />
+          {look === "now" ? <ChatAgentRail items={rail} /> : <AgentStatusBar channel={channel} items={rail} fails={fails} bots={topicBots} people="" />}
           {selected ? (
             <SelectBar channel={channel} items={picked} can={{ favorite: canFavorite(), delete: deleteKind(role, owner) }} onForward={(mode) => setFwd({ items: picked, mode })} onDone={() => setSelected(null)} />
           ) : (
@@ -290,156 +293,5 @@ function CloseTopic({ topic: t, channel, agents, onClose, onDone }: { topic: Top
         onClose();
       }}
     />
-  );
-}
-
-/** 收起时的议题卡 (#868): 一行现在 (没有写目标), 参与者, 消息数与最近更新, 点整行展开。 */
-function PinnedLine({ topic: t, people }: { topic: Topic; people: ReturnType<typeof topicPeople> }) {
-  const line = t.card.now ? `现在: ${t.card.now}` : `目标: ${t.card.goal}`;
-  return (
-    <Button variant="ghost" className="h-auto w-full justify-start gap-2 px-2 py-1.5 font-normal" onClick={() => setTopicPinOpen(true)} aria-label="展开议题卡" data-topic-pin-line={t.id}>
-      <TOPIC_ICON />
-      <span className="shrink-0 text-sm font-medium">议题卡</span>
-      {t.state && <Badge variant="secondary">{TOPIC_STATE_TEXT[t.state]}</Badge>}
-      <span className="min-w-0 flex-1 truncate text-left text-sm text-muted-foreground">{line}</span>
-      <WhoStack room={t.room} people={people} />
-      <span className="ml-1 shrink-0 text-xs text-muted-foreground">
-        {t.count} 条消息 · {topicWhen(t.last)}
-      </span>
-      <span className="flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground">
-        展开
-        <ChevronDown />
-      </span>
-    </Button>
-  );
-}
-
-/** 主分类 (#1838): 当前分类块 + 预设一点就换, 也能就地写自己的分类; 清空回到按标题推断 (标 "自动")。 */
-function TagLine({ topic: t, save }: { topic: Topic; save: (p: TopicPatch) => Promise<void> }) {
-  const tag = topicTagOf(t.title, t.tag);
-  return (
-    <Line label="分类">
-      <span className="flex min-w-0 flex-wrap items-center gap-1.5" data-topic-tag={tag.name}>
-        <KitTopicTag tag={tag} className="rounded py-0.5" />
-        {tag.auto && <span className="text-xs text-muted-foreground">自动</span>}
-        {TOPIC_TAG_PRESETS.filter((p) => p.name !== t.tag).map((p) => (
-          <Button key={p.name} size="xs" variant="ghost" onClick={() => void save({ tag: p.name })}>
-            {p.name}
-          </Button>
-        ))}
-        <KitInlineEdit label="自定义分类" value={t.tag && !TOPIC_TAG_PRESETS.some((p) => p.name === t.tag) ? t.tag : ""} placeholder="自定义" allowEmpty maxLength={TOPIC_TAG_MAX} onSave={(x) => save({ tag: x.trim() || null })} optimistic className="text-xs" />
-        {t.tag && (
-          <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => void save({ tag: null })}>
-            改回自动
-          </Button>
-        )}
-      </span>
-    </Line>
-  );
-}
-
-/** 钉在议题内页顶上的议题卡: 每项点了就地改 (KitInlineEdit), 改卡记录折在卡底, 每条可回退。 */
-function PinnedCard({ topic: t, edits, people, channel, save }: { topic: Topic; edits?: TopicEdit[]; people: ReturnType<typeof topicPeople>; channel: string; save: (p: TopicPatch) => Promise<void> }) {
-  const thread = chats.thread(channel)?.items ?? [];
-  const refText = (seq: number) => {
-    const m = thread.find((x) => x.seq === seq);
-    return m ? `#${seq} ${m.source.name}: ${textOf(m).split("\n")[0]}` : `#${seq}`;
-  };
-  const text = (label: string, v: string | undefined, key: "goal" | "now" | "story" | "conclusion", must = false) => (
-    <Line label={label}>
-      <KitInlineEdit label={label} value={v ?? ""} placeholder={UNSET} multiline allowEmpty={!must} maxLength={TOPIC_TEXT_MAX} onSave={(x) => save({ [key]: must ? x : x.trim() || null })} optimistic className="text-sm text-foreground" />
-    </Line>
-  );
-  const log = [...(edits ?? [])].sort((a, b) => b.at - a.at || b.id - a.id);
-  // 已被后来的一条回退掉的改动不再给回退键
-  const undone = new Set(log.flatMap((e) => (e.reverted ? [e.reverted] : [])));
-  const revert = (e: TopicEdit) =>
-    void topics.revert(channel, t.id, e.id).then(
-      () => kitToast.success(`已回退 ${topicEditLine(e).split(": ")[1] ?? ""}`),
-      (x: Error) => kitToast.error(x.message, { retry: () => revert(e) }),
-    );
-  return (
-    <KitBlock title="议题卡" icon={<TOPIC_ICON />} hint="Agent 只读这张卡和议题里的消息 · 点任一项就地改" className="h-auto gap-3 py-4" action={
-        <span className="flex items-center gap-2 text-xs text-muted-foreground">
-          {t.count} 条 · {topicWhen(t.last)}
-          <Button size="xs" variant="ghost" onClick={() => setTopicPinOpen(false)} aria-label="收起议题卡">
-            <ChevronUp />
-            收起
-          </Button>
-        </span>
-      }>
-      <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-2" data-topic-pin={t.id}>
-        <TagLine topic={t} save={save} />
-        <TopicTrackRows topic={t} save={save} />
-        {text("目标", t.card.goal, "goal", true)}
-        {text("现在", t.card.now, "now")}
-        {text("来龙去脉", t.card.story, "story")}
-        {(t.status !== "open" || t.card.conclusion) && text("结论", t.card.conclusion, "conclusion")}
-        {t.card.refs.length > 0 && (
-          <Line label="引用">
-            <span className="flex flex-wrap gap-1.5">
-              {t.card.refs.map((s) => (
-                <Button key={s} size="xs" variant="secondary" className="max-w-80" title="在群聊中查看" asChild>
-                  <NavLink href={link("chat", channel, String(s))}>
-                    <span className="truncate">{refText(s)}</span>
-                  </NavLink>
-                </Button>
-              ))}
-            </span>
-          </Line>
-        )}
-        {t.links.length > 0 && (
-          <Line label="关联">
-            <span className="flex flex-wrap gap-1.5">
-              {t.links.map((l) => (
-                <Button key={l.url} size="xs" variant="outline" className="max-w-80" asChild>
-                  <a href={l.url} target="_blank" rel="noreferrer">
-                    <span className="truncate">{linkLabel(l)}</span>
-                    {/* 带标题时标题盖住了站点, 后面跟灰字真实域名 (#1991) */}
-                    {l.title && hostOf(l.url) && <span className="shrink-0 font-normal text-muted-foreground">{hostOf(l.url)}</span>}
-                  </a>
-                </Button>
-              ))}
-            </span>
-          </Line>
-        )}
-        <Line label="参与">
-          <span className="flex min-w-0 items-center gap-2">
-            <WhoStack room={channel} people={people} />
-            <span className="truncate text-xs text-muted-foreground">
-              {people.map((p) => p.name).join(", ")}
-              {t.peopleMore ? ` 等 ${people.length + t.peopleMore} 人` : ""}
-            </span>
-          </span>
-        </Line>
-      </dl>
-      <TopicThreads channel={channel} topic={t.id} last={t.last} acceptance={t.acceptance} />
-      {log.length > 0 && (
-        <KitFold title="改卡记录" summary={`${log.length} 次 · 最近 ${topicEditLine(log[0]!)}`}>
-          <KitRowGroup empty={false}>
-            {log.map((e) => (
-              <KitRow
-                key={e.id}
-                size="sm"
-                title={topicEditLine(e)}
-                sub={`${editValueText(e.field, e.before)} → ${editValueText(e.field, e.after)} · ${topicWhen(e.at)}`}
-                lines={2}
-                attrs={{ "data-topic-edit": String(e.id) }}
-                actions={
-                  undone.has(e.id) ? (
-                    <span className="text-xs text-muted-foreground">已回退</span>
-                  ) : (
-                    <Button size="xs" variant="ghost" onClick={() => revert(e)} aria-label={`回退 ${topicEditLine(e)}`}>
-                      <Undo2 />
-                      回退
-                    </Button>
-                  )
-                }
-              />
-            ))}
-          </KitRowGroup>
-        </KitFold>
-      )}
-    </KitBlock>
   );
 }

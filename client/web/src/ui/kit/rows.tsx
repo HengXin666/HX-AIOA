@@ -40,6 +40,8 @@ export type KitRowSize = "default" | "sm";
  * href 是链接行 (导航与外链; external 新窗口打开, 尾部画外链图标): 站内跳转一律给 href 不给只有 onOpen 的回调, 中键与 Ctrl / Cmd 点开新标签页 (#856);
  * href 行再给 onOpen 是左键在本页打开前的副作用 (关弹层)。
  */
+const WRAP = "whitespace-normal break-words";
+
 export function KitRow({
   title,
   sub,
@@ -67,6 +69,7 @@ export function KitRow({
   edit,
   onMenu,
   below,
+  wrap,
   meta,
   kbd,
 }: {
@@ -103,13 +106,15 @@ export function KitRow({
   onMenu?: (e: MouseEvent) => void;
   // 常驻次行下方 (同安卓 KitRow below, #779): 进度条与小链接; 里面要点的件自己加 relative z-10 盖过整行点击
   below?: ReactNode;
+  // 标题整句换行不截断 (#25810 S6: 右栏已结议题行)
+  wrap?: boolean;
   // 尾部次要文字 (如 "3 天") 与快捷键 (插件界面 1.13 row.meta / kbd), 排在值与标签后
   meta?: ReactNode;
   kbd?: string[];
 }) {
   const [on, setOn] = useState(false);
   const can = open !== undefined && open !== null && open !== false;
-  const marks = mark ? { [`data-${mark}`]: title } : {};
+  const marks = { ...(mark ? { [`data-${mark}`]: title } : {}), ...(wrap ? { className: WRAP } : {}) };
   const head = can ? (
     <CollapsibleTrigger asChild>
       <ItemTrigger {...marks}>{title}</ItemTrigger>
@@ -143,7 +148,7 @@ export function KitRow({
     <Item {...attrs} onContextMenu={onMenu} size={size} active={active} className={`${can || facts?.length || below ? "items-start" : ""} ${dim ? "opacity-60" : ""}`}>
       {media && <ItemMedia variant={icon ? "icon" : "default"}>{media}</ItemMedia>}
       <ItemContent>
-        <ItemTitle title={title} className={danger ? "text-sem-danger" : undefined}>
+        <ItemTitle title={title} className={`${danger ? "text-sem-danger" : ""} ${wrap ? WRAP : ""}`.trim() || undefined}>
           {edit ?? head}
         </ItemTitle>
         {sub && <ItemDescription lines={lines}>{sub}</ItemDescription>}
