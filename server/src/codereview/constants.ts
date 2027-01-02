@@ -34,6 +34,8 @@ export const CR_UI_NO_STORE = "评审存储不可用, 需部署令牌 D1 Edit �
 export const CR_STOPPED_BY_OWNER = "主人在界面停了评审, 这一轮收掉";
 export const CR_ROUNDS_MAX = 10;
 export const CR_RUNS_SHOWN = 100;
+// 总览的收敛趋势与每个 PR 的评审 Agent 取最近多少轮 (一条查询, 读行数的上限)
+export const CR_ROUNDS_SHOWN = 200;
 // 仓库配置的选人范围与评审要点 (#2273 r8): 要点原样进提示词的上限, 分组名的上限, 全局提示词页的地址
 export const CR_NOTES_MAX = 2000;
 export const CR_POOL_MAX = 64;

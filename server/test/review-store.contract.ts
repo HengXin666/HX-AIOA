@@ -179,4 +179,17 @@ export function reviewStoreContract(name: string, make: () => Promise<ReviewStor
     assert.deepEqual((await s.runs(A, 2)).map((r) => r.number), [3, 2]);
     assert.deepEqual((await s.runs(A, 2, T0 + 2)).map((r) => r.number), [1]);
   });
+
+  test(`${name}: recentRounds 按账号新的在前, 只带评审 Agent 与新开 / 判已解决条数`, async () => {
+    const s = await make();
+    const anchor = { path: "a.ts", side: "RIGHT", line: 3 } as const;
+    const found = { anchor, severity: "must", title: "t", body: "b", evidence: "e" } as const;
+    const submission = { verdicts: [{ track: "aaaa", verdict: "resolved", note: "" }, { track: "bbbb", verdict: "still", note: "" }], findings: [found, found], replies: [], summary: "" } as const;
+    await s.claimRound(roundOf({ n: "1", state: "published", at: T0, meta: { agent: "评审-1", submission } }));
+    await s.claimRound(roundOf({ n: "2", at: T0 + 1, meta: null }));
+    await s.claimRound(roundOf({ uid: B, n: "1", at: T0 + 2 }));
+    const got = await s.recentRounds(A, 5);
+    assert.deepEqual(got.map((r) => [r.n, r.state, r.agent, r.found, r.resolved]), [["2", "dispatched", "", 0, 0], ["1", "published", "评审-1", 2, 1]]);
+    assert.equal((await s.recentRounds(A, 1)).length, 1);
+  });
 }
