@@ -11,8 +11,11 @@ import com.hengxin.aioa.proto.QuantLine
 import com.hengxin.hxui.Aioa
 import com.hengxin.hxui.DataCard
 import com.hengxin.hxui.DataTone
+import com.hengxin.hxui.Point
 import com.hengxin.hxui.StatTrendCard
 import com.hengxin.hxui.Text
+import com.hengxin.hxui.statCompact
+import com.hengxin.hxui.statUnitText
 import com.hengxin.hxui.stillToneOf
 import org.json.JSONArray
 import org.json.JSONObject
@@ -104,36 +107,77 @@ internal fun summaryOf(list: List<CfTlSeries>): String {
 }
 
 /**
- * 一项 (库件走势卡, 同 v4 展板 CF 额度): 大数字是已用比例 (没有额度时是总量), 说明是满载推算, 走势铺满卡宽:
+ * 一张走势卡的数, 全按同一个口径 (#2478 之后的走势卡: 大数字, 走势, 按住读数, 纵轴, 右上两行读的是同一组数):
+ * 有额度时是占全天额度的百分比 (大数字写 "16.8" + "%", 走势与读数也是 %), 没额度时是原单位 (缩写数 + 单位, 字节按量级折成 KB / MB)。
+ * 累计类第 i 格是到这一格结束时的累计, 读数时刻写格末, 最后一格写 "现在"; 存量类写格起点。
+ */
+internal class CfFace(
+    val values: List<Float>, val value: String, val unit: String, val fmt: (Float) -> String,
+    val side: List<Pair<String, String>>, val at: (Int) -> String, val axis: List<String>,
+)
+
+private const val NOW = "现在"
+
+object CfTimelineCards {
+    /** 切点: 额度页按时段的一项; core: 是下面的 [SeriesCard] (数按 [cfFace] 的口径)。 */
+    const val POINT = "ui.settings.cf.series"
+}
+private val BYTE_UNITS = listOf("B", "KB", "MB", "GB", "TB")
+
+/** 字节按最大值选一个量级, 整卡同一个单位。 */
+private fun byteScale(max: Double): Pair<Double, String> {
+    var div = 1.0
+    var i = 0
+    while (i < BYTE_UNITS.lastIndex && max / div >= KIB) { div *= KIB; i++ }
+    return div to BYTE_UNITS[i]
+}
+
+private fun one(v: Float): String = String.format(Locale.US, "%.1f", v)
+
+internal fun cfFace(s: CfTlSeries, tl: CfTimelineData): CfFace {
+    val cur = (s.points.size - 1).coerceAtLeast(0)
+    val raw = if (s.level) s.points else s.cumulative.take(cur + 1)
+    val ratio = s.limit?.takeIf { it > 0 && s.unavailable == null }
+    val at = { i: Int -> if (i >= raw.lastIndex) NOW else hm(tl.start + (if (s.level) i else i + 1) * tl.bucketMs) }
+    val axis = if (raw.size < 2) emptyList() else listOf(at(0), at(raw.lastIndex / 2), NOW)
+    val used = { v: Double -> if (s.unit == BYTES) bytes(v.toLong()) else statUnitText(statCompact(v.toFloat()), s.unit) }
+    return when {
+        s.unavailable != null -> CfFace(raw, "-", "", ::one, emptyList(), at, axis)
+        ratio != null -> CfFace(
+            raw.map { (it / ratio * PCT).toFloat() }, one((s.total / ratio * PCT).toFloat()), "%", ::one,
+            listOf("已用" to used(s.total), "额度" to used(ratio)), at, axis,
+        )
+        s.unit == BYTES -> {
+            val (div, u) = byteScale(maxOf(s.total, raw.maxOrNull()?.toDouble() ?: 0.0))
+            CfFace(raw.map { (it / div).toFloat() }, one((s.total / div).toFloat()), u, ::one, emptyList(), at, axis)
+        }
+        else -> CfFace(raw, statCompact(s.total.toFloat()), s.unit, ::statCompact, emptyList(), at, axis)
+    }
+}
+
+/**
+ * 一项 (库件走势卡, 同 v4 展板 CF 额度): 数按 [cfFace] 的口径, 说明是满载推算, 走势铺满卡宽:
  * 累计类画到现在的累计, 存量类画存量; 过 80% / 90% 或推算会超才着色 (静), 按住读那一格的时刻。
  */
 @Composable
-internal fun SeriesCard(s: CfTlSeries, tl: CfTimelineData, pinned: Int? = null) {
+internal fun SeriesCard(s: CfTlSeries, tl: CfTimelineData, pinned: Int? = null) = Point(CfTimelineCards.POINT) {
     val c = Aioa.colors
     val (_, danger) = seriesText(s)
-    // 取不到的项 total 是默认 0, 大数字写 "-" 而不是假的 0.0 %
+    val f = cfFace(s, tl)
     val ratio = s.limit?.takeIf { it > 0 && s.unavailable == null }?.let { s.total / it }
-    val value = if (s.unavailable != null) "-" else ratio?.let { String.format(Locale.US, "%.1f", it * PCT) } ?: amount(s.total, s.unit)
     val tone = when {
         danger -> DataTone.Critical
         ratio != null -> stillToneOf(ratio.toFloat())
         else -> DataTone.Neutral
     }
-    val cur = (s.points.size - 1).coerceAtLeast(0)
-    val values = if (s.level) s.points else s.cumulative.take(cur + 1)
     // 卡里的说明只放满载推算; 可比的每句接在卡下一句一行, 换行显示全, 不截成 "…" (#1736)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (s.unavailable != null || values.size < 2) DataCard("gauge", s.label, value, unit = if (ratio != null) "%" else "", meta = if (s.level) "当前" else "今天", caption = projectionText(s).first)
+        if (s.unavailable != null || f.values.size < 2) DataCard("gauge", s.label, f.value, unit = f.unit, meta = if (s.level) "当前" else "今天", caption = projectionText(s).first)
         else StatTrendCard(
-            values, value, label = s.label, unit = if (ratio != null) "%" else "", caption = projectionText(s).first,
-            axis = listOf(hm(tl.start), "现在", hm(tl.resetAt)), range = if (s.level) "当前" else "今天", fmt = ::short,
-            at = { i -> hm(tl.start + i * tl.bucketMs) }, tone = tone, pinned = pinned,
+            f.values, f.value, label = s.label, unit = f.unit, caption = projectionText(s).first,
+            axis = f.axis, range = if (s.level) "当前" else "今天", side = f.side, fmt = f.fmt,
+            at = f.at, tone = tone, pinned = pinned,
         )
         s.quant.forEach { Text(it.text, if (it.verdict == Quant.BAD) c.danger else c.textSecondary, 12, Modifier.padding(horizontal = 18.dp)) }
     }
 }
-
-private const val K = 1000f
-
-/** 轴上的数: 大于一千写 "12k"。 */
-private fun short(v: Float): String = if (v >= K) "${(v / K).toInt()}k" else v.toInt().toString()
