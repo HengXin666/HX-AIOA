@@ -221,7 +221,9 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
             topic != null -> {
                 val (t, end) = topic
                 val tp = model.groups.topics
-                TopicCardView(t, end, rememberNow(), t.id in tp.unfoldedIn(group), { tp.show(group, t.id) }, { tp.toggleFold(group, t.id) }, topicFace)
+                // 静 (v5): 议题变化只是一行议题条, 同页顶的那条; 整张议题卡在议题页里
+                if (com.hengxin.aioa.kit.LocalStillRoom.current) TopicEventView(t) { tp.show(group, t.id) }
+                else TopicCardView(t, end, rememberNow(), t.id in tp.unfoldedIn(group), { tp.show(group, t.id) }, { tp.toggleFold(group, t.id) }, topicFace)
             }
             progress != null -> ProgressCardView(progress, rememberNow())
             card != null -> {

@@ -381,6 +381,8 @@ internal class GroupRoom(val room: ChatRoomState) {
             role = when {
                 // 议题室里议题的负责人 (#2584, 同 v5 名字后的 "负责人")
                 look.lead != null && sid == look.lead -> LEAD_LABEL
+                // 静 (v5) 名字后只写 负责人, Agent 的种类 (本地 / 云 Agent) 不写
+                still && (ext || agent) -> null
                 ext -> look.owners[m.sid].let { com.hengxin.aioa.proto.AgentKinds.botTag(com.hengxin.aioa.proto.AgentKinds.sourceKind(com.hengxin.aioa.proto.AgentKinds.SOURCE_CTX, m.agentKind) ?: it?.kind, it?.issuer?.name) }
                 agent -> Constants.CLOUD_AGENT
                 else -> look.roles[m.sid]?.takeIf { it != ROLE_MEMBER_LABEL }

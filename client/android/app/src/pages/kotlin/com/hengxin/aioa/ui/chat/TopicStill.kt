@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
@@ -129,6 +130,25 @@ object TopicStill {
 @Composable
 fun TopicBarView(t: Topic, onOpen: () -> Unit) = Point(Topics.POINT_STREAM) {
     HxContextBar("#${t.id}", t.title, TopicStill.status(t), progress = TopicStill.progress(t), onClick = onOpen)
+}
+
+/**
+ * 静下群流里的议题变化 (议题管家 发的): 同页顶那条议题条, 但贴齐名字列占满这一行; 条自带的左右 16 外边距是给页顶用的,
+ * 群流里行本身已有边距, 再留就把标题挤到约 10 个字截断。
+ */
+@Composable
+fun TopicEventView(t: Topic, onOpen: () -> Unit) = Point(Topics.POINT_STREAM) {
+    HxContextBar("#${t.id}", t.title, TopicStill.status(t), Modifier.bleed(BAR_INSET), progress = TopicStill.progress(t), onClick = onOpen)
+}
+
+// HxContextBar 的左右外边距
+private val BAR_INSET = 16.dp
+
+/** 向左右各伸出 d: 子件按加宽的约束量, 摆回原位置, 抵掉它自带的外边距。 */
+private fun Modifier.bleed(d: Dp) = layout { m, c ->
+    val e = d.roundToPx() * 2
+    val p = m.measure(c.copy(minWidth = c.minWidth + e, maxWidth = if (c.hasBoundedWidth) c.maxWidth + e else c.maxWidth))
+    layout(maxOf(p.width - e, 0), p.height) { p.place(-e / 2, 0) }
 }
 
 /**
