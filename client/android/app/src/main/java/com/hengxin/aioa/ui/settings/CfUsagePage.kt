@@ -64,18 +64,6 @@ private fun parse(o: JSONObject): List<Usage> {
 private fun num(v: Long) = String.format(Locale.US, "%,d", v)
 
 private const val CACHE_NAME = "cf-usage"
-private const val KIB = 1024.0
-
-internal fun bytes(v: Long): String {
-    var x = v.toDouble()
-    var unit = "B"
-    for (u in "KMGT") {
-        if (x < KIB) break
-        x /= KIB
-        unit = "${u}B"
-    }
-    return String.format(Locale.US, "%.1f %s", x, unit)
-}
 
 /** 资源页 / 服务器看板上的小卡片: 今天用得最多的一项; 点开是完整的额度与存储。非主账号看不到。 */
 
