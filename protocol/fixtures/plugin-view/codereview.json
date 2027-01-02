@@ -1,0 +1,603 @@
+{
+ "now": 1797825600000,
+ "view": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "section",
+    "title": "评审仓库",
+    "key": "cr-repos",
+    "nodes": [
+     {
+      "t": "list",
+      "rows": [
+       {
+        "id": "HengXin666/HX-AIOA",
+        "title": "HengXin666/HX-AIOA",
+        "subtitle": "工作区 (能读整个仓库), 最多 4 轮",
+        "facts": [
+         {
+          "label": "派给",
+          "value": "HX-OA / 评审组"
+         },
+         {
+          "label": "评审要点",
+          "value": "8 字"
+         }
+        ],
+        "value": "开",
+        "tone": "success",
+        "dim": false,
+        "pin": true,
+        "actions": [
+         {
+          "call": "repo.edit",
+          "label": "编辑",
+          "icon": "pencil",
+          "args": {
+           "repo": "HengXin666/HX-AIOA"
+          }
+         },
+         {
+          "call": "repo.toggle",
+          "label": "关闭",
+          "args": {
+           "repo": "HengXin666/HX-AIOA",
+           "on": false
+          }
+         },
+         {
+          "call": "repo.drop",
+          "label": "删除",
+          "tone": "danger",
+          "icon": "trash-2",
+          "args": {
+           "repo": "HengXin666/HX-AIOA"
+          },
+          "confirm": "删除 HengXin666/HX-AIOA 的评审配置? 之后它的 PR 不再自动评审, 已有的评审记录保留。"
+         }
+        ]
+       }
+      ],
+      "empty": "还没有评审仓库, 在下面添加一个"
+     },
+     {
+      "t": "form",
+      "id": "repo",
+      "fields": [
+       {
+        "name": "repo",
+        "label": "仓库",
+        "type": "text",
+        "placeholder": "owner/name",
+        "hint": "同名再保存就是修改"
+       },
+       {
+        "name": "context",
+        "label": "上下文",
+        "type": "select",
+        "value": "diff",
+        "options": [
+         {
+          "value": "workspace",
+          "label": "工作区 (能读整个仓库)"
+         },
+         {
+          "value": "diff",
+          "label": "只看 diff"
+         }
+        ]
+       },
+       {
+        "name": "rounds",
+        "label": "轮次上限",
+        "type": "number",
+        "value": 4,
+        "min": 1,
+        "max": 10
+       },
+       {
+        "name": "pool",
+        "label": "派给哪个云 Agent 分组",
+        "type": "select",
+        "value": "",
+        "options": [
+         {
+          "value": "",
+          "label": "全部账号"
+         },
+         {
+          "value": "g_rev",
+          "label": "HX-OA / 评审组"
+         }
+        ],
+        "hint": "开轮时只在这个分组 (连同子分组) 里选人, 全部账号是不限"
+       },
+       {
+        "name": "notes",
+        "label": "本仓评审要点",
+        "type": "textarea",
+        "value": "",
+        "placeholder": "比如: 重点看并发与错误处理; 生成的文件不用审",
+        "hint": "原样放进评审提示词与任务卡, 最多 2000 字"
+       },
+       {
+        "name": "enabled",
+        "label": "启用",
+        "type": "switch",
+        "value": true
+       }
+      ],
+      "actions": [
+       {
+        "call": "repo.save",
+        "label": "保存",
+        "tone": "primary",
+        "icon": "plus"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "评审提示词",
+    "key": "cr-prompts",
+    "nodes": [
+     {
+      "t": "list",
+      "rows": [
+       {
+        "id": "codereview-session",
+        "title": "评审会话",
+        "subtitle": "开轮时发给选中云 Agent 的第一条: 怎么登录, 取任务卡, 看 diff, 交结果",
+        "links": [
+         {
+          "label": "编辑评审提示词",
+          "url": "#/me/prompts/codereview-session"
+         }
+        ]
+       },
+       {
+        "id": "codereview-rollback",
+        "title": "需改发回作者会话",
+        "subtitle": "结论是需改时发回写 PR 的 Agent 的那一条",
+        "links": [
+         {
+          "label": "编辑评审提示词",
+          "url": "#/me/prompts/codereview-rollback"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "PR 评审",
+    "key": "cr-runs",
+    "nodes": [
+     {
+      "t": "tree",
+      "nodes": [
+       {
+        "id": "HengXin666/HX-AIOA",
+        "title": "HengXin666/HX-AIOA",
+        "open": true,
+        "summary": [
+         {
+          "label": "PR",
+          "value": "3"
+         },
+         {
+          "label": "评审中",
+          "value": "1"
+         }
+        ],
+        "rows": [
+         {
+          "id": "HengXin666/HX-AIOA#2617",
+          "title": "#2617",
+          "subtitle": "第 1 轮需改: 2 处必改",
+          "badges": [
+           {
+            "text": "评审中",
+            "tone": "primary",
+            "live": true
+           }
+          ],
+          "facts": [
+           {
+            "label": "已审",
+            "value": "2/4 轮"
+           },
+           {
+            "label": "最近提交",
+            "value": "c0ffee4"
+           },
+           {
+            "label": "更新",
+            "time": {
+             "at": 1797823800000,
+             "fmt": "ago"
+            }
+           }
+          ],
+          "actions": [
+           {
+            "call": "pr.open",
+            "label": "台账详情",
+            "icon": "list-checks",
+            "args": {
+             "repo": "HengXin666/HX-AIOA",
+             "number": 2617
+            }
+           },
+           {
+            "call": "pr.stop",
+            "label": "停止评审",
+            "tone": "danger",
+            "args": {
+             "repo": "HengXin666/HX-AIOA",
+             "number": 2617
+            },
+            "confirm": "停止评审 HengXin666/HX-AIOA#2617? 在跑的这一轮收掉, 之后推提交也不再自动审, 要点 \"再审一轮\" 才重开。",
+            "pending": "停止中"
+           }
+          ]
+         },
+         {
+          "id": "HengXin666/HX-AIOA#2598",
+          "title": "#2598",
+          "subtitle": "三轮后通过",
+          "badges": [
+           {
+            "text": "已给结论",
+            "tone": "success"
+           }
+          ],
+          "facts": [
+           {
+            "label": "已审",
+            "value": "3/4 轮"
+           },
+           {
+            "label": "最近提交",
+            "value": "a1b2c3d"
+           },
+           {
+            "label": "更新",
+            "time": {
+             "at": 1797822600000,
+             "fmt": "ago"
+            }
+           }
+          ],
+          "actions": [
+           {
+            "call": "pr.open",
+            "label": "台账详情",
+            "icon": "list-checks",
+            "args": {
+             "repo": "HengXin666/HX-AIOA",
+             "number": 2598
+            }
+           },
+           {
+            "call": "pr.rerun",
+            "label": "再审一轮",
+            "tone": "primary",
+            "icon": "refresh-cw",
+            "args": {
+             "repo": "HengXin666/HX-AIOA",
+             "number": 2598
+            },
+            "pending": "排队中"
+           }
+          ]
+         },
+         {
+          "id": "HengXin666/HX-AIOA#2571",
+          "title": "#2571",
+          "subtitle": "结论 还没有",
+          "badges": [
+           {
+            "text": "已停",
+            "tone": "danger"
+           }
+          ],
+          "facts": [
+           {
+            "label": "已审",
+            "value": "1/4 轮"
+           },
+           {
+            "label": "最近提交",
+            "value": "5e6f7a8"
+           },
+           {
+            "label": "更新",
+            "time": {
+             "at": 1797822000000,
+             "fmt": "ago"
+            }
+           }
+          ],
+          "actions": [
+           {
+            "call": "pr.open",
+            "label": "台账详情",
+            "icon": "list-checks",
+            "args": {
+             "repo": "HengXin666/HX-AIOA",
+             "number": 2571
+            }
+           },
+           {
+            "call": "pr.rerun",
+            "label": "再审一轮",
+            "tone": "primary",
+            "icon": "refresh-cw",
+            "args": {
+             "repo": "HengXin666/HX-AIOA",
+             "number": 2571
+            },
+            "pending": "排队中"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "empty": "还没有评审过的 PR: 配好仓库后, PR 打开或推了新提交会自动排队"
+     }
+    ]
+   }
+  ]
+ },
+ "detail": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "section",
+    "title": "HengXin666/HX-AIOA#2617",
+    "nodes": [
+     {
+      "t": "stats",
+      "items": [
+       {
+        "label": "状态",
+        "value": "评审中",
+        "tone": "primary"
+       },
+       {
+        "label": "已审",
+        "value": "2/4 轮"
+       },
+       {
+        "label": "结论",
+        "value": "还没有"
+       },
+       {
+        "label": "待改",
+        "value": "2",
+        "tone": "warning"
+       }
+      ]
+     },
+     {
+      "t": "kv",
+      "items": [
+       {
+        "label": "最近提交",
+        "value": "c0ffee4"
+       },
+       {
+        "label": "审过的提交",
+        "value": "无"
+       },
+       {
+        "label": "连续没审完",
+        "value": "0 次"
+       },
+       {
+        "label": "更新",
+        "time": {
+         "at": 1797823800000,
+         "fmt": "datetime"
+        }
+       }
+      ]
+     },
+     {
+      "t": "text",
+      "text": "第 1 轮需改: 2 处必改",
+      "size": "s"
+     },
+     {
+      "t": "actions",
+      "items": [
+       {
+        "call": "pr.stop",
+        "label": "停止评审",
+        "tone": "danger",
+        "args": {
+         "repo": "HengXin666/HX-AIOA",
+         "number": 2617,
+         "from": "pr.open"
+        },
+        "confirm": "停止评审 HengXin666/HX-AIOA#2617? 在跑的这一轮收掉, 之后推提交也不再自动审, 要点 \"再审一轮\" 才重开。",
+        "pending": "停止中"
+       },
+       {
+        "call": "home",
+        "label": "返回",
+        "icon": "layers"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "各轮 · 2",
+    "nodes": [
+     {
+      "t": "list",
+      "rows": [
+       {
+        "id": "1",
+        "title": "第 1 轮 · 首轮全量",
+        "subtitle": "工作区, 评审-1",
+        "badges": [
+         {
+          "text": "已发布",
+          "tone": "success"
+         }
+        ],
+        "facts": [
+         {
+          "label": "提交",
+          "value": "9f3c2a1"
+         },
+         {
+          "label": "交了",
+          "value": "0 次"
+         },
+         {
+          "label": "开始",
+          "time": {
+           "at": 1797822000000,
+           "fmt": "datetime"
+          }
+         }
+        ]
+       },
+       {
+        "id": "2",
+        "title": "第 2 轮 · 跟进",
+        "subtitle": "工作区, 评审-1",
+        "badges": [
+         {
+          "text": "进行中",
+          "tone": "primary",
+          "live": true
+         }
+        ],
+        "facts": [
+         {
+          "label": "提交",
+          "value": "c0ffee4"
+         },
+         {
+          "label": "交了",
+          "value": "0 次"
+         },
+         {
+          "label": "开始",
+          "time": {
+           "at": 1797823200000,
+           "fmt": "datetime"
+          }
+         }
+        ]
+       }
+      ],
+      "empty": "还没开过轮"
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "发现 · 3",
+    "nodes": [
+     {
+      "t": "list",
+      "rows": [
+       {
+        "id": "aaaa11112222",
+        "title": "整页重取会丢掉展开状态",
+        "subtitle": "client/web/src/core/pview.ts:42",
+        "value": "待改",
+        "tone": "default",
+        "dim": false,
+        "badges": [
+         {
+          "text": "必须改",
+          "tone": "danger"
+         }
+        ],
+        "facts": [
+         {
+          "label": "跟踪号",
+          "value": "aaaa"
+         },
+         {
+          "label": "首见",
+          "value": "第 1 轮"
+         }
+        ]
+       },
+       {
+        "id": "bbbb11112222",
+        "title": "注释用了全角逗号",
+        "subtitle": "client/web/src/core/pview.ts:88",
+        "value": "已解决",
+        "tone": "muted",
+        "dim": true,
+        "badges": [
+         {
+          "text": "顺手",
+          "tone": "muted"
+         }
+        ],
+        "facts": [
+         {
+          "label": "跟踪号",
+          "value": "bbbb"
+         },
+         {
+          "label": "首见",
+          "value": "第 1 轮"
+         }
+        ],
+        "links": [
+         {
+          "label": "GitHub 线程",
+          "url": "https://github.com/HengXin666/HX-AIOA/pull/2617#discussion_r1"
+         }
+        ]
+       },
+       {
+        "id": "cccc11112222",
+        "title": "列表行缺 key, 合并时认不出同一行",
+        "subtitle": "client/web/src/ui/pview/nodes.tsx:120",
+        "value": "待改",
+        "tone": "default",
+        "dim": false,
+        "badges": [
+         {
+          "text": "建议改",
+          "tone": "warning"
+         }
+        ],
+        "facts": [
+         {
+          "label": "跟踪号",
+          "value": "cccc"
+         },
+         {
+          "label": "首见",
+          "value": "第 1 轮"
+         }
+        ]
+       }
+      ],
+      "empty": "还没有发现"
+     }
+    ]
+   }
+  ]
+ }
+}

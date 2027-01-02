@@ -333,6 +333,8 @@
     "client/web/src/ui/kit/marks.tsx": "ui.pview.node",
     "client/web/src/ui/pview/ViewV113.tsx": "ui.pview.node",
     "client/web/src/ui/pview/v113.harness.tsx": "写死: dev 截图入口 (?pvmock&v113), 不进生产包",
+    "client/web/src/core/pview-merge.ts": "ui.pview.cache",
+    "client/web/src/ui/pview/pvlive.harness.tsx": "写死: dev 截图入口 (?mock=pvlive), 不进生产包",
     "protocol/src/v1/aop-points-avatar.ts": "avatar.resolve",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/Avatar.kt": "avatar.resolve",
     "client/web/src/core/avatar-state-model.ts": "avatar.resolve",

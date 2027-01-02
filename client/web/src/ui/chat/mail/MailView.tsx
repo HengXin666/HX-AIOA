@@ -37,6 +37,7 @@ export default function MailView({ channel, layout, back = () => nav("chat") }: 
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<Message[] | null>(null);
+  const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
   const [open, setOpen] = useState<Message | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,8 +71,9 @@ export default function MailView({ channel, layout, back = () => nav("chat") }: 
 
   useEffect(() => {
     if (f.vendors && !f.vendor) return;
-    setItems(null);
-    void load();
+    // 换筛选或搜索时旧列表留着淡一点, 新的到了再换, 不闪加载态 (#2623)
+    setBusy(true);
+    void load().finally(() => setBusy(false));
   }, [f, account, query]);
 
   // 新信进群: 只在没筛选也没搜索时插到最前, 筛选中不打扰
@@ -170,7 +172,7 @@ export default function MailView({ channel, layout, back = () => nav("chat") }: 
       ) : (
         <>
         <LatestOtp latest={otp} />
-        <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+        <ul className={`min-h-0 flex-1 overflow-y-auto px-2 pb-2 transition-opacity motion-reduce:transition-none ${busy && items ? "opacity-60" : ""}`} aria-busy={busy || undefined}>
           {error && <li className="p-3 text-sm text-destructive">{error}</li>}
           {!items && !error && <li><KitLoading /></li>}
           {items?.length === 0 && <li className="p-6 text-center text-sm text-muted-foreground">没有邮件</li>}
