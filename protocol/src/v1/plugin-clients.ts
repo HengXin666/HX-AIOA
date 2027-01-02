@@ -1,6 +1,7 @@
 import { CLIENT_ANY, CLIENT_CAPS, CLIENT_KINDS, CLIENT_PERMS, CLIENT_POINTS, DEFAULT_CLIENTS, isBuild, isClientKind, type ClientDecl, type ClientKind } from "./client-caps";
 import type { ItemType } from "./constants";
-import { isExtPoint } from "./plugin-v2";
+import { isExtPoint, PERM_WEBVIEW } from "./plugin-v2";
+import { PLUGIN_FRONTENDS_POINT } from "./plugin-frontend";
 import type { PluginManifest } from "./plugin";
 import { satisfies } from "./semver";
 import type { Space } from "./space";
@@ -94,9 +95,11 @@ export function uiNeeds(m: Pick<PluginManifest, "space" | "contributes" | "permi
     // 插槽挂载 (#214): 每个用到的插槽各算一项, 按能力表的 slots 判断; 挂 host 的跳过: 宿主原生页旧端本来写死着, 不算界面需求 (#1359)
     // 附加位置 (SlotDef.extra, #1311) 也跳过: 旧端不画只少一块附注, 插件照常可用
     if (p === "mounts") for (const s of new Set(shown.filter((c) => c.host === undefined && !(isSlotId(c.slot) && slotDef(c.slot).extra)).map((c) => String(c.slot)))) out.push({ kind: "slot", name: s });
-    if (isExtPoint(p) && CLIENT_POINTS.includes(p) && shown.some((c) => !(p === "widgets" && c.panel))) out.push({ kind: "point", name: p });
+    // 自带前端 (#2624) 总有 views 里的 fallback, 画不了 iframe 的端画 fallback, 不算界面需求; 它要的 ui.webview 同理
+    if (isExtPoint(p) && p !== PLUGIN_FRONTENDS_POINT && CLIENT_POINTS.includes(p) && shown.some((c) => !(p === "widgets" && c.panel))) out.push({ kind: "point", name: p });
   }
-  for (const p of m.permissions ?? []) if (CLIENT_PERMS.includes(p)) out.push({ kind: "perm", name: p });
+  const framed = Boolean(m.contributes?.[PLUGIN_FRONTENDS_POINT]?.length);
+  for (const p of m.permissions ?? []) if (CLIENT_PERMS.includes(p) && !(framed && p === PERM_WEBVIEW)) out.push({ kind: "perm", name: p });
   return out;
 }
 

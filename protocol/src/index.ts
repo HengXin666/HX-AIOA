@@ -61,6 +61,7 @@ export * from "./v1/drive";
 export * from "./v1/plugin";
 export * from "./v1/gh";
 export * from "./v1/plugin-v2";
+export * from "./v1/plugin-frontend";
 export * from "./v1/theme";
 export * from "./v1/plugin-theme";
 export * from "./v1/plugin-theme-index";

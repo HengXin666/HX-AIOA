@@ -1,5 +1,5 @@
 // 切点契约登记表的一段 (#2452, 方案 v5 第 2.6 节): 主题怎么合成, 合成结果怎么落到端上; 运行在客户端, 由 aop.ts 合并成 AOP_POINTS
-// 插件今天不能在客户端跑代码, 两个点在声明式皮 (设计第 5 节 P4) 落地前只有 core: 一层; 主题之间的叠加已能用 extends 表达
+// 主题两个点在声明式皮 (设计第 5 节 P4) 落地前只有 core: 一层, 主题之间的叠加用 extends 表达; ui.plugin.* 两个点 (#2624) 在 Web 经客户端切面运行 (client/web/src/core/ui-aop.ts) 叠加
 import { ctx, list, scalar, trail, REACH_DEPLOY, type AopPointDef } from "./aop-def";
 
 export const AOP_POINTS_UI = {
@@ -40,5 +40,29 @@ export const AOP_POINTS_UI = {
     output: { vars: scalar("Record<string, string>"), attrs: scalar("Record<string, string>") },
     core: "core:theme-apply (protocol/src/v1/theme-resolve.ts applyTheme)",
     issue: "#2452",
+  },
+  // 插件自带前端 (#2624): 整页插槽 (app.page / space.page) 画插件的沙箱 iframe 还是回落声明式界面; Web 经 client/web/src/core/ui-aop.ts 叠切面, 皮上能再盖皮
+  "ui.plugin.frontend": {
+    run: "client",
+    sync: true,
+    subject: "viewer",
+    reach: REACH_DEPLOY,
+    claim: "plugin",
+    input: { plugin: ctx("string"), decl: ctx("FrontendDecl | null"), slot: ctx("string"), ctx: ctx("string?"), caps: ctx("string[]"), version: ctx("string?"), perms: ctx("string[]?") },
+    output: { kind: scalar('"frame" | "views"'), src: scalar("string?"), sandbox: scalar('"allow-scripts"?'), csp: scalar("string?"), view: scalar("string?") },
+    core: "core:plugin-frontend (protocol/src/v1/plugin-frontend.ts pluginFrontend)",
+    issue: "#2624",
+  },
+  // iframe 发来的每条桥消息: call 只许本插件接口前缀 (清单 actions 的 call.path 公共前缀), act 只许本插件界面, nav 只许站内; 切面可再收紧或改写
+  "ui.plugin.bridge": {
+    run: "client",
+    sync: true,
+    subject: "viewer",
+    reach: REACH_DEPLOY,
+    claim: "plugin",
+    input: { plugin: ctx("string"), allow: ctx("string[]"), msg: scalar("FrameMsg") },
+    output: { ok: scalar("boolean"), msg: scalar("FrameMsg?"), error: scalar("string?") },
+    core: "core:plugin-bridge (protocol/src/v1/plugin-frontend.ts pluginBridge)",
+    issue: "#2624",
   },
 } as const satisfies Record<string, AopPointDef>;

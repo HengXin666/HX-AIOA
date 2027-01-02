@@ -27,7 +27,7 @@ client/web/              Web 端源码 (React + HX-UI), 构建产物 client/web/
 server/public/           现有静态资源 (install.sh, probe*.mjs, hxaioa.mjs)
 ```
 
-部署流程 (`deploy.yml`) 在 `wrangler deploy` 前多一步: `pnpm -C client/web build`, 把 `dist/` 拷进 `server/public/` (与探针脚本同一目录, 文件名不冲突, CI 检查)。一次部署同时发服务端与页面, 版本天然一致。
+部署流程 (`deploy.yml`) 在 `wrangler deploy` 前多一步: `pnpm -C client/web build`, 把 `dist/` 拷进 `server/public/` (与探针脚本同一目录, 文件名不冲突, CI 检查)。一次部署同时发服务端与页面, 版本天然一致。同一条 build 也把插件自带前端打进 `dist/plugin-web/<插件 id>/<版本>/`, 并往 `dist/_headers` 追加该前缀的 CSP 与长缓存 (#2624, `client/web/plugin-web.ts`, 设计 `docs/design/plugin-frontend.md`), 随 `dist/` 一起拷走, 部署步骤不用改。
 
 路由用 hash (`/#/`, `/#/c/<群>`, `/#/settings`), 不用 SPA 回退 (W1 实现时定):
 
@@ -39,6 +39,7 @@ server/public/           现有静态资源 (install.sh, probe*.mjs, hxaioa.mjs)
 
 - `index.html`: `Cache-Control: no-cache` (带 ETag, 304 也不进 Worker)。
 - 带哈希的 `assets/*`: `public, max-age=31536000, immutable`。用 `_headers` 文件声明, 不经过 Worker。wrangler 3 若不认 `_headers`, 资源层默认 `max-age=0, must-revalidate` + ETag, 只是多一次 304, 仍不花额度。
+- `plugin-web/<插件 id>/<版本>/*` (插件自带前端, 地址带版本即不可变): 同样 `immutable`, 另带 CSP (只许自己的脚本, 不许联网, 图片域名来自清单 `net:`) 与 `Access-Control-Allow-Origin: *` (沙箱 iframe 是不透明源), 由构建追加到 `dist/_headers`。
 - 版本号: 构建时写入 `version.json` (`{ web: <构建号>, sha }`), 静态文件, 查它不花额度。
 
 ### 2.3 版本偏移
@@ -254,7 +255,7 @@ Recharts 适合静态报表; 实时指标每秒重渲染整张 SVG, 点多时主
 ### 8.4 市场 CI (`pnpm run check:plugins` 加严)
 
 1. 新增或升版本的插件必须写 `clients` 与对应 `engines.<端>`, 否则失败 (存量插件不升版本不追究)。
-2. 能力表: `protocol/src/v1/client-caps.ts` 记录每个端从哪个构建号起支持哪些组件类型 (`todo` `list` `chart`...), 扩展点, 权限 (Web 的 `ui.webview` 是沙箱 iframe)。插件 `space` 里用到的组件类型, `contributes` 的扩展点, 必须在它声明的每个端的最低构建号上都支持, 否则失败并列出缺哪些。
+2. 能力表: `protocol/src/v1/client-caps.ts` 记录每个端从哪个构建号起支持哪些组件类型 (`todo` `list` `chart`...), 扩展点, 权限 (Web 的 `ui.webview` 是整页插槽里只给脚本的沙箱 iframe, 插件自带前端 #2624, 自 web-1312 起)。插件 `space` 里用到的组件类型, `contributes` 的扩展点, 必须在它声明的每个端的最低构建号上都支持, 否则失败并列出缺哪些。
 3. 声明的最低构建号必须真实存在: 安卓查 Release 标签 `android-N`, Web 查 `main` 上的构建号; 不能写未来版本。
 4. 能力表由客户端维护: 安卓新增组件类型时改能力表要附画廊截图; Web 同理附截图测试。能力表变化不触发插件重新校验以外的任何部署。
 5. 报告里加一张 "插件 × 端" 矩阵 (支持 / 需更新 / 不支持), 写进运行摘要。

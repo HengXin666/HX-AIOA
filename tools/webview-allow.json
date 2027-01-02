@@ -1,0 +1,4 @@
+{
+  "说明": "三方市场源里允许申请 ui.webview (插件自带前端, contributes.frontends) 的插件 id; 官方源与主人私有源 (check-plugins --all) 不用登记。只有主人放行后才加, 见 docs/design/plugin-frontend.md",
+  "plugins": []
+}

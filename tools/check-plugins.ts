@@ -21,6 +21,8 @@ const maintainer = MAINTAINERS.includes(author) || OWNER_AGENTS.includes(author)
 const changed = new Set((process.env.CHANGED ?? "").split(",").filter(Boolean));
 const errors: string[] = [];
 const warns: string[] = [];
+// 三方源能带自带前端的插件 id (#2624, 主人逐个放行; 默认空)
+const WEBVIEW_ALLOW = (JSON.parse(readFileSync(join(import.meta.dirname, "webview-allow.json"), "utf8")) as { plugins: string[] }).plugins;
 
 const index = JSON.parse(readFileSync(join(root, "index.json"), "utf8")) as { plugins: IndexEntry[] };
 const listed = new Map(index.plugins.map((p) => [p.id, p.version]));
@@ -50,8 +52,8 @@ for (const dir of dirs) {
   }
   // 带服务端代码的插件必须编进部署 (L2A_PLUGINS), 反过来编进去的也必须声明
   if ((m.server === true) !== isL2a(m.id)) errors.push(`${m.id}: "server": true 与服务端 L2A_PLUGINS 不一致`);
-  // #214: 插件界面只走 views + 插槽; 新增或升版本的插件不能再申请任意网页
-  if (strict.has(dir.name) && (m.permissions ?? []).includes(PERM_WEBVIEW)) errors.push(`${m.id}: ${PERM_WEBVIEW} 不再放行, 界面用 contributes.views 与 mounts (docs/api/plugin-ui.md)`);
+  // #2624: ui.webview 只给插件自带前端 (contributes.frontends, 沙箱 iframe); 官方源与主人私有源 (--all) 和白名单 tools/webview-allow.json 里的放行, 三方源照旧拒
+  if (strict.has(dir.name) && (m.permissions ?? []).includes(PERM_WEBVIEW) && !all && !WEBVIEW_ALLOW.includes(m.id)) errors.push(`${m.id}: 三方源的 ${PERM_WEBVIEW} (插件自带前端) 要先进白名单 tools/webview-allow.json, 否则界面用 contributes.views 与 mounts (docs/design/plugin-frontend.md)`);
   // #1189: 界面变化一律推送 (refresh.data); 市场插件确要定时重取也不快于 60 秒, 估算计入每天请求
   const vp = m.budget?.viewPoll;
   if (vp && vp.everySec < OFFICIAL_MIN_VIEW_POLL_S) errors.push(`${m.id}: budget.viewPoll.everySec 不能小于 ${OFFICIAL_MIN_VIEW_POLL_S} 秒, 数据变化改用 refresh.data 推送`);

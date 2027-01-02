@@ -59,12 +59,16 @@ test("clientLevel: 没写 clients 按安卓, 低于下界要更新, 超出上界
 test("能力表: 缺的组件, 扩展点, 权限逐项列出; 手写界面的插件算支持 (安卓 GitHub, #1776 恢复原版); 组件级 clients 收窄后不再要求", () => {
   const m = ok(base({ space: todoSpace([{ id: "t", type: "cloud_agent" }]), contributes: { widgets: [{ id: "alice.notes.w" }] }, permissions: ["ui.webview"] }));
   assert.deepEqual(missingCaps(m, "android", 84).map((n) => n.name).sort(), ["cloud_agent", "ui.webview", "widgets"]);
-  // Web 已能画工作台与云 Agent 整页 (#187), 只差扩展点与权限; 更早的构建号四样都缺
-  assert.deepEqual(missingCaps(m, "web", CLIENT_CAPS.web.known).map((n) => n.kind).sort(), ["perm", "point"]);
+  // Web 已能画工作台与云 Agent 整页 (#187), ui.webview 自 web-1312 起 (插件自带前端, #2624), 只差扩展点; 更早的构建号四样都缺
+  assert.deepEqual(missingCaps(m, "web", CLIENT_CAPS.web.known).map((n) => n.kind).sort(), ["point"]);
   assert.deepEqual(missingCaps(m, "web", 136).map((n) => n.kind).sort(), ["item", "perm", "point", "space"]);
   const gh = ok(base({ id: "hengxin666.github", contributes: { widgets: [{ id: "hengxin666.github.card" }] } }));
   assert.equal(missingCaps(gh, "android", 121).length, 0);
   assert.equal(missingCaps(gh, "android", 120).length, 1);
+  // 自带前端总有 views 里的 fallback: frontends 与它要的 ui.webview 不算界面需求, 安卓与旧 Web 照常可用
+  const framed = ok(base({ server: true, permissions: ["ui.webview"], contributes: { views: [{ id: "alice.notes.page" }], frontends: [{ id: "alice.notes.app", title: "t", slot: "space.page", entry: "web/index.html", fallback: "alice.notes.page" }] } }));
+  assert.deepEqual(missingCaps(framed, "android", 84), []);
+  assert.deepEqual(missingCaps(framed, "web", 136), []);
   const narrow = ok(base({ contributes: { widgets: [{ id: "alice.notes.w", clients: ["android"] }] } }));
   assert.equal(missingCaps(narrow, "web", 1).length, 0);
 });

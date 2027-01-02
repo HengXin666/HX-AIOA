@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { memSql } from "./sql";
 
 // 逐扩展点的契约测试 (#99 P5 完成标准): 每个扩展点按基数验证 "校验, 冲突, 生效, 停用, 撤销"
-const { EXT_POINTS, PERM_REPLACE, cardOf, isServerPoint, parseManifest, pipeFields } = await import("@hx-aioa/protocol");
+const { EXT_POINTS, PERM_REPLACE, PERM_WEBVIEW, cardOf, isServerPoint, parseManifest, pipeFields } = await import("@hx-aioa/protocol");
 const { AllowStore } = await import("../src/plugins/allow-store");
 const { PluginKernel } = await import("../src/plugins/kernel");
 type Point = keyof typeof EXT_POINTS;
@@ -22,15 +22,18 @@ function defaults(point: string): Record<string, unknown> {
   if (point === "mounts") return { slot: "app.page", title: "t" };
   // 主题插件 (hxTheme 1): 文件名与贡献 id 的后半对应 (cid 的 "x")
   if (point === "themes") return { file: "themes/x.json" };
+  // 自带前端 (#2624): 整页插槽, web/ 下的入口, fallback 指向本插件界面 (见 manifest 里补的 views 与 ui.webview)
+  if (point === "frontends") return { title: "t", slot: "space.page", entry: "web/index.html" };
   return {};
 }
-function manifest(id: string, point: string, items: Record<string, unknown>[], server = isServerPoint(point as Point)) {
+function manifest(id: string, point: string, items: Record<string, unknown>[], server = isServerPoint(point as Point) || point === "frontends") {
   const single = cardOf(point as Point) === "single";
+  const needsView = point === "mounts" || point === "frontends";
   return parseManifest({
     id, name: id, summary: "s", version: "1.0.0", readme: "README.md", prompt: "prompt.md", group: { title: id }, api: "2", engines: { aioa: "^2" },
-    ...(single ? { permissions: [PERM_REPLACE] } : {}),
+    ...(single ? { permissions: [PERM_REPLACE] } : point === "frontends" ? { permissions: [PERM_WEBVIEW] } : {}),
     ...(server ? { server: true } : {}),
-    contributes: { [point]: items.map((c) => ({ ...defaults(point), ...(point === "mounts" ? { view: `${id}.v` } : {}), ...c })), ...(point === "mounts" ? { views: [{ id: `${id}.v` }] } : {}) },
+    contributes: { [point]: items.map((c) => ({ ...defaults(point), ...(point === "mounts" ? { view: `${id}.v` } : point === "frontends" ? { fallback: `${id}.v` } : {}), ...c })), ...(needsView ? { views: [{ id: `${id}.v` }] } : {}) },
   });
 }
 
@@ -54,7 +57,7 @@ function setup(point: Point, defaults?: string[]) {
 const ids = (k: InstanceType<typeof PluginKernel>, u: string, p: Point) => k.contributions(u, p).map((e) => e.plugin).sort();
 
 // 写死的清单: 协议里新加扩展点而这里没补, 下面这条就失败
-const POINTS: Point[] = ["commands", "widgets", "settings", "collections", "push.route", "message.beforeSend", "core.theme.base", "core.chat.renderer", "core.push.transport", "views", "mounts", "actions", "themes"];
+const POINTS: Point[] = ["commands", "widgets", "settings", "collections", "push.route", "message.beforeSend", "core.theme.base", "core.chat.renderer", "core.push.transport", "views", "mounts", "actions", "themes", "frontends"];
 
 test("契约表覆盖全部扩展点: 新加扩展点必须在这里补测试", () => {
   assert.deepEqual(Object.keys(EXT_POINTS).sort(), [...POINTS].sort());

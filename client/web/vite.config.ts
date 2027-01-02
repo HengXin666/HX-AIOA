@@ -2,6 +2,7 @@ import { execSync } from "node:child_process";
 import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
 import { defineConfig, loadEnv, type Plugin } from "vite";
+import { pluginWeb } from "./plugin-web";
 
 // 构建号: CI 用 GitHub 的运行号, 本地为 0; 页面靠 version.json 发现新部署
 function buildInfo() {
@@ -31,7 +32,8 @@ export default defineConfig(({ mode }) => {
   const target = env.VITE_AIOA_DEV_SERVER;
   const info = buildInfo();
   return {
-    plugins: [react(), tailwind(), versionFile(info)],
+    // 插件自带前端 (#2624): 随本构建打进 dist/plugin-web/<id>/<版本>/, 头写进 dist/_headers
+    plugins: [react(), tailwind(), versionFile(info), pluginWeb()],
     define: { __WEB_BUILD__: JSON.stringify(info) },
     build: { target: "es2022", sourcemap: false, chunkSizeWarningLimit: 600 },
     // 连接共享用模块 SharedWorker (link-worker.ts)

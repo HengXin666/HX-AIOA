@@ -132,7 +132,7 @@ L4 插槽      ui-slots.ts 登记的位置; 清单 contributes.mounts 把界面�
 
 盲审结论 "有条件通过", 按意见改定如下, 与上文冲突时以本节为准。
 
-- 堵口子: `ui.webview` 不进任何插槽, 市场 CI 对新插件拒绝; 能力表 `native` (手写插件界面) 冻结为现有三项 (`hengxin666.github` `hengxin666.hxoa` 与 `cloud_agent` 组件), `tools/check-kit.ts` 发现新增就报错, 存量在 #214 的后续切片迁到插槽。
+- 堵口子: `ui.webview` 不进任何插槽, 市场 CI 对新插件拒绝 (2027-01-02 #2624 改定: 插件自带前端走 `contributes.frontends` + `ui.webview`, 只在 `app.page` / `space.page` 整页插槽, 沙箱 iframe, 官方与主人私有源可用, 三方源要进白名单 `tools/webview-allow.json`, 见 `docs/design/plugin-frontend.md`; 主人原话 (2027-01-02): "他没有自定义的 UI 吗? 为什么总是要用我们这边的 UI? 他自己不能自带吗?"); 能力表 `native` (手写插件界面) 冻结为现有三项 (`hengxin666.github` `hengxin666.hxoa` 与 `cloud_agent` 组件), `tools/check-kit.ts` 发现新增就报错, 存量在 #214 的后续切片迁到插槽。
 - 目录全覆盖: `VIEW_NODE_TYPES` 每一项在 kit 目录里都要有对应件 (`Text` `DataTable` `Media` `LinkRow` 补上), 校验写进协议单测。
 - 品牌锁定: BrandMark 与 Backdrop 不是令牌, 插件碰不到; 主题插件 (`core.theme.base`, 需 `core.replace` 高危确认) 是用户自选皮肤, 语义色 `success` `warning` `danger` 锁定不可覆盖, 只能换中性色与强调色。
 - 旧扩展点归位: `widgets` + `plugin_view` 就是 `space.panel` 的写法 (保留, 不废弃); `settings` 仍是插件选项的声明式写法, `plugin.detail` 只放选项之外的状态段 (账号, 额度)。
@@ -153,7 +153,7 @@ L4 插槽      ui-slots.ts 登记的位置; 清单 contributes.mounts 把界面�
 - lint 规则带 id (`LINT_RULES`), 告警形如 `[packed-note] 位置: 说明`; `expectView` 的豁免改为 `allow: [{ rule, why }]`, 只认已有规则 id 且必须写理由, 不再按子串匹配。
 - lint 覆盖: 树里的行, section 与 tabs 里的带色 text (行详情里的出错说明除外), 一排像切页面的按钮 (`fake-nav`)。行操作上限定为 5 (操作只在点开后出现, 不常驻)。
 - 插槽子集的行数按全部列表与树合计。
-- `test:private` 与 `check:kit` 识别 `expectView(` 调用 (注释里的不算); 官方源服务端插件写了 views 也要有 `expectView` 单测; 新增或升版本的插件申请 `ui.webview` 时市场 CI 报错。
+- `test:private` 与 `check:kit` 识别 `expectView(` 调用 (注释里的不算); 官方源服务端插件写了 views 也要有 `expectView` 单测; 新增或升版本的三方插件申请 `ui.webview` 时市场 CI 报错 (#2624 起官方源与主人私有源可申请, 用于自带前端)。
 - 冻结: 能力表 `native` 与 `items` 都只允许现有项; 原生控件棘轮扩到安卓页面 (写死颜色, 字号, 手拼圆角), `--update-debt` 只会变少, 新文件不收。
 - 经插槽打开单个界面时, 宿主核对这个界面确实挂在该插槽上; ctx 来自客户端, 只当本账号数据里的键 (插件拿到的 uid 永远是调用者自己的), 不当授权依据。`host.detail` 两端还没有主机详情页, 只定契约, 能力表不登记。
 - 批量接口加 `plugin=` `only=` 由服务端过滤, 每项 4 秒超时; ETag 只省回包 (插件数据没有统一版本号), 所以客户端只取要显示的那几项; 入口列表走 `/plugin-contrib/mounts`, 不渲染界面。

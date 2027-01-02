@@ -46,12 +46,12 @@ issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后�
 
 做看板, 调度, Agent 协作, UI 类需求前先查调研沉淀 skill `.agents/skills/hx-aioa-research/SKILL.md` (B站等处学来的做法, 每条带来源和落点 issue); 用了哪条就把它的落点改成你的 issue
 
-两端界面先用 AIOA Kit (#214, 设计 `docs/design/ui-kit.md`): 目录 `protocol/src/v1/ui-kit.ts` 是唯一真源, Web `client/web/src/ui/kit` 与安卓 `kit` 包同名实现; 插件界面一律经 `views` + 插槽 `mounts` (`protocol/src/v1/ui-slots.ts`), 不在两端写插件专属界面; 改了目录或插槽后跑 `pnpm run gen:ui-docs`。
+两端界面先用 AIOA Kit (#214, 设计 `docs/design/ui-kit.md`): 目录 `protocol/src/v1/ui-kit.ts` 是唯一真源, Web `client/web/src/ui/kit` 与安卓 `kit` 包同名实现; 插件界面经 `views` + 插槽 `mounts` (`protocol/src/v1/ui-slots.ts`), 或插件自带前端 (#2624, 主人原话 (2027-01-02): "他没有自定义的 UI 吗? 为什么总是要用我们这边的 UI? 他自己不能自带吗?"): 清单 `contributes.frontends` + 高危权限 `ui.webview`, 整页插槽 (`app.page` / `space.page`) 里只给脚本的沙箱 iframe, 数据与动作只经桥, 必须带 `views` 里的 fallback, 设计 `docs/design/plugin-frontend.md`; 两种都不在主仓为某个插件写专属界面 (插件前端的代码在插件目录 `plugins/<id>/web/`, 宿主只有通用的 `FrameHost`); 改了目录或插槽后跑 `pnpm run gen:ui-docs`。
 
 界面改动提交前自审, 不等人提醒 (#214), 结果写进提交正文或 issue 评论:
 
 1. 只用 AIOA Kit 与 HX-UI 白名单 (两端 `AGENTS.md`), 没有新增原生控件与写死样式, `pnpm run check:kit` 通过。
-2. 插件界面只经 `views` + `mounts`, 每个界面的单测调用 `expectView` 且通过; 不在主仓为某个插件 (含私有源插件) 写专属界面或判断插件 id。
+2. 插件界面经 `views` + `mounts` (每个界面的单测调用 `expectView` 且通过), 或插件自带前端 `contributes.frontends` (#2624, 规则见 `docs/design/plugin-frontend.md`); 不在主仓为某个插件 (含私有源插件) 写专属界面或判断插件 id。
 3. 两端一起改; 只改一端时在 issue 里写明原因与另一端的跟进。
 4. 截图与主应用同类页面并排对照 (Web `?pvmock`, 安卓 `PluginViewCompareTest`), 看不出是两套 UI。
 5. 新件或新插槽先登记 `protocol/src/v1/ui-kit.ts` / `ui-slots.ts`, 跑 `pnpm run gen:ui-docs`, 再写两端实现。

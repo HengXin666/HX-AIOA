@@ -175,6 +175,9 @@
 
 ## 插件界面 (#209)
 
+- 插件自带前端 (#2624, 设计 `docs/design/plugin-frontend.md`): 清单 `contributes.frontends` + 权限 `ui.webview` 的插件, 在整页插槽 (`space.page` 的 `SpaceBoard`, `app.page` 的 `PluginPage`) 经 `pview/FrontendGate.tsx` 过切点 `ui.plugin.frontend`, 结果是 frame 就画 `pview/FrameHost.tsx` (外框仍是 `KitPage`, 页头下一个 `sandbox="allow-scripts"` 的 iframe), 否则画 `fallback` 的声明式界面; 桥消息每条过 `parseFrameMsg` 与切点 `ui.plugin.bridge`, `call` 走带登录的 `apiRaw`, 本插件 `pdata_sync` 转成 `changed`, 宿主换主题发 `theme`。客户端切面运行 `core/ui-aop.ts` (`aroundUi` / `runUi`, core 在最里层), 插件与宿主代码都用它, 不为某个插件加分支。插件网页只经 SDK `src/frame-sdk/index.ts` (别名 `@hx-aioa/frame-sdk`, 零依赖)。
+- 构建: `pnpm -C client/web build` 在主包之后由 `plugin-web.ts` 把每个插件的 `web/` 打到 `dist/plugin-web/<id>/<版本>/`, 往 `dist/_headers` 追加该前缀的 CSP (图片域名来自清单 `net:` 权限) 与长缓存; dev / preview 下 `/plugin-web/*` 读 `dist`, 所以先 build 一次。截图 `/?mock=frame&plugin=<id>` (`pview/frame.harness.tsx`, 宿主外框 + 真 iframe + 假桥, 样例 `protocol/fixtures/plugin-frontend/<id>/*.json`, `&theme=light`, `&delay=<毫秒>`); 自测 `src/core/ui-aop.check.ts`。
+
 - 插件专属界面不写在这里: 插件用服务端 `views` 给组件树, `src/ui/pview` 通用渲染 (`plugin_view` 组件); 缺组件就在协议 `plugin-view.ts` 加通用组件, 两端一起加, 并在 `ui-kit.ts` 目录登记对应的 Kit 件。
 - 秒开与乐观 (#2351 u3, 纯逻辑 `core/pview-cache.ts`, 自测 `pview-cache.check.ts`): `usePluginView` 按 (账号, 插件, 界面, 插槽, ctx) 把上一份界面存 IndexedDB (`core/cache.ts`, 退出登录清掉), 进页先画缓存再带 ETag 取 (服务端 `GET /plugin-view` 没变回 304), 断网留着上次并淡色标 "显示的是上次的内容", 没缓存画 `KitLoading` 骨架 (`app.page` 6 行); `app.page` 页头 `KitPage` 右上刷新键 (`usePvRefresh`); 动作带 `optimistic` 补丁时点下先按 key 套上, 回包覆盖, 失败退回并 toast 带重试, 期间界面被换过就重取; 切点 `ui.pview.cache` `ui.pview.optimistic` (#578 P4 落地时包上)。
 - 渲染器只做映射: 每种节点画成同名 Kit 件 (`pview/nodes.tsx`), 不在渲染器里自拼样式; 行的 `facts` 用 `KitFacts` 在次行横排, `tabs` 用 `KitTabs`。
@@ -198,6 +201,7 @@
 pnpm run typecheck
 cd client/web && for f in src/agentgui/*.check.ts; do node --import tsx "$f"; done
 cd client/web && node --import tsx src/core/pview.check.ts && node --import tsx src/ui/pview/render.check.tsx && node --import tsx src/ui/pview/v113.check.tsx  # 插件界面 (#209), 1.13 节点与旧端降级 (W4)
+cd client/web && node --import tsx src/core/ui-aop.check.ts  # 客户端切面叠加, 插件自带前端的分岔与桥放行 (#2624)
 cd client/web && node --import tsx src/ui/me/plugins/list-model.check.ts  # 插件页左列表的页签与分组, 行尾开关条件, 撤销提示, 详情的挂载点与权限 (W6)
 cd client/web && node --import tsx src/ui/me/plugins/theme-market.check.ts  # 市场主题筛选, 主题卡, 启用即套用与撤销 (W3)
 cd client/web && for f in src/core/projects.check.ts src/core/notify.check.ts src/ui/chat-list/layout.check.ts src/ui/project/admin.check.ts src/ui/chat/collab.check.ts src/ui/me/ctx/ctx.check.ts src/ui/shell/project-tree.check.ts src/ui/chat/info/model.check.ts src/core/page-alert.check.ts; do node --import tsx "$f"; done  # 项目与提醒 (#345), 侧栏项目树 (#399), 群信息页 (#412), 页面内提醒 (#416)
