@@ -48,6 +48,8 @@ jobs:
         run: |
           node --import tsx src/core/pview.check.ts
           node --import tsx src/ui/pview/render.check.tsx
+          node --import tsx src/core/pview-merge.check.ts
+          node --import tsx src/ui/pview/live.check.tsx
 
   # 私有源服务端插件的挂载链路 (#207): 用夹具当私有源, 生成登记表后类型检查并跑它的单测
   private:
